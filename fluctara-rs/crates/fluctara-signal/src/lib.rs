@@ -40,6 +40,8 @@ pub mod loopback_qual;
 pub mod phase_forecaster;
 /// Causal phase, amplitude, quality and timing-uncertainty projection of canonical sensor frames.
 pub mod sensor_projector;
+/// Real-time vocal toning and Bhramari humming biofeedback tracker (`55–600 Hz`).
+pub mod vocal_toning;
 pub mod voice_analysis;
 
 pub use artifact::{
@@ -86,4 +88,10 @@ pub use sensor_projector::{
     MIN_ACTIVE_QUALITY, MIN_SAMPLING_RATE_HZ, PhaseEstimatorMode, ProjectedChannelObservation,
     RealtimeChannelProjection, RealtimeQualityFlag, RealtimeSensorBank, SENSOR_PROJECTOR_SCHEMA_V1,
     SensorProjector, SensorProjectorError, SensorRoutingTier, TIER1_MAX_PHASE_UNCERTAINTY_RAD,
+};
+pub use vocal_toning::{
+    DEFAULT_LOCK_TOLERANCE_CENTS, DEFAULT_MIN_HNR_DB, DEFAULT_MIN_RMS, MAX_VOCAL_STAGING_SAMPLES,
+    VOCAL_TONING_DEFAULT_TARGET_HZ, VOCAL_TONING_MAX_HZ, VOCAL_TONING_MAX_SAMPLE_RATE_HZ,
+    VOCAL_TONING_MIN_HZ, VOCAL_TONING_MIN_SAMPLE_RATE_HZ, VOCAL_TONING_TELEMETRY_LEN,
+    VocalToningConfig, VocalToningSnapshot, VocalToningTracker, analyze_vocal_toning_frame,
 };

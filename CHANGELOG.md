@@ -60,6 +60,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
 - **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
 
+### Added (2026-12-04 — Local vocal toning and Bhramari WebAssembly biofeedback)
+
+- **Local vocal toning and Bhramari humming WebAssembly biofeedback tracker (`fluctara-signal`, `fluctara-wasm`, `fluctara-python`).**
+  - Added single-responsibility `fluctara-signal/src/vocal_toning.rs` (`VocalToningTracker`, `analyze_vocal_toning_frame`) built on single-pass `55–600 Hz` YIN fundamental detection, Boersma autocorrelation HNR, and cycle-locked local jitter/shimmer to compute pitch lock, harmonic-overtone stability, exhalation humming continuity, and bounded resonance coherence.
+  - Added `fluctara-wasm/src/vocal.rs` exposing both typed main-thread exports (`WasmVocalToningTracker`, `wasm_analyze_vocal_toning_frame`) and zero-glue numeric AudioWorklet ABI bindings (`vocal_worklet_*`) inside `fluctara_wasm_bg.wasm` while keeping `fluctara_worklet_wasm_bg.wasm` untouched at `107,885 B` (`0` JS imports).
+  - Exposed `RustVocalToningTracker` and `py_analyze_vocal_toning_frame` in `fluctara-python` and verified `< 1e-12` parity (0-ULP between main and worklet WASM) across `65–440 Hz` harmonic and vibrato fixtures.
+
 ### Fixed (2026-12-03 — Real-time audio-thread and FFI boundary hardening)
 
 - **Real-time audio-thread and FFI boundary hardening (`fluctara-audio`, `fluctara-physics`, `fluctara-dsp-core`, `fluctara-signal`, `fluctara-evs`, `fluctara-wasm`, `fluctara-python`).**

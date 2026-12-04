@@ -28,6 +28,14 @@
 
 /// Sub-5 ms `AudioWorkletGlobalScope` and typed WebAssembly closed-loop engine bindings.
 pub mod closedloop;
+/// Main-thread and AudioWorklet WebAssembly bindings for real-time vocal toning and Bhramari biofeedback.
+pub mod vocal;
+pub use vocal::{
+    WasmVocalToningTracker, vocal_worklet_create, vocal_worklet_destroy, vocal_worklet_input_ptr,
+    vocal_worklet_max_staging_samples, vocal_worklet_process, vocal_worklet_reset,
+    vocal_worklet_set_target_hz, vocal_worklet_telemetry_len, vocal_worklet_telemetry_ptr,
+    wasm_analyze_vocal_toning_frame,
+};
 
 use fluctara_audio::{
     LookaheadTruePeakLimiter, MonauralBeatGenerator, PartitionedConvolver, SpatialAmProcessor,

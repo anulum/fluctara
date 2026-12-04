@@ -1191,6 +1191,74 @@ fn py_build_loopback_timing_report_json(
     .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
+// ─── Real-time Vocal Toning & Bhramari Biofeedback ──────────────────
+
+/// Stateful streaming vocal toning and Bhramari humming biofeedback tracker (`55–600 Hz`).
+#[pyclass(name = "RustVocalToningTracker")]
+pub struct PyVocalToningTracker {
+    inner: fluctara_signal::VocalToningTracker,
+}
+
+#[pymethods]
+impl PyVocalToningTracker {
+    /// Construct a validated vocal toning tracker for `sample_rate_hz`, `target_hz`,
+    /// and `lock_tolerance_cents`.
+    #[new]
+    #[pyo3(signature = (sample_rate_hz, target_hz=136.1, lock_tolerance_cents=35.0))]
+    fn new(sample_rate_hz: f64, target_hz: f64, lock_tolerance_cents: f64) -> PyResult<Self> {
+        let cfg = fluctara_signal::VocalToningConfig {
+            target_hz,
+            lock_tolerance_cents,
+            ..fluctara_signal::VocalToningConfig::default_for_rate(sample_rate_hz)
+        };
+        let inner =
+            fluctara_signal::VocalToningTracker::try_new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Update the user-selected target resonance frequency in hertz (`55..=600 Hz`).
+    fn set_target_hz(&mut self, target_hz: f64) -> PyResult<()> {
+        self.inner
+            .set_target_hz(target_hz)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset internal ring buffers and humming continuity state strictly in place.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+
+    /// Push a chunk of mono samples; returns `True` when a new `20 ms` hop updated telemetry.
+    fn push_samples(&mut self, samples: Vec<f64>) -> bool {
+        self.inner.push_samples(&samples)
+    }
+
+    /// Return the 12-element scalar telemetry vector matching WebAssembly worklet ABI order.
+    fn telemetry(&self) -> Vec<f64> {
+        self.inner.telemetry().to_vec()
+    }
+}
+
+/// Analyse a complete mono PCM buffer as a vocal toning biofeedback frame, returning the
+/// 12-element scalar telemetry vector matching native Rust and WebAssembly.
+#[pyfunction]
+#[pyo3(signature = (samples, sample_rate_hz, target_hz=136.1, lock_tolerance_cents=35.0))]
+pub fn py_analyze_vocal_toning_frame(
+    samples: Vec<f64>,
+    sample_rate_hz: f64,
+    target_hz: f64,
+    lock_tolerance_cents: f64,
+) -> PyResult<Vec<f64>> {
+    let cfg = fluctara_signal::VocalToningConfig {
+        target_hz,
+        lock_tolerance_cents,
+        ..fluctara_signal::VocalToningConfig::default_for_rate(sample_rate_hz)
+    };
+    let snap = fluctara_signal::analyze_vocal_toning_frame(&samples, &cfg)
+        .map_err(PyValueError::new_err)?;
+    Ok(snap.to_telemetry_array().to_vec())
+}
+
 // ─── Entrainment: PyProtocolRunner ───────────────────────────────────
 
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -1205,6 +1273,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PySspeForecaster>()?;
     m.add_class::<PyBurgArPredictor>()?;
     m.add_class::<PySleepCueGate>()?;
+    m.add_class::<PyVocalToningTracker>()?;
     m.add_function(wrap_pyfunction!(py_verify_onnx_model_sha256, m)?)?;
     m.add_function(wrap_pyfunction!(py_resolve_biosignal_backend, m)?)?;
     m.add_class::<PyArtifactPipeline>()?;
@@ -1214,5 +1283,6 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_build_loopback_probe, m)?)?;
     m.add_function(wrap_pyfunction!(py_analyze_loopback_capture, m)?)?;
     m.add_function(wrap_pyfunction!(py_build_loopback_timing_report_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_analyze_vocal_toning_frame, m)?)?;
     Ok(())
 }

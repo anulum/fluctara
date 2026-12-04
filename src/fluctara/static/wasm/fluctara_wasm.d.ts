@@ -736,6 +736,35 @@ export class WasmVirtualBassProcessor {
 }
 
 /**
+ * Stateful streaming vocal toning and Bhramari humming biofeedback tracker for JS/TS.
+ */
+export class WasmVocalToningTracker {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a validated vocal toning tracker for `sample_rate_hz`, `target_hz`,
+     * and `lock_tolerance_cents`.
+     */
+    constructor(sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number);
+    /**
+     * Push a chunk of mono samples; returns `true` when at least one `20 ms` hop updated telemetry.
+     */
+    push_samples(samples: Float64Array): boolean;
+    /**
+     * Reset ring buffers and exhalation continuity strictly in place.
+     */
+    reset(): void;
+    /**
+     * Update the user-selected target resonance frequency in hertz (`55..=600 Hz`).
+     */
+    set_target_hz(target_hz: number): void;
+    /**
+     * Return the 12-element scalar telemetry vector matching the AudioWorklet ABI.
+     */
+    telemetry(): Float64Array;
+}
+
+/**
  * Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate to `SwsPlas`
  * using `1..=9` `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
  *
@@ -977,6 +1006,63 @@ export function loopback_qual_probe_len(handle: number): number;
 export function loopback_qual_probe_ptr(handle: number): number;
 
 /**
+ * Create a new vocal toning & Bhramari biofeedback worklet handle.
+ *
+ * Returns a positive 1-based handle on success, or `0` on invalid configuration
+ * or handle-table exhaustion.
+ */
+export function vocal_worklet_create(sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number): number;
+
+/**
+ * Destroy a vocal biofeedback worklet handle. Returns `1` on success, `0` otherwise.
+ */
+export function vocal_worklet_destroy(handle: number): number;
+
+/**
+ * Return a pointer to the preallocated `f64` input staging buffer (`4096` samples).
+ */
+export function vocal_worklet_input_ptr(handle: number): number;
+
+/**
+ * Return the maximum number of `f64` samples accepted per [`vocal_worklet_process`] call.
+ */
+export function vocal_worklet_max_staging_samples(): number;
+
+/**
+ * Process `sample_count` mono microphone samples written into the staging buffer.
+ *
+ * Returns `1` when at least one `20 ms` analysis hop updated telemetry, `0` when
+ * accumulating without a new hop, or `u32::MAX` on invalid handle or count.
+ */
+export function vocal_worklet_process(handle: number, sample_count: number): number;
+
+/**
+ * Reset a vocal biofeedback tracker strictly in place. Returns `1` on success, `0` otherwise.
+ */
+export function vocal_worklet_reset(handle: number): number;
+
+/**
+ * Update the target resonance pitch in hertz (`55..=600 Hz`). Returns `1` on success, `0` otherwise.
+ */
+export function vocal_worklet_set_target_hz(handle: number, target_hz: number): number;
+
+/**
+ * Return the number of `f64` elements in the vocal telemetry vector (`12`).
+ */
+export function vocal_worklet_telemetry_len(): number;
+
+/**
+ * Return a pointer to the 12-element `f64` telemetry vector in linear memory.
+ */
+export function vocal_worklet_telemetry_ptr(handle: number): number;
+
+/**
+ * Analyse a complete mono PCM slice as a single vocal toning frame, returning the
+ * 12-element scalar telemetry vector matching native Rust and PyO3.
+ */
+export function wasm_analyze_vocal_toning_frame(samples: Float64Array, sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number): Float64Array;
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  */
 export function wasm_tuning_lattice_frequency_hz(lattice: string, anchor_hz: number, degree: number): number;
@@ -1003,6 +1089,7 @@ export interface InitOutput {
     readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
     readonly __wbg_wasmtonnetzharmonyengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
+    readonly __wbg_wasmvocaltoningtracker_free: (a: number, b: number) => void;
     readonly closedloop_worklet_configure_sleep_gate_from_staging: (a: number, b: number) => number;
     readonly closedloop_worklet_configure_slot: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly closedloop_worklet_configure_sspe_from_staging: (a: number, b: number, c: number) => number;
@@ -1042,6 +1129,16 @@ export interface InitOutput {
     readonly loopback_qual_meta_ptr: (a: number) => number;
     readonly loopback_qual_probe_len: (a: number) => number;
     readonly loopback_qual_probe_ptr: (a: number) => number;
+    readonly vocal_worklet_create: (a: number, b: number, c: number) => number;
+    readonly vocal_worklet_destroy: (a: number) => number;
+    readonly vocal_worklet_input_ptr: (a: number) => number;
+    readonly vocal_worklet_max_staging_samples: () => number;
+    readonly vocal_worklet_process: (a: number, b: number) => number;
+    readonly vocal_worklet_reset: (a: number) => number;
+    readonly vocal_worklet_set_target_hz: (a: number, b: number) => number;
+    readonly vocal_worklet_telemetry_len: () => number;
+    readonly vocal_worklet_telemetry_ptr: (a: number) => number;
+    readonly wasm_analyze_vocal_toning_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmartifactpipeline_active_mains_hz: (a: number) => number;
     readonly wasmartifactpipeline_active_mode: (a: number, b: number) => void;
@@ -1169,6 +1266,11 @@ export interface InitOutput {
     readonly wasmvirtualbassprocessor_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmvirtualbassprocessor_reset: (a: number) => void;
     readonly wasmvirtualbassprocessor_set_enabled: (a: number, b: number) => void;
+    readonly wasmvocaltoningtracker_new: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmvocaltoningtracker_push_samples: (a: number, b: number, c: number) => number;
+    readonly wasmvocaltoningtracker_reset: (a: number) => void;
+    readonly wasmvocaltoningtracker_set_target_hz: (a: number, b: number, c: number) => void;
+    readonly wasmvocaltoningtracker_telemetry: (a: number, b: number) => void;
     readonly __wbindgen_export: (a: number, b: number, c: number) => void;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;

@@ -2305,6 +2305,98 @@ export class WasmVirtualBassProcessor {
 if (Symbol.dispose) WasmVirtualBassProcessor.prototype[Symbol.dispose] = WasmVirtualBassProcessor.prototype.free;
 
 /**
+ * Stateful streaming vocal toning and Bhramari humming biofeedback tracker for JS/TS.
+ */
+export class WasmVocalToningTracker {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmVocalToningTrackerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmvocaltoningtracker_free(ptr, 0);
+    }
+    /**
+     * Construct a validated vocal toning tracker for `sample_rate_hz`, `target_hz`,
+     * and `lock_tolerance_cents`.
+     * @param {number} sample_rate_hz
+     * @param {number} target_hz
+     * @param {number} lock_tolerance_cents
+     */
+    constructor(sample_rate_hz, target_hz, lock_tolerance_cents) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmvocaltoningtracker_new(retptr, sample_rate_hz, target_hz, lock_tolerance_cents);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmVocalToningTrackerFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Push a chunk of mono samples; returns `true` when at least one `20 ms` hop updated telemetry.
+     * @param {Float64Array} samples
+     * @returns {boolean}
+     */
+    push_samples(samples) {
+        const ptr0 = passArrayF64ToWasm0(samples, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmvocaltoningtracker_push_samples(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
+     * Reset ring buffers and exhalation continuity strictly in place.
+     */
+    reset() {
+        wasm.wasmvocaltoningtracker_reset(this.__wbg_ptr);
+    }
+    /**
+     * Update the user-selected target resonance frequency in hertz (`55..=600 Hz`).
+     * @param {number} target_hz
+     */
+    set_target_hz(target_hz) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmvocaltoningtracker_set_target_hz(retptr, this.__wbg_ptr, target_hz);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the 12-element scalar telemetry vector matching the AudioWorklet ABI.
+     * @returns {Float64Array}
+     */
+    telemetry() {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmvocaltoningtracker_telemetry(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayF64FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export(r0, r1 * 8, 8);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) WasmVocalToningTracker.prototype[Symbol.dispose] = WasmVocalToningTracker.prototype.free;
+
+/**
  * Attach the unified causal N2/N3 sleep authenticity and micro-arousal veto gate to `SwsPlas`
  * using `1..=9` `f64` parameters staged in `closedloop_worklet_ingest_staging_ptr(handle)`.
  *
@@ -2778,6 +2870,134 @@ export function loopback_qual_probe_ptr(handle) {
 }
 
 /**
+ * Create a new vocal toning & Bhramari biofeedback worklet handle.
+ *
+ * Returns a positive 1-based handle on success, or `0` on invalid configuration
+ * or handle-table exhaustion.
+ * @param {number} sample_rate_hz
+ * @param {number} target_hz
+ * @param {number} lock_tolerance_cents
+ * @returns {number}
+ */
+export function vocal_worklet_create(sample_rate_hz, target_hz, lock_tolerance_cents) {
+    const ret = wasm.vocal_worklet_create(sample_rate_hz, target_hz, lock_tolerance_cents);
+    return ret >>> 0;
+}
+
+/**
+ * Destroy a vocal biofeedback worklet handle. Returns `1` on success, `0` otherwise.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function vocal_worklet_destroy(handle) {
+    const ret = wasm.vocal_worklet_destroy(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Return a pointer to the preallocated `f64` input staging buffer (`4096` samples).
+ * @param {number} handle
+ * @returns {number}
+ */
+export function vocal_worklet_input_ptr(handle) {
+    const ret = wasm.vocal_worklet_input_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Return the maximum number of `f64` samples accepted per [`vocal_worklet_process`] call.
+ * @returns {number}
+ */
+export function vocal_worklet_max_staging_samples() {
+    const ret = wasm.vocal_worklet_max_staging_samples();
+    return ret >>> 0;
+}
+
+/**
+ * Process `sample_count` mono microphone samples written into the staging buffer.
+ *
+ * Returns `1` when at least one `20 ms` analysis hop updated telemetry, `0` when
+ * accumulating without a new hop, or `u32::MAX` on invalid handle or count.
+ * @param {number} handle
+ * @param {number} sample_count
+ * @returns {number}
+ */
+export function vocal_worklet_process(handle, sample_count) {
+    const ret = wasm.vocal_worklet_process(handle, sample_count);
+    return ret >>> 0;
+}
+
+/**
+ * Reset a vocal biofeedback tracker strictly in place. Returns `1` on success, `0` otherwise.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function vocal_worklet_reset(handle) {
+    const ret = wasm.vocal_worklet_reset(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Update the target resonance pitch in hertz (`55..=600 Hz`). Returns `1` on success, `0` otherwise.
+ * @param {number} handle
+ * @param {number} target_hz
+ * @returns {number}
+ */
+export function vocal_worklet_set_target_hz(handle, target_hz) {
+    const ret = wasm.vocal_worklet_set_target_hz(handle, target_hz);
+    return ret >>> 0;
+}
+
+/**
+ * Return the number of `f64` elements in the vocal telemetry vector (`12`).
+ * @returns {number}
+ */
+export function vocal_worklet_telemetry_len() {
+    const ret = wasm.vocal_worklet_telemetry_len();
+    return ret >>> 0;
+}
+
+/**
+ * Return a pointer to the 12-element `f64` telemetry vector in linear memory.
+ * @param {number} handle
+ * @returns {number}
+ */
+export function vocal_worklet_telemetry_ptr(handle) {
+    const ret = wasm.vocal_worklet_telemetry_ptr(handle);
+    return ret >>> 0;
+}
+
+/**
+ * Analyse a complete mono PCM slice as a single vocal toning frame, returning the
+ * 12-element scalar telemetry vector matching native Rust and PyO3.
+ * @param {Float64Array} samples
+ * @param {number} sample_rate_hz
+ * @param {number} target_hz
+ * @param {number} lock_tolerance_cents
+ * @returns {Float64Array}
+ */
+export function wasm_analyze_vocal_toning_frame(samples, sample_rate_hz, target_hz, lock_tolerance_cents) {
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passArrayF64ToWasm0(samples, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.wasm_analyze_vocal_toning_frame(retptr, ptr0, len0, sample_rate_hz, target_hz, lock_tolerance_cents);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        if (r3) {
+            throw takeObject(r2);
+        }
+        var v2 = getArrayF64FromWasm0(r0, r1).slice();
+        wasm.__wbindgen_export(r0, r1 * 8, 8);
+        return v2;
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+    }
+}
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  * @param {string} lattice
  * @param {number} anchor_hz
@@ -2946,6 +3166,9 @@ const WasmTonnetzHarmonyEngineFinalization = (typeof FinalizationRegistry === 'u
 const WasmVirtualBassProcessorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmvirtualbassprocessor_free(ptr, 1));
+const WasmVocalToningTrackerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmvocaltoningtracker_free(ptr, 1));
 
 function addHeapObject(obj) {
     if (heap_next === heap.length) heap.push(heap.length + 1);
