@@ -32,6 +32,8 @@ pub const MAX_STUDIO_BLOCK_FRAMES: usize = 65_536;
 pub enum StudioStreamError {
     /// Tonal rates, phases, clock, or envelope parameters are invalid.
     InvalidTonalConfiguration,
+    /// Sample rate lies outside the supported Studio clock range (`8_000..=192_000` Hz).
+    InvalidSampleRate,
     /// Amplitude is non-finite or outside `[0.0, 1.0]`.
     InvalidAmplitude,
     /// One call requested more than [`MAX_STUDIO_BLOCK_FRAMES`] frames.
@@ -42,6 +44,7 @@ impl fmt::Display for StudioStreamError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::InvalidTonalConfiguration => "Invalid Studio tonal configuration",
+            Self::InvalidSampleRate => "Studio sample_rate must lie in 8000..=192000",
             Self::InvalidAmplitude => "Studio amplitude must be finite and within zero to one",
             Self::TooManyFrames => "Studio stream block exceeds 65536 frames",
         })

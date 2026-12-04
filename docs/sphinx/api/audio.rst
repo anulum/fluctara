@@ -328,7 +328,7 @@ some sounds from Python's per-process string hash).
 
 The sounds follow the original Phase 38 engine. Coloured noise peaks at
 ``volume``: white Gaussian noise, pink as 16 held Gaussian octaves weighted
-``1/(i + 1)``, brown as the compiled engine's clamped random walk, blue and
+``1/(i + 1)``, brown as the compiled engine's 16 Hz leaky high-pass brown integrator, blue and
 violet as the first and second difference of Gaussian noise, grey as Gaussian
 noise weighted by the inverse A-weighting curve (held above 20 kHz, silent below
 20 Hz). Spatial audio moves a tone between the ears at 0.3 along the path's
@@ -972,9 +972,9 @@ allocations in ``process_block``) and re-exported from ``fluctara-audio``
 with full API compatibility. Extracted kernels include
 ``StereoBlockProcessor``, ``LinearParameterRamp``, ``DeclickSlew``,
 Direct Form II Transposed ``Biquad`` and analytical ITU-R BS.1770-5
-``KWeightingFilter`` / ``KWeightingStereo``, Paul Kellet 3-tap pink and
-coloured noise (``NoiseCore``, ``StudioNoiseCore``), Kasdin (1995) /
-Välimäki et al. (2013) narrowband ``VelvetPinkCore``, and
+``KWeightingFilter`` / ``KWeightingStereo``, rate-scaled Paul Kellet 3-tap pink and
+16 Hz leaky high-pass brown/coloured noise (``NoiseCore``, ``StudioNoiseCore``), Kasdin (1995) /
+Välimäki et al. (2013) narrowband ``VelvetPinkCore`` (64-bit frame counter), and
 ``PhaseAccumulator32`` / ``PhaseAccumulator64`` / ``BinauralCore`` /
 ``IsochronicCore`` / ``StudioTonalCore``. A global-allocator counting
 integration test (``crates/fluctara-dsp-core/tests/zero_alloc.rs``) verifies

@@ -9,8 +9,8 @@
 //! Colored noise generators.
 //!
 //! - White: flat spectrum
-//! - Pink (1/f): Paul Kellet 3-tap IIR filter
-//! - Brown (1/f^2): integrated white noise
+//! - Pink (1/f): rate-scaled Paul Kellet 3-tap IIR filter
+//! - Brown (1/f^2): 16 Hz leaky high-pass integrated white noise
 //! - Blue-labelled: half-scaled first difference of white noise
 //! - Violet-labelled: quarter-scaled second difference of white noise
 

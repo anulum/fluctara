@@ -103,10 +103,10 @@ characteristics:
      - Flat power spectral density
      - Broadband sound texture
    * - Pink
-     - :math:`1/f` — power drops 3 dB/octave
+     - :math:`1/f` — power drops 3 dB/octave (rate-scaled Paul Kellet 3-pole IIR)
      - Low-frequency-weighted texture
    * - Brown
-     - :math:`1/f^2` — power drops 6 dB/octave
+     - :math:`1/f^2` — power drops 6 dB/octave above 16 Hz leaky high-pass pole
      - Bass-heavy texture
    * - Blue
      - Half-scaled first difference

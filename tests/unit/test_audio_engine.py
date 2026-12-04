@@ -516,6 +516,10 @@ class TestPythonHelpers:
         n_48 = _python_noise(NoiseParams(color="pink", amplitude=0.5, seed=77), 1024, 48_000)
         assert not np.array_equal(n_44, n_48)
         assert np.all(np.isfinite(n_48))
+        b_44 = _python_noise(NoiseParams(color="brown", amplitude=1.0, seed=77), 4096, 44_100)
+        b_48 = _python_noise(NoiseParams(color="brown", amplitude=1.0, seed=77), 4096, 48_000)
+        assert not np.array_equal(b_44, b_48)
+        assert float(np.max(np.abs(b_48))) < 1.0
         with pytest.raises(ValueError, match="sample_rate must be positive"):
             _PythonNoiseGenerator(42, 0)
         with pytest.raises(ValueError, match="sample_rate must be positive"):

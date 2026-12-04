@@ -131,6 +131,10 @@ def test_invalid_tonal_declarations_refuse_before_stream_creation(
         {"seed": True},
         {"color": "rain"},
         {"amplitude": float("inf")},
+        {"sample_rate": 7999},
+        {"sample_rate": 192001},
+        {"sample_rate": 48000.0},
+        {"sample_rate": True},
     ],
 )
 def test_noise_schema_refuses_unknown_random_sequence_or_colour(changes: dict[str, object]) -> None:
@@ -211,6 +215,37 @@ def test_native_and_reference_noise_streams_match_across_smoothed_amplitude_ramp
 
     ramped_n, ramped_r = native.generate(700), reference.generate(700)
     np.testing.assert_allclose(ramped_n, ramped_r, atol=1e-6, rtol=0.0)
+
+
+@pytest.mark.parametrize("sample_rate", [8000, 44100, 48000, 192000])
+@pytest.mark.parametrize("color", ["pink", "brown"])
+def test_native_and_reference_noise_match_with_rate_scaled_filters(
+    sample_rate: int,
+    color: NoiseColour,
+) -> None:
+    """Rate-scaled Kellet pink poles and 16 Hz leaky brown HPF match across Rust and Python."""
+    config = NoiseConfiguration(color=color, seed=42, amplitude=0.5, sample_rate=sample_rate)
+    native, reference = NoiseStream(config), NoiseStream(config, backend="python")
+    actual = native.generate(4096)
+    expected = reference.generate(4096)
+    np.testing.assert_array_equal(actual, expected)
+    if color == "pink" and sample_rate != 44100:
+        default_44 = NoiseStream(NoiseConfiguration(color="pink", seed=42, amplitude=0.5)).generate(
+            4096
+        )
+        assert not np.array_equal(actual, default_44)
+    if color == "brown":
+        # Measure over 2 physical seconds so DC mean converges at every rate up to 192 kHz.
+        total = sample_rate * 2
+        chunks = [actual]
+        rem = total - len(actual)
+        while rem > 0:
+            step = min(rem, 65536)
+            chunks.append(native.generate(step))
+            rem -= step
+        two_sec = np.concatenate(chunks)
+        assert float(np.max(np.abs(two_sec))) < 0.5
+        assert abs(float(np.mean(two_sec))) < 0.04
 
 
 def test_timeline_wav_export_correlated_crossfade_holds_unity_peak() -> None:

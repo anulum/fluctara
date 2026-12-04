@@ -26,9 +26,42 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 MAX_STREAM_FRAMES = 65536
 STUDIO_PARAMETER_RAMP_SECONDS = 0.012
 DEFAULT_STUDIO_NOISE_RAMP_FRAMES = 576
+DEFAULT_STUDIO_NOISE_SAMPLE_RATE = 44100
+_KELLET_REF_SR = 44100.0
+_KELLET_POLES_44K1 = (0.99765, 0.963, 0.57)
+_KELLET_GAINS_44K1 = (0.099046, 0.2965164, 1.0526913)
+_BROWN_HPF_CUTOFF_HZ = 16.0
+_BROWN_STEP_44K1 = 0.02
 StreamBackend = Literal["native", "python"]
 NoiseColour = Literal["white", "pink", "brown", "blue", "violet"]
 Phase = tuple[float, float, float]
+
+
+def _kellet_coefficients_f64(
+    sample_rate: int,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Map Paul Kellet 44.1 kHz pink poles and variance-preserving gains to ``sample_rate``."""
+    if sample_rate == DEFAULT_STUDIO_NOISE_SAMPLE_RATE:
+        return _KELLET_POLES_44K1, _KELLET_GAINS_44K1
+    ratio = _KELLET_REF_SR / float(sample_rate)
+    poles: list[float] = []
+    gains: list[float] = []
+    for p_ref, g_ref in zip(_KELLET_POLES_44K1, _KELLET_GAINS_44K1, strict=True):
+        p_fs = p_ref**ratio
+        g_fs = g_ref * math.sqrt((1.0 - p_fs * p_fs) / (1.0 - p_ref * p_ref))
+        poles.append(p_fs)
+        gains.append(g_fs)
+    return (poles[0], poles[1], poles[2]), (gains[0], gains[1], gains[2])
+
+
+def _brown_coefficients_f64(sample_rate: int) -> tuple[float, float]:
+    """Return ``(leak_pole, step_gain)`` for the 16 Hz leaky brown integrator."""
+    r_ref = math.exp(-math.tau * _BROWN_HPF_CUTOFF_HZ / _KELLET_REF_SR)
+    if sample_rate == DEFAULT_STUDIO_NOISE_SAMPLE_RATE:
+        return r_ref, _BROWN_STEP_44K1
+    r = math.exp(-math.tau * _BROWN_HPF_CUTOFF_HZ / float(sample_rate))
+    g = _BROWN_STEP_44K1 * math.sqrt((1.0 - r * r) / (1.0 - r_ref * r_ref))
+    return r, g
 
 
 def studio_parameter_ramp_frames(sample_rate: int) -> int:
@@ -116,12 +149,13 @@ class TonalConfiguration(BaseModel):
 
 
 class NoiseConfiguration(BaseModel):
-    """Frozen existing worklet colour, uint32 seed and full-scale amplitude."""
+    """Frozen worklet colour, uint32 seed, full-scale amplitude and optional filter clock."""
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     seed: Annotated[int, Field(ge=0, le=0xFFFFFFFF)] = 42
     color: NoiseColour
     amplitude: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    sample_rate: Annotated[int, Field(ge=8000, le=192000)] = DEFAULT_STUDIO_NOISE_SAMPLE_RATE
 
 
 class _NativeTonal(Protocol):
@@ -299,21 +333,26 @@ class TonalStream:
 
 
 class NoiseStream:
-    """Bounded xorshift32 noise matching the original worklet's float64 filters."""
+    """Bounded xorshift32 noise matching the worklet's rate-scaled float64 filters."""
 
     def __init__(self, config: NoiseConfiguration, *, backend: StreamBackend = "native") -> None:
-        """Freeze colour/seed/amplitude, requiring actual native bindings when selected."""
+        """Freeze colour/seed/amplitude/rate, requiring actual native bindings when selected."""
         if backend not in ("native", "python"):
             raise ValueError("Unsupported Studio stream backend")
         self._config = config
         self._ramp_frames = DEFAULT_STUDIO_NOISE_RAMP_FRAMES
         self._amplitude = _LinearRamp(float(config.amplitude))
+        self._pink_poles, self._pink_gains = _kellet_coefficients_f64(config.sample_rate)
+        self._brown_pole, self._brown_gain = _brown_coefficients_f64(config.sample_rate)
         self._native: _NativeNoise | None = None
         if backend == "native":
             constructor = cast(
-                Callable[[int, str, float], _NativeNoise], _native_class("RustStudioNoiseStream")
+                Callable[[int, str, float, int], _NativeNoise],
+                _native_class("RustStudioNoiseStream"),
             )
-            self._native = constructor(config.seed, config.color, config.amplitude)
+            self._native = constructor(
+                config.seed, config.color, config.amplitude, config.sample_rate
+            )
         self.reset()
 
     def reset(self) -> None:
@@ -361,12 +400,16 @@ class NoiseStream:
             if config.color == "white":
                 shaped = white
             elif config.color == "pink":
-                self._pink[0] = 0.99765 * self._pink[0] + white * 0.099046
-                self._pink[1] = 0.963 * self._pink[1] + white * 0.2965164
-                self._pink[2] = 0.57 * self._pink[2] + white * 1.0526913
+                p0, p1, p2 = self._pink_poles
+                g0, g1, g2 = self._pink_gains
+                self._pink[0] = p0 * self._pink[0] + white * g0
+                self._pink[1] = p1 * self._pink[1] + white * g1
+                self._pink[2] = p2 * self._pink[2] + white * g2
                 shaped = (self._pink[0] + self._pink[1] + self._pink[2] + white * 0.1848) * 0.11
             elif config.color == "brown":
-                self._brown = min(1, max(-1, self._brown + white * 0.02))
+                self._brown = min(
+                    1.0, max(-1.0, self._brown * self._brown_pole + white * self._brown_gain)
+                )
                 shaped = self._brown
             elif config.color == "blue":
                 shaped = (white - self._previous_white) * 0.5

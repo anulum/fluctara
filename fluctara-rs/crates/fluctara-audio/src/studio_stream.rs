@@ -106,11 +106,31 @@ pub struct StudioNoiseStream {
 }
 
 impl StudioNoiseStream {
-    /// Freeze colour/amplitude and use the player's nonzero fallback for seed zero.
+    /// Freeze colour/amplitude at the default 44,100 Hz filter clock and use the player's
+    /// nonzero fallback for seed zero.
     pub fn new(seed: u32, color: NoiseColor, amplitude: f64) -> Result<Self, StudioStreamError> {
         Ok(Self {
             core: StudioNoiseCore::new(seed, color, amplitude)?,
         })
+    }
+
+    /// Freeze colour, amplitude, and sample clock (`8_000..=192_000` Hz), scaling both Kellet
+    /// pink poles and the 16 Hz leaky brown high-pass pole to `sample_rate`.
+    pub fn with_sample_rate(
+        seed: u32,
+        color: NoiseColor,
+        amplitude: f64,
+        sample_rate: u32,
+    ) -> Result<Self, StudioStreamError> {
+        Ok(Self {
+            core: StudioNoiseCore::with_sample_rate(seed, color, amplitude, sample_rate)?,
+        })
+    }
+
+    /// Return the configured filter sample rate in hertz.
+    #[must_use]
+    pub const fn sample_rate(&self) -> u32 {
+        self.core.sample_rate()
     }
 
     /// Override the per-sample amplitude ramp length in frames (clamped to at least 1).

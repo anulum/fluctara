@@ -287,6 +287,8 @@ def python_isochronic_range(
 _KELLET_REF_SR = 44_100.0
 _KELLET_POLES_44K1 = (0.99765, 0.96300, 0.57000)
 _KELLET_GAINS_44K1 = (0.0990460, 0.2965164, 1.0526913)
+_BROWN_HPF_CUTOFF_HZ = 16.0
+_BROWN_STEP_44K1 = 0.02
 _HEAD_RADIUS_M = 0.0875
 _SPEED_OF_SOUND_M_S = 343.0
 _MIN_DISTANCE_M = 0.1
@@ -311,6 +313,16 @@ def _pink_coefficients_for_rate(
     return (poles[0], poles[1], poles[2]), (gains[0], gains[1], gains[2])
 
 
+def _brown_coefficients_for_rate(sample_rate: int) -> tuple[float, float]:
+    """Return ``(leak_pole, step_gain)`` for the 16 Hz leaky brown integrator."""
+    r_ref = math.exp(-math.tau * _BROWN_HPF_CUTOFF_HZ / _KELLET_REF_SR)
+    if sample_rate == 44_100:
+        return r_ref, _BROWN_STEP_44K1
+    r = math.exp(-math.tau * _BROWN_HPF_CUTOFF_HZ / float(sample_rate))
+    g = _BROWN_STEP_44K1 * math.sqrt((1.0 - r * r) / (1.0 - r_ref * r_ref))
+    return r, g
+
+
 class _PythonNoiseGenerator:
     """Stateful NumPy floor matching the Rust generator's stream lifetime."""
 
@@ -320,6 +332,7 @@ class _PythonNoiseGenerator:
         self._seed = seed if seed != 0 else 0xDEADBEEFCAFEBABE
         self._sample_rate = sample_rate
         self._pink_poles, self._pink_gains = _pink_coefficients_for_rate(sample_rate)
+        self._brown_pole, self._brown_gain = _brown_coefficients_for_rate(sample_rate)
         self.reset()
 
     def reset(self) -> None:
@@ -351,8 +364,10 @@ class _PythonNoiseGenerator:
                 self._pink_b2 = p2 * self._pink_b2 + sample * g2
                 shaped[i] = (self._pink_b0 + self._pink_b1 + self._pink_b2 + sample * 0.1848) * 0.11
         elif color == "brown":
+            pole = self._brown_pole
+            gain = self._brown_gain
             for i, sample in enumerate(white):
-                self._brown_acc = float(np.clip(self._brown_acc + sample * 0.02, -1.0, 1.0))
+                self._brown_acc = float(np.clip(self._brown_acc * pole + sample * gain, -1.0, 1.0))
                 shaped[i] = self._brown_acc
         elif color == "blue":
             for i, sample in enumerate(white):

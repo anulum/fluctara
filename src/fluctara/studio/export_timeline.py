@@ -208,7 +208,10 @@ def timeline_wav_stream(
             if isinstance(body, NoiseBody):
                 voice: TonalStream | NoiseStream = NoiseStream(
                     NoiseConfiguration(
-                        color=body.color, seed=occurrence.noise_seed, amplitude=body.amplitude
+                        color=body.color,
+                        seed=occurrence.noise_seed,
+                        amplitude=body.amplitude,
+                        sample_rate=content.sample_rate_hz,
                     ),
                     backend=backend,
                 )

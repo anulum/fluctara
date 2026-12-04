@@ -37,7 +37,7 @@ Reference generation does not publish the output.
 |---|---|
 | `binaural`, `isochronic`, `lib` | Fixed-clock sine generators, chirps, pulse envelopes and interpolation table; low-level frequency and amplitude ranges require caller validation. |
 | `chaos` | Fixed-step RK4 attractors with symmetry-breaking in-basin defaults, documented per-attractor `dt` stability ceilings (fail-closed refusal above ceiling) and a `1e6` runtime finite/bound backstop; integration time is dimensionless and state persists. |
-| `noise` | Seeded streams with persistent random/filter state; pink noise has no strict peak cap. |
+| `noise` | Seeded streams with persistent random/filter state, rate-scaled Paul Kellet pink poles and a 16 Hz leaky high-pass brown integrator; pink noise has no strict peak cap. |
 | `mixer` | Stereo session mixing and separately labelled carrier stems; master amplitude is a multiplier, not a peak limiter. |
 | `spatial` | Analytic azimuth gains and integer delays; elevation is retained but unused. |
 | `soundscape`, `soundscape_library` | Procedural ambience, versioned assets, environmental routing and integrity observations; declarations and admitted output remain distinct. |

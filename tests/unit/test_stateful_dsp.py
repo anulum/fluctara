@@ -38,14 +38,19 @@ _SEED_42_HEAD = [
 _SEED_42_AT_65536 = [0.19753926992416382, 0.31267014145851135, 0.22683440148830414]
 _BROWN_42_HEAD = [
     -0.019999999552965164,
-    -0.014993488788604736,
-    -0.013263004831969738,
-    -0.02697666734457016,
+    -0.014947948046028614,
+    -0.013183427974581718,
+    -0.02686707116663456,
 ]
-#: Samples 10 084 to 10 087 of seed 42: the level reaches +1 and is held there by the clamp.
-_BROWN_42_AT_CLAMP = [0.9952340722084045, 1.0, 1.0, 0.997139573097229]
-_BROWN_42_AT_65536 = [0.9604006409645081, 0.9743090867996216, 0.9709987044334412]
-_BROWN_0_HEAD = [-0.013771752826869488, -0.008367563597857952, -0.011967655271291733]
+#: Samples 10 084 to 10 087 of seed 42: 16 Hz leaky HPF stays bounded instead of pinning to +1.
+_BROWN_42_AT_10084 = [
+    0.4019196331501007,
+    0.4137495756149292,
+    0.4164131283760071,
+    0.41260454058647156,
+]
+_BROWN_42_AT_65536 = [0.23388545215129852, 0.24726131558418274, 0.24338790774345398]
+_BROWN_0_HEAD = [-0.013771752826869488, -0.008336205035448074, -0.011917315423488617]
 _SEED_0_HEAD = [-0.12369506806135178, -0.026023147627711296, -0.05727756768465042]
 _IMPULSE_280_HZ_AT_2_KHZ = [
     0.11734478611901293,
@@ -86,14 +91,21 @@ def test_python_floor_substitutes_the_engine_seed_for_zero() -> None:
 
 @pytest.mark.usefixtures("python_floor")
 def test_python_floor_reproduces_the_compiled_brown_samples() -> None:
-    """Brown samples equal the engine's at the start, through a clamp and past a block."""
+    """Brown samples equal the 16 Hz leaky-HPF engine at start, mid-stream, and past a block."""
     stream = BrownNoiseStream(42)
     assert stream.take(4).tolist() == _BROWN_42_HEAD
     stream.take(10_084 - 4)
-    assert stream.take(4).tolist() == _BROWN_42_AT_CLAMP
+    assert stream.take(4).tolist() == _BROWN_42_AT_10084
     stream.take(65_536 - 10_088)
     assert stream.take(3).tolist() == _BROWN_42_AT_65536
     assert BrownNoiseStream(0).take(3).tolist() == _BROWN_0_HEAD
+
+    # Exercise the safety-clamp restart path on the Python floor as well.
+    clamped = BrownNoiseStream(1)
+    clamped._level = 1.0
+    max_positive_states = np.full(8, (1 << 64) - 1, dtype=np.uint64)
+    clamped_out = clamped._shape(max_positive_states)
+    assert np.all(clamped_out == np.float32(1.0))
 
 
 @pytest.mark.parametrize("colour", [PinkNoiseStream, BrownNoiseStream])

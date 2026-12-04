@@ -131,11 +131,22 @@ struct PyStudioNoiseStream {
 
 #[pymethods]
 impl PyStudioNoiseStream {
-    /// Freeze a uint32 seed, the existing colour vocabulary and full-scale amplitude.
+    /// Freeze a uint32 seed, the existing colour vocabulary, full-scale amplitude, and
+    /// optional sample clock (defaults to 44,100 Hz when omitted).
     #[new]
-    fn new(seed: &Bound<'_, PyAny>, color: &str, amplitude: &Bound<'_, PyAny>) -> PyResult<Self> {
+    #[pyo3(signature = (seed, color, amplitude, sample_rate = None))]
+    fn new(
+        seed: &Bound<'_, PyAny>,
+        color: &str,
+        amplitude: &Bound<'_, PyAny>,
+        sample_rate: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
         let seed = integer(seed)?;
         let amplitude = real(amplitude)?;
+        let sample_rate = match sample_rate {
+            Some(rate) => integer(rate)?,
+            None => 44_100,
+        };
         let color = match color {
             "white" => NoiseColor::White,
             "pink" => NoiseColor::Pink,
@@ -145,9 +156,14 @@ impl PyStudioNoiseStream {
             _ => return Err(PyValueError::new_err("Unsupported Studio noise colour")),
         };
         Ok(Self {
-            inner: StudioNoiseStream::new(seed, color, amplitude)
+            inner: StudioNoiseStream::with_sample_rate(seed, color, amplitude, sample_rate)
                 .map_err(|error| PyValueError::new_err(error.to_string()))?,
         })
+    }
+
+    /// Return the configured filter sample rate in hertz.
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
     }
 
     /// Emit at most 65536 frames with the GIL released; refusal preserves stream state.

@@ -71,9 +71,9 @@ pub use biquad::{
     bandpass_biquad, k_weighting_biquads, k_weighting_coefficients, try_bandpass_biquad,
 };
 pub use noise::{
-    KASDIN_ORDER, KASDIN_POLE_RADIUS, Mulberry32, NoiseColor, NoiseCore, StudioNoiseCore,
-    VelvetPinkCore, VelvetPinkCoreConfig, Xorshift64, kasdin_ar_coeffs,
-    kellet_coefficients_for_rate,
+    BROWN_HPF_CUTOFF_HZ, KASDIN_ORDER, KASDIN_POLE_RADIUS, Mulberry32, NoiseColor, NoiseCore,
+    StudioNoiseCore, VelvetPinkCore, VelvetPinkCoreConfig, Xorshift64, brown_coefficients_for_rate,
+    kasdin_ar_coeffs, kellet_coefficients_for_rate, kellet_coefficients_for_rate_f64,
 };
 pub use oscillator::{
     BinauralCore, IsochronicCore, MAX_STUDIO_BLOCK_FRAMES, PhaseAccumulator32, PhaseAccumulator64,

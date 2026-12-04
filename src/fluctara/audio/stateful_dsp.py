@@ -18,7 +18,8 @@ generator and shaping in Python, which yields identical samples:
   2²⁴ grid, shaped by Paul Kellet's three one-pole filters in 32-bit float and scaled
   by 0.11.
 * :class:`BrownNoiseStream` is ``RustNoiseGenerator`` brown noise: uniform samples on a
-  2⁵³ grid, scaled by 0.02 and summed into a level clamped to [-1, 1] after every step.
+  2⁵³ grid integrated through a 16 Hz leaky high-pass pole (step gain 0.02 at 44.1 kHz)
+  and bounded to [-1, 1] after every step.
 * :class:`BiquadLowpass` is the engine's ``BiquadFilter`` lowpass (Robert
   Bristow-Johnson's cookbook design, transposed direct form II, zero initial state),
   filtered with SciPy. Its output agrees with the compiled filter to within 1e-15.
@@ -54,8 +55,12 @@ _GRID_53 = float(1 << 53)
 _KELLET_POLES = ((0.99765, 0.0990460), (0.96300, 0.2965164), (0.57000, 1.0526913))
 _KELLET_DIRECT = np.float32(0.1848)
 _PINK_SCALE = np.float32(0.11)
+_BROWN_HPF_CUTOFF_HZ = 16.0
+_BROWN_POLE_44K1 = math.exp(-math.tau * _BROWN_HPF_CUTOFF_HZ / 44_100.0)
 _BROWN_STEP = 0.02
-#: Steps summed at once between clamp checks of the brown level.
+_BROWN_B = np.array([_BROWN_STEP], dtype=np.float64)
+_BROWN_A = np.array([1.0, -_BROWN_POLE_44K1], dtype=np.float64)
+#: Steps filtered at once between clamp checks of the leaky brown level.
 _BROWN_WINDOW = 1024
 
 
@@ -137,21 +142,24 @@ class BrownNoiseStream(_EngineNoiseStream):
         self._level = 0.0
 
     def _shape(self, states: npt.NDArray[np.uint64]) -> npt.NDArray[np.float32]:
-        """Sum 0.02-scaled uniform steps, clamping the running level to [-1, 1] each step.
+        """Filter 0.02-scaled uniform steps through the 16 Hz leaky pole, clamped to [-1, 1].
 
-        Between clamps the level is an ordered running sum, so it is computed with a
-        sequential ``add.accumulate`` from the current level over a window of steps;
-        where the sum first leaves [-1, 1] the level is clamped and summing restarts
-        from it.
+        Between safety clamps the level follows ``y[n] = r * y[n-1] + 0.02 * w[n]``,
+        computed via ``lfilter`` over a window; if any sample leaves ``[-1, 1]``,
+        clamping restarts the leaky recurrence from that sample.
         """
         white = (states >> np.uint64(11)).astype(np.float64) / _GRID_53 * 2.0 - 1.0
-        steps = white * _BROWN_STEP
-        levels = np.empty(steps.size, dtype=np.float64)
+        levels = np.empty(white.size, dtype=np.float64)
         level = self._level
         start = 0
-        while start < steps.size:
-            window = steps[start : start + _BROWN_WINDOW]
-            running = np.add.accumulate(np.concatenate(([level], window)))[1:]
+        while start < white.size:
+            window = white[start : start + _BROWN_WINDOW]
+            running, _ = lfilter(
+                _BROWN_B,
+                _BROWN_A,
+                window,
+                zi=np.array([_BROWN_POLE_44K1 * level], dtype=np.float64),
+            )
             outside = np.flatnonzero(np.abs(running) > 1.0)
             if outside.size == 0:
                 levels[start : start + window.size] = running

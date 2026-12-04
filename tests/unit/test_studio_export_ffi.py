@@ -53,6 +53,10 @@ class RawNoiseStream(RawStudioStream, Protocol):
         """Read the configured amplitude ramp length in frames."""
         ...
 
+    def sample_rate(self) -> int:
+        """Read the configured filter sample rate in hertz."""
+        ...
+
     def set_amplitude(self, amplitude: object) -> None:
         """Glide amplitude smoothly or refuse hostile input."""
         ...
@@ -77,6 +81,25 @@ def test_noise_rejects_unrepresentable_or_non_real_amplitude(amplitude: object) 
     """Boolean/string coercion and unrepresentable or nonfinite full-scale input refuse."""
     with pytest.raises(ValueError):
         constructor("RustStudioNoiseStream")(42, "white", amplitude)
+
+
+@pytest.mark.parametrize("sample_rate", [True, 48000.0, "48000", 0, 7999, 192001])
+def test_noise_rejects_invalid_sample_rate(sample_rate: object) -> None:
+    """Optional sample_rate enforces strict integer bounds matching Studio tonal rates."""
+    with pytest.raises(ValueError):
+        constructor("RustStudioNoiseStream")(42, "pink", 0.25, sample_rate)
+
+
+def test_noise_accepts_explicit_sample_rate_and_scales_pink_poles() -> None:
+    """Explicit 4th sample_rate arg defaults to 44100 and scales pink poles at 192 kHz."""
+    factory = constructor("RustStudioNoiseStream")
+    default_stream = cast(RawNoiseStream, factory(42, "pink", 0.25))
+    explicit_44 = cast(RawNoiseStream, factory(42, "pink", 0.25, 44100))
+    explicit_192 = cast(RawNoiseStream, factory(42, "pink", 0.25, 192000))
+    assert default_stream.sample_rate() == 44100
+    assert explicit_192.sample_rate() == 192000
+    assert default_stream.generate(256) == explicit_44.generate(256)
+    assert default_stream.generate(256) != explicit_192.generate(256)
 
 
 @pytest.mark.parametrize("kind", ["RustStudioTonalStream", "RustStudioNoiseStream"])

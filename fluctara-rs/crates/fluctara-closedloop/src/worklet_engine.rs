@@ -846,9 +846,10 @@ impl ClosedLoopAudioEngine {
         })
         .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?;
 
-        let noise_stream = StudioNoiseStream::new(0x51F1_7A33, NoiseColor::Pink, 0.35)
-            .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?
-            .with_ramp_frames(studio_parameter_ramp_frames(sample_rate));
+        let noise_stream =
+            StudioNoiseStream::with_sample_rate(0x51F1_7A33, NoiseColor::Pink, 0.35, sample_rate)
+                .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?
+                .with_ramp_frames(studio_parameter_ramp_frames(sample_rate));
 
         let mut projector = RealtimeSensorBank::new();
         // Slot 0: Slow-wave sleep SO frontal EEG (0.85 Hz nominal, bound to Kuramoto obs 0).
@@ -3211,8 +3212,9 @@ mod tests {
             assert_eq!(engine.tonal_stream.ramp_frames(), expected_frames);
 
             // Verify actual rendered sample glide scales with sample rate rather than a fixed 576.
-            let mut ref_unit = StudioNoiseStream::new(0x51F1_7A33, NoiseColor::Pink, 1.0)
-                .expect("reference pink stream");
+            let mut ref_unit =
+                StudioNoiseStream::with_sample_rate(0x51F1_7A33, NoiseColor::Pink, 1.0, sr)
+                    .expect("reference pink stream");
             engine.noise_stream.set_amplitude(0.95).expect("step amp");
             let mut got = [0.0_f32; 8];
             let mut unit = [0.0_f32; 8];

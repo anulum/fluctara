@@ -55,8 +55,8 @@ Five noise colours are available, each with distinct spectral characteristics:
 | Colour | Spectral shape                    | Use case                                           |
 |--------|-----------------------------------|----------------------------------------------------|
 | White  | Flat power spectral density       | Broadband sound texture                 |
-| Pink   | $1/f$ — power drops 3 dB/octave   | Low-frequency-weighted texture     |
-| Brown  | $1/f^2$ — power drops 6 dB/octave | Bass-heavy texture           |
+| Pink   | $1/f$ — power drops 3 dB/octave (rate-scaled Paul Kellet 3-pole IIR) | Low-frequency-weighted texture     |
+| Brown  | $1/f^2$ — power drops 6 dB/octave above 16 Hz leaky high-pass pole   | Bass-heavy texture           |
 | Blue   | Half-scaled first difference     | High-frequency-weighted texture |
 | Violet | Quarter-scaled second difference   | Differenced high-frequency texture             |
 

@@ -26,7 +26,7 @@ Shared rules
 Coloured noise (mono, peak ``volume``)
     White is Gaussian noise. Pink is the original's octave sum: 16 Gaussian sequences,
     octave ``i`` holding each value for ``2^i`` samples, weighted ``1/(i + 1)``. Brown is
-    the compiled engine's clamped random walk (the original's unbounded walk, normalised
+    the compiled engine's 16 Hz leaky-HPF brown noise (the original's unbounded walk, normalised
     by its maximum over an hour, left only a sub-audio drift). Blue is the first difference
     and violet the second difference of Gaussian noise. Grey is Gaussian noise weighted by
     the inverse of the A-weighting curve through a short-time spectral filter, held at its

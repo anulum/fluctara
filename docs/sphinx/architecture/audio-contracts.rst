@@ -55,8 +55,10 @@ Select the surface and retain its limits
 |                                       | persists.                             |
 +---------------------------------------+---------------------------------------+
 | ``noise``                             | Seeded streams with persistent        |
-|                                       | random/filter state; pink noise has   |
-|                                       | no strict peak cap.                   |
+|                                       | random/filter state, rate-scaled Paul |
+|                                       | Kellet pink poles and a 16 Hz leaky   |
+|                                       | high-pass brown integrator; pink      |
+|                                       | noise has no strict peak cap.         |
 +---------------------------------------+---------------------------------------+
 | ``mixer``                             | Stereo session mixing and separately  |
 |                                       | labelled carrier stems; master        |
