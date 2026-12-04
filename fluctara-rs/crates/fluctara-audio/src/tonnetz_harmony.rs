@@ -336,8 +336,10 @@ pub fn unanchored_multiplicative_comma_drift_cents(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TonnetzEntrainmentMode {
-    /// Dichotic binaural split (`left = f - beat/2`, `right = f + beat/2`) locked across
-    /// fundamental and consonant triad voices (headphone mode).
+    /// Dichotic binaural split (`left = f - beat/2`, `right = f + beat/2`) on the
+    /// triad fundamentals with strictly diotic 2nd/3rd overtones at `2*f` and `3*f`
+    /// so `harmonic_warmth > 0` never emits unintended `2*beat_hz` or `3*beat_hz`
+    /// beats (headphone mode).
     BinauralDichotic,
     /// Phase-locked sinusoidal amplitude modulation `1 - depth/2 + (depth/2) cos(2*pi*beat*t)`
     /// symmetric across L & R (speaker / mono / unilateral-hearing friendly).
@@ -442,6 +444,19 @@ impl TonnetzConfig {
         }
         if !self.gain.is_finite() || !(0.01..=0.8).contains(&self.gain) {
             return Err("gain must be finite in [0.01, 0.8]".to_string());
+        }
+        // Dichotic splits must keep the lowest possible register voice (0.5 * anchor)
+        // at or above 20 Hz without asymmetric clamping that would collapse beat_hz.
+        let uses_dichotic_split = matches!(
+            self.entrainment_mode,
+            TonnetzEntrainmentMode::BinauralDichotic | TonnetzEntrainmentMode::Hybrid
+        );
+        let min_voice_hz = 0.5 * anchor;
+        if uses_dichotic_split && (min_voice_hz - 0.5 * self.beat_hz) < 20.0 {
+            return Err(format!(
+                "minimum voice frequency ({min_voice_hz:.2} Hz) minus 0.5 * beat_hz ({:.2} Hz) must be >= 20.0 Hz",
+                0.5 * self.beat_hz
+            ));
         }
         // Highest 3rd harmonic at 2.5x register must remain well below Nyquist.
         if 3.0 * 2.5 * anchor + self.beat_hz >= 0.48 * f64::from(self.sample_rate) {
@@ -607,9 +622,10 @@ pub struct TonnetzHarmonyEngine {
     chord_frames: u64,
     transition_frames: u64,
     frame_in_chord: u64,
-    // Phase accumulators in [0, 2*pi) for left & right channels of all 3 voices + AM LFO.
+    // Phase accumulators in [0, 2*pi) for left, right, and diotic centre overtones + AM LFO.
     phase_l: [f64; 3],
     phase_r: [f64; 3],
+    phase_c: [f64; 3],
     am_phase: f64,
     // 12 ms linear parameter smoothers for click-free live dynamics updates.
     ramp_frames: usize,
@@ -656,6 +672,7 @@ impl TonnetzHarmonyEngine {
             frame_in_chord: transition_frames, // start settled on tonic triad
             phase_l: [0.0; 3],
             phase_r: [0.0; 3],
+            phase_c: [0.0; 3],
             am_phase: 0.0,
             ramp_frames,
             harmonic_warmth_ramp,
@@ -888,13 +905,17 @@ impl TonnetzHarmonyEngine {
                     } else {
                         beat_half
                     };
-                let f_l = (f - split).max(20.0);
-                let f_r = (f + split).max(20.0);
+                let f_l = f - split;
+                let f_r = f + split;
                 let pl = self.phase_l[v];
                 let pr = self.phase_r[v];
+                let pc = self.phase_c[v];
 
-                let sig_l = libm::sin(pl) + w2 * libm::sin(2.0 * pl) + w3 * libm::sin(3.0 * pl);
-                let sig_r = libm::sin(pr) + w2 * libm::sin(2.0 * pr) + w3 * libm::sin(3.0 * pr);
+                // Keep 2nd and 3rd overtones strictly diotic at 2*f and 3*f so dichotic
+                // modes never emit unintended 2*beat_hz or 3*beat_hz binaural beats.
+                let overtones = w2 * libm::sin(2.0 * pc) + w3 * libm::sin(3.0 * pc);
+                let sig_l = libm::sin(pl) + overtones;
+                let sig_r = libm::sin(pr) + overtones;
                 sum_l += weight * sig_l;
                 sum_r += weight * sig_r;
 
@@ -906,8 +927,13 @@ impl TonnetzHarmonyEngine {
                 if next_pr >= TAU {
                     next_pr = libm::fmod(next_pr, TAU);
                 }
+                let mut next_pc = pc + TAU * f * self.inv_sr;
+                if next_pc >= TAU {
+                    next_pc = libm::fmod(next_pc, TAU);
+                }
                 self.phase_l[v] = next_pl;
                 self.phase_r[v] = next_pr;
+                self.phase_c[v] = next_pc;
             }
 
             let scale = voice_norm * am_env;
@@ -968,6 +994,7 @@ impl TonnetzHarmonyEngine {
         self.frame_in_chord = self.transition_frames;
         self.phase_l = [0.0; 3];
         self.phase_r = [0.0; 3];
+        self.phase_c = [0.0; 3];
         self.am_phase = 0.0;
         self.harmonic_warmth_ramp.snap(self.config.harmonic_warmth);
         self.am_depth_ramp.snap(self.config.am_depth);
@@ -1209,6 +1236,95 @@ mod tests {
             (post_l[0] - cl[1023]).abs() < 0.05,
             "mid-stream gain update must glide without step click"
         );
+    }
+
+    #[test]
+    fn binaural_dichotic_overtones_are_diotic_without_harmonic_beats_or_wrap_clicks() {
+        let sr = 48_000_u32;
+        let mut cfg = TonnetzConfig::default_for(sr, 4.0, 2026);
+        cfg.anchor_hz = Some(220.0);
+        cfg.entrainment_mode = TonnetzEntrainmentMode::BinauralDichotic;
+        cfg.chord_duration_s = 10.0;
+        cfg.harmonic_warmth = 1.0;
+        cfg.gain = 0.5;
+        let mut engine = TonnetzHarmonyEngine::new(cfg).expect("valid config");
+
+        let n = 48_000;
+        let mut left = vec![0.0_f32; n];
+        let mut right = vec![0.0_f32; n];
+        engine
+            .process_block(&mut left, &mut right)
+            .expect("render block");
+
+        let dft_mag = |buf: &[f64], freq_hz: f64| -> f64 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let w = TAU * freq_hz / f64::from(sr);
+            for (i, &s) in buf.iter().enumerate() {
+                let angle = w * (i as f64);
+                re += s * libm::cos(angle);
+                im -= s * libm::sin(angle);
+            }
+            2.0 * libm::hypot(re, im) / (buf.len() as f64)
+        };
+
+        let diff: Vec<f64> = left
+            .iter()
+            .zip(right.iter())
+            .map(|(&l, &r)| f64::from(l) - f64::from(r))
+            .collect();
+        let sum: Vec<f64> = left
+            .iter()
+            .zip(right.iter())
+            .map(|(&l, &r)| f64::from(l) + f64::from(r))
+            .collect();
+
+        assert!(dft_mag(&diff, 218.0) > 0.05);
+        assert!(dft_mag(&diff, 222.0) > 0.05);
+        assert!(dft_mag(&sum, 440.0) > 0.02, "2nd harmonic missing from L+R");
+        assert!(
+            dft_mag(&sum, 660.0) > 0.008,
+            "3rd harmonic missing from L+R"
+        );
+        for spurious_hz in [436.0, 440.0, 444.0, 654.0, 660.0, 666.0] {
+            let mag = dft_mag(&diff, spurious_hz);
+            assert!(
+                mag < 1.0e-5,
+                "spurious dichotic overtone energy {mag:.3e} detected in L-R at {spurious_hz} Hz"
+            );
+        }
+
+        let mut max_delta = 0.0_f32;
+        for i in 1..n {
+            max_delta = max_delta
+                .max((left[i] - left[i - 1]).abs())
+                .max((right[i] - right[i - 1]).abs());
+        }
+        assert!(
+            max_delta < 0.08,
+            "detected phase-wrap discontinuity in Tonnetz overtones: max_delta={max_delta}"
+        );
+    }
+
+    #[test]
+    fn validate_refuses_dichotic_low_register_beat_collapse_and_allows_am() {
+        let mut cfg = TonnetzConfig::default_for(48_000, 40.0, 1);
+        cfg.anchor_hz = Some(65.0);
+        cfg.entrainment_mode = TonnetzEntrainmentMode::BinauralDichotic;
+        assert!(TonnetzHarmonyEngine::new(cfg).is_err());
+
+        cfg.entrainment_mode = TonnetzEntrainmentMode::Hybrid;
+        assert!(TonnetzHarmonyEngine::new(cfg).is_err());
+
+        cfg.entrainment_mode = TonnetzEntrainmentMode::BinauralDichotic;
+        cfg.beat_hz = 25.1;
+        assert!(TonnetzHarmonyEngine::new(cfg).is_err());
+        cfg.beat_hz = 25.0;
+        assert!(TonnetzHarmonyEngine::new(cfg).is_ok());
+
+        cfg.entrainment_mode = TonnetzEntrainmentMode::AmplitudeModulated;
+        cfg.beat_hz = 40.0;
+        assert!(TonnetzHarmonyEngine::new(cfg).is_ok());
     }
 
     #[test]

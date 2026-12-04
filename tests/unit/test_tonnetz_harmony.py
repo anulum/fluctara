@@ -198,3 +198,87 @@ process.stdout.write(JSON.stringify({{ pcm, snap }}));
     assert max_diff <= 1.0e-6, f"PyO3 vs wasm32 Tonnetz PCM diff {max_diff} exceeded 1e-6"
     assert int(wasm_out["snap"][0]) == py_snap["root_pc"]
     assert abs(wasm_out["snap"][7] - py_snap["tonic_drift_cents"]) < 1.0e-12
+
+
+def test_tonnetz_diotic_overtones_and_low_register_validation_pyo3_and_wasm(
+    tmp_path: Path,
+) -> None:
+    """Dichotic modes keep 2nd/3rd overtones diotic and refuse min_voice - 0.5*beat < 20 Hz."""
+    sr = 48_000
+    eng = fluctara_engine.RustTonnetzHarmonyEngine(
+        sr,
+        4.0,
+        2026,
+        {
+            "anchor_hz": 220.0,
+            "entrainment_mode": "binaural_dichotic",
+            "chord_duration_s": 10.0,
+            "harmonic_warmth": 1.0,
+            "gain": 0.5,
+        },
+    )
+    left, right = eng.render_stereo(sr)
+    l_arr = np.asarray(left, dtype=np.float64)
+    r_arr = np.asarray(right, dtype=np.float64)
+    diff_spec = 2.0 * np.abs(np.fft.rfft(l_arr - r_arr)) / sr
+    sum_spec = 2.0 * np.abs(np.fft.rfft(l_arr + r_arr)) / sr
+
+    assert diff_spec[218] > 0.05 and diff_spec[222] > 0.05
+    assert sum_spec[440] > 0.02 and sum_spec[660] > 0.008
+    for hz in (436, 440, 444, 654, 660, 666):
+        assert diff_spec[hz] < 1.0e-5, f"spurious L-R overtone peak {diff_spec[hz]} at {hz} Hz"
+
+    with pytest.raises(ValueError, match="20.0 Hz"):
+        fluctara_engine.RustTonnetzHarmonyEngine(
+            sr,
+            40.0,
+            2026,
+            {"anchor_hz": 65.0, "entrainment_mode": "binaural_dichotic"},
+        )
+    with pytest.raises(ValueError, match="20.0 Hz"):
+        fluctara_engine.RustTonnetzHarmonyEngine(
+            sr,
+            40.0,
+            2026,
+            {"anchor_hz": 65.0, "entrainment_mode": "hybrid"},
+        )
+    am_eng = fluctara_engine.RustTonnetzHarmonyEngine(
+        sr,
+        40.0,
+        2026,
+        {"anchor_hz": 65.0, "entrainment_mode": "amplitude_modulated"},
+    )
+    assert len(am_eng.render_stereo(256)[0]) == 256
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    repo_root = Path(__file__).resolve().parents[2]
+    wasm_dir = repo_root / "src" / "fluctara" / "static" / "wasm"
+    mjs_glue = tmp_path / "fluctara_wasm.mjs"
+    mjs_glue.write_bytes((wasm_dir / "fluctara_wasm.js").read_bytes())
+    driver = tmp_path / "check_tonnetz_refusal.mjs"
+    driver.write_text(
+        f"""
+import {{ readFileSync }} from "node:fs";
+import init, {{ WasmTonnetzHarmonyEngine }} from {json.dumps(mjs_glue.as_uri())};
+const wasmBytes = readFileSync({json.dumps(str(wasm_dir / "fluctara_wasm_bg.wasm"))});
+await init({{ module_or_path: wasmBytes }});
+let refused = false;
+let msg = "";
+try {{
+  new WasmTonnetzHarmonyEngine(48000, 40.0, 2026n, 0, 65.0, 0);
+}} catch (err) {{
+  refused = true;
+  msg = String(err);
+}}
+const am = new WasmTonnetzHarmonyEngine(48000, 40.0, 2026n, 0, 65.0, 1);
+const pcm = am.render_stereo_interleaved(64);
+am.free();
+process.stdout.write(JSON.stringify({{ refused, msg, amLen: pcm.length }}));
+""",
+        encoding="utf-8",
+    )
+    proc = subprocess.run([node_bin, str(driver)], check=True, capture_output=True, text=True)
+    res = json.loads(proc.stdout)
+    assert res["refused"] is True and "20.0 Hz" in res["msg"]
+    assert res["amLen"] == 128
