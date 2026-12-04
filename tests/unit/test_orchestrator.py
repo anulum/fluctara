@@ -1173,11 +1173,14 @@ def test_cleanup_disconnects_device() -> None:
     dm.disconnect.assert_called_once_with("dev1")
 
 
-def test_unusable_glucose_is_refused_before_the_tick_scores_it() -> None:
+def test_unusable_glucose_is_refused_before_the_tick_scores_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Overflowing or non-finite glucose never reaches the report builder."""
     orch = SessionOrchestrator()
     orch._state = SessionState.ENTRAINING
-    orch._cgm = MagicMock()
+    cgm = MagicMock()
+    monkeypatch.setattr(orch, "_cgm", cgm)
     with pytest.raises(CgmReadingRejected, match="20 to 600"):
         orch.tick({"cgm_readings": [{"value_mg_dl": 1e200}, {"value_mg_dl": 0}]})
-    orch._cgm.summarize.assert_not_called()
+    cgm.summarize.assert_not_called()

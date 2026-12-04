@@ -155,7 +155,7 @@ def test_licence_text_is_delivered_not_merely_referenced() -> None:
 
 def test_sqlalchemy_is_required_and_ort_stays_on_the_rc15_pin() -> None:
     """SQLAlchemy is imported on the request path, and ort has no 2.0 stable release."""
-    project = cast(dict[str, Any], pyproject_project())
+    project = pyproject_project()
     dependencies = cast(list[str], project["dependencies"])
     extras = cast(dict[str, list[str]], project["optional-dependencies"])
     assert any(item.startswith("sqlalchemy>") for item in dependencies)

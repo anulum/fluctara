@@ -65,6 +65,7 @@ class CgmReadingRejected(ValueError):
     """A client glucose reading is not a finite value in the admitted range."""
 
     def __init__(self) -> None:
+        """Carry the fixed refusal message, never the rejected value."""
         super().__init__(CGM_READING_REFUSED)
 
 
@@ -103,6 +104,7 @@ class SessionSafetyUnavailable(RuntimeError):
     """EVS, biometrics, or the coordinator did not initialise, so no session may start."""
 
     def __init__(self, subsystems: tuple[str, ...]) -> None:
+        """Name the ``subsystems`` that failed to initialise."""
         self.subsystems = subsystems
         names = ", ".join(subsystems)
         super().__init__(f"safety-critical session subsystem unavailable: {names}")

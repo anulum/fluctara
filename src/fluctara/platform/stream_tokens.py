@@ -45,6 +45,7 @@ class RetiredStreamToken(Exception):
     """The token matches the retired raw-secret HMAC and is refused."""
 
     def __init__(self) -> None:
+        """Carry the fixed message that tells the client to request a new token."""
         super().__init__(RETIRED_STREAM_TOKEN_MESSAGE)
 
 

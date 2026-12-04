@@ -400,7 +400,7 @@ def test_broken_socket_before_join_and_dead_room_view_cleanup(
     channels = _RoomChannels()
     from fluctara.ws import backplane as bp_mod
 
-    bp_mod._active = channels
+    monkeypatch.setattr(bp_mod, "_active", channels)
 
     async def _exercise() -> str:
         # 1. Socket fails outbound before ever joining a room -> _evict_dead no-ops safely.
@@ -483,10 +483,10 @@ def test_rejoin_before_the_unsubscribe_task_keeps_the_channel(
     channels = _RoomChannels()
     from fluctara.ws import backplane as bp_mod
 
-    bp_mod._active = channels
+    monkeypatch.setattr(bp_mod, "_active", channels)
     held: list[Any] = []
     seen: list[str] = []
-    real_ensure = ws_group.asyncio.ensure_future
+    real_ensure = asyncio.ensure_future
 
     def _hold_unsubscribe(coro: Any, *args: Any, **kwargs: Any) -> Any:
         name = getattr(getattr(coro, "cr_code", None), "co_name", "")
@@ -506,7 +506,7 @@ def test_rejoin_before_the_unsubscribe_task_keeps_the_channel(
             created = await host.recv_type("room_created")
             rid = str(created["room_id"])
             code = str(created["join_code"])
-            monkeypatch.setattr(ws_group.asyncio, "ensure_future", _hold_unsubscribe)
+            monkeypatch.setattr(asyncio, "ensure_future", _hold_unsubscribe)
             host.fail_outbound()
             await ws_group.announce_ended(rid)
             for _ in range(30):
@@ -526,7 +526,7 @@ def test_rejoin_before_the_unsubscribe_task_keeps_the_channel(
             assert rid in ws_group._room_clients
             return rid
         finally:
-            monkeypatch.setattr(ws_group.asyncio, "ensure_future", real_ensure)
+            monkeypatch.setattr(asyncio, "ensure_future", real_ensure)
             await guest.close()
             await host.close()
 
