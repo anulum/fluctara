@@ -1184,3 +1184,27 @@ def test_unusable_glucose_is_refused_before_the_tick_scores_it(
     with pytest.raises(CgmReadingRejected, match="20 to 600"):
         orch.tick({"cgm_readings": [{"value_mg_dl": 1e200}, {"value_mg_dl": 0}]})
     cgm.summarize.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "readings",
+    [
+        pytest.param({"value_mg_dl": 100}, id="readings-not-a-list"),
+        pytest.param([100], id="reading-not-an-object"),
+        pytest.param([{"glucose": 100}], id="reading-without-a-value"),
+        pytest.param([{"value_mg_dl": True}], id="boolean-value"),
+        pytest.param([{"value_mg_dl": "100"}], id="text-value"),
+    ],
+)
+def test_malformed_glucose_readings_are_refused_before_the_tick_scores_them(
+    monkeypatch: pytest.MonkeyPatch,
+    readings: object,
+) -> None:
+    """A reading list that is not a list of numeric values is refused, not summarised."""
+    orch = SessionOrchestrator()
+    orch._state = SessionState.ENTRAINING
+    cgm = MagicMock()
+    monkeypatch.setattr(orch, "_cgm", cgm)
+    with pytest.raises(CgmReadingRejected, match="20 to 600"):
+        orch.tick({"cgm_readings": readings})
+    cgm.summarize.assert_not_called()
