@@ -68,6 +68,8 @@
 }
 
 .sensory-main .breadcrumbs {
+  max-width: none;
+  margin-inline: 0;
   padding-inline: 0;
   margin-bottom: 4px;
 }
@@ -176,6 +178,7 @@
 }
 
 #body-atlas,
+#loop-list,
 #regional-zoom-drawer,
 #anatomy-reference,
 #compatibility,
@@ -222,6 +225,7 @@
   }
 
   #body-atlas,
+  #loop-list,
   #regional-zoom-drawer,
   #anatomy-reference,
   #compatibility,

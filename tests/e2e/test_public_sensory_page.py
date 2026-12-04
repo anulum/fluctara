@@ -852,6 +852,37 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
             assert metrics["rhythm"].strip(), f"{loop.id}: missing rhythm caption"
             assert metrics["tracksBeforeMarkers"] is True
 
+        # Desktop Loops pill clears sticky jump bar on both first click and repeat click.
+        page.locator('#sensory-jump-bar a[href="#loop-list"]').click()
+        assert page.evaluate("window.location.hash") == "#loop-list"
+        loop_settled_js = """() => {
+            const jb = document.querySelector('.sensory-jump').getBoundingClientRect().bottom;
+            const top = document.getElementById('loop-list').getBoundingClientRect().top;
+            return top >= jb - 1 && top < 900;
+        }"""
+        page.wait_for_function(loop_settled_js, timeout=5000)
+        d_jump_bottom = page.locator(".sensory-jump").evaluate(
+            "el => el.getBoundingClientRect().bottom"
+        )
+        d_loop_top = page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top")
+        assert d_jump_bottom - 1 <= d_loop_top < 900, (
+            f"desktop #loop-list first click top {d_loop_top} vs jump bar {d_jump_bottom}"
+        )
+        page.evaluate("window.scrollTo({ top: 2200, behavior: 'instant' })")
+        assert page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top") < 0
+        page.locator('#sensory-jump-bar a[href="#loop-list"]').click()
+        page.wait_for_function(loop_settled_js, timeout=5000)
+        d_jump_bottom_repeat = page.locator(".sensory-jump").evaluate(
+            "el => el.getBoundingClientRect().bottom"
+        )
+        d_loop_top_repeat = page.locator("#loop-list").evaluate(
+            "el => el.getBoundingClientRect().top"
+        )
+        assert d_jump_bottom_repeat - 1 <= d_loop_top_repeat < 900, (
+            f"desktop #loop-list repeat click top {d_loop_top_repeat} "
+            f"vs jump bar {d_jump_bottom_repeat}"
+        )
+
         # Switching figure & proportion keeps active loop rendered without errors.
         page.locator('.fig-btn[data-figure="female"]').click()
         page.locator('.prop-btn[data-proportion="broad"]').click()
@@ -867,13 +898,70 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
         assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
         mob_height = mob_page.evaluate("document.documentElement.scrollHeight")
         assert mob_height <= 12_000, f"expected mobile /sensory/ <= 12000px, got {mob_height}"
-        assert mob_page.locator("#sensory-jump-bar a").count() == 6
+        assert mob_page.locator("#sensory-jump-bar a").count() == 7
         assert mob_page.locator("#compatibility details.mobile-fold").evaluate("el => el.open") is (
             False
         )
         mob_page.locator('#sensory-jump-bar a[href="#compatibility"]').click()
         assert mob_page.locator("#compatibility details.mobile-fold").evaluate("el => el.open") is (
             True
+        )
+        assert (
+            mob_page.locator("#for-researchers details.mobile-fold").evaluate("el => el.open")
+            is False
+        )
+        eco_jump = mob_page.locator('#sensory-jump-bar a[href="#ecosystem-explorer"]')
+        eco_jump.scroll_into_view_if_needed()
+        eco_jump.click()
+        assert mob_page.evaluate("window.location.hash") == "#ecosystem-explorer"
+        assert (
+            mob_page.locator("#for-researchers details.mobile-fold").evaluate("el => el.open")
+            is True
+        )
+        jump_bottom = mob_page.locator(".sensory-jump").evaluate(
+            "el => el.getBoundingClientRect().bottom"
+        )
+        eco_top = mob_page.locator("#eco-heading").evaluate("el => el.getBoundingClientRect().top")
+        assert eco_top >= jump_bottom - 1, (
+            f"mobile #eco-heading top {eco_top} overlaps jump bar {jump_bottom}"
+        )
+        # Repeat click while hash is already #ecosystem-explorer still re-opens the fold cleanly.
+        mob_page.locator("#for-researchers details.mobile-fold").evaluate(
+            "el => { el.open = false; }"
+        )
+        eco_jump.click()
+        assert (
+            mob_page.locator("#for-researchers details.mobile-fold").evaluate("el => el.open")
+            is True
+        )
+        eco_top_repeat = mob_page.locator("#eco-heading").evaluate(
+            "el => el.getBoundingClientRect().top"
+        )
+        assert eco_top_repeat >= jump_bottom - 1, (
+            f"repeat mobile #eco-heading top {eco_top_repeat} overlaps jump bar {jump_bottom}"
+        )
+        # Loops pill (#loop-list) clears sticky jump bar on first click AND repeat click.
+        loops_jump = mob_page.locator('#sensory-jump-bar a[href="#loop-list"]')
+        loops_jump.scroll_into_view_if_needed()
+        ctrl_not_prevented = loops_jump.evaluate(
+            "el => el.dispatchEvent("
+            "new MouseEvent('click', {bubbles: true, cancelable: true, button: 0, ctrlKey: true}))"
+        )
+        assert ctrl_not_prevented is True
+        loops_jump.click()
+        assert mob_page.evaluate("window.location.hash") == "#loop-list"
+        loop_top = mob_page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top")
+        assert jump_bottom - 1 <= loop_top < 844, (
+            f"mobile #loop-list first click top {loop_top} vs jump bar {jump_bottom}"
+        )
+        mob_page.evaluate("window.scrollTo(0, 0)")
+        assert mob_page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top") > 844
+        loops_jump.click()
+        loop_top_repeat = mob_page.locator("#loop-list").evaluate(
+            "el => el.getBoundingClientRect().top"
+        )
+        assert jump_bottom - 1 <= loop_top_repeat < 844, (
+            f"mobile #loop-list repeat click top {loop_top_repeat} vs jump bar {jump_bottom}"
         )
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:

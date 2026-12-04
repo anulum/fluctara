@@ -519,6 +519,17 @@
     } else {
       target.appendChild(explorer);
     }
+    var jumpBar = document.getElementById('sensory-jump-bar');
+    if (jumpBar && !jumpBar.querySelector('a[href="#ecosystem-explorer"]')) {
+      var jumpLink = el('a', '', 'Ecosystem');
+      jumpLink.href = '#ecosystem-explorer';
+      var invLink = jumpBar.querySelector('a[href="#table-heading"]');
+      if (invLink) {
+        jumpBar.insertBefore(jumpLink, invLink);
+      } else {
+        jumpBar.appendChild(jumpLink);
+      }
+    }
     handleHash();
   }
 

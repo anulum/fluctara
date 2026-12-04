@@ -20,6 +20,23 @@
     byDeviceType[dev.device_type] = dev;
   });
 
+  var loopById = Object.create(null);
+  if (Array.isArray(snapshot.loops)) {
+    snapshot.loops.forEach(function (lp) {
+      if (lp && lp.id) {
+        loopById[lp.id] = lp;
+      }
+    });
+  }
+
+  function resolveLoopId(rawId) {
+    if (rawId.indexOf('loop-') !== 0) {
+      return '';
+    }
+    var candidate = rawId.slice(5);
+    return loopById[candidate] ? candidate : '';
+  }
+
   var goalById = Object.create(null);
   guide.goals.forEach(function (g) {
     goalById[g.id] = g;
@@ -464,6 +481,13 @@
         d.open = true;
       });
     }
+    var sec = typeof node.closest === 'function' ? node.closest('section') : null;
+    if (sec) {
+      var secFold = sec.querySelector(':scope > details.mobile-fold');
+      if (secFold) {
+        secFold.open = true;
+      }
+    }
   }
 
   function wrapFold(container, skipCount, summaryLabel) {
@@ -556,11 +580,45 @@
       sec.appendChild(wrap);
     });
 
-    document.querySelectorAll('#sensory-jump-bar a[href^="#"]').forEach(function (a) {
-      a.addEventListener('click', function () {
-        openFoldFor((a.getAttribute('href') || '').slice(1));
-      });
-    });
+    var mainEl = document.querySelector('.sensory-main');
+    if (mainEl) {
+      mainEl.addEventListener(
+        'click',
+        function (ev) {
+          var link = ev.target && ev.target.closest ? ev.target.closest('a[href^="#"]') : null;
+          if (!link || ev.defaultPrevented) {
+            return;
+          }
+          if (link.classList && link.classList.contains('zoom-index-link')) {
+            return;
+          }
+          if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) {
+            ev.stopPropagation();
+            return;
+          }
+          var id = (link.getAttribute('href') || '').slice(1).trim();
+          if (!id) {
+            return;
+          }
+          ev.preventDefault();
+          ev.stopPropagation();
+          openFoldFor(id);
+          if (window.location.hash !== '#' + id) {
+            window.location.hash = '#' + id;
+          } else {
+            window.dispatchEvent(new Event('hashchange'));
+          }
+          var exact = byDeviceType[id] ? id : id.replace(/-/g, '_');
+          if (!resolveLoopId(id) && !byDeviceType[exact]) {
+            var target = document.getElementById(id);
+            if (target && typeof target.scrollIntoView === 'function') {
+              target.scrollIntoView({ behavior: 'auto', block: 'start' });
+            }
+          }
+        },
+        true
+      );
+    }
   }
 
   function applyHash() {
@@ -569,11 +627,11 @@
       return;
     }
     openFoldFor(raw);
-    if (raw.indexOf('loop-') === 0) {
-      var loopId = raw.slice(5);
+    var matchedLoopId = resolveLoopId(raw);
+    if (matchedLoopId) {
       var ctrl = window.FLUCTARA_SENSORY_CONTROLLER;
-      if (ctrl && ctrl.selectLoop(loopId)) {
-        var loopBtn = document.getElementById('loop-' + loopId);
+      if (ctrl && ctrl.selectLoop(matchedLoopId)) {
+        var loopBtn = document.getElementById('loop-' + matchedLoopId);
         if (loopBtn && typeof loopBtn.scrollIntoView === 'function') {
           loopBtn.scrollIntoView({ behavior: 'auto', block: 'center' });
         }

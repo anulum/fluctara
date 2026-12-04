@@ -814,6 +814,20 @@ def test_topic_breadcrumbs_and_sensory_anchor_scroll_clearance_css() -> None:
     assert len(topic_css.encode("utf-8")) <= 20_000
 
     sensory_css = (SITE / "css/sensory.css").read_text(encoding="utf-8")
+    sensory_crumbs = re.search(r"\.sensory-main\s+\.breadcrumbs\s*\{([^}]*)\}", sensory_css)
+    assert sensory_crumbs is not None
+    assert "max-width: none" in sensory_crumbs.group(1)
+    assert "margin-inline: 0" in sensory_crumbs.group(1)
+    assert sensory_css.count("#loop-list") >= 2
     assert "#ecosystem-explorer" in sensory_css
     assert "#regional-zoom-drawer" in sensory_css
     assert "scroll-margin-top: calc(var(--nav-height) + 52px)" in sensory_css
+
+    eco_js = (SITE / "js/sensory-ecosystem.js").read_text(encoding="utf-8")
+    assert "sensory-jump-bar" in eco_js
+    assert 'a[href="#ecosystem-explorer"]' in eco_js
+
+    guide_js = (SITE / "js/sensory-guide.js").read_text(encoding="utf-8")
+    assert "resolveLoopId" in guide_js
+    assert "window.location.hash" in guide_js
+    assert 'a[href^="#"]' in guide_js

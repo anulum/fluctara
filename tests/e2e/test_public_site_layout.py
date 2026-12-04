@@ -332,10 +332,10 @@ def test_landing_display_typography_height_and_explore_hub_layout(
     assert public_page.locator('.topic-legal-strip a[href="/terms-of-sale/"]').count() == 1
     assert public_page.locator('.topic-legal-strip a[href="/statutory-rights/"]').count() == 1
 
-    # Topic breadcrumbs align with h1 (no double container padding) and /sensory/ clears jump bar.
+    # Topic and /sensory/ breadcrumbs align with h1; /sensory/ targets clear the sticky jump bar.
     for width in (390, 1280):
         public_page.set_viewport_size({"width": width, "height": 900})
-        for route in ("/technology/", "/safety/", "/explore/"):
+        for route in ("/technology/", "/safety/", "/explore/", "/sensory/"):
             public_page.goto(public_site_url + route, wait_until="load")
             crumb_left = public_page.locator(".breadcrumbs ol").evaluate(
                 "el => el.getBoundingClientRect().left"
