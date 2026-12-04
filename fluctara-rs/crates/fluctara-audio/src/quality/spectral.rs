@@ -10,46 +10,12 @@
 
 use std::f64::consts::TAU;
 
+use fluctara_dsp_core::{Radix2FftPlan64, RealFftPlan64};
+
 use super::contracts::{
     ChannelPairObservation, ChannelSpectralObservation, MidSideSpectralObservation,
     SpectralObservation,
 };
-
-fn fft_in_place(real: &mut [f64], imaginary: &mut [f64]) {
-    let n = real.len();
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-        if i < j {
-            real.swap(i, j);
-            imaginary.swap(i, j);
-        }
-    }
-    let mut length = 2;
-    while length <= n {
-        let angle = -TAU / length as f64;
-        for offset in (0..n).step_by(length) {
-            for index in 0..length / 2 {
-                let cosine = (angle * index as f64).cos();
-                let sine = (angle * index as f64).sin();
-                let right = offset + index + length / 2;
-                let left = offset + index;
-                let tr = cosine * real[right] - sine * imaginary[right];
-                let ti = sine * real[right] + cosine * imaginary[right];
-                real[right] = real[left] - tr;
-                imaginary[right] = imaginary[left] - ti;
-                real[left] += tr;
-                imaginary[left] += ti;
-            }
-        }
-        length *= 2;
-    }
-}
 
 fn summarize_power(
     power: &[f64],
@@ -99,17 +65,43 @@ pub(super) fn analyze_channels_spectral(
 
     if channels.len() == 1 {
         let mut power = vec![0.0; half_bins];
-        let mut real = vec![0.0; window_frames];
-        let mut imag = vec![0.0; window_frames];
         let samples = &channels[0];
-        for &start in &starts {
-            for (index, &w) in hann.iter().enumerate() {
-                real[index] = f64::from(samples.get(start + index).copied().unwrap_or(0.0)) * w;
-                imag[index] = 0.0;
+        if window_frames >= 4 {
+            let plan = RealFftPlan64::new(window_frames);
+            let mut windowed = vec![0.0; window_frames];
+            let mut spec_re = vec![0.0; half_bins];
+            let mut spec_im = vec![0.0; half_bins];
+            let mut sc_re = vec![0.0; plan.scratch_len()];
+            let mut sc_im = vec![0.0; plan.scratch_len()];
+            for &start in &starts {
+                for (index, &w) in hann.iter().enumerate() {
+                    windowed[index] =
+                        f64::from(samples.get(start + index).copied().unwrap_or(0.0)) * w;
+                }
+                plan.rfft_split(
+                    &windowed,
+                    &mut spec_re,
+                    &mut spec_im,
+                    &mut sc_re,
+                    &mut sc_im,
+                );
+                for bin in 0..half_bins {
+                    power[bin] += spec_re[bin] * spec_re[bin] + spec_im[bin] * spec_im[bin];
+                }
             }
-            fft_in_place(&mut real, &mut imag);
-            for bin in 0..half_bins {
-                power[bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+        } else {
+            let plan = Radix2FftPlan64::new(window_frames);
+            let mut real = vec![0.0; window_frames];
+            let mut imag = vec![0.0; window_frames];
+            for &start in &starts {
+                for (index, &w) in hann.iter().enumerate() {
+                    real[index] = f64::from(samples.get(start + index).copied().unwrap_or(0.0)) * w;
+                    imag[index] = 0.0;
+                }
+                plan.fft_split_in_place(&mut real, &mut imag);
+                for bin in 0..half_bins {
+                    power[bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+                }
             }
         }
         let (centroid_hz, high_band_fraction) =
@@ -129,6 +121,7 @@ pub(super) fn analyze_channels_spectral(
         // Pack f32-averaged mid = (L + R) / 2 as real and side = (L - R) / 2 as imaginary into
         // one complex FFT per window: preserves bit-exact v2 mono centroid parity while deriving
         // L = M + S and R = M - S in the exact same single FFT pass.
+        let plan = Radix2FftPlan64::new(window_frames);
         let mut power_l = vec![0.0; half_bins];
         let mut power_r = vec![0.0; half_bins];
         let mut power_mid = vec![0.0; half_bins];
@@ -146,7 +139,7 @@ pub(super) fn analyze_channels_spectral(
                 real[index] = f64::from(mid) * w;
                 imag[index] = f64::from(side) * w;
             }
-            fft_in_place(&mut real, &mut imag);
+            plan.fft_split_in_place(&mut real, &mut imag);
             for bin in 0..half_bins {
                 let mirror = if bin == 0 { 0 } else { window_frames - bin };
                 let zr_k = real[bin];
@@ -219,22 +212,38 @@ pub(super) fn analyze_channels_spectral(
     let mut power_mono = vec![0.0; half_bins];
     let mut power_mid = vec![0.0; half_bins];
     let mut power_side = vec![0.0; half_bins];
-    let mut real = vec![0.0; window_frames];
-    let mut imag = vec![0.0; window_frames];
     let mut ch_re = vec![vec![0.0; half_bins]; channels.len()];
     let mut ch_im = vec![vec![0.0; half_bins]; channels.len()];
     let inv_channels = 1.0 / channels.len() as f64;
+    let real_plan = (window_frames >= 4).then(|| RealFftPlan64::new(window_frames));
+    let complex_plan = (window_frames < 4).then(|| Radix2FftPlan64::new(window_frames));
+    let mut windowed = vec![0.0; window_frames];
+    let mut imag = vec![0.0; window_frames];
+    let mut sc_re = vec![0.0; window_frames / 2];
+    let mut sc_im = vec![0.0; window_frames / 2];
     for &start in &starts {
         for (ch_idx, channel) in channels.iter().enumerate() {
             for (index, &w) in hann.iter().enumerate() {
-                real[index] = f64::from(channel.get(start + index).copied().unwrap_or(0.0)) * w;
-                imag[index] = 0.0;
+                windowed[index] = f64::from(channel.get(start + index).copied().unwrap_or(0.0)) * w;
             }
-            fft_in_place(&mut real, &mut imag);
-            ch_re[ch_idx][..half_bins].copy_from_slice(&real[..half_bins]);
-            ch_im[ch_idx][..half_bins].copy_from_slice(&imag[..half_bins]);
+            if let Some(plan) = &real_plan {
+                plan.rfft_split(
+                    &windowed,
+                    &mut ch_re[ch_idx],
+                    &mut ch_im[ch_idx],
+                    &mut sc_re,
+                    &mut sc_im,
+                );
+            } else if let Some(plan) = &complex_plan {
+                imag.fill(0.0);
+                plan.fft_split_in_place(&mut windowed, &mut imag);
+                ch_re[ch_idx][..half_bins].copy_from_slice(&windowed[..half_bins]);
+                ch_im[ch_idx][..half_bins].copy_from_slice(&imag[..half_bins]);
+            }
             for bin in 0..half_bins {
-                channel_powers[ch_idx][bin] += real[bin] * real[bin] + imag[bin] * imag[bin];
+                let re_v = ch_re[ch_idx][bin];
+                let im_v = ch_im[ch_idx][bin];
+                channel_powers[ch_idx][bin] += re_v * re_v + im_v * im_v;
             }
         }
         for bin in 0..half_bins {

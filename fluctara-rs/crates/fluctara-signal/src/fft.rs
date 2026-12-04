@@ -8,6 +8,7 @@
 
 //! Radix-2 Cooley-Tukey FFT with Hanning window and power spectrum.
 
+use fluctara_dsp_core::Radix2FftPlan64;
 use num_complex::Complex64;
 use std::f64::consts::PI;
 
@@ -30,8 +31,7 @@ use std::f64::consts::PI;
 pub struct FFTProcessor {
     sample_rate: f64,
     window: Vec<f64>,
-    twiddles: Vec<num_complex::Complex64>,
-    bit_rev: Vec<usize>,
+    plan: Radix2FftPlan64,
 }
 
 impl FFTProcessor {
@@ -49,29 +49,12 @@ impl FFTProcessor {
             "window_size must be power of 2"
         );
         let window = hanning_window(window_size);
-
-        let mut twiddles = Vec::with_capacity(window_size / 2);
-        for k in 0..window_size / 2 {
-            let angle = -2.0 * std::f64::consts::PI * k as f64 / window_size as f64;
-            twiddles.push(num_complex::Complex64::new(angle.cos(), angle.sin()));
-        }
-
-        let mut bit_rev = vec![0; window_size];
-        for (i, slot) in bit_rev.iter_mut().enumerate() {
-            let mut rev = 0;
-            let mut temp_i = i;
-            for _ in 0..(window_size.trailing_zeros()) {
-                rev = (rev << 1) | (temp_i & 1);
-                temp_i >>= 1;
-            }
-            *slot = rev;
-        }
+        let plan = Radix2FftPlan64::new(window_size);
 
         Self {
             sample_rate,
             window,
-            twiddles,
-            bit_rev,
+            plan,
         }
     }
 
@@ -84,20 +67,13 @@ impl FFTProcessor {
     pub fn window_size(&self) -> usize {
         self.window.len()
     }
-    /// Apply the inverse transform by conjugation, then divide by `buf.len()`.
+    /// Apply the inverse transform by conjugating precomputed stage twiddles, then divide by `buf.len()`.
     ///
     /// No window is applied. The buffer must have exactly `window_size()` elements;
     /// the same shape and debug/release boundaries as `fft_in_place` apply.
     pub fn ifft_in_place(&self, buf: &mut [num_complex::Complex64]) {
-        let n = buf.len();
-        for d in buf.iter_mut() {
-            *d = d.conj();
-        }
-        self.fft_in_place(buf);
-        let scale = 1.0 / n as f64;
-        for d in buf.iter_mut() {
-            *d = d.conj() * scale;
-        }
+        self.plan
+            .ifft_complex_in_place(buf, |c| (c.re, c.im), Complex64::new);
     }
 
     /// Apply the unnormalised forward transform with negative exponential sign.
@@ -110,33 +86,8 @@ impl FFTProcessor {
     /// during indexing in release; a long buffer's trailing elements are untouched
     /// in release. Mismatched buffers are outside the transform contract.
     pub fn fft_in_place(&self, buf: &mut [num_complex::Complex64]) {
-        let n = self.window.len();
-        debug_assert_eq!(buf.len(), n);
-
-        // Bit-reversal
-        for i in 0..n {
-            let j = self.bit_rev[i];
-            if i < j {
-                buf.swap(i, j);
-            }
-        }
-
-        // Butterfly passes
-        let mut len = 2;
-        while len <= n {
-            let half = len / 2;
-            let step = n / len;
-            for start in (0..n).step_by(len) {
-                for k in 0..half {
-                    let w = self.twiddles[k * step];
-                    let u = buf[start + k];
-                    let t = w * buf[start + k + half];
-                    buf[start + k] = u + t;
-                    buf[start + k + half] = u - t;
-                }
-            }
-            len <<= 1;
-        }
+        self.plan
+            .fft_complex_in_place(buf, |c| (c.re, c.im), Complex64::new);
     }
 
     /// Return frequencies in Hz and Hann-windowed bin power.
@@ -377,46 +328,8 @@ pub fn fft_in_place(buf: &mut [Complex64]) {
     if n <= 1 {
         return;
     }
-
-    // Bit-reversal permutation
-    let mut j = 0usize;
-    for i in 1..n {
-        let mut bit = n >> 1;
-        while j & bit != 0 {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-        if i < j {
-            buf.swap(i, j);
-        }
-    }
-
-    // Precompute exact root-of-unity twiddles once to avoid iterative complex
-    // multiplication drift across large power-of-two transforms.
-    let twiddles: Vec<Complex64> = (0..n / 2)
-        .map(|k| {
-            let (sin, cos) = (-2.0 * PI * k as f64 / n as f64).sin_cos();
-            Complex64::new(cos, sin)
-        })
-        .collect();
-
-    // Butterfly passes
-    let mut len = 2;
-    while len <= n {
-        let half = len / 2;
-        let step = n / len;
-        for start in (0..n).step_by(len) {
-            for k in 0..half {
-                let w = twiddles[k * step];
-                let u = buf[start + k];
-                let t = w * buf[start + k + half];
-                buf[start + k] = u + t;
-                buf[start + k + half] = u - t;
-            }
-        }
-        len <<= 1;
-    }
+    let plan = Radix2FftPlan64::new(n);
+    plan.fft_complex_in_place(buf, |c| (c.re, c.im), Complex64::new);
 }
 
 #[cfg(test)]

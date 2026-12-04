@@ -55,8 +55,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+#[cfg(feature = "alloc")]
+extern crate alloc;
+
 /// Second-order Direct Form II Transposed biquads and ITU-R BS.1770-5 K-weighting cascades.
 pub mod biquad;
+/// Deterministic precomputed radix-2 complex and packed real FFT kernels.
+pub mod fft;
 /// Deterministic coloured noise (Kellet 3-tap pink, brown, blue, violet) and Kasdin velvet-pink filters.
 pub mod noise;
 /// Allocation-free phase accumulators, binaural, isochronic, and Studio tonal block kernels.
@@ -69,6 +74,12 @@ pub mod ramp;
 pub use biquad::{
     Biquad, KWeightingFilter, KWeightingStereo, MIN_K_WEIGHTING_SAMPLE_RATE_HZ, StereoBiquad,
     bandpass_biquad, k_weighting_biquads, k_weighting_coefficients, try_bandpass_biquad,
+};
+#[cfg(feature = "alloc")]
+pub use fft::{Radix2FftPlan64, RealFftPlan64};
+pub use fft::{
+    fft_interleaved_f64_with_tables, fft_split_f64_with_tables, fill_bit_reversal,
+    fill_radix2_twiddles_f64, radix2_twiddle_len,
 };
 pub use noise::{
     BROWN_HPF_CUTOFF_HZ, KASDIN_ORDER, KASDIN_POLE_RADIUS, Mulberry32, NoiseColor, NoiseCore,

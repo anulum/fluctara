@@ -7,6 +7,8 @@
 
 use std::f64::consts::PI;
 
+use fluctara_dsp_core::{Radix2FftPlan64, RealFftPlan64};
+
 /// Detect dominant cycles in a signal via FFT with Hann windowing.
 /// Returns Vec of (frequency_hz, amplitude, phase, power).
 pub fn detect_cycles(
@@ -138,22 +140,92 @@ pub fn cross_correlate(a: &[f64], b: &[f64], max_lag: usize) -> (f64, i32) {
     (best_corr, best_lag)
 }
 
-/// Simple real-valued FFT (DIT radix-2 or DFT for non-power-of-2).
-/// Returns (real_coeffs, imag_coeffs) of length n/2+1.
+/// Real-valued forward FFT returning `(real_coeffs, imag_coeffs)` of length `n / 2 + 1`.
+///
+/// Power-of-two lengths route directly through the shared packed [`RealFftPlan64`];
+/// arbitrary non-power-of-two lengths use exact `O(N log N)` Bluestein chirp-z convolution
+/// backed by [`Radix2FftPlan64`].
 fn rfft(data: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let n = data.len();
-    let n_bins = n / 2 + 1;
-    let mut re = vec![0.0; n_bins];
-    let mut im = vec![0.0; n_bins];
-
-    for k in 0..n_bins {
-        for (j, &x) in data.iter().enumerate() {
-            let angle = -2.0 * PI * k as f64 * j as f64 / n as f64;
-            re[k] += x * angle.cos();
-            im[k] += x * angle.sin();
-        }
+    if n == 0 {
+        return (Vec::new(), Vec::new());
     }
-    (re, im)
+    if n == 1 {
+        return (vec![data[0]], vec![0.0]);
+    }
+    if n == 2 {
+        return (vec![data[0] + data[1], data[0] - data[1]], vec![0.0, 0.0]);
+    }
+    if n.is_power_of_two() {
+        let plan = RealFftPlan64::new(n);
+        let mut out_re = vec![0.0_f64; plan.spectrum_len()];
+        let mut out_im = vec![0.0_f64; plan.spectrum_len()];
+        let mut sc_re = vec![0.0_f64; plan.scratch_len()];
+        let mut sc_im = vec![0.0_f64; plan.scratch_len()];
+        plan.rfft_split(data, &mut out_re, &mut out_im, &mut sc_re, &mut sc_im);
+        return (out_re, out_im);
+    }
+
+    // Bluestein chirp-z transform: exact O(N log N) DFT for arbitrary non-power-of-two `n`.
+    let m = (2 * n - 1).next_power_of_two();
+    let plan = Radix2FftPlan64::new(m);
+    let two_n = (2 * n) as u128;
+
+    let mut chirp_re = Vec::with_capacity(n);
+    let mut chirp_im = Vec::with_capacity(n);
+    for k in 0..n {
+        let k_u128 = k as u128;
+        let rem = ((k_u128 * k_u128) % two_n) as f64;
+        let angle = -PI * rem / (n as f64);
+        let (s, c) = libm::sincos(angle);
+        chirp_re.push(c);
+        chirp_im.push(s);
+    }
+
+    let mut a_re = vec![0.0_f64; m];
+    let mut a_im = vec![0.0_f64; m];
+    for j in 0..n {
+        a_re[j] = data[j] * chirp_re[j];
+        a_im[j] = data[j] * chirp_im[j];
+    }
+
+    let mut b_re = vec![0.0_f64; m];
+    let mut b_im = vec![0.0_f64; m];
+    b_re[0] = chirp_re[0];
+    b_im[0] = -chirp_im[0];
+    for k in 1..n {
+        let cr = chirp_re[k];
+        let ci = -chirp_im[k];
+        b_re[k] = cr;
+        b_im[k] = ci;
+        b_re[m - k] = cr;
+        b_im[m - k] = ci;
+    }
+
+    plan.fft_split_in_place(&mut a_re, &mut a_im);
+    plan.fft_split_in_place(&mut b_re, &mut b_im);
+    for k in 0..m {
+        let ar = a_re[k];
+        let ai = a_im[k];
+        let br = b_re[k];
+        let bi = b_im[k];
+        a_re[k] = ar * br - ai * bi;
+        a_im[k] = ar * bi + ai * br;
+    }
+    plan.ifft_split_in_place(&mut a_re, &mut a_im);
+
+    let n_bins = n / 2 + 1;
+    let mut out_re = Vec::with_capacity(n_bins);
+    let mut out_im = Vec::with_capacity(n_bins);
+    for k in 0..n_bins {
+        let ar = a_re[k];
+        let ai = a_im[k];
+        let cr = chirp_re[k];
+        let ci = chirp_im[k];
+        out_re.push(ar * cr - ai * ci);
+        out_im.push(ar * ci + ai * cr);
+    }
+    (out_re, out_im)
 }
 
 #[cfg(test)]
@@ -194,5 +266,39 @@ mod tests {
         let cycles = detect_cycles(&data, sr, 1.0, 50.0);
         assert!(!cycles.is_empty());
         assert!((cycles[0].0 - 5.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn rfft_matches_direct_dft_for_power_of_two_and_arbitrary_lengths() {
+        for n in [4_usize, 16, 65, 100, 256, 300] {
+            let data: Vec<f64> = (0..n)
+                .map(|j| {
+                    let x = j as f64 / n as f64;
+                    0.8 * (2.0 * PI * 3.0 * x).sin() - 0.35 * (2.0 * PI * 7.0 * x).cos() + 0.1 * x
+                })
+                .collect();
+            let (got_re, got_im) = rfft(&data);
+            assert_eq!(got_re.len(), n / 2 + 1);
+            assert_eq!(got_im.len(), n / 2 + 1);
+            for k in 0..=n / 2 {
+                let mut ref_re = 0.0;
+                let mut ref_im = 0.0;
+                for (j, &val) in data.iter().enumerate() {
+                    let angle = -2.0 * PI * (k as f64) * (j as f64) / (n as f64);
+                    ref_re += val * angle.cos();
+                    ref_im += val * angle.sin();
+                }
+                assert!(
+                    (got_re[k] - ref_re).abs() < 1e-10,
+                    "n={n} k={k} re: {} vs {ref_re}",
+                    got_re[k]
+                );
+                assert!(
+                    (got_im[k] - ref_im).abs() < 1e-10,
+                    "n={n} k={k} im: {} vs {ref_im}",
+                    got_im[k]
+                );
+            }
+        }
     }
 }

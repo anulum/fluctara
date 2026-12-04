@@ -17,6 +17,7 @@ description = "Allocation-free #![no_std] real-time audio DSP kernels — oscill
 [features]
 default = ["serde"]
 serde = ["dep:serde"]
+alloc = []
 
 [dependencies]
 libm = "=0.2.16"

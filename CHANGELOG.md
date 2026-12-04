@@ -32,6 +32,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Changed (2026-12-04 — Shared precomputed FFT planner across workspace DSP crates)
+
+- Consolidated FFT paths across `fluctara-dsp-core`, `fluctara-audio`, `fluctara-signal`, `fluctara-protocols`, and `fluctara-analytics` onto one shared precomputed planner in `fluctara-dsp-core/src/fft.rs`, updating both reproducible WebAssembly binaries and `src/fluctara/static/wasm/PROVENANCE.json`.
+
 ### Changed (2026-12-04 — Faster Vietoris-Rips H1 persistence via cohomology and apparent-pair clearing)
 
 - Accelerated 1-dimensional Vietoris-Rips persistent homology (`fluctara-consciousness/src/vietoris_rips.rs`) using persistent cohomology with apparent-pair clearing while preserving identical topological persistence diagrams.

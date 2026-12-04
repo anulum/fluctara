@@ -7,6 +7,7 @@ license.workspace = true
 description = "Signal processing — HRV analysis, EEG FFT, coherence, filters"
 
 [dependencies]
+fluctara-dsp-core = { workspace = true, features = ["alloc"] }
 fluctara-types = { workspace = true }
 libm = { workspace = true }
 num-complex = { workspace = true }

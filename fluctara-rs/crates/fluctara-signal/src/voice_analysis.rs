@@ -9,8 +9,7 @@
 //! Framed YIN pitch (`55–600 Hz`), Boersma (1993) autocorrelation HNR, and
 //! multi-stretch cycle-locked local jitter/shimmer voice descriptors.
 
-use crate::fft::fft_in_place;
-use num_complex::Complex64;
+use fluctara_dsp_core::RealFftPlan64;
 use std::f64::consts::TAU;
 
 /// Lower fundamental-frequency bound (Hz) for human voice analysis (covers bass/low humming).
@@ -53,19 +52,6 @@ const CHAIN_CONT_SPAN_FRAC: f64 = 0.15;
 /// Sub-audio zero-phase high-pass cutoff (Hz) removing DC offset and slow breath/mic wander
 /// well below [`VOICE_F0_MIN_HZ`] (`55 Hz`) before period peak-amplitude measurement.
 const SUBAUDIO_HPF_HZ: f64 = 12.0;
-
-/// Compute the inverse FFT in place via conjugate symmetry around [`fft_in_place`].
-fn ifft_in_place(buf: &mut [Complex64]) {
-    let n = buf.len();
-    for c in buf.iter_mut() {
-        *c = c.conj();
-    }
-    fft_in_place(buf);
-    let inv_n = 1.0 / n as f64;
-    for c in buf.iter_mut() {
-        *c = c.conj() * inv_n;
-    }
-}
 
 /// Refine a 1-D discrete extremum at `idx` using 3-point parabolic interpolation.
 ///
@@ -159,26 +145,38 @@ pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64)
     }
     let e0 = csum[window];
 
-    let fft_n = (n + window - 1).next_power_of_two();
-    let mut spec_a = vec![Complex64::new(0.0, 0.0); fft_n];
-    let mut spec_b = vec![Complex64::new(0.0, 0.0); fft_n];
-    for (i, &s) in samples.iter().enumerate() {
-        spec_a[i] = Complex64::new(s, 0.0);
+    let fft_n = (n + window - 1).next_power_of_two().max(4);
+    let plan = RealFftPlan64::new(fft_n);
+    let spec_len = plan.spectrum_len();
+    let sc_len = plan.scratch_len();
+    let mut a_time = vec![0.0_f64; fft_n];
+    let mut b_time = vec![0.0_f64; fft_n];
+    a_time[..n].copy_from_slice(samples);
+    b_time[..window].copy_from_slice(&samples[..window]);
+
+    let mut a_re = vec![0.0_f64; spec_len];
+    let mut a_im = vec![0.0_f64; spec_len];
+    let mut b_re = vec![0.0_f64; spec_len];
+    let mut b_im = vec![0.0_f64; spec_len];
+    let mut sc_re = vec![0.0_f64; sc_len];
+    let mut sc_im = vec![0.0_f64; sc_len];
+
+    plan.rfft_split(&a_time, &mut a_re, &mut a_im, &mut sc_re, &mut sc_im);
+    plan.rfft_split(&b_time, &mut b_re, &mut b_im, &mut sc_re, &mut sc_im);
+    for k in 0..spec_len {
+        let ar = a_re[k];
+        let ai = a_im[k];
+        let br = b_re[k];
+        let bi = b_im[k];
+        a_re[k] = ar * br + ai * bi;
+        a_im[k] = ai * br - ar * bi;
     }
-    for (i, &s) in samples.iter().take(window).enumerate() {
-        spec_b[i] = Complex64::new(s, 0.0);
-    }
-    fft_in_place(&mut spec_a);
-    fft_in_place(&mut spec_b);
-    for (a, b) in spec_a.iter_mut().zip(spec_b.iter()) {
-        *a *= b.conj();
-    }
-    ifft_in_place(&mut spec_a);
+    plan.irfft_split(&a_re, &a_im, &mut a_time, &mut sc_re, &mut sc_im);
 
     let mut d = vec![0.0_f64; max_lag + 1];
     for tau in 1..=max_lag {
         let e_tau = csum[tau + window] - csum[tau];
-        d[tau] = (e0 + e_tau - 2.0 * spec_a[tau].re).max(0.0);
+        d[tau] = (e0 + e_tau - 2.0 * a_time[tau]).max(0.0);
     }
 
     // 2. Cumulative mean normalised difference function (CMNDF).
@@ -263,11 +261,11 @@ pub fn shimmer(amplitudes: &[f64]) -> f64 {
     abs_diffs / ((amplitudes.len() - 1) as f64 * mean_amp)
 }
 
-/// Precomputed Hann window and its normalised autocorrelation for one frame length.
+/// Precomputed Hann window, normalised autocorrelation, and shared real FFT plan.
 struct HannAutocorr {
     window: Vec<f64>,
     rw_norm: Vec<f64>,
-    fft_n: usize,
+    plan: RealFftPlan64,
 }
 
 impl HannAutocorr {
@@ -276,23 +274,32 @@ impl HannAutocorr {
         let window: Vec<f64> = (0..frame_len)
             .map(|i| 0.5 - 0.5 * (TAU * i as f64 / denom_n).cos())
             .collect();
-        let fft_n = (2 * frame_len - 1).next_power_of_two();
-        let mut buf = vec![Complex64::new(0.0, 0.0); fft_n];
-        for (i, &w) in window.iter().enumerate() {
-            buf[i] = Complex64::new(w, 0.0);
+        let fft_n = (2 * frame_len - 1).next_power_of_two().max(4);
+        let plan = RealFftPlan64::new(fft_n);
+        let mut time_buf = vec![0.0_f64; fft_n];
+        time_buf[..frame_len].copy_from_slice(&window);
+        let mut spec_re = vec![0.0_f64; plan.spectrum_len()];
+        let mut spec_im = vec![0.0_f64; plan.spectrum_len()];
+        let mut sc_re = vec![0.0_f64; plan.scratch_len()];
+        let mut sc_im = vec![0.0_f64; plan.scratch_len()];
+        plan.rfft_split(
+            &time_buf,
+            &mut spec_re,
+            &mut spec_im,
+            &mut sc_re,
+            &mut sc_im,
+        );
+        for (re_v, im_v) in spec_re.iter_mut().zip(spec_im.iter_mut()) {
+            *re_v = *re_v * *re_v + *im_v * *im_v;
+            *im_v = 0.0;
         }
-        fft_in_place(&mut buf);
-        for c in buf.iter_mut() {
-            let norm_sq = c.norm_sqr();
-            *c = Complex64::new(norm_sq, 0.0);
-        }
-        ifft_in_place(&mut buf);
-        let rw0 = buf[0].re.max(1e-30);
-        let rw_norm = (0..frame_len).map(|i| buf[i].re / rw0).collect();
+        plan.irfft_split(&spec_re, &spec_im, &mut time_buf, &mut sc_re, &mut sc_im);
+        let rw0 = time_buf[0].max(1e-30);
+        let rw_norm = time_buf[..frame_len].iter().map(|&v| v / rw0).collect();
         Self {
             window,
             rw_norm,
-            fft_n,
+            plan,
         }
     }
 
@@ -310,25 +317,39 @@ impl HannAutocorr {
         }
 
         let mean = frame.iter().sum::<f64>() / n as f64;
-        let mut buf = vec![Complex64::new(0.0, 0.0); self.fft_n];
-        for (i, (&s, &w)) in frame.iter().zip(self.window.iter()).enumerate() {
-            buf[i] = Complex64::new((s - mean) * w, 0.0);
+        let mut time_buf = vec![0.0_f64; self.plan.real_len()];
+        for (dst, (&s, &w)) in time_buf
+            .iter_mut()
+            .zip(frame.iter().zip(self.window.iter()))
+        {
+            *dst = (s - mean) * w;
         }
-        fft_in_place(&mut buf);
-        for c in buf.iter_mut() {
-            let norm_sq = c.norm_sqr();
-            *c = Complex64::new(norm_sq, 0.0);
+        let mut spec_re = vec![0.0_f64; self.plan.spectrum_len()];
+        let mut spec_im = vec![0.0_f64; self.plan.spectrum_len()];
+        let mut sc_re = vec![0.0_f64; self.plan.scratch_len()];
+        let mut sc_im = vec![0.0_f64; self.plan.scratch_len()];
+        self.plan.rfft_split(
+            &time_buf,
+            &mut spec_re,
+            &mut spec_im,
+            &mut sc_re,
+            &mut sc_im,
+        );
+        for (re_v, im_v) in spec_re.iter_mut().zip(spec_im.iter_mut()) {
+            *re_v = *re_v * *re_v + *im_v * *im_v;
+            *im_v = 0.0;
         }
-        ifft_in_place(&mut buf);
+        self.plan
+            .irfft_split(&spec_re, &spec_im, &mut time_buf, &mut sc_re, &mut sc_im);
 
-        let ra0 = buf[0].re;
+        let ra0 = time_buf[0];
         if ra0 <= 1e-15 {
             return None;
         }
 
         let mut rx_band = Vec::with_capacity(hi - lo + 1);
-        for (c, &rw) in buf[lo..=hi].iter().zip(&self.rw_norm[lo..=hi]) {
-            let ra_norm = c.re / ra0;
+        for (&r_val, &rw) in time_buf[lo..=hi].iter().zip(&self.rw_norm[lo..=hi]) {
+            let ra_norm = r_val / ra0;
             let rx = if rw > 1e-6 { ra_norm / rw } else { 0.0 };
             rx_band.push(rx);
         }

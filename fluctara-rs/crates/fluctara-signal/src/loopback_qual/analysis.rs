@@ -9,82 +9,49 @@
 //! Deterministic correlation, peak and sidelobe detection, and multi-run latency statistics over a recorded loopback capture.
 
 use super::*;
-use num_complex::Complex64;
-
-/// Deterministic `libm`-backed radix-2 Cooley-Tukey FFT/IFFT guaranteeing
-/// zero-ULP parity between `x86_64` and `wasm32`.
-fn libm_fft_in_place(buf: &mut [Complex64], inverse: bool) {
-    let n = buf.len();
-    debug_assert!(n.is_power_of_two());
-    let bits = n.trailing_zeros();
-
-    for i in 0..n {
-        let mut rev = 0usize;
-        let mut x = i;
-        for _ in 0..bits {
-            rev = (rev << 1) | (x & 1);
-            x >>= 1;
-        }
-        if i < rev {
-            buf.swap(i, rev);
-        }
-    }
-
-    let sign = if inverse { 1.0 } else { -1.0 };
-    let mut size = 2usize;
-    while size <= n {
-        let half = size / 2;
-        let step_angle = sign * core::f64::consts::TAU / (size as f64);
-        let mut start = 0usize;
-        while start < n {
-            for k in 0..half {
-                let angle = step_angle * (k as f64);
-                let twiddle = Complex64::new(libm::cos(angle), libm::sin(angle));
-                let u = buf[start + k];
-                let v = buf[start + k + half] * twiddle;
-                buf[start + k] = u + v;
-                buf[start + k + half] = u - v;
-            }
-            start += size;
-        }
-        size <<= 1;
-    }
-
-    if inverse {
-        let scale = 1.0 / (n as f64);
-        for c in buf.iter_mut() {
-            *c *= scale;
-        }
-    }
-}
+use fluctara_dsp_core::RealFftPlan64;
 
 /// Linear cross-correlation `corr[lag] = sum_{k=0}^{L-1} (segment[lag + k] - mean) * probe[k]`
-/// for `lag in 0..=max_lag`, accelerated via deterministic `libm` radix-2 FFT.
+/// for `lag in 0..=max_lag`, accelerated via the shared deterministic `libm` real FFT plan.
 fn linear_cross_correlate(segment: &[f64], probe: &[f64], max_lag: usize) -> Vec<f64> {
     let seg_len = segment.len();
     let probe_len = probe.len();
     debug_assert!(seg_len >= max_lag + probe_len);
 
     let mean = segment.iter().copied().sum::<f64>() / (seg_len as f64);
-    let fft_len = (seg_len + probe_len).next_power_of_two();
+    let fft_len = (seg_len + probe_len).next_power_of_two().max(4);
+    let plan = RealFftPlan64::new(fft_len);
+    let spec_len = plan.spectrum_len();
+    let sc_len = plan.scratch_len();
 
-    let mut x = vec![Complex64::new(0.0, 0.0); fft_len];
-    let mut h = vec![Complex64::new(0.0, 0.0); fft_len];
-    for (dst, &s) in x.iter_mut().zip(segment.iter()) {
-        dst.re = s - mean;
+    let mut x_time = vec![0.0_f64; fft_len];
+    let mut h_time = vec![0.0_f64; fft_len];
+    for (dst, &s) in x_time.iter_mut().zip(segment.iter()) {
+        *dst = s - mean;
     }
-    for (dst, &p) in h.iter_mut().zip(probe.iter()) {
-        dst.re = p;
-    }
+    h_time[..probe_len].copy_from_slice(probe);
 
-    libm_fft_in_place(&mut x, false);
-    libm_fft_in_place(&mut h, false);
-    for (xi, hi) in x.iter_mut().zip(h.iter()) {
-        *xi *= hi.conj();
-    }
-    libm_fft_in_place(&mut x, true);
+    let mut x_re = vec![0.0_f64; spec_len];
+    let mut x_im = vec![0.0_f64; spec_len];
+    let mut h_re = vec![0.0_f64; spec_len];
+    let mut h_im = vec![0.0_f64; spec_len];
+    let mut sc_re = vec![0.0_f64; sc_len];
+    let mut sc_im = vec![0.0_f64; sc_len];
 
-    x.iter().take(max_lag + 1).map(|c| c.re).collect()
+    plan.rfft_split(&x_time, &mut x_re, &mut x_im, &mut sc_re, &mut sc_im);
+    plan.rfft_split(&h_time, &mut h_re, &mut h_im, &mut sc_re, &mut sc_im);
+    for k in 0..spec_len {
+        let xr = x_re[k];
+        let xi = x_im[k];
+        let hr = h_re[k];
+        let hi = h_im[k];
+        // X * conj(H)
+        x_re[k] = xr * hr + xi * hi;
+        x_im[k] = xi * hr - xr * hi;
+    }
+    plan.irfft_split(&x_re, &x_im, &mut x_time, &mut sc_re, &mut sc_im);
+    x_time.truncate(max_lag + 1);
+    x_time
 }
 
 /// Detect the direct-path peak lag (sub-sample parabolic interpolation) and PSLR in dB.

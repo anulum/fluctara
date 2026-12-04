@@ -481,6 +481,7 @@ name = "fluctara-analytics"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-dsp-core",
  "libm",
  "rand",
  "rand_distr",
@@ -656,6 +657,7 @@ name = "fluctara-signal"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-dsp-core",
  "fluctara-types",
  "hex",
  "libm",

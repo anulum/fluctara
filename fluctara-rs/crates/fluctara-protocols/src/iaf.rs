@@ -183,23 +183,30 @@ fn welch_power(eeg_data: &[f64], sample_rate: f64) -> (Vec<f64>, f64) {
     };
     if n < segment {
         let size = n.next_power_of_two();
+        let fft = fluctara_signal::FFTProcessor::new(sample_rate, size);
         let mut buf = vec![Complex64::new(0.0, 0.0); size];
         for (i, slot) in buf.iter_mut().take(n).enumerate() {
             *slot = Complex64::new(eeg_data[i] * hann(i, n), 0.0);
         }
-        fft_in_place(&mut buf);
+        fft.fft_in_place(&mut buf);
         let power = buf[..size / 2 + 1].iter().map(|c| c.norm_sqr()).collect();
         return (power, sample_rate / size as f64);
     }
     let half = segment / 2 + 1;
+    let fft = fluctara_signal::FFTProcessor::new(sample_rate, segment);
+    let window: Vec<f64> = (0..segment).map(|i| hann(i, segment)).collect();
+    let mut buf = vec![Complex64::new(0.0, 0.0); segment];
     let mut sum = vec![0.0; half];
     let mut count = 0usize;
     let mut start = 0;
     while start + segment <= n {
-        let mut buf: Vec<Complex64> = (0..segment)
-            .map(|i| Complex64::new(eeg_data[start + i] * hann(i, segment), 0.0))
-            .collect();
-        fft_in_place(&mut buf);
+        for (slot, (&sample, &weight)) in buf
+            .iter_mut()
+            .zip(eeg_data[start..start + segment].iter().zip(&window))
+        {
+            *slot = Complex64::new(sample * weight, 0.0);
+        }
+        fft.fft_in_place(&mut buf);
         for (acc, c) in sum.iter_mut().zip(&buf[..half]) {
             *acc += c.norm_sqr();
         }
@@ -250,46 +257,6 @@ fn fit_aperiodic(power: &[f64], freq_resolution: f64) -> Option<AperiodicFit> {
         slope,
         residual_sd_db: 10.0 * variance.sqrt(),
     })
-}
-
-/// Radix-2 Cooley-Tukey FFT (in-place, decimation-in-time).
-fn fft_in_place(data: &mut [Complex64]) {
-    let n = data.len();
-    assert!(n.is_power_of_two(), "FFT size must be power of 2");
-
-    // Bit-reversal permutation
-    let mut j = 0usize;
-    for i in 0..n {
-        if i < j {
-            data.swap(i, j);
-        }
-        let mut m = n >> 1;
-        while m >= 1 && j >= m {
-            j -= m;
-            m >>= 1;
-        }
-        j += m;
-    }
-
-    // Butterfly stages
-    let mut len = 2;
-    while len <= n {
-        let half = len / 2;
-        let angle = -2.0 * PI / len as f64;
-        let wn = Complex64::new(angle.cos(), angle.sin());
-
-        for start in (0..n).step_by(len) {
-            let mut w = Complex64::new(1.0, 0.0);
-            for k in 0..half {
-                let t = w * data[start + k + half];
-                let u = data[start + k];
-                data[start + k] = u + t;
-                data[start + k + half] = u - t;
-                w *= wn;
-            }
-        }
-        len <<= 1;
-    }
 }
 
 #[cfg(test)]
@@ -518,7 +485,7 @@ mod tests {
     fn fft_basic() {
         // DC signal: all energy at bin 0
         let mut data = vec![Complex64::new(1.0, 0.0); 8];
-        fft_in_place(&mut data);
+        fluctara_signal::FFTProcessor::new(8.0, 8).fft_in_place(&mut data);
         assert!((data[0].re - 8.0).abs() < 1e-10);
         for d in &data[1..8] {
             assert!(d.norm() < 1e-10);
