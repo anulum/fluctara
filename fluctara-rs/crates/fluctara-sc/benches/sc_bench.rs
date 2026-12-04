@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — SC Benches
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_sc::bipolar::Bitstream;
 use fluctara_sc::kuramoto::StochasticSCPN;
 use std::hint::black_box;

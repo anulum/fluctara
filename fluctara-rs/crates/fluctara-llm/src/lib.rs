@@ -119,9 +119,11 @@ mod tests {
     fn unreadable_model_selects_the_fallback_reply() {
         let path = format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));
         let engine = ArcaneSapienceEngine::new(&path);
-        assert!(engine
-            .generate_response("", "hello", "")
-            .starts_with("[Fallback]"));
+        assert!(
+            engine
+                .generate_response("", "hello", "")
+                .starts_with("[Fallback]")
+        );
     }
 
     #[test]

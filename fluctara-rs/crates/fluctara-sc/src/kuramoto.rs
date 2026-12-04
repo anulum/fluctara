@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Stochastic SCPN (Kuramoto) Engine
 
-use crate::bipolar::{Bitstream, StochasticError, NONZERO_DEFAULT_SEED};
+use crate::bipolar::{Bitstream, NONZERO_DEFAULT_SEED, StochasticError};
 
 /// Derive an independent non-zero stream seed via SplitMix64 mixing so
 /// consecutive bitstreams and MUX select masks never walk shifted overlapping
@@ -18,11 +18,7 @@ fn derive_stream_seed(state: &mut u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^= z >> 31;
-    if z == 0 {
-        NONZERO_DEFAULT_SEED
-    } else {
-        z
-    }
+    if z == 0 { NONZERO_DEFAULT_SEED } else { z }
 }
 
 /// A Kuramoto oscillator population integrated through stochastic bitstreams.

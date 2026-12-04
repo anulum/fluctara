@@ -32,6 +32,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Changed (2026-12-04 — Align remaining Rust workspace crates on edition 2024)
+
+- Aligned `fluctara-llm` and `fluctara-sc` on Rust edition 2024 so every crate in `fluctara-rs` builds under the same edition with zero behavioural change.
+
 ### Changed (2026-12-04 — Streaming LUFS/true-peak metering, single-pass Lomb-Scargle, and reusable voice analysis scratch buffers)
 
 - Eliminated redundant buffer cloning and second-pass work in EBU R128 loudness and true-peak metering (`fluctara-audio/src/ebu.rs` and `functional.rs`), replaced trig-heavy inner loops in Lomb-Scargle HRV coherence (`fluctara-protocols/src/breath.rs`) with a single-pass trigonometric recurrence, and reused scratch buffers across frames in `fluctara-signal/src/voice_analysis.rs`.

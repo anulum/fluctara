@@ -34,5 +34,5 @@ pub mod bipolar;
 /// Kuramoto oscillator integration carried out through the bipolar bitstreams.
 pub mod kuramoto;
 
-pub use bipolar::{BipolarStochastic, Bitstream, StochasticError, NONZERO_DEFAULT_SEED};
+pub use bipolar::{BipolarStochastic, Bitstream, NONZERO_DEFAULT_SEED, StochasticError};
 pub use kuramoto::StochasticSCPN;
