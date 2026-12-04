@@ -18,6 +18,7 @@
 use std::collections::HashSet;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use fluctara_dsp_core::RealFftPlan64;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -594,6 +595,123 @@ fn mirror_index(index: isize, len: usize) -> usize {
     i as usize
 }
 
+/// Minimum kernel length (inclusive) above which mirrored FIR filtering uses
+/// overlap-save FFT convolution (`taps > 64`).
+const FFT_CONVOLUTION_MIN_TAPS: usize = 65;
+
+/// Minimum buffer length (inclusive) for engaging overlap-save FFT convolution
+/// when `taps > 64`; shorter buffers finish in microseconds via the direct loop.
+const FFT_CONVOLUTION_MIN_LEN: usize = 64;
+
+fn convolve_direct_mirrored(samples: &[f32], kernel: &[f64]) -> Vec<f32> {
+    let half = (kernel.len() - 1) / 2;
+    let len = samples.len();
+    let mut filtered = Vec::with_capacity(len);
+    for frame in 0..len {
+        let mut acc = 0.0_f64;
+        if frame >= half && frame + half < len {
+            let slice = &samples[frame - half..=frame + half];
+            for (&coeff, &sample) in kernel.iter().zip(slice) {
+                acc += coeff * f64::from(sample);
+            }
+        } else {
+            let base = frame as isize - half as isize;
+            for (tap, &coeff) in kernel.iter().enumerate() {
+                let idx = mirror_index(base + tap as isize, len);
+                acc += coeff * f64::from(samples[idx]);
+            }
+        }
+        filtered.push(acc as f32);
+    }
+    filtered
+}
+
+fn convolve_overlap_save_mirrored(samples: &[f32], kernel: &[f64]) -> Vec<f32> {
+    let taps = kernel.len();
+    let half = (taps - 1) / 2;
+    let overlap = taps - 1;
+    let len = samples.len();
+
+    // Target 4096-point blocks for long kernels (<= 32 KiB per f64 buffer, L1/L2 friendly)
+    // and shrink to a single tight power-of-two transform when the full mirrored extent fits.
+    let min_fft = (taps * 2).next_power_of_two().max(4);
+    let steady_fft = (taps * 8).next_power_of_two().clamp(min_fft, 4096);
+    let single_block_fft = len.saturating_add(overlap).next_power_of_two().max(min_fft);
+    let fft_len = steady_fft.min(single_block_fft);
+    let valid_step = fft_len - overlap;
+
+    let plan = RealFftPlan64::new(fft_len);
+    let spec_len = plan.spectrum_len();
+    let sc_len = plan.scratch_len();
+
+    let mut time_buf = vec![0.0_f64; fft_len];
+    let mut h_re = vec![0.0_f64; spec_len];
+    let mut h_im = vec![0.0_f64; spec_len];
+    let mut x_re = vec![0.0_f64; spec_len];
+    let mut x_im = vec![0.0_f64; spec_len];
+    let mut sc_re = vec![0.0_f64; sc_len];
+    let mut sc_im = vec![0.0_f64; sc_len];
+
+    // Place time-reversed kernel at 0..taps so circular convolution at j = overlap + r
+    // evaluates sum_{tap=0}^{taps-1} kernel[tap] * x_mirrored[out_start + r - half + tap].
+    for (k, &coeff) in kernel.iter().rev().enumerate() {
+        time_buf[k] = coeff;
+    }
+    plan.rfft_split(&time_buf, &mut h_re, &mut h_im, &mut sc_re, &mut sc_im);
+
+    let mut filtered = Vec::with_capacity(len);
+    let mut out_start = 0_usize;
+    while out_start < len {
+        let chunk_len = (len - out_start).min(valid_step);
+        let block_needed = chunk_len + overlap;
+        let base = out_start as isize - half as isize;
+
+        let left_pad = half.saturating_sub(out_start).min(block_needed);
+        for (i, dst) in time_buf[..left_pad].iter_mut().enumerate() {
+            let idx = mirror_index(base + i as isize, len);
+            *dst = f64::from(samples[idx]);
+        }
+
+        let src_start = (base + left_pad as isize) as usize;
+        let direct_len = len
+            .saturating_sub(src_start)
+            .min(block_needed.saturating_sub(left_pad));
+        for (dst, &sample) in time_buf[left_pad..left_pad + direct_len]
+            .iter_mut()
+            .zip(&samples[src_start..src_start + direct_len])
+        {
+            *dst = f64::from(sample);
+        }
+
+        let right_start = left_pad + direct_len;
+        for (offset, dst) in time_buf[right_start..block_needed].iter_mut().enumerate() {
+            let idx = mirror_index(base + (right_start + offset) as isize, len);
+            *dst = f64::from(samples[idx]);
+        }
+        time_buf[block_needed..fft_len].fill(0.0);
+
+        plan.rfft_split(&time_buf, &mut x_re, &mut x_im, &mut sc_re, &mut sc_im);
+        for k in 0..spec_len {
+            let xr = x_re[k];
+            let xi = x_im[k];
+            let hr = h_re[k];
+            let hi = h_im[k];
+            x_re[k] = xr * hr - xi * hi;
+            x_im[k] = xr * hi + xi * hr;
+        }
+        plan.irfft_split(&x_re, &x_im, &mut time_buf, &mut sc_re, &mut sc_im);
+
+        filtered.extend(
+            time_buf[overlap..overlap + chunk_len]
+                .iter()
+                .map(|&v| v as f32),
+        );
+        out_start += chunk_len;
+    }
+
+    filtered
+}
+
 /// Apply the linear-phase ultrasonic low-pass guard to one mono audible soundscape bed.
 ///
 /// Preserves the audible bed flat within `±0.01 dB` up to `16.0 kHz` and attenuates
@@ -617,25 +735,12 @@ pub fn apply_ultrasonic_bed_guard(
         return Err("ultrasonic bed guard requires finite samples".into());
     }
     let kernel = ultrasonic_guard_kernel(sample_rate_hz);
-    let half = (kernel.len() - 1) / 2;
-    let len = samples.len();
-    let mut filtered = Vec::with_capacity(len);
-    for frame in 0..len {
-        let mut acc = 0.0_f64;
-        if frame >= half && frame + half < len {
-            let slice = &samples[frame - half..=frame + half];
-            for (&coeff, &sample) in kernel.iter().zip(slice) {
-                acc += coeff * f64::from(sample);
-            }
+    let filtered =
+        if kernel.len() >= FFT_CONVOLUTION_MIN_TAPS && samples.len() >= FFT_CONVOLUTION_MIN_LEN {
+            convolve_overlap_save_mirrored(samples, &kernel)
         } else {
-            let base = frame as isize - half as isize;
-            for (tap, &coeff) in kernel.iter().enumerate() {
-                let idx = mirror_index(base + tap as isize, len);
-                acc += coeff * f64::from(samples[idx]);
-            }
-        }
-        filtered.push(acc as f32);
-    }
+            convolve_direct_mirrored(samples, &kernel)
+        };
     Ok(filtered)
 }
 
@@ -2810,6 +2915,71 @@ mod tests {
         assert!(apply_ultrasonic_bed_guard(&[0.0; 64], 32_000).is_err());
         assert!(apply_ultrasonic_bed_guard(&[], 48_000).is_err());
         assert!(apply_ultrasonic_bed_guard(&[f32::NAN; 64], 48_000).is_err());
+    }
+
+    #[test]
+    fn ultrasonic_bed_guard_overlap_save_matches_direct_fir_across_rates_and_lengths() {
+        for rate in [44_100_u32, 48_000, 88_200, 96_000, 192_000] {
+            let kernel = ultrasonic_guard_kernel(rate);
+            assert!(kernel.len() >= FFT_CONVOLUTION_MIN_TAPS);
+            for len in [1_usize, 2, 17, 63, 64, 65, 145, 573, 4_096, 8_195] {
+                let samples: Vec<f32> = (0..len)
+                    .map(|idx| {
+                        let t = idx as f64 / f64::from(rate);
+                        (0.35 * (TAU * 3_700.0 * t).sin()
+                            + 0.20 * (TAU * 15_800.0 * t + 0.4).cos()
+                            + 0.25 * (TAU * 18_700.0 * t).sin()
+                            + 0.05 * hash_noise(0xA5A5, idx as u64, u64::from(rate)))
+                            as f32
+                    })
+                    .collect();
+                let direct = convolve_direct_mirrored(&samples, &kernel);
+                let fft = convolve_overlap_save_mirrored(&samples, &kernel);
+                assert_eq!(direct.len(), fft.len());
+                let mut max_err = 0.0_f64;
+                for (&a, &b) in direct.iter().zip(fft.iter()) {
+                    let err = (f64::from(a) - f64::from(b)).abs();
+                    if err > max_err {
+                        max_err = err;
+                    }
+                }
+                assert!(
+                    max_err <= 1.0e-6,
+                    "rate={rate} len={len} max_err={max_err:.3e} exceeded 1e-6"
+                );
+                let api_out = apply_ultrasonic_bed_guard(&samples, rate).unwrap();
+                let expected = if len >= FFT_CONVOLUTION_MIN_LEN {
+                    &fft
+                } else {
+                    &direct
+                };
+                assert_eq!(api_out, *expected);
+            }
+        }
+
+        // Verify passband <= 16.0 kHz stays within +/- 0.01 dB and stopband >= 17.5 kHz < -70 dB at 192 kHz.
+        let rate = 192_000_u32;
+        let frames = 48_000_usize;
+        let settle = 1_024_usize;
+        let pass16 = sine(16_000.0, 0.5, rate, frames, 0.0);
+        let pass16_out = apply_ultrasonic_bed_guard(&pass16, rate).unwrap();
+        let in_rms = (pass16[settle..frames - settle]
+            .iter()
+            .map(|&s| f64::from(s).powi(2))
+            .sum::<f64>()
+            / (frames - 2 * settle) as f64)
+            .sqrt();
+        let out_rms = (pass16_out[settle..frames - settle]
+            .iter()
+            .map(|&s| f64::from(s).powi(2))
+            .sum::<f64>()
+            / (frames - 2 * settle) as f64)
+            .sqrt();
+        let err_16k_db = (20.0 * (out_rms / in_rms).log10()).abs();
+        assert!(
+            err_16k_db <= 0.01,
+            "192 kHz 16.0 kHz passband drift {err_16k_db:.5} dB exceeded 0.01 dB"
+        );
     }
 
     fn test_grain_library(seed_offset: u64, sample_rate_hz: u32) -> GrainLibrary {

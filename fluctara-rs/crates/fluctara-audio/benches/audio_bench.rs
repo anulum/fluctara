@@ -30,7 +30,7 @@ use fluctara_audio::quality::{QualityConfig, analyze_quality};
 use fluctara_audio::soundscape::{
     BedRoute, ENVIRONMENTAL_MIX_SCHEMA, EnvironmentalKind, EnvironmentalMixConfig,
     EnvironmentalSource, IntegrityProbe, PROCEDURAL_SOURCE_VERSION, ProbeKind,
-    mix_environmental_soundscape,
+    apply_ultrasonic_bed_guard, mix_environmental_soundscape,
 };
 use fluctara_audio::soundscape_library::{
     ACTIVE_SOURCE_VERSION, SOUNDSCAPE_BUILD_SCHEMA, SoundscapeBuildRequest,
@@ -305,6 +305,25 @@ fn bench_partitioned_convolution_128frames_48000(c: &mut Criterion) {
     });
 }
 
+fn bench_ultrasonic_bed_guard(c: &mut Criterion) {
+    for &(label, rate) in &[
+        ("ultrasonic_bed_guard_1s_48000", 48_000_u32),
+        ("ultrasonic_bed_guard_1s_192000", 192_000_u32),
+    ] {
+        let frames = rate as usize;
+        let bed: Vec<f32> = (0..frames)
+            .map(|frame| {
+                let t = frame as f64 / f64::from(rate);
+                (0.25 * (std::f64::consts::TAU * 4_000.0 * t).sin()
+                    + 0.15 * (std::f64::consts::TAU * 18_500.0 * t).sin()) as f32
+            })
+            .collect();
+        c.bench_function(label, |b| {
+            b.iter(|| apply_ultrasonic_bed_guard(&bed, rate).unwrap())
+        });
+    }
+}
+
 criterion_group!(
     benches,
     bench_binaural_1s,
@@ -317,6 +336,7 @@ criterion_group!(
     bench_audio_quality_1s_48000,
     bench_environmental_mix_1s_48000,
     bench_soundscape_library_build_1s_48000,
+    bench_ultrasonic_bed_guard,
     bench_partitioned_convolution_128frames_48000,
     bench_virtual_bass_and_master_chain_128frames_48000,
     bench_tonnetz_harmony_blocks,
