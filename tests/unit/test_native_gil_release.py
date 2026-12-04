@@ -41,17 +41,29 @@ Call = Callable[[], object]
 
 
 def _loop_cloud(points: int) -> list[list[float]]:
-    """Return a deterministic noisy circle in three dimensions, which carries one H1 loop."""
+    """Return a deterministic noisy circle carrying one H1 loop.
+
+    ``compute_topological_summary`` caps ``subsample_max`` at 100 points, so once
+    ``points`` exceeds 100 we hold the point count at 100 and scale coordinate
+    dimension proportionally. That grows O(N^2 * D) pairwise distance work inside
+    Rust much faster than O(N * D) Python-to-Rust extraction, keeping GIL-release
+    calibration reachable even when persistent cohomology finishes 100 3D points
+    in a few milliseconds.
+    """
+    pts = min(points, 100)
+    extra_dims = max(0, (points // 100) * 64) if points > 100 else 0
     cloud = []
-    for index in range(points):
-        angle = 2 * math.pi * index / points
-        cloud.append(
-            [
-                math.cos(angle) + 0.05 * math.sin(7 * index),
-                math.sin(angle) + 0.05 * math.cos(5 * index),
-                0.1 * math.sin(3 * index),
-            ]
-        )
+    for index in range(pts):
+        angle = 2 * math.pi * index / pts
+        row = [
+            math.cos(angle) + 0.05 * math.sin(7 * index),
+            math.sin(angle) + 0.05 * math.cos(5 * index),
+            0.1 * math.sin(3 * index),
+        ]
+        if extra_dims:
+            motif = [0.01 * math.sin((index + 1) * (k + 1) * 0.13) for k in range(64)]
+            row.extend(motif * (extra_dims // 64))
+        cloud.append(row)
     return cloud
 
 
@@ -72,10 +84,10 @@ def _cyclic(samples: int) -> list[float]:
 
 
 def _topology(points: int) -> Call:
-    """Build a Vietoris-Rips barcode call over ``points`` points without a time budget cut."""
+    """Build a Vietoris-Rips barcode call over ``points`` workload units without a time cut."""
     cloud = _loop_cloud(points)
     return lambda: fluctara_engine.compute_topological_summary(
-        cloud, subsample_max=points, budget_ms=600_000.0
+        cloud, subsample_max=len(cloud), budget_ms=600_000.0
     )
 
 
@@ -152,7 +164,7 @@ def _longest_pause(call: Call) -> tuple[float, float]:
 @pytest.mark.parametrize(
     ("build", "start", "limit"),
     [
-        (_topology, 16, 1024),
+        (_topology, 16, 262_144),
         (_yin, 4_096, 4_194_304),
         (_lomb_scargle, 1_024, 2_097_152),
         (_upde, 1_000, 256_000_000),

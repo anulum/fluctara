@@ -10,24 +10,34 @@
 //!
 //! H0 comes from Kruskal's algorithm: the finite bars are exactly the
 //! minimum-spanning-tree edge weights (each merge of two components kills the
-//! younger one, born at 0). H1 comes from the standard persistence column
-//! reduction of the dimension-2 boundary matrix alone — by the clearing /
-//! twist argument (Chen & Kerber 2011) its reduced pivots are precisely the
-//! (edge, triangle) persistence pairs of the full filtration, and the pairing
-//! is independent of the reduction order (pairing uniqueness, Cohen-Steiner,
-//! Edelsbrunner & Harer). All C(n,3) triangles up to the full enclosing scale
-//! are enumerated, so no H1 class is essential (the terminal complex is a
-//! cone) and every positive edge is paired.
+//! younger one, born at 0). H1 comes from persistent cohomology over Z/2
+//! reducing the dimension-1 coboundary operator `δ¹` in descending edge order
+//! (de Silva, Morozov & Vejdemo-Johansson 2011; Bauer 2021, *Ripser*):
 //!
-//! Cost is O(n³) columns and the reduction fills in on loop-dense clouds, so
-//! the practical envelope is small-n. Measured on this workstation (release
-//! mode, dense circle — the worst case, one dominant class; two runs):
-//! 0.05–0.2 s at n=50; ~1.8 s at n=100; ~13 s at n=150; ~32 s at n=200;
-//! n=500 was killed after 14 CPU-minutes. Callers MUST bound their cloud —
-//! the TCBO observer subsamples to its `subsample_max` (default 100). Local
-//! timings are indicative, not a benchmark (see the ignored
-//! `timing_probe_for_documented_sizes` test).
+//! - By duality over a field and pairing uniqueness, the `(edge, triangle)`
+//!   persistence pairs of `δ¹` are mathematically identical to full-matrix
+//!   homology reduction of `∂₂`.
+//! - By the clearing lemma, the `n − 1` MST edges from Kruskal are guaranteed
+//!   to reduce to zero in `δ¹` and are skipped in O(1).
+//! - Triangles are keyed canonically by `(max_edge_idx, opposite_vertex)`
+//!   without enumerating or sorting all `C(n, 3)` triangles.
+//! - Zero-persistence apparent pairs and unoccupied emergent pairs terminate
+//!   in a single linear scan without allocating or sorting coboundaries,
+//!   materialising lazily into a flat CSR arena only if a later edge collides
+//!   with their pivot.
+//! - The enclosing radius `R_enc = min_i max_j d(i, j)` bounds the active
+//!   subcomplex because `VR_r` is a contractible cone for every `r >= R_enc`.
+//! - Non-trivial Z/2 column reductions use a reusable min-heap scratch buffer
+//!   with lazy modulo-2 pivot cancellation so the inner pivot-collision loop
+//!   performs zero O(|col|) linear merges and zero per-step heap allocations.
+//!
+//! All triangles up to the full enclosing scale participate implicitly, so no
+//! H1 class is essential (the terminal complex is a cone) and every positive
+//! edge is paired. Callers should still bound live clouds via `subsample_max`
+//! (e.g. `DEFAULT_LIVE_SUBSAMPLE_MAX` or `TCBOConfig::subsample_max`).
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -170,19 +180,6 @@ fn distance(a: &[f64], b: &[f64]) -> f64 {
     max_abs * acc.sqrt()
 }
 
-/// Monotonic filtration maximum that propagates `NaN` rather than silently
-/// dropping it via IEEE-754 `maxNum`.
-#[inline]
-fn filtration_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a >= b {
-        a
-    } else {
-        b
-    }
-}
-
 /// Union-find with path halving; returns the root of `x`.
 fn find(parent: &mut [usize], mut x: usize) -> usize {
     while parent[x] != x {
@@ -204,11 +201,156 @@ fn budget_exceeded(budget: Option<(Instant, f64)>) -> bool {
     budget.is_some_and(|(start, limit_ms)| start.elapsed().as_secs_f64() * 1000.0 > limit_ms)
 }
 
-/// Shared Vietoris–Rips H0 (Kruskal) + H1 (dimension-2 Z/2 column reduction) core.
+/// Open-addressed power-of-two map from packed triangle key `((max_e << 32) | opp)`
+/// to either a materialised CSR column id (`>= 0`) or a lazily materialised positive
+/// edge index encoded as `-(edge_idx as i64) - 1` (`< 0`).
+///
+/// Empty slots hold `u64::MAX`, which cannot collide with any valid triangle key
+/// because `max_e < edges.len() < u32::MAX`.
+struct PivotTable {
+    entries: Vec<(u64, i64)>,
+    mask: usize,
+    shift: u32,
+    len: usize,
+}
+
+impl PivotTable {
+    const EMPTY: u64 = u64::MAX;
+
+    fn with_capacity(min_entries: usize) -> Self {
+        let cap = min_entries.saturating_mul(2).next_power_of_two().max(64);
+        Self {
+            entries: vec![(Self::EMPTY, 0); cap],
+            mask: cap - 1,
+            shift: 64 - cap.trailing_zeros(),
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn slot(&self, key: u64) -> usize {
+        let mixed = key ^ (key >> 32);
+        (mixed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> self.shift) as usize
+    }
+
+    #[inline]
+    fn get(&self, key: u64) -> Option<i64> {
+        let mut idx = self.slot(key);
+        loop {
+            let (k, v) = self.entries[idx];
+            if k == key {
+                return Some(v);
+            }
+            if k == Self::EMPTY {
+                return None;
+            }
+            idx = (idx + 1) & self.mask;
+        }
+    }
+
+    fn grow(&mut self) {
+        let new_cap = self.entries.len() * 2;
+        let new_mask = new_cap - 1;
+        let new_shift = 64 - new_cap.trailing_zeros();
+        let mut next = vec![(Self::EMPTY, 0); new_cap];
+        for &(k, v) in &self.entries {
+            if k != Self::EMPTY {
+                let mixed = k ^ (k >> 32);
+                let mut idx = (mixed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> new_shift) as usize;
+                while next[idx].0 != Self::EMPTY {
+                    idx = (idx + 1) & new_mask;
+                }
+                next[idx] = (k, v);
+            }
+        }
+        self.entries = next;
+        self.mask = new_mask;
+        self.shift = new_shift;
+    }
+
+    fn insert(&mut self, key: u64, value: i64) {
+        if (self.len + 1) * 10 >= self.entries.len() * 7 {
+            self.grow();
+        }
+        let mut idx = self.slot(key);
+        loop {
+            let (k, _) = self.entries[idx];
+            if k == Self::EMPTY {
+                self.entries[idx] = (key, value);
+                self.len += 1;
+                return;
+            }
+            if k == key {
+                self.entries[idx].1 = value;
+                return;
+            }
+            idx = (idx + 1) & self.mask;
+        }
+    }
+}
+
+/// Canonical filtration key `((max_edge_idx << 32) | opposite_vertex)` for triangle `{u, v, w}`.
+///
+/// The key is a bijection on triangles, identical regardless of which of its three edges
+/// `{u, v}`, `{u, w}`, `{v, w}` reaches it, and strictly monotone in triangle diameter
+/// because `edges` is sorted non-decreasingly by length.
+#[inline]
+fn triangle_key(e_uv: u32, u: u32, v: u32, w: u32, e_uw: u32, e_vw: u32) -> u64 {
+    let (max_e, opp) = if e_uv > e_uw && e_uv > e_vw {
+        (e_uv, w)
+    } else if e_uw > e_vw {
+        (e_uw, v)
+    } else {
+        (e_vw, u)
+    };
+    ((max_e as u64) << 32) | (opp as u64)
+}
+
+/// Assemble all cofaces of `e_idx` with `max_e < active_edges` except `skip_pivot`
+/// into a reusable scratch buffer (no sorting required for min-heap reduction).
+fn collect_coboundary_without_pivot(
+    e_idx: u32,
+    skip_pivot: u64,
+    active_edges: u32,
+    edges: &[(f64, u32, u32)],
+    edge_index: &[u32],
+    n: usize,
+    out: &mut Vec<u64>,
+) {
+    out.clear();
+    let (_, u, v) = edges[e_idx as usize];
+    let row_u = &edge_index[u as usize * n..(u as usize + 1) * n];
+    let row_v = &edge_index[v as usize * n..(v as usize + 1) * n];
+    for w in 0..n {
+        let w_u32 = w as u32;
+        if w_u32 == u || w_u32 == v {
+            continue;
+        }
+        let key = triangle_key(e_idx, u, v, w_u32, row_u[w], row_v[w]);
+        if (key >> 32) < u64::from(active_edges) && key != skip_pivot {
+            out.push(key);
+        }
+    }
+}
+
+/// Pop the smallest surviving entry modulo 2 from a min-heap (equal keys cancel in pairs).
+#[inline]
+fn pop_pivot(heap: &mut BinaryHeap<Reverse<u64>>) -> Option<u64> {
+    while let Some(Reverse(top)) = heap.pop() {
+        if heap.peek() == Some(&Reverse(top)) {
+            heap.pop();
+        } else {
+            return Some(top);
+        }
+    }
+    None
+}
+
+/// Shared Vietoris–Rips H0 (Kruskal) + H1 (Ripser persistent cohomology `δ¹`) core.
 ///
 /// When `budget` is `Some((start, limit_ms))`, wall-clock time is checked periodically
-/// during triangle assembly, before sorting, and during Z/2 reduction; exceeding the
-/// budget stops H1 computation cleanly and returns `(diagram, true)` with exact H0 bars.
+/// before and during coboundary reduction; exceeding the budget stops H1 computation
+/// cleanly and returns `(diagram, true)` with exact H0 bars.
 fn vietoris_rips_core(
     points: &[&[f64]],
     budget: Option<(Instant, f64)>,
@@ -224,33 +366,47 @@ fn vietoris_rips_core(
         return (diagram, false);
     }
 
-    // Edges sorted by (diameter, i, j): this index order IS the row order of
-    // the dimension-2 boundary matrix (facets precede cofaces at equal
-    // diameter because edges precede triangles by dimension).
+    // Edges sorted by (diameter, i, j): every pair `(i, j)` with `i < j` is unique,
+    // so unstable sort yields the exact canonical filtration order without extra memory.
+    // Track per-vertex eccentricity simultaneously to obtain the exact enclosing radius
+    // `R_enc = min_i max_j d(i, j)` (Bauer 2021): for all `r >= R_enc` the complex is
+    // a cone (`H_1 = 0`), so no H1 bar can be born or die strictly above `R_enc`.
     let mut edges: Vec<(f64, u32, u32)> = Vec::with_capacity(n * (n - 1) / 2);
+    let mut max_dist = vec![0.0_f64; n];
     for i in 0..n {
         for j in (i + 1)..n {
-            edges.push((
-                distance(finite_points[i], finite_points[j]),
-                i as u32,
-                j as u32,
-            ));
+            let d = distance(finite_points[i], finite_points[j]);
+            if d > max_dist[i] {
+                max_dist[i] = d;
+            }
+            if d > max_dist[j] {
+                max_dist[j] = d;
+            }
+            edges.push((d, i as u32, j as u32));
         }
     }
-    edges.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let enclosing_radius = max_dist.iter().copied().fold(f64::INFINITY, f64::min);
+    edges.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
 
-    // Map (i, j) -> sorted-edge index for triangle column assembly.
-    let mut edge_index = vec![0u32; n * n];
+    // Symmetric lookup `(u, v) -> sorted-edge index` with `u32::MAX` on the diagonal
+    // so coboundary scans stream sequentially along contiguous rows `row_u` and `row_v`.
+    let mut edge_index = vec![u32::MAX; n * n];
     for (idx, &(_, i, j)) in edges.iter().enumerate() {
-        edge_index[i as usize * n + j as usize] = idx as u32;
+        let u = i as usize;
+        let v = j as usize;
+        edge_index[u * n + v] = idx as u32;
+        edge_index[v * n + u] = idx as u32;
     }
 
-    // H0: Kruskal — each merging edge is a finite bar [0, diam).
+    // H0: Kruskal — each merging edge is a finite bar [0, diam) and a negative edge
+    // in dimension 0, so by the clearing lemma its `δ¹` column reduces to zero.
+    let mut is_mst_edge = vec![false; edges.len()];
     let mut parent: Vec<usize> = (0..n).collect();
-    for &(diam, i, j) in &edges {
+    for (idx, &(diam, i, j)) in edges.iter().enumerate() {
         let (ri, rj) = (find(&mut parent, i as usize), find(&mut parent, j as usize));
         if ri != rj {
             parent[ri] = rj;
+            is_mst_edge[idx] = true;
             diagram.h0.push(PersistencePair {
                 birth: 0.0,
                 death: normalise_zero(diam),
@@ -265,67 +421,177 @@ fn vietoris_rips_core(
         return (diagram, true);
     }
 
-    // Triangles sorted by (diameter, i, j, k); diameter = max of the three
-    // edge lengths (clique/flag complex).
-    let mut triangles: Vec<(f64, u32, u32, u32)> = Vec::with_capacity(n * (n - 1) * (n - 2) / 6);
-    let mut built_count: usize = 0;
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let dij = edges[edge_index[i * n + j] as usize].0;
-            for k in (j + 1)..n {
-                if built_count & 255 == 0 && budget_exceeded(budget) {
-                    return (diagram, true);
-                }
-                let dik = edges[edge_index[i * n + k] as usize].0;
-                let djk = edges[edge_index[j * n + k] as usize].0;
-                let tri_diam = filtration_max(filtration_max(dij, dik), djk);
-                triangles.push((tri_diam, i as u32, j as u32, k as u32));
-                built_count += 1;
-            }
-        }
-    }
-    if budget_exceeded(budget) {
-        return (diagram, true);
-    }
-    triangles.sort_by(|a, b| {
-        a.0.total_cmp(&b.0)
-            .then(a.1.cmp(&b.1))
-            .then(a.2.cmp(&b.2))
-            .then(a.3.cmp(&b.3))
-    });
+    // Subcomplex up to the enclosing radius is contractible (a cone) at `R_enc`, so
+    // every H1 pair lies strictly inside `edges[..active_edges]`.
+    let active_edges = if enclosing_radius.is_finite() {
+        edges.partition_point(|&(d, _, _)| d <= enclosing_radius)
+    } else {
+        edges.len()
+    };
+    let active_edges_u32 = active_edges as u32;
 
-    // Standard column reduction of the dimension-2 boundary matrix over Z/2.
-    // Columns that reduce to zero are dropped (they are never reducers);
-    // non-zero reduced columns are kept keyed by their pivot (largest edge
-    // index), so memory stays bounded by the number of pairs, not by C(n,3).
-    let mut pivot_of: Vec<i64> = vec![-1; edges.len()]; // edge idx -> stored column
-    let mut stored: Vec<Vec<u32>> = Vec::new();
-    for (tri_step, &(tri_diam, i, j, k)) in triangles.iter().enumerate() {
-        if tri_step & 127 == 0 && budget_exceeded(budget) {
+    // H1: Persistent cohomology (`δ¹`) over Z/2 in descending edge order.
+    // - `apparent_opp[e]` records the opposite vertex `w` of a zero-persistence apparent
+    //   pair `(e, (e, w))` without allocating, sorting, or hashing.
+    // - `pivot_table` maps non-apparent pivots (and lazily materialised apparent pivots)
+    //   to CSR column indices (`>= 0`) or lazy emergent edge indices (`-(e as i64) - 1`).
+    // - A reusable min-heap performs lazy modulo-2 pivot cancellation without O(|col|)
+    //   linear merges or per-collision heap allocations.
+    let mut apparent_opp: Vec<u32> = vec![u32::MAX; active_edges];
+    let mut pivot_table = PivotTable::with_capacity(n.saturating_mul(4).max(32));
+    let mut stored_data: Vec<u64> = Vec::new();
+    let mut stored_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut work_heap: BinaryHeap<Reverse<u64>> = BinaryHeap::with_capacity(n * 4);
+    let mut lazy_buf: Vec<u64> = Vec::with_capacity(n);
+
+    for (edge_step, e_idx_usize) in (0..active_edges).rev().enumerate() {
+        if edge_step & 63 == 0 && budget_exceeded(budget) {
             return (diagram, true);
         }
-        let mut column: Vec<u32> = vec![
-            edge_index[i as usize * n + j as usize],
-            edge_index[i as usize * n + k as usize],
-            edge_index[j as usize * n + k as usize],
-        ];
-        column.sort_unstable();
-        while let Some(&pivot) = column.last() {
-            let owner = pivot_of[pivot as usize];
-            if owner < 0 {
-                // New pair (edge `pivot`, this triangle).
-                let birth = edges[pivot as usize].0;
-                if tri_diam > birth {
-                    diagram.h1.push(PersistencePair {
-                        birth: normalise_zero(birth),
-                        death: normalise_zero(tri_diam),
-                    });
-                }
-                pivot_of[pivot as usize] = stored.len() as i64;
-                stored.push(column);
+        if is_mst_edge[e_idx_usize] {
+            continue;
+        }
+
+        let e_idx = e_idx_usize as u32;
+        let (birth, u, v) = edges[e_idx_usize];
+        let row_u = &edge_index[u as usize * n..(u as usize + 1) * n];
+        let row_v = &edge_index[v as usize * n..(v as usize + 1) * n];
+
+        // Single-pass apparent-pair & minimum-coface discovery within `active_edges`.
+        let mut min_key = u64::MAX;
+        let mut apparent_w = u32::MAX;
+        for w in 0..n {
+            let w_u32 = w as u32;
+            if w_u32 == u || w_u32 == v {
+                continue;
+            }
+            let e_uw = row_u[w];
+            let e_vw = row_v[w];
+            if e_uw < e_idx && e_vw < e_idx {
+                // First `w` in ascending order with `max_e == e_idx` is guaranteed to be
+                // the unique minimum-key coface of `e_idx` and an unoccupied apparent pair.
+                apparent_w = w_u32;
                 break;
             }
-            column = xor_columns(&column, &stored[owner as usize]);
+            let key = triangle_key(e_idx, u, v, w_u32, e_uw, e_vw);
+            if (key >> 32) < u64::from(active_edges_u32) && key < min_key {
+                min_key = key;
+            }
+        }
+
+        if apparent_w != u32::MAX {
+            apparent_opp[e_idx_usize] = apparent_w;
+            continue;
+        }
+        if min_key == u64::MAX {
+            continue;
+        }
+
+        // Emergent-pair fast path: if `min_key` is unoccupied, pair immediately with zero
+        // coboundary sorting or CSR storage; materialise lazily only on a later collision.
+        let min_max_e = (min_key >> 32) as usize;
+        let min_opp = min_key as u32;
+        if apparent_opp[min_max_e] != min_opp && pivot_table.get(min_key).is_none() {
+            let death = edges[min_max_e].0;
+            if death > birth {
+                diagram.h1.push(PersistencePair {
+                    birth: normalise_zero(birth),
+                    death: normalise_zero(death),
+                });
+            }
+            pivot_table.insert(min_key, -(e_idx as i64) - 1);
+            continue;
+        }
+
+        // Full Z/2 coboundary reduction using the reusable min-heap scratch buffer.
+        work_heap.clear();
+        for w in 0..n {
+            let w_u32 = w as u32;
+            if w_u32 == u || w_u32 == v {
+                continue;
+            }
+            let key = triangle_key(e_idx, u, v, w_u32, row_u[w], row_v[w]);
+            if (key >> 32) < u64::from(active_edges_u32) {
+                work_heap.push(Reverse(key));
+            }
+        }
+
+        let mut reduction_steps: usize = 0;
+        while let Some(pivot) = pop_pivot(&mut work_heap) {
+            if reduction_steps & 63 == 0 && budget_exceeded(budget) {
+                return (diagram, true);
+            }
+            reduction_steps += 1;
+
+            let p_max_e = (pivot >> 32) as usize;
+            let p_opp = pivot as u32;
+
+            let owner_id: Option<usize> = if let Some(raw_owner) = pivot_table.get(pivot) {
+                if raw_owner >= 0 {
+                    Some(raw_owner as usize)
+                } else {
+                    let lazy_edge = (-raw_owner - 1) as u32;
+                    collect_coboundary_without_pivot(
+                        lazy_edge,
+                        pivot,
+                        active_edges_u32,
+                        &edges,
+                        &edge_index,
+                        n,
+                        &mut lazy_buf,
+                    );
+                    let start = stored_data.len();
+                    stored_data.extend_from_slice(&lazy_buf);
+                    let id = stored_ranges.len();
+                    stored_ranges.push((start, stored_data.len()));
+                    pivot_table.insert(pivot, id as i64);
+                    Some(id)
+                }
+            } else if apparent_opp[p_max_e] == p_opp {
+                collect_coboundary_without_pivot(
+                    p_max_e as u32,
+                    pivot,
+                    active_edges_u32,
+                    &edges,
+                    &edge_index,
+                    n,
+                    &mut lazy_buf,
+                );
+                let start = stored_data.len();
+                stored_data.extend_from_slice(&lazy_buf);
+                let id = stored_ranges.len();
+                stored_ranges.push((start, stored_data.len()));
+                pivot_table.insert(pivot, id as i64);
+                Some(id)
+            } else {
+                None
+            };
+
+            match owner_id {
+                None => {
+                    let death = edges[p_max_e].0;
+                    if death > birth {
+                        diagram.h1.push(PersistencePair {
+                            birth: normalise_zero(birth),
+                            death: normalise_zero(death),
+                        });
+                    }
+                    let start = stored_data.len();
+                    while let Some(entry) = pop_pivot(&mut work_heap) {
+                        stored_data.push(entry);
+                    }
+                    let id = stored_ranges.len();
+                    stored_ranges.push((start, stored_data.len()));
+                    pivot_table.insert(pivot, id as i64);
+                    break;
+                }
+                Some(id) => {
+                    let (start, end) = stored_ranges[id];
+                    for &entry in &stored_data[start..end] {
+                        work_heap.push(Reverse(entry));
+                    }
+                }
+            }
         }
     }
 
@@ -526,31 +792,6 @@ pub fn vietoris_rips_summary_budgeted(
         within_budget,
         truncated_by_budget,
     }
-}
-
-/// Symmetric difference of two sorted index columns (Z/2 addition).
-fn xor_columns(a: &[u32], b: &[u32]) -> Vec<u32> {
-    let mut out = Vec::with_capacity(a.len() + b.len());
-    let (mut x, mut y) = (0, 0);
-    while x < a.len() && y < b.len() {
-        match a[x].cmp(&b[y]) {
-            std::cmp::Ordering::Less => {
-                out.push(a[x]);
-                x += 1;
-            }
-            std::cmp::Ordering::Greater => {
-                out.push(b[y]);
-                y += 1;
-            }
-            std::cmp::Ordering::Equal => {
-                x += 1;
-                y += 1;
-            }
-        }
-    }
-    out.extend_from_slice(&a[x..]);
-    out.extend_from_slice(&b[y..]);
-    out
 }
 
 #[cfg(test)]
@@ -1010,5 +1251,255 @@ mod tests {
             );
             assert!((norm - 1.0).abs() < 1e-12, "scale={scale:e}: norm={norm}");
         }
+    }
+
+    type BitPairList = Vec<(u64, u64)>;
+
+    /// Standalone `∂₂` homology reference oracle (original triangle-column reduction)
+    /// used to verify bit-exact H0/H1 persistence equivalence across large clouds.
+    fn homology_d2_reference(cloud: &[Vec<f64>]) -> (BitPairList, BitPairList) {
+        let finite: Vec<&[f64]> = cloud
+            .iter()
+            .filter(|pt| pt.iter().all(|v| v.is_finite()))
+            .map(Vec::as_slice)
+            .collect();
+        let n = finite.len();
+        if n < 2 {
+            return (Vec::new(), Vec::new());
+        }
+        let mut edges: Vec<(f64, u32, u32)> = Vec::with_capacity(n * (n - 1) / 2);
+        for i in 0..n {
+            for j in (i + 1)..n {
+                edges.push((distance(finite[i], finite[j]), i as u32, j as u32));
+            }
+        }
+        edges.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+        let mut edge_index = vec![0u32; n * n];
+        for (idx, &(_, i, j)) in edges.iter().enumerate() {
+            edge_index[i as usize * n + j as usize] = idx as u32;
+        }
+        let mut parent: Vec<usize> = (0..n).collect();
+        let mut h0 = Vec::new();
+        for &(diam, i, j) in &edges {
+            let (ri, rj) = (find(&mut parent, i as usize), find(&mut parent, j as usize));
+            if ri != rj {
+                parent[ri] = rj;
+                h0.push((0.0_f64.to_bits(), normalise_zero(diam).to_bits()));
+            }
+        }
+        if n < 3 {
+            return (h0, Vec::new());
+        }
+        let mut triangles: Vec<(f64, u32, u32, u32)> =
+            Vec::with_capacity(n * (n - 1) * (n - 2) / 6);
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let dij = edges[edge_index[i * n + j] as usize].0;
+                for k in (j + 1)..n {
+                    let dik = edges[edge_index[i * n + k] as usize].0;
+                    let djk = edges[edge_index[j * n + k] as usize].0;
+                    let d = dij.max(dik).max(djk);
+                    triangles.push((d, i as u32, j as u32, k as u32));
+                }
+            }
+        }
+        triangles.sort_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then(a.1.cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+                .then(a.3.cmp(&b.3))
+        });
+        let mut pivot_of: Vec<i64> = vec![-1; edges.len()];
+        let mut stored: Vec<Vec<u32>> = Vec::new();
+        let mut h1 = Vec::new();
+        for &(tri_diam, i, j, k) in &triangles {
+            let mut col = vec![
+                edge_index[i as usize * n + j as usize],
+                edge_index[i as usize * n + k as usize],
+                edge_index[j as usize * n + k as usize],
+            ];
+            col.sort_unstable();
+            while let Some(&pivot) = col.last() {
+                let owner = pivot_of[pivot as usize];
+                if owner < 0 {
+                    let birth = edges[pivot as usize].0;
+                    if tri_diam > birth {
+                        h1.push((
+                            normalise_zero(birth).to_bits(),
+                            normalise_zero(tri_diam).to_bits(),
+                        ));
+                    }
+                    pivot_of[pivot as usize] = stored.len() as i64;
+                    stored.push(col);
+                    break;
+                }
+                let a = &col;
+                let b = &stored[owner as usize];
+                let mut out = Vec::with_capacity(a.len() + b.len());
+                let (mut x, mut y) = (0, 0);
+                while x < a.len() && y < b.len() {
+                    match a[x].cmp(&b[y]) {
+                        std::cmp::Ordering::Less => {
+                            out.push(a[x]);
+                            x += 1;
+                        }
+                        std::cmp::Ordering::Greater => {
+                            out.push(b[y]);
+                            y += 1;
+                        }
+                        std::cmp::Ordering::Equal => {
+                            x += 1;
+                            y += 1;
+                        }
+                    }
+                }
+                out.extend_from_slice(&a[x..]);
+                out.extend_from_slice(&b[y..]);
+                col = out;
+            }
+        }
+        h0.sort_unstable();
+        h1.sort_unstable();
+        (h0, h1)
+    }
+
+    #[test]
+    fn cohomology_matches_homology_reference_bit_for_bit_across_topologies() {
+        let noisy_circle = |points: usize| -> Vec<Vec<f64>> {
+            (0..points)
+                .map(|i| {
+                    let t = i as f64 / points as f64 * std::f64::consts::TAU;
+                    let wobble = 1.0 + 0.05 * (7.0 * t).sin();
+                    vec![wobble * t.cos(), wobble * t.sin()]
+                })
+                .collect()
+        };
+
+        // 2D lattice with heavy edge/triangle distance ties.
+        let mut grid_4x4 = Vec::new();
+        for r in 0..4 {
+            for c in 0..4 {
+                grid_4x4.push(vec![r as f64, c as f64]);
+            }
+        }
+
+        // Figure-8 with two simultaneous H1 loops and a shared centre.
+        let mut figure_eight = Vec::new();
+        for i in 0..14 {
+            let t = i as f64 / 14.0 * std::f64::consts::TAU;
+            figure_eight.push(vec![t.cos() - 1.0, t.sin()]);
+        }
+        for i in 1..14 {
+            let t = i as f64 / 14.0 * std::f64::consts::TAU;
+            figure_eight.push(vec![1.0 - t.cos(), t.sin()]);
+        }
+
+        // Flat torus S^1 x S^1 in R^4 (two prominent H1 loops).
+        let mut torus = Vec::new();
+        for a in 0..5 {
+            let ta = a as f64 / 5.0 * std::f64::consts::TAU;
+            for b in 0..5 {
+                let tb = b as f64 / 5.0 * std::f64::consts::TAU;
+                torus.push(vec![ta.cos(), ta.sin(), tb.cos(), tb.sin()]);
+            }
+        }
+
+        let mut cases: Vec<(&str, Vec<Vec<f64>>)> = vec![
+            ("circle_12", circle(12, 1.0)),
+            ("circle_24", circle(24, 1.0)),
+            ("noisy_circle_16", noisy_circle(16)),
+            ("noisy_circle_24", noisy_circle(24)),
+            ("noisy_circle_32", noisy_circle(32)),
+            ("grid_4x4_tied", grid_4x4),
+            ("figure_eight", figure_eight),
+            ("torus_s1xs1", torus),
+        ];
+
+        // Deterministic 3D pseudo-random clouds exercising deep reduction chains.
+        let mut seed: u64 = 0xCAFE_BABE_1234_5678;
+        let mut next = || {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((seed >> 33) as f64) / (u32::MAX as f64)
+        };
+        for idx in 0..8 {
+            let n = 10 + idx * 3;
+            let cloud = (0..n)
+                .map(|_| vec![next() * 5.0, next() * 5.0, next() * 5.0])
+                .collect();
+            cases.push((
+                match idx {
+                    0 => "rand3d_10",
+                    1 => "rand3d_13",
+                    2 => "rand3d_16",
+                    3 => "rand3d_19",
+                    4 => "rand3d_22",
+                    5 => "rand3d_25",
+                    6 => "rand3d_28",
+                    _ => "rand3d_31",
+                },
+                cloud,
+            ));
+        }
+
+        for (label, cloud) in &cases {
+            let diag = vietoris_rips_persistence(cloud);
+            let mut got_h0: Vec<(u64, u64)> = diag
+                .h0
+                .iter()
+                .map(|p| (p.birth.to_bits(), p.death.to_bits()))
+                .collect();
+            let mut got_h1: Vec<(u64, u64)> = diag
+                .h1
+                .iter()
+                .map(|p| (p.birth.to_bits(), p.death.to_bits()))
+                .collect();
+            got_h0.sort_unstable();
+            got_h1.sort_unstable();
+
+            let (ref_h0, ref_h1) = homology_d2_reference(cloud);
+            assert_eq!(got_h0, ref_h0, "H0 mismatch on {label}");
+            assert_eq!(got_h1, ref_h1, "H1 mismatch on {label}");
+        }
+    }
+
+    #[test]
+    fn triangle_key_is_invariant_across_all_three_edge_orientations() {
+        // Test all 6 relative orderings of (e_ab, e_ac, e_bc) for vertices (2, 7, 13).
+        let perms = [
+            (10u32, 20u32, 30u32),
+            (10, 30, 20),
+            (20, 10, 30),
+            (20, 30, 10),
+            (30, 10, 20),
+            (30, 20, 10),
+        ];
+        for (e_ab, e_ac, e_bc) in perms {
+            let from_ab = triangle_key(e_ab, 2, 7, 13, e_ac, e_bc);
+            let from_ac = triangle_key(e_ac, 2, 13, 7, e_ab, e_bc);
+            let from_bc = triangle_key(e_bc, 7, 13, 2, e_ab, e_ac);
+            assert_eq!(from_ab, from_ac);
+            assert_eq!(from_ab, from_bc);
+        }
+    }
+
+    #[test]
+    fn pivot_table_preserves_entries_across_growth_and_overwrite() {
+        let mut table = PivotTable::with_capacity(4);
+        for i in 0..256u64 {
+            let key = (i << 32) | (i & 0xFF);
+            table.insert(key, -(i as i64) - 1);
+        }
+        for i in 0..256u64 {
+            let key = (i << 32) | (i & 0xFF);
+            assert_eq!(table.get(key), Some(-(i as i64) - 1));
+            table.insert(key, i as i64);
+        }
+        for i in 0..256u64 {
+            let key = (i << 32) | (i & 0xFF);
+            assert_eq!(table.get(key), Some(i as i64));
+        }
+        assert_eq!(table.get((999u64 << 32) | 1), None);
     }
 }

@@ -32,6 +32,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Changed (2026-12-04 — Faster Vietoris-Rips H1 persistence via cohomology and apparent-pair clearing)
+
+- Accelerated 1-dimensional Vietoris-Rips persistent homology (`fluctara-consciousness/src/vietoris_rips.rs`) using persistent cohomology with apparent-pair clearing while preserving identical topological persistence diagrams.
+
 ### Added (2026-12-04 — Opt-in peak-safe mixer normalisation and sample-rate-invariant isochronic edge duration)
 
 - Added opt-in `normalization_mode="peak_safe"` on `POST /api/v1/audio/mix` (`MixRequest`), `MultiCarrierMixer`, `AudioSynthesizer`, and generator streams. Under `peak_safe`, multi-carrier output scales by `master_amplitude / max(sum(|amplitude_i| * gain_i), 1.0)` so coherent multi-carrier sums stay within `±master_amplitude`; omitting `normalization_mode` preserves the default `"rms"` (`1/√n`) output byte-for-byte.
