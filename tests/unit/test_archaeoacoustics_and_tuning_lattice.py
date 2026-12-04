@@ -46,6 +46,7 @@ def test_partitioned_convolver_impulse_and_x86_64_wasm32_parity() -> None:
 
     conv = fluctara_engine.RustPartitionedConvolver(ir, sr)
     assert conv.num_partitions == 5
+    assert conv.estimated_memory_bytes > 0
     py_out = np.asarray(conv.process(impulse), dtype=np.float32)
     np.testing.assert_allclose(py_out[: len(ir)], np.asarray(ir, dtype=np.float32), atol=1e-5)
     assert float(np.max(np.abs(py_out[len(ir) :]))) < 1e-5
@@ -53,10 +54,26 @@ def test_partitioned_convolver_impulse_and_x86_64_wasm32_parity() -> None:
     # Stereo 128-frame block parity
     ir_l, ir_r = fluctara_engine.py_generate_synthetic_room_ir("intimate_chamber_modal", sr, 0.1)
     sconv = fluctara_engine.RustStereoPartitionedConvolver(ir_l, ir_r, sr, 0.5)
+    assert sconv.estimated_memory_bytes > 0
     t = np.arange(128, dtype=np.float64) / float(sr)
     blk_l = (0.3 * np.sin(2.0 * np.pi * 220.0 * t)).astype(np.float32)
     blk_r = (0.3 * np.sin(2.0 * np.pi * 226.0 * t)).astype(np.float32)
     py_sl, py_sr = sconv.process_block_128(blk_l.tolist(), blk_r.tolist())
+
+    # Real-time non-finite sample guard across stereo 128-frame blocks
+    nan_blk = blk_l.tolist()
+    nan_blk[0] = float("nan")
+    nan_blk[17] = float("inf")
+    nan_blk[64] = float("-inf")
+    safe_l, safe_r = sconv.process_block_128(nan_blk, nan_blk)
+    assert all(math.isfinite(x) for x in safe_l)
+    assert all(math.isfinite(x) for x in safe_r)
+
+    # 8-second stereo convolver memory budget (< 14 MB with half-spectrum f32 + shared FFT plan)
+    ir8 = [0.0] * (sr * 8)
+    ir8[0] = 1.0
+    sconv8 = fluctara_engine.RustStereoPartitionedConvolver(ir8, ir8, sr, 0.5)
+    assert sconv8.estimated_memory_bytes < 14 * 1024 * 1024
 
     interleaved = np.empty(256, dtype=np.float32)
     interleaved[0::2] = blk_l
@@ -71,6 +88,7 @@ await mod.default({{ module_or_path: wasmBytes }});
 
 const payload = JSON.parse(fs.readFileSync(0, "utf8"));
 const conv = new mod.WasmPartitionedConvolver(new Float32Array(payload.ir), {sr});
+const monoMemBytes = conv.estimated_memory_bytes();
 const impOut = Array.from(conv.process(new Float32Array(payload.impulse)));
 
 const sconv = new mod.WasmStereoPartitionedConvolver(
@@ -79,11 +97,14 @@ const sconv = new mod.WasmStereoPartitionedConvolver(
   {sr},
   0.5,
 );
+const stereoMemBytes = sconv.estimated_memory_bytes();
 const stereoOut = Array.from(sconv.process_interleaved_128(new Float32Array(payload.interleaved)));
 const bpTritave = mod.wasm_tuning_lattice_frequency_hz("bohlen_pierce", 220.0, 13);
 const shrutiPa = mod.wasm_tuning_lattice_frequency_hz("shruti_22", 220.0, 13);
 
-process.stdout.write(JSON.stringify({{ impOut, stereoOut, bpTritave, shrutiPa }}));
+process.stdout.write(JSON.stringify({{
+  impOut, stereoOut, bpTritave, shrutiPa, monoMemBytes, stereoMemBytes,
+}}));
 """
     proc = subprocess.run(
         [node, "--input-type=module", "-e", script],
@@ -110,6 +131,12 @@ process.stdout.write(JSON.stringify({{ impOut, stereoOut, bpTritave, shrutiPa }}
     assert float(np.max(np.abs(wasm_st[1::2] - np.asarray(py_sr, dtype=np.float32)))) <= 1e-5
     assert abs(float(wasm["bpTritave"]) - 660.0) < 1e-12
     assert abs(float(wasm["shrutiPa"]) - 330.0) < 1e-12
+    # wasm32 uses 4-byte usize vs 8-byte usize on x86_64 for bit-reversal tables
+    # (128 entries for short tier; up to 128 + 512 + 2048 = 2688 entries across 3 stereo tiers).
+    assert 0 < int(wasm["monoMemBytes"]) <= conv.estimated_memory_bytes
+    assert conv.estimated_memory_bytes - int(wasm["monoMemBytes"]) == 128 * 4
+    assert 0 < int(wasm["stereoMemBytes"]) <= sconv.estimated_memory_bytes
+    assert sconv.estimated_memory_bytes - int(wasm["stereoMemBytes"]) <= (128 + 512 + 2048) * 4
 
 
 @pytest.mark.parametrize("wet_mix", [0.0, 0.25, 0.5, 0.75, 1.0])

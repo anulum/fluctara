@@ -39,10 +39,10 @@ def test_shipped_engine_matches_its_record() -> None:
 
 
 def test_the_real_input_closure_follows_path_dependencies() -> None:
-    """The engine's inputs are the wasm crate and every crate it compiles, nothing else."""
+    """The engine's inputs are the wasm crates and every crate they compile, nothing else."""
 
     crates = wp.wasm_input_crates(REPO / "fluctara-rs")
-    assert "fluctara-wasm" in crates
+    assert {"fluctara-wasm", "fluctara-worklet-wasm"} <= set(crates)
     assert {"fluctara-audio", "fluctara-closedloop", "fluctara-physics"} <= set(crates)
     assert "fluctara-python" not in crates
     assert "fluctara-ssgf" not in crates
@@ -70,6 +70,12 @@ def _workspace(root: Path) -> Path:
     )
     _write(rust / "crates" / "fluctara-wasm" / "src" / "lib.rs", "pub fn engine() {}\n")
     _write(
+        rust / "crates" / "fluctara-worklet-wasm" / "Cargo.toml",
+        '[package]\nname = "fluctara-worklet-wasm"\n\n'
+        '[dependencies]\ncore = { path = "../core" }\n',
+    )
+    _write(rust / "crates" / "fluctara-worklet-wasm" / "src" / "lib.rs", "pub fn worklet() {}\n")
+    _write(
         rust / "crates" / "core" / "Cargo.toml",
         '[package]\nname = "core"\n\n[target.\'cfg(target_arch = "wasm32")\'.dependencies]\n'
         'renamed = { package = "util", workspace = true }\n',
@@ -86,6 +92,8 @@ def _workspace(root: Path) -> Path:
         "version = 4\n\n"
         '[[package]]\nname = "fluctara-wasm"\nversion = "0.1.0"\n'
         'dependencies = ["core", "serde 1.0.0", "util"]\n\n'
+        '[[package]]\nname = "fluctara-worklet-wasm"\nversion = "0.1.0"\n'
+        'dependencies = ["core"]\n\n'
         '[[package]]\nname = "core"\nversion = "0.1.0"\ndependencies = ["util"]\n\n'
         '[[package]]\nname = "util"\nversion = "0.1.0"\n\n'
         '[[package]]\nname = "serde"\nversion = "1.0.0"\n'
@@ -104,7 +112,8 @@ def _app(root: Path, repo: Path) -> Path:
     app = root / "app"
     (app / "public").mkdir(parents=True)
     (app / "config").mkdir(parents=True)
-    (app / wp.APP_BINARY).write_bytes((repo / wp.STATIC_DIR / wp.ARTEFACTS[0]).read_bytes())
+    for artefact_name, app_rel in wp.APP_BINARIES:
+        (app / app_rel).write_bytes((repo / wp.STATIC_DIR / artefact_name).read_bytes())
     return app
 
 
@@ -114,7 +123,12 @@ def test_record_then_check_passes_and_names_the_closure(tmp_path: Path) -> None:
     repo = _workspace(tmp_path)
     app = _app(tmp_path, repo)
     manifest = wp.record(repo, "1.99.1", "0.15.1", app)
-    assert manifest["inputs"]["crates"] == ["core", "fluctara-wasm", "util"]
+    assert manifest["inputs"]["crates"] == [
+        "core",
+        "fluctara-wasm",
+        "fluctara-worklet-wasm",
+        "util",
+    ]
     assert manifest["toolchain"] == {"rustc": "1.99.1", "wasm_pack": "0.15.1"}
     assert wp.check(repo, app) == []
     assert json.loads((app / wp.APP_MANIFEST).read_text()) == manifest
@@ -173,14 +187,28 @@ def test_changed_artefacts_crates_and_app_copies_are_each_reported(tmp_path: Pat
     manifest["inputs"]["crates"] = ["fluctara-wasm"]
     manifest_path.write_text(json.dumps(manifest))
     (app / wp.APP_BINARY).write_text("stale binary\n")
+    (app / wp.APP_WORKLET_BINARY).write_text("stale worklet binary\n")
     subjects = [p.subject for p in wp.check(repo, app)]
     assert subjects.count("inputs") == 1
     assert wp.ARTEFACTS[1] in subjects
     assert str(wp.APP_BINARY) in subjects
+    assert str(wp.APP_WORKLET_BINARY) in subjects
     assert str(wp.APP_MANIFEST) in subjects
     (app / wp.APP_BINARY).unlink()
     missing = [p for p in wp.check(repo, app) if p.subject == str(wp.APP_BINARY)]
     assert "missing" in missing[0].detail
+
+
+def test_worklet_binary_size_budget_is_enforced(tmp_path: Path) -> None:
+    """An oversized worklet binary fails the provenance check even after recording."""
+
+    repo = _workspace(tmp_path)
+    (repo / wp.STATIC_DIR / wp.WORKLET_WASM_BINARY).write_bytes(
+        b"\x00asm" + b"\x00" * wp.WORKLET_WASM_MAX_BYTES
+    )
+    wp.record(repo, "1.99.1", "0.15.1")
+    problems = wp.check(repo)
+    assert any(p.subject == wp.WORKLET_WASM_BINARY and "exceeds" in p.detail for p in problems)
 
 
 def test_unreadable_inputs_raise_instead_of_passing(tmp_path: Path) -> None:
@@ -270,12 +298,17 @@ def _stub_tools(bin_dir: Path, artefact_source: Path | None, fail: bool = False)
     copy = (
         "import shutil, sys, os\n"
         "out = sys.argv[sys.argv.index('--out-dir') + 1]\n"
+        "crate_arg = sys.argv[2]\n"
         "os.makedirs(out, exist_ok=True)\n"
         f"src = {str(artefact_source)!r}\n"
-        f"names = {list(wp.ARTEFACTS)!r}\n"
+        f"main_names = {list(wp.MAIN_ARTEFACTS)!r}\n"
+        f"worklet_names = {list(wp.WORKLET_ARTEFACTS)!r}\n"
+        "names = worklet_names if 'worklet' in crate_arg else main_names\n"
         "for name in names:\n"
         "    shutil.copy(os.path.join(src, name), os.path.join(out, name))\n"
         "assert os.environ['RUSTUP_TOOLCHAIN'] == '1.99.1'\n"
+        "assert os.environ['CARGO_PROFILE_RELEASE_OPT_LEVEL'] == 'z'\n"
+        "assert os.environ['CARGO_PROFILE_RELEASE_PANIC'] == 'abort'\n"
         f"open({str(bin_dir / 'target.txt')!r}, 'w').write(os.environ['CARGO_TARGET_DIR'])\n"
         "assert '--remap-path-prefix=/opt/rust/lib/rustlib/src/rust=/rustc/abc123' "
         "in os.environ['RUSTFLAGS']\n"

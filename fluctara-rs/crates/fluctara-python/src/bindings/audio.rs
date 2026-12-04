@@ -1112,6 +1112,12 @@ impl PyPartitionedConvolver {
         self.inner.num_partitions()
     }
 
+    /// Return the estimated heap memory footprint of this convolver in bytes.
+    #[getter]
+    fn estimated_memory_bytes(&self) -> usize {
+        self.inner.estimated_memory_bytes()
+    }
+
     /// Reset input overlap memory and frequency-domain delay lines to zero.
     fn reset(&mut self) {
         self.inner.reset();
@@ -1148,6 +1154,12 @@ impl PyStereoPartitionedConvolver {
     #[getter]
     fn wet_mix(&self) -> f64 {
         self.inner.wet_mix()
+    }
+
+    /// Return the estimated total heap memory footprint of this stereo convolver in bytes.
+    #[getter]
+    fn estimated_memory_bytes(&self) -> usize {
+        self.inner.estimated_memory_bytes()
     }
 
     /// Update wet mix in `[0.0, 1.0]`.

@@ -8,7 +8,6 @@ description = "Closed-loop controller — biometric→audio feedback, PID, predi
 
 [dependencies]
 fluctara-dsp-core = { workspace = true }
-fluctara-audio = { path = "../fluctara-audio", default-features = false }
 fluctara-physics = { workspace = true }
 fluctara-signal = { workspace = true }
 libm = { workspace = true }

@@ -138,6 +138,7 @@ export const wasmmonauralbeatgenerator_generate_interleaved: (a: number, b: numb
 export const wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
 export const wasmmonauralbeatgenerator_reset: (a: number) => void;
 export const wasmmonauralbeatgenerator_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmpartitionedconvolver_estimated_memory_bytes: (a: number) => number;
 export const wasmpartitionedconvolver_new: (a: number, b: number, c: number, d: number) => void;
 export const wasmpartitionedconvolver_num_partitions: (a: number) => number;
 export const wasmpartitionedconvolver_process: (a: number, b: number, c: number) => number;
@@ -165,6 +166,7 @@ export const wasmsspeforecaster_predict_horizon: (a: number, b: number, c: numbe
 export const wasmsspeforecaster_reset: (a: number) => void;
 export const wasmsspeforecaster_update: (a: number, b: number, c: number) => void;
 export const wasmsspeforecaster_update_batch: (a: number, b: number, c: number, d: number) => void;
+export const wasmstereopartitionedconvolver_estimated_memory_bytes: (a: number) => number;
 export const wasmstereopartitionedconvolver_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const wasmstereopartitionedconvolver_process_interleaved_128: (a: number, b: number, c: number, d: number) => void;
 export const wasmstereopartitionedconvolver_reset: (a: number) => void;

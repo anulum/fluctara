@@ -498,7 +498,6 @@ dependencies = [
  "fluctara-onnx",
  "hex",
  "libm",
- "ndarray",
  "once_cell",
  "ort",
  "rayon",
@@ -512,7 +511,6 @@ name = "fluctara-closedloop"
 version = "0.1.0"
 dependencies = [
  "criterion",
- "fluctara-audio",
  "fluctara-dsp-core",
  "fluctara-physics",
  "fluctara-signal",
@@ -702,10 +700,18 @@ dependencies = [
  "fluctara-dsp-core",
  "fluctara-physics",
  "fluctara-signal",
- "fluctara-types",
  "js-sys",
  "serde",
  "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "fluctara-worklet-wasm"
+version = "0.1.0"
+dependencies = [
+ "fluctara-closedloop",
+ "fluctara-signal",
  "wasm-bindgen",
 ]
 

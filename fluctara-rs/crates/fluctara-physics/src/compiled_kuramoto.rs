@@ -93,6 +93,34 @@ pub const MAX_PLASTICITY_DECAY: f64 = 10.0;
 /// Maximum sliding window length (in steps) for Shanahan metastability $\mathcal{M}$.
 pub const MAX_METASTABILITY_WINDOW: usize = 512;
 
+fn sort_csr_triples(items: &mut [(usize, usize, usize)]) {
+    let n = items.len();
+    if n < 2 {
+        return;
+    }
+    let sift = |arr: &mut [(usize, usize, usize)], mut root: usize, end: usize| {
+        while root * 2 + 1 < end {
+            let mut child = root * 2 + 1;
+            if child + 1 < end && arr[child] < arr[child + 1] {
+                child += 1;
+            }
+            if arr[root] < arr[child] {
+                arr.swap(root, child);
+                root = child;
+            } else {
+                break;
+            }
+        }
+    };
+    for start in (0..n / 2).rev() {
+        sift(items, start, n);
+    }
+    for end in (1..n).rev() {
+        items.swap(0, end);
+        sift(items, 0, end);
+    }
+}
+
 #[inline]
 fn wrap_tau(angle: f64) -> f64 {
     let rem = libm::fmod(angle, TAU);
@@ -601,8 +629,17 @@ impl CompiledKuramotoV1 {
         }
 
         // Build CSR edges sorted by (dst, src) for deterministic accumulation order.
-        let mut sorted_edges: Vec<&CompiledDirectedEdge> = program.edges.iter().collect();
-        sorted_edges.sort_by_key(|e| (e.dst, e.src));
+        let mut edge_order: Vec<(usize, usize, usize)> = program
+            .edges
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (e.dst, e.src, i))
+            .collect();
+        sort_csr_triples(&mut edge_order);
+        let sorted_edges: Vec<&CompiledDirectedEdge> = edge_order
+            .iter()
+            .map(|&(_, _, i)| &program.edges[i])
+            .collect();
 
         let mut edge_row_ptr = vec![0usize; n + 1];
         let mut csr_edges = Vec::with_capacity(sorted_edges.len());
@@ -634,8 +671,17 @@ impl CompiledKuramotoV1 {
         }
 
         // Build CSR stimulus links sorted by (osc_idx, stim_idx).
-        let mut sorted_stim: Vec<&StimulusCouplingLink> = program.stimulus_links.iter().collect();
-        sorted_stim.sort_by_key(|l| (l.osc_idx, l.stim_idx));
+        let mut stim_order: Vec<(usize, usize, usize)> = program
+            .stimulus_links
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.osc_idx, l.stim_idx, i))
+            .collect();
+        sort_csr_triples(&mut stim_order);
+        let sorted_stim: Vec<&StimulusCouplingLink> = stim_order
+            .iter()
+            .map(|&(_, _, i)| &program.stimulus_links[i])
+            .collect();
         let mut stim_row_ptr = vec![0usize; n + 1];
         let mut stim_links = Vec::with_capacity(sorted_stim.len());
         for link in sorted_stim {
@@ -653,9 +699,17 @@ impl CompiledKuramotoV1 {
         }
 
         // Build CSR observation links sorted by (osc_idx, obs_idx).
-        let mut sorted_obs: Vec<&ObservationProjectionLink> =
-            program.observation_links.iter().collect();
-        sorted_obs.sort_by_key(|l| (l.osc_idx, l.obs_idx));
+        let mut obs_order: Vec<(usize, usize, usize)> = program
+            .observation_links
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.osc_idx, l.obs_idx, i))
+            .collect();
+        sort_csr_triples(&mut obs_order);
+        let sorted_obs: Vec<&ObservationProjectionLink> = obs_order
+            .iter()
+            .map(|&(_, _, i)| &program.observation_links[i])
+            .collect();
         let mut obs_row_ptr = vec![0usize; n + 1];
         let mut obs_links = Vec::with_capacity(sorted_obs.len());
         for link in sorted_obs {
@@ -752,8 +806,7 @@ impl CompiledKuramotoV1 {
     ///
     /// Returns a fixed caller-safe refusal sentence without exposing parser internals.
     pub fn from_json(program_json: &str) -> Result<Self, &'static str> {
-        let parsed: CompiledKuramotoProgramV1 = serde_json::from_str(program_json)
-            .map_err(|_| "compiled program payload is not valid schema v1 JSON")?;
+        let parsed = crate::compact_json::parse_compiled_kuramoto_program_json(program_json)?;
         Self::from_program(parsed)
     }
 
@@ -1420,9 +1473,9 @@ impl CompiledKuramotoV1 {
                     let lo = 0.5 * base.abs();
                     let hi = 1.5 * base.abs();
                     let adjusted = if base >= 0.0 {
-                        (base + trim).clamp(lo, hi)
+                        (base + trim).max(lo).min(hi)
                     } else {
-                        (base + trim).clamp(-hi, -lo)
+                        (base + trim).max(-hi).min(-lo)
                     };
                     out.push(adjusted);
                 }
@@ -1904,9 +1957,11 @@ mod tests {
     fn bit_exact_reproducibility_and_validation_refusals() {
         let prog = sample_program(16, 0.0045, 0.35);
         let json_str = serde_json::to_string(&prog).unwrap();
-        let parsed_prog: CompiledKuramotoProgramV1 = serde_json::from_str(&json_str).unwrap();
+        let compact_prog =
+            crate::compact_json::parse_compiled_kuramoto_program_json(&json_str).unwrap();
+        assert_eq!(compact_prog, prog);
         let mut a = CompiledKuramotoV1::from_json(&json_str).unwrap();
-        let mut b = CompiledKuramotoV1::from_program(parsed_prog).unwrap();
+        let mut b = CompiledKuramotoV1::from_program(prog.clone()).unwrap();
 
         let snap_a = a.step(250).unwrap();
         let snap_b = b.step(250).unwrap();

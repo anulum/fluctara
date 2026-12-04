@@ -84,6 +84,6 @@ pub use sensor_projector::{
     ChannelProjectionConfig, EmpiricalShrinkagePair, FrameProjectionResult, KuramotoObsUpdate,
     MAX_KURAMOTO_OBS_CHANNELS, MAX_REALTIME_SLOTS, MAX_SAMPLING_RATE_HZ, MAX_SENSOR_STREAMS,
     MIN_ACTIVE_QUALITY, MIN_SAMPLING_RATE_HZ, PhaseEstimatorMode, ProjectedChannelObservation,
-    RealtimeChannelProjection, RealtimeQualityFlag, SENSOR_PROJECTOR_SCHEMA_V1, SensorProjector,
-    SensorProjectorError, SensorRoutingTier, TIER1_MAX_PHASE_UNCERTAINTY_RAD,
+    RealtimeChannelProjection, RealtimeQualityFlag, RealtimeSensorBank, SENSOR_PROJECTOR_SCHEMA_V1,
+    SensorProjector, SensorProjectorError, SensorRoutingTier, TIER1_MAX_PHASE_UNCERTAINTY_RAD,
 };

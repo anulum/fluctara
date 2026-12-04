@@ -135,6 +135,31 @@ const clTel = cl.telemetry();
 cl.free();
 clEmpty.free();
 
+// 3B. Slim AudioWorklet WASM (fluctara_worklet_wasm_bg.wasm, zero JS imports, <= 120 KB)
+const workletBytes = readFileSync(path.join(wasmDir, "fluctara_worklet_wasm_bg.wasm"));
+const workletMod = new WebAssembly.Module(workletBytes);
+const workletImports = WebAssembly.Module.imports(workletMod).length;
+const workletInst = new WebAssembly.Instance(workletMod, {});
+const wex = workletInst.exports;
+const wh = wex.closedloop_worklet_create(48000, 2);
+wex.closedloop_worklet_set_route_profile(wh, 12.0, 0, 1);
+const stgPtr = wex.closedloop_worklet_ingest_staging_ptr(wh);
+new Float64Array(wex.memory.buffer, stgPtr, rr.length).set(rr);
+wex.closedloop_worklet_ingest_staged_samples(wh, 2, rr.length, 1.0, 500000, 0, 10.0);
+wex.closedloop_worklet_render_quantum(wh, 128, 12.0);
+const wl = new Float32Array(wex.memory.buffer, wex.closedloop_worklet_left_out_ptr(wh), 128);
+const wr = new Float32Array(wex.memory.buffer, wex.closedloop_worklet_right_out_ptr(wh), 128);
+const workletPcm = new Float32Array(256);
+for (let i = 0; i < 128; i += 1) {
+  workletPcm[2 * i] = wl[i];
+  workletPcm[2 * i + 1] = wr[i];
+}
+const telLen = wex.closedloop_worklet_telemetry_len();
+const workletTel = Float64Array.from(
+  new Float64Array(wex.memory.buffer, wex.closedloop_worklet_telemetry_ptr(wh), telLen),
+);
+wex.closedloop_worklet_destroy(wh);
+
 // 4. SSPE Kalman phase forecaster
 const sspe = new wasmMod.WasmSspeForecaster(250.0, 10.0, 0.99, 0.01, 0.05, 1.0, true);
 sspe.update_batch(bitsToF64(cData.sspe_in_bits));
@@ -179,6 +204,10 @@ process.stdout.write(JSON.stringify({
   closedloop_pcm_bits: f32Bits(clPcm),
   closedloop_pcm_after_empty_bits: f32Bits(clPcmAfterEmpty),
   closedloop_telemetry_bits: f64Bits(clTel),
+  worklet_wasm_bytes: workletBytes.byteLength,
+  worklet_wasm_imports: workletImports,
+  worklet_closedloop_pcm_bits: f32Bits(workletPcm),
+  worklet_closedloop_telemetry_bits: f64Bits(workletTel),
   sspe_predict_bits: f64Bits(sspePred),
   artifact_fb_cleaned_bits: f64Bits(artFbClean),
   artifact_fb_mode_code: artFbMode,
@@ -365,6 +394,12 @@ def test_c99_host_core_binary_and_uniffi_python_match_shipped_wasm_bit_for_bit(
         "artifact_asr_mask",
     ):
         assert c_data[key] == w_data[key], f"Bit mismatch between C99 native host and WASM on {key}"
+
+    # Assert 0-ULP bit-exact equality for slim fluctara_worklet_wasm_bg.wasm (< 120 KB, 0 imports)
+    assert w_data["worklet_wasm_bytes"] <= 120_000
+    assert w_data["worklet_wasm_imports"] == 0
+    assert w_data["worklet_closedloop_pcm_bits"] == c_data["closedloop_pcm_bits"]
+    assert w_data["worklet_closedloop_telemetry_bits"] == c_data["closedloop_telemetry_bits"]
 
     # 3. Generate UniFFI Python bindings from prebuilt libfluctara_host_core.so & verify all paths
     py_out = tmp_path / "uniffi_py"

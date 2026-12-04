@@ -21,9 +21,13 @@
 #![deny(missing_docs)]
 
 pub mod cgp;
+/// Compact zero-`serde_json` RFC 8259 parser for `CompiledKuramotoProgramV1`.
+pub mod compact_json;
 /// Heterogeneous conduction-delayed Kuramoto-Sakaguchi-PRC stochastic oscillator kernel.
 pub mod compiled_kuramoto;
+mod exact_float;
 pub mod healing_kuramoto;
+mod json_cursor;
 /// Complex Stuart-Landau multi-organ coupled oscillator network with dual-timescale delays.
 pub mod kuramoto_v2;
 pub mod l16_closure;

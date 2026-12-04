@@ -40,17 +40,28 @@ from typing import Any
 
 SCHEMA = "fluctara.wasm-provenance.v1"
 WASM_CRATE = "fluctara-wasm"
+WORKLET_WASM_CRATE = "fluctara-worklet-wasm"
+WASM_CRATES = (WASM_CRATE, WORKLET_WASM_CRATE)
+WORKLET_WASM_BINARY = "fluctara_worklet_wasm_bg.wasm"
+WORKLET_WASM_MAX_BYTES = 120_000
 RUST_ROOT = Path("fluctara-rs")
 STATIC_DIR = Path("src/fluctara/static/wasm")
 MANIFEST_NAME = "PROVENANCE.json"
 APP_MANIFEST = Path("config/wasm-provenance.json")
 APP_BINARY = Path("public/fluctara_wasm_bg.wasm")
-ARTEFACTS = (
+APP_WORKLET_BINARY = Path("public/fluctara_worklet_wasm_bg.wasm")
+APP_BINARIES = (
+    ("fluctara_wasm_bg.wasm", APP_BINARY),
+    (WORKLET_WASM_BINARY, APP_WORKLET_BINARY),
+)
+MAIN_ARTEFACTS = (
     "fluctara_wasm_bg.wasm",
     "fluctara_wasm.js",
     "fluctara_wasm.d.ts",
     "fluctara_wasm_bg.wasm.d.ts",
 )
+WORKLET_ARTEFACTS = (WORKLET_WASM_BINARY,)
+ARTEFACTS = MAIN_ARTEFACTS + WORKLET_ARTEFACTS
 RECIPE = "docs/manual/api/closedloop.md#reproducible-webassembly-build"
 _DEPENDENCY_TABLES = ("dependencies", "build-dependencies")
 _SKIPPED_DIRS = frozenset({"target", "tests", "benches", "examples", "pkg"})
@@ -136,7 +147,7 @@ def wasm_input_crates(rust_root: Path) -> dict[str, Path]:
         for name, spec in workspace.get("dependencies", {}).items()
         if isinstance(spec, dict) and "path" in spec
     }
-    pending = [(WASM_CRATE, root / "crates" / WASM_CRATE)]
+    pending = [(crate, root / "crates" / crate) for crate in WASM_CRATES]
     seen: dict[str, Path] = {}
     while pending:
         name, crate_dir = pending.pop()
@@ -184,7 +195,7 @@ def locked_dependencies(rust_root: Path) -> list[str]:
             raise ProvenanceError(f"Cargo.lock cannot resolve dependency {reference!r}")
         return matches[0]
 
-    pending = [resolve(WASM_CRATE)]
+    pending = [resolve(crate) for crate in WASM_CRATES]
     seen: dict[tuple[str, str], dict[str, Any]] = {}
     while pending:
         package = pending.pop()
@@ -246,8 +257,10 @@ def input_fingerprint(repo: Path) -> tuple[list[str], str]:
     return list(crates), digest.hexdigest()
 
 
-def artefact_digests(directory: Path) -> dict[str, dict[str, int | str]]:
-    """Return ``{artefact: {"sha256", "bytes"}}`` for the four shipped artefacts.
+def artefact_digests(
+    directory: Path, names: tuple[str, ...] = ARTEFACTS
+) -> dict[str, dict[str, int | str]]:
+    """Return ``{artefact: {"sha256", "bytes"}}`` for the named artefacts.
 
     Raises
     ------
@@ -256,7 +269,7 @@ def artefact_digests(directory: Path) -> dict[str, dict[str, int | str]]:
     """
 
     digests: dict[str, dict[str, int | str]] = {}
-    for name in ARTEFACTS:
+    for name in names:
         path = directory / name
         if not path.is_file():
             raise ProvenanceError(f"missing artefact {path}")
@@ -367,12 +380,23 @@ def check(repo: Path, app: Path | None = None) -> list[Problem]:
         recorded = manifest["artefacts"][name]
         if shipped[name] != recorded:
             problems.append(Problem(name, f"shipped {shipped[name]} != recorded {recorded}"))
+    worklet_bytes = int(shipped[WORKLET_WASM_BINARY]["bytes"])
+    if worklet_bytes > WORKLET_WASM_MAX_BYTES:
+        problems.append(
+            Problem(
+                WORKLET_WASM_BINARY,
+                f"worklet binary {worklet_bytes} B exceeds {WORKLET_WASM_MAX_BYTES}-byte budget",
+            )
+        )
     if app is not None:
-        binary_sha = manifest["artefacts"]["fluctara_wasm_bg.wasm"]["sha256"]
-        app_path = app / APP_BINARY
-        app_sha = _sha256(app_path) if app_path.is_file() else "missing"
-        if app_sha != binary_sha:
-            problems.append(Problem(str(APP_BINARY), f"app copy {app_sha} != shipped {binary_sha}"))
+        for artefact_name, app_rel in APP_BINARIES:
+            binary_sha = manifest["artefacts"][artefact_name]["sha256"]
+            app_path = app / app_rel
+            app_sha = _sha256(app_path) if app_path.is_file() else "missing"
+            if app_sha != binary_sha:
+                problems.append(
+                    Problem(str(app_rel), f"app copy {app_sha} != shipped {binary_sha}")
+                )
         app_manifest = load_manifest(app / APP_MANIFEST)
         if app_manifest != manifest:
             problems.append(
@@ -414,7 +438,13 @@ def rebuild(repo: Path, rustc: str, workdir: Path) -> dict[str, dict[str, int | 
     shutil.copytree(
         repo / RUST_ROOT, source, ignore=shutil.ignore_patterns("target", "pkg", ".git")
     )
-    env = dict(os.environ, RUSTUP_TOOLCHAIN=rustc, CARGO_TARGET_DIR=str(workdir / "target"))
+    env = dict(
+        os.environ,
+        RUSTUP_TOOLCHAIN=rustc,
+        CARGO_TARGET_DIR=str(workdir / "target"),
+        CARGO_PROFILE_RELEASE_OPT_LEVEL="z",
+        CARGO_PROFILE_RELEASE_PANIC="abort",
+    )
     sysroot = subprocess.run(
         ["rustc", "--print", "sysroot"], env=env, check=True, capture_output=True, text=True
     ).stdout.strip()
@@ -434,26 +464,34 @@ def rebuild(repo: Path, rustc: str, workdir: Path) -> dict[str, dict[str, int | 
         f"--remap-path-prefix={sysroot}/lib/rustlib/src/rust=/rustc/{commit} "
         f"--remap-path-prefix={registry}=/cargo/registry/src"
     )
-    out_dir = workdir / "pkg"
-    result = subprocess.run(
-        [
-            wasm_pack,
-            "build",
-            f"crates/{WASM_CRATE}",
-            "--target",
-            "web",
-            "--release",
-            "--out-dir",
-            str(out_dir),
-        ],
-        cwd=source,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise ProvenanceError(f"wasm-pack failed ({result.returncode}): {result.stderr[-2000:]}")
-    return artefact_digests(out_dir)
+    digests: dict[str, dict[str, int | str]] = {}
+    for crate, names, out_name in (
+        (WASM_CRATE, MAIN_ARTEFACTS, "pkg-main"),
+        (WORKLET_WASM_CRATE, WORKLET_ARTEFACTS, "pkg-worklet"),
+    ):
+        out_dir = workdir / out_name
+        result = subprocess.run(
+            [
+                wasm_pack,
+                "build",
+                f"crates/{crate}",
+                "--target",
+                "web",
+                "--release",
+                "--out-dir",
+                str(out_dir),
+            ],
+            cwd=source,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise ProvenanceError(
+                f"wasm-pack failed ({result.returncode}): {result.stderr[-2000:]}"
+            )
+        digests.update(artefact_digests(out_dir, names))
+    return digests
 
 
 def record(repo: Path, rustc: str, wasm_pack: str, app: Path | None = None) -> dict[str, Any]:

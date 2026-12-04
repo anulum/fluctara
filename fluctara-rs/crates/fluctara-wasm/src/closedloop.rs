@@ -20,9 +20,9 @@
 use std::sync::{LazyLock, Mutex};
 
 use fluctara_closedloop::{
-    AudioRouteLatencyProfile, ClosedLoopActuationMode, ClosedLoopAudioEngine, SensorSlotConfig,
-    SleepCueGate, SleepCueGateConfig, SleepCueGateSnapshot, CLOSEDLOOP_TELEMETRY_LEN,
-    MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES,
+    AudioRouteLatencyProfile, CLOSEDLOOP_TELEMETRY_LEN, ClosedLoopActuationMode,
+    ClosedLoopAudioEngine, MAX_STAGED_SENSOR_SAMPLES, MAX_WORKLET_QUANTUM_FRAMES, SensorSlotConfig,
+    SleepCueGate, SleepCueGateConfig, SleepCueGateSnapshot,
 };
 use fluctara_signal::{
     BurgArPredictor, PhaseEstimatorMode, RealtimeQualityFlag, SspeConfig, SspePhaseForecaster,
@@ -105,11 +105,7 @@ pub fn closedloop_worklet_destroy(handle: u32) -> u32 {
     let Some(entry) = table.get_mut((handle - 1) as usize) else {
         return 0;
     };
-    if entry.take().is_some() {
-        1
-    } else {
-        0
-    }
+    if entry.take().is_some() { 1 } else { 0 }
 }
 
 /// Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.

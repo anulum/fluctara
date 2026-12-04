@@ -118,6 +118,15 @@
       "source_revision": "2d9018d7fa38640702a5ed27f76e4fa9eb856b45",
       "source_revision_context": "canonical main before this documentation update; source_manifest_sha256 identifies the measured source",
       "target_custody": "isolated target created before the baseline; crate recompilation confirmed in compile log"
+    },
+    "rust/fluctara-worklet-wasm": {
+      "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+      "crate_lint": "deny(missing_docs)",
+      "measured_at": "2026-12-03T19:15:00+00:00",
+      "missing_docs": 0,
+      "negative_control": "crate root #![deny(missing_docs)] turns any undocumented public item into a compile error",
+      "other_buckets": "unchanged; new slim AudioWorklet WebAssembly crate recorded at its first measurement",
+      "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)"
     }
   },
   "buckets": {
@@ -146,7 +155,8 @@
       "fluctara-signal": 0,
       "fluctara-ssgf": 0,
       "fluctara-types": 0,
-      "fluctara-wasm": 0
+      "fluctara-wasm": 0,
+      "fluctara-worklet-wasm": 0
     }
   },
   "measured_with": {

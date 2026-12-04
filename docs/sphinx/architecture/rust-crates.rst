@@ -9,12 +9,12 @@
 Rust Workspace
 ==============
 
-The Rust workspace at ``fluctara-rs/`` contains 16 crates that handle
+The Rust workspace at ``fluctara-rs/`` contains 20 crates that handle
 all numerical computation. The workspace uses Rust 2024 edition with
 release-profile LTO, single codegen unit, and stripped binaries for
 minimal deployment size.
 
-Shared dependencies: ``ndarray``, ``num-complex``, ``rand``, ``serde``,
+Shared dependencies: ``libm``, ``num-complex``, ``rand``, ``serde``,
 ``serde_json``, ``thiserror``, ``pyo3``, ``criterion``.
 
 Crate Map
@@ -74,8 +74,13 @@ Crate Map
      - Stochastic computing engine: bipolar encoding, chaos-modulated
        generators, ultra-dense SCPN computation.
    * - ``fluctara-wasm``
-     - WebAssembly bindings via ``wasm-bindgen``: browser-side
-       entrainment, real-time audio synthesis in the browser.
+     - WebAssembly bindings via ``wasm-bindgen``: main-thread browser
+       synthesis, calibration loopback qualification, Kuramoto twins,
+       artifact conditioning, and partitioned-FFT convolution.
+   * - ``fluctara-worklet-wasm``
+     - Minimal ``< 120 KB``, zero-import AudioWorklet WebAssembly bindings
+       exporting the ``closedloop_worklet_*`` numeric ABI for real-time
+       closed-loop rendering inside ``AudioWorkletGlobalScope``.
    * - ``fluctara-llm``
      - Generative AI integration: ONNX local LLM runtime, cognitive
        coach backend, tokenisation helpers.
@@ -109,7 +114,13 @@ Dependency Graph
                     └── fluctara-core ────────── fluctara-types
 
    fluctara-wasm ──────┬── fluctara-audio
-                       └── fluctara-types
+                       ├── fluctara-closedloop
+                       ├── fluctara-dsp-core
+                       ├── fluctara-physics
+                       └── fluctara-signal
+
+   fluctara-worklet-wasm ──┬── fluctara-closedloop
+                           └── fluctara-signal
 
 Most crates use ``fluctara-types`` for shared type definitions;
 ``fluctara-entrainment`` defines its own catalogue types without runtime dependencies.

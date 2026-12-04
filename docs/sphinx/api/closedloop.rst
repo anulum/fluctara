@@ -152,32 +152,49 @@ via ``sspe_last_variance_rad2``.
 Reproducible WebAssembly Build
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Rebuild ``fluctara_wasm_bg.wasm`` reproducibly (stripping local ``rust-src``
-sysroot paths) from ``fluctara-rs/``, on the toolchain the manifest records
-(the bytes depend on the rustc version):
+Fluctara ships two WebAssembly binaries compiled from ``fluctara-rs/``:
+
+- ``fluctara_worklet_wasm_bg.wasm`` (``crates/fluctara-worklet-wasm``, strictly
+  ``< 120 KB``, zero JavaScript imports): real-time ``AudioWorklet`` closed-loop
+  engine (``closedloop_worklet_*`` numeric ABI) compiled with ``opt-level = "z"``,
+  ``panic = "abort"``, and ``wasm-opt -Oz``.
+- ``fluctara_wasm_bg.wasm`` (``crates/fluctara-wasm``, plus ``fluctara_wasm.js``,
+  ``fluctara_wasm.d.ts``, and ``fluctara_wasm_bg.wasm.d.ts``): main-thread
+  browser engine for loopback qualification, synthesis, Kuramoto twins, artifact
+  conditioning, and partitioned-FFT convolution.
+
+Rebuild both binaries reproducibly (stripping local ``rust-src`` sysroot paths)
+from ``fluctara-rs/``, on the toolchain the manifest records (the bytes depend
+on the rustc version):
 
 .. code-block:: bash
 
    export RUSTUP_TOOLCHAIN=1.98.1  # before the remap below reads the sysroot
+   export CARGO_PROFILE_RELEASE_OPT_LEVEL=z
+   export CARGO_PROFILE_RELEASE_PANIC=abort
    RUSTFLAGS="--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
      wasm-pack build crates/fluctara-wasm --target web --release
+   RUSTFLAGS="--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
+     wasm-pack build crates/fluctara-worklet-wasm --target web --release
 
 Copy the resulting artefacts into ``src/fluctara/static/wasm/`` and the
-byte-identical ``fluctara_wasm_bg.wasm`` into ``fluctara-app/public/``.
+byte-identical ``fluctara_wasm_bg.wasm`` and ``fluctara_worklet_wasm_bg.wasm``
+into ``fluctara-app/public/``.
 
-The shipped engine is tied to the Rust sources it compiles by
+The shipped binaries are tied to the Rust sources they compile by
 ``src/fluctara/static/wasm/PROVENANCE.json``: the digest of each artefact, the
 toolchain that built them, and a fingerprint of every input of ``fluctara-wasm``
-(the crate and its non-dev path dependencies, the workspace manifest, and the
-``Cargo.lock`` entries the engine can reach). After a rebuild, record it from the
-repository root, writing the app's copy too:
+and ``fluctara-worklet-wasm`` (both crates and their non-dev path dependencies,
+the workspace manifest, and the ``Cargo.lock`` entries they can reach). After a
+rebuild, record it from the repository root, writing the app's copy too:
 
 .. code-block:: bash
 
    python tools/wasm_provenance.py record --rustc 1.98.1 --wasm-pack 0.15.1 --app ../fluctara-app
 
 ``python tools/wasm_provenance.py check`` fails when an artefact differs from its
-record or any input changed since the engine was built; it runs in
+record, when ``fluctara_worklet_wasm_bg.wasm`` exceeds its ``120,000``-byte
+budget, or when any input changed since the binaries were built; it runs in
 ``tests/unit/test_wasm_provenance.py``. ``python tools/wasm_provenance.py rebuild``
 runs the recipe with the recorded toolchain in a fresh target directory and fails
 unless every artefact it produces is byte-identical to the shipped one

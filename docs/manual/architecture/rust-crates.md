@@ -10,9 +10,9 @@ Fluctara — Native signal contracts
 
 # Rust Workspace
 
-The Rust workspace at `fluctara-rs/` contains 17 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
+The Rust workspace at `fluctara-rs/` contains 20 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
 
-Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `thiserror`, `pyo3`, `criterion`.
+Shared dependencies: `libm`, `num-complex`, `rand`, `serde`, `serde_json`, `thiserror`, `pyo3`, `criterion`.
 
 ## Crate Map
 
@@ -29,7 +29,8 @@ Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `t
 | `fluctara-consciousness` | Consciousness gating: TCBO (topological boundary via persistent homology / H1 cycles), PGBO (phase→geometry bridge operator). See [Consciousness Gates — TCBO & PGBO](../theory/consciousness-gates.md).                                                                                                                                                                                            |
 | `fluctara-closedloop`    | Closed-loop controller: biometric→audio feedback pipeline, PID controllers with anti-windup, prediction model, session state machine (calibration → active → cooldown).                                                                                                                                                                           |
 | `fluctara-sc`            | Stochastic computing engine: bipolar encoding, chaos-modulated generators, ultra-dense SCPN computation.                                                                                                                                                                                                                                          |
-| `fluctara-wasm`          | WebAssembly bindings via `wasm-bindgen`: browser-side entrainment, real-time audio synthesis in the browser.                                                                                                                                                                                                                                      |
+| `fluctara-wasm`          | WebAssembly bindings via `wasm-bindgen`: main-thread browser synthesis, calibration loopback qualification, Kuramoto twins, artifact conditioning, and partitioned-FFT convolution.                                                                                                                                                 |
+| `fluctara-worklet-wasm`  | Minimal `< 120 KB`, zero-import AudioWorklet WebAssembly bindings exporting the `closedloop_worklet_*` numeric ABI for real-time closed-loop rendering inside `AudioWorkletGlobalScope`.                                                                                                                                          |
 | `fluctara-llm`           | Generative AI integration: ONNX local LLM runtime, cognitive coach backend, tokenisation helpers.                                                                                                                                                                                                                                                 |
 | `fluctara-onnx`          | The one process-wide ONNX Runtime environment. `ort` allows one environment per process and has no public accessor for it, so the audio and LLM engines build every session on the environment this crate creates once. Only crates that run ONNX models depend on it. |
 | `fluctara-python`        | PyO3 bindings: exposes selected crate functions to Python via `maturin`. A narrow top-level initializer delegates registration to cohesive engine, physics, audio, signal/control, protocol, intelligence, scientific/analytics, and sonification modules. This is the only crate with I/O — it handles the Python ↔ Rust serialisation boundary. |
@@ -54,7 +55,13 @@ Shared dependencies: `ndarray`, `num-complex`, `rand`, `serde`, `serde_json`, `t
                      └── fluctara-core ────────── fluctara-types
 
     fluctara-wasm ──────┬── fluctara-audio
-                        └── fluctara-types
+                        ├── fluctara-closedloop
+                        ├── fluctara-dsp-core
+                        ├── fluctara-physics
+                        └── fluctara-signal
+
+    fluctara-worklet-wasm ──┬── fluctara-closedloop
+                            └── fluctara-signal
 
 Most crates use `fluctara-types` for shared type definitions; `fluctara-entrainment` defines its own catalogue types without runtime dependencies. The `conformance` module validates replay-only suites and hash-bound receipts against the shared Python fixture; it cannot promote replay evidence into hardware qualification. The `edge_sync` module validates the official-source platform matrix, versioned edge-node replay suites and hash-bound receipts against the shared Python fixture. It keeps exact-device qualification false. The `edge_runtime` module owns monotonic package-update, selective-disclosure batch and exact acknowledgement records. It validates closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities. Encryption, platform attestation verification and I/O remain in the approved edge client; Rust contract validity cannot authorize physical output or widen data purpose. The `fluctara-python` crate aggregates the entire workspace for the Python bridge. The `fluctara-wasm` crate provides browser-side bindings via `wasm-bindgen`.
 

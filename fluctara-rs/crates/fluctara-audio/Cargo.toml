@@ -20,7 +20,6 @@ once_cell = { workspace = true }
 rayon = { workspace = true, optional = true }
 ort = { workspace = true, optional = true }
 fluctara-onnx = { workspace = true, optional = true }
-ndarray = { workspace = true }
 libm = "=0.2.16"
 
 [dev-dependencies]

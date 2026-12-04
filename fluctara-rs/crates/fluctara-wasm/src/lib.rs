@@ -39,17 +39,18 @@ use fluctara_physics::{
     CompiledKuramotoV1, CompiledKuramotoV2, DelayRingKind, RuntimeSensorObservation,
 };
 use fluctara_signal::{
-    analyze_loopback_bundle_from_meta_json, analyze_loopback_capture_f32,
-    build_loopback_bundle_json, build_loopback_probe, ArtifactBlockScratch, ArtifactCleaningMode,
-    ArtifactPipeline, ArtifactPipelineConfig, ImuCancellerMode, LoopbackProbeConfig,
-    LoopbackProbeKind, LoopbackProbePlan, LoopbackReportMeta, MainsLineMode, SensorProjector,
+    ArtifactBlockScratch, ArtifactCleaningMode, ArtifactPipeline, ArtifactPipelineConfig,
+    ImuCancellerMode, LoopbackProbeConfig, LoopbackProbeKind, LoopbackProbePlan,
+    LoopbackReportMeta, MainsLineMode, SensorProjector, analyze_loopback_bundle_from_meta_json,
+    analyze_loopback_capture_f32, build_loopback_bundle_json, build_loopback_probe,
 };
 use wasm_bindgen::prelude::*;
 
 pub use closedloop::{
-    closedloop_worklet_configure_sleep_gate_from_staging, closedloop_worklet_configure_slot,
-    closedloop_worklet_configure_sspe_from_staging, closedloop_worklet_create,
-    closedloop_worklet_destroy, closedloop_worklet_disable_sleep_gate,
+    MAX_PROGRAM_UTF8_BYTES, WasmBurgArPredictor, WasmClosedLoopEngine, WasmSleepCueGate,
+    WasmSspeForecaster, closedloop_worklet_configure_sleep_gate_from_staging,
+    closedloop_worklet_configure_slot, closedloop_worklet_configure_sspe_from_staging,
+    closedloop_worklet_create, closedloop_worklet_destroy, closedloop_worklet_disable_sleep_gate,
     closedloop_worklet_disable_sspe_slot, closedloop_worklet_ingest_staged_samples,
     closedloop_worklet_ingest_staging_ptr, closedloop_worklet_left_out_ptr,
     closedloop_worklet_load_program_utf8, closedloop_worklet_max_quantum_frames,
@@ -60,8 +61,7 @@ pub use closedloop::{
     closedloop_worklet_set_pac_parameters, closedloop_worklet_set_plas_thresholds,
     closedloop_worklet_set_route_profile, closedloop_worklet_sspe_last_variance_rad2,
     closedloop_worklet_telemetry_len, closedloop_worklet_telemetry_ptr,
-    closedloop_worklet_unplug_slot, WasmBurgArPredictor, WasmClosedLoopEngine, WasmSleepCueGate,
-    WasmSspeForecaster, MAX_PROGRAM_UTF8_BYTES,
+    closedloop_worklet_unplug_slot,
 };
 
 /// Deterministic audio generators bound to one sample rate, exposed to JavaScript.
@@ -939,6 +939,11 @@ impl WasmPartitionedConvolver {
         self.inner.num_partitions()
     }
 
+    /// Return the estimated heap memory footprint of this convolver in bytes.
+    pub fn estimated_memory_bytes(&self) -> usize {
+        self.inner.estimated_memory_bytes()
+    }
+
     /// Reset input overlap memory and frequency-domain delay lines to zero.
     pub fn reset(&mut self) {
         self.inner.reset();
@@ -978,6 +983,11 @@ impl WasmStereoPartitionedConvolver {
         self.inner
             .set_wet_mix(wet_mix)
             .map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// Return the estimated total heap memory footprint of this stereo convolver in bytes.
+    pub fn estimated_memory_bytes(&self) -> usize {
+        self.inner.estimated_memory_bytes()
     }
 
     /// Reset left and right convolver histories.
@@ -1157,15 +1167,16 @@ impl WasmArtifactPipeline {
             );
             return Err(JsValue::from_str("eeg_flat shape mismatch"));
         }
-        if let Some(ref imu_buf) = imu_flat {
-            if imu_axes > 0 && imu_buf.len() != imu_axes.saturating_mul(n_samples) {
-                fail_closed(
-                    &mut self.scratch,
-                    self.inner.active_mode(),
-                    self.inner.active_mains_hz(),
-                );
-                return Err(JsValue::from_str("imu_flat shape mismatch"));
-            }
+        if let Some(ref imu_buf) = imu_flat
+            && imu_axes > 0
+            && imu_buf.len() != imu_axes.saturating_mul(n_samples)
+        {
+            fail_closed(
+                &mut self.scratch,
+                self.inner.active_mode(),
+                self.inner.active_mains_hz(),
+            );
+            return Err(JsValue::from_str("imu_flat shape mismatch"));
         }
         let mut cleaned_flat = eeg_flat.to_vec();
         let mut eeg_slices: Vec<&mut [f64]> = cleaned_flat.chunks_exact_mut(n_samples).collect();

@@ -459,6 +459,10 @@ export class WasmPartitionedConvolver {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Return the estimated heap memory footprint of this convolver in bytes.
+     */
+    estimated_memory_bytes(): number;
+    /**
      * Construct a partitioned overlap-save convolver from `ir` at `sample_rate_hz`.
      */
     constructor(ir: Float32Array, sample_rate_hz: number);
@@ -620,6 +624,10 @@ export class WasmSspeForecaster {
 export class WasmStereoPartitionedConvolver {
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * Return the estimated total heap memory footprint of this stereo convolver in bytes.
+     */
+    estimated_memory_bytes(): number;
     /**
      * Construct a stereo partitioned convolver from `(ir_left, ir_right)` at `sample_rate_hz`.
      */
@@ -1113,6 +1121,7 @@ export interface InitOutput {
     readonly wasmmonauralbeatgenerator_new: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmmonauralbeatgenerator_reset: (a: number) => void;
     readonly wasmmonauralbeatgenerator_set_params: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmpartitionedconvolver_estimated_memory_bytes: (a: number) => number;
     readonly wasmpartitionedconvolver_new: (a: number, b: number, c: number, d: number) => void;
     readonly wasmpartitionedconvolver_num_partitions: (a: number) => number;
     readonly wasmpartitionedconvolver_process: (a: number, b: number, c: number) => number;
@@ -1140,6 +1149,7 @@ export interface InitOutput {
     readonly wasmsspeforecaster_reset: (a: number) => void;
     readonly wasmsspeforecaster_update: (a: number, b: number, c: number) => void;
     readonly wasmsspeforecaster_update_batch: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmstereopartitionedconvolver_estimated_memory_bytes: (a: number) => number;
     readonly wasmstereopartitionedconvolver_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmstereopartitionedconvolver_process_interleaved_128: (a: number, b: number, c: number, d: number) => void;
     readonly wasmstereopartitionedconvolver_reset: (a: number) => void;

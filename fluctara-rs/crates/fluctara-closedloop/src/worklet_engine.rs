@@ -62,7 +62,7 @@ use fluctara_physics::{
 use fluctara_signal::{
     ChannelProjectionConfig, DEFAULT_MAX_PHASE_VARIANCE_RAD2, MAX_REALTIME_SLOTS,
     PhaseEstimatorMode, PhaseForecasterError, RealtimeChannelProjection, RealtimeQualityFlag,
-    SensorProjector, SensorProjectorError, SensorRoutingTier, SspeConfig, SspePhaseForecast,
+    RealtimeSensorBank, SensorProjectorError, SensorRoutingTier, SspeConfig, SspePhaseForecast,
     SspePhaseForecaster,
 };
 
@@ -686,8 +686,9 @@ impl SwsPlasState {
     fn new(sample_rate: u32) -> Self {
         let sr = f64::from(sample_rate);
         let burst_total_samples = ((SWS_PLAS_BURST_SECONDS * sr).round() as usize).max(4);
-        let burst_edge_samples =
-            ((SWS_PLAS_EDGE_SECONDS * sr).round() as usize).clamp(1, burst_total_samples / 2);
+        let burst_edge_samples = ((SWS_PLAS_EDGE_SECONDS * sr).round() as usize)
+            .max(1)
+            .min(burst_total_samples / 2);
         Self {
             target_phase_rad: wrap_tau(TAU - 0.35),
             min_amplitude_uv: 15.0,
@@ -783,7 +784,7 @@ pub struct ClosedLoopAudioEngine {
     mode: ClosedLoopActuationMode,
     route_profile: AudioRouteLatencyProfile,
     trust_gate: ClosedLoopTrustGate,
-    projector: SensorProjector,
+    projector: RealtimeSensorBank,
     kuramoto: CompiledKuramotoV1,
     theta_node_idx: Option<usize>,
     rsa_node_idx: Option<usize>,
@@ -849,7 +850,7 @@ impl ClosedLoopAudioEngine {
             .map_err(|_| ClosedLoopEngineError::InvalidSampleRate(sample_rate))?
             .with_ramp_frames(studio_parameter_ramp_frames(sample_rate));
 
-        let mut projector = SensorProjector::new();
+        let mut projector = RealtimeSensorBank::new();
         // Slot 0: Slow-wave sleep SO frontal EEG (0.85 Hz nominal, bound to Kuramoto obs 0).
         projector.configure_realtime_slot(
             0,
@@ -1398,9 +1399,9 @@ impl ClosedLoopAudioEngine {
             if !sample_rate_hz.is_finite()
                 || (sample_rate_hz - expected_sr).abs() > expected_sr * 1.0e-6
             {
-                return Err(ClosedLoopEngineError::InvalidSleepGate(format!(
-                    "sleep gate configured for {expected_sr} Hz cannot ingest {sample_rate_hz} Hz slot-0 packets"
-                )));
+                return Err(ClosedLoopEngineError::InvalidSleepGate(
+                    "sleep gate sample rate does not match slot-0 packet sample rate".to_owned(),
+                ));
             }
         }
         let proj = self.projector.ingest_realtime_slot(

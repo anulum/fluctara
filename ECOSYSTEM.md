@@ -59,7 +59,7 @@ change with the architecture in the same unit of work (see
 | REST routers / REST operations | <!-- metric:rest_routers -->200+<!-- /metric --> / <!-- metric:rest_operations -->2,300+<!-- /metric --> |
 | WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->15<!-- /metric --> / <!-- metric:ws_endpoints -->25<!-- /metric --> |
 | Database models / persistent stores | <!-- metric:db_models -->75<!-- /metric --> / <!-- metric:persistent_stores -->66<!-- /metric --> |
-| Rust crates / Rust modules | <!-- metric:rust_crates -->19<!-- /metric --> / <!-- metric:rust_modules -->180+<!-- /metric --> |
+| Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->190+<!-- /metric --> |
 | Tests (Python + Rust) | <!-- metric:total_tests -->17,000+<!-- /metric --> |
 | Sphinx reference pages | <!-- metric:sphinx_pages -->130+<!-- /metric --> |
 
@@ -544,6 +544,7 @@ engine. Real-time kernels allocate nothing and are `no_std`.
 | `fluctara-analytics` | Analytics computation — correlation, sensor fusion, UCB optimisation |
 | `fluctara-python` | PyO3 bindings — exposes all Fluctara Rust crates to Python |
 | `fluctara-wasm` | WebAssembly bindings for Fluctara DSP engine |
+| `fluctara-worklet-wasm` | Minimal AudioWorklet WebAssembly bindings for Fluctara closed-loop DSP |
 | `fluctara-host-core` | Versioned C-ABI and UniFFI native host core exposing Fluctara DSP, closed-loop, and signal engines for desktop and mobile hosts |
 <!-- ecosystem:end crates -->
 

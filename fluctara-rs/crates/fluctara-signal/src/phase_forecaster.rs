@@ -454,7 +454,7 @@ impl SspePhaseForecaster {
         // Enforce strict Cauchy-Schwarz symmetry bound |p01| <= sqrt(p00 * p11).
         let max_offdiag = libm::sqrt(p00_next * p11_next) * (1.0 - 1.0e-15);
         self.p00 = p00_next;
-        self.p01 = p01_next.clamp(-max_offdiag, max_offdiag);
+        self.p01 = p01_next.max(-max_offdiag).min(max_offdiag);
         self.p11 = p11_next;
         self.sample_count = next_count;
 

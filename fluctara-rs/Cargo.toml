@@ -19,6 +19,7 @@ members = [
     "crates/fluctara-analytics",
     "crates/fluctara-python",
     "crates/fluctara-wasm",
+    "crates/fluctara-worklet-wasm",
     "crates/fluctara-host-core",
 ]
 
@@ -50,7 +51,6 @@ fluctara-protocols = { path = "crates/fluctara-protocols" }
 fluctara-analytics = { path = "crates/fluctara-analytics" }
 fluctara-onnx = { path = "crates/fluctara-onnx" }
 
-ndarray = "0.17"
 libm = "0.2.16"
 num-complex = "0.4"
 rand = "0.10.1"

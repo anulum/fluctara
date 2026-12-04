@@ -1389,6 +1389,14 @@ export class WasmPartitionedConvolver {
         wasm.__wbg_wasmpartitionedconvolver_free(ptr, 0);
     }
     /**
+     * Return the estimated heap memory footprint of this convolver in bytes.
+     * @returns {number}
+     */
+    estimated_memory_bytes() {
+        const ret = wasm.wasmpartitionedconvolver_estimated_memory_bytes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * Construct a partitioned overlap-save convolver from `ir` at `sample_rate_hz`.
      * @param {Float32Array} ir
      * @param {number} sample_rate_hz
@@ -1896,6 +1904,14 @@ export class WasmStereoPartitionedConvolver {
     free() {
         const ptr = this.__destroy_into_raw();
         wasm.__wbg_wasmstereopartitionedconvolver_free(ptr, 0);
+    }
+    /**
+     * Return the estimated total heap memory footprint of this stereo convolver in bytes.
+     * @returns {number}
+     */
+    estimated_memory_bytes() {
+        const ret = wasm.wasmstereopartitionedconvolver_estimated_memory_bytes(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * Construct a stereo partitioned convolver from `(ir_left, ir_right)` at `sample_rate_hz`.

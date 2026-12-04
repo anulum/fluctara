@@ -50,6 +50,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Removed the dimming `opacity: 0.6` rule on `.footer-bottom` in `docs/site/css/main.css` so shared footer text meets WCAG 2.1 AA contrast (`>= 4.5:1`) in both dark and light themes across all 39 public pages (pre-deploy audit finding F1).
 
+### Added
+
+- **Dedicated slim `fluctara-worklet-wasm` WebAssembly crate (`116,925 B`, zero JS imports).** Split the real-time `AudioWorklet` `closedloop_worklet_*` numeric ABI out of the monolithic `fluctara-wasm` binary into a minimal `fluctara-worklet-wasm` crate compiled with `-Oz` / `panic = "abort"` and tracked alongside `fluctara-wasm` by `tools/wasm_provenance.py` (enforcing a `120,000`-byte ceiling and byte-identical reproducible rebuilds). Added a fixed-slot `RealtimeSensorBank` in `fluctara-signal` and a zero-`serde_json`, 0-ULP IEEE-754 RFC 8259 parser in `fluctara-physics` so every native and WebAssembly target parses `CompiledKuramotoProgramV1` identically without pulling formatting or `BTreeMap` bloat into the audio-thread binary.
+
+### Changed
+
+- **Single-precision half-spectrum partitioned-FFT convolver (`fluctara-audio`).** Replaced full-spectrum `Complex<f64>` frequency-domain delay lines and impulse-response partitions in `PartitionedConvolver` and `StereoPartitionedConvolver` with packed length-`N/2` `f32` real-FFT half-spectra (`fft_size / 2 + 1` bins) and shared `Arc` FFT plans across stereo channels, cutting an 8 s stereo convolver's memory footprint from ~48 MB to 13.2 MB (12.62 MiB) and 128-frame 48 kHz quantum latency by ~74% (186.3 µs to 48.8 µs), while exposing `estimated_memory_bytes` across Rust, PyO3, and WebAssembly and sanitising non-finite real-time samples before the delay line.
+- **Size-optimised main-thread WebAssembly bundle (`fluctara-wasm`).** Upgraded `fluctara-wasm` to Rust 2024 edition with `-Oz` / `wasm-opt -Oz`, removed unused crate dependencies (`ndarray` from `fluctara-audio`, `fluctara-types` from `fluctara-wasm`, `fluctara-audio` from `fluctara-closedloop`), and reduced `fluctara_wasm_bg.wasm` from `884,054 B` to `540,845 B`.
+
+### Fixed
+
+- **Recoverable browser WASM loader and host-aligned sample rate (`src/fluctara/static/js/wasm-loader.js`).** Cleared the cached initialisation promise when loading fails so transient fetch or instantiation errors recover on retry, and replaced the hardcoded `44100` Hz rate with `AudioContext`-queried / configurable `setSampleRate` resolution (defaulting to `48000` Hz when no `AudioContext` is available).
+
 ## [0.3.0] — 2026-12-03
 
 A consolidation release. Production refuses to start without its PHI key, readiness is separate from liveness, mutations stay correct across processes, and service health is measured. Research exports are validated BIDS-EEG v1.9.0 datasets. The device catalogue lists the browser Web Bluetooth and serial adapters, and the app's Discovery consumers are recorded. fluctara.com gains the sensory body map and listening previews.
