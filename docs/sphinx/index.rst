@@ -27,21 +27,27 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    :widths: 30 70
 
    * - **Status**
-     - Active development, v0.2.0 (public API may still change)
+     - Active development, v\ |metric:version| (public API may still change)
    * - **License**
      - AGPL-3.0-or-later (commercial licensing available)
    * - **Python**
      - >= 3.11
    * - **Rust**
-     - 2024 edition, 16 crates, 190 modules, 693 tests
+     - 2024 edition, |metric:rust_crates| crates, |metric:rust_modules| modules,
+       |metric:rust_tests| tests
    * - **API routers**
-     - 198 REST (2,260 operations) + 15 WebSocket (25 endpoints)
+     - |metric:rest_routers| REST (|metric:rest_operations| operations) +
+       |metric:ws_routers| WebSocket (|metric:ws_endpoints| endpoints)
    * - **Engines**
-     - 93 domain packages, 57 ORM-backed persistent stores
-   * - **Device adapters**
-     - 30 (EEG, HRV, fNIRS, CGM, wearables)
+     - |metric:python_packages| Python packages, |metric:persistent_stores|
+       ORM-backed persistent stores
+   * - **Devices**
+     - |metric:device_types| catalogued device types
+       (|metric:device_adapters_unqualified| with an unqualified local adapter;
+       none hardware-qualified yet)
    * - **Tests**
-     - 11,975 (11,282 Python + 693 Rust), 96.68 % coverage gate
+     - |metric:total_tests| (|metric:python_tests| Python +
+       |metric:rust_tests| Rust), |metric:coverage_floor| coverage gate
 
 .. toctree::
    :maxdepth: 2
@@ -219,3 +225,19 @@ Indices and tables
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`
+
+.. |metric:version| replace:: 0.3.0
+.. |metric:rust_crates| replace:: 20
+.. |metric:rust_modules| replace:: 190+
+.. |metric:rust_tests| replace:: 1,000+
+.. |metric:rest_routers| replace:: 200+
+.. |metric:rest_operations| replace:: 2,300+
+.. |metric:ws_routers| replace:: 14
+.. |metric:ws_endpoints| replace:: 24
+.. |metric:python_packages| replace:: 110+
+.. |metric:persistent_stores| replace:: 66
+.. |metric:device_types| replace:: 33
+.. |metric:device_adapters_unqualified| replace:: 10
+.. |metric:total_tests| replace:: 17,000+
+.. |metric:python_tests| replace:: 16,000+
+.. |metric:coverage_floor| replace:: 99.29 %

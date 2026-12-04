@@ -18,13 +18,15 @@ guessed.
 Run ``python tools/repo_metrics.py`` for a Markdown table or
 ``python tools/repo_metrics.py --json`` for machine-readable output.
 
-The documents in ``DOCUMENTS`` carry their figures between invisible markers,
-``<!-- metric:NAME -->value<!-- /metric -->``, and the version badge carries the
-``pyproject.toml`` version. ``--write`` rewrites every marked value from the
-measurement and ``--check`` exits non-zero naming each stale one; a unit test runs
-the same check, so a documented count cannot drift silently. Counts below 100 are
-stated exactly; larger ones as a lower bound at two significant digits ("14,000+"),
-which stays true as the code grows and changes only when a boundary is crossed.
+The documents in ``DOCUMENTS`` carry their figures between invisible markers —
+``<!-- metric:NAME -->value<!-- /metric -->`` in Markdown and Docutils
+substitutions ``.. |metric:NAME| replace:: value`` in reStructuredText — and the
+README version badge carries the ``pyproject.toml`` version. ``--write`` rewrites
+every marked value from the measurement and ``--check`` exits non-zero naming each
+stale one; a unit test runs the same check, so a documented count cannot drift
+silently. Counts below 100 are stated exactly; larger ones as a lower bound at two
+significant digits ("14,000+"), which stays true as the code grows and changes
+only when a boundary is crossed.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
+import sys
 import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -52,6 +56,13 @@ _CARGO_PACKAGE = re.compile(r"^[ \t]*\[package\]", re.MULTILINE)
 _PERSISTENT_STORE = re.compile(r"^\s*class\s+\w+\([^)]*\bPersistentEngineMixin\b")
 _MARKER = re.compile(r"<!-- metric:(?P<name>[a-z0-9_]+) -->(?P<value>.*?)<!-- /metric -->")
 _MARKER_OPENING = re.compile(r"<!-- metric:")
+_RST_SUB_DEF = re.compile(
+    r"^\.\. \|metric:(?P<name>[a-z0-9_]+)\| replace:: (?P<value>.*)$",
+    re.MULTILINE,
+)
+_RST_SUB_REF = re.compile(r"\|metric:(?P<name>[a-z0-9_]+)\|")
+_RST_METRIC_TOKEN = re.compile(r"\|metric:")
+_RST_DEF_LINE = re.compile(r"^\.\.\s+.*\|metric:", re.MULTILINE)
 _VERSION_BADGE = re.compile(
     r"(?P<prefix>img\.shields\.io/badge/version-)(?P<value>[^-/)]+)(?P<suffix>-)"
 )
@@ -66,8 +77,14 @@ DOCUMENTS: tuple[str, ...] = (
     "ECOSYSTEM.md",
     "PIPELINE.md",
     "VALIDATION.md",
+    "docs/manual/index.md",
     "docs/manual/architecture/overview.md",
+    "docs/manual/architecture/rust-crates.md",
     "docs/manual/getting-started/overview.md",
+    "docs/sphinx/index.rst",
+    "docs/sphinx/getting-started/overview.rst",
+    "docs/sphinx/architecture/rust-crates.rst",
+    "docs/sphinx/benchmarks/coverage.rst",
 )
 
 
@@ -160,6 +177,16 @@ def count_rust_crates(root: Path) -> int:
         1
         for cargo in _rust_workspace_files(root, "Cargo.toml")
         if _CARGO_PACKAGE.search(cargo.read_text(encoding="utf-8"))
+    )
+
+
+def count_rust_benched_crates(root: Path) -> int:
+    """Count Rust workspace package crates that carry a ``benches/`` directory."""
+    return sum(
+        1
+        for cargo in _rust_workspace_files(root, "Cargo.toml")
+        if _CARGO_PACKAGE.search(cargo.read_text(encoding="utf-8"))
+        and (cargo.parent / "benches").is_dir()
     )
 
 
@@ -270,8 +297,37 @@ def count_api_surface(
     )
 
 
-def load_registry() -> tuple[list[_RouteCarrier], list[_RouteCarrier]]:
+def _ensure_local_fluctara(root: Path = _REPO_ROOT) -> None:
+    """Prepend ``root / 'src'`` to ``sys.path`` and refuse foreign ``fluctara`` imports."""
+    expected_src = (root / "src").resolve()
+    src_entry = str(expected_src)
+    if sys.path[:1] != [src_entry]:
+        sys.path.insert(0, src_entry)
+    import fluctara
+
+    module_file = getattr(fluctara, "__file__", None)
+    if module_file is None or not Path(module_file).resolve().is_relative_to(expected_src):
+        raise RuntimeError(
+            f"fluctara resolved to {module_file!r}, expected inside {str(expected_src)!r}"
+        )
+
+
+def _working_tree_dirty(root: Path) -> list[str]:
+    """Return ``git status --porcelain`` lines when ``root`` is a Git checkout."""
+    if not (root / ".git").exists():
+        return []
+    proc = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return proc.stdout.splitlines()
+
+
+def load_registry(root: Path = _REPO_ROOT) -> tuple[list[_RouteCarrier], list[_RouteCarrier]]:
     """Load every registered REST and WebSocket router from the lazy registry."""
+    _ensure_local_fluctara(root)
     from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 
     rest = [lazy.load() for lazy in ROUTERS]
@@ -285,7 +341,7 @@ def collect(
 ) -> RepoMetrics:
     """Gather every documented metric from ``root`` and the router registry."""
     if registry is None:
-        registry = load_registry()
+        registry = load_registry(root)
     rest_routers, ws_routers = registry
     rest_count, ws_count, rest_ops, ws_eps = count_api_surface(rest_routers, ws_routers)
     return RepoMetrics(
@@ -331,7 +387,7 @@ def count_pyo3_exports(root: Path) -> tuple[int, int]:
     return classes, functions
 
 
-def load_device_counts() -> tuple[int, int]:
+def load_device_counts(root: Path = _REPO_ROOT) -> tuple[int, int]:
     """Count catalogued device types and those with an unqualified local adapter.
 
     Returns
@@ -340,6 +396,7 @@ def load_device_counts() -> tuple[int, int]:
         Every entry of ``DEVICE_CATALOG``, and the entries whose integration is
         ``adapter_implemented_unqualified``.
     """
+    _ensure_local_fluctara(root)
     from fluctara.devices.catalog import DEVICE_CATALOG
 
     adapters = sum(
@@ -403,13 +460,43 @@ def documented_values(
     values["version"] = str(pyproject["project"]["version"])
     floor = float(pyproject["tool"]["coverage"]["report"]["fail_under"])
     values["coverage_floor"] = f"{floor:.2f} %"
-    device_types, unqualified_adapters = devices if devices is not None else load_device_counts()
+    device_types, unqualified_adapters = (
+        devices if devices is not None else load_device_counts(root)
+    )
     values["device_types"] = at_least(device_types)
     values["device_adapters_unqualified"] = at_least(unqualified_adapters)
+    benched_crates = count_rust_benched_crates(root)
+    values["rust_benched_crates"] = at_least(benched_crates)
+    values["rust_unbenched_crates"] = at_least(max(0, metrics.rust_crates - benched_crates))
     return values
 
 
-def render_document(text: str, values: Mapping[str, str]) -> str:
+def _validate_rst_markers(relative: str, text: str) -> None:
+    """Verify Docutils ``|metric:NAME|`` substitutions are well-formed and matched."""
+    defs = list(_RST_SUB_DEF.finditer(text))
+    if not defs:
+        raise ValueError(f"{relative} carries no metric marker")
+    if len(_RST_METRIC_TOKEN.findall(text)) != len(_RST_SUB_REF.findall(text)) or len(
+        _RST_DEF_LINE.findall(text)
+    ) != len(defs):
+        raise ValueError(f"{relative} carries a malformed metric marker")
+    def_names = [match["name"] for match in defs]
+    defined = set(def_names)
+    if len(defined) != len(def_names):
+        raise ValueError(f"{relative} defines duplicate metric substitution")
+    body = _RST_SUB_DEF.sub("", text)
+    referenced = {match["name"] for match in _RST_SUB_REF.finditer(body)}
+    missing = sorted(referenced - defined)
+    if missing:
+        raise ValueError(
+            f"{relative} references undefined metric substitution: {', '.join(missing)}"
+        )
+    orphan = sorted(defined - referenced)
+    if orphan:
+        raise ValueError(f"{relative} defines unused metric substitution: {', '.join(orphan)}")
+
+
+def render_document(text: str, values: Mapping[str, str], *, rst: bool = False) -> str:
     """Return ``text`` with every metric marker and the version badge set from ``values``.
 
     Raises
@@ -418,6 +505,15 @@ def render_document(text: str, values: Mapping[str, str]) -> str:
         If a marker names a value that is not measured; an unknown name would
         otherwise keep whatever figure was typed by hand.
     """
+    if rst:
+
+        def rst_sub(match: re.Match[str]) -> str:
+            name = match["name"]
+            if name not in values:
+                raise ValueError(f"unknown metric marker: {name}")
+            return f".. |metric:{name}| replace:: {values[name]}"
+
+        return _RST_SUB_DEF.sub(rst_sub, text)
 
     def marker(match: re.Match[str]) -> str:
         name = match["name"]
@@ -431,18 +527,20 @@ def render_document(text: str, values: Mapping[str, str]) -> str:
     return _VERSION_BADGE.sub(badge, _MARKER.sub(marker, text))
 
 
-def stale_figures(text: str, values: Mapping[str, str]) -> list[str]:
+def stale_figures(text: str, values: Mapping[str, str], *, rst: bool = False) -> list[str]:
     """Describe each marked figure or version badge in ``text`` that differs from ``values``."""
+    pattern = _RST_SUB_DEF if rst else _MARKER
     stale = [
         f"{match['name']}: documents {match['value']!r}, measured {values[match['name']]!r}"
-        for match in _MARKER.finditer(text)
+        for match in pattern.finditer(text)
         if values.get(match["name"], match["value"]) != match["value"]
     ]
-    stale.extend(
-        f"version badge: documents {match['value']!r}, measured {values['version']!r}"
-        for match in _VERSION_BADGE.finditer(text)
-        if match["value"] != values["version"]
-    )
+    if not rst:
+        stale.extend(
+            f"version badge: documents {match['value']!r}, measured {values['version']!r}"
+            for match in _VERSION_BADGE.finditer(text)
+            if match["value"] != values["version"]
+        )
     return stale
 
 
@@ -473,13 +571,19 @@ def bind_documents(root: Path, values: Mapping[str, str], *, write: bool) -> lis
     for relative in DOCUMENTS:
         path = root / relative
         text = path.read_text(encoding="utf-8")
-        markers = len(_MARKER.findall(text))
-        if markers == 0:
-            raise ValueError(f"{relative} carries no metric marker")
-        if len(_MARKER_OPENING.findall(text)) != markers:
-            raise ValueError(f"{relative} carries a malformed metric marker")
-        rendered = render_document(text, values)
-        findings.extend(f"{relative}: {detail}" for detail in stale_figures(text, values))
+        is_rst = path.suffix == ".rst"
+        if is_rst:
+            _validate_rst_markers(relative, text)
+        else:
+            markers = len(_MARKER.findall(text))
+            if markers == 0:
+                raise ValueError(f"{relative} carries no metric marker")
+            if len(_MARKER_OPENING.findall(text)) != markers:
+                raise ValueError(f"{relative} carries a malformed metric marker")
+        rendered = render_document(text, values, rst=is_rst)
+        findings.extend(
+            f"{relative}: {detail}" for detail in stale_figures(text, values, rst=is_rst)
+        )
         if write and rendered != text:
             path.write_text(rendered, encoding="utf-8")
     return findings
@@ -532,6 +636,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="rewrite every marked figure in the bound documents from the measurement",
     )
     namespace = parser.parse_args(argv)
+    if namespace.write:
+        dirty = _working_tree_dirty(_REPO_ROOT)
+        if dirty:
+            print("refusing --write on a dirty working tree:", file=sys.stderr)
+            for entry in dirty:
+                print(f"  {entry}", file=sys.stderr)
+            return 1
     metrics = collect()
     if namespace.check or namespace.write:
         findings = bind_documents(_REPO_ROOT, documented_values(metrics), write=namespace.write)

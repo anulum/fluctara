@@ -10,7 +10,7 @@ Fluctara — Native signal contracts
 
 # Rust Workspace
 
-The Rust workspace at `fluctara-rs/` contains 20 crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
+The Rust workspace at `fluctara-rs/` contains <!-- metric:rust_crates -->20<!-- /metric --> crates that handle all numerical computation. The workspace uses Rust 2024 edition with release-profile LTO, single codegen unit, and stripped binaries for minimal deployment size.
 
 Shared dependencies: `libm`, `num-complex`, `rand`, `serde`, `serde_json`, `thiserror`, `pyo3`, `criterion`.
 

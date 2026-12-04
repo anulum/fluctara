@@ -37,7 +37,7 @@ How the pieces fit
 
    * - Layer
      - Role
-   * - **Rust engine** (16 crates)
+   * - **Rust engine** (|metric:rust_crates| crates)
      - All numerically heavy work: audio synthesis, SCPN physics, DSP, EVS
        scoring, closed-loop control, stochastic computing. See
        :doc:`../architecture/rust-crates`.
@@ -46,8 +46,10 @@ How the pieces fit
        clinical stack, and the intelligence layer — deferring all maths to
        Rust. See :doc:`../architecture/python-packages`.
    * - **API surface**
-     - A versioned FastAPI server with REST and WebSocket routers (current counts:
-       README status line). See :doc:`../api/authentication`.
+     - A versioned FastAPI server: |metric:rest_routers| REST routers
+       (|metric:rest_operations| operations) and |metric:ws_routers| WebSocket
+       routers (|metric:ws_endpoints| endpoints). See
+       :doc:`../api/authentication`.
    * - **Embeddable SDK**
      - ``fluctara.embed`` runs the closed loop in-process — no server, database,
        or hardware required.
@@ -66,8 +68,10 @@ Who it's for
   consciousness science who want reproducible, parameterised protocols with
   per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7,
   ISI).
-- **Device and wearable makers** who want a ready adapter layer (30 integrations
-  across EEG, HR, fNIRS, and metabolic sensors) feeding a closed-loop engine.
+- **Device and wearable makers** who want a ready adapter layer
+  (|metric:device_types| catalogued device types across EEG, HR, fNIRS, and
+  metabolic sensors; |metric:device_adapters_unqualified| with an unqualified
+  local adapter and none hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback
   products on a documented API rather than a black-box audio file.
 
@@ -117,3 +121,11 @@ Next steps
   extension.
 - :doc:`quickstart` — generate your first protocol in a few lines.
 - :doc:`first-session` — run an end-to-end session with EVS scoring.
+
+.. |metric:rust_crates| replace:: 20
+.. |metric:rest_routers| replace:: 200+
+.. |metric:rest_operations| replace:: 2,300+
+.. |metric:ws_routers| replace:: 14
+.. |metric:ws_endpoints| replace:: 24
+.. |metric:device_types| replace:: 33
+.. |metric:device_adapters_unqualified| replace:: 10

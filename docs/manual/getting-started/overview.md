@@ -30,7 +30,7 @@ You can consume Fluctara three ways: as a **library** (generate audio in-process
 
 - **Neurotech and digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP, and device plumbing from scratch.
 - **Researchers** in sleep, attention, autonomic (HRV) regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
-- **Device and wearable makers** who want a ready adapter layer (30 integrations across EEG, HR, fNIRS, and metabolic sensors) feeding a closed-loop engine.
+- **Device and wearable makers** who want a ready adapter layer (<!-- metric:device_types -->33<!-- /metric --> catalogued device types across EEG, HR, fNIRS, and metabolic sensors; <!-- metric:device_adapters_unqualified -->10<!-- /metric --> with an unqualified local adapter and none hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback products on a documented API rather than a black-box audio file.
 
 ## What you can build

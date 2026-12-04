@@ -9,7 +9,7 @@
 Rust Workspace
 ==============
 
-The Rust workspace at ``fluctara-rs/`` contains 20 crates that handle
+The Rust workspace at ``fluctara-rs/`` contains |metric:rust_crates| crates that handle
 all numerical computation. The workspace uses Rust 2024 edition with
 release-profile LTO, single codegen unit, and stripped binaries for
 minimal deployment size.
@@ -179,3 +179,5 @@ warm-up periods. Key benchmarks:
 - Audio synthesis latency (samples/second)
 - EVS scoring throughput (snapshots/second)
 - SSGF outer-cycle wall time
+
+.. |metric:rust_crates| replace:: 20

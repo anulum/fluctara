@@ -109,7 +109,9 @@ def synthetic_repo(tmp_path: Path) -> Path:
 
 
 def test_rust_counters(synthetic_repo: Path) -> None:
+    (synthetic_repo / "fluctara-rs" / "crates" / "core" / "benches").mkdir()
     assert repo_metrics.count_rust_crates(synthetic_repo) == 2
+    assert repo_metrics.count_rust_benched_crates(synthetic_repo) == 1
     assert repo_metrics.count_rust_modules(synthetic_repo) == 2
     assert repo_metrics.count_rust_tests(synthetic_repo) == 3
 
@@ -122,8 +124,10 @@ def test_rust_counters_ignore_cargo_build_output(synthetic_repo: Path) -> None:
     package = synthetic_repo / "fluctara-rs" / "target" / "package" / "core-0.1.0"
     package.mkdir(parents=True)
     (package / "Cargo.toml").write_text("[package]\nname = 'core'\n", encoding="utf-8")
+    (package / "benches").mkdir()
 
     assert repo_metrics.count_rust_crates(synthetic_repo) == 2
+    assert repo_metrics.count_rust_benched_crates(synthetic_repo) == 0
     assert repo_metrics.count_rust_modules(synthetic_repo) == 2
     assert repo_metrics.count_rust_tests(synthetic_repo) == 3
 
@@ -354,6 +358,8 @@ def test_documented_values_formats_counts_layers_version_and_floor(synthetic_rep
     assert values["coverage_floor"] == "97.50 %"
     assert values["device_types"] == "30"
     assert values["device_adapters_unqualified"] == "4"
+    assert values["rust_benched_crates"] == "0"
+    assert values["rust_unbenched_crates"] == "17"
 
 
 def test_documented_values_loads_the_device_catalogue_when_omitted(
@@ -361,7 +367,7 @@ def test_documented_values_loads_the_device_catalogue_when_omitted(
 ) -> None:
     """Without injected device counts the catalogue is read."""
     _write_pyproject(synthetic_repo)
-    monkeypatch.setattr(repo_metrics, "load_device_counts", lambda: (7, 2))
+    monkeypatch.setattr(repo_metrics, "load_device_counts", lambda _root=synthetic_repo: (7, 2))
 
     values = repo_metrics.documented_values(_stub_metrics(), synthetic_repo)
 
@@ -541,3 +547,164 @@ def test_repository_documents_match_the_measurement() -> None:
     values = repo_metrics.documented_values(repo_metrics.collect())
     stale = repo_metrics.bind_documents(_REPO_ROOT, values, write=False)
     assert stale == [], "run `python tools/repo_metrics.py --write`: " + "; ".join(stale)
+
+
+def test_rst_render_stale_and_bind_roundtrip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Docutils substitutions in ``.rst`` documents report, rewrite, and pass cleanly."""
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.rst",))
+    doc = tmp_path / "doc.rst"
+    original = (
+        "We ship |metric:rust_crates| crates (v\\ |metric:version|).\n\n"
+        ".. |metric:rust_crates| replace:: 16\n"
+        ".. |metric:version| replace:: 0.3.0\n"
+    )
+    doc.write_text(original, encoding="utf-8")
+    values = {"rust_crates": "20", "version": "0.3.0"}
+
+    assert repo_metrics.stale_figures(original, values, rst=True) == [
+        "rust_crates: documents '16', measured '20'"
+    ]
+    assert repo_metrics.bind_documents(tmp_path, values, write=False) == [
+        "doc.rst: rust_crates: documents '16', measured '20'"
+    ]
+    assert doc.read_text(encoding="utf-8") == original
+    assert len(repo_metrics.bind_documents(tmp_path, values, write=True)) == 1
+    assert ".. |metric:rust_crates| replace:: 20" in doc.read_text(encoding="utf-8")
+    assert repo_metrics.bind_documents(tmp_path, values, write=False) == []
+    assert repo_metrics.bind_documents(tmp_path, values, write=True) == []
+
+
+def test_rst_render_refuses_unknown_marker() -> None:
+    """An ``.rst`` substitution naming an unknown metric cannot keep a hand-typed figure."""
+    with pytest.raises(ValueError, match="unknown metric marker: invented"):
+        repo_metrics.render_document(
+            ".. |metric:invented| replace:: 9\n", {"version": "1"}, rst=True
+        )
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("No figures here.\n", "carries no metric marker"),
+        (
+            "Bad |metric:Bad-Name| and |metric:rust_crates|.\n"
+            ".. |metric:rust_crates| replace:: 20\n",
+            "carries a malformed metric marker",
+        ),
+        (
+            "Count |metric:rust_crates|.\n"
+            ".. |metric:rust_crates| replace:: 20\n"
+            ".. |metric:version| replace: 0.3.0\n",
+            "carries a malformed metric marker",
+        ),
+        (
+            "Count |metric:rust_crates|.\n"
+            ".. |metric:rust_crates| replace:: 20\n"
+            ".. |metric:rust_crates| replace:: 20\n",
+            "defines duplicate metric substitution",
+        ),
+        (
+            "Count |metric:rust_crates| and |metric:version|.\n"
+            ".. |metric:rust_crates| replace:: 20\n",
+            "references undefined metric substitution: version",
+        ),
+        (
+            "Count |metric:rust_crates|.\n"
+            ".. |metric:rust_crates| replace:: 20\n"
+            ".. |metric:version| replace:: 0.3.0\n",
+            "defines unused metric substitution: version",
+        ),
+    ],
+)
+def test_bind_documents_refuses_invalid_rst_substitutions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, message: str
+) -> None:
+    """Every malformed, duplicate, undefined, or orphan ``.rst`` substitution is refused."""
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.rst",))
+    (tmp_path / "doc.rst").write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        repo_metrics.bind_documents(
+            tmp_path, {"rust_crates": "20", "version": "0.3.0"}, write=False
+        )
+
+
+def test_ensure_local_fluctara_preempts_or_refuses_decoy_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A foreign or decoy ``fluctara`` package is preempted on ``sys.path`` or refused."""
+    import os
+    import subprocess
+    from types import ModuleType
+
+    decoy_root = tmp_path / "decoy"
+    decoy_pkg = decoy_root / "fluctara"
+    decoy_pkg.mkdir(parents=True)
+    (decoy_pkg / "__init__.py").write_text('"""decoy"""\n', encoding="utf-8")
+
+    # 1. Fresh subprocess with decoy earlier on PYTHONPATH: _REPO_ROOT/src preempts it.
+    env = {**os.environ, "PYTHONPATH": str(decoy_root)}
+    tool_path = str(_REPO_ROOT / "tools" / "repo_metrics.py")
+    probe = (
+        "import importlib.util, pathlib, sys; "
+        f"spec = importlib.util.spec_from_file_location('rm', {tool_path!r}); "
+        "mod = importlib.util.module_from_spec(spec); sys.modules['rm'] = mod; "
+        "spec.loader.exec_module(mod); mod._ensure_local_fluctara(); "
+        "import fluctara; print(pathlib.Path(fluctara.__file__).resolve())"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe], env=env, check=True, capture_output=True, text=True
+    )
+    assert Path(proc.stdout.strip()).is_relative_to((_REPO_ROOT / "src").resolve())
+
+    # 2. Prepending _REPO_ROOT/src succeeds and is idempotent on repeat calls.
+    monkeypatch.setattr(sys, "path", [str(decoy_root), *sys.path])
+    repo_metrics._ensure_local_fluctara(_REPO_ROOT)
+    assert sys.path[0] == str((_REPO_ROOT / "src").resolve())
+    repo_metrics._ensure_local_fluctara(_REPO_ROOT)
+    assert sys.path[0] == str((_REPO_ROOT / "src").resolve())
+
+    # 3. Foreign fluctara loaded in sys.modules fails closed for both loaders.
+    decoy_mod = ModuleType("fluctara")
+    decoy_mod.__file__ = str(decoy_pkg / "__init__.py")
+    monkeypatch.setitem(sys.modules, "fluctara", decoy_mod)
+    with pytest.raises(RuntimeError, match="expected inside"):
+        repo_metrics.load_registry(_REPO_ROOT)
+    with pytest.raises(RuntimeError, match="expected inside"):
+        repo_metrics.load_device_counts(_REPO_ROOT)
+
+
+def test_write_mode_refuses_dirty_git_working_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--write`` refuses a dirty Git checkout and succeeds once the tree is clean."""
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "config", "user.email", "test@example.invalid"], check=True
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
+    doc = tmp_path / "doc.md"
+    doc.write_text("<!-- metric:rust_crates -->16<!-- /metric -->\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "doc.md"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "-m", "init"], check=True)
+
+    monkeypatch.setattr(repo_metrics, "DOCUMENTS", ("doc.md",))
+    monkeypatch.setattr(repo_metrics, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(repo_metrics, "collect", lambda: _stub_metrics())
+    monkeypatch.setattr(
+        repo_metrics, "documented_values", lambda _metrics: {"rust_crates": "17", "version": "1"}
+    )
+
+    untracked = tmp_path / "scratch.py"
+    untracked.write_text("x = 1\n", encoding="utf-8")
+    assert repo_metrics.main(["--write"]) == 1
+    assert "refusing --write on a dirty working tree" in capsys.readouterr().err
+    assert "-->16<!--" in doc.read_text(encoding="utf-8")
+
+    untracked.unlink()
+    assert repo_metrics.main(["--write"]) == 0
+    assert "rewrote 1 stale figure(s)" in capsys.readouterr().out
+    assert "-->17<!--" in doc.read_text(encoding="utf-8")
