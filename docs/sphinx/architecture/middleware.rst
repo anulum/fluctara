@@ -29,8 +29,9 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
    * - ``CORSMiddleware``
      - Applies the configured origin list and explicit method and header lists.
    * - ``RateLimiterMiddleware``
-     - Applies sliding-window client limits and optional shared limits on the
-       configured route families. Returns 429 when a limit is reached.
+     - One pure-ASGI limiter holds every configured route-family budget. It
+       applies sliding-window client limits and optional shared limits, returns
+       429 when a limit is reached, and does not read the request body.
    * - ``AuthMiddleware``
      - Authenticates protected requests and attaches the verified account and
        starting tier before quota enforcement.

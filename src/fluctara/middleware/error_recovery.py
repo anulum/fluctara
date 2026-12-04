@@ -5,7 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Error Recovery
-"""Error recovery: circuit breaker, retry, fallback, graceful degradation."""
+"""Circuit breaker, retry and fallback helpers.
+
+Callers use these classes directly. ``create_app`` does not mount this module.
+"""
 
 from __future__ import annotations
 

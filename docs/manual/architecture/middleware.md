@@ -13,7 +13,7 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
 | `RequestIDMiddleware` | Reuses a supplied request ID or generates one, stores it on request state and echoes it in the response. |
 | `AccessLogMiddleware` | Logs completed HTTP requests, including their request ID, safe path, status and elapsed time. |
 | `CORSMiddleware` | Applies the configured origin list and explicit method and header lists. |
-| `RateLimiterMiddleware` | Applies sliding-window client limits and optional shared limits on the configured route families. Returns 429 when a limit is reached. |
+| `RateLimiterMiddleware` | One pure-ASGI limiter holds every configured route-family budget. It applies sliding-window client limits and optional shared limits, returns 429 when a limit is reached, and does not read the request body. |
 | `AuthMiddleware` | Authenticates protected requests and attaches the verified account and starting tier before quota enforcement. |
 | `QuotaManagerMiddleware` | Applies daily request and resource budgets per authenticated account or anonymous network. |
 | `InputValidatorMiddleware` | Enforces body-size limits and validates inspected request bodies. |

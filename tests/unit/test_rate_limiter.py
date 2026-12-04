@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -242,6 +242,66 @@ def test_spoofed_leftmost_forwarded_hops_do_not_split_a_client() -> None:
         for index in range(3)
     ]
     assert statuses == [200, 200, 429]
+
+
+def test_one_middleware_keeps_separate_budgets_per_policy() -> None:
+    """The first matching policy is the only budget a request spends."""
+    from fluctara.middleware.rate_limiter import RateLimitPolicy
+
+    app = FastAPI()
+    app.add_middleware(
+        RateLimiterMiddleware,
+        policies=(
+            RateLimitPolicy(
+                requests_per_window=1,
+                window_seconds=60,
+                path_prefix="/test",
+                namespace="test",
+            ),
+            RateLimitPolicy(
+                requests_per_window=5,
+                window_seconds=60,
+                path_prefix="/other",
+                namespace="other",
+            ),
+        ),
+    )
+
+    @app.get("/test")
+    async def test_route() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.get("/other")
+    async def other_route() -> dict[str, bool]:
+        return {"ok": True}
+
+    client = TestClient(app)
+    assert client.get("/test").status_code == 200
+    assert client.get("/test").status_code == 429
+    assert client.get("/other").status_code == 200
+    assert client.get("/other").headers["X-RateLimit-Limit"] == "5"
+
+
+async def test_non_http_scope_passes_through_without_a_decision() -> None:
+    """WebSocket and lifespan scopes are not rate-limited and are not read as HTTP."""
+    from starlette.types import Receive, Scope, Send
+
+    seen: list[str] = []
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        del receive, send
+        seen.append(str(scope["type"]))
+
+    async def receive() -> dict[str, Any]:
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        del message
+
+    middleware = RateLimiterMiddleware(inner, requests_per_window=1)
+    await middleware(cast(Scope, {"type": "websocket"}), cast(Receive, receive), cast(Send, send))
+    await middleware(cast(Scope, {"type": "lifespan"}), cast(Receive, receive), cast(Send, send))
+    assert seen == ["websocket", "lifespan"]
 
 
 def test_trusted_proxy_hops_are_skipped_from_the_right() -> None:

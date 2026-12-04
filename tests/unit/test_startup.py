@@ -235,23 +235,30 @@ def test_cors_preflight_allows_put_requests(monkeypatch: MonkeyPatch) -> None:
     assert "PUT" in response.headers.get("access-control-allow-methods", "")
 
 
+def _rate_policies(app: Any) -> tuple[Any, ...]:
+    """Return the budgets on the single process rate limiter."""
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+
+    limiter = next(item for item in app.user_middleware if item.cls is RateLimiterMiddleware)
+    policies = limiter.kwargs["policies"]
+    assert isinstance(policies, tuple)
+    return policies
+
+
 def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
     """Development mode raises the default authentication rate limit."""
-    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
     monkeypatch.delenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", raising=False)
     app = create_app()
 
+    policies = _rate_policies(app)
     auth_limiter = next(
-        middleware
-        for middleware in app.user_middleware
-        if middleware.cls is cast(Any, RateLimiterMiddleware)
-        and middleware.kwargs.get("path_prefix") == _AUTH_RATE_LIMIT_PATHS
+        policy for policy in policies if policy.path_prefix == _AUTH_RATE_LIMIT_PATHS
     )
-    assert auth_limiter.kwargs["requests_per_window"] == 1000
-    assert auth_limiter.kwargs["global_requests_per_window"] == 10000
+    assert auth_limiter.requests_per_window == 1000
+    assert auth_limiter.global_requests_per_window == 10000
 
 
 def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPatch) -> None:
@@ -260,7 +267,6 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
     600 per window is sized from measured sign-in cost (about a sixth of the production
     host's PBKDF2 capacity); the previous 100 let ten client networks refuse sign-in to all.
     """
-    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import _AUTH_RATE_LIMIT_PATHS, create_app
 
     monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
@@ -268,12 +274,9 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
     app = create_app()
 
     auth_limiter = next(
-        middleware
-        for middleware in app.user_middleware
-        if middleware.cls is cast(Any, RateLimiterMiddleware)
-        and middleware.kwargs.get("path_prefix") == _AUTH_RATE_LIMIT_PATHS
+        policy for policy in _rate_policies(app) if policy.path_prefix == _AUTH_RATE_LIMIT_PATHS
     )
-    assert auth_limiter.kwargs["global_requests_per_window"] == 600
+    assert auth_limiter.global_requests_per_window == 600
 
 
 def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyPatch) -> None:
@@ -287,34 +290,27 @@ def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyP
 
     monkeypatch.delenv("FLUCTARA_DEV_MODE", raising=False)
     app = create_app()
-    limiters = [
-        middleware
-        for middleware in app.user_middleware
-        if middleware.cls is cast(Any, RateLimiterMiddleware)
-    ]
+    policies = _rate_policies(app)
+    assert (
+        len([item for item in app.user_middleware if item.cls is cast(Any, RateLimiterMiddleware)])
+        == 1
+    )
     initiation = next(
-        middleware
-        for middleware in limiters
-        if middleware.kwargs.get("exact_paths") == _PURCHASE_INITIATION_PATHS
+        policy for policy in policies if policy.exact_paths == _PURCHASE_INITIATION_PATHS
     )
-    delivery = next(
-        middleware
-        for middleware in limiters
-        if middleware.kwargs.get("path_prefix") == _PURCHASE_DELIVERY_PATHS
-    )
+    delivery = next(policy for policy in policies if policy.path_prefix == _PURCHASE_DELIVERY_PATHS)
 
-    assert initiation.kwargs["requests_per_window"] == 10
-    assert initiation.kwargs["global_requests_per_window"] == 100
-    assert initiation.kwargs["methods"] == frozenset({"POST"})
-    assert delivery.kwargs["requests_per_window"] == 60
-    assert delivery.kwargs["global_requests_per_window"] == 600
-    assert delivery.kwargs["methods"] == frozenset({"GET", "POST"})
+    assert initiation.requests_per_window == 10
+    assert initiation.global_requests_per_window == 100
+    assert initiation.methods == frozenset({"POST"})
+    assert delivery.requests_per_window == 60
+    assert delivery.global_requests_per_window == 600
+    assert delivery.methods == frozenset({"GET", "POST"})
     assert "/api/v1/public-purchases/vault/assets/" in _PURCHASE_DELIVERY_PATHS
 
 
 def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> None:
     """The helpful-vote throttle covers both route families and relaxes in dev."""
-    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
     from fluctara.server import create_app
 
     monkeypatch.setenv("FLUCTARA_DEV_MODE", "1")
@@ -322,13 +318,11 @@ def test_dev_mode_raises_vote_rate_limit_default(monkeypatch: MonkeyPatch) -> No
     app = create_app()
 
     vote_limiter = next(
-        middleware
-        for middleware in app.user_middleware
-        if middleware.cls is cast(Any, RateLimiterMiddleware)
-        and middleware.kwargs.get("path_prefix")
-        == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
+        policy
+        for policy in _rate_policies(app)
+        if policy.path_prefix == ("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews")
     )
-    assert vote_limiter.kwargs["requests_per_window"] == 1000
+    assert vote_limiter.requests_per_window == 1000
 
 
 def test_server_import_does_not_load_route_modules() -> None:

@@ -43,6 +43,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added the strict-CSP zero-inline-style client layer switcher and SVG-attribute physiological dynamics controller (`docs/site/js/sensory-layers.js`), providing seven anatomical layer modes (`composite`, five individual systems, and `all`), diaphragm respiratory excursion synced to the closed-loop simulator breath cadence, traveling arterial Pulse Transit Time wave indicators, and immediate reduced-motion and hidden-tab halts.
 - Clamped arrival-ripple elapsed fractions to non-negative values in `docs/site/js/sensory-map.js` so out-of-order vsync timestamps never emit negative SVG `<circle r>` attributes.
 
+### Changed (2026-12-04 — One pure-ASGI rate limiter)
+
+- **Auth, purchase, audio and review-vote budgets share one pure-ASGI limiter.** Five `BaseHTTPMiddleware` rate-limit layers no longer each wrap the body. `error_recovery` stays a library, and `causal`, `active_sensing`, `edge_runtime` and `embed` stay host libraries rather than server routes.
+
 ### Fixed (2026-12-04 — Align landing on-sale purchase test with single authoritative prebuilt CTA block)
 
 - Updated `tests/unit/test_landing_purchase.py` to expect the single authoritative `"Browse direct downloads"` call to action inside `#prebuilt-programmes` before the featured shelf, matching the streamlined landing page (`6b3bc75b`) and `tools/public_catalogue_site.py:replace_landing_ctas`, and added fail-closed negative controls verifying zero or duplicate `catalogue-cta` marker pairs raise `PublicationError`.

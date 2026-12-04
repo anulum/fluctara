@@ -368,78 +368,73 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         counter_store=shared_counters,
     )
     app.add_middleware(AuthMiddleware, secret=auth_secret)
+    # One pure-ASGI limiter. The first policy is the outermost check. Vote
+    # prefixes share one budget. The native review route also dedups per user;
+    # the v3 shim has no in-module abuse detection, so this is its throttle.
+    from fluctara.middleware.rate_limiter import RateLimitPolicy
+
     app.add_middleware(
         RateLimiterMiddleware,
-        requests_per_window=_int_env("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", auth_rate_limit_default),
-        global_requests_per_window=_int_env(
-            "FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS",
-            auth_global_rate_limit_default,
+        policies=(
+            RateLimitPolicy(
+                requests_per_window=_int_env(
+                    "FLUCTARA_VOTE_RATE_LIMIT_REQUESTS", vote_rate_limit_default
+                ),
+                window_seconds=_int_env("FLUCTARA_VOTE_RATE_LIMIT_WINDOW_SECONDS", 60),
+                path_prefix=("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews"),
+                namespace="marketplace_votes",
+            ),
+            RateLimitPolicy(
+                requests_per_window=30,
+                window_seconds=60,
+                path_prefix="/api/v1/audio",
+                excluded_paths=frozenset({"/api/v1/audio/ambient/chunks"}),
+                namespace="audio",
+            ),
+            RateLimitPolicy(
+                requests_per_window=_int_env(
+                    "FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS",
+                    purchase_delivery_rate_limit_default,
+                ),
+                global_requests_per_window=_int_env(
+                    "FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS",
+                    purchase_delivery_global_rate_limit_default,
+                ),
+                window_seconds=_int_env("FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_WINDOW_SECONDS", 60),
+                path_prefix=_PURCHASE_DELIVERY_PATHS,
+                methods=frozenset({"GET", "POST"}),
+                namespace="purchase_delivery",
+            ),
+            RateLimitPolicy(
+                requests_per_window=_int_env(
+                    "FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS", purchase_rate_limit_default
+                ),
+                global_requests_per_window=_int_env(
+                    "FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS",
+                    purchase_global_rate_limit_default,
+                ),
+                window_seconds=_int_env("FLUCTARA_PURCHASE_RATE_LIMIT_WINDOW_SECONDS", 300),
+                exact_paths=_PURCHASE_INITIATION_PATHS,
+                methods=frozenset({"POST"}),
+                namespace="purchase_initiation",
+            ),
+            RateLimitPolicy(
+                requests_per_window=_int_env(
+                    "FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", auth_rate_limit_default
+                ),
+                global_requests_per_window=_int_env(
+                    "FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS",
+                    auth_global_rate_limit_default,
+                ),
+                window_seconds=_int_env(
+                    "FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS", auth_rate_window_default
+                ),
+                path_prefix=_AUTH_RATE_LIMIT_PATHS,
+                namespace="auth",
+            ),
         ),
-        window_seconds=_int_env(
-            "FLUCTARA_AUTH_RATE_LIMIT_WINDOW_SECONDS", auth_rate_window_default
-        ),
-        path_prefix=_AUTH_RATE_LIMIT_PATHS,
         trusted_proxies=cfg.trusted_proxies,
         counter_store=shared_counters,
-        namespace="auth",
-    )
-    app.add_middleware(
-        RateLimiterMiddleware,
-        requests_per_window=_int_env(
-            "FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS", purchase_rate_limit_default
-        ),
-        global_requests_per_window=_int_env(
-            "FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS",
-            purchase_global_rate_limit_default,
-        ),
-        window_seconds=_int_env("FLUCTARA_PURCHASE_RATE_LIMIT_WINDOW_SECONDS", 300),
-        exact_paths=_PURCHASE_INITIATION_PATHS,
-        methods=frozenset({"POST"}),
-        trusted_proxies=cfg.trusted_proxies,
-        counter_store=shared_counters,
-        namespace="purchase_initiation",
-    )
-    app.add_middleware(
-        RateLimiterMiddleware,
-        requests_per_window=_int_env(
-            "FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS",
-            purchase_delivery_rate_limit_default,
-        ),
-        global_requests_per_window=_int_env(
-            "FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS",
-            purchase_delivery_global_rate_limit_default,
-        ),
-        window_seconds=_int_env("FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_WINDOW_SECONDS", 60),
-        path_prefix=_PURCHASE_DELIVERY_PATHS,
-        methods=frozenset({"GET", "POST"}),
-        trusted_proxies=cfg.trusted_proxies,
-        counter_store=shared_counters,
-        namespace="purchase_delivery",
-    )
-    app.add_middleware(
-        RateLimiterMiddleware,
-        requests_per_window=30,
-        window_seconds=60,
-        path_prefix="/api/v1/audio",
-        excluded_paths=frozenset({"/api/v1/audio/ambient/chunks"}),
-        trusted_proxies=cfg.trusted_proxies,
-        counter_store=shared_counters,
-        namespace="audio",
-    )
-    # Helpful-vote endpoints are the review vote-stuffing surface. The native
-    # route additionally dedups per user in the domain (one vote per user per
-    # review); the /api/v3 compat shim is contract-locked (SHAPE-only mirror of
-    # the standalone, no abuse detection in-module), so its only abuse control
-    # is this transport-level per-IP throttle. One instance covers both
-    # prefixes, so they share a single per-IP budget (one abuse surface).
-    app.add_middleware(
-        RateLimiterMiddleware,
-        requests_per_window=_int_env("FLUCTARA_VOTE_RATE_LIMIT_REQUESTS", vote_rate_limit_default),
-        window_seconds=_int_env("FLUCTARA_VOTE_RATE_LIMIT_WINDOW_SECONDS", 60),
-        path_prefix=("/api/v1/marketplace/reviews", "/api/v3/marketplace/reviews"),
-        trusted_proxies=cfg.trusted_proxies,
-        counter_store=shared_counters,
-        namespace="marketplace_votes",
     )
     app.add_middleware(
         CORSMiddleware,

@@ -54,7 +54,11 @@ class StoredEdgeEvent:
 
 
 class EdgeRuntimeStore:
-    """Own one encrypted local runtime database and verify it on every open."""
+    """Own one encrypted local runtime database and verify it on every open.
+
+    The Fluctara server never opens this file. The host process that constructs
+    the store owns its deletion; it is outside the server erasure registry.
+    """
 
     def __init__(
         self,
