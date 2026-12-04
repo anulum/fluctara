@@ -236,6 +236,28 @@ def test_diverging_chaos_is_refused(backend: str) -> None:
         )
 
 
+def test_over_ceiling_and_runtime_diverging_chaos_are_refused(backend: str) -> None:
+    """Per-attractor dt ceilings and runtime blow-ups raise ChaosDivergence on both backends."""
+    with pytest.raises(streams.ChaosDivergence, match="the lorenz attractor diverges at dt=0.1"):
+        streams.chaos_stream(
+            attractor_type="lorenz",
+            dt=0.1,
+            initial_state=None,
+            duration_s=0.1,
+            sample_rate=RATE,
+            bit_depth=16,
+        )
+    with pytest.raises(streams.ChaosDivergence, match="the chen attractor diverges at dt=0.01"):
+        streams.chaos_stream(
+            attractor_type="chen",
+            dt=0.01,
+            initial_state=(1e5, 1e5, 1e5),
+            duration_s=0.1,
+            sample_rate=RATE,
+            bit_depth=16,
+        )
+
+
 def test_unknown_attractor_is_refused(backend: str) -> None:
     """Every chaos stream refuses an attractor neither backend knows."""
     with pytest.raises(ValueError, match="duffing"):

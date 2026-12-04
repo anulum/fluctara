@@ -45,10 +45,14 @@ Select the surface and retain its limits
 |                                       | amplitude ranges require caller       |
 |                                       | validation.                           |
 +---------------------------------------+---------------------------------------+
-| ``chaos``                             | Fixed-step RK4 attractors;            |
-|                                       | integration time is dimensionless,    |
-|                                       | state persists, boundedness is not    |
-|                                       | enforced.                             |
+| ``chaos``                             | Fixed-step RK4 attractors with        |
+|                                       | symmetry-breaking in-basin defaults,  |
+|                                       | per-attractor ``dt`` stability        |
+|                                       | ceilings (fail-closed refusal above   |
+|                                       | ceiling) and a ``1e6`` runtime        |
+|                                       | finite/bound backstop; integration    |
+|                                       | time is dimensionless and state       |
+|                                       | persists.                             |
 +---------------------------------------+---------------------------------------+
 | ``noise``                             | Seeded streams with persistent        |
 |                                       | random/filter state; pink noise has   |
@@ -112,7 +116,18 @@ Oscillator calls do not maintain a session clock.
 ``MultiCarrierMixer::generate_range`` uses absolute half-open frame intervals
 within the complete session, preserving whole-session fades and phase. Arbitrary
 adjacent ranges reproduce that session. Chaos continuation additionally requires
-the retained engine state already to correspond to the requested start.
+the retained engine state already to correspond to the requested start. Each
+attractor starts inside its chaotic basin from a symmetry-breaking default
+(``lorenz``/``rossler``/``chen``: ``(1, 1, 1)``, ``sprott``:
+``(0.63, 0.47, -0.54)``, ``chua``: ``(0.7, 0, 0)``, ``halvorsen``:
+``(-1.48, -1.51, 2.04)``, ``thomas``: ``(1.1, 1.1, -0.01)``, ``aizawa``:
+``(0.1, 0, 0)``) and enforces a documented maximum stable RK4 step
+(``lorenz``: ``0.05``, ``rossler``: ``0.10``, ``chen``: ``0.025``,
+``sprott``: ``0.20``, ``chua``: ``0.25``, ``halvorsen``: ``0.08``,
+``thomas``: ``0.25``, ``aizawa``: ``0.25``) plus a ``1e6`` runtime finite/bound
+backstop shared across the Rust kernel and Python floor. Steps above the ceiling
+or diverging trajectories are refused fail-closed (``ChaosDivergence`` / HTTP
+422), and ``generate_modulation`` guards non-finite trajectories to finite zeros.
 Normalising an attractor separately per block can change its scale; combine raw
 projections before one normalisation.
 

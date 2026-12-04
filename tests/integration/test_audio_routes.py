@@ -630,6 +630,31 @@ def test_a_diverging_attractor_is_a_released_422(client: TestClient) -> None:
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
 
+def test_over_ceiling_attractor_is_a_released_422(client: TestClient) -> None:
+    """Over-ceiling dt is refused with 422 and releases the quota unit."""
+    over = client.post(
+        "/api/v1/audio/chaos", json={"attractor_type": "lorenz", "dt": 0.1, "duration_s": 0.1}
+    )
+    assert over.status_code == 422, over.text
+    assert "the lorenz attractor diverges at dt=0.1" in over.json()["detail"]
+    assert over.headers["x-fluctara-operation-state"] == "released"
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+
+
+@pytest.mark.parametrize("attractor", ["halvorsen", "thomas", "chua"])
+def test_symmetry_breaking_basin_defaults_render_non_silent_wav(
+    client: TestClient, attractor: str
+) -> None:
+    """Symmetry-breaking defaults render valid non-silent WAV output."""
+    ok = client.post(
+        "/api/v1/audio/chaos",
+        json={"attractor_type": attractor, "dt": 0.01, "duration_s": 0.25},
+    )
+    assert ok.status_code == 200, (attractor, ok.text)
+    assert ok.content[:4] == b"RIFF"
+    assert any(b != 0 for b in ok.content[44:]), attractor
+
+
 def test_noise_seeds_are_limited_to_64_bits(client: TestClient) -> None:
     """The largest 64-bit seed renders; a larger one is 422 before admission.
 

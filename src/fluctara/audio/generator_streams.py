@@ -35,7 +35,7 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.block_render import block_ranges, frame_count, sample_times
-from fluctara.audio.chaos import ChaosTrajectory
+from fluctara.audio.chaos import ChaosDivergence, ChaosTrajectory
 from fluctara.audio.lut_mixer import MixerCarrier, channel_names, mixer_carriers, mixer_stereo
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
 from fluctara.audio.pcm_stream import BitDepth, BlockFactory, PcmWavStream, wav_content_length
@@ -60,10 +60,6 @@ CHAOS_FLAT_RANGE = 1e-9
 CHAOS_BEAT_DT = 0.01
 #: The divisor of the chaos amplitude law ``amplitude * max(0, 1 + intensity * value / 20)``.
 _CHAOS_LEVEL_DIVISOR = 20.0
-
-
-class ChaosDivergence(ValueError):
-    """An attractor left the finite numbers at the requested step, so it has no modulation."""
 
 
 def _stereo(left: Mono, right: Mono) -> Signal:
@@ -345,7 +341,12 @@ def _chaos_engine(attractor_type: str, dt: float, initial_state: ChaosState) -> 
     engine_type = engine_class("RustChaosEngine")
     if engine_type is None:
         return None
-    engine = engine_type(attractor_type, dt)
+    try:
+        engine = engine_type(attractor_type, dt)
+    except ValueError as exc:
+        if "diverges at dt=" in str(exc):
+            raise ChaosDivergence(str(exc)) from exc
+        raise
     if initial_state:
         engine.set_state(*initial_state)
     return engine
@@ -362,7 +363,11 @@ def _raw_chaos(
             yield trajectory.take(stop - start)
         return
     for start, stop in block_ranges(frames):
-        yield np.asarray(engine.raw_modulation(stop - start), dtype=np.float64)
+        try:
+            block = engine.raw_modulation(stop - start)
+        except ValueError as exc:
+            raise ChaosDivergence(str(exc)) from exc
+        yield np.asarray(block, dtype=np.float64)
 
 
 def chaos_stream(

@@ -56,10 +56,14 @@ def test_aizawa_attractor_produces_a_finite_trajectory() -> None:
 
 
 def test_default_state_and_attractor_names_are_case_insensitive() -> None:
+    from fluctara.audio.chaos import default_initial_state, max_stable_dt
+
     trajectory = chaos_trajectory("LORENZ", 0.001, None, 2)
 
     assert trajectory.shape == (2,)
     assert np.isfinite(trajectory).all()
+    assert default_initial_state("LORENZ") == default_initial_state("lorenz")
+    assert max_stable_dt("Rossler") == max_stable_dt("rossler")
 
 
 def test_unknown_attractor_is_rejected() -> None:

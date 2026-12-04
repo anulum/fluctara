@@ -60,6 +60,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
 - **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
 
+### Fixed (2026-12-04 — Chaos attractor basin defaults, stability ceilings and non-finite guards)
+
+- Replaced the shared `(1, 1, 1)` default initial state in `fluctara-audio::chaos::ChaosEngine` and `fluctara.audio.chaos.ChaosTrajectory` with per-attractor symmetry-breaking in-basin defaults (`sprott`: `(0.63, 0.47, -0.54)`, `chua`: `(0.7, 0.0, 0.0)`, `halvorsen`: `(-1.48, -1.51, 2.04)`, `thomas`: `(1.1, 1.1, -0.01)`, `aizawa`: `(0.1, 0.0, 0.0)`, retaining `(1, 1, 1)` for `lorenz`, `rossler`, and `chen`) so default trajectories no longer decay to silence (`halvorsen`), freeze at a fixed point (`thomas`), or explode outside the double-scroll basin (`chua`).
+- Added documented per-attractor RK4 integration step stability ceilings (`AttractorType::max_stable_dt`, mirrored via `RustChaosEngine.max_stable_dt` and `fluctara.audio.chaos.max_stable_dt`), fail-closed `ChaosEngine::try_new` / `try_step` / `try_raw_modulation` and `ChaosDivergence` refusal on over-ceiling or diverging trajectories, a `1e6` runtime finite/bound backstop, and a non-finite guard in `generate_modulation` / `chaos_modulation`.
+- Updated the chaos contract sections of `docs/manual/architecture/audio-contracts.md` and `docs/sphinx/architecture/audio-contracts.rst`.
+
 ### Added (2026-12-04 — Local vocal toning and Bhramari WebAssembly biofeedback)
 
 - **Local vocal toning and Bhramari humming WebAssembly biofeedback tracker (`fluctara-signal`, `fluctara-wasm`, `fluctara-python`).**

@@ -36,7 +36,7 @@ Reference generation does not publish the output.
 | Modules | Responsibility and caller boundary |
 |---|---|
 | `binaural`, `isochronic`, `lib` | Fixed-clock sine generators, chirps, pulse envelopes and interpolation table; low-level frequency and amplitude ranges require caller validation. |
-| `chaos` | Fixed-step RK4 attractors; integration time is dimensionless, state persists, boundedness is not enforced. |
+| `chaos` | Fixed-step RK4 attractors with symmetry-breaking in-basin defaults, documented per-attractor `dt` stability ceilings (fail-closed refusal above ceiling) and a `1e6` runtime finite/bound backstop; integration time is dimensionless and state persists. |
 | `noise` | Seeded streams with persistent random/filter state; pink noise has no strict peak cap. |
 | `mixer` | Stereo session mixing and separately labelled carrier stems; master amplitude is a multiplier, not a peak limiter. |
 | `spatial` | Analytic azimuth gains and integer delays; elevation is retained but unused. |
@@ -64,8 +64,18 @@ Oscillator calls do not maintain a session clock. `MultiCarrierMixer::generate_r
 uses absolute half-open frame intervals within the complete session, preserving
 whole-session fades and phase. Arbitrary adjacent ranges reproduce that session.
 Chaos continuation additionally requires the retained engine state already to
-correspond to the requested start. Normalising an attractor separately per block
-can change its scale; combine raw projections before one normalisation.
+correspond to the requested start. Each attractor starts inside its chaotic basin
+from a symmetry-breaking default (`lorenz`/`rossler`/`chen`: `(1, 1, 1)`,
+`sprott`: `(0.63, 0.47, -0.54)`, `chua`: `(0.7, 0, 0)`, `halvorsen`:
+`(-1.48, -1.51, 2.04)`, `thomas`: `(1.1, 1.1, -0.01)`, `aizawa`: `(0.1, 0, 0)`) and
+enforces a documented maximum stable RK4 step (`lorenz`: `0.05`, `rossler`:
+`0.10`, `chen`: `0.025`, `sprott`: `0.20`, `chua`: `0.25`, `halvorsen`: `0.08`,
+`thomas`: `0.25`, `aizawa`: `0.25`) plus a `1e6` runtime finite/bound backstop
+shared across the Rust kernel and Python floor. Steps above the ceiling or
+diverging trajectories are refused fail-closed (`ChaosDivergence` / HTTP 422),
+and `generate_modulation` guards non-finite trajectories to finite zeros.
+Normalising an attractor separately per block can change its scale; combine raw
+projections before one normalisation.
 
 Noise retains its RNG and colour-specific filters between calls; resetting
 replays construction. The spatial processor retains no convolution history.

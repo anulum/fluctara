@@ -97,7 +97,7 @@ pub mod virtual_bass;
 pub mod webxr;
 
 pub use binaural::BinauralGenerator;
-pub use chaos::{AttractorType, ChaosEngine, ChaosPoint};
+pub use chaos::{AttractorType, ChaosEngine, ChaosPoint, MAX_CHAOS_STATE_COORD};
 pub use convolution_ir::{
     CONVOLUTION_BLOCK_SIZE, CONVOLUTION_CEILING_DBTP, CONVOLUTION_FFT_SIZE, ConvolvedStereoResult,
     MAX_IR_DURATION_SECONDS, MAX_IR_SAMPLES, PartitionedConvolver, StereoPartitionedConvolver,

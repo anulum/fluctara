@@ -123,6 +123,23 @@ impl PyGenerativeEngine {
         self.inner.create_latent(carrier_hz, beat_hz, phase)
     }
 }
+fn parse_attractor_type(attractor_type: &str) -> PyResult<AttractorType> {
+    match attractor_type.to_ascii_lowercase().as_str() {
+        "lorenz" => Ok(AttractorType::Lorenz),
+        "rossler" => Ok(AttractorType::Rossler),
+        "chen" => Ok(AttractorType::Chen),
+        "sprott" => Ok(AttractorType::Sprott),
+        "chua" => Ok(AttractorType::Chua),
+        "halvorsen" => Ok(AttractorType::Halvorsen),
+        "thomas" => Ok(AttractorType::Thomas),
+        "aizawa" => Ok(AttractorType::Aizawa),
+        _ => Err(PyValueError::new_err(format!(
+            "invalid attractor type: {}",
+            attractor_type
+        ))),
+    }
+}
+
 #[pyclass(name = "RustChaosEngine")]
 struct PyChaosEngine {
     inner: ChaosEngine,
@@ -133,25 +150,24 @@ impl PyChaosEngine {
     #[new]
     #[pyo3(signature = (attractor_type = "lorenz", dt = 0.01))]
     fn new(attractor_type: &str, dt: f64) -> PyResult<Self> {
-        let at = match attractor_type {
-            "lorenz" => AttractorType::Lorenz,
-            "rossler" => AttractorType::Rossler,
-            "chen" => AttractorType::Chen,
-            "sprott" => AttractorType::Sprott,
-            "chua" => AttractorType::Chua,
-            "halvorsen" => AttractorType::Halvorsen,
-            "thomas" => AttractorType::Thomas,
-            "aizawa" => AttractorType::Aizawa,
-            _ => {
-                return Err(PyValueError::new_err(format!(
-                    "invalid attractor type: {}",
-                    attractor_type
-                )));
-            }
-        };
-        Ok(Self {
-            inner: ChaosEngine::new(at, dt),
-        })
+        let at = parse_attractor_type(attractor_type)?;
+        let inner = ChaosEngine::try_new(at, dt).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    #[staticmethod]
+    fn default_initial_state(attractor_type: &str) -> PyResult<(f64, f64, f64)> {
+        let p = parse_attractor_type(attractor_type)?.default_initial_state();
+        Ok((p.x, p.y, p.z))
+    }
+
+    #[staticmethod]
+    fn max_stable_dt(attractor_type: &str) -> PyResult<f64> {
+        Ok(parse_attractor_type(attractor_type)?.max_stable_dt())
+    }
+
+    fn has_diverged(&self) -> bool {
+        self.inner.has_diverged()
     }
 
     fn set_state(&mut self, x: f64, y: f64, z: f64) {
@@ -168,8 +184,9 @@ impl PyChaosEngine {
     }
 
     /// Advance `n` steps and return the raw projections, continuing the same trajectory.
-    fn raw_modulation(&mut self, py: Python<'_>, n: usize) -> Vec<f64> {
-        py.detach(|| self.inner.raw_modulation(n))
+    fn raw_modulation(&mut self, py: Python<'_>, n: usize) -> PyResult<Vec<f64>> {
+        py.detach(|| self.inner.try_raw_modulation(n))
+            .map_err(PyValueError::new_err)
     }
 }
 #[pyclass(name = "RustBinauralGenerator")]
