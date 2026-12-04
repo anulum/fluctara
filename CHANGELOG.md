@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — The site workflow runs when a module its validators load changes)
+
+- The site deploys only after its validators pass, but `pages.yml` was not triggered by six `tools` modules those validators import: `export_offer_skus`, `public_explore_site`, `public_offer_skus`, `public_purchase_controls`, `public_site_shell` and `public_topic_content`. A change to one of them could land without the site being validated or redeployed. They are now in the push path filter.
+- `tests/unit/test_pages_workflow_triggers.py` derives, from the workflow itself, the tools its deploy steps run and every `tools` module they import, directly or not, and requires each in the filter. Against the old filter it lists exactly the six. The sensory page generators need no entry: the validators do not load them, and their output under `docs/site/**` already triggers the workflow.
+
 ### Fixed (2026-12-04 — Native GIL-release and thread-CPU tests stay meaningful)
 
 - The GIL-release test of the Lomb-Scargle cycle detector may now grow its input to 8,388,608 samples (was 2,097,152). The single-pass detector became fast enough that hosted runners finished the largest input in under the 0.15 s the test needs to observe other Python threads running.

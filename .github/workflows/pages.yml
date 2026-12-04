@@ -21,6 +21,14 @@ on:
       - 'tools/public_structured_data.py'
       - 'tools/public_search_operations.py'
       - 'tools/public_site_gate.py'
+      # Modules the validators above import, directly or not; the unit test
+      # tests/unit/test_pages_workflow_triggers.py derives this list from the steps.
+      - 'tools/export_offer_skus.py'
+      - 'tools/public_explore_site.py'
+      - 'tools/public_offer_skus.py'
+      - 'tools/public_purchase_controls.py'
+      - 'tools/public_site_shell.py'
+      - 'tools/public_topic_content.py'
       - 'operations/catalogue/**'
       - 'operations/search/**'
       - 'docs/trust/search-conversion-operations.md'
