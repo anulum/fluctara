@@ -79,6 +79,10 @@ pub const MAX_BURG_REFLECTION_ABS: f64 = 1.0 - 1.0e-9;
 /// Default circular phase-variance ceiling ($\text{rad}^2$) corresponding to $\pi/6\ \text{rad}$ ($30^\circ$).
 pub const DEFAULT_MAX_PHASE_VARIANCE_RAD2: f64 = (PI / 6.0) * (PI / 6.0);
 
+/// Physical RMS noise floor under [`SspeScaleMode::AdaptiveRms`] preventing sub-nanovolt
+/// electrode-disconnect or rounding residuals (`~1e-12`) from being amplified back to unit scale.
+pub const ADAPTIVE_RMS_NOISE_FLOOR: f64 = 1.0e-9;
+
 /// Floor on resultant length $R$ used when computing $-2 \ln R$ near pure noise.
 const MIN_RESULTANT_LENGTH: f64 = 1.0e-12;
 
@@ -398,12 +402,38 @@ impl SspePhaseForecaster {
         let next_count = self.sample_count.saturating_add(1);
         let (y_in, out_scale) = match self.config.scale_mode {
             SspeScaleMode::AdaptiveRms => {
+                let prev_scale = self.rms_scale;
                 let w_eff = self.rms_alpha.max(1.0 / (next_count as f64));
-                self.running_ms = (1.0 - w_eff) * self.running_ms + w_eff * (sample * sample);
-                let rms = libm::sqrt(self.running_ms);
-                self.rms_scale = rms;
-                let y = if rms <= 1.0e-15 { 0.0 } else { sample / rms };
-                (y, rms)
+                let rms = if libm::fabs(sample) <= 1.0e150 {
+                    self.running_ms = (1.0 - w_eff) * self.running_ms + w_eff * (sample * sample);
+                    libm::sqrt(self.running_ms)
+                } else {
+                    let prev_rms = libm::sqrt(self.running_ms.max(0.0));
+                    let next_rms = libm::hypot(
+                        libm::sqrt((1.0 - w_eff).max(0.0)) * prev_rms,
+                        libm::sqrt(w_eff) * libm::fabs(sample),
+                    );
+                    self.running_ms = (next_rms * next_rms).min(f64::MAX);
+                    next_rms
+                };
+                let eff_rms = rms.max(ADAPTIVE_RMS_NOISE_FLOOR);
+                if self.sample_count > 0 && prev_scale > 0.0 && prev_scale != eff_rms {
+                    let ratio = prev_scale / eff_rms;
+                    self.x0 *= ratio;
+                    self.x1 *= ratio;
+                    if ratio > 1.0 {
+                        // When the normalising scale contracts on signal drop, propagate the
+                        // upward basis transform into P so Kalman gain increases rather than
+                        // letting the rescaled state amplify under silence.
+                        let r2 = (ratio * ratio).min(1.0e12);
+                        self.p00 = (self.p00 * r2).min(1.0e12);
+                        self.p01 = (self.p01 * r2).clamp(-1.0e12, 1.0e12);
+                        self.p11 = (self.p11 * r2).min(1.0e12);
+                    }
+                }
+                self.rms_scale = eff_rms;
+                let y = sample / eff_rms;
+                (y, eff_rms)
             }
             SspeScaleMode::FixedUnits => (sample, 1.0),
         };
@@ -842,10 +872,45 @@ impl BurgArPredictor {
             self.fit()?;
         }
 
-        let k_horizon = (horizon_s * sample_rate_hz).round() as usize;
-        let cycle_samples = ((sample_rate_hz / center_hz).round() as usize).clamp(4, 128);
+        // Full-cycle quadrature window (>= round(fs / center_hz)) eliminates conjugate-frequency
+        // leakage on slow oscillations such as 0.85 Hz slow waves at 250 Hz (294 samples).
+        let raw_cycle_f64 = libm::round(sample_rate_hz / center_hz);
+        if !raw_cycle_f64.is_finite() || raw_cycle_f64 > (2 * MAX_BURG_WINDOW) as f64 {
+            return Err(PhaseForecasterError::InvalidCenterFrequency(center_hz));
+        }
+        let cycle_samples = (raw_cycle_f64 as usize).max(4);
         let half_win = cycle_samples / 2;
-        let total_future = (k_horizon + half_win + 1).min(MAX_BURG_WINDOW);
+        let pos_span = cycle_samples - half_win;
+
+        // Guard against usize/isize overflow and fail closed whenever the lookahead horizon
+        // extends past the fixed MAX_BURG_WINDOW extrapolation span.
+        let horizon_steps_f64 = libm::round(horizon_s * sample_rate_hz);
+        if !horizon_steps_f64.is_finite() || horizon_steps_f64 > (MAX_BURG_WINDOW as f64) {
+            return Err(PhaseForecasterError::InvalidInput {
+                name: "horizon_s",
+                value: horizon_s,
+            });
+        }
+        let k_horizon = horizon_steps_f64 as usize;
+        let total_future = match k_horizon.checked_add(pos_span.saturating_sub(1)) {
+            Some(req) if req <= MAX_BURG_WINDOW => req,
+            _ => {
+                return Err(PhaseForecasterError::InvalidInput {
+                    name: "horizon_s",
+                    value: horizon_s,
+                });
+            }
+        };
+        if k_horizon < half_win {
+            let required_history = (half_win - k_horizon).saturating_add(1);
+            if self.ring_len < required_history {
+                return Err(PhaseForecasterError::InsufficientSamples {
+                    have: self.ring_len,
+                    need: required_history,
+                });
+            }
+        }
+
         let mut future = [0.0_f64; MAX_BURG_WINDOW];
         self.forecast_into(&mut future[..total_future])?;
 
@@ -855,22 +920,16 @@ impl BurgArPredictor {
         let mut im = 0.0_f64;
         let omega_dt = TAU * center_hz / sample_rate_hz;
         let start_rel = -(half_win as isize);
-        let end_rel = (cycle_samples as isize) + start_rel;
+        let end_rel = pos_span as isize;
 
         for rel in start_rel..end_rel {
             let offset_from_now = (k_horizon as isize) + rel;
             let sample = if offset_from_now <= 0 {
                 let back = (-offset_from_now) as usize;
-                if back >= self.ring_len {
-                    continue;
-                }
                 let idx = (self.ring_head + self.window - 1 - back) % self.window;
                 self.ring[idx]
             } else {
                 let fwd_idx = (offset_from_now - 1) as usize;
-                if fwd_idx >= total_future {
-                    continue;
-                }
                 future[fwd_idx]
             };
             let angle = omega_dt * (rel as f64);
@@ -1495,5 +1554,130 @@ mod tests {
         for &k in burg.reflection_coefficients() {
             assert_eq!(k, 0.0);
         }
+    }
+
+    #[test]
+    fn sspe_adaptive_rms_noise_floor_and_step_change_state_rescaling() {
+        let cfg = SspeConfig::narrowband(256.0, 6.0).expect("cfg");
+
+        // 1. Sub-nanovolt disconnect residual (1e-12) must remain held (never amplified to unit SNR).
+        let mut disconnected = SspePhaseForecaster::new(cfg).expect("forecaster");
+        for n in 0..512 {
+            disconnected
+                .update(1.0e-12 * libm::cos(TAU * 6.0 * (n as f64) / 256.0))
+                .expect("update");
+        }
+        let disc_pred = disconnected.predict_horizon(0.035).expect("predict");
+        assert!(
+            disc_pred.phase_variance_rad2 > DEFAULT_MAX_PHASE_VARIANCE_RAD2,
+            "1e-12 disconnect signal must breach Tier-1 variance ceiling, got {}",
+            disc_pred.phase_variance_rad2
+        );
+        assert!(disc_pred.predicted_amplitude < 1.0e-10);
+
+        // 2. Sudden 100x amplitude step with 90-degree phase shift rescales Kalman state cleanly.
+        let mut stepped = SspePhaseForecaster::new(cfg).expect("forecaster");
+        for n in 0..512 {
+            stepped
+                .update(1.0 * libm::cos(TAU * 6.0 * (n as f64) / 256.0))
+                .expect("pre-step");
+        }
+        let mut err_deg = 0.0;
+        for n in 512..=530 {
+            let true_phi = TAU * 6.0 * (n as f64) / 256.0 - FRAC_PI_2;
+            let est = stepped
+                .update(100.0 * libm::cos(true_phi))
+                .expect("post-step");
+            if n == 530 {
+                err_deg = signed_angle_diff(est.predicted_phase_rad, true_phi).abs() * (180.0 / PI);
+            }
+        }
+        assert!(
+            err_deg < 10.0,
+            "rescaled Kalman state should re-lock within 10 deg after 18 samples, got {err_deg:.2} deg"
+        );
+
+        // 3. Low sample-rate (1 Hz) transition to silence must decay monotonically without blow-up.
+        let cfg_1hz = SspeConfig::narrowband(1.0, 0.2).expect("1Hz cfg");
+        let mut low_sr = SspePhaseForecaster::new(cfg_1hz).expect("low_sr");
+        for n in 0..20 {
+            low_sr
+                .update(10.0 * libm::cos(TAU * 0.2 * (n as f64)))
+                .expect("signal");
+        }
+        for _ in 0..40 {
+            let est = low_sr.update(0.0).expect("silence");
+            assert!(est.predicted_amplitude.is_finite() && est.phase_variance_rad2.is_finite());
+        }
+        let after_sil = low_sr.predict_horizon(0.0).expect("after silence");
+        assert!(
+            after_sil.predicted_amplitude < 1.0e-2,
+            "1 Hz silence decay failed: amp={}",
+            after_sil.predicted_amplitude
+        );
+    }
+
+    #[test]
+    fn burg_full_cycle_slow_wave_quadrature_and_fail_closed_horizon_guards() {
+        // Full 294-sample cycle for 0.85 Hz slow waves @ 250 Hz eliminates conjugate-leakage bias.
+        let fs = 250.0;
+        let f0 = 0.85;
+        for phase_idx in 0..8 {
+            let phi0 = (phase_idx as f64) * (PI / 8.0);
+            let mut burg = BurgArPredictor::new(8, 384).expect("burg");
+            for n in 0..400 {
+                burg.push_sample(libm::cos(TAU * f0 * (n as f64) / fs + phi0))
+                    .expect("push");
+            }
+            let k_h = 10_usize;
+            let tau_s = (k_h as f64) / fs;
+            let est_phi = burg.forecast_phase_rad(fs, f0, tau_s).expect("phase");
+            let true_phi = wrap_tau(TAU * f0 * ((399 + k_h) as f64) / fs + phi0);
+            let err_deg = signed_angle_diff(est_phi, true_phi).abs() * (180.0 / PI);
+            assert!(
+                err_deg < 1.0,
+                "phase_idx={phase_idx}: SWS Burg phase error {err_deg:.3} deg exceeded 1.0 deg"
+            );
+        }
+
+        // Fail closed on out-of-span horizons, overflowing horizons, and insufficient history.
+        let mut burg = BurgArPredictor::new(8, 192).expect("burg");
+        for n in 0..192 {
+            burg.push_sample(libm::cos(TAU * 6.0 * (n as f64) / 256.0))
+                .expect("push");
+        }
+        assert!(matches!(
+            burg.forecast_phase_rad(256.0, 6.0, 10.0),
+            Err(PhaseForecasterError::InvalidInput {
+                name: "horizon_s",
+                ..
+            })
+        ));
+        assert!(matches!(
+            burg.forecast_phase_rad(256.0, 6.0, 1.0e20),
+            Err(PhaseForecasterError::InvalidInput {
+                name: "horizon_s",
+                ..
+            })
+        ));
+        assert!(matches!(
+            burg.forecast_phase_rad(256.0, 6.0, f64::MAX),
+            Err(PhaseForecasterError::InvalidInput {
+                name: "horizon_s",
+                ..
+            })
+        ));
+
+        // 0.85 Hz @ 250 Hz needs 147 causal samples at horizon=0, so a 64-sample buffer fails closed.
+        let mut short_burg = BurgArPredictor::new(8, 64).expect("short");
+        for n in 0..64 {
+            short_burg
+                .push_sample(libm::cos(TAU * 0.85 * (n as f64) / 250.0))
+                .expect("push");
+        }
+        assert!(matches!(
+            short_burg.forecast_phase_rad(250.0, 0.85, 0.0),
+            Err(PhaseForecasterError::InsufficientSamples { .. })
+        ));
     }
 }

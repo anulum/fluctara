@@ -397,3 +397,24 @@ console.log(JSON.stringify({ predAdapt, predFixed, err, fc, coeffs, refl, bphi }
         assert math.isclose(a_val, b_val, rel_tol=0.0, abs_tol=1e-13)
     for a_val, b_val in zip(py_refl, wasm_out["refl"], strict=True):
         assert math.isclose(a_val, b_val, rel_tol=0.0, abs_tol=1e-13)
+
+
+def test_sspe_disconnect_noise_floor_and_burg_horizon_guards_in_pyo3() -> None:
+    """PyO3 bindings enforce SSPE disconnect floor and Burg full-cycle / out-of-span guards."""
+    sspe = fluctara_engine.RustSspeForecaster(256.0, 6.0)
+    sspe.update_batch([1.0e-12 * math.cos(2.0 * math.pi * 6.0 * n / 256.0) for n in range(512)])
+    pred = sspe.predict_horizon(0.035)
+    assert pred["phase_variance_rad2"] > DEFAULT_MAX_PHASE_VARIANCE_RAD2
+
+    # Full-cycle 0.85 Hz slow-wave quadrature at 250 Hz has < 1 deg phase error.
+    burg_sws = fluctara_engine.RustBurgArPredictor(8, 384)
+    burg_sws.push_batch([math.cos(2.0 * math.pi * 0.85 * n / 250.0 + 0.6) for n in range(400)])
+    est_phi = burg_sws.forecast_phase_rad(250.0, 0.85, 10.0 / 250.0)
+    true_phi = (2.0 * math.pi * 0.85 * 409.0 / 250.0 + 0.6) % (2.0 * math.pi)
+    assert abs(math.degrees(_signed_angle_diff(est_phi, true_phi))) < 1.0
+
+    # Out-of-span and huge finite horizons fail closed with ValueError.
+    with pytest.raises(ValueError, match="horizon_s"):
+        burg_sws.forecast_phase_rad(250.0, 0.85, 10.0)
+    with pytest.raises(ValueError, match="horizon_s"):
+        burg_sws.forecast_phase_rad(250.0, 0.85, 1.0e20)
