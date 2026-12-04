@@ -14050,6 +14050,1016 @@
       }
     }
   },
+  "insets": {
+    "schema": "fluctara.sensory-insets.v1",
+    "disclaimer": "Regional zoom plates and extended anatomical or room modalities are shown for sensor-placement orientation and architectural transparency. Planned modalities are not integrated yet; Fluctara is not a medical device.",
+    "counts": {
+      "whole_body": 19,
+      "regional_and_ambient": 13,
+      "total_mapped": 32,
+      "plates": 3
+    },
+    "reticles_front": [
+      {
+        "plate_id": "cranial-auricular",
+        "cx": 230.0,
+        "cy": 92.0,
+        "rx": 46.0,
+        "ry": 52.0
+      },
+      {
+        "plate_id": "thorax-epigastrium",
+        "cx": 230.0,
+        "cy": 258.0,
+        "rx": 70.0,
+        "ry": 84.0
+      },
+      {
+        "plate_id": "distal-ambient",
+        "cx": 230.0,
+        "cy": 560.0,
+        "rx": 138.0,
+        "ry": 142.0
+      }
+    ],
+    "plates": [
+      {
+        "id": "cranial-auricular",
+        "title": "Plate I · Head, Ear, Jaw & Cervical Vagus (14 Sites)",
+        "short_title": "Head, Ear & Vagus (14)",
+        "orientation": "3/4 Lateral Craniofacial & Auricular Reference",
+        "summary": "High-magnification lateral head and ear plate separating 10–20 scalp EEG, prefrontal fNIRS, 200 Hz IR pupillometry, nasal EtCO2, in-ear/cEEGrid EEG, bone conduction, masseter/trapezius sEMG, and cervical vagus (CN X).",
+        "citation": "Jasper (1958); Looney et al. (2012); Debener et al. (2015); Joshi et al. (2016); Berthoud & Neuhuber (2000).",
+        "viewBox": "0 0 460 320",
+        "outline_path": "M228 28C268 28 298 62 298 112C298 144 288 170 274 192L276 244Q292 268 308 292L196 292Q202 264 200 236Q184 236 174 226Q166 218 168 206L164 198L168 190L162 174L152 162Q158 148 164 134Q160 124 166 112Q164 82 182 54C196 36 212 28 228 28Z",
+        "internal_path": "M184 74C198 46 254 44 278 76C288 94 284 128 268 142M172 128Q186 118 202 128Q186 138 172 128ZM181 128a5 5 0 1 0 10 0a5 5 0 1 0-10 0M252 146C262 136 278 144 276 164C274 180 262 188 254 180C250 172 254 164 260 160C256 154 252 152 252 146ZM258 160a4 6 0 1 0 8 0a4 6 0 1 0-8 0M248 138C268 128 286 144 284 170C282 188 266 196 252 190M218 176L242 178L238 224L214 218Z",
+        "vessel_nerve_path": "M236 148Q248 154 260 158M236 148C236 184 232 232 230 292M244 156C246 196 244 240 242 292M274 200Q284 242 298 288",
+        "accent_path": "M170 84Q188 74 206 82M242 182a7 4 0 1 0 14 0a7 4 0 1 0-14 0M152 166Q162 168 170 166",
+        "pins": [
+          {
+            "site_id": "scalp-eeg",
+            "label": "10–20 Scalp EEG",
+            "x": 218,
+            "y": 42,
+            "lx": 128,
+            "ly": 32,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "forehead-fnirs",
+            "label": "Prefrontal fNIRS",
+            "x": 174,
+            "y": 86,
+            "lx": 128,
+            "ly": 74,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "eyes-visual",
+            "label": "Visual Entrain.",
+            "x": 174,
+            "y": 124,
+            "lx": 128,
+            "ly": 116,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "eyes-gaze",
+            "label": "Eye Gaze",
+            "x": 184,
+            "y": 134,
+            "lx": 128,
+            "ly": 158,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "nose-capnography",
+            "label": "Nasal EtCO2",
+            "x": 162,
+            "y": 168,
+            "lx": 128,
+            "ly": 200,
+            "align": "end",
+            "is_regional": true
+          },
+          {
+            "site_id": "mouth-breath",
+            "label": "Acoustic Breath",
+            "x": 170,
+            "y": 198,
+            "lx": 128,
+            "ly": 242,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "face-expression",
+            "label": "Facial Expression",
+            "x": 188,
+            "y": 224,
+            "lx": 128,
+            "ly": 284,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "head-imu",
+            "label": "Head IMU",
+            "x": 262,
+            "y": 54,
+            "lx": 332,
+            "ly": 32,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "forehead-ppg",
+            "label": "Supraorbital PPG",
+            "x": 204,
+            "y": 82,
+            "lx": 332,
+            "ly": 74,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "eyes-pupillometry",
+            "label": "IR Pupillometry",
+            "x": 196,
+            "y": 128,
+            "lx": 332,
+            "ly": 116,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "ear-eeg",
+            "label": "In-Ear / cEEGrid",
+            "x": 266,
+            "y": 158,
+            "lx": 332,
+            "ly": 158,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "ears-audio",
+            "label": "Dichotic Audio",
+            "x": 258,
+            "y": 174,
+            "lx": 332,
+            "ly": 200,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "ears-bone-conduction",
+            "label": "Bone Conduction",
+            "x": 248,
+            "y": 186,
+            "lx": 332,
+            "ly": 242,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "jaw-semg",
+            "label": "Jaw / Trap sEMG",
+            "x": 242,
+            "y": 232,
+            "lx": 332,
+            "ly": 284,
+            "align": "start",
+            "is_regional": true
+          }
+        ]
+      },
+      {
+        "id": "thorax-epigastrium",
+        "title": "Plate II · Thorax, Precordium, Diaphragm & Epigastrium (8 Sites)",
+        "short_title": "Thorax & Epigastrium (8)",
+        "orientation": "Anterior Coronal Cardiopulmonary & Visceral Cutaway",
+        "summary": "Detailed thoracic and upper-abdominal plate mapping precordial ECG strap height, sternal SCG micro-accelerometry, Konno-Mead dual-band RIP belts, lateral heat-flux core temperature, tactile stem, and 0.05 Hz epigastric EGG.",
+        "citation": "Kligfield et al. (2007); Inan et al. (2015); Konno & Mead (1967); Niedermann et al. (2014); Wolpert et al. (2020).",
+        "viewBox": "0 0 460 320",
+        "outline_path": "M204 24L204 42Q174 52 154 74L162 178Q174 220 170 296L290 296Q286 220 298 178L306 74Q286 52 256 42L256 24",
+        "internal_path": "M222 50h16l-3 22l-3 76l-2 12l-2-12l-3-76zM166 56Q194 46 220 52M294 56Q266 46 240 52M172 78Q202 68 216 84M288 78Q258 68 244 84M168 104Q198 94 218 110M292 104Q262 94 242 110M168 132Q198 122 218 138M292 132Q262 122 242 138M172 162Q200 152 220 166M288 162Q260 152 240 166M166 184Q198 164 230 176Q262 164 294 184M224 196C252 192 270 214 256 238C244 254 214 252 210 232C208 216 216 202 224 196Z",
+        "vessel_nerve_path": "M224 94C244 86 264 102 258 126C252 144 234 156 222 150C210 140 208 110 224 94ZM232 92C224 72 246 72 240 94M226 42L224 176Q230 198 234 218",
+        "accent_path": "M164 148Q230 158 296 148M170 206Q230 216 290 206M280 164h14v20h-14z",
+        "pins": [
+          {
+            "site_id": "chest-motion",
+            "label": "Chest Accel",
+            "x": 214,
+            "y": 88,
+            "lx": 128,
+            "ly": 52,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "chest-hr",
+            "label": "BLE Heart Rate",
+            "x": 198,
+            "y": 138,
+            "lx": 128,
+            "ly": 118,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "chest-breath",
+            "label": "Dual-Band RIP",
+            "x": 190,
+            "y": 208,
+            "lx": 128,
+            "ly": 184,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "body-tactile",
+            "label": "Tactile Stem",
+            "x": 204,
+            "y": 266,
+            "lx": 128,
+            "ly": 250,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "chest-ecg",
+            "label": "ECG & IBI Strap",
+            "x": 252,
+            "y": 134,
+            "lx": 332,
+            "ly": 52,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "chest-scg",
+            "label": "Sternal SCG",
+            "x": 230,
+            "y": 152,
+            "lx": 332,
+            "ly": 118,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "core-temp",
+            "label": "Heat-Flux CORE",
+            "x": 287,
+            "y": 174,
+            "lx": 332,
+            "ly": 184,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "epigastrium-egg",
+            "label": "Epigastric EGG",
+            "x": 234,
+            "y": 232,
+            "lx": 332,
+            "ly": 250,
+            "align": "start",
+            "is_regional": true
+          }
+        ]
+      },
+      {
+        "id": "distal-ambient",
+        "title": "Plate III · Palmar Hand, Wrist, Plantar Foot & Contactless Room (10 Sites)",
+        "short_title": "Hand, Foot & Room (10)",
+        "orientation": "Palmar / Plantar Extremities + Bedside Contactless Envelope",
+        "summary": "Three-zone distal and ambient plate resolving palmar eccrine EDA, digital SpO2/haptics, volar wrist Peltier thermal and optical wearables, plantar baropodometry CoP sway, under-mattress BCG, 60 GHz radar, and room actuation.",
+        "citation": "Boucsein et al. (2012); Choi et al. (2020); Winter (1995); Pino et al. (2017); Rasch et al. (2007).",
+        "viewBox": "0 0 460 320",
+        "outline_path": "M172 170L172 132Q156 120 156 96L158 76Q162 68 166 76L168 92L170 46Q174 36 178 46L180 80L184 36Q188 26 192 36L194 78L198 42Q202 32 206 42L206 82L212 58Q216 50 220 58L216 102Q218 122 206 132L206 170ZM188 192C206 192 218 208 216 228C214 246 206 258 206 274C206 288 198 294 188 294C176 294 170 286 172 272C174 256 164 240 166 220C168 202 176 192 188 192ZM244 34h66v256h-66z",
+        "internal_path": "M174 96a10 14 0 1 0 20 0a10 14 0 1 0-20 0M196 104a8 12 0 1 0 16 0a8 12 0 1 0-16 0M176 218a14 10 0 1 0 28 0a14 10 0 1 0-28 0M180 274a10 10 0 1 0 20 0a10 10 0 1 0-20 0M250 232h54v26h-54zM250 264h54v14h-54z",
+        "vessel_nerve_path": "M180 170V126Q190 108 200 126V170M184 242a8 14 0 1 0 16 0a8 14 0 1 0-16 0M277 166L254 226M277 166L300 226M264 196Q277 204 290 196M258 212Q277 222 296 212",
+        "accent_path": "M178 148h22v14h-22zM256 58Q277 44 298 58M264 68Q277 60 290 68M252 114a8 8 0 1 0 16 0a8 8 0 1 0-16 0",
+        "pins": [
+          {
+            "site_id": "hands-haptics",
+            "label": "WebHID Haptics",
+            "x": 188,
+            "y": 52,
+            "lx": 128,
+            "ly": 44,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "hand-palmar-eda",
+            "label": "Palmar EDA / SpO2",
+            "x": 186,
+            "y": 98,
+            "lx": 128,
+            "ly": 100,
+            "align": "end",
+            "is_regional": true
+          },
+          {
+            "site_id": "wrist-emotibit",
+            "label": "Temp / EDA / PPG",
+            "x": 186,
+            "y": 136,
+            "lx": 128,
+            "ly": 156,
+            "align": "end",
+            "is_regional": false
+          },
+          {
+            "site_id": "wrist-thermal",
+            "label": "Peltier Thermal",
+            "x": 189,
+            "y": 155,
+            "lx": 128,
+            "ly": 212,
+            "align": "end",
+            "is_regional": true
+          },
+          {
+            "site_id": "feet-baropodometry",
+            "label": "Plantar CoP",
+            "x": 192,
+            "y": 242,
+            "lx": 128,
+            "ly": 268,
+            "align": "end",
+            "is_regional": true
+          },
+          {
+            "site_id": "room-ambient-actuation",
+            "label": "Light & Olfactory",
+            "x": 277,
+            "y": 62,
+            "lx": 332,
+            "ly": 44,
+            "align": "start",
+            "is_regional": true
+          },
+          {
+            "site_id": "arm-glucose",
+            "label": "Upper-Arm CGM",
+            "x": 260,
+            "y": 114,
+            "lx": 332,
+            "ly": 100,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "wrist-wearables",
+            "label": "Wearables OAuth",
+            "x": 206,
+            "y": 136,
+            "lx": 332,
+            "ly": 156,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "wrist-apollo",
+            "label": "Apollo Vibro",
+            "x": 206,
+            "y": 162,
+            "lx": 332,
+            "ly": 212,
+            "align": "start",
+            "is_regional": false
+          },
+          {
+            "site_id": "room-sleep-field",
+            "label": "BCG & 60GHz Radar",
+            "x": 277,
+            "y": 244,
+            "lx": 332,
+            "ly": 268,
+            "align": "start",
+            "is_regional": true
+          }
+        ]
+      }
+    ],
+    "regional_sites": [
+      {
+        "id": "ear-eeg",
+        "plate_id": "cranial-auricular",
+        "scope": "regional",
+        "site": "Ear Canal, Concha & Mastoid (cEEGrid)",
+        "modality": "In-Ear & Circum-Auricular EEG",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "In-Ear / cEEGrid",
+        "wave_kind": "eeg",
+        "summary": "Discrete in-ear canal, cymba conchae, and circum-auricular mastoid EEG electrodes capturing sleep spindles, auditory steady-state responses, and alpha modulation without a full scalp cap.",
+        "landmark_detail": "External auditory canal (EL1/EL2), cymba conchae (ABVN overlap), and C-shaped circum-auricular mastoid flex array (cEEGrid).",
+        "devices": [
+          {
+            "name": "Brain Products cEEGrid (via LSL)",
+            "display_name": "Brain Products cEEGrid (via LSL)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "10-channel circum-auricular flex-printed electrode array around the mastoid.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Enophone / NextSense / IDUN Guardian",
+            "display_name": "Enophone / NextSense / IDUN Guardian",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Partner-gated or BrainFlow in-ear EEG acoustic sleep and focus form factors.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned integration (passive sensing only). Lower dipole amplitude than full 10–20 caps requires dedicated ear-canal reference calibration.",
+        "citation": "Looney et al. (2012), IEEE Signal Process. Mag. 29(6):101–112; Debener et al. (2015), Sci. Rep. 5:16743, DOI 10.1038/srep16743."
+      },
+      {
+        "id": "eyes-pupillometry",
+        "plate_id": "cranial-auricular",
+        "scope": "regional",
+        "site": "Pupil & Periocular Canthi",
+        "modality": "200 Hz Infrared Pupillometry & EOG",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "IR Pupillometry",
+        "wave_kind": "pupil",
+        "summary": "High-rate infrared pupil-diameter tracking (mm) paired with periocular EOG blink and saccade telemetry indexing locus coeruleus–noradrenergic (LC-NE) arousal and cognitive load.",
+        "landmark_detail": "Pupil sphincter/dilator margin (monocular or binocular IR illumination) plus lateral/vertical canthal EOG fiducials for blink-occlusion rejection.",
+        "devices": [
+          {
+            "name": "Pupil Labs Neon / Core (LSL)",
+            "display_name": "Pupil Labs Neon / Core (LSL)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "200 Hz binocular infrared pupillometry and gaze over local Lab Streaming Layer.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Tobii Pro / Gazepoint / SR Research EyeLink",
+            "display_name": "Tobii Pro / Gazepoint / SR Research EyeLink",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Research eye-tracker streams via LSL or Open Gaze TCP with blink interpolation.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned LSL and open-TCP ingestion feeding BIDS eye-tracking (BEP020). Zero eye-video frames are persisted.",
+        "citation": "Joshi et al. (2016), Relationships between pupil diameter and neuronal activity in the locus coeruleus, Neuron 89(1):221–234, DOI 10.1016/j.neuron.2015.11.028."
+      },
+      {
+        "id": "jaw-semg",
+        "plate_id": "cranial-auricular",
+        "scope": "regional",
+        "site": "Masseter, Temporalis & Upper Trapezius",
+        "modality": "Craniofacial & Trapezius sEMG (Artefact Veto)",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Jaw / Trap sEMG",
+        "wave_kind": "semg",
+        "summary": "High-bandwidth (500–2000 Hz) surface electromyography over jaw-closing and neck-tension muscles tracking somatic bracing and driving real-time 20–200 Hz myogenic artefact vetoes for scalp EEG loops.",
+        "landmark_detail": "Mandibular angle (m. masseter), temporal fossa (m. temporalis), and midpoint between C7 and acromion (upper m. trapezius, SENIAM guideline).",
+        "devices": [
+          {
+            "name": "Delsys Trigno / Cometa / Noraxon (LSL)",
+            "display_name": "Delsys Trigno / Cometa / Noraxon (LSL)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Wireless research surface EMG nodes streaming raw 1–2 kHz waveforms via LSL.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "PLUX biosignalsplux / MyoWare 2.0",
+            "display_name": "PLUX biosignalsplux / MyoWare 2.0",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Open-hardware bipolar sEMG sensors via LSL or local WebSerial bridge.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned LSL/BrainFlow/WebSerial myography lane. Jaw-clench bursts veto Tier-1 EEG phase triggers before false stimulation can fire.",
+        "citation": "Hermens et al. (2000), SENIAM recommendations, J. Electromyogr. Kinesiol. 10(5):361–374; Muthukumaraswamy (2013), Front. Hum. Neurosci. 7:138."
+      },
+      {
+        "id": "nose-capnography",
+        "plate_id": "cranial-auricular",
+        "scope": "regional",
+        "site": "Nasal Vestibule",
+        "modality": "Nasal Capnography (EtCO2 Hypocapnia Guard)",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 1
+        },
+        "status_breakdown": "○ 1 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Nasal EtCO2",
+        "wave_kind": "capno",
+        "summary": "Sidestream end-tidal CO2 (EtCO2, mmHg) waveform monitoring preventing unintended hyperventilation during paced breathing sessions through an automatic hypocapnia (< 30 mmHg) pacing slowdown guard.",
+        "landmark_detail": "Bilateral nasal prong sampling cannula seated at the anterior nares capturing alveolar plateau CO2 on every exhalation.",
+        "devices": [
+          {
+            "name": "Nonin RespSense / Masimo / Medtronic Microstream",
+            "display_name": "Nonin RespSense / Masimo / Medtronic Microstream",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Local serial or LSL research capnography bridge with < 30 mmHg pacing guard.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned safety-monitoring lane for breath-pacing research. Fluctara is not a clinical capnograph or medical alarm.",
+        "citation": "Meuret et al. (2008), Feedback of end-tidal pCO2 as a therapeutic approach for panic disorder, J. Psychiatr. Res. 42(7):560–568."
+      },
+      {
+        "id": "ears-bone-conduction",
+        "plate_id": "cranial-auricular",
+        "scope": "regional",
+        "site": "Zygomatic Arch & Mastoid Bone",
+        "modality": "Bone-Conduction Audio Routing",
+        "direction": "acts",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 1
+        },
+        "status_breakdown": "○ 1 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Bone Conduction",
+        "wave_kind": "binaural",
+        "summary": "Open-ear transcranial bone-conduction acoustic actuation keeping the ear canal unobstructed for ambient awareness or simultaneous in-ear EEG sensing.",
+        "landmark_detail": "Pre-auricular zygomatic pad anterior to the tragus coupling vibrations into the temporal bone and bilateral cochleae.",
+        "devices": [
+          {
+            "name": "Shokz OpenRun Pro 2 / OpenComm (OS Audio Sink)",
+            "display_name": "Shokz OpenRun Pro 2 / OpenComm (OS Audio Sink)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Zero-SDK multichannel audio routing with monaural/AM cross-talk compensation.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned calibration profile. Interaural skull cross-talk attenuates pure binaural separation, so amplitude-modulated or monaural cues are preferred.",
+        "citation": "Stenfelt & Goode (2005), Bone-conducted sound: physiological and clinical aspects, Otol. Neurotol. 26(6):1245–1261."
+      },
+      {
+        "id": "chest-scg",
+        "plate_id": "thorax-epigastrium",
+        "scope": "regional",
+        "site": "Lower Sternum / Xiphoid & Dual-Band Thorax",
+        "modality": "Sternal Seismocardiography (SCG) & Dual-Band RIP",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Sternal SCG",
+        "wave_kind": "scg",
+        "summary": "Dorsoventral sternal micro-accelerometry resolving aortic valve opening (AO) and pre-ejection period (PEP), paired with Konno-Mead dual-band thoracic and abdominal Respiratory Inductance Plethysmography (RIP).",
+        "landmark_detail": "Lower sternal body above xiphoid (z-axis MEMS) plus paired upper-thoracic and umbilical inductance bands quantifying ribcage-to-abdomen phase angle.",
+        "devices": [
+          {
+            "name": "Cardiosense / Polar H10 200 Hz MEMS (SCG)",
+            "display_name": "Cardiosense / Polar H10 200 Hz MEMS (SCG)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Sternal z-axis micro-vibration extraction paired with simultaneous ECG R-peaks.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Hexoskin / biosignalsplux RIP / Vernier Go Direct",
+            "display_name": "Hexoskin / biosignalsplux RIP / Vernier Go Direct",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Dual-band Konno-Mead thoracic and abdominal inductance belt profiles.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned cardiorespiratory research lane extending single-belt breath pacing with sympathetic contractility (PEP) and thoracoabdominal synchrony.",
+        "citation": "Inan et al. (2015), Ballistocardiography and seismocardiography: a review, IEEE J. Biomed. Health Inform. 19(4):1414–1427; Konno & Mead (1967)."
+      },
+      {
+        "id": "epigastrium-egg",
+        "plate_id": "thorax-epigastrium",
+        "scope": "regional",
+        "site": "Mid-Epigastrium (Gastric Antrum)",
+        "modality": "Epigastric Electrogastrography (0.05 Hz EGG)",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 1
+        },
+        "status_breakdown": "○ 1 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Epigastric EGG",
+        "wave_kind": "egg",
+        "summary": "Non-invasive cutaneous recording of the 0.05 Hz (3 cycles/min) gastric slow wave measuring gut–brain vagal interoceptive coupling with cortical alpha.",
+        "landmark_detail": "Midpoint between xiphoid process and umbilicus with lateral reference along the left subcostal margin overlying the gastric pacemaker antrum.",
+        "devices": [
+          {
+            "name": "OpenBCI Cyton / biosignalsplux Ag/AgCl EGG Montage",
+            "display_name": "OpenBCI Cyton / biosignalsplux Ag/AgCl EGG Montage",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Multi-electrode cutaneous epigastric montage via BrainFlow or LSL.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned research biosignal pipeline requiring ultra-low-frequency DC-coupled filtering (0.02–0.15 Hz) and motion-artefact rejection.",
+        "citation": "Wolpert, Rebollo & Tallon-Baudry (2020), Electrogastrography for psychophysiological research, Psychophysiology 57(9):e13599."
+      },
+      {
+        "id": "core-temp",
+        "plate_id": "thorax-epigastrium",
+        "scope": "regional",
+        "site": "Lateral Ribcage / Axilla",
+        "modality": "Heat-Flux Core Body Temperature & Sweat Patch",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Heat-Flux CORE",
+        "wave_kind": "slow",
+        "summary": "Dual-sensor heat-flux estimation of core body temperature circadian nadir paired with microfluidic sweat-rate and electrolyte research patches.",
+        "landmark_detail": "Lateral thoracic wall along the anterior axillary line on a heart-rate strap or dermal patch where subcutaneous heat flux tracks core temperature.",
+        "devices": [
+          {
+            "name": "greenTEG CORE / Cosinuss c-med° alpha (BLE GATT)",
+            "display_name": "greenTEG CORE / Cosinuss c-med° alpha (BLE GATT)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Open Bluetooth Core Body Temperature GATT service and in-ear thermal stream.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Epicore Biosystems / Nix Biosensors",
+            "display_name": "Epicore Biosystems / Nix Biosensors",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Planned microfluidic dermal sweat-rate and electrolyte research telemetry.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned open BLE GATT thermal integration and research microfluidic contract. Informational trend only — not a medical thermometer.",
+        "citation": "Niedermann et al. (2014), Prediction of human core body temperature using non-invasive measurement methods, Int. J. Biometeorol. 58(1):7–15."
+      },
+      {
+        "id": "hand-palmar-eda",
+        "plate_id": "distal-ambient",
+        "scope": "regional",
+        "site": "Thenar / Hypothenar Palm & Volar Phalanges",
+        "modality": "Palmar Phasic EDA & Digital SpO2 Oximetry",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Palmar EDA / SpO2",
+        "wave_kind": "eda",
+        "summary": "Gold-standard palmar eccrine electrodermal activity (0.05–2 Hz phasic SCR and tonic SCL) alongside distal phalanx transmissive SpO2 and ring PPG.",
+        "landmark_detail": "Glabrous thenar/hypothenar eminences and middle volar phalanges (highest eccrine sweat-gland density, 200–600 glands/cm²) plus digital pulp oximetry.",
+        "devices": [
+          {
+            "name": "BIOPAC / PLUX / Shimmer Palmar Ag/AgCl EDA (LSL)",
+            "display_name": "BIOPAC / PLUX / Shimmer Palmar Ag/AgCl EDA (LSL)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Isotonic 0.5% NaCl palmar electrodermal electrodes via local LSL stream.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Ultrahuman Ring AIR / RingConn / Masimo / Nonin",
+            "display_name": "Ultrahuman Ring AIR / RingConn / Masimo / Nonin",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Distal digital PPG and finger pulse-oximetry routes (planned).",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned high-sensitivity sympathetic arousal lane complementing wrist EDA where palmar eccrine responsiveness is markedly stronger.",
+        "citation": "Boucsein et al. (2012), Publication recommendations for electrodermal measurements, Psychophysiology 49(8):1017–1034."
+      },
+      {
+        "id": "wrist-thermal",
+        "plate_id": "distal-ambient",
+        "scope": "regional",
+        "site": "Distal Volar Wrist (Thermoreceptor Field)",
+        "modality": "Volar Wrist Peltier Thermal Wave",
+        "direction": "acts",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 1
+        },
+        "status_breakdown": "○ 1 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Peltier Thermal",
+        "wave_kind": "slow",
+        "summary": "Slow, bounded warm and cool Peltier thermal waveforms delivered to dense volar wrist thermoreceptors for gentle interoceptive down-regulation.",
+        "landmark_detail": "Volar distal wrist surface immediately proximal to the carpal crease where cutaneous thermal sensitivity drives rapid whole-body comfort perception.",
+        "devices": [
+          {
+            "name": "Embr Wave 2 (Local Bridge BLE)",
+            "display_name": "Embr Wave 2 (Local Bridge BLE)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Planned rate-clamped [15, 42] °C Peltier thermal pulse actuator profile.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned actuator profile strictly bounded to [15, 42] °C and <= 1.0 °C/s rate of change behind a neuropathy and circulatory safety screen.",
+        "citation": "Choi et al. (2020), Thermal sensation and autonomic comfort modulation via localized wrist warming and cooling, Sci. Rep. 10:15725."
+      },
+      {
+        "id": "feet-baropodometry",
+        "plate_id": "distal-ambient",
+        "scope": "regional",
+        "site": "Plantar Heel, Metatarsal Arch & Hallux",
+        "modality": "Plantar Baropodometry & Postural CoP Sway",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 1
+        },
+        "status_breakdown": "○ 1 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Plantar CoP",
+        "wave_kind": "cop",
+        "summary": "In-shoe plantar pressure distribution matrices computing real-time Center-of-Pressure (CoP) sway velocity, 95% sway ellipse area, and standing balance.",
+        "landmark_detail": "Calcaneal heel pad, lateral longitudinal arch, 1st–5th metatarsal heads, and hallux pressure zones under quiet standing or somatic grounding.",
+        "devices": [
+          {
+            "name": "Moticon OpenGO / XSENSOR Pressure Insoles (LSL/BLE)",
+            "display_name": "Moticon OpenGO / XSENSOR Pressure Insoles (LSL/BLE)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Wireless plantar force-plate matrices streaming CoP trajectory and gait events.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned somatic posture and proprioceptive grounding lane via BLE/LSL research insoles.",
+        "citation": "Winter (1995), Human balance and posture control during standing and walking, Gait Posture 3(4):193–214, DOI 10.1016/0966-6362(96)82849-9."
+      },
+      {
+        "id": "room-sleep-field",
+        "plate_id": "distal-ambient",
+        "scope": "regional",
+        "site": "Bed Mattress & Bedside 0.5–2.0 m Envelope",
+        "modality": "Contactless Under-Mattress BCG & 60 GHz Radar",
+        "direction": "measures",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "BCG & 60GHz Radar",
+        "wave_kind": "bcg",
+        "summary": "Zero-wearable overnight cardiac ballistocardiography (BCG) and contactless 60 GHz FMCW millimetre-wave respiratory radar for unconstrained sleep tracking.",
+        "landmark_detail": "Ferroelectret mattress strip positioned beneath the thorax plus bedside 60 GHz directional radar lobe spanning 0.5–2.0 m across the bed surface.",
+        "devices": [
+          {
+            "name": "Emfit QS (Local LAN WS/HTTP)",
+            "display_name": "Emfit QS (Local LAN WS/HTTP)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Under-mattress ferroelectret BCG strip streaming heart and breath waveforms.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "Somnofy / Sleepiz (60 GHz mmWave Radar)",
+            "display_name": "Somnofy / Sleepiz (60 GHz mmWave Radar)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Contactless bedside radar gated by explicit multi-occupant consent policy.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned contactless lane strictly gated by encrypted local storage (_seal_at_rest) and multi-occupant consent refusal when two sleepers overlap.",
+        "citation": "Pino et al. (2017), Non-invasive BCG monitoring of cardiac and respiratory activity during sleep, IEEE EMBC 2017:3830–3833."
+      },
+      {
+        "id": "room-ambient-actuation",
+        "plate_id": "distal-ambient",
+        "scope": "regional",
+        "site": "Room Luminaire & Bedside Olfactory Space",
+        "modality": "Circadian Room Lighting (< 3 Hz) & Olfactory TMR",
+        "direction": "acts",
+        "status": "planned",
+        "catalog_status": "not_integrated",
+        "status_counts": {
+          "works_today": 0,
+          "simulated": 0,
+          "planned": 2
+        },
+        "status_breakdown": "○ 2 planned",
+        "callout_status": "○ Planned",
+        "has_simulated": false,
+        "views": [
+          "zoom"
+        ],
+        "short_label": "Light & Olfactory",
+        "wave_kind": "step",
+        "summary": "Open-protocol ambient room lighting smoothly synchronized to slow breath cadence (< 3 Hz photosafety ceiling) plus SWS-gated olfactory memory cues.",
+        "landmark_detail": "Diffuse wall-wash RGBWW ambient lighting (strictly below 3 Hz / ITU-R BT.1702-3) and directional bedside scent diffuser locked to deep SWS windows.",
+        "devices": [
+          {
+            "name": "WLED (UDP/DDP) / OpenRGB / Art-Net 4 / Signify Hue",
+            "display_name": "WLED (UDP/DDP) / OpenRGB / Art-Net 4 / Signify Hue",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Local ambient lighting bridge strictly clamped below 3 Hz photosafety limit.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          },
+          {
+            "name": "OVR Technology Scent Diffuser (SWS-TMR Bridge)",
+            "display_name": "OVR Technology Scent Diffuser (SWS-TMR Bridge)",
+            "source": "runtime",
+            "device_type": null,
+            "integration": "not_integrated",
+            "public_status": "planned",
+            "status_plain": "planned · not integrated yet",
+            "detail": "Planned olfactory cue actuator gated by sleep-stage arousal suppression.",
+            "technical_detail": "source=runtime · status=not_integrated"
+          }
+        ],
+        "note": "Planned room-bridge actuation. Commands >= 3 Hz flicker or olfactory pulses during micro-arousals fail closed before emission.",
+        "citation": "Rasch et al. (2007), Odor cues during slow-wave sleep prompt declarative memory consolidation, Science 315(5817):1426–1429."
+      }
+    ]
+  },
   "lab": {
     "schema": "fluctara.sensory-lab.v1",
     "loop_simulator": {

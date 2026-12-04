@@ -74,6 +74,13 @@
     byId[item.id] = item;
   });
 
+  var byExtId = Object.create(null);
+  if (snapshot.insets && Array.isArray(snapshot.insets.regional_sites)) {
+    snapshot.insets.regional_sites.forEach(function (item) {
+      byExtId[item.id] = item;
+    });
+  }
+
   var loopById = Object.create(null);
   snapshot.loops.forEach(function (loop) {
     loopById[loop.id] = loop;
@@ -1004,6 +1011,45 @@
         y = (Math.floor(t * 6) % 2 === 0 ? -0.45 : 0.45) * (t > 0.15 && t < 0.85 ? 1 : 0.3);
       } else if (item.wave_kind === 'motion') {
         y = 0.55 * Math.sin(t * Math.PI * 14) * Math.exp(-Math.pow((t - 0.5) / 0.32, 2));
+      } else if (item.wave_kind === 'pupil') {
+        y =
+          -0.48 * Math.exp(-Math.pow((t - 0.32) / 0.14, 2)) +
+          0.22 * Math.sin(t * Math.PI * 4) +
+          0.12;
+      } else if (item.wave_kind === 'semg') {
+        var burst = Math.exp(-Math.pow((t - 0.45) / 0.14, 2));
+        y = (0.12 + 0.72 * burst) * Math.sin(t * Math.PI * 64) * Math.cos(t * Math.PI * 23);
+      } else if (item.wave_kind === 'capno') {
+        var cph = (t * 3) % 1;
+        y =
+          cph < 0.18
+            ? 0.45
+            : cph < 0.28
+              ? 0.45 - ((cph - 0.18) / 0.1) * 0.95
+              : cph < 0.78
+                ? -0.5 - ((cph - 0.28) / 0.5) * 0.14
+                : -0.64 + ((cph - 0.78) / 0.22) * 1.09;
+      } else if (item.wave_kind === 'scg') {
+        var sph = (t * 4) % 1;
+        y =
+          0.76 *
+            Math.exp(-Math.pow((sph - 0.26) / 0.05, 2)) *
+            Math.sin((sph - 0.26) * Math.PI * 36) +
+          0.32 *
+            Math.exp(-Math.pow((sph - 0.62) / 0.06, 2)) *
+            Math.sin((sph - 0.62) * Math.PI * 28);
+      } else if (item.wave_kind === 'egg') {
+        y = 0.62 * Math.sin(t * Math.PI * 6 - 0.4) + 0.14 * Math.sin(t * Math.PI * 12);
+      } else if (item.wave_kind === 'cop') {
+        y = 0.46 * Math.sin(t * Math.PI * 5) + 0.28 * Math.cos(t * Math.PI * 9 + 0.6);
+      } else if (item.wave_kind === 'bcg') {
+        var bph = (t * 4) % 1;
+        y =
+          (0.68 * Math.exp(-Math.pow((bph - 0.3) / 0.045, 2)) -
+            0.42 * Math.exp(-Math.pow((bph - 0.22) / 0.04, 2)) -
+            0.35 * Math.exp(-Math.pow((bph - 0.39) / 0.045, 2))) *
+            -1 +
+          0.16 * Math.sin(t * Math.PI * 2);
       } else {
         y = 0.38 * Math.sin(t * Math.PI * 3) + 0.14 * Math.cos(t * Math.PI * 7);
       }
@@ -1025,7 +1071,7 @@
   }
 
   function renderInspector() {
-    var item = byId[state.selectedId] || snapshot.interfaces[0];
+    var item = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
     if (!item) {
       return;
     }
@@ -1427,16 +1473,16 @@
   }
 
   function selectSite(id, focusMarker) {
-    if (!id || !byId[id]) {
+    var item = id ? byId[id] || byExtId[id] : null;
+    if (!item) {
       return;
     }
     state.selectedId = id;
-    var item = byId[id];
-    if (!item.pos[state.view]) {
+    if (item.pos && !item.pos[state.view] && Array.isArray(item.views) && item.views[0]) {
       setBodyView(item.views[0]);
     }
     syncAll();
-    if (focusMarker && typeof markersLayer.querySelector === 'function') {
+    if (focusMarker && byId[id] && typeof markersLayer.querySelector === 'function') {
       var target = markersLayer.querySelector('.site-marker[data-site-id="' + id + '"]');
       if (target && typeof target.focus === 'function') {
         target.focus();
@@ -1643,7 +1689,7 @@
 
   if (typeof MutationObserver === 'function') {
     var themeObserver = new MutationObserver(function () {
-      var selected = byId[state.selectedId] || snapshot.interfaces[0];
+      var selected = byId[state.selectedId] || byExtId[state.selectedId] || snapshot.interfaces[0];
       if (selected) {
         drawIllustrativeWave(selected, liveStatusFor(selected.id));
       }
@@ -1667,18 +1713,20 @@
 
   window.FLUCTARA_SENSORY_CONTROLLER = Object.freeze({
     selectSite: function (siteId) {
-      if (byId[siteId]) {
-        state.dirFilter = 'all';
-        state.statusFilter = 'all';
-        document.querySelectorAll('[data-dir]').forEach(function (b) {
-          b.setAttribute('aria-pressed', b.getAttribute('data-dir') === 'all' ? 'true' : 'false');
-        });
-        document.querySelectorAll('[data-status]').forEach(function (b) {
-          b.setAttribute(
-            'aria-pressed',
-            b.getAttribute('data-status') === 'all' ? 'true' : 'false'
-          );
-        });
+      if (byId[siteId] || byExtId[siteId]) {
+        if (byId[siteId]) {
+          state.dirFilter = 'all';
+          state.statusFilter = 'all';
+          document.querySelectorAll('[data-dir]').forEach(function (b) {
+            b.setAttribute('aria-pressed', b.getAttribute('data-dir') === 'all' ? 'true' : 'false');
+          });
+          document.querySelectorAll('[data-status]').forEach(function (b) {
+            b.setAttribute(
+              'aria-pressed',
+              b.getAttribute('data-status') === 'all' ? 'true' : 'false'
+            );
+          });
+        }
         selectSite(siteId, false);
         return true;
       }

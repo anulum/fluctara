@@ -75,6 +75,7 @@ from tools.public_sensory_guide import (
     render_static_loop_buttons,
     validate_guide_payload,
 )
+from tools.public_sensory_insets import build_insets_payload, validate_insets_payload
 from tools.public_sensory_lab import build_lab_payload, validate_lab_payload
 from tools.public_sensory_layers import build_layers_payload, validate_layers_payload
 from tools.public_sensory_loops import build_loop_choreography, validate_loop_choreography
@@ -330,6 +331,7 @@ def build_snapshot(
     guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
     anatomy = build_anatomy_payload(catalog)
     layers = build_layers_payload()
+    insets = build_insets_payload(specs)
     loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
     lab = build_lab_payload(catalog, interfaces, loop_dicts)
     snapshot: dict[str, object] = {
@@ -348,6 +350,7 @@ def build_snapshot(
         "guide": guide,
         "anatomy": anatomy,
         "layers": layers,
+        "insets": insets,
         "lab": lab,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
@@ -562,6 +565,14 @@ def validate_snapshot(
         raise SensorySiteError("layers must be a mapping")
     try:
         validate_layers_payload(layers)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
+    insets = snapshot.get("insets")
+    if not isinstance(insets, Mapping):
+        raise SensorySiteError("insets must be a mapping")
+    try:
+        validate_insets_payload(insets)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
@@ -992,6 +1003,7 @@ def render_html(
                 "sensory-map.js",
                 "sensory-anatomy.js",
                 "sensory-layers.js",
+                "sensory-insets.js",
                 "sensory-guide.js",
                 "sensory-lab.js",
             ),

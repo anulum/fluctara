@@ -2949,3 +2949,262 @@
     padding: 4px 8px;
   }
 }
+
+/* ── Regional anatomical zoom plates & 32-site explorer ── */
+.inset-reticles {
+  pointer-events: none;
+}
+
+.inset-reticle-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dir-measure) 36%, transparent);
+  stroke-width: 0.9;
+  stroke-dasharray: 4 4;
+}
+
+.inset-reticle-ring.is-active {
+  stroke: var(--dir-measure);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 3;
+}
+
+.regional-zoom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border-faint);
+  background: var(--bg-secondary);
+}
+
+.zoom-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.inset-open-btn[aria-pressed="true"] {
+  border-color: var(--dir-measure);
+  background: var(--dir-measure-soft);
+  color: var(--text-primary);
+}
+
+.regional-zoom-drawer {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--dir-measure);
+  background: var(--bg-card);
+}
+
+.regional-zoom-drawer[hidden] {
+  display: none;
+}
+
+.zoom-drawer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.zoom-drawer-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+
+.zoom-drawer-orient {
+  display: block;
+  margin-top: 2px;
+  font: 600 var(--fs-2xs)/1.25 var(--sensory-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sensory-muted);
+}
+
+.zoom-svg-stage {
+  margin-bottom: 10px;
+  padding: 10px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-card);
+  background: var(--bg-primary);
+  background-image:
+    linear-gradient(to right, var(--anatomy-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--anatomy-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.regional-zoom-svg {
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.inset-outline {
+  fill: var(--anatomy-fill);
+  stroke: var(--anatomy-stroke);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.inset-internal {
+  fill: color-mix(in srgb, var(--dir-measure) 9%, transparent);
+  stroke: var(--anatomy-internal);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inset-vessel {
+  fill: none;
+  stroke: var(--dir-loop);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.82;
+}
+
+.inset-accent {
+  fill: color-mix(in srgb, var(--dir-act) 16%, transparent);
+  stroke: var(--dir-act);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+.inset-pin {
+  cursor: pointer;
+}
+
+.inset-pin:focus {
+  outline: none;
+}
+
+.inset-pin:focus-visible .inset-dot {
+  stroke-width: 2.5;
+}
+
+.inset-leader {
+  fill: none;
+  stroke: var(--anatomy-leader);
+  stroke-width: 1.0;
+  opacity: 0.78;
+}
+
+.inset-dot {
+  fill: var(--bg-primary);
+  stroke: var(--dir-measure);
+  stroke-width: 1.8;
+}
+
+.inset-hit {
+  fill: transparent;
+}
+
+.inset-pin.is-acts .inset-dot {
+  stroke: var(--dir-act);
+}
+
+.inset-pin.is-regional .inset-dot {
+  stroke-dasharray: 2.5 1.5;
+}
+
+.inset-pin.is-selected .inset-dot {
+  fill: var(--dir-measure);
+  stroke: var(--text-primary);
+  stroke-width: 2.0;
+}
+
+.inset-pin.is-acts.is-selected .inset-dot {
+  fill: var(--dir-act);
+}
+
+.inset-pin-label {
+  fill: var(--text-primary);
+  font: 600 9.5px/1 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.inset-pin-label.is-regional-lbl {
+  fill: var(--dir-measure);
+}
+
+.inset-pin.is-acts .inset-pin-label.is-regional-lbl {
+  fill: var(--dir-act);
+}
+
+.inset-pin.is-selected .inset-pin-label {
+  font-weight: 700;
+}
+
+.zoom-site-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.zoom-site-pill.is-regional-pill {
+  border-style: dashed;
+}
+
+.zoom-pin-readout {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--dir-measure);
+  border-radius: var(--r-card);
+  background: var(--bg-secondary);
+}
+
+.zoom-readout-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 4px;
+}
+
+.zoom-readout-title {
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+}
+
+.zoom-readout-desc {
+  margin: 0 0 5px;
+  font-size: var(--fs-xs);
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.zoom-disclaimer {
+  margin: 8px 0 0;
+  font-size: var(--fs-2xs);
+  color: var(--sensory-muted);
+}
+
+.regional-sites-details {
+  margin-top: 10px;
+}
+
+.zoom-index-link {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .regional-zoom-bar {
+    padding: 8px 10px;
+  }
+
+  .inset-open-btn,
+  .zoom-close-btn,
+  .zoom-site-pill {
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+}

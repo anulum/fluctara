@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-04 — Three regional anatomical zoom plates and 32-site sensing/actuation atlas on `/sensory/`)
+
+- Added the deterministic regional anatomical zoom generator (`tools/public_sensory_insets.py`, schema `fluctara.sensory-insets.v1`) defining three high-magnification clinical zoom plates (Head, Ear, Jaw & Cervical Vagus; Thorax, Precordium, Diaphragm & Epigastrium; and Palmar Hand, Distal Wrist, Plantar Foot & Contactless Room) and expanding the mapped atlas from 19 whole-body anchor interfaces to 32 total anatomical and ambient interfaces (+13 specialized regional and contactless modalities honestly projected as `planned` with primary literature citations).
+- Added the strict-CSP zero-inline-style regional zoom workbench (`docs/site/js/sensory-insets.js`), dashed whole-body magnifier reticles, keyboard `Escape` focus restoration, deep-link routing (`#<site-id>` and `#plate-<plate-id>`), and extended schematic waveform synthesis (`pupil`, `semg`, `capno`, `scg`, `egg`, `cop`, `bcg`) in `docs/site/js/sensory-map.js` within the existing 45,000-byte HTML ceiling (`44,915` bytes).
+
 ### Added (2026-12-04 — Multi-layer physiological body atlas, posterior silhouette, volumetric relief, and organ dynamics on `/sensory/`)
 
 - Added a distinct posterior anatomical silhouette (`silhouette_back_path`) and always-on anterior/posterior volumetric contour relief (`relief_front`, `relief_back`) across all three clinical body figure variants (`neutral`, `female`, `male`) in `tools/public_sensory_figure.py` and `tools/public_sensory_anatomy.py`.

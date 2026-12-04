@@ -1070,3 +1070,125 @@ def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_org
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
         mob_page.context.close()
+
+    _verify_regional_zoom_insets_and_32_sites(browser, public_site_url)
+
+
+def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url: str) -> None:
+    """Verify all 3 regional zoom plates, 0 label overlaps, 32 sites, Esc focus & deep links."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        stage_box = page.locator("#body-atlas .stage-card").bounding_box()
+        assert stage_box is not None and stage_box["y"] < 420
+        assert page.locator("#regional-zoom-bar .inset-open-btn").count() == 3
+        assert page.locator("#regional-zoom-drawer").is_hidden()
+
+        # Open each of the 3 regional zoom plates and verify pin counts + 0 text overlaps/clipping.
+        expected_plates = (
+            ("cranial-auricular", 14, "ear-eeg", "In-Ear & Circum-Auricular EEG", "Looney"),
+            ("thorax-epigastrium", 8, "epigastrium-egg", "Electrogastrography", "Wolpert"),
+            ("distal-ambient", 10, "room-sleep-field", "BCG & 60 GHz Radar", "Pino"),
+        )
+        total_pins = 0
+        for plate_id, expected_count, sample_site, expected_title, expected_cite in expected_plates:
+            trigger = page.locator(f'.inset-open-btn[data-inset-open="{plate_id}"]')
+            trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
+            trigger.click()
+            assert page.locator("#regional-zoom-drawer").is_visible()
+            assert page.locator("#regional-zoom-svg .inset-pin").count() == expected_count
+            total_pins += expected_count
+
+            audit = page.evaluate(
+                """() => {
+                    const svg = document.getElementById('regional-zoom-svg');
+                    const sr = svg.getBoundingClientRect();
+                    const boxes = [...svg.querySelectorAll('text')].map(t => ({
+                        t: t.textContent.trim(),
+                        r: t.getBoundingClientRect(),
+                    }));
+                    const overlaps = [];
+                    for (let i = 0; i < boxes.length; i++) {
+                        for (let j = i + 1; j < boxes.length; j++) {
+                            const a = boxes[i].r, b = boxes[j].r;
+                            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+                                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+                                overlaps.push([boxes[i].t, boxes[j].t]);
+                            }
+                        }
+                    }
+                    const clipped = boxes
+                        .filter(b => b.r.left < sr.left - 2 || b.r.right > sr.right + 2)
+                        .map(b => b.t);
+                    return { count: boxes.length, overlaps, clipped };
+                }"""
+            )
+            assert audit["count"] == expected_count, f"{plate_id}: {audit}"
+            assert audit["overlaps"] == [], f"{plate_id} overlaps: {audit['overlaps']}"
+            assert audit["clipped"] == [], f"{plate_id} clipped: {audit['clipped']}"
+
+            # Selecting a specialized regional/ambient site populates #inspector honestly.
+            pin_hit = page.locator(
+                f'#regional-zoom-svg .inset-pin[data-inset-site="{sample_site}"] .inset-hit'
+            )
+            pin_hit.evaluate("el => el.scrollIntoView({block: 'center'})")
+            pin_hit.click()
+            assert expected_title in (page.locator("#insp-title").text_content() or "")
+            assert expected_cite in (page.locator("#zoom-pin-readout").text_content() or "")
+            statuses = set(
+                page.locator("#insp-devices li").evaluate_all(
+                    "els => els.map(e => e.getAttribute('data-public-status'))"
+                )
+            )
+            assert statuses == {"planned"}, f"{sample_site} must stay planned, got {statuses}"
+
+        assert total_pins == 32
+
+        # Pressing Escape closes the zoom drawer and restores focus to the trigger button.
+        page.keyboard.press("Escape")
+        assert page.locator("#regional-zoom-drawer").is_hidden()
+        focused_plate = page.evaluate(
+            "() => document.activeElement && document.activeElement.getAttribute('data-inset-open')"
+        )
+        assert focused_plate == "distal-ambient"
+
+        # Strict CSP & zero inline styles.
+        assert page.locator("main [style]").count() == 0
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # Deep links to regional/ambient sites open the matching zoom plate & inspector card.
+    dl_page, dl_con, dl_err, dl_off = _open_audited_page(browser, public_site_url)
+    try:
+        dl_page.goto(public_site_url + "/sensory/#epigastrium-egg", wait_until="networkidle")
+        assert dl_page.locator("#regional-zoom-drawer").is_visible()
+        assert (
+            dl_page.locator("#regional-zoom-drawer").get_attribute("data-active-plate")
+            == "thorax-epigastrium"
+        )
+        assert "Electrogastrography" in (dl_page.locator("#insp-title").text_content() or "")
+
+        dl_page.goto(public_site_url + "/sensory/#feet-baropodometry", wait_until="networkidle")
+        assert (
+            dl_page.locator("#regional-zoom-drawer").get_attribute("data-active-plate")
+            == "distal-ambient"
+        )
+        assert "Baropodometry" in (dl_page.locator("#insp-title").text_content() or "")
+        _assert_clean_audit(dl_page, dl_con, dl_err, dl_off)
+    finally:
+        dl_page.context.close()
+
+    # Mobile 390x844 ergonomics: zero horizontal overflow and total height <= 12,000 px.
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        assert mob_page.evaluate("document.documentElement.scrollHeight") <= 12_000
+        assert mob_page.locator("main [style]").count() == 0
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()
