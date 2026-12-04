@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — The pragma restore check compares against the engine its module started with)
+
+- `tests/unit/test_db_engine_pragmas.py` captured the process engine at import time, which pytest reaches during collection, before any test runs. In a CI shard where an earlier module had bound an engine, the final restore check compared against `None` and failed. A module-scoped fixture now records the engine and session factory when the module's first test starts.
+
 ### Added (2026-12-04 — Three regional anatomical zoom plates and 32-site sensing/actuation atlas on `/sensory/`)
 
 - Added the deterministic regional anatomical zoom generator (`tools/public_sensory_insets.py`, schema `fluctara.sensory-insets.v1`) defining three high-magnification clinical zoom plates (Head, Ear, Jaw & Cervical Vagus; Thorax, Precordium, Diaphragm & Epigastrium; and Palmar Hand, Distal Wrist, Plantar Foot & Contactless Room) and expanding the mapped atlas from 19 whole-body anchor interfaces to 32 total anatomical and ambient interfaces (+13 specialized regional and contactless modalities honestly projected as `planned` with primary literature citations).

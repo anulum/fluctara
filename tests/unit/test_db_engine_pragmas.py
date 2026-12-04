@@ -29,8 +29,18 @@ from sqlalchemy.orm import Session
 from fluctara.db import engine as engine_mod
 from tests.conftest import _sqlite_database_url
 
-_ENGINE_BEFORE = engine_mod._engine
-_FACTORY_BEFORE = engine_mod._SessionLocal
+#: The process engine and session factory when this module's first test starts.
+#: Captured by ``_module_start_engine``, not at import: pytest imports every module
+#: during collection, before any test runs, so an import-time capture would record
+#: ``None`` even when an earlier module of the same run has bound an engine.
+_MODULE_START: dict[str, object] = {}
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _module_start_engine() -> None:
+    """Record the engine this module starts with, for the final restore check."""
+    _MODULE_START["engine"] = engine_mod._engine
+    _MODULE_START["factory"] = engine_mod._SessionLocal
 
 
 @pytest.fixture(autouse=True)
@@ -358,5 +368,5 @@ def test_pragma_module_restores_the_process_engine() -> None:
     ``test_evidence_contract_and_presentation_lens.py::TestPresentationLensProfilePersistence``.
     Without the restore, that class fails with ``no such table: generic_store``.
     """
-    assert engine_mod._engine is _ENGINE_BEFORE
-    assert engine_mod._SessionLocal is _FACTORY_BEFORE
+    assert engine_mod._engine is _MODULE_START["engine"]
+    assert engine_mod._SessionLocal is _MODULE_START["factory"]
