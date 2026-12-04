@@ -60,7 +60,6 @@ DEFAULT_RECONNECT_INITIAL_S: float = 0.25
 DEFAULT_RECONNECT_MAX_S: float = 10.0
 
 #: Envelope kinds mapped to the local fan-out they re-deliver through.
-_KIND_SESSIONS = "sessions"
 _KIND_USER = "user"
 _KIND_ROOM = "room"
 #: A room event each worker projects per member from the stored room; its payload is a
@@ -327,11 +326,7 @@ async def _deliver_local(envelope: dict[str, Any]) -> None:
     payload = envelope.get("payload")
     if not isinstance(payload, dict):
         return
-    if kind == _KIND_SESSIONS:
-        from fluctara.ws.sessions import _local_broadcast
-
-        await _local_broadcast(payload)
-    elif kind == _KIND_USER:
+    if kind == _KIND_USER:
         target = envelope.get("target")
         if isinstance(target, str):
             from fluctara.ws.notifications import _local_broadcast_to_user

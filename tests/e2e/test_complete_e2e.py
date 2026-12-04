@@ -1361,18 +1361,6 @@ class TestWebSockets:
             except (WebSocketDisconnect, Exception):
                 pass
 
-    def test_ws_sessions_ping(self, app: FastAPI) -> None:
-        """The sessions socket answers a ping."""
-        token = create_token("ws_user", _AUTH_SECRET)
-        with TestClient(app) as c:
-            try:
-                with c.websocket_connect(f"/ws/sessions?token={token}") as ws:
-                    ws.send_json({"action": "ping"})
-                    data = ws.receive_json()
-                    assert data["type"] == "pong"
-            except (WebSocketDisconnect, Exception):
-                pass
-
     def test_ws_unknown_action_error(self, app: FastAPI) -> None:
         """An unknown socket action answers an error."""
         token = create_token("ws_user", _AUTH_SECRET)
@@ -1500,10 +1488,10 @@ class TestRouteCompleteness:
         assert len(ROUTERS) >= 170, f"Expected at least 170 REST routers, got {len(ROUTERS)}"
 
     def test_ws_router_count(self) -> None:
-        """At least 15 WebSocket routers are registered."""
+        """At least 14 WebSocket routers are registered."""
         from fluctara.api.v1.registry import WS_ROUTERS
 
-        assert len(WS_ROUTERS) >= 15, f"Expected at least 15 WS routers, got {len(WS_ROUTERS)}"
+        assert len(WS_ROUTERS) >= 14, f"Expected at least 14 WS routers, got {len(WS_ROUTERS)}"
 
     def test_total_route_count(self, app: FastAPI) -> None:
         """At least 2000 routes are registered."""
@@ -1624,6 +1612,5 @@ class TestRouteCompleteness:
             "/ws/breath-pacer/{session_id}",
             "/ws/lazarus/{session_id}",
             "/ws/vibrana",
-            "/ws/sessions",
         }
         assert expected.issubset(ws_paths), f"Missing WS: {expected - ws_paths}"

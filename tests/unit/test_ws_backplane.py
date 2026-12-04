@@ -28,7 +28,7 @@ from sqlalchemy.pool import StaticPool
 
 from fluctara.db.models import Base
 from fluctara.sessions.group import GroupRoomManager
-from fluctara.ws import backplane, group_session, notifications, sessions
+from fluctara.ws import backplane, group_session, notifications
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_channel
 from tests.group_clock_support import install_group_clock
 from tests.unit._optional import must
@@ -213,11 +213,8 @@ class TestReaderLoop:
         assert await bp.start() is True
         return bp
 
-    async def test_remote_envelope_delivers_to_sessions(
-        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = _FakeSocket()
-        monkeypatch.setattr(sessions, "_subscribers", [ws])
+    async def test_retired_sessions_envelope_is_ignored(self, fake_redis: _FakeRedis) -> None:
+        """A leftover sessions envelope has no local fan-out."""
         bp = await self._started(fake_redis)
         envelope = {
             "origin": "another-worker",
@@ -231,15 +228,19 @@ class TestReaderLoop:
         )
         await asyncio.sleep(0)
         await bp.stop()
-        assert ws.sent == [{"type": "session_started"}]
 
     async def test_own_origin_is_skipped(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         ws = _FakeSocket()
-        monkeypatch.setattr(sessions, "_subscribers", [ws])
+        monkeypatch.setattr(notifications, "_subscribers", {"u1": {ws}})
         bp = await self._started(fake_redis)
-        envelope = {"origin": bp.origin, "kind": "sessions", "payload": {"type": "echo"}}
+        envelope = {
+            "origin": bp.origin,
+            "kind": "user",
+            "target": "u1",
+            "payload": {"type": "echo"},
+        }
         await fake_redis.pubsub_obj.queue.put({"type": "message", "data": json.dumps(envelope)})
         await asyncio.sleep(0)
         await bp.stop()
@@ -547,7 +548,7 @@ class TestModuleLevelPublish:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(backplane, "_active", None)
-        await backplane.publish("sessions", None, {"type": "event"})
+        await backplane.publish("user", None, {"type": "event"})
         assert backplane.active() is None
 
     async def test_publish_delegates_to_active(
@@ -564,21 +565,6 @@ class TestModuleLevelPublish:
 
 class TestBroadcastWrappers:
     """The public fan-outs deliver locally AND relay through the backplane."""
-
-    async def test_sessions_broadcast_publishes(
-        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        ws = _FakeSocket()
-        monkeypatch.setattr(sessions, "_subscribers", [ws])
-        bp = WsBackplane("redis://localhost:6379/0")
-        await bp.start()
-        monkeypatch.setattr(backplane, "_active", bp)
-        await sessions.broadcast_session_event({"type": "session_started"})
-        await bp.stop()
-        assert ws.sent == [{"type": "session_started"}]
-        envelope = json.loads(fake_redis.published[0][1])
-        assert envelope["kind"] == "sessions"
-        assert envelope["payload"] == {"type": "session_started"}
 
     async def test_user_broadcast_publishes(
         self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
@@ -610,14 +596,6 @@ class TestBroadcastWrappers:
         assert envelope["kind"] == "room"
         assert envelope["target"] == "r1"
         assert envelope["exclude"] == "u1"
-
-    async def test_local_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        dead, live = _FakeSocket(fail=True), _FakeSocket()
-        registry = [dead, live]
-        monkeypatch.setattr(sessions, "_subscribers", registry)
-        await sessions._local_broadcast({"type": "event"})
-        assert registry == [live]
-        assert live.sent == [{"type": "event"}]
 
     async def test_user_registry_drops_dead_sockets(self, monkeypatch: pytest.MonkeyPatch) -> None:
         dead, live = _FakeSocket(fail=True), _FakeSocket()

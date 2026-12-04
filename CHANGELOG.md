@@ -59,6 +59,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The application database gains `generic_store` even when another test bound the engine first.** A coverage shard can leave the process engine pointing at a SQLite file created before that table was registered. The next session creates the registered schema instead of failing the presentation-lens route with `no such table`. Readiness follows the engine object, and concurrent first sessions take one lock. The SQLite pragma tests put that process engine back, including after the checks that dispose an in-memory replacement.
 
+### Removed
+
+- **`/ws/sessions` is retired.** No frontend or backend caller used it. It kept every authenticated socket in one list, so a later broadcast would have reached every tenant. The route, its tests, and the sessions backplane fan-out are gone.
+
 ### Fixed (2026-12-03 — Public-site factual content review and sensory preference storage disclosure)
 
 - Disclosed the local `fluctara-sensory-figure` browser storage preference in `docs/site/privacy-policy.html` (§10) alongside existing first-party display and accessibility preferences, and pinned the disclosure in `tests/unit/test_public_topic_content.py`.

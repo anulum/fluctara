@@ -257,7 +257,6 @@ WS_ROUTERS: list[LazyRouter] = [
     LazyRouter("fluctara.ws.breath_pacer"),
     LazyRouter("fluctara.ws.lazarus"),
     LazyRouter("fluctara.ws.vibrana"),
-    LazyRouter("fluctara.ws.sessions"),
     LazyRouter("fluctara.ws.compat"),
 ]
 # fmt: on

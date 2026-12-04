@@ -86,15 +86,5 @@ PRACTICE_STREAM_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.ws.sessions",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Live session transport WebSocket; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
 )
 """Retained selectors; classification does not authorise route retirement."""

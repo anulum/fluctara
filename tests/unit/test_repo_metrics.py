@@ -192,9 +192,9 @@ def test_collect_against_real_repo_meets_floor_contracts() -> None:
     assert metrics.python_modules >= 500
     assert metrics.python_tests >= 4000
     assert metrics.rest_routers >= 170
-    assert metrics.ws_routers >= 15
+    assert metrics.ws_routers >= 14
     assert metrics.rest_operations >= 1900
-    assert metrics.ws_endpoints >= 25
+    assert metrics.ws_endpoints >= 24
     assert metrics.sphinx_pages >= 50
     # Guards against naming drift: the old orm_engine.py counter silently hit 0
     # when the modules were renamed, and the docs kept quoting a dead figure.

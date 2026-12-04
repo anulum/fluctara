@@ -25,7 +25,8 @@ from pytest import MonkeyPatch
 from tests.unit._perf_budget import perf_budget
 
 MIN_REST_ROUTER_REGISTRATIONS = 170
-MIN_WS_ROUTER_REGISTRATIONS = 15
+# /ws/sessions was retired. This floor catches an accidental further loss.
+MIN_WS_ROUTER_REGISTRATIONS = 14
 
 
 def _registered_paths(app: Any) -> set[str]:

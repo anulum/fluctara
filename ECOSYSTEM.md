@@ -57,7 +57,7 @@ change with the architecture in the same unit of work (see
 | Python modules in the `fluctara` package | <!-- metric:python_modules -->1,100+<!-- /metric --> |
 | Python packages | <!-- metric:python_packages -->110+<!-- /metric --> |
 | REST routers / REST operations | <!-- metric:rest_routers -->200+<!-- /metric --> / <!-- metric:rest_operations -->2,300+<!-- /metric --> |
-| WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->15<!-- /metric --> / <!-- metric:ws_endpoints -->25<!-- /metric --> |
+| WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->14<!-- /metric --> / <!-- metric:ws_endpoints -->24<!-- /metric --> |
 | Database models / persistent stores | <!-- metric:db_models -->75<!-- /metric --> / <!-- metric:persistent_stores -->66<!-- /metric --> |
 | Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->190+<!-- /metric --> |
 | Tests (Python + Rust) | <!-- metric:total_tests -->17,000+<!-- /metric --> |
@@ -200,7 +200,6 @@ flowchart LR
 | `fluctara.ws.breath_pacer` | Breath pacer WebSocket — real-time phase streaming with HRV coherence. |
 | `fluctara.ws.lazarus` | Lazarus protocol WebSocket — real-time phase evolution and healing state. |
 | `fluctara.ws.vibrana` | VIBRANA entrainment WebSocket — real-time geometry and sync updates. |
-| `fluctara.ws.sessions` | Session event broadcast WebSocket — notifies connected clients of session events. |
 | `fluctara.ws.compat` | Legacy CCW websocket aliases on top of the current WS stack. |
 <!-- ecosystem:end websockets -->
 

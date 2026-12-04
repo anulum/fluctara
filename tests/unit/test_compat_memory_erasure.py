@@ -246,7 +246,6 @@ def test_noncompat_route_state_has_an_erasure_authority_or_classification() -> N
         "fluctara.ws.group_session": "Active client connections and a DB-session factory.",
         "fluctara.ws.lazarus": "DB-session factory only.",
         "fluctara.ws.scpn": "DB-session factory only.",
-        "fluctara.ws.sessions": "Active client subscriptions only.",
     }
     declared = {entry.partition(":")[0] for entry in COMPAT_MEMORY_ERASERS}
     assert not declared & classified.keys(), "Registry entries supersede older classifications."
