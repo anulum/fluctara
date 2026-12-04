@@ -52,7 +52,7 @@ def test_anatomy_payload_variants_citations_gdpr_and_eeg_montages() -> None:
     assert len(FIGURE_VARIANTS) == 3
     assert len(PROPORTION_MODES) == 3
     assert len(PLACEMENT_NOTES) == 5
-    assert len(PHYSIOLOGY_NOTES) == 4
+    assert len(PHYSIOLOGY_NOTES) == 5
     assert "GDPR Article 9" in GDPR_SPECIAL_CATEGORY_NOTE
     assert "no cycle tracking" in GDPR_SPECIAL_CATEGORY_NOTE.lower()
 
@@ -269,3 +269,30 @@ def test_deterministic_body_figure_generator_and_layout_solver() -> None:
     # Exercise max_passes=0 loop exit branch.
     unchanged = _solve_layout(crossing_pair, side_hints={}, max_passes=0)
     assert set(unchanged) == {"upper", "lower"}
+
+
+def test_slow_wave_acoustic_stimulation_decline_effect_citations() -> None:
+    """Verify primary decline-effect DOIs on /sensory/ and /evidence-architecture/."""
+
+    from tools.public_topic_content import EVIDENCE_ARCHITECTURE
+    from tools.public_topic_site import render as render_topic
+
+    by_id = {note.id: note for note in PHYSIOLOGY_NOTES}
+    clas_note = by_id["clas-sws-decline-effect"]
+    assert "DOI 10.1093/sleep/zsaa296" in clas_note.citation
+    assert "DOI 10.3389/frsle.2023.1082253" in clas_note.citation
+    assert "91.8%" in clas_note.summary
+    assert "not sufficient to recommend commercially available devices" in clas_note.summary
+    assert "not yet hardware-qualified" in clas_note.summary
+    assert "makes no claim" in clas_note.summary.lower()
+
+    ea_html = render_topic(EVIDENCE_ARCHITECTURE)
+    assert "Wunderlin et al. (2021)" in ea_html
+    assert "DOI 10.1093/sleep/zsaa296" in ea_html
+    assert "Harlow et al. (2023)" in ea_html
+    assert "DOI 10.3389/frsle.2023.1082253" in ea_html
+    assert "91.8%" in ea_html
+    assert "not sufficient to recommend commercially available devices" in ea_html
+    assert "not yet hardware-qualified" in ea_html
+    assert "sws_plas" in ea_html and "makes no claim" in ea_html.lower()
+    assert ea_html == Path("docs/site/evidence-architecture/index.html").read_text(encoding="utf-8")

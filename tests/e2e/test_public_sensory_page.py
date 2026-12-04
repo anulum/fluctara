@@ -614,6 +614,9 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
         assert "Schmalenberger" in anat_text
         assert "Baker et al. (2020)" in anat_text
         assert "Behan & Wenninger (2008)" in anat_text
+        assert "Wunderlin et al. (2021)" in anat_text
+        assert "Harlow et al. (2023)" in anat_text
+        assert "10.3389/frsle.2023.1082253" in anat_text
 
         # 4. Per-device manufacturer-cited EEG 10-20 overlays across all 6 headsets.
         expected_montages = {

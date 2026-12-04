@@ -780,6 +780,52 @@ EVIDENCE_ARCHITECTURE = TopicPage(
                 "protoscience@anulum.li and say which statement and why.",
             ),
         ),
+        Section(
+            heading="Case study: slow-wave acoustic stimulation and the decline effect",
+            paragraphs=(
+                "Closed-loop acoustic stimulation during slow-wave sleep illustrates why "
+                "Fluctara separates technical timing verification from outcome claims. "
+                "Early laboratory reports of overnight episodic-memory gains shrank "
+                "sharply in subsequent replications and meta-analyses.",
+            ),
+            rows=(
+                Row(
+                    "Wunderlin et al. (2021)",
+                    "Systematic review and meta-analysis of 10 primary studies (11 "
+                    "experiments, 177 healthy participants; Sleep 44(7):zsaa296, "
+                    "DOI 10.1093/sleep/zsaa296): the pooled overnight episodic-memory "
+                    "effect was small and not statistically significant (Hedges' g = "
+                    "0.25, p = 0.07); subgroup estimates were modestly larger for "
+                    "phase-locked protocols (g = 0.36, p = 0.047, n = 8) and for young "
+                    "adults with phase-locked stimulation (g = 0.44, p = 0.01, n = 6). "
+                    "The authors concluded that the evidence is not sufficient to "
+                    "recommend commercially available devices.",
+                ),
+                Row(
+                    "Harlow et al. (2023)",
+                    "Meta-analytic review of replicability and measurement quality "
+                    "across 12 studies of audible noise-burst stimulation and overnight "
+                    "word-pair retention (14 effect sizes, n = 206; Frontiers in Sleep "
+                    "2:1082253, DOI 10.3389/frsle.2023.1082253): publication year "
+                    "accounted for 91.8% of between-study heterogeneity, with the "
+                    "predicted effect declining from d_δ = 0.99 (95% CI [0.49, 1.49]) "
+                    "in 2013 to d_δ = −0.39 (95% CI [−0.73, −0.05]) by 2021, favouring "
+                    "no stimulation, and the test–retest reliability of memory-"
+                    "retention scores was near zero (ρ_d = 0.01, 95% CI [−0.18, 0.21]).",
+                ),
+                Row(
+                    "Fluctara runtime boundary",
+                    "Fluctara's phase-locked slow-wave mode (sws_plas) checks timing "
+                    "only: it starts only on an audio route whose measured latency "
+                    "(reported by the browser, or from the app's acoustic loopback "
+                    "check) is under 40 ms, refuses routes it cannot measure or "
+                    "recognises as Bluetooth A2DP, and uses 12 ms linear de-click "
+                    "ramps. This timing gate is implemented but not yet "
+                    "hardware-qualified. Fluctara makes no claim of overnight memory "
+                    "consolidation, sleep-stage enhancement, or cognitive benefit.",
+                ),
+            ),
+        ),
     ),
     boundary=(
         "Nothing on this site establishes that Fluctara caused an outcome for any person. "

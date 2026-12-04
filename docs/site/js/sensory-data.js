@@ -12974,6 +12974,12 @@
         "topic": "Ventilatory drive & respiration baseline",
         "summary": "Progesterone modestly elevates resting minute ventilation during the luteal phase, and comfortable breathing frequency varies with lung volume and posture. Breath-pacing loops adapt to the user's comfortable rhythm instead of a fixed rate.",
         "citation": "Behan & Wenninger (2008), Sex steroidal hormones and respiratory control, Respir. Physiol. Neurobiol. 164(1–2):213–221, DOI 10.1016/j.resp.2008.06.006."
+      },
+      {
+        "id": "clas-sws-decline-effect",
+        "topic": "Slow-wave acoustic stimulation — decline effect & zero outcome claim",
+        "summary": "Meta-analyses of closed-loop acoustic stimulation during slow-wave sleep report a small, non-significant overall episodic-memory effect (Hedges' g = 0.25, p = 0.07; 177 participants), with the authors judging the evidence not sufficient to recommend commercially available devices, and a steep publication-year decline explaining 91.8% of heterogeneity (predicted d_δ = 0.99 in 2013 to −0.39 by 2021; test–retest reliability ρ_d = 0.01). Fluctara's sws_plas mode checks audio route latency (under 40 ms, 12 ms linear de-click ramps, refusing unmeasured routes and Bluetooth A2DP); this gate is not yet hardware-qualified, and Fluctara makes no claim of memory consolidation, sleep improvement, or cognitive efficacy.",
+        "citation": "Wunderlin et al. (2021), Sleep 44(7):zsaa296, DOI 10.1093/sleep/zsaa296; Harlow et al. (2023), Frontiers in Sleep 2:1082253, DOI 10.3389/frsle.2023.1082253."
       }
     ],
     "eeg_10_20_coords": {
