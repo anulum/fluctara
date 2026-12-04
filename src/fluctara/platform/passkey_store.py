@@ -491,6 +491,28 @@ class PasskeyStore:
                 self._local.conn = None
 
 
+# Two fixed statements rather than one assembled at run time: every value is a bound
+# parameter, so no part of the SQL text depends on data.
+_DELETE_OLDEST_UNKEYED_AUTHENTICATION = """
+    DELETE FROM passkey_challenges
+    WHERE rowid IN (
+        SELECT rowid FROM passkey_challenges
+        WHERE purpose = 'authentication' AND expires_at >= ? AND client_key IS NULL
+        ORDER BY rowid ASC
+        LIMIT ?
+    )
+"""
+_DELETE_OLDEST_KEYED_AUTHENTICATION = """
+    DELETE FROM passkey_challenges
+    WHERE rowid IN (
+        SELECT rowid FROM passkey_challenges
+        WHERE purpose = 'authentication' AND expires_at >= ? AND client_key = ?
+        ORDER BY rowid ASC
+        LIMIT ?
+    )
+"""
+
+
 def _delete_oldest_authentication(
     conn: sqlite3.Connection,
     now: int,
@@ -502,23 +524,9 @@ def _delete_oldest_authentication(
     if limit <= 0:
         return
     if client_key is None:
-        where = "purpose = 'authentication' AND expires_at >= ? AND client_key IS NULL"
-        parameters: tuple[object, ...] = (now, limit)
+        conn.execute(_DELETE_OLDEST_UNKEYED_AUTHENTICATION, (now, limit))
     else:
-        where = "purpose = 'authentication' AND expires_at >= ? AND client_key = ?"
-        parameters = (now, client_key, limit)
-    conn.execute(
-        f"""
-        DELETE FROM passkey_challenges
-        WHERE rowid IN (
-            SELECT rowid FROM passkey_challenges
-            WHERE {where}
-            ORDER BY rowid ASC
-            LIMIT ?
-        )
-        """,
-        parameters,
-    )
+        conn.execute(_DELETE_OLDEST_KEYED_AUTHENTICATION, (now, client_key, limit))
 
 
 def _enforce_authentication_challenge_bounds(
