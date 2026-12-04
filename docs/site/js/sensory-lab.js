@@ -1179,6 +1179,13 @@
       card.appendChild(el('strong', 'safety-rule-title', rule.title));
       card.appendChild(el('p', 'safety-rule-limit', rule.limit));
       card.appendChild(el('p', 'cite-summary', rule.mechanism));
+      if (rule.id === 'tactile_safe_zero') {
+        var more = el('p', 'cite-summary');
+        var link = el('a', 'cta-link', 'Read somatic & haptic safety guidance \u2192');
+        link.href = '/safety/';
+        more.appendChild(link);
+        card.appendChild(more);
+      }
       grid.appendChild(card);
     });
     panel.appendChild(grid);

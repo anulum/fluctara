@@ -148,3 +148,33 @@ def test_collective_sessions_and_privacy_copy_match_shipped_rules() -> None:
         "only to the writer and — when shared with the host or room — the room host" in policy_html
     )
     assert "pseudonymised operator-run research records" in policy_html
+
+
+def test_safety_page_documents_somatic_tactile_and_webhid_contraindications() -> None:
+    """Keep /safety/ aligned with the app's 4-item somatic screen and safe-zero bounds."""
+    safety_page = next(page for page in TOPIC_PAGES if page.slug == "safety")
+    safety_html = render(safety_page)
+    assert "Somatic tactile and haptic output" in safety_html
+    assert "No cardiac pacemaker, implanted cardioverter-defibrillator (ICD)" in safety_html
+    assert "No acute venous thrombosis or thrombophlebitis." in safety_html
+    assert "Not pregnant while using body-worn vibration" in safety_html
+    assert "Intact skin at the transducer or controller contact site" in safety_html
+    assert (
+        "Tactile output goes only to its own channel pair on a multichannel interface "
+        "(Channels 3–4 by default) or to a separately chosen audio output, and never to "
+        "the pair that carries your headphones (Channels 1–2 by default)." in safety_html
+    )
+    assert (
+        "Transducer and controller output is capped at −12 dBFS. The transducer stem fades "
+        "in and out over 12 ms, and controller pulses follow a smooth raised-cosine envelope."
+        in safety_html
+    )
+    assert (
+        "The transducer stem stops when the session pauses or stops or when you leave the "
+        "page, and mutes when tactile output is turned off or the page is hidden. A paired "
+        "controller is sent a neutral safe-zero command when the session pauses or stops, "
+        "when tactile output is turned off, when the window loses focus, or when the page "
+        "is hidden or closed." in safety_html
+    )
+    assert 'href="/sensory/"' in safety_html
+    assert safety_html == (SITE / "safety/index.html").read_text(encoding="utf-8")

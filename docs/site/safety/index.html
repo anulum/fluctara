@@ -8,12 +8,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
   <script src="../js/boot.js"></script>
   <title>Listening Safety — Volume, Attention, Photosensitivity, and Limits</title>
-  <meta name="description" content="Practical safety guidance for structured audio sessions: comfortable volume, when to stop, when not to listen, photosensitivity, and the boundary against medical use.">
+  <meta name="description" content="Safety guidance for structured audio and haptic sessions: comfortable volume, when to stop, photosensitivity, tactile limits, and medical boundaries.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="tdm-reservation" content="1">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Listening Safety — Volume, Attention, Photosensitivity, and Limits">
-  <meta property="og:description" content="Practical safety guidance for structured audio sessions: comfortable volume, when to stop, when not to listen, photosensitivity, and the boundary against medical use.">
+  <meta property="og:description" content="Safety guidance for structured audio and haptic sessions: comfortable volume, when to stop, photosensitivity, tactile limits, and medical boundaries.">
   <meta property="og:url" content="https://fluctara.com/safety/">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
   <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
   <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Listening Safety — Volume, Attention, Photosensitivity, and Limits">
-  <meta name="twitter:description" content="Practical safety guidance for structured audio sessions: comfortable volume, when to stop, when not to listen, photosensitivity, and the boundary against medical use.">
+  <meta name="twitter:description" content="Safety guidance for structured audio and haptic sessions: comfortable volume, when to stop, photosensitivity, tactile limits, and medical boundaries.">
   <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
   <link rel="canonical" href="https://fluctara.com/safety/">
@@ -43,7 +43,7 @@
         "@id": "https://fluctara.com/safety/#webpage",
         "url": "https://fluctara.com/safety/",
         "name": "Listening Safety — Volume, Attention, Photosensitivity, and Limits",
-        "description": "Practical safety guidance for structured audio sessions: comfortable volume, when to stop, when not to listen, photosensitivity, and the boundary against medical use.",
+        "description": "Safety guidance for structured audio and haptic sessions: comfortable volume, when to stop, photosensitivity, tactile limits, and medical boundaries.",
         "inLanguage": "en-GB",
         "isPartOf": {
           "@id": "https://fluctara.com/#website"
@@ -91,10 +91,15 @@
     <h2>Visual material</h2>
     <p>Visual stimulus that varies over time carries a declared rate and a static alternative. If you have photosensitive epilepsy, or have ever had a seizure of unknown cause, use the static alternative and speak to a doctor before using time-varying visual material.</p>
     <p class="eyebrow"><span>03</span></p>
+    <h2>Somatic tactile and haptic output</h2>
+    <p>Body-worn vibroacoustic transducers (25–80 Hz discrete multichannel tactile stem) and paired Chromium WebHID controllers require confirming all four per-session somatic checks before output begins. Withdrawing any item during a session halts tactile output immediately.</p>
+    <dl class="topic-rows"><div><dt>Separate channels</dt><dd>Tactile output goes only to its own channel pair on a multichannel interface (Channels 3–4 by default) or to a separately chosen audio output, and never to the pair that carries your headphones (Channels 1–2 by default).</dd></div><div><dt>Bounded ceiling</dt><dd>Transducer and controller output is capped at −12 dBFS. The transducer stem fades in and out over 12 ms, and controller pulses follow a smooth raised-cosine envelope.</dd></div><div><dt>Automatic stop</dt><dd>The transducer stem stops when the session pauses or stops or when you leave the page, and mutes when tactile output is turned off or the page is hidden. A paired controller is sent a neutral safe-zero command when the session pauses or stops, when tactile output is turned off, when the window loses focus, or when the page is hidden or closed.</dd></div></dl>
+    <ul class="topic-bullets"><li>No cardiac pacemaker, implanted cardioverter-defibrillator (ICD), neurostimulator, or other active electronic implant.</li><li>No acute venous thrombosis or thrombophlebitis.</li><li>Not pregnant while using body-worn vibration or body-contact haptic output.</li><li>Intact skin at the transducer or controller contact site, with no open wounds, acute inflammation, or rash.</li></ul>
+    <p class="eyebrow"><span>04</span></p>
     <h2>Where the boundary is</h2>
     <p>Fluctara is not a medical device. It does not diagnose, treat, cure, or prevent any condition, and it is not a substitute for professional care. If you have a health concern, the person to consult is a clinician.</p>
     <p>If you are under the care of a clinician for a neurological, psychiatric, cardiac, or hearing condition, or if you are pregnant, ask them before starting. This is not because a specific risk has been demonstrated; it is because your clinician knows your situation and this software does not.</p>
-    <p class="eyebrow"><span>04</span></p>
+    <p class="eyebrow"><span>05</span></p>
     <h2>Reporting something</h2>
     <p>If something happened during a session that you think others should know about, write to protoscience@anulum.li. Reports are read by a person.</p>
     <aside class="topic-boundary" aria-label="Stated limits">
@@ -103,7 +108,7 @@
     </aside>
     <nav class="topic-related" aria-label="Related pages">
       <h2>Continue</h2>
-      <ul><li><a href="/visual/">How visual stimulus is declared</a></li><li><a href="/evidence-architecture/">What the evidence does and does not support</a></li></ul>
+      <ul><li><a href="/sensory/">Sensory body map — body sites, haptics, and status</a></li><li><a href="/visual/">How visual stimulus is declared</a></li><li><a href="/evidence-architecture/">What the evidence does and does not support</a></li></ul>
     </nav>
    </div>
   </div>

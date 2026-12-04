@@ -948,6 +948,10 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         assert page.locator("#safety-supervisor-grid .safety-rule-card").count() == 6
         safety_text = page.locator("#safety-supervisor-grid").text_content() or ""
         assert "0.85" in safety_text and "EU MDR" in safety_text and "taVNS" in safety_text
+        tactile_safety_link = page.locator(
+            '#safety-supervisor-grid [data-safety-rule="tactile_safe_zero"] a[href="/safety/"]'
+        )
+        assert tactile_safety_link.count() == 1 and tactile_safety_link.is_visible()
 
         # Strict CSP & zero inline styles across all 5 lab panels.
         assert page.locator("main [style]").count() == 0

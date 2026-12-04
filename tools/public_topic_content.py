@@ -616,8 +616,8 @@ SAFETY = TopicPage(
     slug="safety",
     title="Listening Safety — Volume, Attention, Photosensitivity, and Limits",
     description=(
-        "Practical safety guidance for structured audio sessions: comfortable volume, when "
-        "to stop, when not to listen, photosensitivity, and the boundary against medical use."
+        "Safety guidance for structured audio and haptic sessions: comfortable volume, when "
+        "to stop, photosensitivity, tactile limits, and medical boundaries."
     ),
     heading="Listening safety",
     lede=(
@@ -649,6 +649,46 @@ SAFETY = TopicPage(
             ),
         ),
         Section(
+            heading="Somatic tactile and haptic output",
+            paragraphs=(
+                "Body-worn vibroacoustic transducers (25–80 Hz discrete multichannel tactile "
+                "stem) and paired Chromium WebHID controllers require confirming all four "
+                "per-session somatic checks before output begins. Withdrawing any item during "
+                "a session halts tactile output immediately.",
+            ),
+            bullets=(
+                "No cardiac pacemaker, implanted cardioverter-defibrillator (ICD), "
+                "neurostimulator, or other active electronic implant.",
+                "No acute venous thrombosis or thrombophlebitis.",
+                "Not pregnant while using body-worn vibration or body-contact haptic output.",
+                "Intact skin at the transducer or controller contact site, with no open "
+                "wounds, acute inflammation, or rash.",
+            ),
+            rows=(
+                Row(
+                    "Separate channels",
+                    "Tactile output goes only to its own channel pair on a multichannel "
+                    "interface (Channels 3–4 by default) or to a separately chosen audio "
+                    "output, and never to the pair that carries your headphones "
+                    "(Channels 1–2 by default).",
+                ),
+                Row(
+                    "Bounded ceiling",
+                    "Transducer and controller output is capped at −12 dBFS. The transducer "
+                    "stem fades in and out over 12 ms, and controller pulses follow a smooth "
+                    "raised-cosine envelope.",
+                ),
+                Row(
+                    "Automatic stop",
+                    "The transducer stem stops when the session pauses or stops or when you "
+                    "leave the page, and mutes when tactile output is turned off or the page "
+                    "is hidden. A paired controller is sent a neutral safe-zero command when "
+                    "the session pauses or stops, when tactile output is turned off, when "
+                    "the window loses focus, or when the page is hidden or closed.",
+                ),
+            ),
+        ),
+        Section(
             heading="Where the boundary is",
             paragraphs=(
                 "Fluctara is not a medical device. It does not diagnose, treat, cure, or "
@@ -674,6 +714,7 @@ SAFETY = TopicPage(
         "qualified clinician."
     ),
     related=(
+        ("/sensory/", "Sensory body map — body sites, haptics, and status"),
         ("/visual/", "How visual stimulus is declared"),
         ("/evidence-architecture/", "What the evidence does and does not support"),
     ),
