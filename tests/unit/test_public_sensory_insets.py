@@ -15,18 +15,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tools.public_sensory_content import INTERFACE_SPECS
-from tools.public_sensory_insets import (
-    INSET_PLATES,
-    INSETS_SCHEMA_VERSION,
-    PLATE_ORDER,
+from tools.public_sensory import build_insets_payload, validate_insets_payload
+from tools.public_sensory.insets import INSETS_SCHEMA_VERSION
+from tools.public_sensory.insets_plates import INSET_PLATES, PLATE_ORDER
+from tools.public_sensory.insets_sites import (
     REGIONAL_SITE_COUNT,
     REGIONAL_SITE_SPECS,
     TOTAL_MAPPED_SITE_COUNT,
     WHOLE_BODY_SITE_COUNT,
-    build_insets_payload,
-    validate_insets_payload,
 )
+from tools.public_sensory_content import INTERFACE_SPECS
 from tools.public_sensory_site import SensorySiteError, build_snapshot, validate_snapshot
 
 SENSORY_INSETS_JS = Path("docs/site/js/sensory-insets.js")

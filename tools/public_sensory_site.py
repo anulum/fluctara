@@ -37,6 +37,16 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.visualization.vocabulary import FIGURE_NAMES
+from tools.public_sensory import (
+    build_ecosystem_payload,
+    build_insets_payload,
+    build_lab_payload,
+    build_layers_payload,
+    validate_ecosystem_payload,
+    validate_insets_payload,
+    validate_lab_payload,
+    validate_layers_payload,
+)
 from tools.public_sensory_anatomy import (
     FIGURE_VARIANTS,
     MARKER_OVERRIDES_BY_FIGURE,
@@ -67,10 +77,6 @@ from tools.public_sensory_content import (
     MarkerPlacement,
     PublicStatus,
 )
-from tools.public_sensory_ecosystem import (
-    build_ecosystem_payload,
-    validate_ecosystem_payload,
-)
 from tools.public_sensory_figure import FigureVariantId
 from tools.public_sensory_guide import (
     build_guide_payload,
@@ -79,9 +85,6 @@ from tools.public_sensory_guide import (
     render_static_loop_buttons,
     validate_guide_payload,
 )
-from tools.public_sensory_insets import build_insets_payload, validate_insets_payload
-from tools.public_sensory_lab import build_lab_payload, validate_lab_payload
-from tools.public_sensory_layers import build_layers_payload, validate_layers_payload
 from tools.public_sensory_loops import build_loop_choreography, validate_loop_choreography
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
 from tools.public_site_shell import BASE_URL, breadcrumb, footer, navigation, page_head

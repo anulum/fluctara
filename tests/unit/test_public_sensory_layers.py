@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tools.public_sensory_layers import (
+from tools.public_sensory import build_layers_payload, validate_layers_payload
+from tools.public_sensory.layers_specs import (
     ANATOMICAL_LAYERS,
     DEFAULT_LAYER_MODE,
     LAYER_MODE_ORDER,
@@ -23,8 +24,6 @@ from tools.public_sensory_layers import (
     LAYER_SYSTEM_ORDER,
     LAYERS_SCHEMA_VERSION,
     MAX_PULSE_OPACITY,
-    build_layers_payload,
-    validate_layers_payload,
 )
 from tools.public_sensory_site import SensorySiteError, build_snapshot, validate_snapshot
 

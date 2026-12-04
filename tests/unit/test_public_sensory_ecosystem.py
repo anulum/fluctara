@@ -16,8 +16,8 @@ from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
-from tools.public_sensory_content import MANUFACTURER_LINKS
-from tools.public_sensory_ecosystem import (
+from tools.public_sensory import build_ecosystem_payload, validate_ecosystem_payload
+from tools.public_sensory.ecosystem_dataset import (
     DEFAULT_ECOSYSTEM_DATA_PATH,
     DEFAULT_ECOSYSTEM_SCHEMA_PATH,
     ECOSYSTEM_SCHEMA_VERSION,
@@ -26,10 +26,9 @@ from tools.public_sensory_ecosystem import (
     EXPECTED_SEGMENT_COUNT,
     EXPECTED_SENSING_MODALITY_COUNT,
     MIN_MANUFACTURER_COUNT,
-    build_ecosystem_payload,
     load_ecosystem_dataset,
-    validate_ecosystem_payload,
 )
+from tools.public_sensory_content import MANUFACTURER_LINKS
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType, IntegrationStatus
 

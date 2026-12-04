@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-04 — Single-responsibility `tools/public_sensory/` package structure)
+
+- Refactored `tools/public_sensory_{lab,layers,insets,ecosystem}.py` into the single-responsibility `tools/public_sensory/` package (`__init__`, `lab_catalog`, `lab_views`, `lab_dossiers_rigs`, `lab`, `layers_specs`, `layers_neural_cutaneous`, `layers_cardiovascular`, `layers_musculoskeletal`, `layers`, `insets_sites`, `insets_plates`, `insets`, `ecosystem_dataset`, `ecosystem`) with zero behavioural change and byte-identical `/sensory/` site output.
+
 ### Fixed (2026-12-04 — The pragma restore check compares against the engine its module started with)
 
 - `tests/unit/test_db_engine_pragmas.py` captured the process engine at import time, which pytest reaches during collection, before any test runs. In a CI shard where an earlier module had bound an engine, the final restore check compared against `None` and failed. A module-scoped fixture now records the engine and session factory when the module's first test starts.

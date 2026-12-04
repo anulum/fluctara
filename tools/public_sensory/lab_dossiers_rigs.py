@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Qualification dossiers, rig builder, and somatic/safety payload builders
+"""Build bench qualification dossiers, multi-sensor rig manifests, and safety bounds."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+from fluctara.contracts.build_to_order import MAXIMUM_VISUAL_BRIGHTNESS
+from fluctara.contracts.measure_qualification import MEASURE_QUALIFICATION_SCHEMA_V1
+from fluctara.devices.catalog import (
+    DeviceCategory,
+    DeviceInfo,
+    DeviceType,
+    IntegrationStatus,
+)
+from tools.public_sensory.lab_catalog import (
+    BENCH_GATES_BY_CATEGORY,
+    MECHANORECEPTORS,
+    RIG_CATALOG_DEVICES,
+    RIG_PRESETS,
+    RUNTIME_RIG_COMPONENTS,
+    SAFETY_BOUNDARIES,
+    SHA256_RE,
+)
+from tools.public_sensory_content import (
+    QUALIFICATION_RECORDS,
+    TRANSPORT_LABELS,
+    QualificationRecord,
+)
+from tools.public_sensory_guide import TRANSPORT_PLATFORMS, resolve_qualification
+
+
+def is_safe_record_url(url: str) -> bool:
+    """Return whether a qualification record URL is root-relative or HTTPS."""
+
+    return url.startswith("https://") or (url.startswith("/") and not url.startswith("//"))
+
+
+def build_qualification_dossiers(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    records: Mapping[DeviceType, QualificationRecord] = QUALIFICATION_RECORDS,
+) -> dict[str, dict[str, object]]:
+    """Build per-device bench qualification dossiers synced with ``QUALIFICATION_RECORDS``."""
+
+    dossiers: dict[str, dict[str, object]] = {}
+    for dt, info in catalog.items():
+        qual = resolve_qualification(info, records)
+        rec = records.get(dt)
+        gates = dict(BENCH_GATES_BY_CATEGORY[info.category.value])
+        is_verified = (
+            info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+            and rec is not None
+            and rec.qualified
+            and rec.record_url is not None
+            and rec.evidence_sha256 is not None
+            and bool(SHA256_RE.match(rec.evidence_sha256))
+            and is_safe_record_url(rec.record_url)
+        )
+        measured: dict[str, object] | None = None
+        if is_verified and rec is not None:
+            measured = {
+                "latency_p50_ms": rec.latency_p50_ms,
+                "latency_p99_ms": rec.latency_p99_ms,
+                "jitter_ms": rec.jitter_ms,
+                "packet_loss_pct": rec.packet_loss_pct,
+                "tested_environment": rec.tested_environment,
+                "firmware_version": rec.firmware_version,
+                "evidence_sha256": rec.evidence_sha256,
+                "record_url": rec.record_url,
+            }
+            bench_state = "verified"
+            bench_label = "Hardware qualified (Rung 4/4 — verified bench record)"
+            v3_stage = "Verification & analytical bench pass (clinical validation: not claimed)"
+        elif info.integration is IntegrationStatus.SIMULATED:
+            bench_state = "synthetic_reference"
+            bench_label = "Synthetic loopback fixture (never promoted to physical hardware)"
+            v3_stage = "Software verification fixture only"
+        elif info.integration is not IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED:
+            bench_state = "adapter_not_built"
+            bench_label = "Adapter not built yet (Rung 0/4 — planned)"
+            v3_stage = "Not evaluated (adapter precedes bench harness)"
+        else:
+            rung_num = int(qual["rung"]) if isinstance(qual["rung"], int) else 1
+            bench_state = "awaiting_physical_unit"
+            bench_label = (
+                f"Pending physical bench unit (Rung {rung_num}/4 — "
+                f"{str(qual['label']).split(' · ', 1)[-1]})"
+            )
+            v3_stage = "V3 Verification pending physical hardware replay"
+
+        dossiers[dt.value] = {
+            "device_type": dt.value,
+            "display_name": info.display_name,
+            "schema": MEASURE_QUALIFICATION_SCHEMA_V1,
+            "rung": qual["rung"],
+            "rung_label": qual["label"],
+            "verified": is_verified,
+            "bench_state": bench_state,
+            "bench_status_label": bench_label,
+            "v3_stage": v3_stage,
+            "acceptance_gates": gates,
+            "measured": measured,
+            "v3_citation": (
+                "Goldsack et al. (2020), Verification, analytical validation, and clinical "
+                "validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+            ),
+        }
+    return dossiers
+
+
+def bids_file_for_category(category: DeviceCategory) -> str:
+    """Return the canonical BIDS v1.9.0 output filename template for one device category."""
+
+    if category is DeviceCategory.EEG:
+        return "sub-01_ses-01_task-fluctara_eeg.edf (+ _channels.tsv)"
+    if category is DeviceCategory.FNIRS:
+        return "sub-01_ses-01_task-fluctara_nirs.snirf"
+    if category is DeviceCategory.HR:
+        return "sub-01_ses-01_task-fluctara_recording-cardiac_physio.tsv.gz"
+    if category is DeviceCategory.BIOFEEDBACK:
+        return "sub-01_ses-01_task-fluctara_recording-eda-ppg_physio.tsv.gz"
+    if category is DeviceCategory.HAPTIC:
+        return "sub-01_ses-01_task-fluctara_events.tsv"
+    return "sub-01_ses-01_task-fluctara_recording-context_physio.tsv.gz"
+
+
+def build_rig_builder_payload(
+    catalog: Mapping[DeviceType, DeviceInfo],
+    interfaces: Sequence[Mapping[str, object]],
+    loops: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Build selectable components, starter presets, and BIDS metadata for the rig builder."""
+
+    sites_by_device: dict[str, list[tuple[str, str]]] = {}
+    for iface in interfaces:
+        site_id = str(iface["id"])
+        site_name = str(iface["site"])
+        devices = iface.get("devices")
+        if not isinstance(devices, Sequence) or isinstance(devices, str):
+            continue
+        for dev in devices:
+            if not isinstance(dev, Mapping):
+                continue
+            dt_val = dev.get("device_type")
+            if isinstance(dt_val, str) and dt_val:
+                pairs = sites_by_device.setdefault(dt_val, [])
+                if (site_id, site_name) not in pairs:
+                    pairs.append((site_id, site_name))
+
+    items: list[dict[str, object]] = []
+    for dt in RIG_CATALOG_DEVICES:
+        info = catalog[dt]
+        pairs = sites_by_device.get(dt.value, [])
+        pub_status = (
+            "works_today"
+            if info.integration is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+            else "planned"
+        )
+        t_labels = list(
+            dict.fromkeys(
+                TRANSPORT_LABELS.get(path.transport.value, path.transport.value)
+                for path in info.paths
+            )
+        )
+        plats = list(
+            dict.fromkeys(
+                plat
+                for path in info.paths
+                for plat in TRANSPORT_PLATFORMS.get(path.transport.value, ())
+            )
+        )
+        items.append(
+            {
+                "id": dt.value,
+                "label": info.display_name,
+                "source": "catalog",
+                "role": info.category.value,
+                "site_ids": [p[0] for p in pairs],
+                "site_labels": [p[1] for p in pairs],
+                "public_status": pub_status,
+                "transports": t_labels,
+                "platforms": plats,
+                "bids_file": bids_file_for_category(info.category),
+                "a2dp_wireless": False,
+            }
+        )
+
+    for rt in RUNTIME_RIG_COMPONENTS:
+        items.append(rt.to_dict())
+
+    loop_rules = [
+        {
+            "id": str(lp["id"]),
+            "name": str(lp["name"]),
+            "source_site": str(lp["from"]),
+            "target_site": str(lp["to"]),
+            "secondary_source_site": lp.get("secondary_from"),
+            "secondary_target_site": lp.get("secondary_to"),
+            "requires_wired_audio": str(lp.get("routing_tier")) == "tier1_sub_cycle_phase_lock",
+            "requires_somatic_screen": str(lp["to"]) == "body-tactile",
+        }
+        for lp in loops
+    ]
+
+    return {
+        "max_selection": 6,
+        "items": items,
+        "presets": [dict(preset) for preset in RIG_PRESETS],
+        "loop_rules": loop_rules,
+        "bids_standard": "BIDS v1.9.0 + LSL (Lab Streaming Layer)",
+    }
+
+
+def build_haptics_and_safety_payload() -> dict[str, object]:
+    """Build cited somatic mechanoreceptor bands and fail-closed safety supervisor boundaries."""
+
+    return {
+        "visual_max_brightness": MAXIMUM_VISUAL_BRIGHTNESS,
+        "mechanoreceptors": [dict(item) for item in MECHANORECEPTORS],
+        "safety_boundaries": [dict(item) for item in SAFETY_BOUNDARIES],
+    }

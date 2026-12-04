@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Unit tests for the interactive /sensory/ laboratory payload
-"""Verify 100% statement and branch coverage and truthfulness refusals in ``public_sensory_lab``."""
+"""Verify 100% statement and branch coverage and truthfulness refusals in ``public_sensory.lab``."""
 
 from __future__ import annotations
 
@@ -14,14 +14,13 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
-from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS, QualificationRecord
-from tools.public_sensory_lab import (
-    LAB_SCHEMA_VERSION,
-    build_lab_payload,
+from tools.public_sensory import build_lab_payload, validate_lab_payload
+from tools.public_sensory.lab_catalog import LAB_SCHEMA_VERSION
+from tools.public_sensory.lab_dossiers_rigs import (
     build_qualification_dossiers,
     build_rig_builder_payload,
-    validate_lab_payload,
 )
+from tools.public_sensory_content import INTERFACE_SPECS, LOOP_SPECS, QualificationRecord
 from tools.public_sensory_site import build_snapshot
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceCategory, DeviceType
