@@ -106,6 +106,11 @@ def _client() -> TestClient:
                 methods=["GET", "POST"],
             ),
             Route(
+                "/api/v2/terra/webhook",
+                public,
+                methods=["GET", "POST"],
+            ),
+            Route(
                 "/api/v1/public-purchases/vault-other",
                 public,
                 methods=["GET"],
@@ -202,6 +207,12 @@ class TestAuthMiddleware:
         resp = _client().post("/api/v1/order-checkout/webhooks/polar")
         assert resp.status_code == 200
 
+    def test_signed_terra_webhook_bypasses_bearer_auth(self) -> None:
+        # Terra authenticates this exact POST with its HMAC. Without the
+        # allow-list the middleware returns 401 before the secret check.
+        resp = _client().post("/api/v2/terra/webhook")
+        assert resp.status_code == 200
+
     @pytest.mark.parametrize(
         ("method", "path"),
         [
@@ -235,6 +246,8 @@ class TestAuthMiddleware:
             ("GET", "/api/v1/public-purchases/vault-other"),
             ("GET", "/api/v1/order-checkout/webhooks/polar"),
             ("POST", "/api/v1/order-checkout/webhooks/polar/retry"),
+            ("GET", "/api/v2/terra/webhook"),
+            ("POST", "/api/v2/terra/webhook/retry"),
         ],
     )
     def test_purchase_account_and_wrong_method_surfaces_remain_protected(

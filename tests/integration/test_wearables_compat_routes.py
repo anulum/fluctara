@@ -910,6 +910,47 @@ class TestTerraWebhook:
         # verified-path case in this class needs one present.
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
 
+    def test_unauthenticated_delivery_reaches_the_secret_check(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No account bearer is required, and a missing secret is still 503."""
+        monkeypatch.delenv("FLUCTARA_TERRA_SIGNING_SECRET", raising=False)
+        payload = json.dumps({"type": "ping"})
+        with TestClient(create_app()) as bare:
+            response = bare.post(
+                self.URL,
+                json={"payload": payload, "signature": _terra_signature(payload)},
+            )
+        assert response.status_code == 503
+        assert "signing secret is not configured" in response.json()["detail"]
+
+    def test_signed_delivery_needs_no_account_bearer(self) -> None:
+        """A correct HMAC is accepted without an account bearer."""
+        payload = json.dumps({"type": "ping"})
+        with TestClient(create_app()) as bare:
+            response = bare.post(
+                self.URL,
+                json={"payload": payload, "signature": _terra_signature(payload)},
+            )
+        assert response.status_code == 200
+        assert response.json()["signature_verified"] is True
+
+    def test_signed_delivery_is_exempt_from_the_anonymous_quota(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An exhausted free budget does not refuse a signed Terra delivery."""
+        from fluctara.middleware import quota_manager as quota
+
+        monkeypatch.setitem(quota.TIER_QUOTAS, "free", 1)
+        payload = json.dumps({"type": "ping"})
+        body = {"payload": payload, "signature": _terra_signature(payload)}
+        metered = "/api/v1/membership/tiers/zzz-nonexistent-for-quota-test"
+        with TestClient(create_app(), client=("203.0.113.50", 50000)) as client:
+            assert client.get(metered).status_code == 404
+            assert client.get(metered).status_code == 429
+            statuses = [client.post(self.URL, json=body).status_code for _ in range(5)]
+        assert statuses == [200, 200, 200, 200, 200]
+
     def test_missing_secret_is_503(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:

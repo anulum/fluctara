@@ -37,7 +37,15 @@ _PUBLIC_PURCHASE_REQUESTS = frozenset(
         ("GET", "/api/v1/public-purchases/access-link"),
     }
 )
-_SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset({("POST", "/api/v1/order-checkout/webhooks/polar")})
+_SIGNED_PROVIDER_WEBHOOK_REQUESTS = frozenset(
+    {
+        ("POST", "/api/v1/order-checkout/webhooks/polar"),
+        # Terra authenticates this exact POST with its HMAC. The route then
+        # refuses a missing signing secret. Any other method or path stays on
+        # the bearer check, so a delivery is not accepted as an account session.
+        ("POST", "/api/v2/terra/webhook"),
+    }
+)
 _SERVICE_KEY_REQUESTS = frozenset({("POST", "/api/v1/integration-contracts/resolve")})
 _PUBLIC_PURCHASE_AUTHORIZATION_PREFIX = "/api/v1/public-purchases/access/assets/"
 _PUBLIC_PURCHASE_FILE_PREFIX = "/api/v1/public-purchases/downloads/"

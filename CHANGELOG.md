@@ -47,6 +47,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Auth, purchase, audio and review-vote budgets share one pure-ASGI limiter.** Five `BaseHTTPMiddleware` rate-limit layers no longer each wrap the body. `error_recovery` stays a library, and `causal`, `active_sensing`, `edge_runtime` and `embed` stay host libraries rather than server routes.
 
+### Fixed (2026-12-04 — Terra webhook signing and quota exemption)
+
+- **Terra webhooks reach signature verification and skip the daily quota.** `POST /api/v2/terra/webhook` is a signed provider webhook, so auth no longer answers 401 before the HMAC check. A missing signing secret still refuses the delivery. An exhausted anonymous budget does not refuse a signed delivery.
+
 ### Fixed (2026-12-04 — Align landing on-sale purchase test with single authoritative prebuilt CTA block)
 
 - Updated `tests/unit/test_landing_purchase.py` to expect the single authoritative `"Browse direct downloads"` call to action inside `#prebuilt-programmes` before the featured shelf, matching the streamlined landing page (`6b3bc75b`) and `tools/public_catalogue_site.py:replace_landing_ctas`, and added fail-closed negative controls verifying zero or duplicate `catalogue-cta` marker pairs raise `PublicationError`.
