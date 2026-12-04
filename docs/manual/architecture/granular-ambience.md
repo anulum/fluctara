@@ -67,7 +67,29 @@ Every clip is normalised to a common RMS as it enters a library, so a bed's dyna
 
 `TARGET_CLIP_RMS` and `MAX_CLIP_PEAK` together fix the largest crest factor a clip may have and still be admitted, at about 33.8 dB. Natural ambience measures roughly 13 dB of crest for steady rain and 30 dB for a creek with splashes, so the ceiling admits the range with room while still refusing a single impulse in a second of silence, which reaches about 46 dB.
 
-The consequence is that a granular library stores at a considerably lower RMS than the procedural generator produces. Ambience carrying thirty decibels of crest cannot also carry a high RMS without clipping; a low common level is what level-matching such material means. This matters when a bed level is chosen — see below.
+The consequence is that a granular library stores at a considerably lower RMS than the procedural generator produces. Ambience carrying thirty decibels of crest cannot also carry a high RMS without clipping; a low common level is what level-matching such material means.
+
+Both `GrainLibrary` (Rust and Python) and the mixer's interval receipts publish source crest explicitly:
+
+- `GrainLibrary.crest()` reports the deterministic manifest crest (`max(clip.peak) / target_clip_rms`) alongside the measured payload RMS crest, tagged with `material_crest_statistic_not_session_peak_bound`.
+- `observe_source_crest()` and `EnvironmentalMixReceipt.source_crest` report the exact rendered bed interval's RMS, sample peak, and crest factor, tagged with `observed_interval_crest_not_session_peak_bound`.
+
+Neither crest statistic is a worst-case session peak bound for arbitrary future spans, and neither replaces `BED_SAMPLE_PEAK_BOUND` in `admit_bed`.
+
+## Mixing a granular bed and bed-to-carrier balance
+
+`mix_environmental_soundscape_with_material` (and `AudioSynthesizer.granular_environmental_mix`) mixes a verified in-memory `GrainLibrary` through the same fail-closed carrier-preserving mixer, ultrasonic low-pass bed guard, equal-power crossfade, integrity probes, true-peak ceiling, and canonical receipt verifier used by procedural beds. Granular requests bind `library_id`, `library_version`, `library_samples_sha256`, `grain_frames`, and `overlap` inside `EnvironmentalSource.granular` (`source_version = "fluctara-granular-environment-v1"`), and the mixer re-verifies the in-memory library's payload digest, finiteness, clip tiling, sample rate, and per-clip peaks before rendering.
+
+Because a granular library sits near −34 dBFS RMS, reaching an audible balance under a carrier requires positive gain on the bed rather than attenuation alone. `EnvironmentalMixConfig` adds an optional `bed_to_carrier_ratio_db` field (`[-60, 0]` dB):
+
+- Leaving `bed_to_carrier_ratio_db` unset preserves byte-identical v1 attenuation semantics (`carrier_gain_db == 0.0`, `bed_gain_db in [-120, 0]`).
+- Setting `bed_to_carrier_ratio_db` permits carrier attenuation (`carrier_gain_db in [-60, 0]`) and derives the constant bed gain required to place the routed bed stem at the requested RMS ratio relative to the scaled carrier while recording `derived_bed_gain_db`, `observed_bed_to_carrier_ratio_db`, and `source_crest` in the verified receipt and enforcing every carrier probe and true-peak ceiling fail-closed.
+
+Ahead of a render, `solve_bed_carrier_balance` (mirrored identically in Rust and `fluctara.audio.ambient_headroom`) derives carrier scaling and bed gain from a source's published reference RMS and crest across the reference ladder (`−22` to `−7` dB in `3` dB steps around `−13` dB), supporting both `derive_carrier_scale` (attenuate carrier to hold the ratio) and `fixed_carrier` (hold carrier at 0 dB and clamp the ratio) without modifying `BED_SAMPLE_PEAK_BOUND` (`1.0`).
+
+## Granular catalogue entries
+
+The soundscape catalogue defines seven `2.0.0` granular source entries (`granular-gentle-{rain,forest,stream,ocean,wind,fire,night}`, `source_class = "granular_recorded"`) with overlap `16` and per-texture grain lengths (`1.2 s` for rain and stream at `13.3 Hz`; `1.5 s` for forest, ocean, wind, fire, and night at `10.7 Hz`, all below `ROUGHNESS_BAND_HZ`), leaving procedural `0.9.0`, `1.0.0`, and `1.1.0` records untouched. Granular entries start in `pending_material` lifecycle so production asset builders and chunk transport fail closed until licensed, auditioned grain libraries are bound and promoted. `bind_granular_catalogue_source` binds an in-memory verified library to a granular record copy for offline mixing and crest publication without mutating the catalogue or its lifecycle.
 
 ## Bed level in a mix
 

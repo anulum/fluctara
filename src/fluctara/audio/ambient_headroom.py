@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Final, Literal
 
 import numpy as np
 
@@ -106,6 +106,30 @@ LOGARITHMIC_FADE_FLOOR_DB = -40.0
 #: carrying a neighbouring scene's rates through it would be a claim about
 #: frequencies that are not sounding.
 BED_QUALIFIABLE_TYPES = ("binaural", "isochronic", "solfeggio")
+
+#: Contract schema for bed-to-carrier RMS balance derivations.
+BED_CARRIER_BALANCE_SCHEMA: Final = "fluctara.ambient-bed-balance.v1"
+
+#: Explicit authority boundary preventing analytical crest derivations from replacing safety bounds.
+BED_CARRIER_BALANCE_AUTHORITY: Final = "analytical_ratio_from_declared_crest_not_session_peak_bound"
+
+#: Reference bed-to-carrier RMS balance target in decibels.
+REFERENCE_BED_TO_CARRIER_RATIO_DB: Final = -13.0
+
+#: Reference balance step size in decibels.
+BED_TO_CARRIER_RATIO_STEP_DB: Final = 3.0
+
+#: Reference six-step bed-to-carrier balance ladder in decibels (`-22` to `-7` dB).
+BED_TO_CARRIER_RATIO_STEPS_DB: Final = (-22.0, -19.0, -16.0, -13.0, -10.0, -7.0)
+
+#: Minimum permitted bed-to-carrier RMS balance ratio in decibels.
+MIN_BED_TO_CARRIER_RATIO_DB: Final = -60.0
+
+#: Maximum permitted bed-to-carrier RMS balance ratio in decibels.
+MAX_BED_TO_CARRIER_RATIO_DB: Final = 0.0
+
+#: Policy governing how carrier amplitude interacts with a target bed-to-carrier ratio.
+CarrierBalancePolicy = Literal["derive_carrier_scale", "fixed_carrier"]
 
 
 def _clamp01(value: float) -> float:
@@ -592,4 +616,195 @@ def admit_bed(
         reason_code="ambient_bed_clamped",
         carrier_peak_linear=peak.linear,
         headroom_linear=headroom_linear,
+    )
+
+
+@dataclass(frozen=True)
+class BedCarrierBalance:
+    """Deterministic bed-to-carrier balance solution derived from source crest.
+
+    Mirrors ``fluctara_audio::BedCarrierBalance`` field for field. Neither policy
+    modifies ``BED_SAMPLE_PEAK_BOUND`` or weakens the existing ``admit_bed`` gate.
+    """
+
+    policy: CarrierBalancePolicy
+    requested_ratio_db: float
+    achieved_ratio_db: float
+    carrier_scale_linear: float
+    carrier_gain_db: float
+    scaled_carrier_peak_linear: float
+    scaled_carrier_rms_dbfs: float
+    bed_gain_linear: float
+    bed_gain_db: float
+    resulting_bed_rms_dbfs: float
+    predicted_peak_sum_linear: float
+    peak_sum_ceiling_linear: float
+    clamped: bool
+    authority: str = BED_CARRIER_BALANCE_AUTHORITY
+
+    def document(self) -> dict[str, Any]:
+        """Return the balance solution as a JSON-ready contract mapping."""
+        return {
+            "schema_version": BED_CARRIER_BALANCE_SCHEMA,
+            "policy": self.policy,
+            "requested_ratio_db": self.requested_ratio_db,
+            "achieved_ratio_db": self.achieved_ratio_db,
+            "carrier_scale_linear": self.carrier_scale_linear,
+            "carrier_gain_db": self.carrier_gain_db,
+            "scaled_carrier_peak_linear": self.scaled_carrier_peak_linear,
+            "scaled_carrier_rms_dbfs": self.scaled_carrier_rms_dbfs,
+            "bed_gain_linear": self.bed_gain_linear,
+            "bed_gain_db": self.bed_gain_db,
+            "resulting_bed_rms_dbfs": self.resulting_bed_rms_dbfs,
+            "predicted_peak_sum_linear": self.predicted_peak_sum_linear,
+            "peak_sum_ceiling_linear": self.peak_sum_ceiling_linear,
+            "clamped": self.clamped,
+            "authority": self.authority,
+        }
+
+
+def solve_bed_carrier_balance(
+    *,
+    carrier_peak_linear: float,
+    bed_reference_rms_linear: float,
+    bed_crest_db: float,
+    requested_ratio_db: float = REFERENCE_BED_TO_CARRIER_RATIO_DB,
+    carrier_crest_linear: float = math.sqrt(2.0),
+    peak_sum_ceiling_linear: float = PEAK_SUM_CEILING_LINEAR,
+    policy: CarrierBalancePolicy = "derive_carrier_scale",
+) -> BedCarrierBalance:
+    """Solve carrier scaling and bed gain for a requested bed-to-carrier RMS balance.
+
+    Parameters
+    ----------
+    carrier_peak_linear:
+        Declared carrier peak amplitude in ``(0, 1]``.
+    bed_reference_rms_linear:
+        Source reference RMS in linear units (for example ``0.02`` for granular libraries).
+    bed_crest_db:
+        Published source crest factor in decibels, in ``[0, 60]``.
+    requested_ratio_db:
+        Target bed-to-carrier RMS balance in ``[-60, 0]`` dB (default ``-13.0``).
+    carrier_crest_linear:
+        Carrier peak-to-RMS ratio (``>= 1.0``, default ``sqrt(2)`` for sinusoidal carriers).
+    peak_sum_ceiling_linear:
+        Summed peak ceiling in ``(0, 1]`` (default ``PEAK_SUM_CEILING_LINEAR``).
+    policy:
+        ``"derive_carrier_scale"`` attenuates the carrier (never above unity) to hold
+        the exact requested ratio; ``"fixed_carrier"`` holds carrier gain at 0 dB and
+        clamps the achieved bed ratio to fit the remaining headroom.
+
+    Returns
+    -------
+    BedCarrierBalance
+        Exact carrier scale, bed gain (positive when required for low-RMS granular
+        material), achieved ratio, and predicted peak sum.
+
+    Raises
+    ------
+    ValueError
+        If any input is non-finite or out of range, or if ``policy="fixed_carrier"``
+        receives a carrier already at or above ``peak_sum_ceiling_linear``.
+    """
+    if not math.isfinite(carrier_peak_linear) or not 0.0 < carrier_peak_linear <= 1.0:
+        raise ValueError("carrier_peak_linear_out_of_range")
+    if not math.isfinite(carrier_crest_linear) or carrier_crest_linear < 1.0:
+        raise ValueError("carrier_crest_linear_out_of_range")
+    if not math.isfinite(bed_reference_rms_linear) or bed_reference_rms_linear <= 0.0:
+        raise ValueError("bed_reference_rms_linear_out_of_range")
+    if not math.isfinite(bed_crest_db) or not 0.0 <= bed_crest_db <= 60.0:
+        raise ValueError("bed_crest_db_out_of_range")
+    if (
+        not math.isfinite(requested_ratio_db)
+        or not MIN_BED_TO_CARRIER_RATIO_DB <= requested_ratio_db <= MAX_BED_TO_CARRIER_RATIO_DB
+    ):
+        raise ValueError("bed_to_carrier_ratio_db_out_of_range")
+    if not math.isfinite(peak_sum_ceiling_linear) or not 0.0 < peak_sum_ceiling_linear <= 1.0:
+        raise ValueError("peak_sum_ceiling_linear_out_of_range")
+
+    carrier_rms_linear = carrier_peak_linear / carrier_crest_linear
+    bed_crest_linear = 10.0 ** (bed_crest_db / 20.0)
+    requested_ratio_linear = 10.0 ** (requested_ratio_db / 20.0)
+
+    if policy == "derive_carrier_scale":
+        unscaled_peak_sum = (
+            carrier_peak_linear + carrier_rms_linear * requested_ratio_linear * bed_crest_linear
+        )
+        carrier_scale_linear = min(1.0, peak_sum_ceiling_linear / unscaled_peak_sum)
+        achieved_ratio_linear = requested_ratio_linear
+        achieved_ratio_db = requested_ratio_db
+        clamped = False
+    elif policy == "fixed_carrier":
+        headroom = peak_sum_ceiling_linear - carrier_peak_linear
+        if headroom <= 0.0:
+            raise ValueError("carrier_peak_exceeds_ceiling")
+        max_bed_rms = headroom / bed_crest_linear
+        max_ratio_linear = max_bed_rms / carrier_rms_linear
+        if requested_ratio_linear <= max_ratio_linear:
+            achieved_ratio_linear = requested_ratio_linear
+            achieved_ratio_db = requested_ratio_db
+            clamped = False
+        else:
+            achieved_ratio_linear = max_ratio_linear
+            achieved_ratio_db = 20.0 * math.log10(max_ratio_linear)
+            clamped = True
+        carrier_scale_linear = 1.0
+    else:
+        raise ValueError("unsupported_carrier_balance_policy")
+
+    scaled_carrier_peak_linear = carrier_scale_linear * carrier_peak_linear
+    scaled_carrier_rms_linear = carrier_scale_linear * carrier_rms_linear
+    bed_rms_target = scaled_carrier_rms_linear * achieved_ratio_linear
+    bed_gain_linear = bed_rms_target / bed_reference_rms_linear
+    bed_gain_db = 20.0 * math.log10(bed_gain_linear)
+    carrier_gain_db = (
+        0.0
+        if abs(carrier_scale_linear - 1.0) <= 2.220446049250313e-16
+        else 20.0 * math.log10(carrier_scale_linear)
+    )
+    predicted_peak_sum_linear = scaled_carrier_peak_linear + bed_rms_target * bed_crest_linear
+
+    return BedCarrierBalance(
+        policy=policy,
+        requested_ratio_db=requested_ratio_db,
+        achieved_ratio_db=achieved_ratio_db,
+        carrier_scale_linear=carrier_scale_linear,
+        carrier_gain_db=carrier_gain_db,
+        scaled_carrier_peak_linear=scaled_carrier_peak_linear,
+        scaled_carrier_rms_dbfs=20.0 * math.log10(scaled_carrier_rms_linear),
+        bed_gain_linear=bed_gain_linear,
+        bed_gain_db=bed_gain_db,
+        resulting_bed_rms_dbfs=20.0 * math.log10(bed_rms_target),
+        predicted_peak_sum_linear=predicted_peak_sum_linear,
+        peak_sum_ceiling_linear=peak_sum_ceiling_linear,
+        clamped=clamped,
+    )
+
+
+def solve_carrier_plan_balance(
+    carrier: AmbientCarrier,
+    *,
+    bed_reference_rms_linear: float,
+    bed_crest_db: float,
+    requested_ratio_db: float = REFERENCE_BED_TO_CARRIER_RATIO_DB,
+    carrier_crest_linear: float = math.sqrt(2.0),
+    peak_sum_ceiling_linear: float = PEAK_SUM_CEILING_LINEAR,
+    policy: CarrierBalancePolicy = "derive_carrier_scale",
+) -> BedCarrierBalance:
+    """Solve bed-to-carrier balance against a declared multi-scene carrier plan.
+
+    Refuses plans containing unqualifiable scenes before computing the worst-case
+    carrier peak via :func:`carrier_worst_case_peak`.
+    """
+    if unqualifiable_scenes(carrier):
+        raise ValueError("ambient_bed_scene_unqualifiable")
+    peak = carrier_worst_case_peak(carrier)
+    return solve_bed_carrier_balance(
+        carrier_peak_linear=peak.linear,
+        carrier_crest_linear=carrier_crest_linear,
+        bed_reference_rms_linear=bed_reference_rms_linear,
+        bed_crest_db=bed_crest_db,
+        requested_ratio_db=requested_ratio_db,
+        peak_sum_ceiling_linear=peak_sum_ceiling_linear,
+        policy=policy,
     )

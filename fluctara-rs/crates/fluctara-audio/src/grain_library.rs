@@ -39,6 +39,7 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -54,8 +55,14 @@ pub const SAMPLES_NAME: &str = "samples.f32";
 pub const SUPPORTED_SAMPLE_RATES: [u32; 2] = [44_100, 48_000];
 /// Longest library that will be read, in seconds of material.
 pub const MAX_LIBRARY_SECONDS: f64 = 600.0;
+/// Level every clip is normalised to when built, in linear RMS (−34 dBFS).
+pub const TARGET_CLIP_RMS: f64 = 0.02;
 /// Largest peak a clip may carry, leaving the ceiling to the headroom policy.
 pub const MAX_CLIP_PEAK: f64 = 0.98;
+/// Largest crest factor a clip may carry under [`TARGET_CLIP_RMS`] and [`MAX_CLIP_PEAK`].
+pub const MAX_ADMITTED_CREST_LINEAR: f64 = MAX_CLIP_PEAK / TARGET_CLIP_RMS;
+/// Authority statement distinguishing library crest statistics from worst-case peak bounds.
+pub const GRAIN_LIBRARY_CREST_AUTHORITY: &str = "material_crest_statistic_not_session_peak_bound";
 /// Largest manifest that will be read, in bytes.
 pub const MAX_MANIFEST_BYTES: usize = 1_048_576;
 
@@ -72,6 +79,56 @@ pub struct GrainClipRecord {
     pub peak: f64,
 }
 
+impl GrainClipRecord {
+    /// Return this clip's linear crest factor against `target_clip_rms`.
+    pub fn crest_factor_linear(&self, target_clip_rms: f64) -> f64 {
+        if !target_clip_rms.is_finite() || target_clip_rms <= 0.0 {
+            return 0.0;
+        }
+        self.peak / target_clip_rms
+    }
+
+    /// Return this clip's crest factor in decibels against `target_clip_rms`.
+    pub fn crest_factor_db(&self, target_clip_rms: f64) -> f64 {
+        let ratio = self.crest_factor_linear(target_clip_rms);
+        if ratio <= 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        20.0 * ratio.log10()
+    }
+}
+
+/// Published level and crest summary for a verified grain library.
+///
+/// Separates the deterministic manifest peak crest (`max(clip.peak) / target_clip_rms`)
+/// from the measured payload RMS crest (computed in ascending frame order). Neither
+/// figure is a hard worst-case peak bound over arbitrary future sessions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GrainLibraryCrest {
+    /// Declared target clip RMS the library was normalised to, in linear units.
+    pub target_clip_rms_linear: f64,
+    /// `20 * log10(target_clip_rms_linear)` in dBFS.
+    pub target_clip_rms_dbfs: f64,
+    /// Largest sample magnitude across every clip in the manifest.
+    pub material_peak_linear: f64,
+    /// `20 * log10(material_peak_linear)` in dBFS.
+    pub material_peak_dbfs: f64,
+    /// Deterministic `material_peak_linear / target_clip_rms_linear`.
+    pub material_crest_factor_linear: f64,
+    /// Deterministic `20 * log10(material_crest_factor_linear)` in decibels.
+    pub material_crest_factor_db: f64,
+    /// Measured RMS over the verified payload in ascending frame order.
+    pub measured_rms_linear: f64,
+    /// `20 * log10(measured_rms_linear)` in dBFS.
+    pub measured_rms_dbfs: f64,
+    /// Measured `material_peak_linear / measured_rms_linear`.
+    pub measured_crest_factor_linear: f64,
+    /// Measured `20 * log10(measured_crest_factor_linear)` in decibels.
+    pub measured_crest_factor_db: f64,
+    /// Explicit authority boundary preventing statistical crests from replacing safety bounds.
+    pub authority: String,
+}
+
 /// A library's identity and clip table, before any payload has been read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrainLibraryManifest {
@@ -81,12 +138,41 @@ pub struct GrainLibraryManifest {
     pub library_version: String,
     /// The rate the material is stored at, and the only rate it may serve.
     pub sample_rate_hz: u32,
+    /// Target RMS level each clip was normalised to, in linear units.
+    pub target_clip_rms: f64,
     /// Hex digest over the payload, part of a granular source's identity.
     pub samples_sha256: String,
     /// Frames the clip table covers.
     pub total_frames: usize,
     /// The clip table, in payload order.
     pub clips: Vec<GrainClipRecord>,
+}
+
+impl GrainLibraryManifest {
+    /// Return the largest recorded clip peak across the library.
+    pub fn material_peak_linear(&self) -> f64 {
+        self.clips
+            .iter()
+            .map(|clip| clip.peak)
+            .fold(0.0_f64, f64::max)
+    }
+
+    /// Return the deterministic material crest factor (`material_peak / target_clip_rms`).
+    pub fn material_crest_factor_linear(&self) -> f64 {
+        if !self.target_clip_rms.is_finite() || self.target_clip_rms <= 0.0 {
+            return 0.0;
+        }
+        self.material_peak_linear() / self.target_clip_rms
+    }
+
+    /// Return the deterministic material crest factor in decibels.
+    pub fn material_crest_factor_db(&self) -> f64 {
+        let ratio = self.material_crest_factor_linear();
+        if ratio <= 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        20.0 * ratio.log10()
+    }
 }
 
 /// A verified library: its manifest and its material.
@@ -107,6 +193,135 @@ impl GrainLibrary {
     /// Return how much material the library holds, in seconds.
     pub fn duration_seconds(&self) -> f64 {
         self.samples.len() as f64 / f64::from(self.manifest.sample_rate_hz)
+    }
+
+    /// Return the measured linear RMS of the payload accumulated in ascending frame order.
+    pub fn measured_rms_linear(&self) -> f64 {
+        if self.samples.is_empty() {
+            return 0.0;
+        }
+        let mean_square = self
+            .samples
+            .iter()
+            .map(|&sample| {
+                let value = f64::from(sample);
+                value * value
+            })
+            .sum::<f64>()
+            / self.samples.len() as f64;
+        mean_square.sqrt()
+    }
+
+    /// Return the published material and measured crest summary for this library.
+    pub fn crest(&self) -> GrainLibraryCrest {
+        let target_rms = self.manifest.target_clip_rms;
+        let peak = self.manifest.material_peak_linear();
+        let material_crest = self.manifest.material_crest_factor_linear();
+        let measured_rms = self.measured_rms_linear();
+        let measured_crest = if measured_rms > 0.0 {
+            peak / measured_rms
+        } else {
+            0.0
+        };
+        let to_db = |value: f64| {
+            if value > 0.0 {
+                20.0 * value.log10()
+            } else {
+                f64::NEG_INFINITY
+            }
+        };
+        GrainLibraryCrest {
+            target_clip_rms_linear: target_rms,
+            target_clip_rms_dbfs: to_db(target_rms),
+            material_peak_linear: peak,
+            material_peak_dbfs: to_db(peak),
+            material_crest_factor_linear: material_crest,
+            material_crest_factor_db: to_db(material_crest),
+            measured_rms_linear: measured_rms,
+            measured_rms_dbfs: to_db(measured_rms),
+            measured_crest_factor_linear: measured_crest,
+            measured_crest_factor_db: to_db(measured_crest),
+            authority: GRAIN_LIBRARY_CREST_AUTHORITY.to_string(),
+        }
+    }
+
+    /// Re-verify that this in-memory library's payload still satisfies its manifest.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when clip tiling, sample rate, target RMS, finiteness,
+    /// SHA-256 payload digest, or any per-clip peak disagrees with the manifest.
+    pub fn verify(&self) -> Result<(), String> {
+        if !SUPPORTED_SAMPLE_RATES.contains(&self.manifest.sample_rate_hz) {
+            return Err("library sample rate is not one the transport serves".to_string());
+        }
+        if !self.manifest.target_clip_rms.is_finite()
+            || self.manifest.target_clip_rms <= 0.0
+            || self.manifest.target_clip_rms > MAX_CLIP_PEAK
+        {
+            return Err("library manifest has invalid target_clip_rms".to_string());
+        }
+        if self.manifest.clips.is_empty() || self.manifest.total_frames == 0 {
+            return Err("library manifest has no clip table".to_string());
+        }
+        if self.manifest.total_frames as f64
+            > MAX_LIBRARY_SECONDS * f64::from(self.manifest.sample_rate_hz)
+        {
+            return Err("library holds more material than the maximum".to_string());
+        }
+        let mut expected_start = 0_usize;
+        for (index, clip) in self.manifest.clips.iter().enumerate() {
+            if clip.extent.start_frame != expected_start {
+                return Err("clip table leaves a gap or an overlap".to_string());
+            }
+            if clip.extent.frame_count == 0 {
+                return Err("clip is empty".to_string());
+            }
+            if self.manifest.clips[..index]
+                .iter()
+                .any(|seen| seen.clip_id == clip.clip_id)
+            {
+                return Err("clip identifier is not unique".to_string());
+            }
+            expected_start = expected_start
+                .checked_add(clip.extent.frame_count)
+                .ok_or_else(|| "clip table extent overflows".to_string())?;
+        }
+        if expected_start != self.manifest.total_frames {
+            return Err("clip table does not cover the declared material".to_string());
+        }
+        if self.samples.len() != self.manifest.total_frames {
+            return Err("library payload length does not match the clip table".to_string());
+        }
+        if self.samples.iter().any(|sample| !sample.is_finite()) {
+            return Err("library payload carries a non-finite sample".to_string());
+        }
+        let mut digest = Sha256::new();
+        for &sample in &self.samples {
+            digest.update(sample.to_le_bytes());
+        }
+        let computed = digest
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if computed != self.manifest.samples_sha256 {
+            return Err("library payload does not match its digest".to_string());
+        }
+        for clip in &self.manifest.clips {
+            let stored = &self.samples
+                [clip.extent.start_frame..clip.extent.start_frame + clip.extent.frame_count];
+            let peak = stored
+                .iter()
+                .fold(0.0_f32, |largest, sample| largest.max(sample.abs()));
+            if f64::from(peak) != clip.peak {
+                return Err("clip peak does not match the payload".to_string());
+            }
+            if clip.peak <= 0.0 || clip.peak > MAX_CLIP_PEAK {
+                return Err("clip peak is outside the permitted range".to_string());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -200,6 +415,13 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<GrainLibraryManifest, String> {
         .and_then(|rate| u32::try_from(rate).ok())
         .filter(|rate| SUPPORTED_SAMPLE_RATES.contains(rate))
         .ok_or_else(|| "library sample rate is not one the transport serves".to_string())?;
+    let target_clip_rms = match document.get("target_clip_rms") {
+        None => TARGET_CLIP_RMS,
+        Some(value) => value
+            .as_f64()
+            .filter(|rms| rms.is_finite() && *rms > 0.0 && *rms <= MAX_CLIP_PEAK)
+            .ok_or_else(|| "library manifest has invalid target_clip_rms".to_string())?,
+    };
     let samples_sha256 = document
         .get("samples_sha256")
         .and_then(Value::as_str)
@@ -241,6 +463,7 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<GrainLibraryManifest, String> {
         library_id,
         library_version,
         sample_rate_hz,
+        target_clip_rms,
         samples_sha256,
         total_frames,
         clips,
@@ -602,5 +825,61 @@ mod tests {
             load_library(&directory),
             Err("library has no manifest".to_string())
         );
+    }
+
+    /// Published library crest separates deterministic clip-peak crest from measured payload RMS.
+    #[test]
+    fn library_publishes_material_and_measured_crest_and_re_verifies_in_memory() {
+        let (samples, payload) = material();
+        let mut document = manifest_document(&samples, &payload);
+        document["target_clip_rms"] = json!(TARGET_CLIP_RMS);
+        let manifest = parse_manifest(document.to_string().as_bytes()).expect("manifest");
+        assert!((manifest.target_clip_rms - TARGET_CLIP_RMS).abs() < 1e-12);
+        let decoded = verify_payload(&manifest, &payload).expect("payload");
+        let library = GrainLibrary {
+            manifest,
+            samples: decoded,
+        };
+        library.verify().expect("in-memory verification");
+
+        let crest = library.crest();
+        assert_eq!(crest.authority, GRAIN_LIBRARY_CREST_AUTHORITY);
+        assert!((crest.target_clip_rms_linear - TARGET_CLIP_RMS).abs() < 1e-12);
+        assert!((crest.material_peak_linear - peak_of(&samples)).abs() < 1e-12);
+        let expected_material_crest = peak_of(&samples) / TARGET_CLIP_RMS;
+        assert!((crest.material_crest_factor_linear - expected_material_crest).abs() < 1e-12);
+        assert!(
+            (crest.material_crest_factor_db - 20.0 * expected_material_crest.log10()).abs() < 1e-12
+        );
+        assert!(crest.measured_rms_linear > 0.0);
+        assert!(
+            (crest.measured_crest_factor_db
+                - 20.0 * (peak_of(&samples) / crest.measured_rms_linear).log10())
+            .abs()
+                < 1e-12
+        );
+
+        let clip0_crest = library.manifest.clips[0].crest_factor_db(TARGET_CLIP_RMS);
+        assert!(clip0_crest.is_finite() && clip0_crest > 0.0);
+        assert_eq!(library.manifest.clips[0].crest_factor_linear(0.0), 0.0);
+        assert!(library.manifest.clips[0].crest_factor_db(0.0).is_infinite());
+
+        // Tampering an in-memory sample after load is caught by verify().
+        let mut tampered = library.clone();
+        tampered.samples[10] = -tampered.samples[10];
+        assert_eq!(
+            tampered.verify(),
+            Err("library payload does not match its digest".to_string())
+        );
+
+        // Invalid target_clip_rms in manifest is rejected.
+        for bad_rms in [json!(0.0), json!(-0.02), json!(1.5), json!("0.02")] {
+            let mut bad_doc = manifest_document(&samples, &payload);
+            bad_doc["target_clip_rms"] = bad_rms;
+            assert_eq!(
+                parse_manifest(bad_doc.to_string().as_bytes()),
+                Err("library manifest has invalid target_clip_rms".to_string())
+            );
+        }
     }
 }

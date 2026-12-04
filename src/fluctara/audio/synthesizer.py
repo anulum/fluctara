@@ -156,6 +156,17 @@ ProbeKindName = Literal["binaural", "isochronic", "generic"]
 
 
 @dataclass(frozen=True)
+class GranularSourceParams:
+    """Pinned granular rendering parameters bound into mixer requests and receipts."""
+
+    library_id: str
+    library_version: str
+    library_samples_sha256: str
+    grain_frames: int
+    overlap: int
+
+
+@dataclass(frozen=True)
 class EnvironmentalSourceParams:
     """Immutable identity for one approved deterministic environment source."""
 
@@ -163,6 +174,7 @@ class EnvironmentalSourceParams:
     source_id: str = "rain-default"
     source_version: str = "fluctara-procedural-environment-v1"
     seed: int = 42
+    granular: GranularSourceParams | None = None
 
 
 @dataclass(frozen=True)
@@ -197,6 +209,7 @@ class EnvironmentalMixParams:
     bed_gain_db: float = -30.0
     true_peak_ceiling_dbtp: float = -1.0
     crossfade: dict[str, Any] | None = None
+    bed_to_carrier_ratio_db: float | None = None
 
 
 @dataclass(frozen=True)
@@ -739,14 +752,23 @@ class AudioSynthesizer:
                 "authoritative environmental mixer unavailable; rebuild fluctara_engine"
             ) from exc
 
-        config = {
+        source_doc: dict[str, Any] = {
+            "kind": params.source.kind,
+            "source_id": params.source.source_id,
+            "source_version": params.source.source_version,
+            "seed": params.source.seed,
+        }
+        if params.source.granular is not None:
+            source_doc["granular"] = {
+                "library_id": params.source.granular.library_id,
+                "library_version": params.source.granular.library_version,
+                "library_samples_sha256": params.source.granular.library_samples_sha256,
+                "grain_frames": params.source.granular.grain_frames,
+                "overlap": params.source.granular.overlap,
+            }
+        config: dict[str, Any] = {
             "schema_version": "fluctara.environmental_mix.v1",
-            "source": {
-                "kind": params.source.kind,
-                "source_id": params.source.source_id,
-                "source_version": params.source.source_version,
-                "seed": params.source.seed,
-            },
+            "source": source_doc,
             "sample_rate_hz": self.sample_rate,
             "start_frame": params.start_frame,
             "frame_count": frame_count,
@@ -771,6 +793,8 @@ class AudioSynthesizer:
             ],
             "crossfade": params.crossfade,
         }
+        if params.bed_to_carrier_ratio_db is not None:
+            config["bed_to_carrier_ratio_db"] = params.bed_to_carrier_ratio_db
         config_json = json.dumps(config, allow_nan=False, separators=(",", ":"), sort_keys=True)
         output, environmental, receipt_json = py_mix_environmental_soundscape(
             [channel.tolist() for channel in planar], config_json
@@ -781,6 +805,173 @@ class AudioSynthesizer:
             [np.asarray(channel, dtype=np.float32) for channel in environmental],
             cast(dict[str, Any], receipt),
         )
+
+    def granular_environmental_mix(
+        self,
+        carrier_channels: list[npt.NDArray[np.floating[Any]]],
+        params: EnvironmentalMixParams,
+        *,
+        library_manifest_json: str,
+        library_samples: npt.NDArray[np.floating[Any]],
+        previous_library_manifest_json: str | None = None,
+        previous_library_samples: npt.NDArray[np.floating[Any]] | None = None,
+        ultrasonic_bed_guard: bool = False,
+        sample_budget: int = 2_000_000,
+    ) -> tuple[list[npt.NDArray[np.float32]], list[npt.NDArray[np.float32]], dict[str, Any]]:
+        """Mix planar carrier PCM with a verified in-memory granular bed via Rust.
+
+        Parameters
+        ----------
+        carrier_channels:
+            Planar finite float arrays of equal length.
+        params:
+            Environmental mix configuration whose source declares granular parameters
+            (and optionally ``bed_to_carrier_ratio_db``).
+        library_manifest_json:
+            Canonical UTF-8 JSON manifest of the verified current grain library.
+        library_samples:
+            Mono float32 samples of the verified current grain library.
+        previous_library_manifest_json:
+            Optional UTF-8 JSON manifest for a distinct crossfade previous library.
+        previous_library_samples:
+            Optional mono float32 samples for a distinct crossfade previous library.
+        ultrasonic_bed_guard:
+            When True, applies the linear-phase ultrasonic low-pass bed guard.
+        sample_budget:
+            Maximum total planar carrier samples accepted at the Python boundary.
+
+        Returns
+        -------
+        tuple of (list of ndarray, list of ndarray, dict)
+            Composite channels, routed environmental channels, and parsed receipt.
+        """
+        if type(sample_budget) is not int or not 1 <= sample_budget <= 3_840_000:
+            raise ValueError("sample_budget must be an integer in 1..=3,840,000")
+        if not carrier_channels:
+            raise ValueError("at least one carrier channel is required")
+        planar = [np.asarray(channel, dtype=np.float32) for channel in carrier_channels]
+        frame_count = int(planar[0].size)
+        if frame_count <= 0 or any(channel.ndim != 1 for channel in planar):
+            raise ValueError("carrier channels must be non-empty one-dimensional arrays")
+        if any(channel.size != frame_count for channel in planar):
+            raise ValueError("carrier channels must have identical frame counts")
+        if frame_count * len(planar) > sample_budget:
+            raise ValueError("environmental mix exceeds the Python boundary sample budget")
+        if any(not np.isfinite(channel).all() for channel in planar):
+            raise ValueError("carrier channels must contain only finite samples")
+        current_samples = np.asarray(library_samples, dtype=np.float32)
+        if current_samples.ndim != 1 or current_samples.size == 0:
+            raise ValueError("library_samples must be a non-empty one-dimensional array")
+        if (previous_library_manifest_json is None) != (previous_library_samples is None):
+            raise ValueError("previous library manifest and samples must be supplied together")
+        prev_samples_list: list[float] | None = None
+        if previous_library_samples is not None:
+            prev_arr = np.asarray(previous_library_samples, dtype=np.float32)
+            if prev_arr.ndim != 1 or prev_arr.size == 0:
+                raise ValueError(
+                    "previous_library_samples must be a non-empty one-dimensional array"
+                )
+            prev_samples_list = prev_arr.tolist()
+        try:
+            from fluctara_engine import py_mix_granular_soundscape
+        except ImportError as exc:
+            raise RuntimeError(
+                "authoritative granular mixer unavailable; rebuild fluctara_engine"
+            ) from exc
+
+        source_doc: dict[str, Any] = {
+            "kind": params.source.kind,
+            "source_id": params.source.source_id,
+            "source_version": params.source.source_version,
+            "seed": params.source.seed,
+        }
+        if params.source.granular is not None:
+            source_doc["granular"] = {
+                "library_id": params.source.granular.library_id,
+                "library_version": params.source.granular.library_version,
+                "library_samples_sha256": params.source.granular.library_samples_sha256,
+                "grain_frames": params.source.granular.grain_frames,
+                "overlap": params.source.granular.overlap,
+            }
+        config: dict[str, Any] = {
+            "schema_version": "fluctara.environmental_mix.v1",
+            "source": source_doc,
+            "sample_rate_hz": self.sample_rate,
+            "start_frame": params.start_frame,
+            "frame_count": frame_count,
+            "carrier_gain_db": params.carrier_gain_db,
+            "bed_gain_db": params.bed_gain_db,
+            "true_peak_ceiling_dbtp": params.true_peak_ceiling_dbtp,
+            "channel_map": params.channel_map,
+            "bed_routes": params.bed_routes,
+            "probes": [
+                {
+                    "probe_id": probe.probe_id,
+                    "kind": probe.kind,
+                    "channels": probe.channels,
+                    "carrier_hz": probe.carrier_hz,
+                    "secondary_carrier_hz": probe.secondary_carrier_hz,
+                    "modulation_hz": probe.modulation_hz,
+                    "spectral_half_width_hz": probe.spectral_half_width_hz,
+                    "min_spectral_margin_db": probe.min_spectral_margin_db,
+                    "min_temporal_margin_db": probe.min_temporal_margin_db,
+                }
+                for probe in params.probes
+            ],
+            "crossfade": params.crossfade,
+        }
+        if params.bed_to_carrier_ratio_db is not None:
+            config["bed_to_carrier_ratio_db"] = params.bed_to_carrier_ratio_db
+        config_json = json.dumps(config, allow_nan=False, separators=(",", ":"), sort_keys=True)
+        previous_pair: tuple[str, list[float]] | None = (
+            (previous_library_manifest_json, prev_samples_list)
+            if previous_library_manifest_json is not None and prev_samples_list is not None
+            else None
+        )
+        output, environmental, receipt_json = py_mix_granular_soundscape(
+            [channel.tolist() for channel in planar],
+            config_json,
+            library_manifest_json,
+            current_samples.tolist(),
+            previous_pair,
+            ultrasonic_bed_guard,
+        )
+        receipt = json.loads(receipt_json)
+        return (
+            [np.asarray(channel, dtype=np.float32) for channel in output],
+            [np.asarray(channel, dtype=np.float32) for channel in environmental],
+            cast(dict[str, Any], receipt),
+        )
+
+    def render_grains_native(
+        self,
+        samples: npt.NDArray[np.floating[Any]],
+        clips: list[tuple[int, int]],
+        grain_frames: int,
+        overlap: int,
+        seed: int,
+        start_frame: int,
+        frame_count: int,
+    ) -> npt.NDArray[np.float32]:
+        """Render a deterministic granular span through the compiled Rust kernel."""
+        mono = np.asarray(samples, dtype=np.float32)
+        if mono.ndim != 1 or mono.size == 0:
+            raise ValueError("samples must be a non-empty one-dimensional array")
+        try:
+            from fluctara_engine import py_render_grains
+        except ImportError as exc:
+            raise RuntimeError(
+                "authoritative granular renderer unavailable; rebuild fluctara_engine"
+            ) from exc
+        rendered = py_render_grains(
+            mono.tolist(),
+            clips,
+            (grain_frames, overlap),
+            seed,
+            start_frame,
+            frame_count,
+        )
+        return np.asarray(rendered, dtype=np.float32)
 
     def procedural_soundscape_asset(
         self, params: ProceduralSoundscapeAssetParams

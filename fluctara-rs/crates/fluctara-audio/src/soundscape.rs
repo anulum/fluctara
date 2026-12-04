@@ -21,6 +21,8 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::grain_library::GrainLibrary;
+use crate::granular::{GrainSchedule, render_grains};
 use crate::quality::{QualityConfig, analyze_quality};
 
 /// Request contract understood by this implementation.
@@ -29,8 +31,27 @@ pub const ENVIRONMENTAL_MIX_SCHEMA: &str = "fluctara.environmental_mix.v1";
 pub const ENVIRONMENTAL_RECEIPT_SCHEMA: &str = "fluctara.environmental_mix_receipt.v1";
 /// Procedural generator identity. Algorithm changes require a new version.
 pub const PROCEDURAL_SOURCE_VERSION: &str = "fluctara-procedural-environment-v1";
+/// Granular generator identity. Algorithm changes require a new version.
+pub const GRANULAR_SOURCE_VERSION: &str = "fluctara-granular-environment-v1";
 /// Integrity-observation algorithm identity.
 pub const ENVIRONMENTAL_INTEGRITY_ALGORITHM: &str = "fluctara-environmental-integrity-v1";
+/// Authority label for interval-level source crest observations.
+pub const SOURCE_CREST_AUTHORITY: &str = "observed_interval_crest_not_session_peak_bound";
+/// Authority label for analytical bed-to-carrier balance derivations.
+pub const BED_CARRIER_BALANCE_AUTHORITY: &str =
+    "analytical_ratio_from_declared_crest_not_session_peak_bound";
+/// Reference bed-to-carrier RMS balance target in decibels.
+pub const REFERENCE_BED_TO_CARRIER_RATIO_DB: f64 = -13.0;
+/// Reference balance step size in decibels.
+pub const BED_TO_CARRIER_RATIO_STEP_DB: f64 = 3.0;
+/// Reference six-step bed-to-carrier balance ladder in decibels (`-22` to `-7` dB).
+pub const BED_TO_CARRIER_RATIO_STEPS_DB: [f64; 6] = [-22.0, -19.0, -16.0, -13.0, -10.0, -7.0];
+/// Minimum permitted bed-to-carrier RMS balance ratio in decibels.
+pub const MIN_BED_TO_CARRIER_RATIO_DB: f64 = -60.0;
+/// Maximum permitted bed-to-carrier RMS balance ratio in decibels.
+pub const MAX_BED_TO_CARRIER_RATIO_DB: f64 = 0.0;
+/// Maximum derived bed gain permitted in ratio-balance mode, in decibels.
+pub const MAX_DERIVED_BED_GAIN_DB: f64 = 36.0;
 /// Nominal upper audible passband edge (in hertz) for the ultrasonic soundscape bed guard.
 pub const ULTRASONIC_BED_GUARD_CUTOFF_HZ: f64 = 17_000.0;
 /// Stopband floor edge (in hertz) above which the ultrasonic bed guard guarantees `< -60 dB` leakage.
@@ -42,6 +63,7 @@ const MAX_ROUTES: usize = 256;
 const MAX_IDENTIFIER_BYTES: usize = 128;
 const MAX_TOTAL_SAMPLES: usize = 12_000_000;
 const MIN_GAIN_DB: f64 = -120.0;
+const MIN_CARRIER_GAIN_DB: f64 = -60.0;
 const RECONSTRUCTION_ERROR_LIMIT: f64 = 2.0e-6;
 const GAIN_ERROR_LIMIT_DB: f64 = 0.001;
 const PHASE_DRIFT_LIMIT_RAD: f64 = 0.001;
@@ -133,18 +155,112 @@ impl TryFrom<SoundscapeType> for EnvironmentalKind {
     }
 }
 
+/// Pinned granular rendering parameters bound into requests and receipts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GranularSourceSpec {
+    /// Verified grain library identifier (for example `"rain-window"`).
+    pub library_id: String,
+    /// Verified grain library curation version.
+    pub library_version: String,
+    /// Lowercase 64-character hex SHA-256 of the library's mono f32le payload.
+    pub library_samples_sha256: String,
+    /// Grain length in frames; must be a positive multiple of `overlap`.
+    pub grain_frames: usize,
+    /// Simultaneous overlapping grains in `MIN_OVERLAP..=MAX_OVERLAP`.
+    pub overlap: usize,
+}
+
+/// Verified in-memory grain library material supplied to the environmental mixer.
+#[derive(Debug, Clone, Copy)]
+pub struct GranularMixMaterial<'a> {
+    /// Verified grain library bound to `config.source`.
+    pub current: &'a GrainLibrary,
+    /// Optional verified grain library bound to `config.crossfade.previous_source`.
+    /// When absent during a granular-to-granular crossfade whose previous source
+    /// declares the same `library_samples_sha256`, `current` is reused.
+    pub previous: Option<&'a GrainLibrary>,
+}
+
+/// Objective RMS, sample peak, and crest observation for one rendered source stem.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceCrestObservation {
+    /// Root-mean-square amplitude over the rendered span in linear full-scale units.
+    pub rms_linear: f64,
+    /// `20 * log10(rms_linear)` in dBFS, or `None` when silent.
+    pub rms_dbfs: Option<f64>,
+    /// Largest absolute sample over the rendered span in linear full-scale units.
+    pub sample_peak_linear: f64,
+    /// `20 * log10(sample_peak_linear)` in dBFS, or `None` when silent.
+    pub sample_peak_dbfs: Option<f64>,
+    /// `sample_peak_linear / rms_linear`, or `None` when silent.
+    pub crest_factor_linear: Option<f64>,
+    /// `20 * log10(crest_factor_linear)` in decibels, or `None` when silent.
+    pub crest_factor_db: Option<f64>,
+    /// Explicit authority boundary: interval observation, not a session peak bound.
+    pub authority: String,
+}
+
+/// Policy governing how carrier amplitude interacts with a target bed-to-carrier ratio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarrierBalancePolicy {
+    /// Scale the carrier down (never above unity) so the requested ratio fits inside the peak ceiling.
+    DeriveCarrierScale,
+    /// Keep the carrier fixed at unity gain and clamp the achieved bed ratio under the peak ceiling.
+    FixedCarrier,
+}
+
+/// Deterministic bed-to-carrier balance solution derived from source crest and peak ceiling.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BedCarrierBalance {
+    /// Policy used to derive carrier and bed gains.
+    pub policy: CarrierBalancePolicy,
+    /// Requested bed-to-carrier RMS balance in decibels.
+    pub requested_ratio_db: f64,
+    /// Achieved bed-to-carrier RMS balance in decibels.
+    pub achieved_ratio_db: f64,
+    /// Linear scale factor applied to the declared carrier (`<= 1.0`, never amplifying).
+    pub carrier_scale_linear: f64,
+    /// Equivalent carrier gain in decibels (`<= 0.0`).
+    pub carrier_gain_db: f64,
+    /// Resulting scaled carrier peak amplitude in linear full-scale units.
+    pub scaled_carrier_peak_linear: f64,
+    /// Resulting scaled carrier RMS in dBFS.
+    pub scaled_carrier_rms_dbfs: f64,
+    /// Linear gain applied to the unscaled bed stem (may exceed `1.0` for low-RMS granular beds).
+    pub bed_gain_linear: f64,
+    /// Equivalent bed gain in decibels (may be positive for low-RMS granular beds).
+    pub bed_gain_db: f64,
+    /// Resulting bed RMS in dBFS.
+    pub resulting_bed_rms_dbfs: f64,
+    /// Predicted peak sum `scaled_carrier_peak + bed_rms * bed_crest` in linear full-scale units.
+    pub predicted_peak_sum_linear: f64,
+    /// Peak-sum ceiling in linear full-scale units used by the solver.
+    pub peak_sum_ceiling_linear: f64,
+    /// True when the requested ratio was clamped under `FixedCarrier`.
+    pub clamped: bool,
+    /// Explicit authority boundary preventing analytical crest derivations from replacing safety bounds.
+    pub authority: String,
+}
+
 /// Immutable source identity used by deterministic rendering and receipts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentalSource {
-    /// Procedural texture algorithm, not a natural-recording classification.
+    /// Environmental texture kind.
     pub kind: EnvironmentalKind,
     /// Declared non-empty ASCII source label; mixing does not look it up in the catalogue.
     pub source_id: String,
-    /// Exact procedural algorithm identifier [`PROCEDURAL_SOURCE_VERSION`], not catalogue release 1.0.0.
+    /// Exact generator algorithm identifier ([`PROCEDURAL_SOURCE_VERSION`] or [`GRANULAR_SOURCE_VERSION`]).
     pub source_version: String,
     /// Pinned deterministic seed for absolute-frame texture synthesis.
     pub seed: u64,
+    /// Pinned granular schedule and library digest; required iff `source_version` is [`GRANULAR_SOURCE_VERSION`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granular: Option<GranularSourceSpec>,
 }
 
 /// One explicit mono-source-to-output-channel route.
@@ -199,7 +315,7 @@ pub struct IntegrityProbe {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentalCrossfade {
-    /// Pinned previous procedural source, with the same supported algorithm identifier.
+    /// Pinned previous environmental source (procedural or granular).
     pub previous_source: EnvironmentalSource,
     /// Absolute frame where the previous-to-current equal-power fade begins.
     pub start_frame: u64,
@@ -233,8 +349,18 @@ pub struct EnvironmentalMixConfig {
     pub bed_routes: Vec<BedRoute>,
     /// One to 64 unique probes, covering every carrier channel with magnitude over 1e-12.
     pub probes: Vec<IntegrityProbe>,
-    /// Optional absolute-frame equal-power transition from a previous procedural source.
+    /// Optional absolute-frame equal-power transition from a previous environmental source.
     pub crossfade: Option<EnvironmentalCrossfade>,
+    /// Optional bed-to-carrier RMS balance target in `[-60, 0]` dB.
+    ///
+    /// When `None`, the mixer preserves exact v1 attenuation semantics
+    /// (`carrier_gain_db == 0.0`, `bed_gain_db in [-120, 0]`). When `Some`,
+    /// the mixer permits carrier attenuation in `[-60, 0]` dB and derives the
+    /// constant bed gain needed to place the routed bed at the requested RMS
+    /// ratio relative to the scaled carrier while enforcing every probe and
+    /// true-peak gate fail-closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bed_to_carrier_ratio_db: Option<f64>,
 }
 
 /// Objective facts for one protocol-specific integrity probe.
@@ -314,6 +440,18 @@ pub struct EnvironmentalMixReceipt {
     pub carrier_gain_db: f64,
     /// Declared shared environmental amplitude gain in dB.
     pub bed_gain_db: f64,
+    /// Optional requested bed-to-carrier RMS balance target in decibels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bed_to_carrier_ratio_db: Option<f64>,
+    /// Actual constant bed gain in dB derived from `bed_to_carrier_ratio_db`, when active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived_bed_gain_db: Option<f64>,
+    /// Observed routed-bed to scaled-carrier RMS ratio in dB, when ratio balance is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_bed_to_carrier_ratio_db: Option<f64>,
+    /// Published RMS, peak, and crest observation for the rendered source stem (granular or ratio mode).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_crest: Option<SourceCrestObservation>,
     /// Declared composite true-peak rejection threshold in dBTP.
     pub true_peak_ceiling_dbtp: f64,
     /// Composite FIR true-peak estimate in dBTP, absent for all-zero samples.
@@ -532,15 +670,163 @@ pub fn generate_soundscape_guarded(
     Ok((filtered, rms))
 }
 
+/// Observe the RMS, sample peak, and crest factor of one rendered mono source stem.
+///
+/// The observation describes the supplied interval only and must never be treated
+/// as a worst-case peak bound for arbitrary future session spans.
+pub fn observe_source_crest(samples: &[f32]) -> SourceCrestObservation {
+    if samples.is_empty() {
+        return SourceCrestObservation {
+            rms_linear: 0.0,
+            rms_dbfs: None,
+            sample_peak_linear: 0.0,
+            sample_peak_dbfs: None,
+            crest_factor_linear: None,
+            crest_factor_db: None,
+            authority: SOURCE_CREST_AUTHORITY.into(),
+        };
+    }
+    let mut sum_sq = 0.0_f64;
+    let mut peak = 0.0_f64;
+    for &sample in samples {
+        let value = f64::from(sample);
+        sum_sq += value * value;
+        peak = peak.max(value.abs());
+    }
+    let rms = (sum_sq / samples.len() as f64).sqrt();
+    let (rms_dbfs, peak_dbfs, crest_linear, crest_db) = if rms > 0.0 && peak > 0.0 {
+        let ratio = peak / rms;
+        (
+            Some(20.0 * rms.log10()),
+            Some(20.0 * peak.log10()),
+            Some(ratio),
+            Some(20.0 * ratio.log10()),
+        )
+    } else {
+        (None, None, None, None)
+    };
+    SourceCrestObservation {
+        rms_linear: rms,
+        rms_dbfs,
+        sample_peak_linear: peak,
+        sample_peak_dbfs: peak_dbfs,
+        crest_factor_linear: crest_linear,
+        crest_factor_db: crest_db,
+        authority: SOURCE_CREST_AUTHORITY.into(),
+    }
+}
+
+/// Solve carrier scaling and bed gain for a requested bed-to-carrier RMS balance.
+///
+/// Uses the source's published reference RMS and crest factor to place the bed at
+/// `requested_ratio_db` relative to the carrier without exceeding `peak_sum_ceiling_linear`.
+/// Under [`CarrierBalancePolicy::DeriveCarrierScale`], the carrier scales down (never above
+/// unity) to hold the requested ratio; under [`CarrierBalancePolicy::FixedCarrier`], the
+/// carrier stays at unity and the bed ratio clamps to fit the remaining headroom.
+///
+/// # Errors
+/// Rejects non-finite or out-of-range amplitudes, crests, ratios, ceilings, or a fixed
+/// carrier that already reaches or exceeds `peak_sum_ceiling_linear`.
+pub fn solve_bed_carrier_balance(
+    carrier_peak_linear: f64,
+    carrier_crest_linear: f64,
+    bed_reference_rms_linear: f64,
+    bed_crest_db: f64,
+    requested_ratio_db: f64,
+    peak_sum_ceiling_linear: f64,
+    policy: CarrierBalancePolicy,
+) -> Result<BedCarrierBalance, String> {
+    if !carrier_peak_linear.is_finite()
+        || !(0.0 < carrier_peak_linear && carrier_peak_linear <= 1.0)
+    {
+        return Err("carrier_peak_linear_out_of_range".into());
+    }
+    if !carrier_crest_linear.is_finite() || carrier_crest_linear < 1.0 {
+        return Err("carrier_crest_linear_out_of_range".into());
+    }
+    if !bed_reference_rms_linear.is_finite() || bed_reference_rms_linear <= 0.0 {
+        return Err("bed_reference_rms_linear_out_of_range".into());
+    }
+    if !bed_crest_db.is_finite() || !(0.0..=60.0).contains(&bed_crest_db) {
+        return Err("bed_crest_db_out_of_range".into());
+    }
+    if !requested_ratio_db.is_finite()
+        || !(MIN_BED_TO_CARRIER_RATIO_DB..=MAX_BED_TO_CARRIER_RATIO_DB)
+            .contains(&requested_ratio_db)
+    {
+        return Err("bed_to_carrier_ratio_db_out_of_range".into());
+    }
+    if !peak_sum_ceiling_linear.is_finite()
+        || !(0.0 < peak_sum_ceiling_linear && peak_sum_ceiling_linear <= 1.0)
+    {
+        return Err("peak_sum_ceiling_linear_out_of_range".into());
+    }
+
+    let carrier_rms_linear = carrier_peak_linear / carrier_crest_linear;
+    let bed_crest_linear = db_to_linear(bed_crest_db);
+    let requested_ratio_linear = db_to_linear(requested_ratio_db);
+
+    let (carrier_scale_linear, achieved_ratio_linear, achieved_ratio_db, clamped) = match policy {
+        CarrierBalancePolicy::DeriveCarrierScale => {
+            let unscaled_peak_sum = carrier_peak_linear
+                + carrier_rms_linear * requested_ratio_linear * bed_crest_linear;
+            let scale = (peak_sum_ceiling_linear / unscaled_peak_sum).min(1.0);
+            (scale, requested_ratio_linear, requested_ratio_db, false)
+        }
+        CarrierBalancePolicy::FixedCarrier => {
+            let headroom = peak_sum_ceiling_linear - carrier_peak_linear;
+            if headroom <= 0.0 {
+                return Err("carrier_peak_exceeds_ceiling".into());
+            }
+            let max_bed_rms = headroom / bed_crest_linear;
+            let max_ratio_linear = max_bed_rms / carrier_rms_linear;
+            if requested_ratio_linear <= max_ratio_linear {
+                (1.0, requested_ratio_linear, requested_ratio_db, false)
+            } else {
+                (1.0, max_ratio_linear, 20.0 * max_ratio_linear.log10(), true)
+            }
+        }
+    };
+
+    let scaled_carrier_peak_linear = carrier_scale_linear * carrier_peak_linear;
+    let scaled_carrier_rms_linear = carrier_scale_linear * carrier_rms_linear;
+    let bed_rms_target = scaled_carrier_rms_linear * achieved_ratio_linear;
+    let bed_gain_linear = bed_rms_target / bed_reference_rms_linear;
+    let bed_gain_db = 20.0 * bed_gain_linear.log10();
+    let carrier_gain_db = if (carrier_scale_linear - 1.0).abs() <= f64::EPSILON {
+        0.0
+    } else {
+        20.0 * carrier_scale_linear.log10()
+    };
+    let predicted_peak_sum_linear = scaled_carrier_peak_linear + bed_rms_target * bed_crest_linear;
+
+    Ok(BedCarrierBalance {
+        policy,
+        requested_ratio_db,
+        achieved_ratio_db,
+        carrier_scale_linear,
+        carrier_gain_db,
+        scaled_carrier_peak_linear,
+        scaled_carrier_rms_dbfs: 20.0 * scaled_carrier_rms_linear.log10(),
+        bed_gain_linear,
+        bed_gain_db,
+        resulting_bed_rms_dbfs: 20.0 * bed_rms_target.log10(),
+        predicted_peak_sum_linear,
+        peak_sum_ceiling_linear,
+        clamped,
+        authority: BED_CARRIER_BALANCE_AUTHORITY.into(),
+    })
+}
+
 /// Mix a carrier with a deterministic environmental bed and emit a receipt.
 ///
 /// Structural request errors return `Err`. A valid request that breaches an
 /// integrity or true-peak gate returns `Ok` with `passed = false` and no output
 /// samples, preserving the rejection evidence while withholding rejected PCM.
 /// Carriers are finite, equal-length planar f32 buffers already corresponding to
-/// the declared absolute interval. Source identities declare a procedural
-/// algorithm and seed; this API does not resolve governed catalogue releases or
-/// grant transport/player admission. The v1 carrier gain must be effectively 0 dB.
+/// the declared absolute interval. Procedural requests render internally; granular
+/// requests require a verified [`GrainLibrary`] via
+/// [`mix_environmental_soundscape_with_material`].
 ///
 /// # Errors
 /// Rejects unsupported schema/source algorithm, malformed identifiers, invalid
@@ -560,7 +846,7 @@ pub fn generate_soundscape_guarded(
 ///     schema_version: ENVIRONMENTAL_MIX_SCHEMA.into(),
 ///     source: EnvironmentalSource {
 ///         kind: EnvironmentalKind::Rain, source_id: "example-rain".into(),
-///         source_version: PROCEDURAL_SOURCE_VERSION.into(), seed: 42,
+///         source_version: PROCEDURAL_SOURCE_VERSION.into(), seed: 42, granular: None,
 ///     },
 ///     sample_rate_hz: 48_000, start_frame: 0, frame_count: 48_000,
 ///     carrier_gain_db: 0.0, bed_gain_db: -42.0, true_peak_ceiling_dbtp: -1.0,
@@ -576,6 +862,7 @@ pub fn generate_soundscape_guarded(
 ///         min_spectral_margin_db: 6.0, min_temporal_margin_db: None,
 ///     }],
 ///     crossfade: None,
+///     bed_to_carrier_ratio_db: None,
 /// };
 /// let outcome = mix_environmental_soundscape(&[left, right], &config)?;
 /// assert!(outcome.receipt.passed);
@@ -587,13 +874,13 @@ pub fn mix_environmental_soundscape(
     carrier_channels: &[Vec<f32>],
     config: &EnvironmentalMixConfig,
 ) -> Result<EnvironmentalMixOutcome, String> {
-    mix_environmental_soundscape_guarded(carrier_channels, config, false)
+    mix_environmental_soundscape_with_material(carrier_channels, config, None, false)
 }
 
 /// Mix a carrier with a deterministic environmental bed and an optional ultrasonic bed guard.
 ///
 /// When `ultrasonic_bed_guard` is `false`, behaves identically to
-/// [`mix_environmental_soundscape`]. When `true`, filters the procedural bed stem(s)
+/// [`mix_environmental_soundscape`]. When `true`, filters the environmental bed stem(s)
 /// with [`apply_ultrasonic_bed_guard`] before routing and summing while leaving the
 /// carrier bus bit-for-bit untouched. The guard operates per render call with
 /// symmetric edge reflection (whole-render semantics); chunked streaming callers
@@ -607,17 +894,37 @@ pub fn mix_environmental_soundscape_guarded(
     config: &EnvironmentalMixConfig,
     ultrasonic_bed_guard: bool,
 ) -> Result<EnvironmentalMixOutcome, String> {
+    mix_environmental_soundscape_with_material(carrier_channels, config, None, ultrasonic_bed_guard)
+}
+
+/// Mix a carrier with a procedural or verified granular environmental bed.
+///
+/// Procedural sources require no external material (`material` may be `None`).
+/// Granular sources (`source_version == GRANULAR_SOURCE_VERSION`) require a
+/// verified [`GranularMixMaterial`] whose library identity, sample rate, clip
+/// peaks, and payload SHA-256 are re-verified fail-closed before rendering via
+/// [`crate::granular::render_grains`].
+///
+/// # Errors
+/// Propagates all request validation errors, missing or mismatched granular
+/// material errors, ratio-derivation errors, ultrasonic guard errors, and
+/// canonical/quality analysis errors.
+pub fn mix_environmental_soundscape_with_material(
+    carrier_channels: &[Vec<f32>],
+    config: &EnvironmentalMixConfig,
+    material: Option<&GranularMixMaterial<'_>>,
+    ultrasonic_bed_guard: bool,
+) -> Result<EnvironmentalMixOutcome, String> {
     validate_mix_request(carrier_channels, config)?;
 
     let carrier_gain = db_to_linear(config.carrier_gain_db);
-    let bed_gain = db_to_linear(config.bed_gain_db);
-    let raw_mono_bed = render_environmental(
-        config.source.kind,
+    let raw_mono_bed = render_source_bed(
+        &config.source,
         config.sample_rate_hz,
         config.start_frame,
         config.frame_count,
-        config.source.seed,
-    );
+        material.map(|mat| mat.current),
+    )?;
     let mono_bed = if ultrasonic_bed_guard {
         apply_ultrasonic_bed_guard(&raw_mono_bed, config.sample_rate_hz)?
     } else {
@@ -625,13 +932,14 @@ pub fn mix_environmental_soundscape_guarded(
     };
     let previous_bed = match config.crossfade.as_ref() {
         Some(crossfade) => {
-            let raw_prev = render_environmental(
-                crossfade.previous_source.kind,
+            let previous_library = select_previous_library(&crossfade.previous_source, material);
+            let raw_prev = render_source_bed(
+                &crossfade.previous_source,
                 config.sample_rate_hz,
                 config.start_frame,
                 config.frame_count,
-                crossfade.previous_source.seed,
-            );
+                previous_library,
+            )?;
             Some(if ultrasonic_bed_guard {
                 apply_ultrasonic_bed_guard(&raw_prev, config.sample_rate_hz)?
             } else {
@@ -641,20 +949,57 @@ pub fn mix_environmental_soundscape_guarded(
         None => None,
     };
 
-    let mut routed_bed = vec![vec![0.0_f32; config.frame_count]; carrier_channels.len()];
-    for route in &config.bed_routes {
-        let route_gain = db_to_linear(route.gain_db);
-        let output = &mut routed_bed[route.output_channel];
-        for frame in 0..config.frame_count {
-            let source = crossfaded_sample(
-                mono_bed[frame],
-                previous_bed.as_ref().map(|samples| samples[frame]),
-                config.start_frame + frame as u64,
-                config.crossfade.as_ref(),
+    let (bed_gain, derived_bed_gain_db, scaled_carrier_rms) =
+        if let Some(ratio_db) = config.bed_to_carrier_ratio_db {
+            let carrier_rms = planar_rms(carrier_channels) * carrier_gain;
+            if carrier_rms <= 1.0e-12 {
+                return Err("ratio_mode_requires_non_silent_carrier".into());
+            }
+            let unscaled_routed = route_bed_channels(
+                carrier_channels.len(),
+                config,
+                &mono_bed,
+                previous_bed.as_deref(),
+                1.0,
             );
-            output[frame] += (f64::from(source) * bed_gain * route_gain) as f32;
-        }
-    }
+            let unscaled_bed_rms = planar_rms(&unscaled_routed);
+            if unscaled_bed_rms <= 1.0e-12 {
+                return Err("ratio_mode_requires_non_silent_bed".into());
+            }
+            let gain = (carrier_rms * db_to_linear(ratio_db)) / unscaled_bed_rms;
+            let gain_db = 20.0 * gain.log10();
+            if !gain.is_finite()
+                || !gain_db.is_finite()
+                || !(MIN_GAIN_DB..=MAX_DERIVED_BED_GAIN_DB).contains(&gain_db)
+            {
+                return Err("derived_bed_gain_db_out_of_range".into());
+            }
+            (gain, Some(gain_db), Some(carrier_rms))
+        } else {
+            (db_to_linear(config.bed_gain_db), None, None)
+        };
+
+    let routed_bed = route_bed_channels(
+        carrier_channels.len(),
+        config,
+        &mono_bed,
+        previous_bed.as_deref(),
+        bed_gain,
+    );
+    let observed_bed_to_carrier_ratio_db = scaled_carrier_rms.map(|carrier_rms| {
+        let routed_rms = planar_rms(&routed_bed);
+        linear_to_db(routed_rms / carrier_rms.max(1.0e-30))
+    });
+    let is_granular = config.source.source_version == GRANULAR_SOURCE_VERSION
+        || config
+            .crossfade
+            .as_ref()
+            .is_some_and(|cf| cf.previous_source.source_version == GRANULAR_SOURCE_VERSION);
+    let source_crest = if is_granular || config.bed_to_carrier_ratio_db.is_some() {
+        Some(observe_source_crest(&mono_bed))
+    } else {
+        None
+    };
 
     let mut composite = vec![vec![0.0_f32; config.frame_count]; carrier_channels.len()];
     for channel in 0..carrier_channels.len() {
@@ -740,6 +1085,10 @@ pub fn mix_environmental_soundscape_guarded(
         crossfade: config.crossfade.clone(),
         carrier_gain_db: config.carrier_gain_db,
         bed_gain_db: config.bed_gain_db,
+        bed_to_carrier_ratio_db: config.bed_to_carrier_ratio_db,
+        derived_bed_gain_db,
+        observed_bed_to_carrier_ratio_db,
+        source_crest,
         true_peak_ceiling_dbtp: config.true_peak_ceiling_dbtp,
         observed_true_peak_dbtp: quality.true_peak_dbtp,
         quality_receipt_sha256: quality.receipt_sha256,
@@ -762,15 +1111,177 @@ pub fn mix_environmental_soundscape_guarded(
 }
 
 /// Verify that a receipt's declared decision and canonical digest still agree.
-/// Checks supported identifiers, authority and pass/violation consistency.
-/// Canonical f64 rounding is nine decimal places. The function neither compares
-/// supplied PCM nor reruns observations, and the digest is not an issuer signature.
+/// Checks supported identifiers, source-version consistency, authority and
+/// pass/violation consistency. Canonical f64 rounding is nine decimal places.
+/// The function neither compares supplied PCM nor reruns observations, and the
+/// digest is not an issuer signature.
 pub fn verify_environmental_mix_receipt(receipt: &EnvironmentalMixReceipt) -> bool {
+    let source_valid = match receipt.source.source_version.as_str() {
+        PROCEDURAL_SOURCE_VERSION => receipt.source.granular.is_none(),
+        GRANULAR_SOURCE_VERSION => {
+            receipt.source.granular.is_some() && receipt.source_crest.is_some()
+        }
+        _ => false,
+    };
+    let ratio_valid = match receipt.bed_to_carrier_ratio_db {
+        None => {
+            receipt.derived_bed_gain_db.is_none()
+                && receipt.observed_bed_to_carrier_ratio_db.is_none()
+        }
+        Some(_) => {
+            receipt.derived_bed_gain_db.is_some()
+                && receipt.observed_bed_to_carrier_ratio_db.is_some()
+                && receipt.source_crest.is_some()
+        }
+    };
     receipt.schema_version == ENVIRONMENTAL_RECEIPT_SCHEMA
         && receipt.algorithm == ENVIRONMENTAL_INTEGRITY_ALGORITHM
         && receipt.authority == "objective_signal_preservation_only"
         && receipt.passed == receipt.violations.is_empty()
+        && source_valid
+        && ratio_valid
         && receipt_sha256(receipt).is_ok_and(|digest| digest == receipt.receipt_sha256)
+}
+
+fn select_previous_library<'a>(
+    previous_source: &EnvironmentalSource,
+    material: Option<&GranularMixMaterial<'a>>,
+) -> Option<&'a GrainLibrary> {
+    let mat = material?;
+    if let Some(prev) = mat.previous {
+        return Some(prev);
+    }
+    let spec = previous_source.granular.as_ref()?;
+    if mat.current.manifest.samples_sha256 == spec.library_samples_sha256 {
+        return Some(mat.current);
+    }
+    None
+}
+
+fn render_source_bed(
+    source: &EnvironmentalSource,
+    sample_rate_hz: u32,
+    start_frame: u64,
+    frame_count: usize,
+    library: Option<&GrainLibrary>,
+) -> Result<Vec<f32>, String> {
+    match source.source_version.as_str() {
+        PROCEDURAL_SOURCE_VERSION => Ok(render_environmental(
+            source.kind,
+            sample_rate_hz,
+            start_frame,
+            frame_count,
+            source.seed,
+        )),
+        GRANULAR_SOURCE_VERSION => {
+            let spec = source
+                .granular
+                .as_ref()
+                .ok_or_else(|| "granular_source_spec_required".to_string())?;
+            let lib = library.ok_or_else(|| "granular_material_required".to_string())?;
+            lib.verify()
+                .map_err(|err| format!("granular_material_invalid:{err}"))?;
+            if lib.manifest.library_id != spec.library_id
+                || lib.manifest.library_version != spec.library_version
+                || lib.manifest.samples_sha256 != spec.library_samples_sha256
+            {
+                return Err("granular_material_identity_mismatch".into());
+            }
+            if lib.manifest.sample_rate_hz != sample_rate_hz {
+                return Err("granular_material_sample_rate_mismatch".into());
+            }
+            let schedule = GrainSchedule::new(spec.grain_frames, spec.overlap)
+                .map_err(|err| format!("invalid_granular_schedule:{err}"))?;
+            let extents = lib.extents();
+            render_grains(
+                &lib.samples,
+                &extents,
+                &schedule,
+                source.seed,
+                start_frame,
+                frame_count,
+            )
+            .map_err(|err| format!("granular_render_failed:{err}"))
+        }
+        other => Err(format!("unsupported_source_version:{other}")),
+    }
+}
+
+fn route_bed_channels(
+    channel_count: usize,
+    config: &EnvironmentalMixConfig,
+    mono_bed: &[f32],
+    previous_bed: Option<&[f32]>,
+    bed_gain: f64,
+) -> Vec<Vec<f32>> {
+    let mut routed_bed = vec![vec![0.0_f32; config.frame_count]; channel_count];
+    for route in &config.bed_routes {
+        let route_gain = db_to_linear(route.gain_db);
+        let output = &mut routed_bed[route.output_channel];
+        for frame in 0..config.frame_count {
+            let source = crossfaded_sample(
+                mono_bed[frame],
+                previous_bed.map(|samples| samples[frame]),
+                config.start_frame + frame as u64,
+                config.crossfade.as_ref(),
+            );
+            output[frame] += (f64::from(source) * bed_gain * route_gain) as f32;
+        }
+    }
+    routed_bed
+}
+
+fn planar_rms(channels: &[Vec<f32>]) -> f64 {
+    let total_samples: usize = channels.iter().map(Vec::len).sum();
+    if total_samples == 0 {
+        return 0.0;
+    }
+    let sum_sq: f64 = channels
+        .iter()
+        .flatten()
+        .map(|&sample| {
+            let value = f64::from(sample);
+            value * value
+        })
+        .sum();
+    (sum_sq / total_samples as f64).sqrt()
+}
+
+fn validate_source(field_prefix: &str, source: &EnvironmentalSource) -> Result<(), String> {
+    validate_identifier(&format!("{field_prefix}source_id"), &source.source_id)?;
+    match source.source_version.as_str() {
+        PROCEDURAL_SOURCE_VERSION => {
+            if source.granular.is_some() {
+                return Err(format!(
+                    "{field_prefix}procedural_source_must_not_declare_granular"
+                ));
+            }
+            Ok(())
+        }
+        GRANULAR_SOURCE_VERSION => {
+            let spec = source
+                .granular
+                .as_ref()
+                .ok_or_else(|| format!("{field_prefix}granular_source_spec_required"))?;
+            validate_identifier(&format!("{field_prefix}library_id"), &spec.library_id)?;
+            validate_identifier(
+                &format!("{field_prefix}library_version"),
+                &spec.library_version,
+            )?;
+            if spec.library_samples_sha256.len() != 64
+                || !spec
+                    .library_samples_sha256
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                return Err(format!("{field_prefix}invalid_library_samples_sha256"));
+            }
+            GrainSchedule::new(spec.grain_frames, spec.overlap)
+                .map_err(|err| format!("{field_prefix}invalid_granular_schedule:{err}"))?;
+            Ok(())
+        }
+        other => Err(format!("unsupported_{field_prefix}source_version:{other}")),
+    }
 }
 
 fn validate_mix_request(
@@ -783,13 +1294,7 @@ fn validate_mix_request(
             config.schema_version
         ));
     }
-    if config.source.source_version != PROCEDURAL_SOURCE_VERSION {
-        return Err(format!(
-            "unsupported_source_version:{}",
-            config.source.source_version
-        ));
-    }
-    validate_identifier("source_id", &config.source.source_id)?;
+    validate_source("", &config.source)?;
     if !(8_000..=192_000).contains(&config.sample_rate_hz) {
         return Err("sample_rate_hz_out_of_range".into());
     }
@@ -827,11 +1332,25 @@ fn validate_mix_request(
     {
         return Err("carrier_contains_non_finite_sample".into());
     }
-    validate_gain("carrier_gain_db", config.carrier_gain_db, true)?;
-    if config.carrier_gain_db.abs() > f64::EPSILON {
-        return Err("carrier_gain_db_must_be_zero_in_v1".into());
+    if let Some(ratio_db) = config.bed_to_carrier_ratio_db {
+        if !ratio_db.is_finite()
+            || !(MIN_BED_TO_CARRIER_RATIO_DB..=MAX_BED_TO_CARRIER_RATIO_DB).contains(&ratio_db)
+        {
+            return Err("bed_to_carrier_ratio_db_out_of_range".into());
+        }
+        if !config.carrier_gain_db.is_finite()
+            || !(MIN_CARRIER_GAIN_DB..=0.0).contains(&config.carrier_gain_db)
+        {
+            return Err("carrier_gain_db_out_of_range".into());
+        }
+        validate_gain("bed_gain_db", config.bed_gain_db, true)?;
+    } else {
+        validate_gain("carrier_gain_db", config.carrier_gain_db, true)?;
+        if config.carrier_gain_db.abs() > f64::EPSILON {
+            return Err("carrier_gain_db_must_be_zero_in_v1".into());
+        }
+        validate_gain("bed_gain_db", config.bed_gain_db, true)?;
     }
-    validate_gain("bed_gain_db", config.bed_gain_db, true)?;
     if !config.true_peak_ceiling_dbtp.is_finite()
         || !(-60.0..=0.0).contains(&config.true_peak_ceiling_dbtp)
     {
@@ -936,10 +1455,7 @@ fn validate_mix_request(
         return Err("non_silent_carrier_channel_without_probe".into());
     }
     if let Some(crossfade) = &config.crossfade {
-        validate_identifier("previous_source_id", &crossfade.previous_source.source_id)?;
-        if crossfade.previous_source.source_version != PROCEDURAL_SOURCE_VERSION {
-            return Err("unsupported_previous_source_version".into());
-        }
+        validate_source("previous_", &crossfade.previous_source)?;
         if crossfade.frame_count == 0 {
             return Err("crossfade_frame_count_must_be_positive".into());
         }
@@ -1677,6 +2193,7 @@ mod tests {
                 source_id: "rain-default".into(),
                 source_version: PROCEDURAL_SOURCE_VERSION.into(),
                 seed: 42,
+                granular: None,
             },
             sample_rate_hz: 48_000,
             start_frame: 0,
@@ -1709,6 +2226,7 @@ mod tests {
                 min_temporal_margin_db: None,
             }],
             crossfade: None,
+            bed_to_carrier_ratio_db: None,
         }
     }
 
@@ -2108,6 +2626,7 @@ mod tests {
                 source_id: "ocean-default".into(),
                 source_version: PROCEDURAL_SOURCE_VERSION.into(),
                 seed: 3,
+                granular: None,
             },
             start_frame: 1024,
             frame_count: 4096,
@@ -2291,5 +2810,386 @@ mod tests {
         assert!(apply_ultrasonic_bed_guard(&[0.0; 64], 32_000).is_err());
         assert!(apply_ultrasonic_bed_guard(&[], 48_000).is_err());
         assert!(apply_ultrasonic_bed_guard(&[f32::NAN; 64], 48_000).is_err());
+    }
+
+    fn test_grain_library(seed_offset: u64, sample_rate_hz: u32) -> GrainLibrary {
+        let len_a = 6_400_usize;
+        let len_b = 4_800_usize;
+        let make_clip = |len: usize, lane: u64| -> Vec<f32> {
+            let raw: Vec<f64> = (0..len)
+                .map(|idx| hash_noise(0xBEEF + seed_offset, idx as u64, lane))
+                .collect();
+            let rms = (raw.iter().map(|v| v * v).sum::<f64>() / len as f64).sqrt();
+            raw.into_iter().map(|v| (v * (0.02 / rms)) as f32).collect()
+        };
+        let mut samples = make_clip(len_a, 11);
+        samples.extend(make_clip(len_b, 17));
+        let payload: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let mut hasher = Sha256::new();
+        hasher.update(&payload);
+        let digest = hex::encode(hasher.finalize());
+        let peak_of = |slice: &[f32]| -> f64 {
+            f64::from(slice.iter().fold(0.0_f32, |acc, s| acc.max(s.abs())))
+        };
+        let manifest = crate::grain_library::GrainLibraryManifest {
+            library_id: format!("test-rain-{seed_offset}"),
+            library_version: "2026.12.03".into(),
+            sample_rate_hz,
+            target_clip_rms: crate::grain_library::TARGET_CLIP_RMS,
+            samples_sha256: digest,
+            total_frames: samples.len(),
+            clips: vec![
+                crate::grain_library::GrainClipRecord {
+                    clip_id: "000".into(),
+                    source_name: "clip-a.wav".into(),
+                    extent: crate::granular::GrainClipExtent {
+                        start_frame: 0,
+                        frame_count: len_a,
+                    },
+                    peak: peak_of(&samples[..len_a]),
+                },
+                crate::grain_library::GrainClipRecord {
+                    clip_id: "001".into(),
+                    source_name: "clip-b.wav".into(),
+                    extent: crate::granular::GrainClipExtent {
+                        start_frame: len_a,
+                        frame_count: len_b,
+                    },
+                    peak: peak_of(&samples[len_a..]),
+                },
+            ],
+        };
+        let lib = GrainLibrary { manifest, samples };
+        lib.verify().expect("valid test grain library");
+        lib
+    }
+
+    #[test]
+    fn granular_mixer_path_preserves_carrier_publishes_crest_and_supports_crossfade_and_guard() {
+        let rate = 48_000_u32;
+        let frames = 24_000_usize;
+        let lib_a = test_grain_library(1, rate);
+        let lib_b = test_grain_library(2, rate);
+        let carrier = vec![
+            sine(400.0, 0.35, rate, frames, 0.0),
+            sine(410.0, 0.35, rate, frames, 0.0),
+        ];
+
+        let mut config = binaural_config(frames);
+        config.source = EnvironmentalSource {
+            kind: EnvironmentalKind::Rain,
+            source_id: "granular-gentle-rain".into(),
+            source_version: GRANULAR_SOURCE_VERSION.into(),
+            seed: 2026_0907,
+            granular: Some(GranularSourceSpec {
+                library_id: lib_a.manifest.library_id.clone(),
+                library_version: lib_a.manifest.library_version.clone(),
+                library_samples_sha256: lib_a.manifest.samples_sha256.clone(),
+                grain_frames: 1_600,
+                overlap: 16,
+            }),
+        };
+        config.bed_gain_db = -18.0;
+
+        // Without material, granular request fails closed.
+        assert_eq!(
+            mix_environmental_soundscape(&carrier, &config).unwrap_err(),
+            "granular_material_required"
+        );
+
+        let mat = GranularMixMaterial {
+            current: &lib_a,
+            previous: None,
+        };
+        let first =
+            mix_environmental_soundscape_with_material(&carrier, &config, Some(&mat), false)
+                .expect("granular mix");
+        let second =
+            mix_environmental_soundscape_with_material(&carrier, &config, Some(&mat), false)
+                .expect("replay");
+        assert!(first.receipt.passed);
+        assert!(verify_environmental_mix_receipt(&first.receipt));
+        assert_eq!(first, second);
+        let crest = first
+            .receipt
+            .source_crest
+            .as_ref()
+            .expect("source crest published on granular mix");
+        assert_eq!(crest.authority, SOURCE_CREST_AUTHORITY);
+        assert!(crest.rms_linear > 0.0 && crest.crest_factor_db.unwrap() > 0.0);
+
+        // Guarded granular mix suppresses > 17.5 kHz below -60 dB.
+        let guarded =
+            mix_environmental_soundscape_with_material(&carrier, &config, Some(&mat), true)
+                .expect("guarded granular mix");
+        assert!(guarded.receipt.passed);
+        assert!(verify_environmental_mix_receipt(&guarded.receipt));
+        let qcfg = QualityConfig {
+            sample_rate_hz: rate,
+            high_band_hz: ULTRASONIC_BED_GUARD_STOPBAND_HZ,
+            max_true_peak_dbtp: 0.0,
+            ..QualityConfig::default()
+        };
+        let bed_q = analyze_quality(&guarded.environmental_channels, &[], &qcfg).unwrap();
+        assert!(bed_q.spectral.max_channel_high_band_fraction.unwrap() < 1.0e-6);
+
+        // Granular-to-granular crossfade with distinct libraries works deterministically.
+        let mut xfade_cfg = config.clone();
+        xfade_cfg.crossfade = Some(EnvironmentalCrossfade {
+            previous_source: EnvironmentalSource {
+                kind: EnvironmentalKind::Stream,
+                source_id: "granular-gentle-stream".into(),
+                source_version: GRANULAR_SOURCE_VERSION.into(),
+                seed: 2026_0908,
+                granular: Some(GranularSourceSpec {
+                    library_id: lib_b.manifest.library_id.clone(),
+                    library_version: lib_b.manifest.library_version.clone(),
+                    library_samples_sha256: lib_b.manifest.samples_sha256.clone(),
+                    grain_frames: 1_600,
+                    overlap: 16,
+                }),
+            },
+            start_frame: 4_000,
+            frame_count: 8_000,
+        });
+        let mat_xfade = GranularMixMaterial {
+            current: &lib_a,
+            previous: Some(&lib_b),
+        };
+        let xfade_out = mix_environmental_soundscape_with_material(
+            &carrier,
+            &xfade_cfg,
+            Some(&mat_xfade),
+            false,
+        )
+        .expect("granular crossfade");
+        assert!(xfade_out.receipt.passed);
+        assert!(xfade_out.receipt.previous_source_sha256.is_some());
+        assert!(verify_environmental_mix_receipt(&xfade_out.receipt));
+
+        // Identity mismatch (wrong library_id AND digest-only mismatch with matching
+        // library_id/library_version) and sample-rate mismatch fail closed.
+        let wrong_mat = GranularMixMaterial {
+            current: &lib_b,
+            previous: None,
+        };
+        assert_eq!(
+            mix_environmental_soundscape_with_material(&carrier, &config, Some(&wrong_mat), false)
+                .unwrap_err(),
+            "granular_material_identity_mismatch"
+        );
+        let mut wrong_digest_cfg = config.clone();
+        let flipped_digest = format!(
+            "{}{}",
+            if lib_a.manifest.samples_sha256.starts_with('0') {
+                '1'
+            } else {
+                '0'
+            },
+            &lib_a.manifest.samples_sha256[1..]
+        );
+        wrong_digest_cfg
+            .source
+            .granular
+            .as_mut()
+            .unwrap()
+            .library_samples_sha256 = flipped_digest;
+        assert_eq!(
+            mix_environmental_soundscape_with_material(
+                &carrier,
+                &wrong_digest_cfg,
+                Some(&mat),
+                false
+            )
+            .unwrap_err(),
+            "granular_material_identity_mismatch"
+        );
+        let rate_44k_lib = test_grain_library(1, 44_100);
+        let mut bad_rate_cfg = config.clone();
+        bad_rate_cfg
+            .source
+            .granular
+            .as_mut()
+            .unwrap()
+            .library_samples_sha256 = rate_44k_lib.manifest.samples_sha256.clone();
+        let bad_rate_mat = GranularMixMaterial {
+            current: &rate_44k_lib,
+            previous: None,
+        };
+        assert_eq!(
+            mix_environmental_soundscape_with_material(
+                &carrier,
+                &bad_rate_cfg,
+                Some(&bad_rate_mat),
+                false
+            )
+            .unwrap_err(),
+            "granular_material_sample_rate_mismatch"
+        );
+    }
+
+    #[test]
+    fn ratio_balance_contract_matches_reference_tables_and_drives_granular_mix() {
+        // Pure sine crest is sqrt(2) -> 3.0103 dB.
+        let tone = sine(400.0, 0.5, 48_000, 48_000, 0.0);
+        let tone_crest = observe_source_crest(&tone);
+        assert!((tone_crest.crest_factor_db.unwrap() - 3.0103).abs() < 1.0e-3);
+        assert!(observe_source_crest(&[]).crest_factor_db.is_none());
+        assert!(observe_source_crest(&[0.0; 64]).crest_factor_db.is_none());
+
+        // Reference balance numbers for rain-window (crest 16.0 dB) and stream (22.6 dB) at -13 dB.
+        let rain = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            0.0201,
+            16.0,
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            0.86,
+            CarrierBalancePolicy::DeriveCarrierScale,
+        )
+        .expect("rain balance");
+        assert!(!rain.clamped);
+        assert!((rain.scaled_carrier_peak_linear - 0.430).abs() < 0.002);
+        assert!((rain.bed_gain_db - 10.6).abs() < 0.1);
+        assert!((rain.resulting_bed_rms_dbfs - (-23.3)).abs() < 0.1);
+        assert!((rain.predicted_peak_sum_linear - 0.86).abs() < 1.0e-9);
+
+        let stream = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            0.0201,
+            22.6,
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            0.86,
+            CarrierBalancePolicy::DeriveCarrierScale,
+        )
+        .expect("stream balance");
+        assert!((stream.scaled_carrier_peak_linear - 0.274).abs() < 0.002);
+        assert!(stream.bed_gain_db > 0.0);
+
+        // FixedCarrier policy keeps carrier at 0 dB and clamps ratio to -24.3 dB (rain) / -30.8 dB (stream).
+        let ceiling_1db = db_to_linear(-1.0);
+        let rain_fixed = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            0.0201,
+            16.0,
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            ceiling_1db,
+            CarrierBalancePolicy::FixedCarrier,
+        )
+        .expect("rain fixed");
+        assert!(rain_fixed.clamped);
+        assert_eq!(rain_fixed.carrier_gain_db, 0.0);
+        assert!((rain_fixed.achieved_ratio_db - (-24.3)).abs() < 0.15);
+
+        let stream_fixed = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            0.0201,
+            22.6,
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            ceiling_1db,
+            CarrierBalancePolicy::FixedCarrier,
+        )
+        .expect("stream fixed");
+        assert!(stream_fixed.clamped);
+        assert!((stream_fixed.achieved_ratio_db - (-30.8)).abs() < 0.15);
+
+        // End-to-end granular mix at -13 dB bed-to-carrier ratio with positive derived bed gain.
+        let rate = 48_000_u32;
+        let frames = 48_000_usize;
+        let lib = test_grain_library(9, rate);
+        let carrier = vec![
+            sine(200.0, 0.7, rate, frames, 0.0),
+            sine(210.0, 0.7, rate, frames, 0.0),
+        ];
+        // Render-level crest (Gaussian CLT over 16 uniform grains sits near ~12 dB, above raw 4.8 dB uniform).
+        let rendered_preview = render_grains(
+            &lib.samples,
+            &lib.extents(),
+            &GrainSchedule::new(1_600, 16).unwrap(),
+            2026_0907,
+            0,
+            frames,
+        )
+        .unwrap();
+        let preview_crest = observe_source_crest(&rendered_preview);
+        let solved = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            preview_crest.rms_linear,
+            preview_crest.crest_factor_db.unwrap(),
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            0.80,
+            CarrierBalancePolicy::DeriveCarrierScale,
+        )
+        .expect("solve");
+        let mut config = binaural_config(frames);
+        config.probes[0].carrier_hz = 200.0;
+        config.probes[0].secondary_carrier_hz = Some(210.0);
+        config.source = EnvironmentalSource {
+            kind: EnvironmentalKind::Rain,
+            source_id: "granular-gentle-rain".into(),
+            source_version: GRANULAR_SOURCE_VERSION.into(),
+            seed: 2026_0907,
+            granular: Some(GranularSourceSpec {
+                library_id: lib.manifest.library_id.clone(),
+                library_version: lib.manifest.library_version.clone(),
+                library_samples_sha256: lib.manifest.samples_sha256.clone(),
+                grain_frames: 1_600,
+                overlap: 16,
+            }),
+        };
+        config.carrier_gain_db = solved.carrier_gain_db;
+        config.bed_to_carrier_ratio_db = Some(REFERENCE_BED_TO_CARRIER_RATIO_DB);
+        let mat = GranularMixMaterial {
+            current: &lib,
+            previous: None,
+        };
+        let outcome =
+            mix_environmental_soundscape_with_material(&carrier, &config, Some(&mat), false)
+                .expect("ratio granular mix");
+        assert!(
+            outcome.receipt.passed,
+            "violations: {:?}",
+            outcome.receipt.violations
+        );
+        assert!(verify_environmental_mix_receipt(&outcome.receipt));
+        assert!(outcome.receipt.derived_bed_gain_db.unwrap() > 0.0);
+        assert!(
+            (outcome.receipt.observed_bed_to_carrier_ratio_db.unwrap()
+                - REFERENCE_BED_TO_CARRIER_RATIO_DB)
+                .abs()
+                < 0.05
+        );
+
+        // An under-stated crest that pushes the composite past -1 dBTP still fails closed and withholds PCM.
+        let optimistic = solve_bed_carrier_balance(
+            0.7,
+            2.0_f64.sqrt(),
+            lib.crest().measured_rms_linear,
+            lib.crest().measured_crest_factor_db,
+            REFERENCE_BED_TO_CARRIER_RATIO_DB,
+            0.86,
+            CarrierBalancePolicy::DeriveCarrierScale,
+        )
+        .expect("optimistic solve");
+        let mut over_cfg = config.clone();
+        over_cfg.carrier_gain_db = optimistic.carrier_gain_db;
+        let refused =
+            mix_environmental_soundscape_with_material(&carrier, &over_cfg, Some(&mat), false)
+                .expect("fail-closed refusal");
+        assert!(!refused.receipt.passed);
+        assert!(refused.output_channels.is_empty());
+        assert!(refused.environmental_channels.is_empty());
+        assert!(
+            refused
+                .receipt
+                .violations
+                .iter()
+                .any(|v| v == "quality_failed:true_peak_dbtp")
+        );
+        assert!(verify_environmental_mix_receipt(&refused.receipt));
     }
 }

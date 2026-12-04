@@ -126,6 +126,11 @@ pub use functional::{
 };
 #[cfg(feature = "native")]
 pub use generative::{GenerativeConfig, GenerativeEngine};
+pub use grain_library::{
+    GRAIN_LIBRARY_CREST_AUTHORITY, GRAIN_LIBRARY_SCHEMA, GrainClipRecord, GrainLibrary,
+    GrainLibraryCrest, GrainLibraryManifest, MAX_ADMITTED_CREST_LINEAR, MAX_CLIP_PEAK,
+    TARGET_CLIP_RMS, load_library, parse_manifest, verify_payload,
+};
 pub use granular::{
     GrainClipExtent, GrainSchedule, MAX_OVERLAP, MIN_OVERLAP, ROUGHNESS_BAND_HZ, active_grains,
     admissible_offsets, grain_reads, grain_window, render_grains,
@@ -149,24 +154,32 @@ pub use sonification::{
     render_sonification,
 };
 pub use soundscape::{
-    BedRoute, ENVIRONMENTAL_INTEGRITY_ALGORITHM, ENVIRONMENTAL_MIX_SCHEMA,
-    ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade, EnvironmentalKind,
-    EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt, EnvironmentalSource,
-    IntegrityProbe, LocalProbeObservation, LocalSignalChecks, MIN_OBSERVED_CYCLES,
-    ObservationInterval, PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, SoundscapeType,
-    StemReceipt, ULTRASONIC_BED_GUARD_CUTOFF_HZ, ULTRASONIC_BED_GUARD_STOPBAND_HZ,
-    apply_ultrasonic_bed_guard, generate_soundscape, generate_soundscape_guarded,
-    mix_environmental_soundscape, mix_environmental_soundscape_guarded, observe_probe_interval,
+    BED_CARRIER_BALANCE_AUTHORITY, BED_TO_CARRIER_RATIO_STEP_DB, BED_TO_CARRIER_RATIO_STEPS_DB,
+    BedCarrierBalance, BedRoute, CarrierBalancePolicy, ENVIRONMENTAL_INTEGRITY_ALGORITHM,
+    ENVIRONMENTAL_MIX_SCHEMA, ENVIRONMENTAL_RECEIPT_SCHEMA, EnvironmentalCrossfade,
+    EnvironmentalKind, EnvironmentalMixConfig, EnvironmentalMixOutcome, EnvironmentalMixReceipt,
+    EnvironmentalSource, GRANULAR_SOURCE_VERSION, GranularMixMaterial, GranularSourceSpec,
+    IntegrityProbe, LocalProbeObservation, LocalSignalChecks, MAX_BED_TO_CARRIER_RATIO_DB,
+    MAX_DERIVED_BED_GAIN_DB, MIN_BED_TO_CARRIER_RATIO_DB, MIN_OBSERVED_CYCLES, ObservationInterval,
+    PROCEDURAL_SOURCE_VERSION, ProbeKind, ProbeObservation, REFERENCE_BED_TO_CARRIER_RATIO_DB,
+    SOURCE_CREST_AUTHORITY, SoundscapeType, SourceCrestObservation, StemReceipt,
+    ULTRASONIC_BED_GUARD_CUTOFF_HZ, ULTRASONIC_BED_GUARD_STOPBAND_HZ, apply_ultrasonic_bed_guard,
+    generate_soundscape, generate_soundscape_guarded, mix_environmental_soundscape,
+    mix_environmental_soundscape_guarded, mix_environmental_soundscape_with_material,
+    observe_probe_interval, observe_source_crest, solve_bed_carrier_balance,
     verify_environmental_mix_receipt,
 };
 pub use soundscape_library::{
-    ACTIVE_SOURCE_VERSION, EXTENDED_SOURCE_VERSION, EXTENDED_USE_WINDOW_SECONDS,
+    ACTIVE_SOURCE_VERSION, BoundGranularSource, EXTENDED_SOURCE_VERSION,
+    EXTENDED_USE_WINDOW_SECONDS, GRANULAR_CATALOGUE_VERSION, GRANULAR_LONG_GRAIN_MS,
+    GRANULAR_REFERENCE_OVERLAP, GRANULAR_SHORT_GRAIN_MS, GranularScheduleProfile,
     RepetitionObservation, SOUNDSCAPE_BUILD_MANIFEST_SCHEMA, SOUNDSCAPE_BUILD_SCHEMA,
     SOUNDSCAPE_LIBRARY_SCHEMA, SOUNDSCAPE_LIBRARY_VERSION, SoundscapeAccessibility,
-    SoundscapeBuildManifest, SoundscapeBuildOutcome, SoundscapeBuildRequest, SoundscapeLifecycle,
-    SoundscapeProvenance, SoundscapeSafetyLabels, SoundscapeSourceClass, SoundscapeSourceVersion,
+    SoundscapeBuildManifest, SoundscapeBuildOutcome, SoundscapeBuildRequest,
+    SoundscapeLevelProfile, SoundscapeLifecycle, SoundscapeProvenance, SoundscapeSafetyLabels,
+    SoundscapeSourceClass, SoundscapeSourceVersion, bind_granular_catalogue_source,
     build_procedural_soundscape_asset, extended_soundscape_catalogue, get_soundscape_source,
-    soundscape_catalogue, verify_soundscape_build_manifest,
+    granular_soundscape_catalogue, soundscape_catalogue, verify_soundscape_build_manifest,
 };
 pub use spatial::{Position3D, SpatialProcessor};
 pub use stateful_synth::StatefulAudioSynthesizer;

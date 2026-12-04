@@ -249,16 +249,16 @@ pub fn grain_reads(
 /// Rendering a span whole and rendering it in pieces give identical samples,
 /// because every grain's identity and position come from its own number and
 /// nothing else.
-/// Samples are raw finite mono f32 material; the kernel checks clip extents but
-/// does not validate sample finiteness, impose a frame-allocation cap or limit
-/// output peaks. Use a checked library and bounded output span. Frame indexes
-/// near the integer maximum can overflow grain-end arithmetic despite a checked
-/// requested span; practical bounded session indexes are required.
+/// Samples are raw finite mono f32 material; the kernel checks clip extents and
+/// checked frame-index arithmetic, and does not validate sample finiteness,
+/// impose a frame-allocation cap or limit output peaks. Use a checked library
+/// and bounded output span.
 ///
 /// # Errors
 ///
-/// Returns `Err` when the span is not renderable, the material cannot supply
-/// grains of this length, or a clip extent falls outside the material.
+/// Returns `Err` when the span is not renderable, grain-onset or grain-end
+/// arithmetic overflows `u64`, the material cannot supply grains of this
+/// length, or a clip extent falls outside the material.
 pub fn render_grains(
     samples: &[f32],
     clips: &[GrainClipExtent],
@@ -276,6 +276,9 @@ pub fn render_grains(
             return Err("clip extent falls outside the material".to_string());
         }
     }
+    let span_end = start_frame
+        .checked_add(frame_count as u64)
+        .ok_or_else(|| "span extends beyond the frame index".to_string())?;
     let grains = active_grains(schedule, start_frame, frame_count)?;
     let reads = grain_reads(clips, schedule, seed, grains.clone())?;
     let window = grain_window(schedule.grain_frames);
@@ -284,9 +287,14 @@ pub fn render_grains(
 
     let mut rendered = vec![0.0_f64; frame_count];
     for (index, number) in grains.enumerate() {
-        let onset = number * hop;
+        let onset = number
+            .checked_mul(hop)
+            .ok_or_else(|| "grain onset extends beyond the frame index".to_string())?;
+        let grain_end = onset
+            .checked_add(grain)
+            .ok_or_else(|| "grain extent extends beyond the frame index".to_string())?;
         let low = onset.max(start_frame);
-        let high = (onset + grain).min(start_frame + frame_count as u64);
+        let high = grain_end.min(span_end);
         let first = (low - onset) as usize;
         let last = (high - onset) as usize;
         let read = reads[index];
@@ -489,5 +497,18 @@ mod tests {
         let schedule = GrainSchedule::new(400, 4).expect("schedule");
         assert_eq!(active_grains(&schedule, 0, 1).expect("grains"), 0..1);
         assert_eq!(active_grains(&schedule, 400, 1).expect("grains"), 1..5);
+    }
+
+    /// Frame indices near u64::MAX return an error cleanly instead of overflowing.
+    #[test]
+    fn extreme_frame_indices_return_overflow_error_instead_of_panicking() {
+        let schedule = GrainSchedule::new(400, 4).expect("schedule");
+        let clips = [GrainClipExtent {
+            start_frame: 0,
+            frame_count: 800,
+        }];
+        let samples = vec![0.01_f32; 800];
+        assert!(render_grains(&samples, &clips, &schedule, 1, u64::MAX - 50, 10).is_err());
+        assert!(render_grains(&samples, &clips, &schedule, 1, u64::MAX, 1).is_err());
     }
 }

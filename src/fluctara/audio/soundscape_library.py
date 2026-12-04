@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import struct
 import zipfile
 from dataclasses import dataclass
@@ -19,6 +20,19 @@ from typing import Any, Literal
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.audio.ambient_grains import (
+    GRAIN_LIBRARY_CREST_AUTHORITY,
+    MAX_ADMITTED_CREST_LINEAR,
+    MAX_CLIP_PEAK,
+    TARGET_CLIP_RMS,
+    GrainLibrary,
+    GrainLibraryCrest,
+)
+from fluctara.audio.ambient_granular import GrainSchedule, admissible_offsets
+from fluctara.audio.ambient_headroom import (
+    BED_TO_CARRIER_RATIO_STEP_DB,
+    REFERENCE_BED_TO_CARRIER_RATIO_DB,
+)
 from fluctara.audio.quality import (
     AudioQualityViolation,
     QualityConfig,
@@ -29,6 +43,8 @@ from fluctara.audio.quality import (
 )
 from fluctara.audio.synthesizer import (
     AudioSynthesizer,
+    EnvironmentalSourceParams,
+    GranularSourceParams,
     ProceduralSoundscapeAssetParams,
 )
 from fluctara.canonical import (
@@ -47,7 +63,12 @@ SOUNDSCAPE_LIBRARY_VERSION = "2026.07.30"
 SOUNDSCAPE_PASSPORT_SCHEMA = "fluctara.soundscape-passport.v1"
 ACTIVE_SOURCE_VERSION = "1.0.0"
 EXTENDED_SOURCE_VERSION = "1.1.0"
+GRANULAR_SOURCE_VERSION = "2.0.0"
 GENERATOR_VERSION = "fluctara-procedural-environment-v1"
+GRANULAR_GENERATOR_VERSION = "fluctara-granular-environment-v1"
+GRANULAR_REFERENCE_OVERLAP = 16
+GRANULAR_SHORT_GRAIN_MS = 1_200
+GRANULAR_LONG_GRAIN_MS = 1_500
 MAX_PACKAGE_SAMPLES = 2_000_000
 MAX_RECEIPT_BYTES = 65_536
 APPROVED_USE_WINDOW_SECONDS = 1_800
@@ -78,17 +99,24 @@ class CatalogueRecord:
 
     source_id: str
     version: str
-    lifecycle: Literal["active", "withdrawn", "superseded"]
+    lifecycle: Literal["active", "withdrawn", "superseded", "pending_material"]
     kind: Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"]
     title: str
     seed: int
     supersedes: str | None = None
     superseded_by: str | None = None
     approved_use_window_seconds: int = APPROVED_USE_WINDOW_SECONDS
+    source_class: Literal["procedural_synthetic", "granular_recorded"] = "procedural_synthetic"
+    generator_algorithm: str = GENERATOR_VERSION
+    third_party_assets: bool = False
+    field_recording: bool = False
+    loop_strategy: str = "absolute_frame_continuation_without_loop"
+    grain_duration_ms: int | None = None
+    overlap: int | None = None
 
     def public_dict(self) -> dict[str, Any]:
         """Return truthful catalogue metadata without inventing capture claims."""
-        return {
+        document: dict[str, Any] = {
             "schema_version": SOUNDSCAPE_LIBRARY_SCHEMA,
             "library_version": SOUNDSCAPE_LIBRARY_VERSION,
             "source_id": self.source_id,
@@ -98,16 +126,16 @@ class CatalogueRecord:
             "superseded_by": self.superseded_by,
             "kind": self.kind,
             "title": self.title,
-            "source_class": "procedural_synthetic",
-            "generator_algorithm": GENERATOR_VERSION,
+            "source_class": self.source_class,
+            "generator_algorithm": self.generator_algorithm,
             "seed": self.seed,
-            "third_party_assets": False,
-            "field_recording": False,
+            "third_party_assets": self.third_party_assets,
+            "field_recording": self.field_recording,
             "capture_location": None,
             "microphone": None,
             "approved_use_window_seconds": self.approved_use_window_seconds,
             "loop_points": None,
-            "loop_strategy": "absolute_frame_continuation_without_loop",
+            "loop_strategy": self.loop_strategy,
             "default_exclusions": [
                 "sudden_thunder",
                 "alarms",
@@ -121,6 +149,29 @@ class CatalogueRecord:
                 "wav_ieee_float32le",
             ],
         }
+        if (
+            self.source_class == "granular_recorded"
+            and self.grain_duration_ms is not None
+            and self.overlap is not None
+        ):
+            document["granular_schedule"] = {
+                "grain_duration_ms": self.grain_duration_ms,
+                "overlap": self.overlap,
+                "supported_sample_rates_hz": [44_100, 48_000],
+            }
+            document["level_profile"] = {
+                "target_clip_rms_millionths": round(TARGET_CLIP_RMS * 1_000_000),
+                "max_clip_peak_millionths": round(MAX_CLIP_PEAK * 1_000_000),
+                "max_admitted_crest_millidb": round(
+                    20.0 * math.log10(MAX_ADMITTED_CREST_LINEAR) * 1_000.0
+                ),
+                "reference_bed_to_carrier_ratio_db": int(REFERENCE_BED_TO_CARRIER_RATIO_DB),
+                "ratio_step_db": int(BED_TO_CARRIER_RATIO_STEP_DB),
+                "ratio_min_db": -22,
+                "ratio_max_db": -7,
+                "crest_authority": "pending_verified_material_library_not_session_peak_bound",
+            }
+        return document
 
 
 @dataclass(frozen=True)
@@ -216,6 +267,113 @@ _EXTENDED_SOURCES = tuple(
     )
     for record in _ACTIVE_SOURCES
 )
+_GRANULAR_SOURCES = (
+    CatalogueRecord(
+        "granular-gentle-rain",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "rain",
+        "Gentle granular rain",
+        0x6A4A0001,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_SHORT_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-forest",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "forest",
+        "Gentle granular forest ambience",
+        0x6A4A0002,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_LONG_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-stream",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "stream",
+        "Gentle granular stream",
+        0x6A4A0003,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_SHORT_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-ocean",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "ocean",
+        "Gentle granular ocean swell",
+        0x6A4A0004,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_LONG_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-wind",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "wind",
+        "Gentle granular wind",
+        0x6A4A0005,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_LONG_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-fire",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "fire",
+        "Gentle granular hearth",
+        0x6A4A0006,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_LONG_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+    CatalogueRecord(
+        "granular-gentle-night",
+        GRANULAR_SOURCE_VERSION,
+        "pending_material",
+        "night",
+        "Gentle granular night ambience",
+        0x6A4A0007,
+        source_class="granular_recorded",
+        generator_algorithm=GRANULAR_GENERATOR_VERSION,
+        third_party_assets=True,
+        field_recording=True,
+        loop_strategy="absolute_frame_grain_lattice_without_loop",
+        grain_duration_ms=GRANULAR_LONG_GRAIN_MS,
+        overlap=GRANULAR_REFERENCE_OVERLAP,
+    ),
+)
 _CATALOGUE = (
     CatalogueRecord(
         "procedural-gentle-rain",
@@ -234,20 +392,92 @@ def list_soundscape_sources(
     *,
     include_withdrawn: bool = False,
     include_extended: bool = False,
+    include_granular: bool = False,
 ) -> list[dict[str, Any]]:
-    """List active source versions and optionally withdrawn or 8-hour extended records."""
-    records = (*_CATALOGUE, *_EXTENDED_SOURCES) if include_extended else _CATALOGUE
-    return [
-        record.public_dict()
-        for record in records
+    """List active procedural sources and optionally withdrawn, extended, or granular records."""
+    records: list[CatalogueRecord] = [
+        record
+        for record in ((*_CATALOGUE, *_EXTENDED_SOURCES) if include_extended else _CATALOGUE)
         if include_withdrawn or record.lifecycle == "active"
     ]
+    if include_granular:
+        records.extend(_GRANULAR_SOURCES)
+    return [record.public_dict() for record in records]
 
 
 def get_soundscape_source(source_id: str, version: str) -> dict[str, Any]:
     """Return one exact version without silently following supersession."""
     record = _find_record(source_id, version)
     return record.public_dict()
+
+
+@dataclass(frozen=True)
+class BoundGranularSource:
+    """Granular catalogue record bound to one verified in-memory :class:`GrainLibrary`."""
+
+    record: dict[str, Any]
+    mixer_source: EnvironmentalSourceParams
+    crest: GrainLibraryCrest
+    schedule: GrainSchedule
+    sample_rate_hz: int
+
+
+def bind_granular_catalogue_source(
+    source_id: str,
+    library: GrainLibrary,
+    *,
+    version: str = GRANULAR_SOURCE_VERSION,
+) -> BoundGranularSource:
+    """Bind one granular catalogue source to a verified in-memory grain library.
+
+    Computes the hop-aligned grain length for ``library.sample_rate_hz``, verifies
+    at least one clip can supply a whole grain, publishes the library's material
+    crest onto the returned record copy, and builds mixer-ready parameters without
+    altering the immutable catalogue or promoting ``pending_material`` to ``active``.
+    """
+    record = _find_record(source_id, version)
+    if (
+        record.source_class != "granular_recorded"
+        or record.grain_duration_ms is None
+        or record.overlap is None
+    ):
+        raise ValueError("catalogue_record_is_not_granular")
+    if library.sample_rate_hz not in (44_100, 48_000):
+        raise ValueError("granular_sample_rate_not_supported")
+    requested = max(1, (record.grain_duration_ms * library.sample_rate_hz + 500) // 1_000)
+    hop = max(1, -(-requested // record.overlap))
+    schedule = GrainSchedule(grain_frames=hop * record.overlap, overlap=record.overlap)
+    admissible_offsets(library, schedule.grain_frames)
+    crest = library.crest()
+    bound_dict = record.public_dict()
+    level_profile = dict(bound_dict["level_profile"])
+    level_profile["target_clip_rms_millionths"] = round(crest.target_clip_rms_linear * 1_000_000)
+    level_profile["published_material_crest_millidb"] = round(
+        crest.material_crest_factor_db * 1_000.0
+    )
+    level_profile["library_samples_sha256"] = library.samples_sha256
+    level_profile["crest_authority"] = GRAIN_LIBRARY_CREST_AUTHORITY
+    bound_dict["level_profile"] = level_profile
+    mixer_source = EnvironmentalSourceParams(
+        kind=record.kind,
+        source_id=record.source_id,
+        source_version=GRANULAR_GENERATOR_VERSION,
+        seed=record.seed,
+        granular=GranularSourceParams(
+            library_id=library.library_id,
+            library_version=library.library_version,
+            library_samples_sha256=library.samples_sha256,
+            grain_frames=schedule.grain_frames,
+            overlap=schedule.overlap,
+        ),
+    )
+    return BoundGranularSource(
+        record=bound_dict,
+        mixer_source=mixer_source,
+        crest=crest,
+        schedule=schedule,
+        sample_rate_hz=library.sample_rate_hz,
+    )
 
 
 def build_soundscape_package(
@@ -421,7 +651,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
         )
     ):
         raise ValueError("invalid source_version")
-    for record in (*_CATALOGUE, *_EXTENDED_SOURCES):
+    for record in (*_CATALOGUE, *_EXTENDED_SOURCES, *_GRANULAR_SOURCES):
         if record.source_id == source_id and record.version == version:
             return record
     raise SoundscapeSourceNotFoundError("soundscape source version not found")

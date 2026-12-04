@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -112,6 +113,12 @@ TARGET_CLIP_RMS: Final = 0.02
 #: is allowed to reach is the headroom module's decision, not this one's.
 MAX_CLIP_PEAK: Final = 0.98
 
+#: Largest crest factor a clip may carry under `TARGET_CLIP_RMS` and `MAX_CLIP_PEAK`.
+MAX_ADMITTED_CREST_LINEAR: Final = MAX_CLIP_PEAK / TARGET_CLIP_RMS
+
+#: Explicit epistemic boundary distinguishing material crest from session peak bounds.
+GRAIN_LIBRARY_CREST_AUTHORITY: Final = "material_crest_statistic_not_session_peak_bound"
+
 #: Largest manifest the loader will read, in bytes.
 MAX_MANIFEST_BYTES: Final = 1_048_576
 
@@ -162,6 +169,78 @@ class GrainClip:
             "peak": self.peak,
         }
 
+    def crest_factor_linear(self, target_clip_rms: float = TARGET_CLIP_RMS) -> float:
+        """Return this clip's linear crest factor against ``target_clip_rms``.
+
+        Parameters
+        ----------
+        target_clip_rms:
+            Declared normalisation RMS in linear units.
+
+        Returns
+        -------
+        float
+            ``peak / target_clip_rms``, or ``0.0`` if ``target_clip_rms`` is not
+            finite and positive.
+        """
+        if not math.isfinite(target_clip_rms) or target_clip_rms <= 0.0:
+            return 0.0
+        return self.peak / target_clip_rms
+
+    def crest_factor_db(self, target_clip_rms: float = TARGET_CLIP_RMS) -> float:
+        """Return this clip's crest factor in decibels against ``target_clip_rms``.
+
+        Parameters
+        ----------
+        target_clip_rms:
+            Declared normalisation RMS in linear units.
+
+        Returns
+        -------
+        float
+            ``20 * log10(peak / target_clip_rms)``, or ``-inf`` when non-positive.
+        """
+        ratio = self.crest_factor_linear(target_clip_rms)
+        return 20.0 * math.log10(ratio) if ratio > 0.0 else float("-inf")
+
+
+@dataclass(frozen=True)
+class GrainLibraryCrest:
+    """Published level and crest summary for a verified grain library.
+
+    Separates the deterministic manifest peak crest (``max(clip.peak) / target_clip_rms``)
+    from the measured payload RMS crest. Neither figure is a hard worst-case
+    peak bound over arbitrary future sessions.
+    """
+
+    target_clip_rms_linear: float
+    target_clip_rms_dbfs: float
+    material_peak_linear: float
+    material_peak_dbfs: float
+    material_crest_factor_linear: float
+    material_crest_factor_db: float
+    measured_rms_linear: float
+    measured_rms_dbfs: float
+    measured_crest_factor_linear: float
+    measured_crest_factor_db: float
+    authority: str = GRAIN_LIBRARY_CREST_AUTHORITY
+
+    def document(self) -> dict[str, Any]:
+        """Return the crest summary as a JSON-ready mapping."""
+        return {
+            "target_clip_rms_linear": self.target_clip_rms_linear,
+            "target_clip_rms_dbfs": self.target_clip_rms_dbfs,
+            "material_peak_linear": self.material_peak_linear,
+            "material_peak_dbfs": self.material_peak_dbfs,
+            "material_crest_factor_linear": self.material_crest_factor_linear,
+            "material_crest_factor_db": self.material_crest_factor_db,
+            "measured_rms_linear": self.measured_rms_linear,
+            "measured_rms_dbfs": self.measured_rms_dbfs,
+            "measured_crest_factor_linear": self.measured_crest_factor_linear,
+            "measured_crest_factor_db": self.measured_crest_factor_db,
+            "authority": self.authority,
+        }
+
 
 @dataclass(frozen=True)
 class GrainLibrary:
@@ -190,6 +269,7 @@ class GrainLibrary:
     samples_sha256: str
     clips: tuple[GrainClip, ...]
     samples: npt.NDArray[np.float32]
+    target_clip_rms: float = TARGET_CLIP_RMS
 
     @property
     def total_frames(self) -> int:
@@ -211,6 +291,62 @@ class GrainLibrary:
             Payload length divided by the declared sample rate.
         """
         return self.total_frames / self.sample_rate_hz
+
+    @property
+    def material_peak_linear(self) -> float:
+        """Return the largest recorded clip peak across the library."""
+        return max((clip.peak for clip in self.clips), default=0.0)
+
+    @property
+    def material_crest_factor_linear(self) -> float:
+        """Return ``material_peak_linear / target_clip_rms``."""
+        if not math.isfinite(self.target_clip_rms) or self.target_clip_rms <= 0.0:
+            return 0.0
+        return self.material_peak_linear / self.target_clip_rms
+
+    @property
+    def material_crest_factor_db(self) -> float:
+        """Return the deterministic material crest factor in decibels."""
+        ratio = self.material_crest_factor_linear
+        return 20.0 * math.log10(ratio) if ratio > 0.0 else float("-inf")
+
+    @property
+    def measured_rms_linear(self) -> float:
+        """Return the measured payload RMS accumulated in float64."""
+        if self.samples.size == 0:
+            return 0.0
+        return _clip_rms(self.samples)
+
+    def crest(self) -> GrainLibraryCrest:
+        """Return the published material and measured crest summary.
+
+        Returns
+        -------
+        GrainLibraryCrest
+            Deterministic material crest from clip peaks plus measured payload
+            RMS crest, annotated with ``GRAIN_LIBRARY_CREST_AUTHORITY``.
+        """
+        target_rms = self.target_clip_rms
+        peak = self.material_peak_linear
+        material_crest = self.material_crest_factor_linear
+        measured_rms = self.measured_rms_linear
+        measured_crest = peak / measured_rms if measured_rms > 0.0 else 0.0
+
+        def _to_db(value: float) -> float:
+            return 20.0 * math.log10(value) if value > 0.0 else float("-inf")
+
+        return GrainLibraryCrest(
+            target_clip_rms_linear=target_rms,
+            target_clip_rms_dbfs=_to_db(target_rms),
+            material_peak_linear=peak,
+            material_peak_dbfs=_to_db(peak),
+            material_crest_factor_linear=material_crest,
+            material_crest_factor_db=_to_db(material_crest),
+            measured_rms_linear=measured_rms,
+            measured_rms_dbfs=_to_db(measured_rms),
+            measured_crest_factor_linear=measured_crest,
+            measured_crest_factor_db=_to_db(measured_crest),
+        )
 
 
 def _clip_peak(samples: npt.NDArray[np.float32]) -> float:
@@ -527,12 +663,21 @@ def load_library(directory: Path) -> GrainLibrary:
     library_version = document.get("library_version")
     sample_rate_hz = document.get("sample_rate_hz")
     declared_digest = document.get("samples_sha256")
+    raw_target_rms = document.get("target_clip_rms", TARGET_CLIP_RMS)
     if not isinstance(library_id, str) or not library_id:
         raise GrainLibraryError("library manifest has no identity")
     if not isinstance(library_version, str) or not library_version:
         raise GrainLibraryError("library manifest has no version")
     if sample_rate_hz not in SUPPORTED_SAMPLE_RATES:
         raise GrainLibraryError("library sample rate is not one the transport serves")
+    if (
+        isinstance(raw_target_rms, bool)
+        or not isinstance(raw_target_rms, (int, float))
+        or not math.isfinite(float(raw_target_rms))
+        or not 0.0 < float(raw_target_rms) <= MAX_CLIP_PEAK
+    ):
+        raise GrainLibraryError("library manifest has invalid target_clip_rms")
+    target_clip_rms = float(raw_target_rms)
     if not isinstance(declared_digest, str) or len(declared_digest) != 64:
         raise GrainLibraryError("library manifest has no payload digest")
 
@@ -569,4 +714,5 @@ def load_library(directory: Path) -> GrainLibrary:
         samples_sha256=declared_digest,
         clips=clips,
         samples=samples,
+        target_clip_rms=target_clip_rms,
     )

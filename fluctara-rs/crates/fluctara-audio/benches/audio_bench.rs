@@ -180,6 +180,7 @@ fn bench_environmental_mix_1s_48000(c: &mut Criterion) {
             source_id: "benchmark-rain".into(),
             source_version: PROCEDURAL_SOURCE_VERSION.into(),
             seed: 42,
+            granular: None,
         },
         sample_rate_hz: sample_rate,
         start_frame: 0,
@@ -212,6 +213,7 @@ fn bench_environmental_mix_1s_48000(c: &mut Criterion) {
             min_temporal_margin_db: None,
         }],
         crossfade: None,
+        bed_to_carrier_ratio_db: None,
     };
     c.bench_function("environmental_mix_1s_48000", |b| {
         b.iter(|| mix_environmental_soundscape(&carrier, &config).unwrap())
