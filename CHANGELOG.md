@@ -32,6 +32,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Changed (2026-12-04 — Streaming LUFS/true-peak metering, single-pass Lomb-Scargle, and reusable voice analysis scratch buffers)
+
+- Eliminated redundant buffer cloning and second-pass work in EBU R128 loudness and true-peak metering (`fluctara-audio/src/ebu.rs` and `functional.rs`), replaced trig-heavy inner loops in Lomb-Scargle HRV coherence (`fluctara-protocols/src/breath.rs`) with a single-pass trigonometric recurrence, and reused scratch buffers across frames in `fluctara-signal/src/voice_analysis.rs`.
+- Rebuilt the reproducible main-thread WebAssembly binary and updated `src/fluctara/static/wasm/PROVENANCE.json`.
+
 ### Changed (2026-12-04 — Overlap-save FFT FIR acceleration for ultrasonic soundscape bed guard)
 
 - Accelerated the ultrasonic low-pass soundscape bed guard (`fluctara-audio/src/soundscape.rs`) using overlap-save FFT FIR convolution for kernels longer than 64 taps; it matches the direct FIR within 1e-6 per sample across the tested sample rates and lengths, and shorter kernels keep the direct loop.

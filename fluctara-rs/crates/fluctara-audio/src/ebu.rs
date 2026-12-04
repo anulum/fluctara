@@ -333,11 +333,126 @@ pub(crate) fn ungated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Op
     loudness(kahan_sum(&power) / power.len() as f64)
 }
 
-fn integrated_loudness_from_power(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
+pub(crate) struct StereoLoudnessProfile {
+    block_energies: Vec<f64>,
+    ungated_mean: f64,
+    pub(crate) input_lufs: f64,
+    pub(crate) gated: bool,
+}
+
+impl StereoLoudnessProfile {
+    /// Evaluate ITU-R BS.1770-4 output loudness after multiplying both stereo
+    /// channels by a positive linear scalar `gain`, re-applying both the
+    /// `-70 LUFS` absolute gate and `-10 LU` relative gate in `O(blocks)` time.
+    pub(crate) fn scaled_output_lufs(&self, gain: f64) -> Option<f64> {
+        let gain_sq = gain * gain;
+        if self.gated {
+            integrated_loudness_from_block_energies(&self.block_energies, gain_sq)
+        } else {
+            loudness(self.ungated_mean * gain_sq)
+        }
+    }
+}
+
+/// Measure stereo loudness in one streaming K-weighting pass directly over
+/// borrowed slices without cloning channel buffers or allocating a full-length
+/// `power` vector.
+pub(crate) fn stereo_loudness_profile(
+    left: &[f32],
+    right: &[f32],
+    sample_rate_hz: u32,
+) -> Result<StereoLoudnessProfile, String> {
+    let frames = left.len();
+    if frames == 0 || right.len() != frames {
+        return Err("left and right channels must be non-empty and equal length".into());
+    }
+    let mut filter_l = fluctara_dsp_core::KWeightingFilter::new(sample_rate_hz)
+        .ok_or_else(|| "sample rate must be at least 8000 Hz".to_string())?;
+    let mut filter_r = filter_l;
+
     let block = ((0.4 * f64::from(sample_rate_hz)).round() as usize).max(1);
     let hop = ((0.1 * f64::from(sample_rate_hz)).round() as usize).max(1);
-    let absolute: Vec<f64> = window_energies(power, block, hop)
-        .into_iter()
+
+    let (block_energies, ungated_mean) = if block == 4 * hop {
+        let complete_hops = frames / hop;
+        let mut hop_sums = Vec::with_capacity(complete_hops);
+        let mut total_sum = 0.0_f64;
+        let mut total_comp = 0.0_f64;
+        let mut idx = 0_usize;
+
+        for _ in 0..complete_hops {
+            let mut h_sum = 0.0_f64;
+            let mut h_comp = 0.0_f64;
+            let end = idx + hop;
+            for (&sl, &sr) in left[idx..end].iter().zip(&right[idx..end]) {
+                let wl = filter_l.step(f64::from(sl));
+                let wr = filter_r.step(f64::from(sr));
+                let p = wl * wl + wr * wr;
+                let yh = p - h_comp;
+                let th = h_sum + yh;
+                h_comp = (th - h_sum) - yh;
+                h_sum = th;
+            }
+            hop_sums.push(h_sum);
+            let yt = h_sum - total_comp;
+            let tt = total_sum + yt;
+            total_comp = (tt - total_sum) - yt;
+            total_sum = tt;
+            idx = end;
+        }
+        for (&sl, &sr) in left[idx..].iter().zip(&right[idx..]) {
+            let wl = filter_l.step(f64::from(sl));
+            let wr = filter_r.step(f64::from(sr));
+            let p = wl * wl + wr * wr;
+            let yt = p - total_comp;
+            let tt = total_sum + yt;
+            total_comp = (tt - total_sum) - yt;
+            total_sum = tt;
+        }
+
+        let inv_block = 1.0 / (block as f64);
+        let energies = if complete_hops >= 4 {
+            (0..=complete_hops - 4)
+                .map(|h| {
+                    (hop_sums[h] + hop_sums[h + 1] + hop_sums[h + 2] + hop_sums[h + 3]) * inv_block
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        (energies, total_sum / frames as f64)
+    } else {
+        let mut power = Vec::with_capacity(frames);
+        for (&sl, &sr) in left.iter().zip(right.iter()) {
+            let wl = filter_l.step(f64::from(sl));
+            let wr = filter_r.step(f64::from(sr));
+            power.push(wl * wl + wr * wr);
+        }
+        let energies = window_energies(&power, block, hop);
+        let mean = kahan_sum(&power) / frames as f64;
+        (energies, mean)
+    };
+
+    let (input_lufs, gated) = match integrated_loudness_from_block_energies(&block_energies, 1.0) {
+        Some(level) => (level, true),
+        None => (
+            loudness(ungated_mean).ok_or_else(|| "cannot normalise silent audio".to_string())?,
+            false,
+        ),
+    };
+
+    Ok(StereoLoudnessProfile {
+        block_energies,
+        ungated_mean,
+        input_lufs,
+        gated,
+    })
+}
+
+fn integrated_loudness_from_block_energies(energies: &[f64], scale: f64) -> Option<f64> {
+    let absolute: Vec<f64> = energies
+        .iter()
+        .map(|&e| e * scale)
         .filter(|energy| loudness(*energy).is_some_and(|level| level >= -70.0))
         .collect();
     if absolute.is_empty() {
@@ -351,6 +466,13 @@ fn integrated_loudness_from_power(power: &[f64], sample_rate_hz: u32) -> Option<
         .collect();
     (!gated.is_empty())
         .then(|| loudness(kahan_sum(&gated) / gated.len() as f64).unwrap_or(f64::NEG_INFINITY))
+}
+
+fn integrated_loudness_from_power(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
+    let block = ((0.4 * f64::from(sample_rate_hz)).round() as usize).max(1);
+    let hop = ((0.1 * f64::from(sample_rate_hz)).round() as usize).max(1);
+    let energies = window_energies(power, block, hop);
+    integrated_loudness_from_block_energies(&energies, 1.0)
 }
 
 fn loudness_range(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
@@ -458,47 +580,121 @@ pub(crate) const TRUE_PEAK_FIR_2X: [f64; 12] = [
 ];
 
 pub(crate) fn true_peak_linear(samples: &[f32]) -> f64 {
+    let n = samples.len();
     let mut peak = samples
         .iter()
         .map(|sample| f64::from(sample.abs()))
         .fold(0.0, f64::max);
-    for frame in 0..samples.len().saturating_add(11) {
-        for phase in TRUE_PEAK_FIR {
-            let value = phase
-                .iter()
-                .enumerate()
-                .filter_map(|(tap, coefficient)| {
-                    frame
-                        .checked_sub(tap)
-                        .and_then(|index| samples.get(index))
-                        .map(|sample| coefficient * f64::from(*sample))
-                })
-                .sum::<f64>()
-                .abs();
-            peak = peak.max(value);
+    let total = n.saturating_add(11);
+    let lead_end = n.min(11);
+
+    for frame in 0..lead_end {
+        for phase in &TRUE_PEAK_FIR {
+            let mut acc = 0.0_f64;
+            for (tap, &coeff) in phase.iter().enumerate() {
+                if let Some(index) = frame.checked_sub(tap) {
+                    acc += coeff * f64::from(samples[index]);
+                }
+            }
+            peak = peak.max(acc.abs());
+        }
+    }
+
+    if n >= 12 {
+        for window in samples.windows(12) {
+            let s0 = f64::from(window[11]);
+            let s1 = f64::from(window[10]);
+            let s2 = f64::from(window[9]);
+            let s3 = f64::from(window[8]);
+            let s4 = f64::from(window[7]);
+            let s5 = f64::from(window[6]);
+            let s6 = f64::from(window[5]);
+            let s7 = f64::from(window[4]);
+            let s8 = f64::from(window[3]);
+            let s9 = f64::from(window[2]);
+            let s10 = f64::from(window[1]);
+            let s11 = f64::from(window[0]);
+            for phase in &TRUE_PEAK_FIR {
+                let mut acc = phase[0] * s0;
+                acc += phase[1] * s1;
+                acc += phase[2] * s2;
+                acc += phase[3] * s3;
+                acc += phase[4] * s4;
+                acc += phase[5] * s5;
+                acc += phase[6] * s6;
+                acc += phase[7] * s7;
+                acc += phase[8] * s8;
+                acc += phase[9] * s9;
+                acc += phase[10] * s10;
+                acc += phase[11] * s11;
+                peak = peak.max(acc.abs());
+            }
+        }
+    }
+
+    for frame in n..total {
+        for phase in &TRUE_PEAK_FIR {
+            let mut acc = 0.0_f64;
+            for (tap, &coeff) in phase.iter().enumerate() {
+                if let Some(index) = frame.checked_sub(tap)
+                    && let Some(&sample) = samples.get(index)
+                {
+                    acc += coeff * f64::from(sample);
+                }
+            }
+            peak = peak.max(acc.abs());
         }
     }
     peak
 }
 
 pub(crate) fn true_peak_linear_2x(samples: &[f32]) -> f64 {
+    let n = samples.len();
     let mut peak = samples
         .iter()
         .map(|sample| f64::from(sample.abs()))
         .fold(0.0, f64::max);
-    for frame in 0..samples.len().saturating_add(11) {
-        let value = TRUE_PEAK_FIR_2X
-            .iter()
-            .enumerate()
-            .filter_map(|(tap, coefficient)| {
-                frame
-                    .checked_sub(tap)
-                    .and_then(|index| samples.get(index))
-                    .map(|sample| coefficient * f64::from(*sample))
-            })
-            .sum::<f64>()
-            .abs();
-        peak = peak.max(value);
+    let total = n.saturating_add(11);
+    let lead_end = n.min(11);
+
+    for frame in 0..lead_end {
+        let mut acc = 0.0_f64;
+        for (tap, &coeff) in TRUE_PEAK_FIR_2X.iter().enumerate() {
+            if let Some(index) = frame.checked_sub(tap) {
+                acc += coeff * f64::from(samples[index]);
+            }
+        }
+        peak = peak.max(acc.abs());
+    }
+
+    if n >= 12 {
+        for window in samples.windows(12) {
+            let mut acc = TRUE_PEAK_FIR_2X[0] * f64::from(window[11]);
+            acc += TRUE_PEAK_FIR_2X[1] * f64::from(window[10]);
+            acc += TRUE_PEAK_FIR_2X[2] * f64::from(window[9]);
+            acc += TRUE_PEAK_FIR_2X[3] * f64::from(window[8]);
+            acc += TRUE_PEAK_FIR_2X[4] * f64::from(window[7]);
+            acc += TRUE_PEAK_FIR_2X[5] * f64::from(window[6]);
+            acc += TRUE_PEAK_FIR_2X[6] * f64::from(window[5]);
+            acc += TRUE_PEAK_FIR_2X[7] * f64::from(window[4]);
+            acc += TRUE_PEAK_FIR_2X[8] * f64::from(window[3]);
+            acc += TRUE_PEAK_FIR_2X[9] * f64::from(window[2]);
+            acc += TRUE_PEAK_FIR_2X[10] * f64::from(window[1]);
+            acc += TRUE_PEAK_FIR_2X[11] * f64::from(window[0]);
+            peak = peak.max(acc.abs());
+        }
+    }
+
+    for frame in n..total {
+        let mut acc = 0.0_f64;
+        for (tap, &coeff) in TRUE_PEAK_FIR_2X.iter().enumerate() {
+            if let Some(index) = frame.checked_sub(tap)
+                && let Some(&sample) = samples.get(index)
+            {
+                acc += coeff * f64::from(sample);
+            }
+        }
+        peak = peak.max(acc.abs());
     }
     peak
 }
@@ -821,5 +1017,50 @@ mod tests {
         assert_eq!(energies_hop20.len(), 3);
         assert!((energies_hop20[1] - 1.0).abs() < 1.0e-12);
         assert!((energies_hop20[2] - 1.0).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn true_peak_linear_recovers_intersample_peak_and_matches_reference() {
+        // Zero-padded fs/4 cosine burst strictly inside the interior windows(12)
+        // region: sample peak is 1/sqrt(2) (~0.7071), while the true inter-sample
+        // crest is 1.0 (+3.01 dB above sample peak).
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        let mut signal = vec![0.0_f32; 16];
+        for i in 0..96 {
+            signal.push(match i % 4 {
+                0 | 1 => q,
+                _ => -q,
+            });
+        }
+        signal.extend(std::iter::repeat_n(0.0_f32, 16));
+        let tp4 = true_peak_linear(&signal);
+        let tp2 = true_peak_linear_2x(&signal);
+        assert!(
+            (tp4 - 1.0).abs() < 0.02,
+            "expected ~1.0 inter-sample 4x true peak, got {tp4}"
+        );
+        assert!(
+            (tp2 - 1.0).abs() < 0.02,
+            "expected ~1.0 inter-sample 2x true peak, got {tp2}"
+        );
+        // Verify exact bit-for-bit equality against reference boundary-checked loop.
+        let mut ref_tp4 = signal
+            .iter()
+            .map(|s| f64::from(s.abs()))
+            .fold(0.0_f64, f64::max);
+        for frame in 0..signal.len() + 11 {
+            for phase in &TRUE_PEAK_FIR {
+                let mut acc = 0.0_f64;
+                for (tap, &c) in phase.iter().enumerate() {
+                    if let Some(idx) = frame.checked_sub(tap)
+                        && let Some(&s) = signal.get(idx)
+                    {
+                        acc += c * f64::from(s);
+                    }
+                }
+                ref_tp4 = ref_tp4.max(acc.abs());
+            }
+        }
+        assert_eq!(tp4.to_bits(), ref_tp4.to_bits());
     }
 }

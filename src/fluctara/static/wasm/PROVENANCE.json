@@ -9,8 +9,8 @@
       "sha256": "804025473a85e093561942451768057e198d3424962d721da810bf51aa8f705e"
     },
     "fluctara_wasm_bg.wasm": {
-      "bytes": 580158,
-      "sha256": "168b4516ec7950a5847cf64ce17615ac2b559c8b64e61cf6fc15cc39f89192fa"
+      "bytes": 580778,
+      "sha256": "11c35fa121880866b147dd7be13ba29b46f0ee651846ba61ba5728e35bec6a52"
     },
     "fluctara_wasm_bg.wasm.d.ts": {
       "bytes": 17777,
@@ -33,7 +33,7 @@
       "fluctara-wasm",
       "fluctara-worklet-wasm"
     ],
-    "sha256": "11c1c8284b0d540298035e360901bbba7bbc691438bb4f52a1638b1085248eb6"
+    "sha256": "8273b0ce2fedda9cd1724062087acaffafd33d8ea822f95d220fd434ef810db4"
   },
   "recipe": "docs/manual/api/closedloop.md#reproducible-webassembly-build",
   "schema": "fluctara.wasm-provenance.v1",

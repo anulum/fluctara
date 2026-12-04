@@ -102,6 +102,10 @@ pub fn compute_hrv_coherence(rr_intervals_ms: &[f64]) -> Option<HRVCoherence> {
     })
 }
 
+/// Re-anchor phase-stepping sinusoids every 32 frequency bins so recurrence
+/// rounding stays near machine epsilon even on multi-hour RR recordings.
+const LOMB_REANCHOR_STRIDE: usize = 32;
+
 /// Share of the 0.0033–0.4 Hz power within ±0.015 Hz of the 0.04–0.26 Hz peak.
 fn spectral_coherence(rr_intervals_ms: &[f64]) -> f64 {
     if !rr_intervals_ms.iter().all(|rr| rr.is_finite()) {
@@ -121,12 +125,45 @@ fn spectral_coherence(rr_intervals_ms: &[f64]) -> f64 {
     let centred: Vec<f64> = rr_intervals_ms.iter().map(|&rr| rr - mean).collect();
 
     let steps = ((TOTAL_HI_HZ - TOTAL_LO_HZ) / GRID_STEP_HZ).round() as usize;
-    let grid: Vec<(f64, f64)> = (0..=steps)
-        .map(|k| {
-            let hz = TOTAL_LO_HZ + k as f64 * GRID_STEP_HZ;
-            (hz, lomb_scargle_power(&times, &centred, hz))
-        })
-        .collect();
+    let d_omega = 2.0 * PI * GRID_STEP_HZ;
+    let mut step_cos = Vec::with_capacity(n);
+    let mut step_sin = Vec::with_capacity(n);
+    for &t in &times {
+        let (s, c) = (d_omega * t).sin_cos();
+        step_cos.push(c);
+        step_sin.push(s);
+    }
+    let mut cur_cos = vec![0.0_f64; n];
+    let mut cur_sin = vec![0.0_f64; n];
+
+    let mut grid = Vec::with_capacity(steps + 1);
+    let n_f64 = n as f64;
+    for k in 0..=steps {
+        let hz = TOTAL_LO_HZ + k as f64 * GRID_STEP_HZ;
+        if k % LOMB_REANCHOR_STRIDE == 0 {
+            let omega = 2.0 * PI * hz;
+            for ((&t, c_dst), s_dst) in times.iter().zip(cur_cos.iter_mut()).zip(cur_sin.iter_mut())
+            {
+                let (s, c) = (omega * t).sin_cos();
+                *c_dst = c;
+                *s_dst = s;
+            }
+        } else {
+            for (((c_cur, s_cur), &dc), &ds) in cur_cos
+                .iter_mut()
+                .zip(cur_sin.iter_mut())
+                .zip(step_cos.iter())
+                .zip(step_sin.iter())
+            {
+                let c = *c_cur;
+                let s = *s_cur;
+                *c_cur = c * dc - s * ds;
+                *s_cur = s * dc + c * ds;
+            }
+        }
+        let power = lomb_scargle_from_trig(&centred, &cur_cos, &cur_sin, n_f64);
+        grid.push((hz, power));
+    }
     let total: f64 = grid.iter().map(|&(_, power)| power).sum();
     if total <= 0.0 || !total.is_finite() {
         return 0.0;
@@ -152,26 +189,72 @@ fn spectral_coherence(rr_intervals_ms: &[f64]) -> f64 {
 /// blow-ups at aliasing frequencies of regular sampling grids.
 const LOMB_DENOM_FLOOR: f64 = 1e-12;
 
+/// Single-pass exact Townsend (2010) Lomb-Scargle power from pre-evaluated
+/// `cos(ω t_j)` and `sin(ω t_j)` slices.
+#[inline]
+fn lomb_scargle_from_trig(values: &[f64], cos_wt: &[f64], sin_wt: &[f64], n_f64: f64) -> f64 {
+    let mut yc = 0.0_f64;
+    let mut ys = 0.0_f64;
+    let mut c2 = 0.0_f64;
+    let mut s2 = 0.0_f64;
+    for ((&y, &c), &s) in values.iter().zip(cos_wt.iter()).zip(sin_wt.iter()) {
+        yc += y * c;
+        ys += y * s;
+        c2 += 2.0 * c * c - 1.0;
+        s2 += 2.0 * s * c;
+    }
+    let half_angle = 0.5 * s2.atan2(c2);
+    let (s_tau, c_tau) = half_angle.sin_cos();
+    let c_2tau = c_tau * c_tau - s_tau * s_tau;
+    let s_2tau = 2.0 * s_tau * c_tau;
+
+    let y_cos = c_tau * yc + s_tau * ys;
+    let y_sin = c_tau * ys - s_tau * yc;
+    let proj_2tau = c_2tau * c2 + s_2tau * s2;
+    let cos_sq = 0.5 * (n_f64 + proj_2tau);
+    let sin_sq = 0.5 * (n_f64 - proj_2tau);
+
+    let mut power = 0.0_f64;
+    if cos_sq > LOMB_DENOM_FLOOR {
+        power += y_cos * y_cos / cos_sq;
+    }
+    if sin_sq > LOMB_DENOM_FLOOR {
+        power += y_sin * y_sin / sin_sq;
+    }
+    0.5 * power
+}
+
 /// Lomb-Scargle power of the centred series `values` sampled at `times` (seconds) at `hz`.
+#[cfg(test)]
 fn lomb_scargle_power(times: &[f64], values: &[f64], hz: f64) -> f64 {
-    if !hz.is_finite() || hz <= 0.0 {
+    if !hz.is_finite() || hz <= 0.0 || times.is_empty() {
         return 0.0;
     }
     let omega = 2.0 * PI * hz;
-    let (sin_sum, cos_sum) = times.iter().fold((0.0, 0.0), |(s, c), &t| {
-        let (sin, cos) = (2.0 * omega * t).sin_cos();
-        (s + sin, c + cos)
-    });
-    let tau = sin_sum.atan2(cos_sum) / (2.0 * omega);
-    let (mut y_cos, mut y_sin, mut cos_sq, mut sin_sq) = (0.0, 0.0, 0.0, 0.0);
+    let mut yc = 0.0_f64;
+    let mut ys = 0.0_f64;
+    let mut c2 = 0.0_f64;
+    let mut s2 = 0.0_f64;
     for (&t, &y) in times.iter().zip(values) {
-        let (sin, cos) = (omega * (t - tau)).sin_cos();
-        y_cos += y * cos;
-        y_sin += y * sin;
-        cos_sq += cos * cos;
-        sin_sq += sin * sin;
+        let (s, c) = (omega * t).sin_cos();
+        yc += y * c;
+        ys += y * s;
+        c2 += 2.0 * c * c - 1.0;
+        s2 += 2.0 * s * c;
     }
-    let mut power = 0.0;
+    let half_angle = 0.5 * s2.atan2(c2);
+    let (s_tau, c_tau) = half_angle.sin_cos();
+    let c_2tau = c_tau * c_tau - s_tau * s_tau;
+    let s_2tau = 2.0 * s_tau * c_tau;
+
+    let y_cos = c_tau * yc + s_tau * ys;
+    let y_sin = c_tau * ys - s_tau * yc;
+    let proj_2tau = c_2tau * c2 + s_2tau * s2;
+    let n_f64 = times.len() as f64;
+    let cos_sq = 0.5 * (n_f64 + proj_2tau);
+    let sin_sq = 0.5 * (n_f64 - proj_2tau);
+
+    let mut power = 0.0_f64;
     if cos_sq > LOMB_DENOM_FLOOR {
         power += y_cos * y_cos / cos_sq;
     }
@@ -356,6 +439,92 @@ mod tests {
         // Non-positive or non-finite query frequency must return 0.0 instead of NaN.
         for bad_hz in [0.0, -0.1, f64::NAN, f64::INFINITY] {
             assert_eq!(lomb_scargle_power(&times, &values, bad_hz), 0.0);
+        }
+    }
+
+    #[test]
+    fn fast_grid_lomb_scargle_matches_direct_two_pass_reference() {
+        fn direct_two_pass_power(times: &[f64], values: &[f64], hz: f64) -> f64 {
+            let omega = 2.0 * PI * hz;
+            let (sin_sum, cos_sum) = times.iter().fold((0.0, 0.0), |(s, c), &t| {
+                let (sin, cos) = (2.0 * omega * t).sin_cos();
+                (s + sin, c + cos)
+            });
+            let tau = sin_sum.atan2(cos_sum) / (2.0 * omega);
+            let (mut yc, mut ys, mut c2, mut s2) = (0.0, 0.0, 0.0, 0.0);
+            for (&t, &y) in times.iter().zip(values) {
+                let (sin, cos) = (omega * (t - tau)).sin_cos();
+                yc += y * cos;
+                ys += y * sin;
+                c2 += cos * cos;
+                s2 += sin * sin;
+            }
+            let mut p = 0.0;
+            if c2 > LOMB_DENOM_FLOOR {
+                p += yc * yc / c2;
+            }
+            if s2 > LOMB_DENOM_FLOOR {
+                p += ys * ys / s2;
+            }
+            0.5 * p
+        }
+
+        for rr in [
+            {
+                let mut v = Vec::with_capacity(300);
+                let mut t = 0.0_f64;
+                for _ in 0..300 {
+                    let iv = 850.0 + 70.0 * (2.0 * PI * 0.1 * t).sin();
+                    v.push(iv);
+                    t += iv / 1000.0;
+                }
+                v
+            },
+            (0..180)
+                .map(|i| 800.0 + 90.0 * (i as f64 * 1.7).sin() + 45.0 * (i as f64 * 2.9).cos())
+                .collect::<Vec<_>>(),
+        ] {
+            let mut times = Vec::with_capacity(rr.len());
+            let mut elapsed = 0.0;
+            for &iv in &rr {
+                elapsed += iv / 1000.0;
+                times.push(elapsed);
+            }
+            let mean = rr.iter().sum::<f64>() / rr.len() as f64;
+            let centred: Vec<f64> = rr.iter().map(|&x| x - mean).collect();
+            let steps = ((TOTAL_HI_HZ - TOTAL_LO_HZ) / GRID_STEP_HZ).round() as usize;
+            let grid: Vec<(f64, f64)> = (0..=steps)
+                .map(|k| {
+                    let hz = TOTAL_LO_HZ + k as f64 * GRID_STEP_HZ;
+                    let ref_p = direct_two_pass_power(&times, &centred, hz);
+                    let fast_p = lomb_scargle_power(&times, &centred, hz);
+                    assert!(
+                        (fast_p - ref_p).abs() <= 1e-10 * ref_p.abs().max(1.0),
+                        "single-pass mismatch at hz={hz}: {fast_p} vs {ref_p}"
+                    );
+                    (hz, ref_p)
+                })
+                .collect();
+            let total: f64 = grid.iter().map(|&(_, p)| p).sum();
+            let mut peak_hz = PEAK_LO_HZ;
+            let mut peak_p = f64::NEG_INFINITY;
+            for &(hz, p) in &grid {
+                if (PEAK_LO_HZ..=PEAK_HI_HZ).contains(&hz) && p > peak_p {
+                    peak_hz = hz;
+                    peak_p = p;
+                }
+            }
+            let around: f64 = grid
+                .iter()
+                .filter(|&&(hz, _)| (hz - peak_hz).abs() <= PEAK_HALF_WIDTH_HZ + 1e-12)
+                .map(|&(_, p)| p)
+                .sum();
+            let ref_coh = (around / total).clamp(0.0, 1.0);
+            let got_coh = spectral_coherence(&rr);
+            assert!(
+                (got_coh - ref_coh).abs() <= 1e-12,
+                "coherence mismatch: {got_coh} vs {ref_coh}"
+            );
         }
     }
 }

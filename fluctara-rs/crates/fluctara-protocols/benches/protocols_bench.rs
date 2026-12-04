@@ -42,10 +42,29 @@ fn bench_measure_pac_1024(c: &mut Criterion) {
     });
 }
 
+fn bench_hrv_coherence_300beats(c: &mut Criterion) {
+    let mut rr = Vec::with_capacity(300);
+    let mut t = 0.0_f64;
+    for _ in 0..300 {
+        let interval = 850.0 + 70.0 * (std::f64::consts::TAU * 0.1 * t).sin();
+        rr.push(interval);
+        t += interval / 1000.0;
+    }
+    c.bench_function("hrv_coherence_300beats", |b| {
+        b.iter(|| {
+            black_box(
+                fluctara_protocols::breath::compute_hrv_coherence(black_box(&rr))
+                    .expect("300-beat series must produce coherence"),
+            )
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_pll_update,
     bench_frequency_tracker,
-    bench_measure_pac_1024
+    bench_measure_pac_1024,
+    bench_hrv_coherence_300beats
 );
 criterion_main!(benches);

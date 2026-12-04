@@ -307,6 +307,26 @@ fn bench_loopback_golay_2048_3run(c: &mut Criterion) {
     });
 }
 
+fn bench_analyze_voice_1s_16khz(c: &mut Criterion) {
+    let sr = 16_000.0_f64;
+    let samples: Vec<f64> = (0..16_000)
+        .map(|i| {
+            let t = i as f64 / sr;
+            0.6 * (std::f64::consts::TAU * 150.0 * t).sin()
+                + 0.25 * (std::f64::consts::TAU * 300.0 * t).sin()
+                + 0.1 * (std::f64::consts::TAU * 450.0 * t).sin()
+        })
+        .collect();
+    c.bench_function("analyze_voice_1s_16khz", |b| {
+        b.iter(|| {
+            black_box(fluctara_signal::voice_analysis::analyze_voice(
+                black_box(&samples),
+                sr,
+            ))
+        })
+    });
+}
+
 criterion_group!(
     benches,
     bench_biquad_filter_1s,
@@ -318,6 +338,7 @@ criterion_group!(
     bench_burg_ar_p12_fit_and_forecast,
     bench_artifact_pipeline_8ch_asr_imu_rls_128samples,
     bench_artifact_pipeline_4ch_fallback_imu_rls_128samples,
-    bench_loopback_golay_2048_3run
+    bench_loopback_golay_2048_3run,
+    bench_analyze_voice_1s_16khz
 );
 criterion_main!(benches);

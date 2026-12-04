@@ -18,8 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 
 use crate::ebu::{
-    TRUE_PEAK_FIR, audio_rate_profile, integrated_loudness, true_peak_linear_at_rate,
-    ungated_loudness,
+    TRUE_PEAK_FIR, audio_rate_profile, stereo_loudness_profile, true_peak_linear_at_rate,
 };
 use crate::mixer::relative_loudness_gains;
 
@@ -568,15 +567,9 @@ pub fn normalise_lufs_dbtp(
         return Err("ceiling_dbtp must lie in -12.0..=-0.1".into());
     }
 
-    let channels = vec![left.to_vec(), right.to_vec()];
-    let (input_lufs, gated) = match integrated_loudness(&channels, sample_rate_hz) {
-        Some(level) => (level, true),
-        None => (
-            ungated_loudness(&channels, sample_rate_hz)
-                .ok_or_else(|| "cannot normalise silent audio".to_string())?,
-            false,
-        ),
-    };
+    let profile = stereo_loudness_profile(left, right, sample_rate_hz)?;
+    let input_lufs = profile.input_lufs;
+    let gated = profile.gated;
     let tp_linear = true_peak_linear_at_rate(left, sample_rate_hz)?
         .max(true_peak_linear_at_rate(right, sample_rate_hz)?);
     if tp_linear <= 0.0 {
@@ -595,15 +588,15 @@ pub fn normalise_lufs_dbtp(
         .iter()
         .map(|&s| (f64::from(s) * gain) as f32)
         .collect();
-    let out_tp = true_peak_linear_at_rate(&out_left, sample_rate_hz)?
-        .max(true_peak_linear_at_rate(&out_right, sample_rate_hz)?);
+    // Both ITU-R BS.1770 K-weighting and the polyphase true-peak FIR are linear
+    // homogeneous operators under a positive scalar gain, so output true peak
+    // scales linearly and output ITU-R BS.1770 gating evaluates directly over
+    // gain^2-scaled 400 ms block energies without cloning or refiltering PCM.
+    let out_tp = tp_linear * gain;
     let output_true_peak_dbtp = 20.0 * out_tp.max(1e-18).log10();
-    let out_channels = vec![out_left.clone(), out_right.clone()];
-    let output_lufs = if gated {
-        integrated_loudness(&out_channels, sample_rate_hz).unwrap_or(input_lufs + applied_gain_db)
-    } else {
-        ungated_loudness(&out_channels, sample_rate_hz).unwrap_or(input_lufs + applied_gain_db)
-    };
+    let output_lufs = profile
+        .scaled_output_lufs(gain)
+        .unwrap_or(input_lufs + applied_gain_db);
 
     Ok(LoudnessMasterResult {
         left: out_left,
@@ -1035,6 +1028,99 @@ mod tests {
                 DEFAULT_CEILING_DBTP,
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn normalise_lufs_dbtp_single_pass_matches_direct_remeasurement_across_rates_and_gates() {
+        use crate::ebu::{integrated_loudness, ungated_loudness};
+
+        for rate in [44_100_u32, 48_000, 88_200, 96_000, 192_000] {
+            let frames = (f64::from(rate) * 0.6).round() as usize;
+            let left: Vec<f32> = (0..frames)
+                .map(|n| {
+                    let t = n as f64 / f64::from(rate);
+                    (0.12 * (TAU * 440.0 * t).sin() + 0.04 * (TAU * 1_100.0 * t).sin()) as f32
+                })
+                .collect();
+            let right: Vec<f32> = (0..frames)
+                .map(|n| {
+                    let t = n as f64 / f64::from(rate);
+                    (0.12 * (TAU * 447.0 * t).sin() + 0.04 * (TAU * 1_107.0 * t).sin()) as f32
+                })
+                .collect();
+            let mastered = normalise_lufs_dbtp(
+                &left,
+                &right,
+                rate,
+                DEFAULT_TARGET_LUFS,
+                DEFAULT_CEILING_DBTP,
+            )
+            .unwrap();
+            let ref_in = integrated_loudness(&[left.clone(), right.clone()], rate).unwrap();
+            let ref_out =
+                integrated_loudness(&[mastered.left.clone(), mastered.right.clone()], rate)
+                    .unwrap();
+            let ref_tp = true_peak_linear_at_rate(&mastered.left, rate)
+                .unwrap()
+                .max(true_peak_linear_at_rate(&mastered.right, rate).unwrap());
+            let ref_tp_dbtp = 20.0 * ref_tp.max(1e-18).log10();
+
+            assert!(
+                (mastered.input_lufs - ref_in).abs() < 1e-9,
+                "rate={rate} input_lufs mismatch: {} vs {ref_in}",
+                mastered.input_lufs
+            );
+            assert!(
+                (mastered.output_lufs - ref_out).abs() < 1e-4,
+                "rate={rate} output_lufs mismatch: {} vs {ref_out}",
+                mastered.output_lufs
+            );
+            assert!(
+                (mastered.output_true_peak_dbtp - ref_tp_dbtp).abs() < 1e-4,
+                "rate={rate} output_tp mismatch: {} vs {ref_tp_dbtp}",
+                mastered.output_true_peak_dbtp
+            );
+        }
+
+        // Short (< 400 ms) ungated fallback and quiet-to-loud -70 LUFS gate-crossing case.
+        let short: Vec<f32> = (0..4_800)
+            .map(|n| (0.15 * (TAU * 440.0 * n as f64 / 48_000.0).sin()) as f32)
+            .collect();
+        let short_m = normalise_lufs_dbtp(
+            &short,
+            &short,
+            48_000,
+            DEFAULT_TARGET_LUFS,
+            DEFAULT_CEILING_DBTP,
+        )
+        .unwrap();
+        assert!(!short_m.gated);
+        let ref_short_out =
+            ungated_loudness(&[short_m.left.clone(), short_m.right.clone()], 48_000).unwrap();
+        assert!((short_m.output_lufs - ref_short_out).abs() < 1e-4);
+
+        let mut gate_cross = Vec::with_capacity(48_000);
+        for n in 0..24_000 {
+            gate_cross.push((0.000_15 * (TAU * 440.0 * n as f64 / 48_000.0).sin()) as f32);
+        }
+        for n in 0..24_000 {
+            gate_cross.push((0.005 * (TAU * 440.0 * n as f64 / 48_000.0).sin()) as f32);
+        }
+        let cross_m = normalise_lufs_dbtp(
+            &gate_cross,
+            &gate_cross,
+            48_000,
+            DEFAULT_TARGET_LUFS,
+            DEFAULT_CEILING_DBTP,
+        )
+        .unwrap();
+        let ref_cross_out =
+            integrated_loudness(&[cross_m.left.clone(), cross_m.right.clone()], 48_000).unwrap();
+        assert!(
+            (cross_m.output_lufs - ref_cross_out).abs() < 1e-4,
+            "gate_cross output_lufs mismatch: {} vs {ref_cross_out}",
+            cross_m.output_lufs
         );
     }
 }

@@ -94,6 +94,186 @@ fn median_finite(values: &[f64]) -> Option<f64> {
     }
 }
 
+/// Reusable FFT plan and scratch buffers for framed YIN pitch detection.
+struct YinWorkspace {
+    frame_len: usize,
+    min_lag: usize,
+    max_lag: usize,
+    window: usize,
+    plan: RealFftPlan64,
+    csum: Vec<f64>,
+    a_time: Vec<f64>,
+    b_time: Vec<f64>,
+    a_re: Vec<f64>,
+    a_im: Vec<f64>,
+    b_re: Vec<f64>,
+    b_im: Vec<f64>,
+    sc_re: Vec<f64>,
+    sc_im: Vec<f64>,
+    d: Vec<f64>,
+    cmnd: Vec<f64>,
+}
+
+impl YinWorkspace {
+    fn new(frame_len: usize, sample_rate: f64, min_hz: f64, max_hz: f64) -> Option<Self> {
+        if frame_len < 2
+            || !sample_rate.is_finite()
+            || sample_rate <= 0.0
+            || !min_hz.is_finite()
+            || !max_hz.is_finite()
+            || min_hz <= 0.0
+            || max_hz <= min_hz
+        {
+            return None;
+        }
+        let min_lag = ((sample_rate / max_hz).floor() as usize).max(1);
+        let max_lag = (sample_rate / min_hz).ceil() as usize;
+        if max_lag >= frame_len || min_lag > max_lag {
+            return None;
+        }
+        let window = frame_len - max_lag;
+        if window < 2 {
+            return None;
+        }
+        let fft_n = (frame_len + window - 1).next_power_of_two().max(4);
+        let plan = RealFftPlan64::new(fft_n);
+        let spec_len = plan.spectrum_len();
+        let sc_len = plan.scratch_len();
+        Some(Self {
+            frame_len,
+            min_lag,
+            max_lag,
+            window,
+            plan,
+            csum: vec![0.0_f64; frame_len + 1],
+            a_time: vec![0.0_f64; fft_n],
+            b_time: vec![0.0_f64; fft_n],
+            a_re: vec![0.0_f64; spec_len],
+            a_im: vec![0.0_f64; spec_len],
+            b_re: vec![0.0_f64; spec_len],
+            b_im: vec![0.0_f64; spec_len],
+            sc_re: vec![0.0_f64; sc_len],
+            sc_im: vec![0.0_f64; sc_len],
+            d: vec![0.0_f64; max_lag + 1],
+            cmnd: vec![1.0_f64; max_lag + 1],
+        })
+    }
+
+    fn detect_pitch(&mut self, samples: &[f64], sample_rate: f64) -> Option<f64> {
+        if samples.len() != self.frame_len || !samples.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let n = self.frame_len;
+        let window = self.window;
+        let min_lag = self.min_lag;
+        let max_lag = self.max_lag;
+
+        // 1. Exact squared difference d(tau) = E_0 + E_tau - 2 * cross(tau) via prefix sums + FFT.
+        self.csum[0] = 0.0;
+        for (i, &s) in samples.iter().enumerate() {
+            self.csum[i + 1] = self.csum[i] + s * s;
+        }
+        let e0 = self.csum[window];
+
+        self.a_time[..n].copy_from_slice(samples);
+        self.a_time[n..].fill(0.0);
+        self.b_time[..window].copy_from_slice(&samples[..window]);
+        self.b_time[window..].fill(0.0);
+
+        self.plan.rfft_split(
+            &self.a_time,
+            &mut self.a_re,
+            &mut self.a_im,
+            &mut self.sc_re,
+            &mut self.sc_im,
+        );
+        self.plan.rfft_split(
+            &self.b_time,
+            &mut self.b_re,
+            &mut self.b_im,
+            &mut self.sc_re,
+            &mut self.sc_im,
+        );
+        for k in 0..self.a_re.len() {
+            let ar = self.a_re[k];
+            let ai = self.a_im[k];
+            let br = self.b_re[k];
+            let bi = self.b_im[k];
+            self.a_re[k] = ar * br + ai * bi;
+            self.a_im[k] = ai * br - ar * bi;
+        }
+        self.plan.irfft_split(
+            &self.a_re,
+            &self.a_im,
+            &mut self.a_time,
+            &mut self.sc_re,
+            &mut self.sc_im,
+        );
+
+        self.d[0] = 0.0;
+        for tau in 1..=max_lag {
+            let e_tau = self.csum[tau + window] - self.csum[tau];
+            self.d[tau] = (e0 + e_tau - 2.0 * self.a_time[tau]).max(0.0);
+        }
+
+        // 2. Cumulative mean normalised difference function (CMNDF).
+        self.cmnd[0] = 1.0;
+        let mut running = 0.0_f64;
+        for tau in 1..=max_lag {
+            running += self.d[tau];
+            self.cmnd[tau] = if running > 1e-15 {
+                self.d[tau] * tau as f64 / running
+            } else {
+                1.0
+            };
+        }
+
+        // 3. First local minimum below YIN_THRESHOLD; else global minimum <= YIN_UNVOICED_CUTOFF.
+        let mut best_tau = None;
+        let mut tau = min_lag;
+        while tau <= max_lag {
+            if self.cmnd[tau] < YIN_THRESHOLD {
+                while tau < max_lag && self.cmnd[tau + 1] < self.cmnd[tau] {
+                    tau += 1;
+                }
+                best_tau = Some(tau);
+                break;
+            }
+            tau += 1;
+        }
+
+        let tau = match best_tau {
+            Some(t) => t,
+            None => {
+                let mut min_t = min_lag;
+                let mut min_v = self.cmnd[min_lag];
+                for (t, &v) in self
+                    .cmnd
+                    .iter()
+                    .enumerate()
+                    .take(max_lag + 1)
+                    .skip(min_lag + 1)
+                {
+                    if v < min_v {
+                        min_v = v;
+                        min_t = t;
+                    }
+                }
+                if min_v > YIN_UNVOICED_CUTOFF {
+                    return None;
+                }
+                min_t
+            }
+        };
+
+        let (refined, _) = parabolic_extremum(&self.cmnd, tau, false);
+        if refined <= 0.0 || !refined.is_finite() {
+            return None;
+        }
+        Some(sample_rate / refined)
+    }
+}
+
 /// Estimate one-frame fundamental frequency in Hz with FFT-accelerated YIN.
 ///
 /// Implements de Cheveigné & Kawahara (2002): fixed-window squared difference
@@ -116,116 +296,8 @@ fn median_finite(values: &[f64]) -> Option<f64> {
 /// assert!(detect_pitch(&vec![0.0; 2000], 8000.0, 55.0, 600.0).is_none());
 /// ```
 pub fn detect_pitch(samples: &[f64], sample_rate: f64, min_hz: f64, max_hz: f64) -> Option<f64> {
-    let n = samples.len();
-    if n < 2
-        || !sample_rate.is_finite()
-        || sample_rate <= 0.0
-        || !min_hz.is_finite()
-        || !max_hz.is_finite()
-        || min_hz <= 0.0
-        || max_hz <= min_hz
-        || !samples.iter().all(|v| v.is_finite())
-    {
-        return None;
-    }
-    let min_lag = ((sample_rate / max_hz).floor() as usize).max(1);
-    let max_lag = (sample_rate / min_hz).ceil() as usize;
-    if max_lag >= n || min_lag > max_lag {
-        return None;
-    }
-    let window = n - max_lag;
-    if window < 2 {
-        return None;
-    }
-
-    // 1. Exact squared difference d(tau) = E_0 + E_tau - 2 * cross(tau) via prefix sums + FFT.
-    let mut csum = vec![0.0_f64; n + 1];
-    for (i, &s) in samples.iter().enumerate() {
-        csum[i + 1] = csum[i] + s * s;
-    }
-    let e0 = csum[window];
-
-    let fft_n = (n + window - 1).next_power_of_two().max(4);
-    let plan = RealFftPlan64::new(fft_n);
-    let spec_len = plan.spectrum_len();
-    let sc_len = plan.scratch_len();
-    let mut a_time = vec![0.0_f64; fft_n];
-    let mut b_time = vec![0.0_f64; fft_n];
-    a_time[..n].copy_from_slice(samples);
-    b_time[..window].copy_from_slice(&samples[..window]);
-
-    let mut a_re = vec![0.0_f64; spec_len];
-    let mut a_im = vec![0.0_f64; spec_len];
-    let mut b_re = vec![0.0_f64; spec_len];
-    let mut b_im = vec![0.0_f64; spec_len];
-    let mut sc_re = vec![0.0_f64; sc_len];
-    let mut sc_im = vec![0.0_f64; sc_len];
-
-    plan.rfft_split(&a_time, &mut a_re, &mut a_im, &mut sc_re, &mut sc_im);
-    plan.rfft_split(&b_time, &mut b_re, &mut b_im, &mut sc_re, &mut sc_im);
-    for k in 0..spec_len {
-        let ar = a_re[k];
-        let ai = a_im[k];
-        let br = b_re[k];
-        let bi = b_im[k];
-        a_re[k] = ar * br + ai * bi;
-        a_im[k] = ai * br - ar * bi;
-    }
-    plan.irfft_split(&a_re, &a_im, &mut a_time, &mut sc_re, &mut sc_im);
-
-    let mut d = vec![0.0_f64; max_lag + 1];
-    for tau in 1..=max_lag {
-        let e_tau = csum[tau + window] - csum[tau];
-        d[tau] = (e0 + e_tau - 2.0 * a_time[tau]).max(0.0);
-    }
-
-    // 2. Cumulative mean normalised difference function (CMNDF).
-    let mut cmnd = vec![1.0_f64; max_lag + 1];
-    let mut running = 0.0_f64;
-    for tau in 1..=max_lag {
-        running += d[tau];
-        if running > 1e-15 {
-            cmnd[tau] = d[tau] * tau as f64 / running;
-        }
-    }
-
-    // 3. First local minimum below YIN_THRESHOLD; else global minimum <= YIN_UNVOICED_CUTOFF.
-    let mut best_tau = None;
-    let mut tau = min_lag;
-    while tau <= max_lag {
-        if cmnd[tau] < YIN_THRESHOLD {
-            while tau < max_lag && cmnd[tau + 1] < cmnd[tau] {
-                tau += 1;
-            }
-            best_tau = Some(tau);
-            break;
-        }
-        tau += 1;
-    }
-
-    let tau = match best_tau {
-        Some(t) => t,
-        None => {
-            let mut min_t = min_lag;
-            let mut min_v = cmnd[min_lag];
-            for (t, &v) in cmnd.iter().enumerate().take(max_lag + 1).skip(min_lag + 1) {
-                if v < min_v {
-                    min_v = v;
-                    min_t = t;
-                }
-            }
-            if min_v > YIN_UNVOICED_CUTOFF {
-                return None;
-            }
-            min_t
-        }
-    };
-
-    let (refined, _) = parabolic_extremum(&cmnd, tau, false);
-    if refined <= 0.0 || !refined.is_finite() {
-        return None;
-    }
-    Some(sample_rate / refined)
+    let mut workspace = YinWorkspace::new(samples.len(), sample_rate, min_hz, max_hz)?;
+    workspace.detect_pitch(samples, sample_rate)
 }
 
 /// Mean adjacent absolute period difference divided by mean period (Praat local jitter).
@@ -261,11 +333,18 @@ pub fn shimmer(amplitudes: &[f64]) -> f64 {
     abs_diffs / ((amplitudes.len() - 1) as f64 * mean_amp)
 }
 
-/// Precomputed Hann window, normalised autocorrelation, and shared real FFT plan.
+/// Precomputed Hann window, normalised autocorrelation, and shared real FFT plan
+/// with reusable scratch buffers so framed HNR avoids per-frame heap allocations.
 struct HannAutocorr {
     window: Vec<f64>,
     rw_norm: Vec<f64>,
     plan: RealFftPlan64,
+    time_buf: Vec<f64>,
+    spec_re: Vec<f64>,
+    spec_im: Vec<f64>,
+    sc_re: Vec<f64>,
+    sc_im: Vec<f64>,
+    rx_band: Vec<f64>,
 }
 
 impl HannAutocorr {
@@ -300,11 +379,17 @@ impl HannAutocorr {
             window,
             rw_norm,
             plan,
+            time_buf,
+            spec_re,
+            spec_im,
+            sc_re,
+            sc_im,
+            rx_band: Vec::with_capacity(frame_len / 2 + 1),
         }
     }
 
     /// Boersma (1993) window-corrected normalised autocorrelation peak around `sr / f0`.
-    fn boersma_r_peak(&self, frame: &[f64], sample_rate: f64, f0: f64) -> Option<f64> {
+    fn boersma_r_peak(&mut self, frame: &[f64], sample_rate: f64, f0: f64) -> Option<f64> {
         let n = frame.len();
         if n < 8 || n != self.window.len() || !f0.is_finite() || f0 <= 0.0 {
             return None;
@@ -317,51 +402,53 @@ impl HannAutocorr {
         }
 
         let mean = frame.iter().sum::<f64>() / n as f64;
-        let mut time_buf = vec![0.0_f64; self.plan.real_len()];
-        for (dst, (&s, &w)) in time_buf
+        for (dst, (&s, &w)) in self
+            .time_buf
             .iter_mut()
             .zip(frame.iter().zip(self.window.iter()))
         {
             *dst = (s - mean) * w;
         }
-        let mut spec_re = vec![0.0_f64; self.plan.spectrum_len()];
-        let mut spec_im = vec![0.0_f64; self.plan.spectrum_len()];
-        let mut sc_re = vec![0.0_f64; self.plan.scratch_len()];
-        let mut sc_im = vec![0.0_f64; self.plan.scratch_len()];
+        self.time_buf[n..].fill(0.0);
         self.plan.rfft_split(
-            &time_buf,
-            &mut spec_re,
-            &mut spec_im,
-            &mut sc_re,
-            &mut sc_im,
+            &self.time_buf,
+            &mut self.spec_re,
+            &mut self.spec_im,
+            &mut self.sc_re,
+            &mut self.sc_im,
         );
-        for (re_v, im_v) in spec_re.iter_mut().zip(spec_im.iter_mut()) {
+        for (re_v, im_v) in self.spec_re.iter_mut().zip(self.spec_im.iter_mut()) {
             *re_v = *re_v * *re_v + *im_v * *im_v;
             *im_v = 0.0;
         }
-        self.plan
-            .irfft_split(&spec_re, &spec_im, &mut time_buf, &mut sc_re, &mut sc_im);
+        self.plan.irfft_split(
+            &self.spec_re,
+            &self.spec_im,
+            &mut self.time_buf,
+            &mut self.sc_re,
+            &mut self.sc_im,
+        );
 
-        let ra0 = time_buf[0];
+        let ra0 = self.time_buf[0];
         if ra0 <= 1e-15 {
             return None;
         }
 
-        let mut rx_band = Vec::with_capacity(hi - lo + 1);
-        for (&r_val, &rw) in time_buf[lo..=hi].iter().zip(&self.rw_norm[lo..=hi]) {
+        self.rx_band.clear();
+        for (&r_val, &rw) in self.time_buf[lo..=hi].iter().zip(&self.rw_norm[lo..=hi]) {
             let ra_norm = r_val / ra0;
             let rx = if rw > 1e-6 { ra_norm / rw } else { 0.0 };
-            rx_band.push(rx);
+            self.rx_band.push(rx);
         }
         let mut best_k = 0_usize;
         let mut best_val = f64::NEG_INFINITY;
-        for (k, &v) in rx_band.iter().enumerate() {
+        for (k, &v) in self.rx_band.iter().enumerate() {
             if v > best_val {
                 best_val = v;
                 best_k = k;
             }
         }
-        let (_, r_refined) = parabolic_extremum(&rx_band, best_k, true);
+        let (_, r_refined) = parabolic_extremum(&self.rx_band, best_k, true);
         if r_refined <= 0.0 || !r_refined.is_finite() {
             return None;
         }
@@ -723,13 +810,16 @@ fn analyze_frames(samples: &[f64], sample_rate: f64) -> Option<FramedAnalysis> {
         s
     };
 
-    let hann = HannAutocorr::new(frame_len);
+    let mut hann = HannAutocorr::new(frame_len);
+    let mut yin = YinWorkspace::new(frame_len, sample_rate, VOICE_F0_MIN_HZ, VOICE_F0_MAX_HZ);
     let mut frame_f0 = Vec::with_capacity(starts.len());
     let mut voiced_f0s = Vec::new();
     let mut rpeaks = Vec::new();
     for &start in &starts {
         let frame = &x[start..start + frame_len];
-        let f0 = detect_pitch(frame, sample_rate, VOICE_F0_MIN_HZ, VOICE_F0_MAX_HZ);
+        let f0 = yin
+            .as_mut()
+            .and_then(|ws| ws.detect_pitch(frame, sample_rate));
         frame_f0.push(f0);
         if let Some(hz) = f0 {
             voiced_f0s.push(hz);
