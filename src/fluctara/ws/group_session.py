@@ -303,6 +303,8 @@ class _ClientMailbox:
 
 # Each room maps user_id -> live _ClientMailbox (or test double exposing send_json).
 _room_clients: dict[str, dict[str, Any]] = {}  # room_id -> {user_id: client}
+# Deferred channel drops. A task that is not referenced can be collected before it runs.
+_room_channel_tasks: set[asyncio.Future[Any]] = set()
 
 
 def _default_session_factory() -> Session:
@@ -810,13 +812,33 @@ async def group_session_stream(ws: WebSocket) -> None:
     room_id: str | None = None
 
     def _evict_dead() -> None:
-        if (
+        if not (
             room_id
             and user_id
             and room_id in _room_clients
             and _room_clients[room_id].get(user_id) is mailbox
         ):
-            _room_clients[room_id].pop(user_id, None)
+            return
+        room = _room_clients[room_id]
+        room.pop(user_id, None)
+        if room:
+            return
+        # The last live socket is gone. An explicit disconnect already drops the
+        # slot; a dead writer must do the same, or the empty room keeps its channel.
+        _room_clients.pop(room_id, None)
+        dropped = room_id
+
+        async def _unsubscribe_if_still_empty(room: str = dropped) -> None:
+            # A join in this turn re-registers before the task runs. Its subscribe
+            # is a no-op while this channel is still held, so unsubscribing now
+            # would drop a live room.
+            if room in _room_clients:
+                return
+            await backplane.unsubscribe_room(room)
+
+        task = asyncio.ensure_future(_unsubscribe_if_still_empty())
+        _room_channel_tasks.add(task)
+        task.add_done_callback(_room_channel_tasks.discard)
 
     mailbox = _ClientMailbox(ws, on_dead=_evict_dead, on_drop=_metrics_drop_observer(ws))
     mailbox.start()

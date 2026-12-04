@@ -375,7 +375,34 @@ def test_broken_socket_before_join_and_dead_room_view_cleanup(
     monkeypatch.setattr(ws_group, "_session_factory", factory)
     app = create_app()
 
-    async def _exercise() -> None:
+    class _RoomChannels:
+        """Record room subscribe and unsubscribe calls for this test."""
+
+        def __init__(self) -> None:
+            self.events: list[tuple[str, str]] = []
+
+        async def subscribe_room(self, room_id: str) -> None:
+            self.events.append(("sub", room_id))
+
+        async def unsubscribe_room(self, room_id: str) -> None:
+            self.events.append(("unsub", room_id))
+
+        async def publish(
+            self,
+            kind: str,
+            target: str | None,
+            payload: dict[str, Any],
+            *,
+            exclude: str | None = None,
+        ) -> None:
+            del kind, target, payload, exclude
+
+    channels = _RoomChannels()
+    from fluctara.ws import backplane as bp_mod
+
+    bp_mod._active = channels
+
+    async def _exercise() -> str:
         # 1. Socket fails outbound before ever joining a room -> _evict_dead no-ops safely.
         solo = _AsgiWsClient(app, create_token("ws-solo-dead", _AUTH_SECRET))
         await solo.connect()
@@ -383,6 +410,8 @@ def test_broken_socket_before_join_and_dead_room_view_cleanup(
             solo.fail_outbound()
             await solo.send_json({"action": "ping", "t0": 1})
             await asyncio.sleep(0.05)
+            assert ws_group._room_clients == {}
+            assert channels.events == []
         finally:
             await solo.close()
 
@@ -393,17 +422,121 @@ def test_broken_socket_before_join_and_dead_room_view_cleanup(
             await host.send_json({"action": "create", "protocol_id": "calm", "max_participants": 4})
             created = await host.recv_type("room_created")
             rid = str(created["room_id"])
+            assert ("sub", rid) in channels.events
             host.fail_outbound()
             await ws_group.announce_ended(rid)
-            await asyncio.sleep(0.05)
+            for _ in range(20):
+                if rid not in ws_group._room_clients and ("unsub", rid) in channels.events:
+                    break
+                await asyncio.sleep(0.01)
+            assert rid not in ws_group._room_clients
+            assert channels.events.count(("unsub", rid)) == 1
             await ws_group.announce_ended(rid)
+            assert channels.events.count(("unsub", rid)) == 1
+            return rid
         finally:
             await host.close()
 
     try:
-        asyncio.run(_exercise())
+        cleared = asyncio.run(_exercise())
     finally:
         engine.dispose()
+
+    assert cleared
+    assert cleared not in ws_group._room_clients
+
+
+def test_rejoin_before_the_unsubscribe_task_keeps_the_channel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A join that lands before the deferred unsubscribe must keep the channel."""
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(ws_group, "_session_factory", factory)
+    app = create_app()
+
+    class _RoomChannels:
+        def __init__(self) -> None:
+            self.events: list[tuple[str, str]] = []
+
+        async def subscribe_room(self, room_id: str) -> None:
+            self.events.append(("sub", room_id))
+
+        async def unsubscribe_room(self, room_id: str) -> None:
+            self.events.append(("unsub", room_id))
+
+        async def publish(
+            self,
+            kind: str,
+            target: str | None,
+            payload: dict[str, Any],
+            *,
+            exclude: str | None = None,
+        ) -> None:
+            del kind, target, payload, exclude
+
+    channels = _RoomChannels()
+    from fluctara.ws import backplane as bp_mod
+
+    bp_mod._active = channels
+    held: list[Any] = []
+    seen: list[str] = []
+    real_ensure = ws_group.asyncio.ensure_future
+
+    def _hold_unsubscribe(coro: Any, *args: Any, **kwargs: Any) -> Any:
+        name = getattr(getattr(coro, "cr_code", None), "co_name", "")
+        seen.append(name)
+        if "unsubscribe" in name:
+            held.append(coro)
+            return asyncio.get_running_loop().create_future()
+        return real_ensure(coro, *args, **kwargs)
+
+    async def _exercise() -> str:
+        host = _AsgiWsClient(app, create_token("ws-rejoin-host", _AUTH_SECRET))
+        guest = _AsgiWsClient(app, create_token("ws-rejoin-guest", _AUTH_SECRET))
+        await host.connect()
+        await guest.connect()
+        try:
+            await host.send_json({"action": "create", "protocol_id": "calm", "max_participants": 4})
+            created = await host.recv_type("room_created")
+            rid = str(created["room_id"])
+            code = str(created["join_code"])
+            monkeypatch.setattr(ws_group.asyncio, "ensure_future", _hold_unsubscribe)
+            host.fail_outbound()
+            await ws_group.announce_ended(rid)
+            for _ in range(30):
+                if held and rid not in ws_group._room_clients:
+                    break
+                await asyncio.sleep(0.01)
+            assert held, f"the dead room did not defer its unsubscribe; saw {seen}"
+            assert ("unsub", rid) not in channels.events
+            assert rid not in ws_group._room_clients
+            await guest.send_json({"action": "join", "code": code, "display_name": "Guest"})
+            await guest.recv_type("joined")
+            assert "ws-rejoin-guest" in ws_group._room_clients.get(rid, {})
+            assert ws_group._room_channel_tasks
+            for coro in held:
+                await coro
+            assert ("unsub", rid) not in channels.events
+            assert rid in ws_group._room_clients
+            return rid
+        finally:
+            monkeypatch.setattr(ws_group.asyncio, "ensure_future", real_ensure)
+            await guest.close()
+            await host.close()
+
+    try:
+        cleared = asyncio.run(_exercise())
+    finally:
+        engine.dispose()
+        ws_group._room_channel_tasks.clear()
+
+    assert cleared
 
 
 def test_cross_worker_leave_and_projection_eviction_mark_local_socket_out(

@@ -20,6 +20,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Process-local observations on the pure-ASGI `RateLimiterMiddleware` are cleared between tests. The session-scoped app was sharing the audio policy's 30-request window, so a Nyquist refusal later in the same process came back as 429. Limits and windows are unchanged. Shared counter-store rows are not cleared.
 - App startup opens the process database before serving. `/health` no longer pays for `create_all` on its first probe. A failure, including `FLUCTARA_DB_POOL_SIZE=abc`, is logged by exception class only. The process still starts, and `/health` reports the database degraded.
 
+### Fixed (2026-12-04 — A refilled group room keeps its channel)
+
+- A dead last socket still drops the empty room, and the channel unsubscribe waits until that task runs. If someone rejoins first, the task sees the room and does not unsubscribe. The task is kept until it finishes.
+
+### Fixed (2026-12-04 — Drop an empty group room when its last socket dies)
+
+- `/ws/group` now drops the room entry and unsubscribes its channel when a dead mailbox was the last member. An explicit disconnect already did this. A room that still has another member keeps its subscription.
+
 ### Fixed (2026-12-04 — Stream signature shape and HKDF known answer)
 
 - **A stream signature that is not 64 lowercase hex characters is refused.** `GET /api/v1/stream/audio` answers 401 with `Invalid or expired stream token` instead of failing inside the comparison. The HKDF salt and info are pinned by a known-answer test.
