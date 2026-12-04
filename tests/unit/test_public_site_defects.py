@@ -804,3 +804,16 @@ def test_footer_bottom_meets_wcag_aa_contrast_in_both_themes() -> None:
         assert fg_m is not None and bg_m is not None, label
         ratio = _contrast(fg_m.group(1), bg_m.group(1))
         assert ratio >= 4.5, f"{label} footer contrast {ratio:.2f}:1 < 4.5:1"
+
+
+def test_topic_breadcrumbs_and_sensory_anchor_scroll_clearance_css() -> None:
+    """Topic breadcrumbs drop duplicate side padding and sensory targets clear sticky jump bar."""
+    topic_css = (SITE / "css/topic.css").read_text(encoding="utf-8")
+    assert ".container > .breadcrumbs" in topic_css
+    assert "padding-inline: 0" in topic_css
+    assert len(topic_css.encode("utf-8")) <= 20_000
+
+    sensory_css = (SITE / "css/sensory.css").read_text(encoding="utf-8")
+    assert "#ecosystem-explorer" in sensory_css
+    assert "#regional-zoom-drawer" in sensory_css
+    assert "scroll-margin-top: calc(var(--nav-height) + 52px)" in sensory_css

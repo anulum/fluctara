@@ -9,6 +9,14 @@
   padding-block: calc(var(--nav-height) + 48px) 96px;
 }
 
+/* Topic pages place breadcrumbs inside .container, which already supplies the
+   24 px horizontal gutter; strip .breadcrumbs' own side padding so Home / ...
+   starts on the exact left edge as the eyebrow and h1. */
+.container > .breadcrumbs {
+  max-width: none;
+  padding-inline: 0;
+}
+
 /* Nested inside a full-width container so the reading column starts on the
    same left edge as the page header, rather than being centred against the
    viewport and landing somewhere else. */

@@ -175,6 +175,18 @@
   color: var(--text-primary);
 }
 
+#body-atlas,
+#regional-zoom-drawer,
+#anatomy-reference,
+#compatibility,
+#device-guide,
+#device-directory,
+#for-researchers,
+#ecosystem-explorer,
+#table-heading {
+  scroll-margin-top: calc(var(--nav-height) + 52px);
+}
+
 .back-to-map-wrap {
   margin: 14px 0 0;
   text-align: right;
@@ -207,6 +219,18 @@
   .sensory-jump a {
     min-height: 44px;
     padding: 6px 12px;
+  }
+
+  #body-atlas,
+  #regional-zoom-drawer,
+  #anatomy-reference,
+  #compatibility,
+  #device-guide,
+  #device-directory,
+  #for-researchers,
+  #ecosystem-explorer,
+  #table-heading {
+    scroll-margin-top: calc(var(--nav-height) + 68px);
   }
 
   .back-to-map {

@@ -331,3 +331,27 @@ def test_landing_display_typography_height_and_explore_hub_layout(
         assert box is not None and box["height"] >= 44
     assert public_page.locator('.topic-legal-strip a[href="/terms-of-sale/"]').count() == 1
     assert public_page.locator('.topic-legal-strip a[href="/statutory-rights/"]').count() == 1
+
+    # Topic breadcrumbs align with h1 (no double container padding) and /sensory/ clears jump bar.
+    for width in (390, 1280):
+        public_page.set_viewport_size({"width": width, "height": 900})
+        for route in ("/technology/", "/safety/", "/explore/"):
+            public_page.goto(public_site_url + route, wait_until="load")
+            crumb_left = public_page.locator(".breadcrumbs ol").evaluate(
+                "el => el.getBoundingClientRect().left"
+            )
+            h1_left = public_page.locator("main h1").evaluate(
+                "el => el.getBoundingClientRect().left"
+            )
+            assert abs(crumb_left - h1_left) <= 1.0, (
+                f"{route} @{width}px: breadcrumb left {crumb_left} != h1 left {h1_left}"
+            )
+
+    public_page.set_viewport_size({"width": 1280, "height": 900})
+    public_page.goto(public_site_url + "/sensory/", wait_until="networkidle")
+    public_page.locator("#ecosystem-explorer").evaluate("el => el.scrollIntoView({block: 'start'})")
+    jump_bottom = public_page.locator(".sensory-jump").evaluate(
+        "el => el.getBoundingClientRect().bottom"
+    )
+    eco_top = public_page.locator("#eco-heading").evaluate("el => el.getBoundingClientRect().top")
+    assert eco_top >= jump_bottom, f"#eco-heading top {eco_top} overlaps jump bar {jump_bottom}"
