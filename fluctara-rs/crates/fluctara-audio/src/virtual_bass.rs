@@ -38,6 +38,16 @@ pub const DEFAULT_VIRTUAL_BASS_MIX: f64 = 0.45;
 
 const FIR_TAPS: usize = 12;
 const CEILING_SAFETY_MARGIN: f64 = 0.999;
+const DENORMAL_FLUSH_THRESHOLD: f64 = 1.0e-25;
+
+#[inline]
+fn flush_denormal(value: f64) -> f64 {
+    if libm::fabs(value) < DENORMAL_FLUSH_THRESHOLD {
+        0.0
+    } else {
+        value
+    }
+}
 
 /// Direct Form II Transposed biquad filter using deterministic `f64` state.
 #[derive(Debug, Clone, Copy)]
@@ -58,9 +68,19 @@ struct BiquadState {
 impl BiquadState {
     #[inline]
     fn step(&mut self, c: &BiquadCoeffs, x: f64) -> f64 {
+        if !x.is_finite() {
+            self.reset();
+            return 0.0;
+        }
         let y = c.b0 * x + self.z1;
-        self.z1 = c.b1 * x - c.a1 * y + self.z2;
-        self.z2 = c.b2 * x - c.a2 * y;
+        let next_z1 = c.b1 * x - c.a1 * y + self.z2;
+        let next_z2 = c.b2 * x - c.a2 * y;
+        if !y.is_finite() || !next_z1.is_finite() || !next_z2.is_finite() {
+            self.reset();
+            return 0.0;
+        }
+        self.z1 = flush_denormal(next_z1);
+        self.z2 = flush_denormal(next_z2);
         y
     }
 
@@ -1219,5 +1239,35 @@ mod tests {
         vb.process_stereo_in_place(&mut l3, &mut r3).unwrap();
         assert_eq!(l3, src3);
         assert_eq!(r3, src3);
+    }
+
+    #[test]
+    fn biquad_state_flushes_denormals_and_recovers_from_nonfinite_inputs() {
+        let coeffs = butterworth_hpf2(48_000, 10.0);
+        let mut state = BiquadState::default();
+        let _ = state.step(&coeffs, 1.0);
+        for _ in 0..200_000 {
+            let _ = state.step(&coeffs, 0.0);
+            assert!(
+                state.z1 == 0.0 || state.z1.abs() >= DENORMAL_FLUSH_THRESHOLD,
+                "subnormal z1 escaped flush: {}",
+                state.z1
+            );
+            assert!(
+                state.z2 == 0.0 || state.z2.abs() >= DENORMAL_FLUSH_THRESHOLD,
+                "subnormal z2 escaped flush: {}",
+                state.z2
+            );
+        }
+
+        let mut dc = SymmetricDcBlocker::new(48_000, 10.0).expect("dc blocker");
+        let mut l = [f32::NAN, 0.25, 0.5, -0.25];
+        let mut r = [0.25, f32::INFINITY, 0.5, -0.25];
+        dc.process_stereo_in_place(&mut l, &mut r).expect("process");
+        assert_eq!(l[0], 0.0);
+        assert_eq!(r[1], 0.0);
+        assert!(l.iter().all(|v| v.is_finite()));
+        assert!(r.iter().all(|v| v.is_finite()));
+        assert!(l[2].abs() > 0.1 && r[2].abs() > 0.1);
     }
 }

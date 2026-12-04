@@ -134,9 +134,9 @@ impl PyBiquadFilter {
                 )));
             }
         };
-        Ok(Self {
-            inner: fluctara_signal::BiquadFilter::new(ft, sample_rate, freq, q),
-        })
+        let inner = fluctara_signal::BiquadFilter::try_new(ft, sample_rate, freq, q)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     fn filter(&mut self, py: Python<'_>, input: Vec<f64>) -> Vec<f64> {

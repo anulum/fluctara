@@ -21,6 +21,7 @@ from enum import StrEnum
 
 import numpy as np
 import numpy.typing as npt
+from scipy.signal import sosfilt
 
 from fluctara.audio.rate_profiles import audio_rate_profile
 
@@ -92,9 +93,9 @@ def default_channel_roles(channel_count: int) -> tuple[ChannelRole, ...]:
         raise ValueError("channel roles are required for this channel count") from error
 
 
-def _filter_coefficients(sample_rate_hz: int) -> tuple[FloatArray, FloatArray]:
-    if sample_rate_hz <= 0:
-        raise ValueError("sample rate must be positive")
+def _k_weighting_sos(sample_rate_hz: int) -> FloatArray:
+    if sample_rate_hz < 8_000:
+        raise ValueError("sample rate must be positive and at least 8000 Hz")
     frequency_hz = 1_681.974_450_955_533
     gain_db = 3.999_843_853_973_347
     q = 0.707_175_236_955_419_6
@@ -102,51 +103,34 @@ def _filter_coefficients(sample_rate_hz: int) -> tuple[FloatArray, FloatArray]:
     high_gain = 10.0 ** (gain_db / 20.0)
     middle_gain = high_gain**0.499_666_774_154_541_6
     denominator = 1.0 + tangent / q + tangent * tangent
-    prefilter_b = np.array(
-        [
-            (high_gain + middle_gain * tangent / q + tangent * tangent) / denominator,
-            2.0 * (tangent * tangent - high_gain) / denominator,
-            (high_gain - middle_gain * tangent / q + tangent * tangent) / denominator,
-        ]
-    )
-    prefilter_a = np.array(
-        [
-            1.0,
-            2.0 * (tangent * tangent - 1.0) / denominator,
-            (1.0 - tangent / q + tangent * tangent) / denominator,
-        ]
-    )
+    stage1 = [
+        (high_gain + middle_gain * tangent / q + tangent * tangent) / denominator,
+        2.0 * (tangent * tangent - high_gain) / denominator,
+        (high_gain - middle_gain * tangent / q + tangent * tangent) / denominator,
+        1.0,
+        2.0 * (tangent * tangent - 1.0) / denominator,
+        (1.0 - tangent / q + tangent * tangent) / denominator,
+    ]
 
-    frequency_hz = 38.135_470_876_024_44
-    q = 0.500_327_037_323_877_3
-    tangent = math.tan(math.pi * frequency_hz / sample_rate_hz)
-    denominator = 1.0 + tangent / q + tangent * tangent
-    highpass_b = np.array([1.0, -2.0, 1.0])
-    highpass_a = np.array(
-        [
-            1.0,
-            2.0 * (tangent * tangent - 1.0) / denominator,
-            (1.0 - tangent / q + tangent * tangent) / denominator,
-        ]
-    )
-    return np.convolve(prefilter_b, highpass_b), np.convolve(prefilter_a, highpass_a)
-
-
-def _filter_channel(
-    samples: FloatArray,
-    numerator: FloatArray,
-    denominator: FloatArray,
-) -> FloatArray:
-    state = np.zeros(5, dtype=np.float64)
-    output = np.empty_like(samples)
-    for index, sample in enumerate(samples):
-        state[0] = sample - float(np.dot(denominator[1:], state[1:]))
-        output[index] = float(np.dot(numerator, state))
-        state[4] = state[3]
-        state[3] = state[2]
-        state[2] = state[1]
-        state[1] = state[0]
-    return output
+    hp_frequency_hz = 38.135_470_876_024_44
+    hp_q = 0.500_327_037_323_877_3
+    hp_tangent = math.tan(math.pi * hp_frequency_hz / sample_rate_hz)
+    hp_denominator = 1.0 + hp_tangent / hp_q + hp_tangent * hp_tangent
+    if sample_rate_hz == 48_000:
+        stage2_scale = 1.0
+    else:
+        ref_tangent = math.tan(math.pi * hp_frequency_hz / 48_000.0)
+        ref_denominator = 1.0 + ref_tangent / hp_q + ref_tangent * ref_tangent
+        stage2_scale = ref_denominator / hp_denominator
+    stage2 = [
+        stage2_scale,
+        -2.0 * stage2_scale,
+        stage2_scale,
+        1.0,
+        2.0 * (hp_tangent * hp_tangent - 1.0) / hp_denominator,
+        (1.0 - hp_tangent / hp_q + hp_tangent * hp_tangent) / hp_denominator,
+    ]
+    return np.array([stage1, stage2], dtype=np.float64)
 
 
 def _weighted_power(
@@ -154,11 +138,14 @@ def _weighted_power(
     sample_rate_hz: int,
     channel_roles: Sequence[ChannelRole],
 ) -> FloatArray:
-    numerator, denominator = _filter_coefficients(sample_rate_hz)
+    sos = _k_weighting_sos(sample_rate_hz)
     power = np.zeros(samples.shape[0], dtype=np.float64)
     for index, role in enumerate(channel_roles):
-        filtered = _filter_channel(samples[:, index], numerator, denominator)
-        power += _ROLE_WEIGHT[role] * np.square(filtered)
+        weight = _ROLE_WEIGHT[role]
+        if weight == 0.0:
+            continue
+        filtered = np.asarray(sosfilt(sos, samples[:, index]), dtype=np.float64)
+        power += weight * np.square(filtered)
     return power
 
 
@@ -169,14 +156,96 @@ def _loudness(energy: float) -> float | None:
 def _window_energies(power: FloatArray, frames: int, hop: int) -> FloatArray:
     if frames <= 0 or hop <= 0 or power.size < frames:
         return np.empty(0, dtype=np.float64)
-    cumulative = np.concatenate((np.zeros(1), np.cumsum(power, dtype=np.float64)))
     starts = np.arange(0, power.size - frames + 1, hop)
-    return (cumulative[starts + frames] - cumulative[starts]) / frames
+    inv_frames = 1.0 / float(frames)
+    # Subtraction-free chunked suffix+prefix block sums prevent cumulative cancellation.
+    out = np.empty(starts.size, dtype=np.float64)
+    num_blocks = (int(starts[-1]) // frames) + 1
+    out_idx = 0
+    for block in range(num_blocks):
+        block_start = block * frames
+        block_end = block_start + frames
+        # Slice all requested starts lying in [block_start, block_end).
+        end_idx = out_idx
+        while end_idx < starts.size and int(starts[end_idx]) < block_end:
+            end_idx += 1
+        if end_idx == out_idx:
+            continue
+        offsets = starts[out_idx:end_idx] - block_start
+        suffix = np.cumsum(power[block_start:block_end][::-1], dtype=np.float64)[::-1]
+        max_off = int(offsets[-1])
+        if max_off > 0:
+            prefix = np.concatenate(
+                (
+                    np.zeros(1, dtype=np.float64),
+                    np.cumsum(power[block_end : block_end + max_off], dtype=np.float64),
+                )
+            )
+            out[out_idx:end_idx] = (suffix[offsets] + prefix[offsets]) * inv_frames
+        else:
+            out[out_idx:end_idx] = suffix[offsets] * inv_frames
+        out_idx = end_idx
+    return out
 
 
 def _maximum_window_loudness(power: FloatArray, frames: int) -> float | None:
-    energies = _window_energies(power, frames, 1)
-    return _loudness(float(np.max(energies))) if energies.size else None
+    if frames <= 0 or power.size < frames:
+        return None
+    inv_frames = 1.0 / float(frames)
+    max_start = power.size - frames
+    best = 0.0
+    num_blocks = (max_start // frames) + 1
+    for block in range(num_blocks):
+        block_start = block * frames
+        block_end = block_start + frames
+        count = min(frames, max_start - block_start + 1)
+        suffix = np.cumsum(power[block_start:block_end][::-1], dtype=np.float64)[::-1][:count]
+        if count > 1:
+            prefix = np.concatenate(
+                (
+                    np.zeros(1, dtype=np.float64),
+                    np.cumsum(power[block_end : block_end + count - 1], dtype=np.float64),
+                )
+            )
+            block_max = float(np.max(suffix + prefix))
+        else:
+            block_max = float(suffix[0])
+        if block_max > best:
+            best = block_max
+    return _loudness(best * inv_frames)
+
+
+def _integrated_loudness_from_power(power: FloatArray, sample_rate_hz: int) -> float | None:
+    block = max(1, round(0.4 * sample_rate_hz))
+    hop = max(1, round(0.1 * sample_rate_hz))
+    energies = _window_energies(power, block, hop)
+    absolute = np.array(
+        [energy for energy in energies if (_loudness(float(energy)) or -math.inf) >= -70.0]
+    )
+    if not absolute.size:
+        return None
+    relative_gate = (_loudness(float(np.mean(absolute))) or -math.inf) - 10.0
+    gated = np.array(
+        [energy for energy in absolute if (_loudness(float(energy)) or -math.inf) >= relative_gate]
+    )
+    return _loudness(float(np.mean(gated))) if gated.size else None
+
+
+def _loudness_range_from_power(power: FloatArray, sample_rate_hz: int) -> float | None:
+    energies = _window_energies(power, round(3.0 * sample_rate_hz), round(0.1 * sample_rate_hz))
+    levels = np.array(
+        [level for energy in energies if (level := _loudness(float(energy))) is not None]
+    )
+    absolute = levels[levels >= -70.0]
+    if not absolute.size:
+        return None
+    integrated = 10.0 * math.log10(float(np.mean(np.power(10.0, absolute / 10.0))))
+    gated = np.sort(absolute[absolute >= integrated - 20.0])
+
+    def percentile_index(percent: int) -> int:
+        return math.floor((gated.size - 1) * percent / 100.0 + 0.5)
+
+    return float(gated[percentile_index(95)] - gated[percentile_index(10)])
 
 
 def maximum_momentary_loudness(
@@ -209,19 +278,7 @@ def integrated_loudness(
     """Measure gated integrated loudness according to ITU-R BS.1770-5."""
     samples, roles = _validated_samples(samples, channel_roles)
     power = _weighted_power(samples, sample_rate_hz, roles)
-    block = max(1, round(0.4 * sample_rate_hz))
-    hop = max(1, round(0.1 * sample_rate_hz))
-    energies = _window_energies(power, block, hop)
-    absolute = np.array(
-        [energy for energy in energies if (_loudness(float(energy)) or -math.inf) >= -70.0]
-    )
-    if not absolute.size:
-        return None
-    relative_gate = (_loudness(float(np.mean(absolute))) or -math.inf) - 10.0
-    gated = np.array(
-        [energy for energy in absolute if (_loudness(float(energy)) or -math.inf) >= relative_gate]
-    )
-    return _loudness(float(np.mean(gated))) if gated.size else None
+    return _integrated_loudness_from_power(power, sample_rate_hz)
 
 
 def loudness_range(
@@ -232,20 +289,7 @@ def loudness_range(
     """Measure EBU Tech 3342 loudness range using 3 s blocks at 10 Hz."""
     samples, roles = _validated_samples(samples, channel_roles)
     power = _weighted_power(samples, sample_rate_hz, roles)
-    energies = _window_energies(power, round(3.0 * sample_rate_hz), round(0.1 * sample_rate_hz))
-    levels = np.array(
-        [level for energy in energies if (level := _loudness(float(energy))) is not None]
-    )
-    absolute = levels[levels >= -70.0]
-    if not absolute.size:
-        return None
-    integrated = 10.0 * math.log10(float(np.mean(np.power(10.0, absolute / 10.0))))
-    gated = np.sort(absolute[absolute >= integrated - 20.0])
-
-    def percentile_index(percent: int) -> int:
-        return math.floor((gated.size - 1) * percent / 100.0 + 0.5)
-
-    return float(gated[percentile_index(95)] - gated[percentile_index(10)])
+    return _loudness_range_from_power(power, sample_rate_hz)
 
 
 _TRUE_PEAK_FIR = np.array(
@@ -401,10 +445,10 @@ def measure_ebu_mode(
     power = _weighted_power(samples, sample_rate_hz, roles)
     true_peak = true_peak_linear(samples, sample_rate_hz)
     return EbuModeMeasurement(
-        integrated_lufs=integrated_loudness(samples, sample_rate_hz, roles),
+        integrated_lufs=_integrated_loudness_from_power(power, sample_rate_hz),
         maximum_momentary_lufs=_maximum_window_loudness(power, round(0.4 * sample_rate_hz)),
         maximum_short_term_lufs=_maximum_window_loudness(power, round(3.0 * sample_rate_hz)),
-        loudness_range_lu=loudness_range(samples, sample_rate_hz, roles),
+        loudness_range_lu=_loudness_range_from_power(power, sample_rate_hz),
         maximum_true_peak_dbtp=(20.0 * math.log10(true_peak) if true_peak > 0.0 else None),
         sample_rate_hz=sample_rate_hz,
         channel_roles=roles,

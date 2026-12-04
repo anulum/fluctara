@@ -237,6 +237,14 @@ class TestBiometricsStaticMethods:
         for _ in range(50):
             out = bq.process_sample(1.0)
         assert math.isfinite(out)
+        # Non-finite input resets state cleanly instead of poisoning subsequent samples.
+        assert bq.process_sample(math.nan) == 0.0
+        assert math.isfinite(bq.process_sample(1.0))
+        # Invalid pole parameters fail closed with ValueError.
+        with pytest.raises(ValueError, match="freq"):
+            BiometricsAnalyzer.biquad_filter("lowpass", 256.0, 128.0, 0.707)
+        with pytest.raises(ValueError, match="q"):
+            BiometricsAnalyzer.biquad_filter("lowpass", 256.0, 40.0, -0.5)
 
 
 class TestClosedLoopLifecycle:

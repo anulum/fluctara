@@ -121,3 +121,39 @@ def test_true_peak_support_remains_bounded_to_validated_rate() -> None:
     invalid[0, 0] = np.inf
     with pytest.raises(ValueError, match="finite"):
         four_phase_true_peak_estimate(invalid)
+
+
+def test_cross_rate_k_weighting_anchor_and_cancellation_free_windows() -> None:
+    """1 kHz -20 dBFS tracks the 48 kHz BS.1770-5 Table 2 anchor across 8..192 kHz cleanly."""
+    from fluctara.audio.conformance import _maximum_window_loudness, _window_energies
+
+    with pytest.raises(ValueError, match="8000 Hz"):
+        integrated_loudness(np.zeros((100, 2), dtype=np.float64), 4_000)
+
+    ref_48k = integrated_loudness(_stereo_tone(-20.0, 1.0, 48_000, 1_000.0), 48_000)
+    assert ref_48k is not None
+    assert ref_48k == pytest.approx(-19.9933, abs=0.01)
+
+    for rate in (44_100, 48_000, 88_200, 96_000, 192_000):
+        reading = integrated_loudness(_stereo_tone(-20.0, 1.0, rate, 1_000.0), rate)
+        assert reading is not None
+        assert abs(reading - ref_48k) < 0.01
+
+    reading_8k = integrated_loudness(_stereo_tone(-20.0, 2.0, 8_000, 1_000.0), 8_000)
+    assert reading_8k is not None
+    assert reading_8k == pytest.approx(-20.0, abs=0.25)
+
+    # Exact-length window exercises count == 1 branch and max_off == 0 branch.
+    exact = np.ones(16, dtype=np.float64)
+    assert _window_energies(exact, 16, 16) == pytest.approx([1.0])
+    assert _maximum_window_loudness(exact, 16) == pytest.approx(-0.691, abs=1e-12)
+    assert _window_energies(exact, 0, 1).size == 0
+    assert _maximum_window_loudness(exact, 0) is None
+
+    # Disjoint hop > frames skips empty block while avoiding cancellation after 1e16 impulse.
+    power = np.ones(64, dtype=np.float64)
+    power[0] = 1.0e16
+    energies_h1 = _window_energies(power, 16, 1)
+    assert np.allclose(energies_h1[1:], 1.0, atol=1e-12)
+    energies_skip = _window_energies(power, 8, 20)
+    assert np.allclose(energies_skip[1:], 1.0, atol=1e-12)

@@ -17,15 +17,33 @@ use fluctara_dsp_core::{
     StereoBiquad, StereoBlockProcessor, StudioNoiseCore, StudioStreamError, StudioTonalConfig,
     StudioTonalCore, VelvetPinkCore, VelvetPinkCoreConfig, bandpass_biquad, k_weighting_biquads,
     k_weighting_coefficients, kasdin_ar_coeffs, kellet_coefficients_for_rate,
-    studio_parameter_ramp_frames,
+    studio_parameter_ramp_frames, try_bandpass_biquad,
 };
 
 #[test]
 fn k_weighting_matches_itu_bs1770_reference_response_across_rates() {
-    assert!(k_weighting_biquads(0).is_none());
-    assert!(k_weighting_coefficients(0).is_none());
-    assert!(KWeightingFilter::new(0).is_none());
-    assert!(KWeightingStereo::new(0).is_none());
+    for low_sr in [0_u32, 1, 2_000, 4_000, 7_999] {
+        assert!(k_weighting_biquads(low_sr).is_none());
+        assert!(k_weighting_coefficients(low_sr).is_none());
+        assert!(KWeightingFilter::new(low_sr).is_none());
+        assert!(KWeightingStereo::new(low_sr).is_none());
+    }
+
+    // 48 kHz Stage-2 RLB numerator stays bit-exact [1.0, -2.0, 1.0] (ITU-R BS.1770-5 Table 2).
+    let (_, s2_48k) = k_weighting_biquads(48_000).expect("48 kHz anchor");
+    assert_eq!(s2_48k.b0.to_bits(), 1.0_f64.to_bits());
+    assert_eq!(s2_48k.b1.to_bits(), (-2.0_f64).to_bits());
+    assert_eq!(s2_48k.b2.to_bits(), 1.0_f64.to_bits());
+    let ref_passband_db = 20.0 * s2_48k.magnitude_at(core::f64::consts::PI).log10();
+
+    for sr in [8_000_u32, 44_100, 48_000, 88_200, 96_000, 192_000] {
+        let (_, s2) = k_weighting_biquads(sr).expect("valid rate");
+        let passband_db = 20.0 * s2.magnitude_at(core::f64::consts::PI).log10();
+        assert!(
+            (passband_db - ref_passband_db).abs() < 1.0e-12,
+            "sr={sr}: Stage-2 passband {passband_db:.6} dB drifted from 48 kHz anchor {ref_passband_db:.6} dB"
+        );
+    }
 
     for sr in [44_100_u32, 48_000, 88_200, 96_000, 192_000] {
         let (s1, s2) = k_weighting_biquads(sr).expect("valid rate");
@@ -73,6 +91,41 @@ fn k_weighting_matches_itu_bs1770_reference_response_across_rates() {
             );
         }
     }
+}
+
+#[test]
+fn biquad_denormal_flush_nan_recovery_and_pole_validation() {
+    // Pole validation rejects non-positive rates, freq >= 0.495*fs, and q <= 0 / non-finite.
+    assert!(try_bandpass_biquad(0, 1_000.0, 1.0).is_none());
+    assert!(try_bandpass_biquad(48_000, 0.0, 1.0).is_none());
+    assert!(try_bandpass_biquad(48_000, 23_800.0, 1.0).is_none());
+    assert!(try_bandpass_biquad(48_000, 1_000.0, 0.0).is_none());
+    assert!(try_bandpass_biquad(48_000, 1_000.0, -0.5).is_none());
+    assert!(try_bandpass_biquad(48_000, f64::NAN, 1.0).is_none());
+    assert!(try_bandpass_biquad(48_000, 1_000.0, f64::INFINITY).is_none());
+
+    // Infallible bandpass_biquad falls back to safe unity identity instead of unstable poles.
+    let fallback = bandpass_biquad(48_000, 1_000.0, -0.5);
+    assert_eq!(fallback.b0, 1.0);
+    assert_eq!(fallback.a1, 0.0);
+    assert_eq!(fallback.a2, 0.0);
+
+    // Denormal flush prevents subnormal states (< 1e-25) during long silence tails.
+    let mut bq = bandpass_biquad(48_000, 1_000.0, 2.0);
+    let _ = bq.step(1.0);
+    for _ in 0..200_000 {
+        let _ = bq.step(0.0);
+        assert!(bq.z1 == 0.0 || bq.z1.abs() >= 1.0e-25);
+        assert!(bq.z2 == 0.0 || bq.z2.abs() >= 1.0e-25);
+    }
+    assert_eq!(bq.z1, 0.0);
+    assert_eq!(bq.z2, 0.0);
+
+    // Non-finite input resets filter state cleanly instead of poisoning subsequent samples.
+    assert_eq!(bq.step(f64::NAN), 0.0);
+    assert_eq!(bq.step(f64::INFINITY), 0.0);
+    let recovered = bq.step(0.5);
+    assert!(recovered.is_finite() && recovered.abs() > 0.0);
 }
 
 #[test]

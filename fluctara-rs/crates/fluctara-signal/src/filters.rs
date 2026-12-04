@@ -13,6 +13,19 @@
 
 use std::f64::consts::PI;
 
+/// Threshold below which internal filter delay states are flushed to zero to prevent
+/// IEEE-754 subnormal CPU stalls during silence tails.
+const DENORMAL_FLUSH_THRESHOLD: f64 = 1.0e-25;
+
+#[inline]
+fn flush_denormal(value: f64) -> f64 {
+    if value.abs() < DENORMAL_FLUSH_THRESHOLD {
+        0.0
+    } else {
+        value
+    }
+}
+
 /// Response of one Audio EQ Cookbook second-order section.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FilterType {
@@ -56,47 +69,68 @@ pub struct BiquadFilter {
 }
 
 impl BiquadFilter {
-    /// Design a section with zero initial delay state.
+    /// Construct a unity pass-through section with zero delay state.
+    #[must_use]
+    pub const fn identity() -> Self {
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    /// Validate parameters and design a stable second-order section with zero delay state.
     ///
-    /// Rate and cutoff/centre `freq` are Hz; `q` is dimensionless.
-    /// Callers supply positive finite rate/Q and `0 < freq < sample_rate/2`.
-    /// No validation or clipping occurs; invalid parameters can create nonfinite
-    /// coefficients or an unsuitable/unstable response.
-    pub fn new(filter_type: FilterType, sample_rate: f64, freq: f64, q: f64) -> Self {
+    /// # Errors
+    ///
+    /// Returns an error string unless `sample_rate` is finite and positive, `freq` is finite
+    /// and strictly inside `(0, 0.495 * sample_rate)`, and `q` is finite and strictly positive.
+    pub fn try_new(
+        filter_type: FilterType,
+        sample_rate: f64,
+        freq: f64,
+        q: f64,
+    ) -> Result<Self, String> {
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return Err("sample_rate must be finite and positive".into());
+        }
+        if !freq.is_finite() || freq <= 0.0 || freq >= 0.495 * sample_rate {
+            return Err("freq must be finite and strictly inside (0, 0.495 * sample_rate)".into());
+        }
+        if !q.is_finite() || q <= 0.0 {
+            return Err("q must be finite and positive".into());
+        }
         let w0 = 2.0 * PI * freq / sample_rate;
         let cos_w0 = w0.cos();
         let sin_w0 = w0.sin();
         let alpha = sin_w0 / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        if !a0.is_finite() || a0 <= 0.0 {
+            return Err("filter denominator a0 must be finite and positive".into());
+        }
 
-        let (b0, b1, b2, a0, a1, a2) = match filter_type {
+        let (b0, b1, b2, a1, a2) = match filter_type {
             FilterType::Lowpass => {
                 let b1 = 1.0 - cos_w0;
                 let b0 = b1 / 2.0;
                 let b2 = b0;
-                (b0, b1, b2, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
+                (b0, b1, b2, -2.0 * cos_w0, 1.0 - alpha)
             }
             FilterType::Highpass => {
                 let b1 = -(1.0 + cos_w0);
                 let b0 = (1.0 + cos_w0) / 2.0;
                 let b2 = b0;
-                (b0, b1, b2, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
+                (b0, b1, b2, -2.0 * cos_w0, 1.0 - alpha)
             }
-            FilterType::Bandpass => {
-                let b0 = alpha;
-                let b1 = 0.0;
-                let b2 = -alpha;
-                (b0, b1, b2, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
-            }
-            FilterType::Notch => {
-                let b0 = 1.0;
-                let b1 = -2.0 * cos_w0;
-                let b2 = 1.0;
-                (b0, b1, b2, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
-            }
+            FilterType::Bandpass => (alpha, 0.0, -alpha, -2.0 * cos_w0, 1.0 - alpha),
+            FilterType::Notch => (1.0, -2.0 * cos_w0, 1.0, -2.0 * cos_w0, 1.0 - alpha),
         };
 
-        // Normalize by a0
-        Self {
+        Ok(Self {
             b0: b0 / a0,
             b1: b1 / a0,
             b2: b2 / a0,
@@ -104,14 +138,37 @@ impl BiquadFilter {
             a2: a2 / a0,
             z1: 0.0,
             z2: 0.0,
-        }
+        })
+    }
+
+    /// Design a section with zero initial delay state.
+    ///
+    /// Rate and cutoff/centre `freq` are Hz; `q` is dimensionless.
+    /// Returns [`Self::identity`] when parameters fail stability validation
+    /// (`sample_rate <= 0`, `freq` outside `(0, 0.495 * sample_rate)`, or `q <= 0` / non-finite).
+    /// Prefer [`Self::try_new`] when explicit error reporting is required.
+    pub fn new(filter_type: FilterType, sample_rate: f64, freq: f64, q: f64) -> Self {
+        Self::try_new(filter_type, sample_rate, freq, q).unwrap_or_else(|_| Self::identity())
     }
 
     /// Filter one sample and advance both delay states; output retains input units.
+    ///
+    /// Flushes subnormal delay states below `1e-25` to zero and resets internal state
+    /// to zero on non-finite inputs so one corrupted sample cannot permanently poison the filter.
     pub fn process_sample(&mut self, input: f64) -> f64 {
+        if !input.is_finite() {
+            self.reset();
+            return 0.0;
+        }
         let output = self.b0 * input + self.z1;
-        self.z1 = self.b1 * input - self.a1 * output + self.z2;
-        self.z2 = self.b2 * input - self.a2 * output;
+        let next_z1 = self.b1 * input - self.a1 * output + self.z2;
+        let next_z2 = self.b2 * input - self.a2 * output;
+        if !output.is_finite() || !next_z1.is_finite() || !next_z2.is_finite() {
+            self.reset();
+            return 0.0;
+        }
+        self.z1 = flush_denormal(next_z1);
+        self.z2 = flush_denormal(next_z2);
         output
     }
 
@@ -150,14 +207,38 @@ pub struct ButterworthBandpass {
 }
 
 impl ButterworthBandpass {
+    /// Validate parameters and create zero-state high-pass + low-pass Butterworth sections.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error string unless `sample_rate` is finite and positive, and
+    /// `0 < low_hz < high_hz < 0.495 * sample_rate`.
+    pub fn try_new(sample_rate: f64, low_hz: f64, high_hz: f64) -> Result<Self, String> {
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return Err("sample_rate must be finite and positive".into());
+        }
+        if !low_hz.is_finite() || !high_hz.is_finite() || low_hz >= high_hz {
+            return Err("bandpass requires finite 0 < low_hz < high_hz".into());
+        }
+        let max_edge = sample_rate * 0.495;
+        let high = high_hz.min(max_edge * (1.0 - 1.0e-9));
+        Ok(Self {
+            highpass: BiquadFilter::try_new(
+                FilterType::Highpass,
+                sample_rate,
+                low_hz,
+                BUTTERWORTH_Q,
+            )?,
+            lowpass: BiquadFilter::try_new(FilterType::Lowpass, sample_rate, high, BUTTERWORTH_Q)?,
+        })
+    }
+
     /// Create zero-state sections from Hz-valued rate and edges.
     ///
-    /// The upper edge is limited to `0.999 * sample_rate/2`. Positive finite
-    /// rate and `0 < low_hz < min(high_hz, 0.999*sample_rate/2)` are caller
-    /// preconditions; no ordering or finite checks are performed.
+    /// The upper edge is limited strictly below `0.495 * sample_rate`. Invalid parameters
+    /// degrade safely to unity pass-through sections via [`BiquadFilter::new`].
     pub fn new(sample_rate: f64, low_hz: f64, high_hz: f64) -> Self {
-        let nyquist = sample_rate / 2.0;
-        let high = high_hz.min(nyquist * 0.999);
+        let high = high_hz.min(sample_rate * 0.494_999);
         Self {
             highpass: BiquadFilter::new(FilterType::Highpass, sample_rate, low_hz, BUTTERWORTH_Q),
             lowpass: BiquadFilter::new(FilterType::Lowpass, sample_rate, high, BUTTERWORTH_Q),
@@ -368,5 +449,37 @@ mod tests {
         let sr = 4.0;
         let out = ButterworthBandpass::new(sr, 0.15, 0.40).filtfilt(&[1.0]);
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn biquad_validates_poles_flushes_denormals_and_recovers_from_nan() {
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 0.0, 10.0, 0.707).is_err());
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 48_000.0, 0.0, 0.707).is_err());
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 48_000.0, 23_800.0, 0.707).is_err());
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 48_000.0, 1_000.0, 0.0).is_err());
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 48_000.0, 1_000.0, -0.5).is_err());
+        assert!(BiquadFilter::try_new(FilterType::Lowpass, 48_000.0, f64::NAN, 0.707).is_err());
+
+        // Infallible new() falls back to stable unity pass-through instead of exploding poles.
+        let mut fallback = BiquadFilter::new(FilterType::Lowpass, 48_000.0, 1_000.0, -0.5);
+        assert_eq!(fallback.process_sample(1.0), 1.0);
+        assert_eq!(fallback.process_sample(0.0), 0.0);
+
+        // Denormal flush prevents subnormal state stalls.
+        let mut f = BiquadFilter::new(FilterType::Lowpass, 48_000.0, 1_000.0, 0.707);
+        let _ = f.process_sample(1.0);
+        for _ in 0..200_000 {
+            let _ = f.process_sample(0.0);
+            assert!(f.z1 == 0.0 || f.z1.abs() >= DENORMAL_FLUSH_THRESHOLD);
+            assert!(f.z2 == 0.0 || f.z2.abs() >= DENORMAL_FLUSH_THRESHOLD);
+        }
+        assert_eq!(f.z1, 0.0);
+        assert_eq!(f.z2, 0.0);
+
+        // Non-finite inputs reset internal delay states cleanly instead of permanent NaN poisoning.
+        assert_eq!(f.process_sample(f64::NAN), 0.0);
+        assert_eq!(f.process_sample(f64::INFINITY), 0.0);
+        let next = f.process_sample(1.0);
+        assert!(next.is_finite() && next > 0.0);
     }
 }

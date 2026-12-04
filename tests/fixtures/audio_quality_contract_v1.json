@@ -60,7 +60,7 @@
       1013.0
     ],
     "interpretation": "Cross-runtime deterministic regression vector, not an independent ITU conformance vector.",
-    "native_integrated_lufs": -19.981895653855165,
+    "native_integrated_lufs": -19.98189565385222,
     "native_spectral_centroid_hz": 1005.0000000140657,
     "native_true_peak_dbtp": -19.991151250685125,
     "sample_rate_hz": 48000,

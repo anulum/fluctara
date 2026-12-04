@@ -19,6 +19,25 @@ use core::f64::consts::{PI, TAU};
 
 use crate::processor::StereoBlockProcessor;
 
+/// Minimum admitted sampling frequency ($\text{Hz}$) for ITU-R BS.1770-5 K-weighting.
+///
+/// Below `8_000 Hz`, the bilinear Stage-1 high-shelf approaches Nyquist (`1.682 kHz`) and
+/// becomes severely warped or unstable.
+pub const MIN_K_WEIGHTING_SAMPLE_RATE_HZ: u32 = 8_000;
+
+/// Threshold below which internal filter delay states are flushed to zero to prevent
+/// IEEE-754 subnormal CPU stalls during silence tails.
+const DENORMAL_FLUSH_THRESHOLD: f64 = 1.0e-25;
+
+#[inline]
+fn flush_denormal(value: f64) -> f64 {
+    if libm::fabs(value) < DENORMAL_FLUSH_THRESHOLD {
+        0.0
+    } else {
+        value
+    }
+}
+
 /// Second-order Direct Form II Transposed IIR biquad section in `f64` precision.
 ///
 /// Implements the difference equation
@@ -69,11 +88,24 @@ impl Biquad {
     }
 
     /// Process a single `f64` sample in place with zero heap allocation.
+    ///
+    /// Flushes subnormal delay states below `1e-25` to zero and resets internal state
+    /// to zero if a non-finite input or state is encountered.
     #[inline]
     pub fn step(&mut self, input: f64) -> f64 {
+        if !input.is_finite() {
+            self.reset();
+            return 0.0;
+        }
         let out = self.b0 * input + self.z1;
-        self.z1 = self.b1 * input - self.a1 * out + self.z2;
-        self.z2 = self.b2 * input - self.a2 * out;
+        let next_z1 = self.b1 * input - self.a1 * out + self.z2;
+        let next_z2 = self.b2 * input - self.a2 * out;
+        if !out.is_finite() || !next_z1.is_finite() || !next_z2.is_finite() {
+            self.reset();
+            return 0.0;
+        }
+        self.z1 = flush_denormal(next_z1);
+        self.z2 = flush_denormal(next_z2);
         out
     }
 
@@ -107,22 +139,47 @@ impl Biquad {
     }
 }
 
-/// Design a constant-skirt / constant-0 dB-peak resonant bandpass [`Biquad`]
-/// (Bristow-Johnson 2005 Audio EQ Cookbook).
+/// Validate parameters and design a constant-skirt / constant-0 dB-peak resonant bandpass
+/// [`Biquad`] (Bristow-Johnson 2005 Audio EQ Cookbook).
 ///
-/// `sample_rate_hz` and `center_hz` are in hertz ($\text{Hz}$); `q_factor` is dimensionless.
+/// Returns `None` unless `sample_rate_hz > 0`, `center_hz` is finite and strictly inside
+/// `(0, 0.495 * sample_rate_hz)`, and `q_factor` is finite and strictly positive.
 #[must_use]
-pub fn bandpass_biquad(sample_rate_hz: u32, center_hz: f64, q_factor: f64) -> Biquad {
-    let omega = TAU * center_hz / f64::from(sample_rate_hz);
+pub fn try_bandpass_biquad(sample_rate_hz: u32, center_hz: f64, q_factor: f64) -> Option<Biquad> {
+    if sample_rate_hz == 0 {
+        return None;
+    }
+    let fs = f64::from(sample_rate_hz);
+    if !center_hz.is_finite() || center_hz <= 0.0 || center_hz >= 0.495 * fs {
+        return None;
+    }
+    if !q_factor.is_finite() || q_factor <= 0.0 {
+        return None;
+    }
+    let omega = TAU * center_hz / fs;
     let alpha = libm::sin(omega) / (2.0 * q_factor);
     let a0 = 1.0 + alpha;
-    Biquad::new(
+    if !a0.is_finite() || a0 <= 0.0 {
+        return None;
+    }
+    Some(Biquad::new(
         alpha / a0,
         0.0,
         -alpha / a0,
         (-2.0 * libm::cos(omega)) / a0,
         (1.0 - alpha) / a0,
-    )
+    ))
+}
+
+/// Design a constant-skirt / constant-0 dB-peak resonant bandpass [`Biquad`]
+/// (Bristow-Johnson 2005 Audio EQ Cookbook).
+///
+/// `sample_rate_hz` and `center_hz` are in hertz ($\text{Hz}$); `q_factor` is dimensionless.
+/// Returns [`Biquad::identity`] if `sample_rate_hz == 0`, `center_hz` is outside
+/// `(0, 0.495 * sample_rate_hz)`, or `q_factor <= 0` / non-finite so unstable poles cannot arise.
+#[must_use]
+pub fn bandpass_biquad(sample_rate_hz: u32, center_hz: f64, q_factor: f64) -> Biquad {
+    try_bandpass_biquad(sample_rate_hz, center_hz, q_factor).unwrap_or_else(Biquad::identity)
 }
 
 /// Stereo pair of matched [`Biquad`] sections implementing [`StereoBlockProcessor`].
@@ -171,12 +228,14 @@ const fn convolve_three(left: [f64; 3], right: [f64; 3]) -> [f64; 5] {
 /// Compute the two cascaded ITU-R BS.1770-5 K-weighting biquad sections (Stage 1 pre-filter
 /// head-effect high-shelf + Stage 2 RLB high-pass) at `sample_rate_hz` ($\text{Hz}$).
 ///
-/// Uses the bilinear-transformed analytical parameters specified in ITU-R BS.1770-5 so
-/// `44.1 / 48 / 88.2 / 96 / 192 kHz` rates remain phase- and magnitude-accurate without
-/// hardcoded `48 kHz`-only tables. Returns `None` when `sample_rate_hz == 0`.
+/// Uses the bilinear-transformed analytical parameters specified in ITU-R BS.1770-5 with
+/// Stage-2 numerator scaled by `hp_denominator(48_000) / hp_denominator(sample_rate_hz)` so
+/// `48 kHz` retains the exact ITU-R BS.1770-5 Table 2 coefficients (`[1.0, -2.0, 1.0]`, 0 ULP)
+/// while all other sample rates (`>= 8 kHz`) reproduce the exact `48 kHz` passband gain
+/// without rate-dependent drift. Returns `None` when `sample_rate_hz < 8_000`.
 #[must_use]
 pub fn k_weighting_biquads(sample_rate_hz: u32) -> Option<(Biquad, Biquad)> {
-    if sample_rate_hz == 0 {
+    if sample_rate_hz < MIN_K_WEIGHTING_SAMPLE_RATE_HZ {
         return None;
     }
     let frequency_hz = 1_681.974_450_955_533;
@@ -198,10 +257,17 @@ pub fn k_weighting_biquads(sample_rate_hz: u32) -> Option<(Biquad, Biquad)> {
     let hp_q = 0.500_327_037_323_877_3;
     let hp_tangent = libm::tan(PI * hp_frequency_hz / f64::from(sample_rate_hz));
     let hp_denominator = 1.0 + hp_tangent / hp_q + hp_tangent * hp_tangent;
+    let stage2_scale = if sample_rate_hz == 48_000 {
+        1.0
+    } else {
+        let ref_tangent = libm::tan(PI * hp_frequency_hz / 48_000.0);
+        let ref_denominator = 1.0 + ref_tangent / hp_q + ref_tangent * ref_tangent;
+        ref_denominator / hp_denominator
+    };
     let stage2 = Biquad::new(
-        1.0,
-        -2.0,
-        1.0,
+        stage2_scale,
+        -2.0 * stage2_scale,
+        stage2_scale,
         2.0 * (hp_tangent * hp_tangent - 1.0) / hp_denominator,
         (1.0 - hp_tangent / hp_q + hp_tangent * hp_tangent) / hp_denominator,
     );
@@ -212,7 +278,7 @@ pub fn k_weighting_biquads(sample_rate_hz: u32) -> Option<(Biquad, Biquad)> {
 /// Compute the combined 4th-order ITU-R BS.1770-5 K-weighting numerator and denominator
 /// polynomials `([b0..b4], [a0..a4])` at `sample_rate_hz` ($\text{Hz}$).
 ///
-/// Returns `None` when `sample_rate_hz == 0`.
+/// Returns `None` when `sample_rate_hz < 8_000`.
 #[must_use]
 pub fn k_weighting_coefficients(sample_rate_hz: u32) -> Option<([f64; 5], [f64; 5])> {
     let (s1, s2) = k_weighting_biquads(sample_rate_hz)?;

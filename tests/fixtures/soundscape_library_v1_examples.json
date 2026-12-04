@@ -1,6 +1,6 @@
 {
   "build_example": {
-    "archive_sha256": "85338d8baf846fe93bd11e387aca02cab01ba062d6859416f50ea5a33ec2e66e",
+    "archive_sha256": "e170133141b7179d7ee3be93189adb05c0d537a7d05f079d288542c4b687fcf4",
     "carrier_integrity_status": "not_assessed_standalone_asset",
     "codec_ids": [
       "wav_pcm_s16le",
@@ -8,16 +8,16 @@
       "wav_ieee_float32le"
     ],
     "manifest_sha256": "a469c3d0529f2fd4fdf4993d799cd5f0d4bd04f96488f2365fa001b4eb08dcab",
-    "passport_sha256": "1c270b369a616d17cd9d134a9f24717c19fbe04fbc173e7fc5254962973b0a7f",
+    "passport_sha256": "75a959e35f28f8b8b9945a4408b8d001ea43211e5dbda614c1ebd435030bc323",
     "quality_audio_sha256": "588bb0980c639a8ab55fc707ad923dcf93407e422a8ed2738bae181b6bcc0d2b",
     "quality_configuration_sha256": "b311778e1c3f41f33f67ec9da91f90682806a5a50e31237e8fa592386b5de4d7",
     "quality_observations": {
       "high_band_fraction": 0.00607520260116248,
-      "integrated_lufs": -19.7108670706652,
+      "integrated_lufs": -19.925670897,
       "spectral_centroid_hz": 176.1634183263215,
       "true_peak_dbtp": -5.298233695491853
     },
-    "quality_receipt_sha256": "a77228a54c2fcf1796debc956fd9cb1f65d6ede6ed3250ccaaa3bff4c99173de",
+    "quality_receipt_sha256": "9f4463b62f7d0208ad7ccb5ee314f3fc1b089ed7a488bf2033fd503d70cc204d",
     "repetition": {
       "authority": "exact_one_second_pcm_block_identity_only_not_audible_repetition",
       "block_frames": 8000,

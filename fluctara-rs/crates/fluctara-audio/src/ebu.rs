@@ -159,32 +159,10 @@ pub fn default_channel_roles(channel_count: usize) -> Result<Vec<ChannelRole>, S
     }
 }
 
+#[cfg(test)]
 fn filter_coefficients(sample_rate_hz: u32) -> Result<([f64; 5], [f64; 5]), String> {
     fluctara_dsp_core::k_weighting_coefficients(sample_rate_hz)
-        .ok_or_else(|| "sample rate must be positive".into())
-}
-
-fn filter_channel(samples: &[f32], numerator: [f64; 5], denominator: [f64; 5]) -> Vec<f64> {
-    let mut state = [0.0; 5];
-    let mut output = Vec::with_capacity(samples.len());
-    for &sample in samples {
-        state[0] = f64::from(sample)
-            - denominator[1..]
-                .iter()
-                .zip(&state[1..])
-                .map(|(coefficient, value)| coefficient * value)
-                .sum::<f64>();
-        output.push(
-            numerator
-                .iter()
-                .zip(state)
-                .map(|(coefficient, value)| coefficient * value)
-                .sum(),
-        );
-        state.copy_within(1..4, 2);
-        state[1] = state[0];
-    }
-    output
+        .ok_or_else(|| "sample rate must be at least 8000 Hz".into())
 }
 
 fn validate_channels(channels: &[Vec<f32>], roles: &[ChannelRole]) -> Result<usize, String> {
@@ -210,14 +188,18 @@ fn weighted_power(
     roles: &[ChannelRole],
 ) -> Result<Vec<f64>, String> {
     let frames = validate_channels(channels, roles)?;
-    let (numerator, denominator) = filter_coefficients(sample_rate_hz)?;
+    let template = fluctara_dsp_core::KWeightingFilter::new(sample_rate_hz)
+        .ok_or_else(|| "sample rate must be at least 8000 Hz".to_string())?;
     let mut power = vec![0.0; frames];
     for (channel, role) in channels.iter().zip(roles) {
-        for (total, sample) in power
-            .iter_mut()
-            .zip(filter_channel(channel, numerator, denominator))
-        {
-            *total += role.weight() * sample * sample;
+        let weight = role.weight();
+        if weight == 0.0 {
+            continue;
+        }
+        let mut filter = template;
+        for (total, &raw) in power.iter_mut().zip(channel.iter()) {
+            let sample = filter.step(f64::from(raw));
+            *total += weight * sample * sample;
         }
     }
     Ok(power)
@@ -227,31 +209,119 @@ fn loudness(energy: f64) -> Option<f64> {
     (energy > 0.0).then(|| -0.691 + 10.0 * energy.log10())
 }
 
+#[inline]
+fn kahan_sum(slice: &[f64]) -> f64 {
+    let mut sum = 0.0_f64;
+    let mut comp = 0.0_f64;
+    for &x in slice {
+        let y = x - comp;
+        let t = sum + y;
+        comp = (t - sum) - y;
+        sum = t;
+    }
+    sum
+}
+
+/// Visit each rectangular window mean energy of length `frames` stepping by `hop`,
+/// using a subtraction-free `O(frames)` chunked Kahan suffix+prefix sliding sum.
+///
+/// Because `power` entries are non-negative and no subtraction is ever performed,
+/// every window energy is immune to cumulative prefix-sum cancellation (zero negative
+/// energies even after extreme transients) in strict worst-case `O(N)` time and `O(frames)`
+/// working memory.
+fn visit_window_energies<F>(power: &[f64], frames: usize, hop: usize, mut emit: F)
+where
+    F: FnMut(f64),
+{
+    if frames == 0 || hop == 0 || power.len() < frames {
+        return;
+    }
+    let inv_frames = 1.0 / (frames as f64);
+    let max_start = power.len() - frames;
+    if hop >= frames {
+        let mut start = 0_usize;
+        while start <= max_start {
+            emit(kahan_sum(&power[start..start + frames]) * inv_frames);
+            match start.checked_add(hop) {
+                Some(next) => start = next,
+                None => break,
+            }
+        }
+        return;
+    }
+
+    let mut suffix = vec![0.0_f64; frames];
+    let mut current_block = usize::MAX;
+    let mut prefix_sum = 0.0_f64;
+    let mut prefix_comp = 0.0_f64;
+    let mut prefix_cursor = 0_usize;
+
+    let mut start = 0_usize;
+    while start <= max_start {
+        let block = start / frames;
+        let offset = start - block * frames;
+        let block_start = block * frames;
+        let block_end = block_start + frames;
+
+        if block != current_block {
+            // Re-anchor suffix sums right-to-left over [block_start, block_end) with Kahan summation.
+            let mut s_sum = 0.0_f64;
+            let mut s_comp = 0.0_f64;
+            for i in (0..frames).rev() {
+                let y = power[block_start + i] - s_comp;
+                let t = s_sum + y;
+                s_comp = (t - s_sum) - y;
+                s_sum = t;
+                suffix[i] = s_sum;
+            }
+            current_block = block;
+            prefix_sum = 0.0;
+            prefix_comp = 0.0;
+            prefix_cursor = block_end;
+        }
+
+        let target_end = block_end + offset;
+        while prefix_cursor < target_end {
+            let y = power[prefix_cursor] - prefix_comp;
+            let t = prefix_sum + y;
+            prefix_comp = (t - prefix_sum) - y;
+            prefix_sum = t;
+            prefix_cursor += 1;
+        }
+
+        emit((suffix[offset] + prefix_sum) * inv_frames);
+        match start.checked_add(hop) {
+            Some(next) => start = next,
+            None => break,
+        }
+    }
+}
+
 fn window_energies(power: &[f64], frames: usize, hop: usize) -> Vec<f64> {
     if frames == 0 || hop == 0 || power.len() < frames {
         return Vec::new();
     }
-    let mut cumulative = Vec::with_capacity(power.len() + 1);
-    cumulative.push(0.0);
-    for value in power {
-        cumulative.push(cumulative.last().copied().unwrap_or_default() + value);
-    }
-    (0..=power.len() - frames)
-        .step_by(hop)
-        .map(|start| (cumulative[start + frames] - cumulative[start]) / frames as f64)
-        .collect()
+    let count = (power.len() - frames) / hop + 1;
+    let mut out = Vec::with_capacity(count);
+    visit_window_energies(power, frames, hop, |energy| out.push(energy));
+    out
 }
 
 fn maximum_window_loudness(power: &[f64], frames: usize) -> Option<f64> {
-    window_energies(power, frames, 1)
-        .into_iter()
-        .reduce(f64::max)
-        .and_then(loudness)
+    let mut max_energy: Option<f64> = None;
+    visit_window_energies(power, frames, 1, |energy| {
+        max_energy = Some(match max_energy {
+            Some(cur) => cur.max(energy),
+            None => energy,
+        });
+    });
+    max_energy.and_then(loudness)
 }
 
 pub(crate) fn integrated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Option<f64> {
     let roles = default_channel_roles(channels.len()).ok()?;
-    integrated_loudness_with_roles(channels, sample_rate_hz, &roles).ok()?
+    let power = weighted_power(channels, sample_rate_hz, &roles).ok()?;
+    integrated_loudness_from_power(&power, sample_rate_hz)
 }
 
 pub(crate) fn ungated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Option<f64> {
@@ -260,33 +330,27 @@ pub(crate) fn ungated_loudness(channels: &[Vec<f32>], sample_rate_hz: u32) -> Op
     if power.is_empty() {
         return None;
     }
-    loudness(power.iter().sum::<f64>() / power.len() as f64)
+    loudness(kahan_sum(&power) / power.len() as f64)
 }
 
-fn integrated_loudness_with_roles(
-    channels: &[Vec<f32>],
-    sample_rate_hz: u32,
-    roles: &[ChannelRole],
-) -> Result<Option<f64>, String> {
-    let power = weighted_power(channels, sample_rate_hz, roles)?;
+fn integrated_loudness_from_power(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
     let block = ((0.4 * f64::from(sample_rate_hz)).round() as usize).max(1);
     let hop = ((0.1 * f64::from(sample_rate_hz)).round() as usize).max(1);
-    let absolute: Vec<f64> = window_energies(&power, block, hop)
+    let absolute: Vec<f64> = window_energies(power, block, hop)
         .into_iter()
         .filter(|energy| loudness(*energy).is_some_and(|level| level >= -70.0))
         .collect();
     if absolute.is_empty() {
-        return Ok(None);
+        return None;
     }
-    let mean = absolute.iter().sum::<f64>() / absolute.len() as f64;
+    let mean = kahan_sum(&absolute) / absolute.len() as f64;
     let relative_gate = loudness(mean).unwrap_or(f64::NEG_INFINITY) - 10.0;
     let gated: Vec<f64> = absolute
         .into_iter()
         .filter(|energy| loudness(*energy).is_some_and(|level| level >= relative_gate))
         .collect();
-    Ok((!gated.is_empty()).then(|| {
-        loudness(gated.iter().sum::<f64>() / gated.len() as f64).unwrap_or(f64::NEG_INFINITY)
-    }))
+    (!gated.is_empty())
+        .then(|| loudness(kahan_sum(&gated) / gated.len() as f64).unwrap_or(f64::NEG_INFINITY))
 }
 
 fn loudness_range(power: &[f64], sample_rate_hz: u32) -> Option<f64> {
@@ -486,7 +550,7 @@ pub fn measure_ebu_mode(
         true_peak = true_peak.max(true_peak_linear_at_rate(channel, sample_rate_hz)?);
     }
     Ok(EbuModeMeasurement {
-        integrated_lufs: integrated_loudness_with_roles(channels, sample_rate_hz, &roles)?,
+        integrated_lufs: integrated_loudness_from_power(&power, sample_rate_hz),
         maximum_momentary_lufs: maximum_window_loudness(
             &power,
             (0.4 * f64::from(sample_rate_hz)).round() as usize,
@@ -685,6 +749,77 @@ mod tests {
         assert!(default_channel_roles(4).is_err());
         assert!(measure_ebu_mode(&[], 48_000, None).is_err());
         assert!(filter_coefficients(0).is_err());
+        assert!(filter_coefficients(7_999).is_err());
         assert_eq!(integrated_loudness(&[vec![0.0; 10]], 48_000), None);
+    }
+
+    #[test]
+    fn cross_rate_1khz_minus20_dbfs_matches_48khz_bs1770_anchor() {
+        // ITU-R BS.1770-5 Table 2 defines K-weighting at 48 kHz (Stage-2 numerator [1, -2, 1]).
+        // Anchoring other sample rates to hp_denominator(48000)/hp_denominator(fs) eliminates
+        // rate-dependent passband bias across 8 / 44.1 / 48 / 88.2 / 96 / 192 kHz.
+        let amp = 10.0_f64.powf(-20.0 / 20.0);
+        let stereo_1k = |sr: u32, seconds: f64| -> Vec<Vec<f32>> {
+            let frames = (f64::from(sr) * seconds).round() as usize;
+            let tone: Vec<f32> = (0..frames)
+                .map(|i| (amp * (TAU * 1_000.0 * (i as f64) / f64::from(sr)).sin()) as f32)
+                .collect();
+            vec![tone.clone(), tone]
+        };
+
+        let ref_48k = integrated_loudness(&stereo_1k(48_000, 1.0), 48_000).expect("48 kHz");
+        assert!((ref_48k + 19.9933).abs() < 0.01, "48 kHz anchor={ref_48k}");
+
+        // 44.1 / 48 / 88.2 / 96 / 192 kHz stay within 0.01 LU of the 48 kHz Table 2 reference.
+        for sr in [44_100_u32, 48_000, 88_200, 96_000, 192_000] {
+            let lufs = integrated_loudness(&stereo_1k(sr, 1.0), sr).expect("rate lufs");
+            assert!(
+                (lufs - ref_48k).abs() < 0.01,
+                "sr={sr}: 1 kHz -20 dBFS reading {lufs:.5} LUFS drifted > 0.01 LU from 48 kHz anchor {ref_48k:.5}"
+            );
+        }
+
+        // At 8 kHz (1 kHz is at 12.5% of fs so bilinear shelf warping shifts 1 kHz by ~-0.20 dB
+        // while Stage-2 high-pass matches the 48 kHz anchor exactly), the reading remains within
+        // 0.25 LU of -20.0 LUFS rather than carrying the unnormalised +0.258 dB passband offset.
+        let lufs_8k = integrated_loudness(&stereo_1k(8_000, 2.0), 8_000).expect("8 kHz");
+        assert!(
+            (lufs_8k + 20.0).abs() < 0.25,
+            "8 kHz 1 kHz -20 dBFS reading {lufs_8k:.5} LUFS outside expected tolerance"
+        );
+    }
+
+    #[test]
+    fn sliding_window_energies_are_immune_to_prefix_sum_cancellation() {
+        // Extreme 1e16 impulse in sample 0 followed by unit-energy samples:
+        // naive prefix-sum subtraction cumulative[i+W] - cumulative[i] loses all precision
+        // (returning 0.0 or negative energy) once the spike leaves the window, whereas
+        // subtraction-free chunked Kahan suffix+prefix sums recover exact 1.0 energy.
+        let w = 16_usize;
+        let mut power = vec![1.0_f64; 64];
+        power[0] = 1.0e16;
+
+        let energies_hop1 = window_energies(&power, w, 1);
+        assert_eq!(energies_hop1.len(), 64 - w + 1);
+        for (idx, &e) in energies_hop1.iter().enumerate().skip(1) {
+            assert!(
+                (e - 1.0).abs() < 1.0e-12,
+                "hop=1 window {idx}: expected exact 1.0 energy after spike leaves, got {e}"
+            );
+        }
+
+        let energies_hop4 = window_energies(&power, w, 4);
+        for (idx, &e) in energies_hop4.iter().enumerate().skip(1) {
+            assert!(
+                (e - 1.0).abs() < 1.0e-12,
+                "hop=4 window {idx}: expected exact 1.0 energy after spike leaves, got {e}"
+            );
+        }
+
+        // Verify hop >= window disjoint path too.
+        let energies_hop20 = window_energies(&power, w, 20);
+        assert_eq!(energies_hop20.len(), 3);
+        assert!((energies_hop20[1] - 1.0).abs() < 1.0e-12);
+        assert!((energies_hop20[2] - 1.0).abs() < 1.0e-12);
     }
 }

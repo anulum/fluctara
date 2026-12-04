@@ -1012,7 +1012,13 @@ def _bs1770_filter_channel(
     q1 = 0.500_327_037_323_877_3
     k1 = math.tan(math.pi * f1 / sample_rate_hz)
     d1 = 1.0 + k1 / q1 + k1 * k1
-    hp_b = (1.0, -2.0, 1.0)
+    if sample_rate_hz == 48_000:
+        hp_scale = 1.0
+    else:
+        ref_k1 = math.tan(math.pi * f1 / 48_000.0)
+        ref_d1 = 1.0 + ref_k1 / q1 + ref_k1 * ref_k1
+        hp_scale = ref_d1 / d1
+    hp_b = (hp_scale, -2.0 * hp_scale, hp_scale)
     hp_a = (1.0, 2.0 * (k1 * k1 - 1.0) / d1, (1.0 - k1 / q1 + k1 * k1) / d1)
 
     sections = [

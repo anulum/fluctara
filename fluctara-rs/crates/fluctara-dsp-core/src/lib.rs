@@ -67,8 +67,8 @@ pub mod processor;
 pub mod ramp;
 
 pub use biquad::{
-    Biquad, KWeightingFilter, KWeightingStereo, StereoBiquad, bandpass_biquad, k_weighting_biquads,
-    k_weighting_coefficients,
+    Biquad, KWeightingFilter, KWeightingStereo, MIN_K_WEIGHTING_SAMPLE_RATE_HZ, StereoBiquad,
+    bandpass_biquad, k_weighting_biquads, k_weighting_coefficients, try_bandpass_biquad,
 };
 pub use noise::{
     KASDIN_ORDER, KASDIN_POLE_RADIUS, Mulberry32, NoiseColor, NoiseCore, StudioNoiseCore,
