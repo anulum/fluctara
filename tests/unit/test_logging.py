@@ -8,9 +8,13 @@
 
 from __future__ import annotations
 
+import io
+import json
 import logging
+import sys
 
 import pytest
+import structlog
 
 from fluctara.logging import configure_logging, get_logger
 
@@ -56,6 +60,21 @@ def test_format_autodetects_json_from_env(monkeypatch: pytest.MonkeyPatch) -> No
     log = get_logger("autodetect.json")
     log.info("structured")
     assert logging.getLogger().level == logging.INFO
+
+
+def test_foreign_logger_carries_the_bound_trace_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stdlib logger, the kind uvicorn uses, gets the same trace id as structlog."""
+    buffer = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", buffer)
+    configure_logging(level="INFO", json_format=True)
+    structlog.contextvars.bind_contextvars(trace_id="0123456789abcdef0123456789abcdef")
+    try:
+        logging.getLogger("uvicorn.error").error("foreign line")
+    finally:
+        structlog.contextvars.unbind_contextvars("trace_id")
+    record = json.loads(buffer.getvalue())
+    assert record["trace_id"] == "0123456789abcdef0123456789abcdef"
+    assert record["event"] == "foreign line"
 
 
 def test_format_autodetects_console_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:

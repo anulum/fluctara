@@ -229,7 +229,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
         fails closed during startup.
     """
     from fluctara.logging import configure_logging
-    from fluctara.middleware.observability import AccessLogMiddleware, RequestIDMiddleware
+    from fluctara.middleware.observability import (
+        AccessLogMiddleware,
+        RequestIDMiddleware,
+        TraceparentMiddleware,
+    )
     from fluctara.platform.token_signing import validate_token_signing_configuration
 
     cfg = load_config()
@@ -451,6 +455,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "Range",
             "X-CSRF-Token",
             "X-Fluctara-Delivery-Token",
+            "traceparent",
         ],
         expose_headers=[
             "Accept-Ranges",
@@ -472,10 +477,12 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
             "X-Fluctara-Sleep-Evidence-Class",
             "X-Fluctara-Sleep-Peak-dBFS",
             "X-Fluctara-Sleep-Slice-Seconds",
+            "traceparent",
         ],
     )
     app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestIDMiddleware)
+    app.add_middleware(TraceparentMiddleware)
     from fluctara.middleware.ws_epoch import WebSocketEpochGuard
 
     app.add_middleware(WebSocketEpochGuard)

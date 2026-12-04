@@ -65,6 +65,9 @@ def configure_logging(
     )
 
     formatter = structlog.stdlib.ProcessorFormatter(
+        # stdlib and uvicorn records are not structlog events. This chain gives
+        # them the same processors, including a trace_id bound for the request.
+        foreign_pre_chain=shared_processors,
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             renderer,

@@ -17,14 +17,16 @@ nothing is sent and no DSN is required.
 from __future__ import annotations
 
 import inspect
+import json
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+import sentry_sdk
 from sentry_sdk.consts import ClientConstructor
 
 from fluctara.telemetry import errors as errors_module
-from fluctara.telemetry.errors import init_error_tracking
+from fluctara.telemetry.errors import allowlisted_sentry_event, init_error_tracking
 
 
 def _install_fake_sentry(monkeypatch: Any) -> Any:
@@ -58,6 +60,10 @@ class TestInitialise:
         assert kwargs["dsn"] == "https://k@example.test/1"
         assert kwargs["environment"] == "production"
         assert kwargs["send_default_pii"] is False
+        assert kwargs["trace_propagation_targets"] == []
+        assert kwargs["include_local_variables"] is False
+        assert kwargs["max_request_body_size"] == "never"
+        assert kwargs["before_send"] is errors_module._before_send
         assert kwargs["traces_sample_rate"] == 0.0
 
     def test_passes_environment_and_sample_rate(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,5 +92,127 @@ class TestInstalledSdk:
         fake = _install_fake_sentry(monkeypatch)
         init_error_tracking("https://k@example.test/1")
         passed = set(fake.init.call_args.kwargs)
-        assert passed == {"dsn", "environment", "traces_sample_rate", "send_default_pii"}
+        assert passed == {
+            "dsn",
+            "environment",
+            "traces_sample_rate",
+            "send_default_pii",
+            "trace_propagation_targets",
+            "include_local_variables",
+            "max_request_body_size",
+            "before_send",
+        }
         assert passed <= set(accepted)
+
+    def test_email_and_token_do_not_reach_the_event(self) -> None:
+        """The envelope keeps a type name and a fixed sentence, nothing from the request."""
+        event = {
+            "event_id": "evt-1",
+            "timestamp": "2026-12-04T00:00:00Z",
+            "environment": "production",
+            "user": {"email": "person@example.test"},
+            "request": {
+                "headers": {"Authorization": "Bearer secret-token"},
+                "data": "person@example.test",
+            },
+            "exception": {
+                "values": [
+                    {
+                        "type": "ValueError",
+                        "value": "failed for person@example.test token secret-token",
+                        "stacktrace": {"frames": [{"vars": {"token": "secret-token"}}]},
+                    }
+                ]
+            },
+        }
+        emitted = allowlisted_sentry_event(event, {})
+        rendered = str(emitted)
+        assert "person@example.test" not in rendered
+        assert "secret-token" not in rendered
+        assert "Bearer" not in rendered
+        grouped = {
+            "event_id": "evt-2",
+            "timestamp": "2026-12-04T00:00:00Z",
+            "environment": "production",
+            "exception": {
+                "values": [
+                    {"type": "ExceptionGroup", "value": "unhandled errors in a TaskGroup"},
+                    {"type": "RuntimeError", "value": "person@example.test secret-token"},
+                ]
+            },
+        }
+        reported = allowlisted_sentry_event(grouped, {})
+        assert reported["exception"]["values"][0]["type"] == "RuntimeError"
+        assert reported["fingerprint"] == ["RuntimeError"]
+        assert "secret-token" not in str(reported)
+
+        assert emitted["exception"]["values"][0]["type"] == "ValueError"
+        assert emitted["exception"]["values"][0]["value"] == "An application error was recorded."
+        assert "stacktrace" not in emitted["exception"]["values"][0]
+
+
+_ALLOWLISTED_KEYS = frozenset(
+    {"environment", "event_id", "exception", "fingerprint", "level", "platform", "timestamp"}
+)
+
+
+class _CapturingTransport(sentry_sdk.transport.Transport):
+    """Keep envelopes in memory. The SDK calls this instead of the network."""
+
+    def __init__(self, options: dict[str, Any] | None = None) -> None:
+        super().__init__(options)
+        self.envelopes: list[Any] = []
+
+    def capture_envelope(self, envelope: Any) -> None:
+        self.envelopes.append(envelope)
+
+    def flush(self, timeout: float, callback: Any = None) -> None:
+        del timeout, callback
+
+    def kill(self) -> None:
+        return None
+
+    def is_healthy(self) -> bool:
+        return True
+
+
+def test_a_route_error_is_sent_as_the_allowlisted_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The SDK delivers one event through the app, with no email or token in it."""
+    from fastapi.testclient import TestClient
+
+    from fluctara.platform.auth import create_token
+    from fluctara.server import _AUTH_SECRET, create_app
+
+    monkeypatch.delenv("FLUCTARA_SENTRY_DSN", raising=False)
+    app = create_app()
+
+    @app.get("/__sentry_probe")
+    def probe() -> None:
+        raise RuntimeError("person@example.test secret-token")
+
+    transport = _CapturingTransport({"dsn": "http://public@127.0.0.1:9/1"})
+    assert init_error_tracking("http://public@127.0.0.1:9/1", transport=transport)
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.get(
+            "/__sentry_probe",
+            headers={"Authorization": f"Bearer {create_token('probe-user', _AUTH_SECRET)}"},
+        )
+        assert response.status_code == 500
+        sentry_sdk.flush(timeout=2)
+        events = [
+            json.loads(item.get_bytes())
+            for envelope in transport.envelopes
+            for item in envelope
+            if item.type == "event"
+        ]
+        assert events
+        event = events[0]
+        assert set(event) == _ALLOWLISTED_KEYS
+        rendered = json.dumps(event)
+        assert "person@example.test" not in rendered
+        assert "secret-token" not in rendered
+        assert event["exception"]["values"][0]["type"] == "RuntimeError"
+        assert event["exception"]["values"][0]["value"] == "An application error was recorded."
+    finally:
+        sentry_sdk.get_client().close()

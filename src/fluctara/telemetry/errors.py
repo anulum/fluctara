@@ -18,6 +18,12 @@ left disabled here; it is the separate OpenTelemetry subsystem.
 
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from sentry_sdk._types import Event
+
 try:
     import sentry_sdk
 
@@ -27,6 +33,59 @@ except ImportError:
 
 #: Errors only by default; request tracing lives in the OpenTelemetry subsystem.
 DEFAULT_TRACES_SAMPLE_RATE = 0.0
+_EXCEPTION_TYPE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,100}$")
+_GROUP_EXCEPTION_TYPES = frozenset({"ExceptionGroup", "BaseExceptionGroup"})
+_GENERIC_EXCEPTION_TYPE = "ApplicationError"
+_FIXED_DESCRIPTION = "An application error was recorded."
+_DEPLOYMENT_ENVIRONMENTS = frozenset({"production", "development"})
+
+
+def allowlisted_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
+    """Return the one error item the Sentry decision allows.
+
+    The original message, request, user, stack and headers are dropped, so an
+    email address or token in those fields cannot leave the process.
+    """
+    del hint
+    raw = event
+    type_name = _GENERIC_EXCEPTION_TYPE
+    exception = raw.get("exception")
+    if isinstance(exception, dict):
+        values = exception.get("values")
+        if isinstance(values, list):
+            # Sentry lists chained exceptions oldest first. A route error is
+            # wrapped in ExceptionGroup by BaseHTTPMiddleware; the last value
+            # that is not that wrapper is the one the route raised.
+            for item in values:
+                if not isinstance(item, dict):
+                    continue
+                raw_type = item.get("type")
+                if (
+                    isinstance(raw_type, str)
+                    and raw_type not in _GROUP_EXCEPTION_TYPES
+                    and _EXCEPTION_TYPE.fullmatch(raw_type)
+                ):
+                    type_name = raw_type
+    environment = raw.get("environment")
+    if environment not in _DEPLOYMENT_ENVIRONMENTS:
+        environment = "production"
+    return {
+        "event_id": raw.get("event_id"),
+        "timestamp": raw.get("timestamp"),
+        "platform": "python",
+        "level": "error",
+        "environment": environment,
+        "fingerprint": [type_name],
+        "exception": {"values": [{"type": type_name, "value": _FIXED_DESCRIPTION}]},
+    }
+
+
+def _before_send(event: Event, hint: dict[str, Any]) -> Event:
+    """Adapt the allowlist to the SDK's event type.
+
+    The type name is quoted so this runs without importing ``Event``.
+    """
+    return cast("Event", allowlisted_sentry_event(cast(dict[str, Any], event), hint))
 
 
 def init_error_tracking(
@@ -34,6 +93,7 @@ def init_error_tracking(
     *,
     environment: str = "production",
     traces_sample_rate: float = DEFAULT_TRACES_SAMPLE_RATE,
+    transport: Any = None,
 ) -> bool:
     """Initialise Sentry when the SDK is present and a DSN is configured.
 
@@ -55,10 +115,17 @@ def init_error_tracking(
     """
     if not HAS_SENTRY or not dsn:
         return False
-    sentry_sdk.init(
-        dsn=dsn,
-        environment=environment,
-        traces_sample_rate=traces_sample_rate,
-        send_default_pii=False,
-    )
+    options: dict[str, Any] = {
+        "dsn": dsn,
+        "environment": environment,
+        "traces_sample_rate": traces_sample_rate,
+        "send_default_pii": False,
+        "trace_propagation_targets": [],
+        "include_local_variables": False,
+        "max_request_body_size": "never",
+        "before_send": _before_send,
+    }
+    if transport is not None:
+        options["transport"] = transport
+    sentry_sdk.init(**options)
     return True

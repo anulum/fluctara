@@ -40,6 +40,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Session subsystem initialisation is no longer silent.** EVS, biometrics and the closed-loop coordinator refuse to start a session when they cannot be built, and the start route answers 503 while the orchestrator stays idle. Optional session components log a structured warning and their names appear in `unavailable_subsystems` on the session status.
 - **A tick refuses a glucose reading that is not a finite value from 20 to 600 mg/dL.** `POST /api/v1/orchestrator/tick` answers 422 and `/ws/orchestrator` sends an error frame. The tick does not score that sample.
 
+### Changed (2026-12-04 — Shared log processors, W3C traceparent, and the Sentry envelope)
+
+- **stdlib and uvicorn records use the same structlog processors.** A request's `trace_id` is on those lines.
+- **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
+- **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
+
 ### Added (2026-12-04 — Three regional anatomical zoom plates and 32-site sensing/actuation atlas on `/sensory/`)
 
 - Added the deterministic regional anatomical zoom generator (`tools/public_sensory_insets.py`, schema `fluctara.sensory-insets.v1`) defining three high-magnification clinical zoom plates (Head, Ear, Jaw & Cervical Vagus; Thorax, Precordium, Diaphragm & Epigastrium; and Palmar Hand, Distal Wrist, Plantar Foot & Contactless Room) and expanding the mapped atlas from 19 whole-body anchor interfaces to 32 total anatomical and ambient interfaces (+13 specialized regional and contactless modalities honestly projected as `planned` with primary literature citations).

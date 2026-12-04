@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import re
+import secrets
 import time
 import uuid
 
@@ -20,6 +22,9 @@ from starlette.responses import Response
 logger = structlog.get_logger("fluctara.access")
 
 REQUEST_ID_HEADER = "X-Request-ID"
+TRACEPARENT_HEADER = "traceparent"
+# version, trace-id, parent-id, flags. All-zero ids are not a trace.
+_TRACEPARENT = re.compile(r"^[\da-f]{2}-([\da-f]{32})-([\da-f]{16})-([\da-f]{2})$")
 _BEARER_PATH_PREFIXES = (
     "/api/v1/public-purchases/access-link/",
     "/api/v1/public-purchases/downloads/",
@@ -32,6 +37,39 @@ def _safe_path(path: str) -> str:
         if path.startswith(prefix):
             return f"{prefix}[REDACTED]"
     return path
+
+
+def accept_traceparent(header: str | None) -> tuple[str, str]:
+    """Return the trace id to continue and the ``traceparent`` to emit.
+
+    A valid incoming header keeps its trace id and flags. Anything else starts
+    a new trace. The emitted parent id is this request's span.
+    """
+    parsed = _TRACEPARENT.fullmatch(header.strip().lower()) if header else None
+    if parsed is None or parsed.group(1) == "0" * 32 or parsed.group(2) == "0" * 16:
+        trace_id = secrets.token_hex(16)
+        flags = "01"
+    else:
+        trace_id = parsed.group(1)
+        flags = parsed.group(3)
+    span_id = secrets.token_hex(8)
+    return trace_id, f"00-{trace_id}-{span_id}-{flags}"
+
+
+class TraceparentMiddleware(BaseHTTPMiddleware):
+    """Accept a W3C ``traceparent``, emit one, and put the trace id on log lines."""
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        """Bind the trace id for every log written while the request runs."""
+        trace_id, emitted = accept_traceparent(request.headers.get(TRACEPARENT_HEADER))
+        request.state.trace_id = trace_id
+        structlog.contextvars.bind_contextvars(trace_id=trace_id)
+        try:
+            response = await call_next(request)
+            response.headers[TRACEPARENT_HEADER] = emitted
+            return response
+        finally:
+            structlog.contextvars.unbind_contextvars("trace_id")
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
