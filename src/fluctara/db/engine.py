@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import math
 import os
+import threading
+import weakref
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -38,6 +40,11 @@ DEFAULT_DB_POOL_TIMEOUT_S: float = 10.0
 
 _engine: Engine | None = None
 _SessionLocal: sessionmaker[Session] | None = None
+#: Engines whose registered ORM tables have been created. Weak references, so a
+#: collected engine cannot leave its id for a later empty engine to inherit.
+_schema_ready: weakref.WeakSet[Engine] = weakref.WeakSet()
+#: Re-entrant for the model import, exclusive across threads.
+_schema_lock = threading.RLock()
 
 
 def _pool_int_env(name: str, default: int, *, minimum: int) -> int:
@@ -197,12 +204,44 @@ def init_db(db_url: str | None = None) -> None:
     from fluctara.db.models import Base
 
     Base.metadata.create_all(bind=_engine)
+    if "generic_store" in Base.metadata.tables:
+        with _schema_lock:
+            _schema_ready.add(_engine)
+
+
+def ensure_schema() -> None:
+    """Create any registered table the current engine does not have yet.
+
+    ``init_db`` creates the schema once, for the models imported at that moment.
+    A test or a worker can then bind another engine, or import a model only when
+    its route is first used. Those tables would otherwise be missing, and the
+    coverage shard's later ``create_app`` call fails with ``no such table``.
+    Creating the registered schema again is idempotent. A call that lands while
+    the model package is still importing does not record the engine as ready.
+    The lock is re-entrant for that import and exclusive across threads. Readiness
+    is remembered on the engine object, not on ``id(engine)``, which CPython may
+    reuse after the engine is collected.
+    """
+    engine = _engine
+    if engine is None or engine in _schema_ready:
+        return
+    with _schema_lock:
+        engine = _engine
+        if engine is None or engine in _schema_ready:
+            return
+        from fluctara.db.models import Base
+
+        if "generic_store" not in Base.metadata.tables:
+            return
+        Base.metadata.create_all(bind=engine)
+        _schema_ready.add(engine)
 
 
 def get_session() -> Session:
     """Return a new SQLAlchemy ORM session, initialising the engine on first use."""
     if _SessionLocal is None:
         init_db()
+    ensure_schema()
     assert _SessionLocal is not None
     return _SessionLocal()
 

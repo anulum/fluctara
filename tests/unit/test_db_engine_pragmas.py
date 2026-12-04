@@ -29,17 +29,29 @@ from sqlalchemy.orm import Session
 from fluctara.db import engine as engine_mod
 from tests.conftest import _sqlite_database_url
 
+_ENGINE_BEFORE = engine_mod._engine
+_FACTORY_BEFORE = engine_mod._SessionLocal
 
-@pytest.fixture
+
+@pytest.fixture(autouse=True)
 def restore_engine() -> Iterator[None]:
-    """Save and restore the module-level engine/session factory around a test."""
+    """Put back the process engine after every pragma test.
+
+    ``init_db`` replaces the process engine. Two tests dispose that replacement
+    and do not request a fixture, so the next module inherited a disposed
+    in-memory engine that ``ensure_schema`` still treated as ready. The
+    presentation-lens route then failed with ``no such table: generic_store``.
+    """
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal
+    saved_ready = set(engine_mod._schema_ready)
     try:
         yield
     finally:
         engine_mod._engine = saved_engine
         engine_mod._SessionLocal = saved_factory
+        engine_mod._schema_ready.clear()
+        engine_mod._schema_ready.update(saved_ready)
 
 
 def _pragma(session: Session, name: str) -> object:
@@ -337,3 +349,14 @@ def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
         assert not (tmp_path / "file:real_memory").exists()
     finally:
         mem_eng.dispose()
+
+
+def test_pragma_module_restores_the_process_engine() -> None:
+    """Later modules must see the engine this module started with.
+
+    Run before
+    ``test_evidence_contract_and_presentation_lens.py::TestPresentationLensProfilePersistence``.
+    Without the restore, that class fails with ``no such table: generic_store``.
+    """
+    assert engine_mod._engine is _ENGINE_BEFORE
+    assert engine_mod._SessionLocal is _FACTORY_BEFORE

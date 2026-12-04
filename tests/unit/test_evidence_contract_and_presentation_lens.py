@@ -265,6 +265,138 @@ class TestPresentationLensProfilePersistence:
         assert r_bad.status_code == 400
         assert r_bad.json()["detail"] == "Invalid presentation_lens"
 
+    def test_create_app_builds_generic_store_when_the_engine_was_bound_without_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A pre-bound empty engine still lets the profile route persist.
+
+        Coverage shard 7 reaches this route after another test has installed the
+        process engine without creating ``generic_store``. The old session factory
+        reused that engine and the insert raised ``OperationalError``.
+        """
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        from fluctara.db import engine as engine_mod
+
+        database = tmp_path / "prebound.db"
+        url = f"sqlite:///{database}"
+        monkeypatch.setenv("FLUCTARA_DB_URL", url)
+        saved_engine = engine_mod._engine
+        saved_factory = engine_mod._SessionLocal
+        saved_ready = set(engine_mod._schema_ready)
+        bare = create_engine(url, connect_args={"check_same_thread": False})
+        engine_mod._engine = bare
+        engine_mod._SessionLocal = sessionmaker(bind=bare, autoflush=False, expire_on_commit=False)
+        engine_mod._schema_ready.discard(bare)
+        try:
+            app = create_app()
+            client = TestClient(app)
+            client.headers["Authorization"] = (
+                f"Bearer {create_token('prebound-user', _AUTH_SECRET)}"
+            )
+            response = client.post(
+                "/api/v1/i18n/profiles",
+                json={"settings": {"presentation_lens": "instrumentation"}},
+            )
+            assert response.status_code == 200
+            assert response.json()["presentation_lens"] == "instrumentation"
+        finally:
+            bare.dispose()
+            engine_mod._engine = saved_engine
+            engine_mod._SessionLocal = saved_factory
+            engine_mod._schema_ready.clear()
+            engine_mod._schema_ready.update(saved_ready)
+
+    def test_collected_engine_does_not_mark_the_next_empty_engine_ready(
+        self, tmp_path: Path
+    ) -> None:
+        """A collected engine must not leave the next empty engine looking ready."""
+        import gc
+
+        from sqlalchemy import create_engine, text
+        from sqlalchemy.orm import sessionmaker
+
+        from fluctara.db import engine as engine_mod
+
+        saved_engine = engine_mod._engine
+        saved_factory = engine_mod._SessionLocal
+        saved_ready = set(engine_mod._schema_ready)
+        first = create_engine(
+            f"sqlite:///{tmp_path / 'first.db'}",
+            connect_args={"check_same_thread": False},
+        )
+        engine_mod._schema_ready.add(first)
+        assert first in engine_mod._schema_ready
+        del first
+        gc.collect()
+        second = create_engine(
+            f"sqlite:///{tmp_path / 'second.db'}",
+            connect_args={"check_same_thread": False},
+        )
+        engine_mod._engine = second
+        engine_mod._SessionLocal = sessionmaker(
+            bind=second, autoflush=False, expire_on_commit=False
+        )
+        try:
+            session = engine_mod.get_session()
+            try:
+                assert session.execute(text("SELECT COUNT(*) FROM generic_store")).scalar() == 0
+            finally:
+                session.close()
+            assert all(not isinstance(item, int) for item in engine_mod._schema_ready)
+        finally:
+            second.dispose()
+            engine_mod._engine = saved_engine
+            engine_mod._SessionLocal = saved_factory
+            engine_mod._schema_ready.clear()
+            engine_mod._schema_ready.update(saved_ready)
+
+    def test_concurrent_sessions_create_generic_store_once(self, tmp_path: Path) -> None:
+        """Several threads can open the first session on an empty engine."""
+        from threading import Thread
+
+        from sqlalchemy import create_engine, text
+        from sqlalchemy.orm import sessionmaker
+
+        from fluctara.db import engine as engine_mod
+
+        saved_engine = engine_mod._engine
+        saved_factory = engine_mod._SessionLocal
+        saved_ready = set(engine_mod._schema_ready)
+        bare = create_engine(
+            f"sqlite:///{tmp_path / 'threaded.db'}",
+            connect_args={"check_same_thread": False},
+        )
+        engine_mod._engine = bare
+        engine_mod._SessionLocal = sessionmaker(bind=bare, autoflush=False, expire_on_commit=False)
+        engine_mod._schema_ready.discard(bare)
+        errors: list[BaseException] = []
+
+        def _open() -> None:
+            try:
+                session = engine_mod.get_session()
+                try:
+                    session.execute(text("SELECT COUNT(*) FROM generic_store"))
+                finally:
+                    session.close()
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [Thread(target=_open) for _ in range(8)]
+        try:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            assert errors == []
+        finally:
+            bare.dispose()
+            engine_mod._engine = saved_engine
+            engine_mod._SessionLocal = saved_factory
+            engine_mod._schema_ready.clear()
+            engine_mod._schema_ready.update(saved_ready)
+
 
 class TestLiveClaimDisclosuresRoute:
     """Verify GET /api/v1/claims/disclosures consumes evidence_class_for_claim() at runtime."""
