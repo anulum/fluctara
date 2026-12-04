@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Align landing on-sale purchase test with single authoritative prebuilt CTA block)
+
+- Updated `tests/unit/test_landing_purchase.py` to expect the single authoritative `"Browse direct downloads"` call to action inside `#prebuilt-programmes` before the featured shelf, matching the streamlined landing page (`6b3bc75b`) and `tools/public_catalogue_site.py:replace_landing_ctas`, and added fail-closed negative controls verifying zero or duplicate `catalogue-cta` marker pairs raise `PublicationError`.
+
 ### Fixed (2026-12-03 — Public-site factual content review and sensory preference storage disclosure)
 
 - Disclosed the local `fluctara-sensory-figure` browser storage preference in `docs/site/privacy-policy.html` (§10) alongside existing first-party display and accessibility preferences, and pinned the disclosure in `tests/unit/test_public_topic_content.py`.

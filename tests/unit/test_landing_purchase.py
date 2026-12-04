@@ -64,7 +64,11 @@ def test_generated_landing_reaches_exact_purchase_forms(tmp_path: Path, state: s
         assert "First release in preparation" not in landing
         assert "Join the first-release list" not in landing
         assert landing.count("View programme and buy") == 3
-        assert landing.count("Browse direct downloads") == 2
+        assert landing.count("Browse direct downloads") == 1
+        prebuilt_pos = landing.index('id="prebuilt-programmes"')
+        cta_pos = landing.index("Browse direct downloads")
+        shelf_pos = landing.index("<!-- catalogue-feature:start -->")
+        assert prebuilt_pos < cta_pos < shelf_pos
         assert landing.count("catalogue-card-preview") == 3
         assert (
             landing.count(
@@ -132,3 +136,22 @@ def test_featured_downloads_omit_preview_button_when_preview_absent() -> None:
     html = catalogue.render_landing_catalogue(inputs)
     assert html.count("View programme and buy") == 3
     assert "catalogue-card-preview" not in html
+
+
+@pytest.mark.parametrize(
+    "malformed_html",
+    [
+        "<section id='prebuilt-programmes'>no markers here</section>",
+        (
+            "<!-- catalogue-cta:start -->a<!-- catalogue-cta:end -->"
+            "<!-- catalogue-cta:start -->b<!-- catalogue-cta:end -->"
+        ),
+    ],
+)
+def test_replace_landing_ctas_rejects_zero_or_duplicate_marker_pairs(
+    malformed_html: str,
+) -> None:
+    """Zero or duplicate landing CTA marker pairs fail closed with PublicationError."""
+    fragment = "<!-- catalogue-cta:start -->cta<!-- catalogue-cta:end -->"
+    with pytest.raises(PublicationError, match="expected one catalogue CTA marker pair"):
+        catalogue.replace_landing_ctas(malformed_html, fragment)
