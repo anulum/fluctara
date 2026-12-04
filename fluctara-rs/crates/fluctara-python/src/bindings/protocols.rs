@@ -393,14 +393,16 @@ struct PyPhaseLockLoop {
 impl PyPhaseLockLoop {
     #[new]
     #[pyo3(signature = (kp=0.3, ki=0.05, bandwidth=1.0))]
-    fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
-        Self {
-            inner: pll::PhaseLockLoop::new(kp, ki, bandwidth),
-        }
+    fn new(kp: f64, ki: f64, bandwidth: f64) -> PyResult<Self> {
+        let inner =
+            pll::PhaseLockLoop::try_new(kp, ki, bandwidth).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
-    fn update(&mut self, target_phase: f64, actual_phase: f64, dt: f64) -> f64 {
-        self.inner.update(target_phase, actual_phase, dt)
+    fn update(&mut self, target_phase: f64, actual_phase: f64, dt: f64) -> PyResult<f64> {
+        self.inner
+            .try_update(target_phase, actual_phase, dt)
+            .map_err(PyValueError::new_err)
     }
 
     fn reset(&mut self) {
@@ -422,14 +424,15 @@ struct PyFrequencyTracker {
 impl PyFrequencyTracker {
     #[new]
     #[pyo3(signature = (window=20))]
-    fn new(window: usize) -> Self {
-        Self {
-            inner: pll::FrequencyTracker::new(window),
-        }
+    fn new(window: usize) -> PyResult<Self> {
+        let inner = pll::FrequencyTracker::try_new(window).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
-    fn add(&mut self, phase: f64, timestamp: f64) {
-        self.inner.add(phase, timestamp);
+    fn add(&mut self, phase: f64, timestamp: f64) -> PyResult<()> {
+        self.inner
+            .try_add(phase, timestamp)
+            .map_err(PyValueError::new_err)
     }
 
     fn estimate(&self) -> Option<f64> {

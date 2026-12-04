@@ -79,3 +79,88 @@ if cross_modal._HAS_RUST:
             _implementation(monkeypatch, native)
             values.append(CrossModalSynchronizer.phase_locking_value(stimulus, response))
         assert values[1] == pytest.approx(values[0], rel=1e-12, abs=1e-15)
+
+    def test_pll_and_tracker_refuse_invalid_inputs_identically_across_rust_and_python(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Rust, PyO3, and pure-Python raise identical ValueError messages cleanly."""
+        import fluctara_engine
+
+        bad_inits: list[tuple[tuple[float, float, float], str]] = [
+            ((math.nan, 0.05, 1.0), "kp must be finite"),
+            ((0.3, math.inf, 1.0), "ki must be finite"),
+            ((0.3, 0.05, -0.5), "bandwidth must be finite and non-negative"),
+            ((0.3, 0.05, math.nan), "bandwidth must be finite and non-negative"),
+        ]
+        for args, expected_msg in bad_inits:
+            with pytest.raises(ValueError, match=f"^{expected_msg}$"):
+                fluctara_engine.RustPhaseLockLoop(*args)
+            for native in (True, False):
+                _implementation(monkeypatch, native)
+                with pytest.raises(ValueError, match=f"^{expected_msg}$"):
+                    PhaseLockLoop(*args)
+
+        bad_updates: list[tuple[tuple[float, float, float], str]] = [
+            ((math.nan, 0.5, 0.1), "target_phase must be finite"),
+            ((1.0, math.inf, 0.1), "actual_phase must be finite"),
+            ((1.0, 0.5, -0.01), "dt must be finite and non-negative"),
+            ((1.0, 0.5, math.nan), "dt must be finite and non-negative"),
+        ]
+        # Verify direct PyO3, wrapped native, and pure-Python refuse identically
+        # while keeping the integral intact.
+        direct_pll = fluctara_engine.RustPhaseLockLoop(0.3, 0.5, 1.0)
+        direct_pll.update(1.0, 0.5, 0.2)
+        direct_saved = direct_pll.integral
+        for args, expected_msg in bad_updates:
+            with pytest.raises(ValueError, match=f"^{expected_msg}$"):
+                direct_pll.update(*args)
+            assert direct_pll.integral == pytest.approx(direct_saved, abs=1e-15)
+
+        recovered_outputs = []
+        for native in (True, False):
+            _implementation(monkeypatch, native)
+            loop = PhaseLockLoop(kp=0.3, ki=0.5, bandwidth=1.0)
+            loop.update(1.0, 0.5, 0.2)
+            saved = loop._integral
+            for args, expected_msg in bad_updates:
+                with pytest.raises(ValueError, match=f"^{expected_msg}$"):
+                    loop.update(*args)
+                assert loop._integral == pytest.approx(saved, abs=1e-15)
+            recovered_outputs.append(loop.update(1.0, 0.5, 0.2))
+        assert recovered_outputs[1] == pytest.approx(recovered_outputs[0], rel=1e-12, abs=1e-15)
+
+        # Extreme finite overflow clamping parity across Rust and Python.
+        for target, actual, dt, kp in [
+            (2.0, 0.0, 1e308, 0.0),
+            (0.0, 2.0, 1e308, 0.0),
+            (2.0, 0.0, 0.0, 1e308),
+            (0.0, 2.0, 0.0, 1e308),
+        ]:
+            vals = []
+            for native in (True, False):
+                _implementation(monkeypatch, native)
+                loop = PhaseLockLoop(kp=kp, ki=1.0, bandwidth=0.75)
+                vals.append(loop.update(target, actual, dt))
+            assert vals[1] == pytest.approx(vals[0], rel=1e-12, abs=1e-15)
+
+        # FrequencyTracker constructor and add() parity.
+        with pytest.raises(ValueError, match="^window must be >= 1$"):
+            fluctara_engine.RustFrequencyTracker(0)
+        for native in (True, False):
+            _implementation(monkeypatch, native)
+            with pytest.raises(ValueError, match="^window must be >= 1$"):
+                FrequencyTracker(window=0)
+            tracker = FrequencyTracker(window=10)
+            for i in range(5):
+                tracker.add(i * 0.5, i * 0.05)
+            with pytest.raises(ValueError, match="^phase must be finite$"):
+                tracker.add(math.nan, 0.30)
+            with pytest.raises(ValueError, match="^timestamp must be finite$"):
+                tracker.add(0.5, math.inf)
+            est = tracker.estimate()
+            assert est is not None and math.isfinite(est)
+        direct_ft = fluctara_engine.RustFrequencyTracker(10)
+        with pytest.raises(ValueError, match="^phase must be finite$"):
+            direct_ft.add(math.nan, 0.0)
+        with pytest.raises(ValueError, match="^timestamp must be finite$"):
+            direct_ft.add(0.0, math.inf)

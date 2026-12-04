@@ -169,6 +169,25 @@ class TestClosedLoopController:
         pid = ClosedLoopController.pid_controller(0.0, ki, 0.0, low, high)
         assert pid.update(1.0, 1.0) == expected
 
+    def test_pid_controller_avoids_first_step_derivative_kick_and_refuses_nonfinite(self) -> None:
+        """First-step and post-reset derivative is 0, and NaN/negative dt fail closed cleanly."""
+        pid_d = ClosedLoopController.pid_controller(0.0, 0.0, 1.0, -10_000.0, 10_000.0)
+        assert pid_d.update(5.0, 0.001) == pytest.approx(0.0)
+        assert pid_d.update(6.0, 0.001) == pytest.approx(1000.0)
+        pid_d.reset()
+        assert pid_d.update(5.0, 0.001) == pytest.approx(0.0)
+
+        pid = ClosedLoopController.pid_controller(1.0, 0.5, 0.1, -100.0, 100.0)
+        assert pid.update(2.0, 0.1) == pytest.approx(2.1)
+        with pytest.raises(ValueError, match="^error must be finite$"):
+            pid.update(math.nan, 0.1)
+        with pytest.raises(ValueError, match="^dt must be finite and non-negative$"):
+            pid.update(2.0, -0.05)
+        with pytest.raises(ValueError, match="^dt must be finite and non-negative$"):
+            pid.update(2.0, math.nan)
+        # Integral and prev_error must be unpoisoned after refused calls.
+        assert pid.update(2.0, 0.1) == pytest.approx(2.2)
+
 
 class TestBiometricsStaticMethods:
     """The Rust-delegating DSP static methods on BiometricsAnalyzer."""

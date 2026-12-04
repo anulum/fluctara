@@ -203,8 +203,10 @@ impl PyPidController {
         })
     }
 
-    fn update(&mut self, error: f64, dt: f64) -> f64 {
-        self.inner.update(error, dt)
+    fn update(&mut self, error: f64, dt: f64) -> PyResult<f64> {
+        self.inner
+            .try_update(error, dt)
+            .map_err(PyValueError::new_err)
     }
 
     fn reset(&mut self) {

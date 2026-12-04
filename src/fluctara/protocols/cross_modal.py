@@ -77,6 +77,12 @@ class PhaseLockLoop:
 
     def __init__(self, kp: float = 0.3, ki: float = 0.05, bandwidth: float = 1.0):
         """Build a loop with gains ``kp``, ``ki`` and a correction limited to ``±bandwidth``."""
+        if not math.isfinite(kp):
+            raise ValueError("kp must be finite")
+        if not math.isfinite(ki):
+            raise ValueError("ki must be finite")
+        if not math.isfinite(bandwidth) or bandwidth < 0.0:
+            raise ValueError("bandwidth must be finite and non-negative")
         self.kp = kp
         self.ki = ki
         self.bandwidth = bandwidth
@@ -88,13 +94,26 @@ class PhaseLockLoop:
 
     def update(self, target_phase: float, actual_phase: float, dt: float) -> float:
         """Return the correction for the wrapped phase error; the integral is clamped to ``±π``."""
-        error = target_phase - actual_phase
-        error = (error + math.pi) % (2 * math.pi) - math.pi
-        self._integral = max(-math.pi, min(math.pi, self._integral + error * dt))
+        if not math.isfinite(target_phase):
+            raise ValueError("target_phase must be finite")
+        if not math.isfinite(actual_phase):
+            raise ValueError("actual_phase must be finite")
+        if not math.isfinite(dt) or dt < 0.0:
+            raise ValueError("dt must be finite and non-negative")
         if self._rust is not None:
             result: float = self._rust.update(target_phase, actual_phase, dt)
+            self._integral = float(self._rust.integral)
             return result
+        error = target_phase - actual_phase
+        error = (error + math.pi) % (2 * math.pi) - math.pi
+        next_integral = self._integral + error * dt
+        if math.isfinite(next_integral):
+            self._integral = max(-math.pi, min(math.pi, next_integral))
+        else:
+            self._integral = math.pi if error * dt >= 0.0 else -math.pi
         correction = self.kp * error + self.ki * self._integral
+        if not math.isfinite(correction):
+            return self.bandwidth if correction >= 0.0 else -self.bandwidth
         return max(-self.bandwidth, min(self.bandwidth, correction))
 
     def reset(self) -> None:
@@ -112,6 +131,8 @@ class FrequencyTracker:
 
     def __init__(self, window: int = 20):
         """Track over the last ``window`` phase samples."""
+        if window < 1:
+            raise ValueError("window must be >= 1")
         if _HAS_RUST:
             self._rust = RustFrequencyTracker(window)
         else:
@@ -120,9 +141,13 @@ class FrequencyTracker:
 
     def add(self, phase: float, timestamp: float) -> None:
         """Record a phase (rad) at a monotonic timestamp (s)."""
-        self._phases.append((timestamp, phase))
+        if not math.isfinite(phase):
+            raise ValueError("phase must be finite")
+        if not math.isfinite(timestamp):
+            raise ValueError("timestamp must be finite")
         if self._rust is not None:
             self._rust.add(phase, timestamp)
+        self._phases.append((timestamp, phase))
 
     def estimate(self) -> float | None:
         """Frequency in Hz of the unwrapped phases; ``None`` under 3 samples or a sub-µs span."""

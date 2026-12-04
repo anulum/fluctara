@@ -15,7 +15,7 @@ pub struct PidController {
     ki: f64,
     kd: f64,
     integral: f64,
-    prev_error: f64,
+    prev_error: Option<f64>,
     output_min: f64,
     output_max: f64,
     integral_max: f64,
@@ -27,9 +27,8 @@ impl PidController {
     /// The integral is clamped to `±(output_max − output_min) / |ki|`, so the integral term alone
     /// cannot exceed the output span; a negative `ki` (a reverse-acting controller) is allowed. With
     /// `|ki| ≤ 1e-15`, or when that bound is undefined (equal infinite bounds, or an infinite `ki`
-    /// over an infinite span), the integral is not clamped. `output_min` must not exceed `output_max`
-    /// and neither may be NaN, or [`Self::update`] panics on its output clamp; the Python
-    /// constructor refuses such a range.
+    /// over an infinite span), the integral is not clamped. The first valid update (and the first
+    /// update after [`Self::reset`]) uses zero derivative to avoid a first-step derivative kick.
     pub fn new(kp: f64, ki: f64, kd: f64, output_min: f64, output_max: f64) -> Self {
         let bound = if ki.abs() > 1e-15 {
             ((output_max - output_min) / ki).abs()
@@ -43,34 +42,99 @@ impl PidController {
             ki,
             kd,
             integral: 0.0,
-            prev_error: 0.0,
+            prev_error: None,
             output_min,
             output_max,
             integral_max,
         }
     }
 
-    /// Compute PID output for a given error and timestep dt (seconds).
+    #[inline]
+    fn clamp_output(&self, value: f64) -> f64 {
+        if self.output_min.is_nan() || self.output_max.is_nan() || value.is_nan() {
+            return 0.0;
+        }
+        let (lo, hi) = if self.output_min <= self.output_max {
+            (self.output_min, self.output_max)
+        } else {
+            (self.output_max, self.output_min)
+        };
+        value.clamp(lo, hi)
+    }
+
+    /// Compute PID output for a finite error and non-negative finite timestep `dt` (seconds).
+    ///
+    /// Refuses non-finite `error` or non-finite / negative `dt` without modifying internal
+    /// integral or derivative state so transient sensor dropouts cannot poison the controller.
+    /// Zero `dt` returns `0.0` without mutating state.
+    pub fn try_update(&mut self, error: f64, dt: f64) -> Result<f64, String> {
+        if !error.is_finite() {
+            return Err("error must be finite".to_string());
+        }
+        if !dt.is_finite() || dt < 0.0 {
+            return Err("dt must be finite and non-negative".to_string());
+        }
+        if dt == 0.0 {
+            return Ok(0.0);
+        }
+
+        let next_integral = self.integral + error * dt;
+        if next_integral.is_finite() {
+            self.integral = next_integral.clamp(-self.integral_max, self.integral_max);
+        } else {
+            self.integral = if (error * dt).is_sign_positive() {
+                self.integral_max
+            } else {
+                -self.integral_max
+            };
+        }
+
+        let derivative = match self.prev_error {
+            Some(prev) => (error - prev) / dt,
+            None => 0.0,
+        };
+        self.prev_error = Some(error);
+
+        let p_term = if self.kp == 0.0 { 0.0 } else { self.kp * error };
+        let i_term = if self.ki == 0.0 {
+            0.0
+        } else {
+            self.ki * self.integral
+        };
+        let d_term = if self.kd == 0.0 {
+            0.0
+        } else {
+            self.kd * derivative
+        };
+        let output = p_term + i_term + d_term;
+        Ok(self.clamp_output(output))
+    }
+
+    /// Compute PID output for a given error and timestep `dt` (seconds).
+    ///
+    /// Non-finite `error` or `dt` leaves internal state unpoisoned and holds the clamped
+    /// integral contribution; `dt <= 0.0` returns `0.0` without mutating state.
     pub fn update(&mut self, error: f64, dt: f64) -> f64 {
         if dt <= 0.0 {
             return 0.0;
         }
-
-        self.integral += error * dt;
-        // Anti-windup: clamp integral
-        self.integral = self.integral.clamp(-self.integral_max, self.integral_max);
-
-        let derivative = (error - self.prev_error) / dt;
-        self.prev_error = error;
-
-        let output = self.kp * error + self.ki * self.integral + self.kd * derivative;
-        output.clamp(self.output_min, self.output_max)
+        match self.try_update(error, dt) {
+            Ok(output) => output,
+            Err(_) => {
+                let hold = if self.ki.is_finite() && self.integral.is_finite() {
+                    self.ki * self.integral
+                } else {
+                    0.0
+                };
+                self.clamp_output(hold)
+            }
+        }
     }
 
     /// Clear the integral and the previous error, as for a new session.
     pub fn reset(&mut self) {
         self.integral = 0.0;
-        self.prev_error = 0.0;
+        self.prev_error = None;
     }
 
     /// The accumulated, clamped integral of the error over time.
@@ -158,5 +222,51 @@ mod tests {
         let mut pid = PidController::new(1.0, 1.0, 1.0, -100.0, 100.0);
         let out = pid.update(5.0, 0.0);
         assert!((out).abs() < 1e-15);
+    }
+
+    #[test]
+    fn test_first_step_and_post_reset_have_no_derivative_kick() {
+        let mut pid = PidController::new(0.0, 0.0, 1.0, -10_000.0, 10_000.0);
+        assert_eq!(pid.update(5.0, 0.001), 0.0);
+        // Constant error on second step also has zero derivative.
+        assert_eq!(pid.update(5.0, 0.001), 0.0);
+        // Step change on third step computes exact derivative (6.0 - 5.0) / 0.001 = 1000.0.
+        assert!((pid.update(6.0, 0.001) - 1000.0).abs() < 1e-9);
+
+        pid.reset();
+        assert_eq!(pid.update(5.0, 0.001), 0.0);
+    }
+
+    #[test]
+    fn test_nonfinite_and_negative_dt_never_poison_pid_state() {
+        let mut pid = PidController::new(1.0, 0.5, 0.1, -100.0, 100.0);
+        let first = pid.try_update(2.0, 0.1).expect("valid first update");
+        assert!((first - (2.0 + 0.5 * 0.2)).abs() < 1e-12);
+
+        assert_eq!(
+            pid.try_update(f64::NAN, 0.1).unwrap_err(),
+            "error must be finite"
+        );
+        assert_eq!(
+            pid.try_update(f64::INFINITY, 0.1).unwrap_err(),
+            "error must be finite"
+        );
+        assert_eq!(
+            pid.try_update(2.0, f64::NAN).unwrap_err(),
+            "dt must be finite and non-negative"
+        );
+        assert_eq!(
+            pid.try_update(2.0, -0.05).unwrap_err(),
+            "dt must be finite and non-negative"
+        );
+
+        // Infallible update also holds integral without poisoning state.
+        let held = pid.update(f64::NAN, 0.1);
+        assert!((held - 0.1).abs() < 1e-12, "held={held}");
+        assert!((pid.integral() - 0.2).abs() < 1e-12);
+
+        // Next valid update continues smoothly from integral=0.2, prev_error=Some(2.0).
+        let recovered = pid.try_update(2.0, 0.1).expect("valid recovery update");
+        assert!((recovered - (2.0 + 0.5 * 0.4)).abs() < 1e-12);
     }
 }

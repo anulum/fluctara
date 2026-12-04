@@ -41,13 +41,22 @@ pub struct PhaseLockLoop {
 }
 
 impl PhaseLockLoop {
+    /// Build a validated loop with finite gains `kp`, `ki`, and finite non-negative `bandwidth`.
+    pub fn try_new(kp: f64, ki: f64, bandwidth: f64) -> Result<Self, String> {
+        if !kp.is_finite() {
+            return Err("kp must be finite".to_string());
+        }
+        if !ki.is_finite() {
+            return Err("ki must be finite".to_string());
+        }
+        if !bandwidth.is_finite() || bandwidth < 0.0 {
+            return Err("bandwidth must be finite and non-negative".to_string());
+        }
+        Ok(Self::new(kp, ki, bandwidth))
+    }
+
     /// Build a loop with proportional gain `kp`, integral gain `ki`, and a
     /// correction limit of `bandwidth` radians.
-    ///
-    /// No gain is validated and no stability condition is checked: a `kp` or
-    /// `ki` large for the caller's step size oscillates rather than locks, and
-    /// the only thing standing between that and an unbounded correction is the
-    /// `bandwidth` clamp.
     pub fn new(kp: f64, ki: f64, bandwidth: f64) -> Self {
         Self {
             kp,
@@ -57,14 +66,80 @@ impl PhaseLockLoop {
         }
     }
 
+    /// Compute phase correction given finite phases and finite non-negative `dt`.
+    ///
+    /// Refuses non-finite `target_phase`, `actual_phase`, or non-finite / negative `dt`
+    /// without mutating the internal integral, and returns a correction clamped to `±bandwidth`.
+    pub fn try_update(
+        &mut self,
+        target_phase: f64,
+        actual_phase: f64,
+        dt: f64,
+    ) -> Result<f64, String> {
+        if !target_phase.is_finite() {
+            return Err("target_phase must be finite".to_string());
+        }
+        if !actual_phase.is_finite() {
+            return Err("actual_phase must be finite".to_string());
+        }
+        if !dt.is_finite() || dt < 0.0 {
+            return Err("dt must be finite and non-negative".to_string());
+        }
+        if !self.kp.is_finite() {
+            return Err("kp must be finite".to_string());
+        }
+        if !self.ki.is_finite() {
+            return Err("ki must be finite".to_string());
+        }
+        if !self.bandwidth.is_finite() || self.bandwidth < 0.0 {
+            return Err("bandwidth must be finite and non-negative".to_string());
+        }
+        let error = wrap_phase(target_phase - actual_phase);
+        if !error.is_finite() {
+            return Err("phase error must be finite".to_string());
+        }
+        let next_integral = self.integral + error * dt;
+        self.integral = if next_integral.is_finite() {
+            next_integral.clamp(-PI, PI)
+        } else if (error * dt).is_sign_positive() {
+            PI
+        } else {
+            -PI
+        };
+        let correction = self.kp * error + self.ki * self.integral;
+        if !correction.is_finite() {
+            return Ok(if correction.is_sign_positive() {
+                self.bandwidth
+            } else {
+                -self.bandwidth
+            });
+        }
+        Ok(correction.clamp(-self.bandwidth, self.bandwidth))
+    }
+
     /// Compute phase correction given target and actual phase.
     ///
-    /// Returns a correction value clamped to ±bandwidth.
+    /// Returns a correction value clamped to `±bandwidth`. Non-finite inputs, negative `dt`,
+    /// or negative/non-finite `bandwidth` leave the integral unpoisoned and never panic.
     pub fn update(&mut self, target_phase: f64, actual_phase: f64, dt: f64) -> f64 {
-        let error = wrap_phase(target_phase - actual_phase);
-        self.integral = (self.integral + error * dt).clamp(-PI, PI);
-        let correction = self.kp * error + self.ki * self.integral;
-        correction.clamp(-self.bandwidth, self.bandwidth)
+        match self.try_update(target_phase, actual_phase, dt) {
+            Ok(c) => c,
+            Err(_) => {
+                if !self.bandwidth.is_finite() || self.bandwidth < 0.0 {
+                    return 0.0;
+                }
+                let hold = if self.ki.is_finite() && self.integral.is_finite() {
+                    self.ki * self.integral
+                } else {
+                    0.0
+                };
+                if hold.is_finite() {
+                    hold.clamp(-self.bandwidth, self.bandwidth)
+                } else {
+                    0.0
+                }
+            }
+        }
     }
 
     /// Clear the accumulated integral term.
@@ -106,6 +181,14 @@ pub struct FrequencyTracker {
 }
 
 impl FrequencyTracker {
+    /// Build a validated tracker retaining at least 1 sample (`window >= 1`).
+    pub fn try_new(window: usize) -> Result<Self, String> {
+        if window == 0 {
+            return Err("window must be >= 1".to_string());
+        }
+        Ok(Self::new(window))
+    }
+
     /// Build a tracker retaining the most recent `window` samples.
     ///
     /// The window sets both the noise averaging and the lag: an estimate spans
@@ -118,23 +201,37 @@ impl FrequencyTracker {
         }
     }
 
-    /// Record a phase in radians observed at `timestamp` in seconds, evicting
-    /// the oldest sample once the window is full.
+    /// Record a finite phase in radians at a finite `timestamp` in seconds.
     ///
-    /// Timestamps are stored as given and never sorted. Unwrapping assumes
-    /// samples arrive in order and that consecutive phases advance by less than
-    /// π — out-of-order arrival, or sampling slower than twice the frequency
-    /// being tracked, aliases into a confidently wrong estimate.
-    pub fn add(&mut self, phase: f64, timestamp: f64) {
+    /// Refuses non-finite `phase` or `timestamp` without mutating the retained window.
+    pub fn try_add(&mut self, phase: f64, timestamp: f64) -> Result<(), String> {
+        if !phase.is_finite() {
+            return Err("phase must be finite".to_string());
+        }
+        if !timestamp.is_finite() {
+            return Err("timestamp must be finite".to_string());
+        }
+        if self.window == 0 {
+            return Err("window must be >= 1".to_string());
+        }
         if self.samples.len() >= self.window {
             self.samples.pop_front();
         }
         self.samples.push_back((timestamp, phase));
+        Ok(())
+    }
+
+    /// Record a phase in radians observed at `timestamp` in seconds, evicting
+    /// the oldest sample once the window is full.
+    ///
+    /// Non-finite inputs and `window == 0` are ignored rather than poisoning the window.
+    pub fn add(&mut self, phase: f64, timestamp: f64) {
+        let _ = self.try_add(phase, timestamp);
     }
 
     /// Estimate frequency in Hz from accumulated phase samples.
     ///
-    /// Returns `None` if fewer than 3 samples or time span is too short.
+    /// Returns `None` if fewer than 3 samples, time span is too short, or non-finite.
     pub fn estimate(&self) -> Option<f64> {
         if self.samples.len() < 3 {
             return None;
@@ -150,12 +247,13 @@ impl FrequencyTracker {
         }
 
         let dt = self.samples.back()?.0 - self.samples.front()?.0;
-        if dt < 1e-6 {
+        if !dt.is_finite() || dt < 1e-6 {
             return None;
         }
 
         let total_phase = unwrapped.last()? - unwrapped.first()?;
-        Some(total_phase / (TWO_PI * dt))
+        let freq = total_phase / (TWO_PI * dt);
+        freq.is_finite().then_some(freq)
     }
 
     /// Return how many samples are currently retained, at most the window size.
@@ -323,5 +421,87 @@ mod tests {
     fn wrap_phase_large_values() {
         let w = wrap_phase(100.0 * TWO_PI + 0.5);
         assert!((w - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn pll_refuses_nonfinite_inputs_negative_dt_and_negative_bandwidth() {
+        assert_eq!(
+            PhaseLockLoop::try_new(f64::NAN, 0.05, 1.0).err().as_deref(),
+            Some("kp must be finite")
+        );
+        assert_eq!(
+            PhaseLockLoop::try_new(0.3, f64::INFINITY, 1.0)
+                .err()
+                .as_deref(),
+            Some("ki must be finite")
+        );
+        assert_eq!(
+            PhaseLockLoop::try_new(0.3, 0.05, -0.5).err().as_deref(),
+            Some("bandwidth must be finite and non-negative")
+        );
+        assert_eq!(
+            PhaseLockLoop::try_new(0.3, 0.05, f64::NAN).err().as_deref(),
+            Some("bandwidth must be finite and non-negative")
+        );
+
+        let mut pll = PhaseLockLoop::try_new(0.3, 0.5, 1.0).expect("valid PLL");
+        let _ = pll.try_update(1.0, 0.5, 0.2).expect("valid step");
+        let saved_integral = pll.integral();
+
+        assert_eq!(
+            pll.try_update(f64::NAN, 0.5, 0.1).unwrap_err(),
+            "target_phase must be finite"
+        );
+        assert_eq!(
+            pll.try_update(1.0, f64::INFINITY, 0.1).unwrap_err(),
+            "actual_phase must be finite"
+        );
+        assert_eq!(
+            pll.try_update(1.0, 0.5, -0.1).unwrap_err(),
+            "dt must be finite and non-negative"
+        );
+        assert_eq!(
+            pll.try_update(1.0, 0.5, f64::NAN).unwrap_err(),
+            "dt must be finite and non-negative"
+        );
+        assert_eq!(pll.integral(), saved_integral);
+
+        // Infallible update with NaN or negative bandwidth must never panic or poison state.
+        let held = pll.update(f64::NAN, 0.5, 0.1);
+        assert!(held.is_finite());
+        assert_eq!(pll.integral(), saved_integral);
+        let recovered = pll.update(1.0, 0.5, 0.2);
+        assert!(recovered.is_finite());
+
+        let mut bad_bw = PhaseLockLoop::new(0.3, 0.05, -1.0);
+        assert_eq!(bad_bw.update(1.0, 0.5, 0.1), 0.0);
+    }
+
+    #[test]
+    fn tracker_refuses_zero_window_and_nonfinite_samples() {
+        assert_eq!(
+            FrequencyTracker::try_new(0).err().as_deref(),
+            Some("window must be >= 1")
+        );
+        let mut ft0 = FrequencyTracker::new(0);
+        ft0.add(0.1, 0.0);
+        assert_eq!(ft0.len(), 0);
+
+        let mut ft = FrequencyTracker::try_new(10).expect("valid tracker");
+        for i in 0..5 {
+            ft.try_add(i as f64 * 0.5, i as f64 * 0.05)
+                .expect("valid sample");
+        }
+        assert_eq!(
+            ft.try_add(f64::NAN, 0.30).unwrap_err(),
+            "phase must be finite"
+        );
+        assert_eq!(
+            ft.try_add(0.5, f64::INFINITY).unwrap_err(),
+            "timestamp must be finite"
+        );
+        ft.add(f64::NAN, 0.30);
+        assert_eq!(ft.len(), 5);
+        assert!(ft.estimate().expect("finite estimate").is_finite());
     }
 }
