@@ -417,7 +417,7 @@ struct PyPGBOEngine {
 impl PyPGBOEngine {
     #[new]
     #[pyo3(signature = (n = 16, alpha = 0.5, kappa = 0.3, u_cap = 10.0, traceless = false))]
-    fn new(n: usize, alpha: f64, kappa: f64, u_cap: f64, traceless: bool) -> Self {
+    fn new(n: usize, alpha: f64, kappa: f64, u_cap: f64, traceless: bool) -> PyResult<Self> {
         let cfg = PGBOConfig {
             alpha,
             kappa,
@@ -425,14 +425,15 @@ impl PyPGBOEngine {
             traceless,
             ..Default::default()
         };
-        Self {
-            inner: PGBOEngine::new(n, cfg),
-        }
+        let inner = PGBOEngine::try_new(n, cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
-    /// Compute PGBO from current phases. Returns dict with u_mu, h_munu, u_norm, h_frob.
+    /// Compute PGBO from current phases. Returns dict with u_mu, h_munu, u_norm, h_trace, h_frob.
     fn compute(&mut self, py: Python<'_>, theta: Vec<f64>, dt: f64) -> PyResult<Py<PyAny>> {
-        self.inner.compute(&theta, dt);
+        self.inner
+            .try_compute(&theta, dt)
+            .map_err(PyValueError::new_err)?;
         let dict = PyDict::new(py);
         dict.set_item("u_mu", self.inner.u_mu.clone())?;
         dict.set_item("h_munu", self.inner.h_munu.clone())?;
@@ -443,8 +444,10 @@ impl PyPGBOEngine {
     }
 
     /// Set boundary injection potential (L10 handle).
-    fn set_boundary_potential(&mut self, a_mu: Vec<f64>) {
-        self.inner.set_boundary_potential(&a_mu);
+    fn set_boundary_potential(&mut self, a_mu: Vec<f64>) -> PyResult<()> {
+        self.inner
+            .try_set_boundary_potential(&a_mu)
+            .map_err(PyValueError::new_err)
     }
 
     fn reset(&mut self) {
