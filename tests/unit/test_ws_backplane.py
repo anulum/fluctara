@@ -213,20 +213,51 @@ class TestReaderLoop:
         assert await bp.start() is True
         return bp
 
-    async def test_retired_sessions_envelope_is_ignored(self, fake_redis: _FakeRedis) -> None:
-        """A leftover sessions envelope has no local fan-out."""
+    async def test_retired_sessions_envelope_is_ignored(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A retired sessions envelope reaches no subscriber and leaves the reader running.
+
+        A following user envelope must still arrive. The test fails if the reader
+        dispatches ``sessions`` onto a local socket, and it fails if that envelope
+        stops the reader before the next delivery.
+        """
+        user_socket = _FakeSocket()
+        room_socket = _FakeSocket()
+        monkeypatch.setattr(notifications, "_subscribers", {"u1": {user_socket}})
+        monkeypatch.setattr(group_session, "_room_clients", {"r1": {"u1": room_socket}})
         bp = await self._started(fake_redis)
-        envelope = {
+        retired = {
             "origin": "another-worker",
             "kind": "sessions",
-            "target": None,
+            "target": "u1",
             "exclude": None,
             "payload": {"type": "session_started"},
         }
         await fake_redis.pubsub_obj.queue.put(
-            {"type": "message", "data": json.dumps(envelope).encode()}
+            {"type": "message", "data": json.dumps(retired).encode()}
         )
         await asyncio.sleep(0)
+        assert user_socket.sent == []
+        assert room_socket.sent == []
+        assert bp.running is True
+        await fake_redis.pubsub_obj.queue.put(
+            {
+                "type": "message",
+                "data": json.dumps(
+                    {
+                        "origin": "another-worker",
+                        "kind": "user",
+                        "target": "u1",
+                        "payload": {"type": "still-alive"},
+                    }
+                ).encode(),
+            }
+        )
+        await asyncio.sleep(0)
+        assert user_socket.sent == [{"type": "still-alive"}]
+        assert room_socket.sent == []
+        assert bp.running is True
         await bp.stop()
 
     async def test_own_origin_is_skipped(

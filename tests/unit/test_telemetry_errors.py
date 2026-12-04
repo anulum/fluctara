@@ -16,8 +16,10 @@ nothing is sent and no DSN is required.
 
 from __future__ import annotations
 
+import gc
 import inspect
 import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -176,23 +178,51 @@ class _CapturingTransport(sentry_sdk.transport.Transport):
         return True
 
 
-def test_a_route_error_is_sent_as_the_allowlisted_event(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The SDK delivers one event through the app, with no email or token in it."""
+def test_a_route_error_is_sent_as_the_allowlisted_event(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The SDK delivers one event through the app, with no email or token in it.
+
+    The probe uses its own database and auth store. An earlier test can leave
+    the process engine as a thread-bound SQLite pool, or close that database.
+    A connection from that pool is collected on the request thread and Sentry
+    then reports ``ProgrammingError`` instead of the injected ``RuntimeError``.
+    This test opens a private file database, collects those leftovers on the
+    calling thread before the recorder starts, and puts the previous engine,
+    stores and Sentry client back.
+    """
     from fastapi.testclient import TestClient
 
+    import fluctara.db.engine as engine_mod
     from fluctara.platform.auth import create_token
+    from fluctara.platform.user_store_provider import reset_user_store
     from fluctara.server import _AUTH_SECRET, create_app
 
+    database = tmp_path / "sentry-probe.db"
+    saved_engine = engine_mod._engine
+    saved_sessions = engine_mod._SessionLocal
+    previous_client = sentry_sdk.get_client()
     monkeypatch.delenv("FLUCTARA_SENTRY_DSN", raising=False)
-    app = create_app()
-
-    @app.get("/__sentry_probe")
-    def probe() -> None:
-        raise RuntimeError("person@example.test secret-token")
-
-    transport = _CapturingTransport({"dsn": "http://public@127.0.0.1:9/1"})
-    assert init_error_tracking("http://public@127.0.0.1:9/1", transport=transport)
+    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{database}")
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(database))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    engine_mod._engine = None
+    engine_mod._SessionLocal = None
+    reset_user_store()
     try:
+        engine_mod.init_db(f"sqlite:///{database}")
+        app = create_app()
+        # A SingletonThreadPool connection left by an earlier test is finalized
+        # on whichever thread next collects it. Collect it here, before Sentry
+        # is listening and before the request runs on a worker thread.
+        gc.collect()
+
+        @app.get("/__sentry_probe")
+        def probe() -> None:
+            raise RuntimeError("person@example.test secret-token")
+
+        transport = _CapturingTransport({"dsn": "http://public@127.0.0.1:9/1"})
+        assert init_error_tracking("http://public@127.0.0.1:9/1", transport=transport)
         client = TestClient(app, raise_server_exceptions=False)
         response = client.get(
             "/__sentry_probe",
@@ -215,4 +245,13 @@ def test_a_route_error_is_sent_as_the_allowlisted_event(monkeypatch: pytest.Monk
         assert event["exception"]["values"][0]["type"] == "RuntimeError"
         assert event["exception"]["values"][0]["value"] == "An application error was recorded."
     finally:
-        sentry_sdk.get_client().close()
+        current_engine = engine_mod._engine
+        engine_mod._engine = saved_engine
+        engine_mod._SessionLocal = saved_sessions
+        if current_engine is not None and current_engine is not saved_engine:
+            current_engine.dispose()
+        reset_user_store()
+        current_client = sentry_sdk.get_client()
+        if current_client is not previous_client:
+            current_client.close()
+            sentry_sdk.get_global_scope().set_client(previous_client)

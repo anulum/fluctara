@@ -11,12 +11,83 @@ from __future__ import annotations
 import io
 import json
 import logging
+import logging.config
 import sys
+from typing import Any, TypedDict
 
 import pytest
 import structlog
+from uvicorn.config import LOGGING_CONFIG
 
 from fluctara.logging import configure_logging, get_logger
+
+#: Loggers uvicorn's dictConfig owns. ``uvicorn`` keeps a stderr handler and
+#: sets ``propagate`` false, so a record never reaches the root formatter.
+_FOREIGN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+class _LoggerSnapshot(TypedDict):
+    handlers: list[logging.Handler]
+    level: int
+    propagate: bool
+
+
+class _LoggingSnapshot(TypedDict):
+    root_handlers: list[logging.Handler]
+    root_level: int
+    loggers: dict[str, _LoggerSnapshot]
+    processors: list[Any]
+    wrapper_class: Any
+    context_class: Any
+    logger_factory: Any
+    cache_logger_on_first_use: bool
+    configured: bool
+
+
+def _snapshot_logging() -> _LoggingSnapshot:
+    """Copy the stdlib and structlog configuration this process is using."""
+    root = logging.getLogger()
+    config = structlog.get_config()
+    return {
+        "root_handlers": list(root.handlers),
+        "root_level": root.level,
+        "loggers": {
+            name: {
+                "handlers": list(logging.getLogger(name).handlers),
+                "level": logging.getLogger(name).level,
+                "propagate": logging.getLogger(name).propagate,
+            }
+            for name in _FOREIGN_LOGGERS
+        },
+        "processors": list(config["processors"]),
+        "wrapper_class": config["wrapper_class"],
+        "context_class": config["context_class"],
+        "logger_factory": config["logger_factory"],
+        "cache_logger_on_first_use": bool(config["cache_logger_on_first_use"]),
+        "configured": structlog.is_configured(),
+    }
+
+
+def _restore_logging(saved: _LoggingSnapshot) -> None:
+    """Put back the logging configuration captured before a test."""
+    root = logging.getLogger()
+    root.handlers[:] = saved["root_handlers"]
+    root.setLevel(saved["root_level"])
+    for name, state in saved["loggers"].items():
+        logger = logging.getLogger(name)
+        logger.handlers[:] = state["handlers"]
+        logger.setLevel(state["level"])
+        logger.propagate = state["propagate"]
+    if saved["configured"]:
+        structlog.configure(
+            processors=saved["processors"],
+            wrapper_class=saved["wrapper_class"],
+            context_class=saved["context_class"],
+            logger_factory=saved["logger_factory"],
+            cache_logger_on_first_use=saved["cache_logger_on_first_use"],
+        )
+    else:
+        structlog.reset_defaults()
 
 
 def test_configure_logging_console() -> None:
@@ -63,18 +134,32 @@ def test_format_autodetects_json_from_env(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_foreign_logger_carries_the_bound_trace_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A stdlib logger, the kind uvicorn uses, gets the same trace id as structlog."""
+    """A uvicorn error line is JSON with the bound trace id after configuration.
+
+    Production runs ``uvicorn fluctara.server:create_app --factory``. Uvicorn
+    installs a stderr handler and stops propagation before ``create_app`` calls
+    ``configure_logging``. This test applies that config first, in every order.
+    The assertion fails if ``configure_logging`` leaves the stderr handler in
+    place. The previous loggers and the structlog chain are restored.
+    """
+    saved = _snapshot_logging()
     buffer = io.StringIO()
     monkeypatch.setattr(sys, "stdout", buffer)
-    configure_logging(level="INFO", json_format=True)
-    structlog.contextvars.bind_contextvars(trace_id="0123456789abcdef0123456789abcdef")
     try:
+        structlog.reset_defaults()
+        logging.config.dictConfig(LOGGING_CONFIG)
+        configure_logging(level="INFO", json_format=True)
+        structlog.contextvars.bind_contextvars(trace_id="0123456789abcdef0123456789abcdef")
         logging.getLogger("uvicorn.error").error("foreign line")
+        record = json.loads(buffer.getvalue())
+        assert record["trace_id"] == "0123456789abcdef0123456789abcdef"
+        assert record["event"] == "foreign line"
+        assert logging.getLogger("uvicorn").handlers == []
+        assert logging.getLogger("uvicorn").propagate is True
+        assert logging.getLogger("uvicorn.error").level == logging.WARNING
     finally:
         structlog.contextvars.unbind_contextvars("trace_id")
-    record = json.loads(buffer.getvalue())
-    assert record["trace_id"] == "0123456789abcdef0123456789abcdef"
-    assert record["event"] == "foreign line"
+        _restore_logging(saved)
 
 
 def test_format_autodetects_console_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,8 +7,10 @@
 # Fluctara — Logging
 """Structured logging configuration via structlog.
 
-Call ``configure_logging()`` once at startup (before ``create_app()``).
-All modules use ``structlog.get_logger()`` for structured output.
+``create_app`` calls ``configure_logging``. Uvicorn may already have installed
+its own handlers. This function takes those loggers over so they use the same
+formatter. Modules call ``structlog.get_logger()`` at import; the processor
+chain is bound on the first log, which is after this configuration.
 
 JSON format in production (FLUCTARA_LOG_FORMAT=json), console format in dev.
 """
@@ -28,7 +30,15 @@ def configure_logging(
     level: str = "INFO",
     json_format: bool | None = None,
 ) -> None:
-    """Configure structlog + stdlib logging integration.
+    """Configure structlog and the stdlib loggers, including uvicorn's.
+
+    Uvicorn applies its logging config before the application factory runs.
+    That config puts a stderr handler on the ``uvicorn`` logger and sets
+    ``propagate`` false, so ``uvicorn.error`` never reaches the root
+    formatter and a bound trace id is dropped. This clears the handlers on
+    ``uvicorn``, ``uvicorn.error``, and ``uvicorn.access`` and turns
+    propagation back on. ``uvicorn.error`` and ``uvicorn.access`` stay at
+    WARNING, as do ``httpcore`` and ``httpx``.
 
     Args:
         level: Log level (DEBUG, INFO, WARNING, ERROR).
@@ -82,7 +92,11 @@ def configure_logging(
     root.addHandler(handler)
     root.setLevel(log_level)
 
-    # Quiet noisy libraries
+    # Uvicorn's own handlers would swallow foreign records before this formatter.
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        foreign = logging.getLogger(name)
+        foreign.handlers.clear()
+        foreign.propagate = True
     for name in ("uvicorn.access", "uvicorn.error", "httpcore", "httpx"):
         logging.getLogger(name).setLevel(logging.WARNING)
 

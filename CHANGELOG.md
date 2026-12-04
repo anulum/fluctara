@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Logging, telemetry, and sessions-envelope tests stand alone)
+
+- `configure_logging` clears the handlers on `uvicorn`, `uvicorn.error`, and `uvicorn.access` and turns propagation back on, after uvicorn has installed its own stderr handler. Those error lines are JSON and carry the request trace id. `uvicorn.error` and `uvicorn.access` stay at WARNING. Module loggers are created at import and bind their processor chain on the first log, which is after this configuration.
+- The route-error test opens its own database and auth store, collects a leftover thread-bound connection on the calling thread before the recorder starts, and restores the process engine, the auth stores, and the Sentry client. That leftover no longer becomes the captured exception.
+- The retired sessions-envelope test asserts that the envelope reaches no local subscriber and that the reader still delivers the next user envelope.
+
 ### Fixed (2026-12-04 — Passkey ceremonies use the trusted-proxy client)
 
 - Authentication options resolve the client network with the same trusted-proxy rule as the rate limiter. Behind a trusted proxy the rightmost untrusted `X-Forwarded-For` hop is the client. A direct connection ignores a forged `X-Forwarded-For` header.
