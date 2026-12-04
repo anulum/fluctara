@@ -27,6 +27,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import numpy.typing as npt
 
+from fluctara.audio.carrier_mix import MixNormalizationMode, edge_samples_from_ms
 from fluctara.audio.lut_mixer import (
     channel_names,
     mixer_carriers,
@@ -102,6 +103,13 @@ class IsochronicParams:
     amplitude: float = 0.6
     duty_cycle: float = 0.5
     edge_samples: int = 220
+    edge_ms: float | None = None
+
+    def resolved_edge_samples(self, sample_rate: int) -> int:
+        """Return ``edge_samples`` scaled from ``edge_ms`` when supplied, else ``edge_samples``."""
+        if self.edge_ms is not None:
+            return edge_samples_from_ms(self.edge_ms, sample_rate)
+        return self.edge_samples
 
 
 @dataclass(frozen=True)
@@ -145,11 +153,12 @@ class VirtualBassParams:
 
 @dataclass(frozen=True)
 class MixerParams:
-    """Carrier dicts, master level and fade length of the multi-carrier mixer."""
+    """Carrier dicts, master level, fade length, and normalisation mode for stereo mixing."""
 
     carriers: list[dict[str, Any]] = field(default_factory=list)
     master_amplitude: float = 0.85
     ramp_seconds: float = 2.0
+    normalization_mode: MixNormalizationMode = "rms"
 
 
 EnvironmentalKindName = Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"]
@@ -651,13 +660,14 @@ class AudioSynthesizer:
     def isochronic(self, params: IsochronicParams, duration_s: float) -> npt.NDArray[np.float32]:
         """Render a mono isochronic tone with the engine's pulse envelope."""
         n = self._num_samples(duration_s)
+        edge_samples = params.resolved_edge_samples(self.sample_rate)
         if self._isochronic is not None:
             buf = self._isochronic.generate(
                 params.carrier_hz,
                 params.pulse_hz,
                 params.amplitude,
                 params.duty_cycle,
-                params.edge_samples,
+                edge_samples,
                 n,
             )
             return np.asarray(buf, dtype=np.float32)
@@ -667,7 +677,7 @@ class AudioSynthesizer:
             pulse_hz=params.pulse_hz,
             amplitude=params.amplitude,
             duty_cycle=params.duty_cycle,
-            edge_samples=params.edge_samples,
+            edge_samples=edge_samples,
             sample_rate=self.sample_rate,
             start=0,
             stop=n,
@@ -743,6 +753,7 @@ class AudioSynthesizer:
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float
     ) -> npt.NDArray[np.float32]:
         """Render an isochronic tone whose level follows the attractor by ``intensity``."""
+        edge_samples = params.resolved_edge_samples(self.sample_rate)
         if not _HAS_RUST:
             from fluctara.audio import chaos as chaos_floor
 
@@ -757,7 +768,7 @@ class AudioSynthesizer:
                     pulse_hz=params.pulse_hz,
                     amplitude=1.0,
                     duty_cycle=params.duty_cycle,
-                    edge_samples=params.edge_samples,
+                    edge_samples=edge_samples,
                 ),
                 n,
                 self.sample_rate,
@@ -772,7 +783,7 @@ class AudioSynthesizer:
             params.pulse_hz,
             params.amplitude,
             params.duty_cycle,
-            params.edge_samples,
+            edge_samples,
             c_engine,
             intensity,
             int(self.sample_rate * duration_s),
@@ -823,7 +834,7 @@ class AudioSynthesizer:
         carrier order so an archive of them is the same for the same request.
         """
         n = self._num_samples(duration_s)
-        carriers = mixer_carriers(params.carriers)
+        carriers = mixer_carriers(params.carriers, sample_rate=self.sample_rate)
         if _HAS_RUST:
             mixer = RustMultiCarrierMixer(
                 carriers=params.carriers,
@@ -850,19 +861,32 @@ class AudioSynthesizer:
         """Render the compiled multi-carrier mixer's stereo mix; no carriers give silence."""
         n = self._num_samples(duration_s)
         if _HAS_RUST:
-            mixer = RustMultiCarrierMixer(
-                params.carriers, self.sample_rate, params.master_amplitude, params.ramp_seconds
-            )
+            if params.normalization_mode == "rms":
+                mixer = RustMultiCarrierMixer(
+                    params.carriers,
+                    self.sample_rate,
+                    params.master_amplitude,
+                    params.ramp_seconds,
+                )
+            else:
+                mixer = RustMultiCarrierMixer(
+                    params.carriers,
+                    self.sample_rate,
+                    params.master_amplitude,
+                    params.ramp_seconds,
+                    params.normalization_mode,
+                )
             left, right = mixer.generate(n)
             return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
         return mixer_stereo(
-            mixer_carriers(params.carriers),
+            mixer_carriers(params.carriers, sample_rate=self.sample_rate),
             sample_rate=self.sample_rate,
             master_amplitude=params.master_amplitude,
             ramp_seconds=params.ramp_seconds,
             frames=n,
             start=0,
             stop=n,
+            normalization_mode=params.normalization_mode,
         )
 
     def environmental_mix(

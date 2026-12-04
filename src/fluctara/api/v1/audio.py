@@ -142,11 +142,21 @@ class MonauralRequest(BaseModel):
 class IsochronicRequest(BaseModel):
     """Carrier, pulse rate, level, duty cycle, edge length and format of an isochronic tone."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
     pulse_hz: float = Field(40.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.6, ge=0.0, le=1.0)
     duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
+    edge_ms: float | None = Field(
+        None,
+        ge=0.0,
+        le=100.0,
+        description=(
+            "Optional raised-cosine edge duration in milliseconds (0–100 ms), scaled by "
+            "sample_rate. Overrides edge_samples when supplied."
+        ),
+    )
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
@@ -256,11 +266,21 @@ class GenerativeRequest(BaseModel):
 class IsochronicChaosRequest(BaseModel):
     """An isochronic tone with the attractor and depth of its chaotic level modulation."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
     carrier_hz: float = Field(340.0, ge=20.0, le=20000.0)
     pulse_hz: float = Field(40.0, ge=0.1, le=100.0)
     amplitude: float = Field(0.6, ge=0.0, le=1.0)
     duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
+    edge_ms: float | None = Field(
+        None,
+        ge=0.0,
+        le=100.0,
+        description=(
+            "Optional raised-cosine edge duration in milliseconds (0–100 ms), scaled by "
+            "sample_rate. Overrides edge_samples when supplied."
+        ),
+    )
     chaos_type: AttractorName = "lorenz"
     chaos_intensity: float = Field(0.5, ge=0.0, le=1.0)
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
@@ -308,6 +328,15 @@ class IsochronicMixCarrier(BaseModel):
     amplitude: float = Field(ge=0.0, le=1.0)
     duty_cycle: float = Field(0.5, ge=0.0, le=1.0)
     edge_samples: int = Field(220, ge=0, le=4410)
+    edge_ms: float | None = Field(
+        None,
+        ge=0.0,
+        le=100.0,
+        description=(
+            "Optional raised-cosine edge duration in milliseconds (0–100 ms), scaled by "
+            "sample_rate. Overrides edge_samples when supplied."
+        ),
+    )
 
 
 MixCarrier = Annotated[BinauralMixCarrier | IsochronicMixCarrier, Field(discriminator="type")]
@@ -323,6 +352,14 @@ class MixRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
+    normalization_mode: Literal["rms", "peak_safe"] = Field(
+        "rms",
+        description=(
+            "Carrier gain normalisation mode: 'rms' (legacy 1/sqrt(N) default; can exceed "
+            "full scale for coherent multi-carrier sums) or 'peak_safe' (worst-case L1 scaling "
+            "guaranteeing |sample| <= master_amplitude)."
+        ),
+    )
 
     @model_validator(mode="after")
     def carriers_below_nyquist(self) -> MixRequest:
@@ -337,7 +374,17 @@ class MixRequest(BaseModel):
 
     def carrier_dicts(self) -> list[dict[str, Any]]:
         """Return the carriers as the dicts the synthesizer's mixer reads."""
-        return [carrier.model_dump() for carrier in self.carriers]
+        from fluctara.audio.carrier_mix import edge_samples_from_ms
+
+        result: list[dict[str, Any]] = []
+        for carrier in self.carriers:
+            d = carrier.model_dump()
+            if isinstance(carrier, IsochronicMixCarrier):
+                if carrier.edge_ms is not None:
+                    d["edge_samples"] = edge_samples_from_ms(carrier.edge_ms, self.sample_rate)
+                d.pop("edge_ms", None)
+            result.append(d)
+        return result
 
 
 SoundscapeLibrarySourceId = Literal[
@@ -604,6 +651,7 @@ async def generate_isochronic(req: IsochronicRequest) -> RenderedStreamResponse:
             amplitude=req.amplitude,
             duty_cycle=req.duty_cycle,
             edge_samples=req.edge_samples,
+            edge_ms=req.edge_ms,
             duration_s=req.duration_s,
             sample_rate=req.sample_rate,
             bit_depth=req.bit_depth,
@@ -647,6 +695,7 @@ async def generate_mix(req: MixRequest) -> RenderedStreamResponse:
             duration_s=req.duration_s,
             sample_rate=req.sample_rate,
             bit_depth=req.bit_depth,
+            normalization_mode=req.normalization_mode,
         )
     )
 
@@ -943,6 +992,7 @@ async def generate_isochronic_chaos(req: IsochronicChaosRequest) -> RenderedStre
         amplitude=req.amplitude,
         duty_cycle=req.duty_cycle,
         edge_samples=req.edge_samples,
+        edge_ms=req.edge_ms,
         chaos_type=req.chaos_type,
         chaos_intensity=req.chaos_intensity,
         duration_s=req.duration_s,

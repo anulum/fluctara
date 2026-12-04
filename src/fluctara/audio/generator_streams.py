@@ -35,6 +35,7 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.block_render import block_ranges, frame_count, sample_times
+from fluctara.audio.carrier_mix import MixNormalizationMode, edge_samples_from_ms
 from fluctara.audio.chaos import ChaosDivergence, ChaosTrajectory
 from fluctara.audio.lut_mixer import MixerCarrier, channel_names, mixer_carriers, mixer_stereo
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
@@ -164,9 +165,13 @@ def isochronic_stream(
     duration_s: float,
     sample_rate: int,
     bit_depth: BitDepth,
+    edge_ms: float | None = None,
 ) -> PcmWavStream:
     """An isochronic tone in both channels."""
     frames = frame_count(duration_s, sample_rate)
+    resolved_edge = (
+        edge_samples_from_ms(edge_ms, sample_rate) if edge_ms is not None else edge_samples
+    )
 
     def blocks() -> Iterator[Signal]:
         """Yield the pulsed carrier in both channels."""
@@ -176,7 +181,7 @@ def isochronic_stream(
                 pulse_hz=pulse_hz,
                 amplitude=amplitude,
                 duty_cycle=duty_cycle,
-                edge_samples=edge_samples,
+                edge_samples=resolved_edge,
                 sample_rate=sample_rate,
                 start=start,
                 stop=stop,
@@ -217,21 +222,31 @@ def mix_stream(
     duration_s: float,
     sample_rate: int,
     bit_depth: BitDepth,
+    normalization_mode: MixNormalizationMode = "rms",
 ) -> PcmWavStream:
     """The engine's stereo mix of ``carriers``, rendered by the engine's mixer when installed.
 
     Raises
     ------
     ValueError
-        A carrier the mixer cannot read.
+        A carrier the mixer cannot read or an unknown ``normalization_mode``.
     """
     frames = frame_count(duration_s, sample_rate)
-    typed = mixer_carriers(carriers)
+    typed = mixer_carriers(carriers, sample_rate=sample_rate)
+    if normalization_mode not in ("rms", "peak_safe"):
+        raise ValueError(
+            f"unknown normalization_mode '{normalization_mode}': expected rms|peak_safe"
+        )
     mixer_type = engine_class("RustMultiCarrierMixer")
 
     def engine_blocks(mixer_class: Any) -> Iterator[Signal]:
         """Yield the engine mixer's ranges, which join into its whole mix."""
-        mixer = mixer_class(list(carriers), sample_rate, master_amplitude, ramp_seconds)
+        if normalization_mode == "rms":
+            mixer = mixer_class(list(carriers), sample_rate, master_amplitude, ramp_seconds)
+        else:
+            mixer = mixer_class(
+                list(carriers), sample_rate, master_amplitude, ramp_seconds, normalization_mode
+            )
         for start, stop in block_ranges(frames):
             left, right = mixer.generate_range(frames, start, stop - start)
             yield _stereo(np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32))
@@ -247,6 +262,7 @@ def mix_stream(
                 frames=frames,
                 start=start,
                 stop=stop,
+                normalization_mode=normalization_mode,
             )
             yield _stereo(left, right)
 
@@ -487,21 +503,25 @@ def isochronic_chaos_stream(
     duration_s: float,
     sample_rate: int,
     bit_depth: BitDepth,
+    edge_ms: float | None = None,
 ) -> PcmWavStream:
     """An isochronic tone whose level follows an attractor by ``chaos_intensity``.
 
     Raises
     ------
     ValueError
-        The attractor type is unknown.
+        The attractor type is unknown or ``edge_ms`` is out of range.
     """
     frames = frame_count(duration_s, sample_rate)
+    resolved_edge = (
+        edge_samples_from_ms(edge_ms, sample_rate) if edge_ms is not None else edge_samples
+    )
     unit = IsochronicParams(
         carrier_hz=carrier_hz,
         pulse_hz=pulse_hz,
         amplitude=1.0,
         duty_cycle=duty_cycle,
-        edge_samples=edge_samples,
+        edge_samples=resolved_edge,
     )
 
     def engine_blocks(engine: Any) -> Iterator[Signal]:
@@ -515,7 +535,7 @@ def isochronic_chaos_stream(
                 pulse_hz,
                 amplitude,
                 duty_cycle,
-                edge_samples,
+                resolved_edge,
                 engine,
                 chaos_intensity,
                 start,

@@ -548,15 +548,28 @@ impl PyMultiCarrierMixer {
     ///
     /// Each carrier dict: {"type": "binaural"|"isochronic", "carrier_hz": f64,
     ///                      "beat_hz": f64, "amplitude": f32,
-    ///                      "duty_cycle": f64 (optional), "edge_samples": int (optional)}
+    ///                      "duty_cycle": f64 (optional), "edge_samples": int (optional),
+    ///                      "edge_ms": f64 (optional, 0..=100 ms, scaled by sample_rate)}
+    /// `normalization_mode` selects `"rms"` (legacy `1/sqrt(N)` default) or `"peak_safe"`.
     #[new]
-    #[pyo3(signature = (carriers, sample_rate = 44100, master_amplitude = 0.85, ramp_seconds = 2.0))]
+    #[pyo3(signature = (carriers, sample_rate = 44100, master_amplitude = 0.85, ramp_seconds = 2.0, normalization_mode = "rms"))]
     fn new(
         carriers: Vec<Bound<'_, PyDict>>,
         sample_rate: u32,
         master_amplitude: f32,
         ramp_seconds: f64,
+        normalization_mode: &str,
     ) -> PyResult<Self> {
+        let mode = match normalization_mode {
+            "rms" => MixNormalizationMode::Rms,
+            "peak_safe" => MixNormalizationMode::PeakSafe,
+            other => {
+                return Err(PyValueError::new_err(format!(
+                    "unknown normalization_mode '{}': expected rms|peak_safe",
+                    other
+                )));
+            }
+        };
         let mut configs = Vec::with_capacity(carriers.len());
         for d in &carriers {
             let ctype: String = d
@@ -586,6 +599,14 @@ impl PyMultiCarrierMixer {
                     if let Some(es) = d.get_item("edge_samples")? {
                         c.edge_samples = es.extract()?;
                     }
+                    if let Some(ems_obj) = d.get_item("edge_ms")?
+                        && !ems_obj.is_none()
+                    {
+                        let edge_ms: f64 = ems_obj.extract()?;
+                        c.edge_samples =
+                            IsochronicGenerator::edge_samples_from_ms(sample_rate, edge_ms)
+                                .map_err(PyValueError::new_err)?;
+                    }
                     c
                 }
                 other => {
@@ -604,6 +625,7 @@ impl PyMultiCarrierMixer {
             master_amplitude,
             ramp_seconds,
             loudness_normalise: true,
+            normalization_mode: mode,
         };
 
         Ok(Self {

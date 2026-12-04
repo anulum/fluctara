@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -55,6 +56,25 @@ ISO226_40_PHON: tuple[tuple[float, float], ...] = (
     (12500.0, 59.0),
 )
 GOLDEN_ANGLE = 2.0 * math.pi * (1.0 - 2.0 / (1.0 + math.sqrt(5.0)))
+
+#: Maximum opt-in raised-cosine edge duration in milliseconds (100 ms = 4410 samples at 44.1 kHz).
+MAX_EDGE_MS = 100.0
+
+#: Carrier gain normalisation mode for stereo multi-carrier mixes.
+MixNormalizationMode = Literal["rms", "peak_safe"]
+
+
+def edge_samples_from_ms(edge_ms: float, sample_rate: int) -> int:
+    """Convert a raised-cosine edge duration in milliseconds (0–100 ms) into sample frames.
+
+    Uses half-up rounding ``floor(edge_ms * 1e-3 * sample_rate + 0.5)`` matching
+    ``fluctara_audio::IsochronicGenerator::edge_samples_from_ms``.
+    """
+    if sample_rate <= 0:
+        raise ValueError("sample_rate must be > 0")
+    if not math.isfinite(edge_ms) or not (0.0 <= edge_ms <= MAX_EDGE_MS):
+        raise ValueError("edge_ms must be finite and within [0.0, 100.0]")
+    return int(math.floor(edge_ms * 1e-3 * sample_rate + 0.5))
 
 
 def iso226_compensation_db(frequency_hz: float) -> float:
@@ -136,7 +156,10 @@ def mixer_ramp_gain(start: int, stop: int, frames: int, ramp: int) -> npt.NDArra
 __all__ = [
     "GOLDEN_ANGLE",
     "ISO226_40_PHON",
+    "MAX_EDGE_MS",
+    "MixNormalizationMode",
     "carrier_gain",
+    "edge_samples_from_ms",
     "golden_phase",
     "iso226_compensation_db",
     "mixer_ramp_gain",

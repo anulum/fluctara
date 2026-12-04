@@ -83,8 +83,9 @@ Endpoints
    * - POST
      - ``/isochronic``
      - ``IsochronicRequest``
-     - WAV of a carrier pulsed at ``pulse_hz`` with raised-cosine edges, the
-       same in both channels.
+     - WAV of a carrier pulsed at ``pulse_hz`` with raised-cosine edges
+       (``edge_samples``, or opt-in sample-rate-invariant ``edge_ms`` in
+       ``0–100 ms``), the same in both channels.
    * - POST
      - ``/noise``
      - ``NoiseRequest``
@@ -108,13 +109,15 @@ Endpoints
    * - POST
      - ``/isochronic/chaos``
      - ``IsochronicChaosRequest``
-     - An isochronic tone whose level follows the same chaos law.
+     - An isochronic tone whose level follows the same chaos law; accepts opt-in
+       ``edge_ms`` (``0–100 ms``).
    * - POST
      - ``/mix``
      - ``MixRequest``
      - Sum binaural and isochronic carriers into one stereo WAV with equal-
-       loudness balance, golden-angle phases and a raised-cosine fade (see
-       MixRequest below).
+       loudness balance, golden-angle phases, a raised-cosine fade, and
+       ``normalization_mode`` (``"rms"`` default or opt-in ``"peak_safe"``;
+       see MixRequest below).
    * - POST
      - ``/multichannel``
      - ``MixRequest``
@@ -693,9 +696,15 @@ silently applying their pre-output interpretation to a post-route capture.
      "carrier_hz": 340.0,
      "pulse_hz": 10.0,
      "duty_cycle": 0.5,
+     "edge_ms": 5.0,
      "duration_s": 60.0,
      "amplitude": 0.8
    }
+
+Optional ``edge_ms`` (``0–100 ms``, finite) overrides ``edge_samples``
+(``0–4410``, default ``220``) using ``floor(edge_ms * 1e-3 * sample_rate + 0.5)``
+so raised-cosine edge duration stays constant in milliseconds across sample
+rates. Omitting ``edge_ms`` preserves the 220-sample default.
 
 **NoiseRequest:**
 
@@ -724,6 +733,7 @@ Supported ``color`` values: ``white``, ``pink``, ``brown``,
        }
      ],
      "master_amplitude": 0.85,
+     "normalization_mode": "peak_safe",
      "ramp_seconds": 2.0,
      "duration_s": 300.0,
      "sample_rate": 48000,
@@ -735,19 +745,34 @@ A request combines at most 32 carriers. Every carrier needs ``type``
 ``amplitude`` (0–1). For a binaural carrier ``beat_hz`` is 0–100 Hz and
 ``phase_offset`` (±2π) is accepted but not used; an isochronic carrier's
 ``beat_hz`` is its pulse rate (0.1–100 Hz) and it may add ``duty_cycle`` (0–1,
-default 0.5) and ``edge_samples`` (0–4410, default 220). Other fields,
-non-finite numbers and a carrier whose highest tone (``carrier_hz + beat_hz``
-for binaural, ``carrier_hz`` for isochronic) reaches half the sample rate are
-refused with 422 before admission. ``/mix`` scales carrier ``i`` of ``n`` by
+default 0.5), ``edge_samples`` (0–4410 sample frames, default 220 — giving
+``~5.0 ms`` at ``44.1 kHz`` and scaling inversely with ``sample_rate``), and/or
+opt-in ``edge_ms`` (``0–100 ms``, finite; when supplied it overrides
+``edge_samples`` with ``floor(edge_ms * 1e-3 * sample_rate + 0.5)`` sample
+frames so rise/fall duration stays constant in milliseconds across
+``44.1–192 kHz``). Standalone ``/isochronic`` and ``/isochronic/chaos`` accept
+the same opt-in ``edge_ms`` (``0–100 ms``) alongside default
+``edge_samples = 220``. Other fields, non-finite numbers and a carrier whose
+highest tone (``carrier_hz + beat_hz`` for binaural, ``carrier_hz`` for
+isochronic) is above 20,000 Hz or not strictly below 0.45 × the sample rate are
+refused with 422 before admission. By default (``normalization_mode: "rms"``),
+``/mix`` scales carrier ``i`` of ``n`` by
 ``amplitude × master_amplitude / √n`` and by its ISO 226 equal-loudness gain
 relative to the carrier that needs the most boost, starts it at the
 golden-angle phase ``i × 2π(1 − 1/φ)`` (so ``phase_offset`` is not used), and
-fades both ends over ``ramp_seconds``. An isochronic carrier in ``/mix`` is
-gated with raised-cosine edges of ``edge_samples``. ``/multichannel`` renders
-each carrier at ``amplitude × master_amplitude`` from phase zero, without
-loudness balance or fade. A mix without carriers is silence. Deployments
-without the compiled engine render the same samples: the NumPy implementation
-is an exact port of the engine's wavetable generators and mixer.
+fades both ends over ``ramp_seconds``; this default ``1/√n`` incoherent-power
+scaling can exceed full scale (``±1.0``) when ``n > 1`` carriers add coherently.
+Callers requiring guaranteed headroom can opt into
+``normalization_mode: "peak_safe"``, which scales by
+``master_amplitude / max(Σ(|amplitude_i| × gain_i), 1.0)`` so
+``|sample| <= master_amplitude`` for arbitrary carrier counts and coherent
+phases; unknown ``normalization_mode`` values are refused with HTTP 422. An
+isochronic carrier in ``/mix`` is gated with raised-cosine edges of the
+resolved ``edge_samples``. ``/multichannel`` renders each carrier at
+``amplitude × master_amplitude`` from phase zero, without loudness balance or
+fade. A mix without carriers is silence. Deployments without the compiled
+engine render the same samples: the NumPy implementation is an exact port of
+the engine's wavetable generators and mixer.
 
 Soundscape Source Library
 -------------------------

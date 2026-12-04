@@ -32,6 +32,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Added (2026-12-04 — Opt-in peak-safe mixer normalisation and sample-rate-invariant isochronic edge duration)
+
+- Added opt-in `normalization_mode="peak_safe"` on `POST /api/v1/audio/mix` (`MixRequest`), `MultiCarrierMixer`, `AudioSynthesizer`, and generator streams. Under `peak_safe`, multi-carrier output scales by `master_amplitude / max(sum(|amplitude_i| * gain_i), 1.0)` so coherent multi-carrier sums stay within `±master_amplitude`; omitting `normalization_mode` preserves the default `"rms"` (`1/√n`) output byte-for-byte.
+- Added opt-in `edge_ms` (`0–100 ms`, finite) on `POST /api/v1/audio/isochronic`, `POST /api/v1/audio/isochronic/chaos`, isochronic carriers in `POST /api/v1/audio/mix`, and `IsochronicGenerator`, converting milliseconds to sample frames with half-up rounding (`floor(edge_ms * 1e-3 * sample_rate + 0.5)`) so raised-cosine edge duration stays constant across `44.1–192 kHz` while omitting `edge_ms` preserves the default 220-sample edges.
+- Updated `docs/manual/api/audio.md`, `docs/sphinx/api/audio.rst`, `docs/manual/architecture/audio-contracts.md`, and `docs/sphinx/architecture/audio-contracts.rst`, and rebuilt the reproducible WebAssembly binary and provenance manifest.
+
 ### Fixed (2026-12-04 — Full-precision PAC metrics, independent stochastic streams, Lomb-Scargle denominator floor, and UPDE time-step guard)
 
 - Theta-gamma phase-amplitude coupling (`fluctara-protocols/src/pac.rs` and `src/fluctara/protocols/theta_gamma.py`) now returns `theta_power`, `gamma_power`, and `raw_mvl` at full floating-point precision instead of rounding to 2 or 4 decimal places, and both implementations band-pass with raised-cosine band edges instead of a hard cut, which suppresses Gibbs ringing.

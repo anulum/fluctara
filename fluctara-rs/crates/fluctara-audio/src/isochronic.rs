@@ -16,6 +16,10 @@ use std::f64::consts::{PI, TAU};
 use crate::DEFAULT_SAMPLE_RATE;
 use crate::studio_stream::LinearParameterRamp;
 
+/// Maximum opt-in raised-cosine edge duration in milliseconds (`100 ms`,
+/// corresponding to `4410` samples at `44.1 kHz`).
+pub const MAX_EDGE_MS: f64 = 100.0;
+
 /// Per-sample linear parameter ramps that drive a smoothed isochronic block.
 ///
 /// The three ramps advance together, one step per output sample, so carrier, pulse rate and
@@ -62,6 +66,32 @@ impl IsochronicGenerator {
     /// Return the configured clock in frames per second.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    /// Convert a raised-cosine edge duration in milliseconds (`0.0..=100.0`) into
+    /// sample frames at `sample_rate`, using half-up rounding matching Python.
+    ///
+    /// # Errors
+    /// Returns an error string when `sample_rate == 0` or `edge_ms` is non-finite
+    /// or outside `[0.0, MAX_EDGE_MS]`.
+    pub fn edge_samples_from_ms(sample_rate: u32, edge_ms: f64) -> Result<usize, &'static str> {
+        if sample_rate == 0 {
+            return Err("sample_rate must be > 0");
+        }
+        if !edge_ms.is_finite() || !(0.0..=MAX_EDGE_MS).contains(&edge_ms) {
+            return Err("edge_ms must be finite and within [0.0, 100.0]");
+        }
+        Ok((edge_ms * 1.0e-3 * sample_rate as f64 + 0.5).floor() as usize)
+    }
+
+    /// Convert an opt-in edge duration in milliseconds into sample frames for
+    /// this generator's configured sample rate.
+    ///
+    /// # Errors
+    /// Returns an error string when `edge_ms` is non-finite or outside
+    /// `[0.0, MAX_EDGE_MS]`.
+    pub fn edge_samples_for_ms(&self, edge_ms: f64) -> Result<usize, &'static str> {
+        Self::edge_samples_from_ms(self.sample_rate, edge_ms)
     }
 
     /// Generate isochronic tone into pre-allocated buffer (mono).
@@ -541,5 +571,53 @@ mod tests {
         let bound = ((TAU * 300.0 / 48_000.0) * 0.9 + (0.8 / ramp as f64)) as f32 + 2e-3;
         assert!((out[0] - pre[0]).abs() <= bound);
         assert_eq!(ramps.amplitude.remaining(), 0);
+    }
+
+    #[test]
+    fn edge_samples_from_ms_scales_consistently_across_sample_rates_and_validates() {
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(44_100, 5.0),
+            Ok(221)
+        );
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(48_000, 5.0),
+            Ok(240)
+        );
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(96_000, 5.0),
+            Ok(480)
+        );
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(192_000, 5.0),
+            Ok(960)
+        );
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(48_000, 0.0),
+            Ok(0)
+        );
+        assert_eq!(
+            IsochronicGenerator::edge_samples_from_ms(48_000, 100.0),
+            Ok(4800)
+        );
+
+        // Physical edge duration in milliseconds stays within 0.05 ms across 44.1..192 kHz.
+        for sr in [44_100u32, 48_000, 96_000, 192_000] {
+            let ig = IsochronicGenerator::new(sr);
+            let samples = ig.edge_samples_for_ms(5.0).expect("valid 5 ms");
+            let actual_ms = samples as f64 / sr as f64 * 1000.0;
+            assert!(
+                (actual_ms - 5.0).abs() < 0.05,
+                "sr={sr}: actual_ms={actual_ms}"
+            );
+        }
+
+        // Validation refuses invalid sample_rate and out-of-range / non-finite edge_ms.
+        assert!(IsochronicGenerator::edge_samples_from_ms(0, 5.0).is_err());
+        for bad_ms in [-0.1, 100.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(
+                IsochronicGenerator::edge_samples_from_ms(48_000, bad_ms).is_err(),
+                "edge_ms={bad_ms} must be rejected"
+            );
+        }
     }
 }

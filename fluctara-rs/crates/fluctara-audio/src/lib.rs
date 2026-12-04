@@ -135,8 +135,8 @@ pub use granular::{
     GrainClipExtent, GrainSchedule, MAX_OVERLAP, MIN_OVERLAP, ROUGHNESS_BAND_HZ, active_grains,
     admissible_offsets, grain_reads, grain_window, render_grains,
 };
-pub use isochronic::IsochronicGenerator;
-pub use mixer::{CarrierConfig, CarrierType, MixerConfig, MultiCarrierMixer};
+pub use isochronic::{IsochronicGenerator, MAX_EDGE_MS};
+pub use mixer::{CarrierConfig, CarrierType, MixNormalizationMode, MixerConfig, MultiCarrierMixer};
 pub use monaural::{MonauralBeatGenerator, SpatialAmProcessor};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use quality::{

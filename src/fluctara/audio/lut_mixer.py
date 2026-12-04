@@ -40,6 +40,8 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.carrier_mix import (
+    MixNormalizationMode,
+    edge_samples_from_ms,
     golden_phase,
     mixer_ramp_gain,
     ramp_samples,
@@ -100,12 +102,16 @@ def _count(carrier: Mapping[str, object], key: str) -> int:
     return int(value)
 
 
-def mixer_carriers(carriers: Sequence[Mapping[str, object]]) -> list[MixerCarrier]:
+def mixer_carriers(
+    carriers: Sequence[Mapping[str, object]], *, sample_rate: int | None = None
+) -> list[MixerCarrier]:
     """Read carrier dicts as ``RustMultiCarrierMixer`` does.
 
     ``type``, ``carrier_hz``, ``beat_hz`` and ``amplitude`` are required; an isochronic
-    carrier may set ``duty_cycle`` and ``edge_samples``. Other keys, including
-    ``phase_offset``, are ignored: the mixer places carriers at golden-angle phases.
+    carrier may set ``duty_cycle``, ``edge_samples``, and/or opt-in ``edge_ms``
+    (0–100 ms, scaled by ``sample_rate``, overriding ``edge_samples`` when supplied).
+    Other keys, including ``phase_offset``, are ignored: the mixer places carriers at
+    golden-angle phases.
 
     Fields are read in that order and each is checked as it is read, so the first
     problem found is the one the engine reports.
@@ -113,7 +119,8 @@ def mixer_carriers(carriers: Sequence[Mapping[str, object]]) -> list[MixerCarrie
     Raises
     ------
     ValueError
-        A required key is missing or ``type`` names another carrier kind.
+        A required key is missing, ``type`` names another carrier kind, or ``edge_ms``
+        is invalid or supplied without ``sample_rate``.
     TypeError
         A field has the wrong type.
     OverflowError
@@ -131,14 +138,21 @@ def mixer_carriers(carriers: Sequence[Mapping[str, object]]) -> list[MixerCarrie
         if kind == "binaural":
             parsed.append(MixerCarrier("binaural", carrier_hz, beat_hz, amplitude))
         elif kind == "isochronic":
+            duty_cycle = _real(carrier, "duty_cycle") if "duty_cycle" in carrier else 0.5
+            edge_samples = _count(carrier, "edge_samples") if "edge_samples" in carrier else 220
+            if "edge_ms" in carrier and carrier["edge_ms"] is not None:
+                edge_ms_val = _real(carrier, "edge_ms")
+                if sample_rate is None:
+                    raise ValueError("sample_rate is required when carrier specifies 'edge_ms'")
+                edge_samples = edge_samples_from_ms(edge_ms_val, sample_rate)
             parsed.append(
                 MixerCarrier(
                     "isochronic",
                     carrier_hz,
                     beat_hz,
                     amplitude,
-                    _real(carrier, "duty_cycle") if "duty_cycle" in carrier else 0.5,
-                    _count(carrier, "edge_samples") if "edge_samples" in carrier else 220,
+                    duty_cycle,
+                    edge_samples,
                 )
             )
         else:
@@ -195,19 +209,33 @@ def mixer_stereo(
     frames: int,
     start: int,
     stop: int,
+    normalization_mode: MixNormalizationMode = "rms",
 ) -> tuple[Samples, Samples]:
     """Return samples ``start`` to ``stop`` of the engine's stereo mix of ``frames`` samples.
 
-    No carriers give silence.
+    No carriers give silence. ``normalization_mode="rms"`` preserves the legacy
+    ``master_amplitude / sqrt(N)`` scaling; ``normalization_mode="peak_safe"`` divides
+    by ``max(sum(|amplitude_i| * gain_i), 1.0)`` so peaks never exceed ``master_amplitude``.
     """
     _check_range(sample_rate, start, stop, frames)
+    if normalization_mode not in ("rms", "peak_safe"):
+        raise ValueError(
+            f"unknown normalization_mode '{normalization_mode}': expected rms|peak_safe"
+        )
     left = np.zeros(stop - start, dtype=np.float32)
     right = np.zeros(stop - start, dtype=np.float32)
     if not carriers:
         return left, right
     with np.errstate(over="ignore", invalid="ignore"):
-        weight = np.float32(master_amplitude) / np.sqrt(np.float32(len(carriers)))
         gains = relative_loudness_gains([carrier.carrier_hz for carrier in carriers])
+        if normalization_mode == "rms":
+            weight = np.float32(master_amplitude) / np.sqrt(np.float32(len(carriers)))
+        else:
+            l1_sum = sum(
+                abs(float(carrier.amplitude)) * gain
+                for carrier, gain in zip(carriers, gains, strict=True)
+            )
+            weight = np.float32(master_amplitude) / np.float32(max(l1_sum, 1.0))
         for number, carrier in enumerate(carriers):
             amplitude = carrier.amplitude * weight * np.float32(gains[number])
             origin = initial_phase(golden_phase(number))

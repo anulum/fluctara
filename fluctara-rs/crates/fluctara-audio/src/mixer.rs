@@ -70,6 +70,26 @@ pub enum CarrierType {
     Isochronic,
 }
 
+/// Carrier gain normalisation mode applied across stereo mixes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MixNormalizationMode {
+    /// Legacy incoherent-power scaling (`master_amplitude / sqrt(N)`).
+    ///
+    /// Default for byte-identical backwards compatibility. Because coherent
+    /// multi-carrier waveforms can align in phase, outputs can exceed full
+    /// scale (`±1.0`) for `N > 1`.
+    #[default]
+    Rms,
+    /// Peak-safe worst-case L1 scaling
+    /// (`master_amplitude / max(sum(|amplitude_i| * loudness_gain_i), 1.0)`).
+    ///
+    /// Guarantees `|sample| <= master_amplitude` for arbitrary carrier counts,
+    /// frequencies, and coherent phases while preserving block-streaming
+    /// invariance and avoiding boost on quiet single carriers.
+    PeakSafe,
+}
+
 /// Single carrier configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CarrierConfig {
@@ -119,6 +139,16 @@ impl CarrierConfig {
             element: None,
         }
     }
+
+    /// Set `edge_samples` from a sample-rate-scaled raised-cosine duration in milliseconds.
+    ///
+    /// # Errors
+    /// Returns an error string when `sample_rate == 0` or `edge_ms` is non-finite
+    /// or outside `[0.0, 100.0]`.
+    pub fn with_edge_ms(mut self, sample_rate: u32, edge_ms: f64) -> Result<Self, &'static str> {
+        self.edge_samples = IsochronicGenerator::edge_samples_from_ms(sample_rate, edge_ms)?;
+        Ok(self)
+    }
 }
 
 /// Mixer configuration.
@@ -128,13 +158,17 @@ pub struct MixerConfig {
     pub carriers: Vec<CarrierConfig>,
     /// Common synthesis clock in frames per second; construction requires nonzero.
     pub sample_rate: u32,
-    /// Linear master multiplier, default 0.85; not an enforced output peak cap.
+    /// Linear master multiplier, default 0.85; peak-bounded only under [`MixNormalizationMode::PeakSafe`].
     pub master_amplitude: f32,
     /// Ramp duration at session start/end (seconds). Default 2.0.
     pub ramp_seconds: f64,
     /// Apply relative fixed-table loudness gains in stereo mixing, default true.
     /// This is not measured loudness normalisation and multichannel output ignores it.
     pub loudness_normalise: bool,
+    /// Carrier gain normalisation mode (`Rms` default for byte-identical legacy
+    /// `1/sqrt(N)` scaling; opt-in `PeakSafe` for guaranteed `|sample| <= master_amplitude`).
+    #[serde(default)]
+    pub normalization_mode: MixNormalizationMode,
 }
 
 impl Default for MixerConfig {
@@ -145,6 +179,7 @@ impl Default for MixerConfig {
             master_amplitude: 0.85,
             ramp_seconds: 2.0,
             loudness_normalise: true,
+            normalization_mode: MixNormalizationMode::Rms,
         }
     }
 }
@@ -373,7 +408,6 @@ impl MultiCarrierMixer {
 
         let n = self.config.carriers.len();
         let phase_offsets = &self.phase_offsets;
-        let weight = self.config.master_amplitude / (n as f32).sqrt();
         let loudness_gains = if self.config.loudness_normalise {
             let frequencies: Vec<f64> = self
                 .config
@@ -384,6 +418,20 @@ impl MultiCarrierMixer {
             relative_loudness_gains(&frequencies)
         } else {
             vec![1.0; n]
+        };
+        let weight = match self.config.normalization_mode {
+            MixNormalizationMode::Rms => self.config.master_amplitude / (n as f32).sqrt(),
+            MixNormalizationMode::PeakSafe => {
+                let l1_sum: f64 = self
+                    .config
+                    .carriers
+                    .iter()
+                    .enumerate()
+                    .map(|(i, cfg)| (cfg.amplitude as f64).abs() * loudness_gains[i])
+                    .sum();
+                let denom = l1_sum.max(1.0) as f32;
+                self.config.master_amplitude / denom
+            }
         };
         let sr = self.config.sample_rate as f64;
         let scale = 4294967296.0;
@@ -651,6 +699,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.1,
             loudness_normalise: false, // disable for deterministic tests
+            normalization_mode: MixNormalizationMode::Rms,
         }
     }
 
@@ -928,6 +977,7 @@ mod tests {
             master_amplitude: 1.0,
             ramp_seconds: 0.0,
             loudness_normalise: false,
+            normalization_mode: MixNormalizationMode::Rms,
         });
         let (left, _) = mixer.generate(2_000);
         // At sample 50 (~1.1 ms into a 5 ms raised-cosine rise), envelope must still be well below unity.
@@ -949,8 +999,94 @@ mod tests {
             master_amplitude: 1.0,
             ramp_seconds: 0.0,
             loudness_normalise: false,
+            normalization_mode: MixNormalizationMode::Rms,
         });
         let (tiny_l, _) = tiny_mixer.generate(2_000);
         assert!(tiny_l.iter().all(|s| s.is_finite() && s.abs() <= 1.01));
+    }
+
+    #[test]
+    fn peak_safe_mode_prevents_coherent_clipping_while_preserving_streaming_and_single_carrier() {
+        // 16 detuned carriers come into constructive alignment over 1.0 s: legacy Rms (1/sqrt(16))
+        // exceeds full scale (> 1.0), whereas PeakSafe bounds every sample <= master_amplitude.
+        let carriers: Vec<CarrierConfig> = (0..16)
+            .map(|i| CarrierConfig::binaural(200.0 + i as f64 * 3.0, 4.0, 1.0))
+            .collect();
+        let rms_mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers: carriers.clone(),
+            sample_rate: 48_000,
+            master_amplitude: 0.85,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+            normalization_mode: MixNormalizationMode::Rms,
+        });
+        let peak_mixer = MultiCarrierMixer::new(MixerConfig {
+            carriers,
+            sample_rate: 48_000,
+            master_amplitude: 0.85,
+            ramp_seconds: 0.0,
+            loudness_normalise: false,
+            normalization_mode: MixNormalizationMode::PeakSafe,
+        });
+        let (rms_l, rms_r) = rms_mixer.generate(48_000);
+        let rms_peak = rms_l
+            .iter()
+            .chain(rms_r.iter())
+            .map(|s| s.abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            rms_peak > 1.2,
+            "expected legacy 1/sqrt(16) coherent mix to exceed 1.0, got {rms_peak}"
+        );
+
+        let (safe_l, safe_r) = peak_mixer.generate(48_000);
+        let safe_peak = safe_l
+            .iter()
+            .chain(safe_r.iter())
+            .map(|s| s.abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            safe_peak <= 0.85 + 1e-6,
+            "PeakSafe mix must never exceed master_amplitude=0.85, got {safe_peak}"
+        );
+        assert!(safe_peak > 0.1, "PeakSafe mix must remain non-silent");
+
+        // Block streaming invariance holds bit-identically under PeakSafe.
+        let (mut chunk_l, mut chunk_r) = peak_mixer.generate_range(48_000, 0, 13_337);
+        let (tail_l, tail_r) = peak_mixer.generate_range(48_000, 13_337, 48_000 - 13_337);
+        chunk_l.extend(tail_l);
+        chunk_r.extend(tail_r);
+        assert_eq!(chunk_l, safe_l);
+        assert_eq!(chunk_r, safe_r);
+
+        // A single quiet carrier (amplitude 0.3 <= 1.0) matches Rms bit-identically under PeakSafe.
+        let single = vec![CarrierConfig::binaural(220.0, 6.0, 0.3)];
+        let single_rms = MultiCarrierMixer::new(MixerConfig {
+            carriers: single.clone(),
+            sample_rate: 48_000,
+            master_amplitude: 0.85,
+            ramp_seconds: 0.0,
+            loudness_normalise: true,
+            normalization_mode: MixNormalizationMode::Rms,
+        });
+        let single_safe = MultiCarrierMixer::new(MixerConfig {
+            carriers: single,
+            sample_rate: 48_000,
+            master_amplitude: 0.85,
+            ramp_seconds: 0.0,
+            loudness_normalise: true,
+            normalization_mode: MixNormalizationMode::PeakSafe,
+        });
+        assert_eq!(single_rms.generate(1024), single_safe.generate(1024));
+
+        // CarrierConfig::with_edge_ms resolves rate-scaled sample counts cleanly.
+        let c48 = CarrierConfig::isochronic(340.0, 10.0, 0.6)
+            .with_edge_ms(48_000, 5.0)
+            .expect("valid 5 ms at 48 kHz");
+        let c192 = CarrierConfig::isochronic(340.0, 10.0, 0.6)
+            .with_edge_ms(192_000, 5.0)
+            .expect("valid 5 ms at 192 kHz");
+        assert_eq!(c48.edge_samples, 240);
+        assert_eq!(c192.edge_samples, 960);
     }
 }
