@@ -231,6 +231,33 @@ def test_unreachable_queue_pool_database_degrades_health_fast(
     assert checks["api"] == "ok"
 
 
+def test_malformed_pool_size_starts_and_degrades_health(
+    restore_engine: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A postgres URL with ``FLUCTARA_DB_POOL_SIZE=abc`` must not abort startup.
+
+    ``/health`` reports the database degraded. The log names the exception
+    class and not the setting or the URL.
+    """
+    monkeypatch.setenv("FLUCTARA_DB_URL", "postgresql://fluctara.example/fluctara")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "abc")
+    engine_mod._engine = None
+    engine_mod._SessionLocal = None
+    with TestClient(create_app()) as client:
+        response = client.get("/health")
+    captured = capsys.readouterr().out
+    assert response.status_code == 200
+    body = response.json()
+    assert body["database"] == "unavailable"
+    assert body["status"] == "degraded"
+    assert body["api"] == "ok"
+    assert "process database open failed: ValueError" in captured
+    assert "abc" not in captured
+    assert "postgresql://fluctara.example/fluctara" not in captured
+
+
 def test_health_route_is_sync_and_no_async_route_blocks_event_loop_on_get_db() -> None:
     """Every ``get_db`` route across ``ROUTERS`` and ``/health`` must be event-loop safe."""
     from fluctara.ops.service_health import probe_router

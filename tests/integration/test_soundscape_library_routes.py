@@ -250,6 +250,13 @@ def test_build_route_refuses_oversized_and_standalone_receipts(
     assert "standalone_asset" in str(standalone.json())
 
 
+def test_audio_window_fills_then_the_next_test_starts_empty(render_client: TestClient) -> None:
+    """The session app's audio limiter must not keep its budget after this test returns."""
+    statuses = [render_client.get("/api/v1/audio/rate-limit-probe").status_code for _ in range(31)]
+    assert 429 not in statuses[:-1]
+    assert statuses[-1] == 429
+
+
 def test_environmental_mix_isochronic_and_nyquist_probe_band_refusal(
     render_client: TestClient,
 ) -> None:

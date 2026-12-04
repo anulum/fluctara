@@ -313,3 +313,13 @@ def test_trusted_proxy_hops_are_skipped_from_the_right() -> None:
     assert client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 429
     assert client.get("/test", headers={"X-Forwarded-For": "10.0.0.2"}).status_code == 200
     assert client.get("/test", headers={"X-Forwarded-For": " , ,"}).status_code == 200
+
+
+def test_reset_clears_a_filled_process_local_window() -> None:
+    """A filled window admits again after the process-local buckets are dropped."""
+    app = _make_app(max_requests=1)
+    client = TestClient(app)
+    assert client.get("/test").status_code == 200
+    assert client.get("/test").status_code == 429
+    RateLimiterMiddleware.reset_all_local_buckets()
+    assert client.get("/test").status_code == 200

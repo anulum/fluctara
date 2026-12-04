@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import ipaddress
 import time
+import weakref
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -69,6 +70,10 @@ class RateLimitPolicy:
 class RateLimiterMiddleware:
     """Pure-ASGI sliding-window limiter. One instance holds every budget.
 
+    Process-local observations live on that instance for the life of the app.
+    :meth:`reset_all_local_buckets` drops them between tests. A shared counter
+    store is left untouched, and the configured windows stay as they are.
+
     ``path_prefix`` may be a single prefix or a tuple of prefixes; a tuple
     shares ONE per-IP budget across all its prefixes (one policy = one
     bucket map), which is the intent when several route families form a
@@ -83,6 +88,8 @@ class RateLimiterMiddleware:
     :class:`~fluctara.middleware.shared_counters.SharedCounterStore` enforces one
     budget across all worker processes under ``namespace``.
     """
+
+    _live: ClassVar[weakref.WeakSet[RateLimiterMiddleware]] = weakref.WeakSet()
 
     def __init__(
         self,
@@ -123,6 +130,21 @@ class RateLimiterMiddleware:
         self._trusted_proxies = trusted_proxies or frozenset()
         self._counter_store = counter_store
         self._states: dict[str, dict[str, Any]] = {}
+        RateLimiterMiddleware._live.add(self)
+
+    def reset_local_buckets(self) -> None:
+        """Forget this instance's process-local observations.
+
+        Every policy namespace is cleared. Shared counter-store rows and the
+        configured limits are not changed.
+        """
+        self._states.clear()
+
+    @classmethod
+    def reset_all_local_buckets(cls) -> None:
+        """Clear process-local buckets on every limiter that is still alive."""
+        for limiter in list(cls._live):
+            limiter.reset_local_buckets()
 
     @property
     def _buckets(self) -> dict[str, list[float]]:

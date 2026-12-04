@@ -76,6 +76,10 @@ def _ensure_hydrated(
 
 def _lazy_tracker() -> OutcomeTracker:
     global _tracker
+    # A closed connection left in the process singleton (for example the same
+    # object the clinical routes closed) must not be handed to the next record.
+    if _tracker is not None and _tracker.is_closed():
+        _tracker = None
     if _tracker is None:
         from fluctara.clinical.outcomes import OutcomeTracker
         from fluctara.config import sibling_db_path

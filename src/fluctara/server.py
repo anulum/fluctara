@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -38,6 +39,8 @@ from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
 from fluctara.size_limits import MAX_EXPERIENCE_BYTES
+
+_log = logging.getLogger(__name__)
 
 _STATIC_DIR = Path(__file__).parent / "static"
 
@@ -131,6 +134,24 @@ if not _configured_auth_secret() and not is_production():
     )
 
 
+def _open_process_database() -> None:
+    """Create the process engine before the first request is served.
+
+    ``/health`` only probes the database. When that probe is also the first
+    ``get_engine`` call, it runs ``create_all`` for the whole schema and the
+    closed-loop flock test measures that DDL as a stalled health check.
+    Any failure, including a malformed pool setting, is logged by exception
+    class alone. Startup finishes, and ``/health`` reports the database
+    degraded, as it did before this open moved into the lifespan.
+    """
+    try:
+        from fluctara.db.engine import get_engine
+
+        get_engine()
+    except Exception as exc:
+        _log.warning("process database open failed: %s", type(exc).__name__)
+
+
 def _compose_lifespan(redis_url: str | None) -> Any:
     """Build the app lifespan: route warm-up always, backplane when configured.
 
@@ -148,6 +169,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         from fluctara.studio.export_lifecycle import resume_studio_exports, stop_studio_exports
 
         materialise_included_routers(app_.routes)
+        await anyio.to_thread.run_sync(_open_process_database)
         # Queued renders admitted before a restart continue once workers start.
         resume_render_queue(app_)
         resume_studio_exports(app_)

@@ -12,6 +12,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from fluctara.clinical.outcomes import OutcomeTracker
 
 
@@ -127,3 +129,49 @@ class TestLegacyMigration:
         assert tracker.get("legacy1") is not None
         assert len(tracker.list_recent()) == 1
         tracker.close()
+
+
+def test_a_closed_shared_tracker_is_replaced_for_the_next_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Closing the clinical singleton must not leave intelligence writing to that connection."""
+    import fluctara.api.v1.clinical as clinical_mod
+    import fluctara.api.v1.intelligence as intelligence_mod
+    from fluctara.api.v1.clinical import reset_outcome_tracker
+
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setattr(clinical_mod, "_tracker", None)
+    monkeypatch.setattr(intelligence_mod, "_tracker", None)
+    shared = OutcomeTracker(tmp_path / "outcomes.db")
+    shared.record(protocol_id="shared", duration_s=1.0, user_id="subject")
+    clinical_mod._tracker = shared
+    intelligence_mod._tracker = shared
+
+    reset_outcome_tracker()
+
+    assert shared.is_closed()
+    assert clinical_mod._tracker is None
+    fresh = intelligence_mod._lazy_tracker()
+    assert fresh is not shared
+    recorded = fresh.record(protocol_id="reopened", duration_s=1.0, user_id="subject")
+    assert recorded.protocol_id == "reopened"
+    with pytest.raises(sqlite3.ProgrammingError):
+        shared.record(protocol_id="closed", duration_s=1.0)
+    fresh.close()
+
+
+def test_a_closed_memory_tracker_with_no_file_stays_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Erasure must not create outcomes.db just because a closed in-memory store is installed."""
+    import fluctara.api.v1.clinical as clinical_mod
+    from fluctara.api.v1.clinical import existing_outcome_tracker
+
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setattr(clinical_mod, "_tracker", None)
+    memory = OutcomeTracker(":memory:")
+    clinical_mod._tracker = memory
+    memory.close()
+
+    assert existing_outcome_tracker() is None
+    assert not (tmp_path / "outcomes.db").is_file()

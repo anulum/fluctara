@@ -134,6 +134,22 @@ def _no_project_thread_outlives_its_module(request: pytest.FixtureRequest) -> It
 
 
 @pytest.fixture(autouse=True)
+def _reset_process_local_rate_limits() -> Iterator[None]:
+    """Drop in-memory rate-limit observations between tests.
+
+    The suite's session-scoped app keeps the limiter instances, and the audio
+    budget is 30 requests per minute. Without this, a later probe in the same
+    process receives 429 before the handler can refuse the payload. Shared
+    counter rows are left in place; production limits are not raised.
+    """
+    from fluctara.middleware.rate_limiter import RateLimiterMiddleware
+
+    RateLimiterMiddleware.reset_all_local_buckets()
+    yield
+    RateLimiterMiddleware.reset_all_local_buckets()
+
+
+@pytest.fixture(autouse=True)
 def _restore_audio_engine_hooks() -> Iterator[None]:
     yield
     for name, value in _AUDIO_ENGINE_ORIGINALS.items():

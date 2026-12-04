@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Closed outcome tracker, pure-ASGI local budget, and health schema probe)
+
+- A process-wide `OutcomeTracker` that another caller had closed stayed in the intelligence singleton, so a later `PATCH /api/v1/sessions` raised `sqlite3.ProgrammingError: Cannot operate on a closed database`. The clinical route tests no longer leave one shared tracker installed after they return. `close` still marks a store closed, and the getters still open a new store instead of reusing it. A closed store with no `outcomes.db` still counts as absent for erasure.
+- Process-local observations on the pure-ASGI `RateLimiterMiddleware` are cleared between tests. The session-scoped app was sharing the audio policy's 30-request window, so a Nyquist refusal later in the same process came back as 429. Limits and windows are unchanged. Shared counter-store rows are not cleared.
+- App startup opens the process database before serving. `/health` no longer pays for `create_all` on its first probe. A failure, including `FLUCTARA_DB_POOL_SIZE=abc`, is logged by exception class only. The process still starts, and `/health` reports the database degraded.
+
 ### Fixed (2026-12-04 — Stream signature shape and HKDF known answer)
 
 - **A stream signature that is not 64 lowercase hex characters is refused.** `GET /api/v1/stream/audio` answers 401 with `Invalid or expired stream token` instead of failing inside the comparison. The HKDF salt and info are pinned by a known-answer test.

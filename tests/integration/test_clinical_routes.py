@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,35 @@ def _fresh_client() -> TestClient:
     _tok = create_token("test", _AUTH_SECRET)
     c.headers["Authorization"] = f"Bearer {_tok}"
     return c
+
+
+@pytest.fixture(autouse=True)
+def _undo_fresh_client_aliases() -> Iterator[None]:
+    """Remove the shared in-memory tracker ``_fresh_client`` leaves behind.
+
+    The helper points both singletons at one object. A later
+    ``reset_outcome_tracker`` closes that object and clears only the clinical
+    global, so the intelligence singleton kept a closed connection.
+    """
+    saved_clinical = clinical_mod._tracker
+    saved_intelligence = intelligence_mod._tracker
+    saved_recommender = intelligence_mod._recommender
+    yield
+    installed: list[OutcomeTracker] = []
+    for tracker in (clinical_mod._tracker, intelligence_mod._tracker):
+        if (
+            tracker is not None
+            and tracker is not saved_clinical
+            and tracker is not saved_intelligence
+            and tracker not in installed
+        ):
+            installed.append(tracker)
+    for tracker in installed:
+        if not tracker.is_closed():
+            tracker.close()
+    clinical_mod._tracker = saved_clinical
+    intelligence_mod._tracker = saved_intelligence
+    intelligence_mod._recommender = saved_recommender
 
 
 @pytest.fixture(autouse=True)

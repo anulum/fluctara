@@ -44,8 +44,12 @@ def _lazy_tracker() -> OutcomeTracker:
 
     It used to open a process-local in-memory database, so recorded outcomes vanished on
     every restart and the intelligence routes, which read ``outcomes.db``, never saw them.
+    A tracker another module closed (the clinical and intelligence routes have been
+    pointed at one shared object) is not reused: the next caller opens a new store.
     """
     global _tracker
+    if _tracker is not None and _tracker.is_closed():
+        _tracker = None
     if _tracker is None:
         from fluctara.config import sibling_db_path
 
@@ -56,13 +60,16 @@ def _lazy_tracker() -> OutcomeTracker:
 def existing_outcome_tracker() -> OutcomeTracker | None:
     """The outcome store when outcomes can exist: the live tracker, or one over the file.
 
-    ``None`` when no tracker was made and ``outcomes.db`` does not exist, so a rights job
-    does not create an empty database.
+    ``None`` when no open tracker was made and ``outcomes.db`` does not exist, so a rights
+    job does not create an empty database. A closed tracker counts as absent.
     """
     from pathlib import Path
 
     from fluctara.config import sibling_db_path
 
+    global _tracker
+    if _tracker is not None and _tracker.is_closed():
+        _tracker = None
     if _tracker is None and not Path(sibling_db_path("outcomes.db")).is_file():
         return None
     return _lazy_tracker()

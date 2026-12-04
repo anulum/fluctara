@@ -107,6 +107,7 @@ class OutcomeTracker:
 
     def __init__(self, db_path: str | Path = ":memory:"):
         """Open the outcome store and annotate known legacy ARSIS links additively."""
+        self._closed = False
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_OUTCOMES)
@@ -401,8 +402,13 @@ class OutcomeTracker:
         """
         return asdict(outcome)
 
+    def is_closed(self) -> bool:
+        """Return whether :meth:`close` has released this store's connection."""
+        return self._closed
+
     def close(self) -> None:
         """Release the outcome store's SQLite connection."""
+        self._closed = True
         self._conn.close()
 
 
