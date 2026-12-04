@@ -76,6 +76,7 @@ from tools.public_sensory_guide import (
     validate_guide_payload,
 )
 from tools.public_sensory_lab import build_lab_payload, validate_lab_payload
+from tools.public_sensory_layers import build_layers_payload, validate_layers_payload
 from tools.public_sensory_loops import build_loop_choreography, validate_loop_choreography
 from tools.public_site_gate import STALE_OR_UNSAFE_COPY, SiteParser, validate_strict_page
 from tools.public_site_shell import BASE_URL, breadcrumb, footer, navigation, page_head
@@ -328,6 +329,7 @@ def build_snapshot(
     loop_dicts = [loop.to_dict() for loop in loops]
     guide = build_guide_payload(catalog, interfaces, loop_dicts, links)
     anatomy = build_anatomy_payload(catalog)
+    layers = build_layers_payload()
     loop_choreography = build_loop_choreography(interfaces=specs, loops=loops)
     lab = build_lab_payload(catalog, interfaces, loop_dicts)
     snapshot: dict[str, object] = {
@@ -345,6 +347,7 @@ def build_snapshot(
         "loop_choreography": loop_choreography,
         "guide": guide,
         "anatomy": anatomy,
+        "layers": layers,
         "lab": lab,
         "live_scenarios": {key: dict(value) for key, value in LIVE_SCENARIOS.items()},
     }
@@ -551,6 +554,14 @@ def validate_snapshot(
         raise SensorySiteError("anatomy must be a mapping")
     try:
         validate_anatomy_payload(anatomy, catalog)
+    except ValueError as error:
+        raise SensorySiteError(str(error)) from error
+
+    layers = snapshot.get("layers")
+    if not isinstance(layers, Mapping):
+        raise SensorySiteError("layers must be a mapping")
+    try:
+        validate_layers_payload(layers)
     except ValueError as error:
         raise SensorySiteError(str(error)) from error
 
@@ -980,6 +991,7 @@ def render_html(
                 "sensory-data.js",
                 "sensory-map.js",
                 "sensory-anatomy.js",
+                "sensory-layers.js",
                 "sensory-guide.js",
                 "sensory-lab.js",
             ),

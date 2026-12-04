@@ -781,7 +781,7 @@
       var keptRipples = [];
       for (var r = 0; r < loopRuntime.ripples.length; r += 1) {
         var rp = loopRuntime.ripples[r];
-        var ru = (ts - rp.startTs) / rp.dur;
+        var ru = Math.max(0, (ts - rp.startTs) / rp.dur);
         if (ru >= 1) {
           if (rp.el && rp.el.parentNode) {
             rp.el.parentNode.removeChild(rp.el);
@@ -1586,6 +1586,9 @@
       document.querySelectorAll('[data-internal="1"]').forEach(function (el) {
         el.classList.toggle('is-hidden', !state.showInternal);
       });
+      if (typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+      }
     });
   }
 
@@ -1722,6 +1725,9 @@
       renderLoopOverlay();
       renderLoops();
       renderInspector();
+      if (typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('fluctara:sensory-sync'));
+      }
       return true;
     },
     setRigHighlight: function (siteIds) {
@@ -1737,6 +1743,16 @@
         figureId: state.figureId,
         proportionId: state.proportionId,
         reducedMotion: state.reducedMotion,
+        showInternal: state.showInternal,
+        labSim: state.labSim
+          ? {
+              enabled: true,
+              breathBpm: state.labSim.breathBpm,
+              quality: state.labSim.quality,
+              noise: state.labSim.noise,
+              a2dpWireless: state.labSim.a2dpWireless,
+            }
+          : null,
       };
     },
   });

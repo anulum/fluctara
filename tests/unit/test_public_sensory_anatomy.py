@@ -110,6 +110,24 @@ def test_validate_anatomy_payload_refuses_every_missing_or_drifted_field() -> No
             DEVICE_CATALOG,
         )
 
+    with pytest.raises(ValueError, match="distinct silhouette_back_path"):
+        validate_anatomy_payload(
+            {
+                **anatomy,
+                "figures": [
+                    {**figs[0], "silhouette_back_path": figs[0]["silhouette_path"]},
+                    *figs[1:],
+                ],
+            },
+            DEVICE_CATALOG,
+        )
+
+    with pytest.raises(ValueError, match="missing relief_front or relief_back"):
+        validate_anatomy_payload(
+            {**anatomy, "figures": [{**figs[0], "relief_front": " "}, *figs[1:]]},
+            DEVICE_CATALOG,
+        )
+
     with pytest.raises(ValueError, match="missing text_alternative"):
         validate_anatomy_payload(
             {**anatomy, "figures": [{**figs[0], "text_alternative": ""}, *figs[1:]]},
@@ -224,6 +242,10 @@ def test_deterministic_body_figure_generator_and_layout_solver() -> None:
     male = GENERATED_FIGURES["male"]
     assert neutral.silhouette_front != female.silhouette_front
     assert neutral.silhouette_front != male.silhouette_front
+    assert neutral.silhouette_back != neutral.silhouette_front
+    assert female.silhouette_back != female.silhouette_front
+    assert male.silhouette_back != male.silhouette_front
+    assert neutral.relief_front and neutral.relief_back
     assert neutral.strap_y == 261 and female.strap_y == 268 and male.strap_y == 256
     assert len(neutral.silhouette_compact) < len(neutral.silhouette_front)
     assert neutral.spine_back and neutral.internal_front and neutral.internal_back

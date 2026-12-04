@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-04 — Multi-layer physiological body atlas, posterior silhouette, volumetric relief, and organ dynamics on `/sensory/`)
+
+- Added a distinct posterior anatomical silhouette (`silhouette_back_path`) and always-on anterior/posterior volumetric contour relief (`relief_front`, `relief_back`) across all three clinical body figure variants (`neutral`, `female`, `male`) in `tools/public_sensory_figure.py` and `tools/public_sensory_anatomy.py`.
+- Added the deterministic five-system physiological layer generator (`tools/public_sensory_layers.py`, schema `fluctara.sensory-layers.v1`) projecting primary-source-cited cutaneous receptor density, central and autonomic nervous system (including cranial nerve X / vagus and auricular vagus), cardiopulmonary and arterial Pulse Transit Time conduit, surface myography (`sEMG`) and craniofacial artefact map, and skeletal/craniometric landmarks into `docs/site/js/sensory-data.js`.
+- Added the strict-CSP zero-inline-style client layer switcher and SVG-attribute physiological dynamics controller (`docs/site/js/sensory-layers.js`), providing seven anatomical layer modes (`composite`, five individual systems, and `all`), diaphragm respiratory excursion synced to the closed-loop simulator breath cadence, traveling arterial Pulse Transit Time wave indicators, and immediate reduced-motion and hidden-tab halts.
+- Clamped arrival-ripple elapsed fractions to non-negative values in `docs/site/js/sensory-map.js` so out-of-order vsync timestamps never emit negative SVG `<circle r>` attributes.
+
 ### Fixed (2026-12-04 — Align landing on-sale purchase test with single authoritative prebuilt CTA block)
 
 - Updated `tests/unit/test_landing_purchase.py` to expect the single authoritative `"Browse direct downloads"` call to action inside `#prebuilt-programmes` before the featured shelf, matching the streamlined landing page (`6b3bc75b`) and `tools/public_catalogue_site.py:replace_landing_ctas`, and added fail-closed negative controls verifying zero or duplicate `catalogue-cta` marker pairs raise `PublicationError`.

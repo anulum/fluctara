@@ -185,6 +185,23 @@
     }
   }
 
+  function ensureReliefPath(viewEl, id, dValue) {
+    if (!viewEl) {
+      return;
+    }
+    var pathEl = document.getElementById(id);
+    if (!pathEl) {
+      pathEl = svgEl('path', { id: id, class: 'anatomy-relief', 'aria-hidden': 'true', d: '' });
+      var internalEl = viewEl.querySelector('[data-internal="1"]');
+      if (internalEl) {
+        viewEl.insertBefore(pathEl, internalEl);
+      } else {
+        viewEl.appendChild(pathEl);
+      }
+    }
+    pathEl.setAttribute('d', dValue || '');
+  }
+
   function applyFigure() {
     var fig = figuresById[state.figureId] || anatomy.figures[0];
     var prop = propsById[state.proportionId] || anatomy.proportions[0];
@@ -198,6 +215,8 @@
           : fig.silhouette_path;
       bodySil.setAttribute('d', silPath);
     }
+    ensureReliefPath(viewFrontEl, 'anatomy-relief-front', fig.relief_front);
+    ensureReliefPath(viewBackEl, 'anatomy-relief-back', fig.relief_back);
     if (frontLandmarks) {
       frontLandmarks.setAttribute('d', fig.front_landmarks);
     }
@@ -246,6 +265,13 @@
       typeof window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame === 'function'
     ) {
       window.FLUCTARA_SENSORY_CONTROLLER.setAnatomyFrame(fig.id, prop.scale_x, prop.id);
+    }
+    if (typeof CustomEvent === 'function') {
+      document.dispatchEvent(
+        new CustomEvent('fluctara:anatomy-sync', {
+          detail: { figureId: fig.id, proportionId: prop.id, view: state.view },
+        })
+      );
     }
   }
 
@@ -500,6 +526,13 @@
       return false;
     },
     syncViewBox: syncResponsiveViewBox,
+    getState: function () {
+      return {
+        view: state.view,
+        figureId: state.figureId,
+        proportionId: state.proportionId,
+      };
+    },
   });
 
   loadStoredPreference();

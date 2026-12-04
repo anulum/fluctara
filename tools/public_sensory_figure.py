@@ -116,6 +116,8 @@ class GeneratedFigure:
     silhouette_front: str
     silhouette_back: str
     silhouette_compact: str
+    relief_front: str
+    relief_back: str
     details_front: str
     details_back: str
     spine_back: str
@@ -137,39 +139,16 @@ def _add(origin: Point2D, delta: Point2D, scale: float = 1.0) -> Point2D:
     return (origin[0] + delta[0] * scale, origin[1] + delta[1] * scale)
 
 
-def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str, Point2D]]:
-    """Build the right-hand contour offsets (x >= 0) from vertex clockwise to crotch."""
+def _arm_contour(
+    params: FigureWidthParams,
+    *,
+    dorsal: bool = False,
+) -> tuple[list[ContourPoint], dict[str, Point2D]]:
+    """Build the right-hand upper-limb contour from deltoid to axilla."""
 
     s_w = params.shoulder
-    c_w = params.chest
-    w_w = params.waist
-    h_w = params.hip
-    nk = params.neck
     aw = params.arm
-    lw = params.leg
     y = LANDMARK_Y
-
-    pts: list[ContourPoint] = [
-        (0.0, y["vertex"], 0),
-        (15.0, y["vertex"] + 2, 0),
-        (25.0, y["vertex"] + 9, 0),
-        (30.5, y["vertex"] + 21, 0),
-        (31.5, y["eye"] - 6, 0),
-        (33.0, y["eye"] - 1, 1),
-        (37.0, y["eye"] + 3, 0),
-        (37.5, y["eye"] + 12, 0),
-        (37.0, y["nose"] + 2, 0),
-        (35.5, y["nose"] + 8, 0),
-        (31.5, y["nose"] + 11, 1),
-        (28.0, y["mouth"] + 5, 0),
-        (21.0, y["chin"] - 6, 0),
-        (nk + 1, y["chin"] + 1, 1),
-        (nk, y["neck"] + 6, 0),
-        (nk + 9, y["shoulder"] - 13, 0),
-        (s_w * 0.62, y["shoulder"] - 5, 0),
-        (s_w - 9, y["shoulder"] - 1, 0),
-        (s_w - 1, y["shoulder"] + 8, 0),
-    ]
 
     joint = (s_w - 12, y["shoulder"] + 11)
     mid_upper = (s_w + 2, y["axilla"] + 26)
@@ -180,7 +159,18 @@ def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str
     fingertip = (s_w + 51, y["crotch"] + 70)
 
     axis = [joint, mid_upper, elbow, mid_forearm, wrist, knuckle, fingertip]
-    half = [15 * aw, 14.5 * aw, 10.5 * aw, 12.5 * aw, 8.5 * aw, 13 * aw, 10 * aw]
+    elbow_w = 11.4 if dorsal else 10.5
+    forearm_w = 13.0 if dorsal else 12.5
+    upper_w = 14.8 if dorsal else 14.5
+    half = [
+        15 * aw,
+        upper_w * aw,
+        elbow_w * aw,
+        forearm_w * aw,
+        8.5 * aw,
+        13 * aw,
+        10 * aw,
+    ]
     tang = [
         _norm(
             (
@@ -206,7 +196,7 @@ def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str
         _add(fingertip, t_t, 3),
         _add(_add(fingertip, n_t, -half[6] * 0.75), t_t, -3),
     ]
-    arm_contour: list[tuple[Point2D, int]] = [
+    arm_pts: list[tuple[Point2D, int]] = [
         (lat[1], 0),
         (lat[2], 0),
         (lat[3], 0),
@@ -228,9 +218,54 @@ def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str
         (med[2], 0),
         (med[1], 0),
     ]
-    for point, corner in arm_contour:
-        pts.append((point[0], point[1], corner))
+    contour = [(point[0], point[1], corner) for point, corner in arm_pts]
+    arm_refs: dict[str, Point2D] = {
+        "W": wrist,
+        "K": knuckle,
+        "T": fingertip,
+        "nW": n_w,
+        "Mu": mid_upper,
+        "E": elbow,
+        "F": mid_forearm,
+        "J": joint,
+    }
+    return contour, arm_refs
 
+
+def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str, Point2D]]:
+    """Build the anterior right-hand contour offsets (x >= 0) from vertex clockwise to crotch."""
+
+    s_w = params.shoulder
+    c_w = params.chest
+    w_w = params.waist
+    h_w = params.hip
+    nk = params.neck
+    lw = params.leg
+    y = LANDMARK_Y
+
+    pts: list[ContourPoint] = [
+        (0.0, y["vertex"], 0),
+        (15.0, y["vertex"] + 2, 0),
+        (25.0, y["vertex"] + 9, 0),
+        (30.5, y["vertex"] + 21, 0),
+        (31.5, y["eye"] - 6, 0),
+        (33.0, y["eye"] - 1, 1),
+        (37.0, y["eye"] + 3, 0),
+        (37.5, y["eye"] + 12, 0),
+        (37.0, y["nose"] + 2, 0),
+        (35.5, y["nose"] + 8, 0),
+        (31.5, y["nose"] + 11, 1),
+        (28.0, y["mouth"] + 5, 0),
+        (21.0, y["chin"] - 6, 0),
+        (nk + 1, y["chin"] + 1, 1),
+        (nk, y["neck"] + 6, 0),
+        (nk + 9, y["shoulder"] - 13, 0),
+        (s_w * 0.62, y["shoulder"] - 5, 0),
+        (s_w - 9, y["shoulder"] - 1, 0),
+        (s_w - 1, y["shoulder"] + 8, 0),
+    ]
+    arm_pts, arm_refs = _arm_contour(params, dorsal=False)
+    pts.extend(arm_pts)
     pts.extend(
         [
             (c_w + 3, y["axilla"], 1),
@@ -264,14 +299,76 @@ def _right_half(params: FigureWidthParams) -> tuple[list[ContourPoint], dict[str
             (0.0, y["crotch"], 1),
         ]
     )
-    arm_refs: dict[str, Point2D] = {
-        "W": wrist,
-        "K": knuckle,
-        "T": fingertip,
-        "nW": n_w,
-        "Mu": mid_upper,
-    }
     return pts, arm_refs
+
+
+def _right_half_back(params: FigureWidthParams) -> list[ContourPoint]:
+    """Build a distinct posterior right-hand contour preserving posterior sensor envelopes."""
+
+    s_w = params.shoulder
+    c_w = params.chest
+    w_w = params.waist
+    h_w = params.hip
+    nk = params.neck
+    lw = params.leg
+    y = LANDMARK_Y
+
+    pts: list[ContourPoint] = [
+        (0.0, y["vertex"], 0),
+        (16.0, y["vertex"] + 2, 0),
+        (26.0, y["vertex"] + 9, 0),
+        (31.5, y["vertex"] + 22, 0),
+        (32.5, y["eye"] - 4, 0),
+        (34.0, y["eye"] - 1, 1),
+        (37.5, y["eye"] + 4, 0),
+        (38.0, y["eye"] + 13, 0),
+        (37.4, y["nose"] + 3, 0),
+        (36.0, y["nose"] + 9, 0),
+        (30.5, y["nose"] + 13, 1),
+        (26.0, y["mouth"] + 4, 0),
+        (nk + 5.5, y["chin"] - 3, 0),
+        (nk + 2.8, y["neck"] + 3, 0),
+        (nk + 13.0, y["shoulder"] - 15, 0),
+        (s_w * 0.66, y["shoulder"] - 6, 0),
+        (s_w - 7.5, y["shoulder"] - 1, 0),
+        (s_w + 0.5, y["shoulder"] + 9, 0),
+    ]
+    arm_pts, _ = _arm_contour(params, dorsal=True)
+    pts.extend(arm_pts)
+    pts.extend(
+        [
+            (c_w + 4.5, y["axilla"] + 1, 1),
+            (c_w + 2.0, y["axilla"] + 20, 0),
+            (c_w - 3.5, y["xiphoid"] - 4, 0),
+            (w_w + 2.5, y["xiphoid"] + 18, 0),
+            (w_w - 1.5, y["waist"] + 1, 0),
+            (w_w + 4.0, y["navel"] + 14, 0),
+            (h_w - 3.5, y["iliac"] + 6, 0),
+            (h_w + 2.5, y["hip"] - 4, 0),
+            (h_w + 1.5, y["crotch"] + 10, 0),
+            (h_w - 6.5 * lw, y["crotch"] + 48, 0),
+            (43.5 * lw, y["knee"] - 32, 0),
+            (39.0 * lw, y["knee"] + 2, 0),
+            (46.5 * lw, y["calf"] - 8, 0),
+            (46.0 * lw, y["calf"] + 14, 0),
+            (35.0 * lw, y["calf"] + 60, 0),
+            (25.5 * lw, y["ankle"] - 2, 0),
+            (28.5 * lw, y["ankle"] + 16, 0),
+            (30.0 * lw, SOLE_Y - 5, 0),
+            (27.5 * lw, SOLE_Y, 1),
+            (11.5, SOLE_Y, 1),
+            (11.0, SOLE_Y - 8, 0),
+            (12.5, y["ankle"] + 1, 0),
+            (13.0, y["calf"] + 46, 0),
+            (15.5, y["calf"] - 2, 0),
+            (11.0, y["knee"] + 4, 0),
+            (9.5, y["knee"] - 22, 0),
+            (7.0 * lw, y["crotch"] + 70, 0),
+            (4.0, y["crotch"] + 22, 0),
+            (0.0, y["crotch"] + 4, 1),
+        ]
+    )
+    return pts
 
 
 def _absolute(points: list[ContourPoint]) -> list[ContourPoint]:
@@ -625,6 +722,128 @@ def _solve_layout(
     return result
 
 
+def _build_relief(
+    params: FigureWidthParams,
+    arm: Mapping[str, Point2D],
+) -> tuple[str, str]:
+    """Build subtle always-on anatomical contour relief strokes for anterior and posterior views."""
+
+    s_w = params.shoulder
+    c_w = params.chest
+    w_w = params.waist
+    h_w = params.hip
+    nk = params.neck
+    lw = params.leg
+    y = LANDMARK_Y
+    ax = AXIS_X
+    elbow = arm["E"]
+
+    relief_front_parts = [
+        # Sternocleidomastoid V-lines into the suprasternal notch.
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (nk + 3):.0f} {y['chin'] - 1:.0f}"
+                f"Q{ax + s * (nk - 2):.0f} {y['neck'] + 10:.0f} "
+                f"{ax + s * 6:.0f} {y['shoulder'] - 5:.0f}"
+            )
+        ),
+        # Suprasternal notch arc and deltopectoral grooves.
+        (
+            f"M{ax - 7:.0f} {y['shoulder'] - 5:.0f}"
+            f"Q{ax:.0f} {y['shoulder']:.0f} {ax + 7:.0f} {y['shoulder'] - 5:.0f}"
+        ),
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (s_w - 22):.0f} {y['shoulder'] + 2:.0f}"
+                f"Q{ax + s * (c_w + 4):.0f} {y['axilla'] - 10:.0f} "
+                f"{ax + s * (c_w - 2):.0f} {y['axilla'] + 4:.0f}"
+            )
+        ),
+        # Linea alba and rectus abdominis lateral contour hints.
+        f"M{ax:.0f} {y['xiphoid'] + 8:.0f}V{y['navel'] - 5:.0f}",
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * 18:.0f} {y['xiphoid'] + 16:.0f}"
+                f"Q{ax + s * 20:.0f} {y['waist'] + 6:.0f} "
+                f"{ax + s * 15:.0f} {y['iliac'] + 4:.0f}"
+            )
+        ),
+        # Iliac crest & inguinal V-contour.
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (h_w - 14):.0f} {y['iliac'] + 12:.0f}"
+                f"Q{ax + s * (w_w * 0.52):.0f} {y['hip'] + 2:.0f} "
+                f"{ax + s * 11:.0f} {y['crotch'] - 6:.0f}"
+            )
+        ),
+        # Anterior cubital crease, quadriceps rectus sweep, and tibial crest.
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (elbow[0] - 6):.0f} {elbow[1] + 2:.0f}"
+                f"Q{ax + s * elbow[0]:.0f} {elbow[1] + 5:.0f} "
+                f"{ax + s * (elbow[0] + 6):.0f} {elbow[1] + 1:.0f}"
+            )
+        ),
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (32 * lw):.0f} {y['crotch'] + 42:.0f}"
+                f"Q{ax + s * (29 * lw):.0f} {y['knee'] - 54:.0f} "
+                f"{ax + s * (26 * lw):.0f} {y['knee'] - 16:.0f}"
+                f"M{ax + s * (25 * lw):.0f} {y['knee'] + 16:.0f}"
+                f"Q{ax + s * (23 * lw):.0f} {y['calf'] + 20:.0f} "
+                f"{ax + s * (22 * lw):.0f} {y['ankle'] - 6:.0f}"
+            )
+        ),
+    ]
+
+    relief_back_parts = [
+        # Occipital-nuchal midline furrow and upper trapezius slope.
+        f"M{ax:.0f} {y['eye'] + 10:.0f}V{y['neck'] + 14:.0f}",
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (nk + 2):.0f} {y['neck'] + 2:.0f}"
+                f"Q{ax + s * (s_w * 0.42):.0f} {y['shoulder'] - 8:.0f} "
+                f"{ax + s * (s_w - 18):.0f} {y['shoulder'] + 4:.0f}"
+            )
+        ),
+        # Scapular spine ridge and posterior deltoid fold.
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * 19:.0f} {y['shoulder'] + 15:.0f}"
+                f"Q{ax + s * (s_w * 0.48):.0f} {y['shoulder'] + 8:.0f} "
+                f"{ax + s * (s_w - 24):.0f} {y['shoulder'] + 12:.0f}"
+                f"M{ax + s * (s_w - 16):.0f} {y['shoulder'] + 18:.0f}"
+                f"Q{ax + s * (c_w + 6):.0f} {y['axilla'] - 4:.0f} "
+                f"{ax + s * (c_w + 1):.0f} {y['axilla'] + 12:.0f}"
+            )
+        ),
+        # Paraspinal erector groove and sacral dimples (PSIS).
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * 11:.0f} {y['axilla'] + 10:.0f}"
+                f"Q{ax + s * 10:.0f} {y['waist']:.0f} "
+                f"{ax + s * 12:.0f} {y['iliac'] - 4:.0f}"
+                f"M{ax + s * 16:.0f} {y['iliac'] + 12:.0f}a2.5 2.5 0 1 0 {s * 0.1:.1f} 0.1"
+            )
+        ),
+        # Posterior olecranon curve, popliteal fossa, and gastrocnemius-Achilles chevron.
+        _mirror_pair(
+            lambda s: (
+                f"M{ax + s * (elbow[0] - 5):.0f} {elbow[1] + 2:.0f}"
+                f"Q{ax + s * elbow[0]:.0f} {elbow[1] - 4:.0f} "
+                f"{ax + s * (elbow[0] + 5):.0f} {elbow[1] + 2:.0f}"
+                f"M{ax + s * (27 * lw):.0f} {y['calf'] - 24:.0f}"
+                f"Q{ax + s * (21 * lw):.0f} {y['calf'] + 8:.0f} "
+                f"{ax + s * (21 * lw):.0f} {y['ankle'] - 10:.0f}"
+                f"M{ax + s * (27 * lw):.0f} {y['calf'] - 24:.0f}"
+                f"Q{ax + s * (34 * lw):.0f} {y['calf'] + 8:.0f} "
+                f"{ax + s * (22 * lw):.0f} {y['ankle'] - 10:.0f}"
+            )
+        ),
+    ]
+    return _tidy("".join(relief_front_parts)), _tidy("".join(relief_back_parts))
+
+
 def generate_figure(
     variant_id: FigureVariantId,
     site_views: Mapping[str, tuple[BodyView, ...]],
@@ -635,7 +854,9 @@ def generate_figure(
     half, arm = _right_half(params)
     full_pts = _absolute(half)
     silhouette = _tidy(_smooth_closed(full_pts))
+    silhouette_back = _tidy(_smooth_closed(_absolute(_right_half_back(params))))
     compact = _compact_path(silhouette)
+    relief_front, relief_back = _build_relief(params, arm)
     (
         details_front,
         details_back,
@@ -685,8 +906,10 @@ def generate_figure(
     return GeneratedFigure(
         variant_id=variant_id,
         silhouette_front=silhouette,
-        silhouette_back=silhouette,
+        silhouette_back=silhouette_back,
         silhouette_compact=compact,
+        relief_front=relief_front,
+        relief_back=relief_back,
         details_front=details_front,
         details_back=details_back,
         spine_back=spine_back,

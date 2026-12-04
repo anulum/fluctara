@@ -967,3 +967,106 @@ def test_sensory_interactive_lab_all_five_features(public_page: Page, public_sit
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
         mob_page.context.close()
+
+
+def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_organ_dynamics(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify distinct posterior silhouette, relief contours, 5 physiological layers & dynamics."""
+
+    browser = _browser_from_page(public_page)
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        browser, public_site_url, width=1440, height=900, reduced_motion="no-preference"
+    )
+    try:
+        # 1. Above-the-fold geometry stays intact with layer bar mounted below .svg-stage.
+        stage_box = page.locator("#body-atlas .stage-card").bounding_box()
+        assert stage_box is not None and stage_box["y"] < 420
+        assert page.locator("#anatomy-layer-bar .layer-btn").count() == 7
+
+        # 2. Distinct posterior silhouette & always-on anatomical relief across all 3 variants.
+        for fig_id in ("neutral", "female", "male"):
+            page.locator(f'.fig-btn[data-figure="{fig_id}"]').click()
+            page.locator("#view-front-btn").click()
+            front_d = page.locator("#body-sil").get_attribute("d")
+            assert front_d
+            page.locator("#view-back-btn").click()
+            back_d = page.locator("#body-sil").get_attribute("d")
+            assert back_d and back_d != front_d, f"{fig_id} posterior silhouette must differ"
+            relief_back = page.locator("#anatomy-relief-back").get_attribute("d") or ""
+            assert len(relief_back) > 40
+        page.locator('.fig-btn[data-figure="neutral"]').click()
+        page.locator("#view-front-btn").click()
+
+        # Relief remains visible even when Internal overlay is toggled off.
+        page.locator("#overlay-toggle-btn").click()
+        assert page.locator('[data-internal="1"].is-hidden').count() == 2
+        assert len(page.locator("#anatomy-relief-front").get_attribute("d") or "") > 40
+
+        # Selecting a physiological layer re-enables Internal overlay cleanly.
+        expected_citations = {
+            "cutaneous": "Vallbo",
+            "nervous": "Berthoud",
+            "cardiovascular": "Mukkamala",
+            "muscular": "Hermens",
+            "skeletal": "Jasper",
+            "all": "Vallbo",
+            "composite": "Standring",
+        }
+        for mode_id, cite_author in expected_citations.items():
+            page.locator(f'#anatomy-layer-bar .layer-btn[data-layer-mode="{mode_id}"]').click()
+            assert page.locator("#body-svg").get_attribute("data-layer-mode") == mode_id
+            assert page.locator('[data-internal="1"].is-hidden').count() == 0
+            readout = page.locator("#anatomy-layer-readout").text_content() or ""
+            assert cite_author in readout, f"{mode_id}: missing citation {cite_author}"
+
+        # 3. Live diaphragm breathing & arterial PTT wave animation + simulator cadence sync.
+        page.locator('#anatomy-layer-bar .layer-btn[data-layer-mode="cardiovascular"]').click()
+        page.wait_for_timeout(240)
+        assert page.evaluate("() => window.FLUCTARA_LAYERS_CONTROLLER.isAnimating()") is True
+        diaphragm_tx = page.locator("#physio-diaphragm-front").get_attribute("transform") or ""
+        assert diaphragm_tx.startswith("translate(0 ") and diaphragm_tx != "translate(0 0)"
+        pulse_ops = page.locator("#physio-ptt-waves .ptt-pulse-dot").evaluate_all(
+            "els => els.map(e => parseFloat(e.getAttribute('opacity') || '0'))"
+        )
+        assert len(pulse_ops) >= 2 and max(pulse_ops) > 0.02
+
+        # Breath cadence slider updates organ motion readout live.
+        page.locator("#loop-rsa-01hz").click()
+        page.locator("#sim-breath").fill("12")
+        page.locator("#sim-breath").dispatch_event("input")
+        assert "12.0 bpm" in (page.locator("#physio-cadence-badge").text_content() or "")
+        page.locator("#sim-reset-btn").click()
+
+        # Toggling Reduced Motion freezes organ animation immediately with zero inline styles.
+        page.locator("#motion-toggle").click()
+        assert page.evaluate("() => window.FLUCTARA_LAYERS_CONTROLLER.isAnimating()") is False
+        assert (
+            page.locator("#physio-diaphragm-front").get_attribute("transform") == "translate(0 0)"
+        )
+        assert "paused" in (page.locator("#physio-cadence-badge").text_content() or "").lower()
+        assert page.locator("main [style]").count() == 0
+
+        # Light theme preserves clean audit alongside all 5 physiological layers.
+        page.locator(".theme-toggle").click()
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+    # 4. OS prefers-reduced-motion starts cleanly paused on mobile 390px with zero overflow.
+    mob_page, mob_con, mob_err, mob_off = _open_audited_page(
+        browser, public_site_url, width=390, height=844, reduced_motion="reduce"
+    )
+    try:
+        assert mob_page.evaluate("() => window.FLUCTARA_LAYERS_CONTROLLER.isAnimating()") is False
+        assert (
+            mob_page.locator("#physio-diaphragm-front").get_attribute("transform")
+            == "translate(0 0)"
+        )
+        assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
+        assert mob_page.evaluate("document.documentElement.scrollHeight") <= 12_000
+        assert mob_page.locator("main [style]").count() == 0
+        _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
+    finally:
+        mob_page.context.close()

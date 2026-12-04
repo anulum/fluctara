@@ -78,6 +78,8 @@ class FigureVariantSpec:
     strap_path: str
     silhouette_path: str
     silhouette_back_path: str
+    relief_front: str
+    relief_back: str
     front_landmarks: str
     back_landmarks: str
     spine_back: str
@@ -99,6 +101,8 @@ class FigureVariantSpec:
             "strap_path": self.strap_path,
             "silhouette_path": self.silhouette_path,
             "silhouette_back_path": self.silhouette_back_path,
+            "relief_front": self.relief_front,
+            "relief_back": self.relief_back,
             "front_landmarks": self.front_landmarks,
             "back_landmarks": self.back_landmarks,
             "spine_back": self.spine_back,
@@ -129,6 +133,8 @@ def _make_variant_spec(
         strap_path=gen.strap_path,
         silhouette_path=gen.silhouette_front,
         silhouette_back_path=gen.silhouette_back,
+        relief_front=gen.relief_front,
+        relief_back=gen.relief_back,
         front_landmarks=gen.details_front,
         back_landmarks=gen.details_back,
         spine_back=gen.spine_back,
@@ -585,8 +591,17 @@ def validate_anatomy_payload(
         if not isinstance(fig, Mapping):
             raise ValueError("every anatomy.figures entry must be a mapping")
         fid = str(fig.get("id", ""))
-        if not str(fig.get("silhouette_path", "")).strip():
+        sil_front = str(fig.get("silhouette_path", "")).strip()
+        sil_back = str(fig.get("silhouette_back_path", "")).strip()
+        if not sil_front:
             raise ValueError(f"anatomy figure {fid!r} missing silhouette_path")
+        if not sil_back or sil_back == sil_front:
+            raise ValueError(f"anatomy figure {fid!r} requires a distinct silhouette_back_path")
+        if (
+            not str(fig.get("relief_front", "")).strip()
+            or not str(fig.get("relief_back", "")).strip()
+        ):
+            raise ValueError(f"anatomy figure {fid!r} missing relief_front or relief_back")
         if not str(fig.get("text_alternative", "")).strip():
             raise ValueError(f"anatomy figure {fid!r} missing text_alternative")
         fig_ids.add(fid)

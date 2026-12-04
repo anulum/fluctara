@@ -2653,3 +2653,299 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Five-system anatomical atlas layers, volumetric relief & live organ dynamics ── */
+.anatomy-relief {
+  fill: none;
+  stroke: color-mix(in srgb, var(--anatomy-stroke) 62%, transparent);
+  stroke-width: 0.95;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.is-superseded {
+  display: none;
+}
+
+.physio-layers {
+  pointer-events: none;
+}
+
+.physio-sys.is-subtle {
+  opacity: 0.56;
+}
+
+.physio-sys.is-composite {
+  opacity: 0.84;
+}
+
+/* Skeletal system */
+.skel-axial {
+  fill: none;
+  stroke: rgba(206, 228, 232, 0.58);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skel-ribs {
+  fill: none;
+  stroke: rgba(180, 212, 218, 0.44);
+  stroke-width: 0.95;
+  stroke-linecap: round;
+}
+
+.skel-limb {
+  fill: none;
+  stroke: rgba(196, 222, 228, 0.50);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+
+.skel-fiducial {
+  fill: var(--bg-primary);
+  stroke: var(--dir-measure);
+  stroke-width: 1.3;
+}
+
+/* Muscular & craniofacial sEMG artefact map */
+.musc-belly {
+  fill: color-mix(in srgb, var(--dir-act) 13%, transparent);
+  stroke: color-mix(in srgb, var(--dir-act) 68%, transparent);
+  stroke-width: 1.05;
+  stroke-linejoin: round;
+}
+
+.musc-fiber {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dir-act) 52%, transparent);
+  stroke-width: 0.85;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+.musc-artefact {
+  fill: color-mix(in srgb, var(--state-refused) 22%, transparent);
+  stroke: var(--state-refused);
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+}
+
+/* Cutaneous & receptor density */
+.cut-ct-zone {
+  fill: color-mix(in srgb, var(--dir-loop) 14%, transparent);
+  stroke: color-mix(in srgb, var(--dir-loop) 65%, transparent);
+  stroke-width: 1.0;
+  stroke-dasharray: 5 3;
+}
+
+.cut-eda-peak {
+  fill: color-mix(in srgb, var(--dir-act) 22%, transparent);
+  stroke: var(--dir-act);
+  stroke-width: 1.15;
+}
+
+.cut-ppg-win {
+  fill: color-mix(in srgb, var(--dir-measure) 24%, transparent);
+  stroke: var(--dir-measure);
+  stroke-width: 1.25;
+}
+
+/* Cardiopulmonary & arterial Pulse Transit Time conduit */
+.cv-lungs {
+  fill: color-mix(in srgb, var(--dir-measure) 13%, transparent);
+  stroke: color-mix(in srgb, var(--dir-measure) 62%, transparent);
+  stroke-width: 1.1;
+}
+
+.cv-bronchi {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dir-measure) 68%, transparent);
+  stroke-width: 1.05;
+  stroke-linecap: round;
+}
+
+.cv-diaphragm {
+  fill: none;
+  stroke: var(--dir-measure);
+  stroke-width: 1.65;
+  stroke-linecap: round;
+}
+
+.cv-heart {
+  fill: color-mix(in srgb, var(--state-refused) 22%, transparent);
+  stroke: color-mix(in srgb, var(--state-refused) 82%, transparent);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.cv-sa-node {
+  fill: var(--dir-loop);
+  stroke: var(--bg-primary);
+  stroke-width: 0.9;
+}
+
+.cv-arteries {
+  fill: none;
+  stroke: color-mix(in srgb, var(--state-refused) 72%, transparent);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ptt-pulse-dot {
+  fill: var(--dir-act);
+  stroke: var(--bg-primary);
+  stroke-width: 0.8;
+}
+
+/* CNS, cranial nerve X (vagus) & sympathetic trunks */
+.nerv-cns {
+  fill: color-mix(in srgb, var(--state-simulated) 16%, transparent);
+  stroke: color-mix(in srgb, var(--state-simulated) 76%, transparent);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+}
+
+.nerv-vagus {
+  fill: none;
+  stroke: var(--dir-loop);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nerv-peripheral {
+  fill: none;
+  stroke: color-mix(in srgb, var(--state-simulated) 62%, transparent);
+  stroke-width: 1.0;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+:root[data-theme="light"] .skel-axial {
+  stroke: rgba(16, 62, 70, 0.56);
+}
+
+:root[data-theme="light"] .skel-ribs {
+  stroke: rgba(16, 62, 70, 0.42);
+}
+
+:root[data-theme="light"] .skel-limb {
+  stroke: rgba(16, 62, 70, 0.48);
+}
+
+/* Interactive Anatomical Systems selector bar inside .stage-card below .svg-stage */
+.anatomy-layer-bar {
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border-faint);
+  background: var(--bg-secondary);
+}
+
+.layer-bar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.layer-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.layer-btn[aria-pressed="true"] {
+  border-color: var(--dir-measure);
+  background: var(--dir-measure-soft);
+  color: var(--text-primary);
+}
+
+.anatomy-layer-readout {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--dir-measure);
+  border-radius: var(--r-card);
+  background: var(--bg-card);
+}
+
+.layer-readout-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 4px;
+}
+
+.layer-readout-title {
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+}
+
+.layer-cadence {
+  font: 600 var(--fs-2xs)/1.2 var(--sensory-mono);
+  color: var(--sensory-muted);
+}
+
+.layer-cadence.is-live {
+  color: var(--dir-loop);
+}
+
+.layer-cadence.is-paused {
+  color: var(--sensory-muted);
+}
+
+.layer-readout-summary {
+  margin: 0 0 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.layer-landmark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.layer-landmark-chip {
+  padding: 2px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-ctl);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: 600 var(--fs-2xs)/1.25 var(--sensory-mono);
+}
+
+.layer-readout-note {
+  margin: 0 0 4px;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.layer-readout-cite {
+  display: block;
+  font-size: var(--fs-2xs);
+  color: var(--sensory-muted);
+}
+
+@media (max-width: 640px) {
+  .anatomy-layer-bar {
+    padding: 8px 10px 10px;
+  }
+
+  .layer-btn-group {
+    gap: 4px;
+  }
+
+  .layer-btn {
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+}
