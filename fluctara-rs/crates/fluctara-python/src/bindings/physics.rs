@@ -302,11 +302,6 @@ impl PyTCBOObserver {
         tau_delay: usize,
         subsample_max: usize,
     ) -> PyResult<Self> {
-        if embed_dim < 1 || tau_delay < 1 || window_size < 2 {
-            return Err(PyValueError::new_err(
-                "embed_dim >= 1, tau_delay >= 1, and window_size >= 2 are required",
-            ));
-        }
         let cfg = TCBOConfig {
             embed_dim,
             tau_delay,
@@ -316,9 +311,8 @@ impl PyTCBOObserver {
             subsample_max,
             ..Default::default()
         };
-        Ok(Self {
-            inner: TCBOObserver::new(n, cfg),
-        })
+        let inner = TCBOObserver::try_new(n, cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Push a phase vector and compute p_h1.
@@ -357,6 +351,11 @@ impl PyTCBOObserver {
     }
 
     #[getter]
+    fn s_h1(&self) -> f64 {
+        self.inner.s_h1
+    }
+
+    #[getter]
     fn is_conscious(&self) -> bool {
         self.inner.is_conscious
     }
@@ -378,7 +377,7 @@ struct PyTCBOController {
 impl PyTCBOController {
     #[new]
     #[pyo3(signature = (tau_h1 = 0.72, kp = 0.8, ki = 0.2, kappa_max = 5.0))]
-    fn new(tau_h1: f64, kp: f64, ki: f64, kappa_max: f64) -> Self {
+    fn new(tau_h1: f64, kp: f64, ki: f64, kappa_max: f64) -> PyResult<Self> {
         let cfg = TCBOControllerConfig {
             tau_h1,
             kp,
@@ -386,9 +385,8 @@ impl PyTCBOController {
             kappa_max,
             ..Default::default()
         };
-        Self {
-            inner: TCBOController::new(cfg),
-        }
+        let inner = TCBOController::try_new(cfg).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Execute one PI step. Returns new kappa.

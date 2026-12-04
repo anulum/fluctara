@@ -60,6 +60,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
 - **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
 
+### Fixed (2026-12-04 — Circular delay embedding, signed PI anti-ratchet and bounded ring buffers in TCBO)
+
+- Aligned `fluctara-consciousness::tcbo::TCBOObserver::compute()` with `topology_summary()` by mapping multichannel phase vectors onto the unit torus `(cos θ, sin θ)` before delay-coordinate embedding, removing `2π` branch-cut discontinuities and restoring phase-shift invariance.
+- Replaced double-integrated deficit-only updates in `TCBOController::step()` with absolute proportional-integral control (`kappa_base + kp * e + ki * integral`) driven by signed `tau_h1 - p_h1` error with anti-windup clamping and non-finite guards so sustained `p_h1 > tau_h1` unwinds coupling instead of ratcheting irreversibly to `kappa_max`.
+- Added fail-closed validation (`TCBOObserver::try_new`, `TCBOController::try_new`, exposed through `RustTCBOObserver` and `RustTCBOController`) preventing `embed_dim == 0` underflow and inverted clamp bounds, and replaced per-step deep history clones with O(1) slot-recycling `VecDeque` rings.
+
 ### Fixed (2026-12-04 — Slow-ring Heun sub-step interpolation and sign continuity in CompiledKuramotoV2)
 
 - Passed `sub_phase` (including the Heun corrector `step_offset = 1.0`) directly into `CompiledKuramotoV2::sample_slow_with_current` and corrected the sub-decimation interpolation weight from `(sub + steps_behind_head) / sub` to `(-steps_behind_head / sub_phase).clamp(0.0, 1.0)`, restoring exact linear interpolation between `slow_head` and `cur`, `C0` continuity across `slow_head` boundaries, and accurate Heun corrector evaluation on decimation boundaries.

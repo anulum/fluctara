@@ -39,3 +39,55 @@ def test_real_tcbo_within_bounds(tmp_path: Path) -> None:
     assert report.all_finite is True
     assert report.within_bounds is True
     assert 0.0 <= report.p_h1_mean <= 1.0
+
+
+def test_tcbo_observer_circular_embedding_and_shift_invariance() -> None:
+    """RustTCBOObserver.compute matches circular topology_summary and is 2pi shift-invariant."""
+    import math
+
+    from fluctara_engine import RustTCBOObserver
+
+    obs_a = RustTCBOObserver(
+        n=4, beta=0.5, window_size=24, embed_dim=2, tau_delay=1, subsample_max=24
+    )
+    obs_b = RustTCBOObserver(
+        n=4, beta=0.5, window_size=24, embed_dim=2, tau_delay=1, subsample_max=24
+    )
+    for step in range(30):
+        base = (step * math.tau / 24.0) % math.tau
+        obs_a.push([(base + ch * 0.7) % math.tau for ch in range(4)])
+        obs_b.push([(base + ch * 0.7 + 1.234) % math.tau for ch in range(4)])
+
+    p_a = obs_a.compute()
+    p_b = obs_b.compute()
+    summary = obs_a.topology_summary(24, 60000.0)
+    expected_h1 = float(summary["h1_max_lifetime"])
+    expected_p = 1.0 / (1.0 + math.exp(-0.5 * expected_h1))
+    assert obs_a.s_h1 == pytest.approx(expected_h1, abs=1e-12)
+    assert p_a == pytest.approx(expected_p, abs=1e-12)
+    assert p_a == pytest.approx(p_b, abs=1e-12)
+
+    with pytest.raises(ValueError, match="embed_dim >= 1"):
+        RustTCBOObserver(n=4, embed_dim=0)
+    with pytest.raises(ValueError, match="n must be at least 1"):
+        RustTCBOObserver(n=0)
+
+
+def test_tcbo_controller_unwinds_and_validates_bounds() -> None:
+    """RustTCBOController unwinds on sustained p_h1=1.0 and rejects inverted kappa bounds."""
+    from fluctara_engine import RustTCBOController
+
+    ctrl = RustTCBOController(tau_h1=0.72, kp=0.8, ki=0.2, kappa_max=5.0)
+    kappa = 1.0
+    for _ in range(5):
+        kappa = ctrl.step(0.2, 1.0, 0.5)
+    assert kappa > 1.0
+
+    # Sustained surplus unwinds instead of ratcheting to kappa_max=5.0.
+    k_fb = 3.86
+    for _ in range(60):
+        k_fb = ctrl.step(1.0, k_fb, 0.5)
+    assert k_fb < 1.0
+
+    with pytest.raises(ValueError, match="kappa_min"):
+        RustTCBOController(kappa_max=-1.0)
