@@ -45,10 +45,9 @@ struct PySomaticEngine {
 impl PySomaticEngine {
     #[new]
     #[pyo3(signature = (sample_rate = 44100))]
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            inner: SomaticEngine::new(sample_rate),
-        }
+    fn new(sample_rate: u32) -> PyResult<Self> {
+        let inner = SomaticEngine::try_new(sample_rate).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     #[pyo3(signature = (pattern, frequency_hz, base_intensity, duration_s))]
@@ -78,19 +77,21 @@ impl PySomaticEngine {
         }))
     }
 
-    fn map_to_nodes(&self, py: Python<'_>, frequencies: Vec<f64>) -> Vec<Py<PyAny>> {
-        let nodes = self.inner.map_to_nodes(&frequencies);
-        nodes
-            .into_iter()
-            .map(|n| {
-                let dict = pyo3::types::PyDict::new(py);
-                dict.set_item("id", n.id).unwrap();
-                dict.set_item("index", n.index).unwrap();
-                dict.set_item("label", n.label).unwrap();
-                dict.set_item("intensity", n.intensity).unwrap();
-                dict.unbind().into_any()
-            })
-            .collect()
+    fn map_to_nodes(&self, py: Python<'_>, frequencies: Vec<f64>) -> PyResult<Vec<Py<PyAny>>> {
+        let nodes = self
+            .inner
+            .try_map_to_nodes(&frequencies)
+            .map_err(PyValueError::new_err)?;
+        let mut out = Vec::with_capacity(nodes.len());
+        for n in nodes {
+            let dict = pyo3::types::PyDict::new(py);
+            dict.set_item("id", n.id)?;
+            dict.set_item("index", n.index)?;
+            dict.set_item("label", n.label)?;
+            dict.set_item("intensity", n.intensity)?;
+            out.push(dict.unbind().into_any());
+        }
+        Ok(out)
     }
 }
 #[pyclass(name = "RustGenerativeEngine")]
@@ -180,10 +181,9 @@ struct PyBinauralGenerator {
 impl PyBinauralGenerator {
     #[new]
     #[pyo3(signature = (sample_rate = 44100))]
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            inner: BinauralGenerator::new(sample_rate),
-        }
+    fn new(sample_rate: u32) -> PyResult<Self> {
+        let inner = BinauralGenerator::try_new(sample_rate).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Generate stereo binaural beat. Returns (left, right) as lists of f32.
@@ -280,10 +280,9 @@ struct PyIsochronicGenerator {
 impl PyIsochronicGenerator {
     #[new]
     #[pyo3(signature = (sample_rate = 44100))]
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            inner: IsochronicGenerator::new(sample_rate),
-        }
+    fn new(sample_rate: u32) -> PyResult<Self> {
+        let inner = IsochronicGenerator::try_new(sample_rate).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Generate mono isochronic tone. Returns list of f32.
@@ -393,12 +392,9 @@ impl PyNoiseGenerator {
     #[new]
     #[pyo3(signature = (seed = 42, sample_rate = 44100))]
     fn new(seed: u64, sample_rate: u32) -> PyResult<Self> {
-        if sample_rate == 0 {
-            return Err(PyValueError::new_err("sample_rate must be positive"));
-        }
-        Ok(Self {
-            inner: NoiseGenerator::with_sample_rate(seed, sample_rate),
-        })
+        let inner = NoiseGenerator::try_with_sample_rate(seed, sample_rate)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     fn sample_rate(&self) -> u32 {
@@ -448,10 +444,9 @@ struct PySpatialProcessor {
 impl PySpatialProcessor {
     #[new]
     #[pyo3(signature = (sample_rate = 44100))]
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            inner: SpatialProcessor::new(sample_rate),
-        }
+    fn new(sample_rate: u32) -> PyResult<Self> {
+        let inner = SpatialProcessor::try_new(sample_rate).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Spatialize mono signal. Returns (left, right) as lists of f32.

@@ -503,6 +503,7 @@ impl DeterministicPcg64Mcg {
 #[derive(Debug, Clone)]
 struct CsrEdge {
     src: usize,
+    initial_k: f64,
     k: f64,
     cos_alpha0: f64,
     sin_alpha0: f64,
@@ -653,6 +654,7 @@ impl CompiledKuramotoV1 {
             let frac_steps = exact_steps - (int_steps as f64);
             csr_edges.push(CsrEdge {
                 src: edge.src,
+                initial_k: edge.coupling_rad_s,
                 k: edge.coupling_rad_s,
                 cos_alpha0,
                 sin_alpha0,
@@ -1157,11 +1159,50 @@ impl CompiledKuramotoV1 {
         Ok(())
     }
 
-    /// Reset phases, stimulus channels, couplings, history ring, metastability, and RNG to $t = 0$.
+    /// Reset phases, stimulus channels, couplings, history ring, metastability, and RNG to $t = 0$
+    /// strictly in place with zero heap allocations and zero panicking paths.
     pub fn reset(&mut self) {
-        let reset_engine = Self::from_program(self.program.clone())
-            .expect("previously validated CompiledKuramotoProgramV1 remains valid");
-        *self = reset_engine;
+        for (dst, &angle) in self
+            .theta
+            .iter_mut()
+            .zip(self.program.initial_phases_rad.iter())
+        {
+            *dst = wrap_tau(angle);
+        }
+        for edge in &mut self.edges {
+            edge.k = edge.initial_k;
+            edge.a_weight = edge.initial_k * edge.cos_alpha0;
+            edge.b_weight = edge.initial_k * edge.sin_alpha0;
+        }
+        for ((phase_dst, drive_dst), ch) in self
+            .stim_phases
+            .iter_mut()
+            .zip(self.stim_drives.iter_mut())
+            .zip(self.program.stimulus_channels.iter())
+        {
+            *phase_dst = wrap_tau(ch.initial_phase_rad);
+            *drive_dst = ch.drive;
+        }
+        self.clear_observations();
+        self.meta_ring.fill(0.0);
+        self.meta_head = 0;
+        self.meta_count = 0;
+        self.cur_sin.fill(0.0);
+        self.cur_cos.fill(0.0);
+        self.pred_theta.fill(0.0);
+        self.pred_sin.fill(0.0);
+        self.pred_cos.fill(0.0);
+        self.drift_pred.fill(0.0);
+        self.drift_corr.fill(0.0);
+        self.dw.fill(0.0);
+        self.stim_sin.fill(0.0);
+        self.stim_cos.fill(0.0);
+        self.t_s = 0.0;
+        self.step_count = 0;
+        self.rng = DeterministicPcg64Mcg::new(self.program.seed);
+        self.seed_history_ring();
+        let initial_r_target = self.subset_order_parameter(&self.program.target_indices).0;
+        self.push_metastability_sample(initial_r_target);
     }
 
     #[inline]
@@ -2153,5 +2194,68 @@ mod tests {
             CompiledKuramotoV1::from_program(dup_role).err(),
             Some("node_roles must not assign the same role to multiple oscillators")
         );
+    }
+
+    #[test]
+    fn reset_is_zero_allocation_and_bit_identical_to_fresh_compilation() {
+        let mut prog = sample_program(8, 0.005, 0.02);
+        prog.plasticity_eta = 0.8;
+        prog.plasticity_decay = 0.1;
+        for edge in &mut prog.edges {
+            edge.plastic = true;
+        }
+
+        let mut fresh = CompiledKuramotoV1::from_program(prog.clone()).expect("fresh");
+        let mut eng = CompiledKuramotoV1::from_program(prog).expect("engine");
+
+        let theta_ptr = eng.theta.as_ptr();
+        let edges_ptr = eng.edges.as_ptr();
+        let hist_sin_ptr = eng.hist_sin.as_ptr();
+        let hist_cos_ptr = eng.hist_cos.as_ptr();
+        let meta_ptr = eng.meta_ring.as_ptr();
+        let obs_ptr = eng.obs_slots.as_ptr();
+
+        // Mutate every runtime subsystem: observations, stimulus drives, phases, plastic edges, RNG.
+        eng.set_observations(&[RuntimeSensorObservation {
+            obs_idx: 0,
+            phase_rad: 1.23,
+            omega_rad_s: 60.0,
+            quality: 0.9,
+            latency_s: 0.01,
+        }])
+        .expect("obs");
+        eng.set_stimulus_drives(&[0.95]).expect("drives");
+        let _ = eng.step(200);
+        eng.set_phases(&[0.5; 8]).expect("phases");
+        let _ = eng.step(50);
+
+        // Reset in place: every heap allocation pointer must remain identical.
+        eng.reset();
+        assert_eq!(eng.theta.as_ptr(), theta_ptr);
+        assert_eq!(eng.edges.as_ptr(), edges_ptr);
+        assert_eq!(eng.hist_sin.as_ptr(), hist_sin_ptr);
+        assert_eq!(eng.hist_cos.as_ptr(), hist_cos_ptr);
+        assert_eq!(eng.meta_ring.as_ptr(), meta_ptr);
+        assert_eq!(eng.obs_slots.as_ptr(), obs_ptr);
+
+        // Subsequent evolution must be 0-ULP bit-identical to a freshly compiled engine.
+        let s_reset = eng.step(120).expect("reset step");
+        let s_fresh = fresh.step(120).expect("fresh step");
+        assert_eq!(s_reset.step_count, s_fresh.step_count);
+        assert_eq!(s_reset.t_s.to_bits(), s_fresh.t_s.to_bits());
+        assert_eq!(s_reset.r_global.to_bits(), s_fresh.r_global.to_bits());
+        assert_eq!(s_reset.r_target.to_bits(), s_fresh.r_target.to_bits());
+        assert_eq!(
+            s_reset.metastability.to_bits(),
+            s_fresh.metastability.to_bits()
+        );
+        for (a, b) in eng.theta.iter().zip(fresh.theta.iter()) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+        for (ea, eb) in eng.edges.iter().zip(fresh.edges.iter()) {
+            assert_eq!(ea.k.to_bits(), eb.k.to_bits());
+            assert_eq!(ea.a_weight.to_bits(), eb.a_weight.to_bits());
+            assert_eq!(ea.b_weight.to_bits(), eb.b_weight.to_bits());
+        }
     }
 }

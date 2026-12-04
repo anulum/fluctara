@@ -21,10 +21,10 @@ struct PyHRVAnalyzer {
 impl PyHRVAnalyzer {
     #[new]
     #[pyo3(signature = (capacity = 300))]
-    fn new(capacity: usize) -> Self {
-        Self {
-            inner: fluctara_signal::HRVAnalyzer::new(capacity),
-        }
+    fn new(capacity: usize) -> PyResult<Self> {
+        let inner =
+            fluctara_signal::HRVAnalyzer::try_new(capacity).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     fn add_rr_interval(&mut self, rr_ms: f64) {

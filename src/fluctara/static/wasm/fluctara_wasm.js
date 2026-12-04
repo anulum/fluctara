@@ -300,10 +300,21 @@ export class WasmAudioSynthesizer {
      * @param {number} sample_rate
      */
     constructor(sample_rate) {
-        const ret = wasm.wasmaudiosynthesizer_new(sample_rate);
-        this.__wbg_ptr = ret;
-        WasmAudioSynthesizerFinalization.register(this, this.__wbg_ptr, this);
-        return this;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmaudiosynthesizer_new(retptr, sample_rate);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmAudioSynthesizerFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
     }
     /**
      * Reset binaural and isochronic oscillator phases and parameter smoothers to time zero.
@@ -2097,7 +2108,8 @@ export class WasmTonnetzHarmonyEngine {
         }
     }
     /**
-     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain cleanly.
+     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain smoothly
+     * over 12 ms without resetting oscillator phases or progression state.
      * @param {number} chord_duration_s
      * @param {number} transition_s
      * @param {number} harmonic_warmth

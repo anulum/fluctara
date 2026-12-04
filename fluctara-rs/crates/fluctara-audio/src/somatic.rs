@@ -47,19 +47,38 @@ pub struct SomaticEngine {
 }
 
 impl SomaticEngine {
+    /// Construct a validated engine at a positive clock in samples per second.
+    ///
+    /// # Errors
+    /// Returns an error string when `sample_rate` is zero.
+    pub fn try_new(sample_rate: u32) -> Result<Self, &'static str> {
+        if sample_rate == 0 {
+            return Err("sample_rate must be > 0");
+        }
+        Ok(Self {
+            sample_rate,
+            inv_sr: 1.0 / sample_rate as f64,
+        })
+    }
+
     /// Construct with a clock in samples per second, without validating it.
     ///
-    /// Callers must supply a positive rate; zero leaves an infinite inverse clock.
+    /// Callers must supply a positive rate; prefer [`Self::try_new`] at FFI boundaries.
     pub fn new(sample_rate: u32) -> Self {
         Self {
             sample_rate,
-            inv_sr: 1.0 / sample_rate as f64,
+            inv_sr: if sample_rate == 0 {
+                0.0
+            } else {
+                1.0 / sample_rate as f64
+            },
         }
     }
 
     /// Generate a haptic control signal for a specific pattern.
     /// Duration is seconds and frequency is hertz. Returns
-    /// `floor(duration_s * sample_rate)` samples for finite nonnegative duration.
+    /// `floor(duration_s * sample_rate)` samples for finite nonnegative duration,
+    /// or an empty vector when `sample_rate == 0` or inputs are non-finite / non-positive.
     /// Sine, Pulse and Impulse are unipolar; Wave is bipolar. All are multiplied
     /// by the unchecked linear `base_intensity`. Each call starts at time zero.
     /// Validate clock, finite inputs, duration bounds and device polarity before
@@ -71,6 +90,14 @@ impl SomaticEngine {
         base_intensity: f32,
         duration_s: f64,
     ) -> Vec<f32> {
+        if self.sample_rate == 0
+            || !duration_s.is_finite()
+            || duration_s <= 0.0
+            || !frequency_hz.is_finite()
+            || !base_intensity.is_finite()
+        {
+            return Vec::new();
+        }
         let num_samples = (duration_s * self.sample_rate as f64) as usize;
         let mut buffer = vec![0.0f32; num_samples];
         let amp = base_intensity as f64;
@@ -113,11 +140,11 @@ impl SomaticEngine {
     ///
     /// Each intensity is `min(frequency_hz / 100, 1)`, without a lower clamp.
     /// Labels and ordering are descriptive; there is no TCM inference or device
-    /// protocol here. Supply a non-empty finite nonnegative frequency list.
-    ///
-    /// # Panics
-    /// Panics on an empty list because the index wraps modulo its length.
+    /// protocol here. Returns an empty vector without panicking if `frequencies` is empty.
     pub fn map_to_nodes(&self, frequencies: &[f64]) -> Vec<SomaticNode> {
+        if frequencies.is_empty() {
+            return Vec::new();
+        }
         // Example mapping for a standard 20-node haptic suit (e.g. Tactot)
         let labels = [
             "Chest_L",
@@ -142,12 +169,9 @@ impl SomaticEngine {
             "Core",
         ];
 
-        let mut nodes = Vec::new();
+        let mut nodes = Vec::with_capacity(labels.len());
         for (i, &label) in labels.iter().enumerate() {
-            let freq = frequencies
-                .get(i % frequencies.len())
-                .copied()
-                .unwrap_or(10.0);
+            let freq = frequencies[i % frequencies.len()];
             nodes.push(SomaticNode {
                 id: format!("node_{}", i),
                 index: i,
@@ -156,5 +180,43 @@ impl SomaticEngine {
             });
         }
         nodes
+    }
+
+    /// Validated wrapper over [`Self::map_to_nodes`] rejecting empty or non-finite frequency lists.
+    ///
+    /// # Errors
+    /// Returns an error string if `frequencies` is empty or contains non-finite values.
+    pub fn try_map_to_nodes(&self, frequencies: &[f64]) -> Result<Vec<SomaticNode>, &'static str> {
+        if frequencies.is_empty() {
+            return Err("frequencies must be non-empty");
+        }
+        if !frequencies.iter().all(|f| f.is_finite()) {
+            return Err("frequencies must contain only finite values");
+        }
+        Ok(self.map_to_nodes(frequencies))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn somatic_engine_rejects_zero_rate_and_empty_frequencies_without_panicking() {
+        assert!(SomaticEngine::try_new(0).is_err());
+        let eng = SomaticEngine::try_new(48_000).expect("valid rate");
+        assert!(eng.map_to_nodes(&[]).is_empty());
+        assert!(eng.try_map_to_nodes(&[]).is_err());
+        assert!(eng.try_map_to_nodes(&[f64::NAN]).is_err());
+        assert_eq!(
+            eng.try_map_to_nodes(&[10.0, 20.0]).expect("valid").len(),
+            20
+        );
+
+        let zero = SomaticEngine::new(0);
+        assert!(
+            zero.generate_pattern(HapticPattern::Sine, 10.0, 0.5, 1.0)
+                .is_empty()
+        );
     }
 }

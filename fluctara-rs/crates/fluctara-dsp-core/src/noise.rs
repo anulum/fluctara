@@ -182,15 +182,16 @@ pub struct NoiseCore {
 }
 
 impl NoiseCore {
-    /// Construct a deterministic coloured-noise core at `sample_rate` ($\text{Hz}$).
+    /// Construct a validated deterministic coloured-noise core at `sample_rate` ($\text{Hz}$).
     ///
-    /// # Panics
-    /// Panics when `sample_rate == 0`.
-    #[must_use]
-    pub fn with_sample_rate(seed: u64, sample_rate: u32) -> Self {
-        assert!(sample_rate > 0, "sample_rate must be > 0");
+    /// # Errors
+    /// Returns an error string when `sample_rate == 0`.
+    pub fn try_with_sample_rate(seed: u64, sample_rate: u32) -> Result<Self, &'static str> {
+        if sample_rate == 0 {
+            return Err("sample_rate must be > 0");
+        }
         let (pink_poles, pink_gains) = kellet_coefficients_for_rate(sample_rate);
-        Self {
+        Ok(Self {
             initial_seed: seed,
             sample_rate,
             default_color: NoiseColor::Pink,
@@ -204,7 +205,16 @@ impl NoiseCore {
             brown_acc: 0.0,
             prev_white: 0.0,
             prev_blue: 0.0,
-        }
+        })
+    }
+
+    /// Construct a deterministic coloured-noise core at `sample_rate` ($\text{Hz}$).
+    ///
+    /// # Panics
+    /// Panics when `sample_rate == 0`. Prefer [`Self::try_with_sample_rate`] at FFI boundaries.
+    #[must_use]
+    pub fn with_sample_rate(seed: u64, sample_rate: u32) -> Self {
+        Self::try_with_sample_rate(seed, sample_rate).expect("sample_rate must be > 0")
     }
 
     /// Configure the active colour and linear amplitude used by [`StereoBlockProcessor::process_block`].

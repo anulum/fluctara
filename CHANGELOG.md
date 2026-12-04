@@ -60,6 +60,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
 - **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
 
+### Fixed (2026-12-03 — Real-time audio-thread and FFI boundary hardening)
+
+- **Real-time audio-thread and FFI boundary hardening (`fluctara-audio`, `fluctara-physics`, `fluctara-dsp-core`, `fluctara-signal`, `fluctara-evs`, `fluctara-wasm`, `fluctara-python`).**
+  - Staggered forward and inverse FFTs across all three Gardner tail stages in `PartitionedConvolver` (`convolution_ir.rs`) using an O(1) three-buffer input rotation (`fft_q = 0 / 3 / 15`, `ifft_q = 2 / 11 / 63`) so no two tail transforms ever collide across the 64-quantum cycle, eliminating the `q ≡ 63 (mod 64)` periodic forward-FFT deadline spike while keeping output bit-exact.
+  - Replaced `CompiledKuramotoV1::reset()`'s cloning/reallocation path with a strictly zero-allocation, zero-panic in-place reset restoring plastic edge couplings, rings, and PRNG bit-identically.
+  - Added 12 ms `LinearParameterRamp` smoothing to `TonnetzHarmonyEngine::configure_dynamics` (preserving oscillator phases and triad progression across live updates), `StereoPartitionedConvolver::set_wet_mix`, and `VirtualBassProcessor::set_enabled` (preserving bit-exact bypass when settled off).
+  - Replaced panicking `assert!(sample_rate > 0)` and integer division-by-zero traps across `NoiseCore`, `NoiseGenerator`, `BinauralGenerator`, `IsochronicGenerator`, `SpatialProcessor`, `StatefulAudioSynthesizer`, `SomaticEngine`, `HRVAnalyzer`, and `EVSScorer` with validated `try_*` constructors surfaced cleanly as `JsValue` errors in WebAssembly and `PyValueError` in PyO3, and removed all unguarded `.unwrap()` calls from `PySomaticEngine::map_to_nodes`.
+  - Replaced the global `Mutex` around `WORKLET_SLOTS` in `fluctara-wasm/src/closedloop.rs` with thread-local `RefCell` storage matching `fluctara-worklet-wasm`, and rebuilt WebAssembly artefacts and provenance bit-for-bit.
+
 ### Added (2026-12-03 — Granular environmental audio engine, crest publication, ratio balance, and 2.0.0 catalogue)
 
 - **Granular environmental mixer path, source crest publication, bed-to-carrier ratio balance contract, and `2.0.0` granular catalogue entries (`fluctara-audio`, `fluctara-python`, `fluctara.audio`).**

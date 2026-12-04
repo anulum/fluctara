@@ -87,11 +87,10 @@ impl WasmAudioSynthesizer {
     /// The rate is taken as given. It is not checked against the rate the host's
     /// audio context actually runs at, so a mismatch is the host's to notice.
     #[wasm_bindgen(constructor)]
-    pub fn new(sample_rate: u32) -> Self {
+    pub fn new(sample_rate: u32) -> Result<WasmAudioSynthesizer, JsValue> {
         console_error_panic_hook::set_once();
-        Self {
-            inner: StatefulAudioSynthesizer::new(sample_rate),
-        }
+        let inner = StatefulAudioSynthesizer::try_new(sample_rate).map_err(JsValue::from_str)?;
+        Ok(Self { inner })
     }
 
     /// Return the sample rate this synthesizer generates for, in hertz.
@@ -813,7 +812,8 @@ impl WasmTonnetzHarmonyEngine {
         })
     }
 
-    /// Reconfigure timing, warmth, amplitude modulation depth, and nominal gain cleanly.
+    /// Reconfigure timing, warmth, amplitude modulation depth, and nominal gain smoothly
+    /// over 12 ms without resetting oscillator phases or progression state.
     pub fn configure_dynamics(
         &mut self,
         chord_duration_s: f64,
@@ -822,14 +822,15 @@ impl WasmTonnetzHarmonyEngine {
         am_depth: f64,
         gain: f64,
     ) -> Result<(), JsValue> {
-        let mut cfg = *self.inner.config();
-        cfg.chord_duration_s = chord_duration_s;
-        cfg.transition_s = transition_s;
-        cfg.harmonic_warmth = harmonic_warmth;
-        cfg.am_depth = am_depth;
-        cfg.gain = gain;
-        self.inner = TonnetzHarmonyEngine::new(cfg).map_err(|e| JsValue::from_str(&e))?;
-        Ok(())
+        self.inner
+            .configure_dynamics(
+                chord_duration_s,
+                transition_s,
+                harmonic_warmth,
+                am_depth,
+                gain,
+            )
+            .map_err(|e| JsValue::from_str(&e))
     }
 
     /// Apply one Neo-Riemannian transform (`0=P, 1=L, 2=R, 3=N, 4=S`) and return the packed
@@ -1519,7 +1520,7 @@ mod tests {
         let ramp_frames = studio_parameter_ramp_frames(sr);
         assert_eq!(ramp_frames, 576);
 
-        let mut synth = WasmAudioSynthesizer::new(sr);
+        let mut synth = WasmAudioSynthesizer::new(sr).expect("valid sample rate");
         // Prime binaural state to 60 samples (right near the 200 Hz quarter-cycle peak sin(pi/2)=1)
         // so an unsmoothed 0.1 -> 0.9 amplitude snap creates an immediate ~0.8 step click.
         let pre = synth.generate_binaural_vec(200.0, 10.0, 0.1, 60);
@@ -1579,7 +1580,7 @@ mod tests {
     fn wasm_isochronic_amplitude_and_frequency_steps_ramp_smoothly() {
         let sr = 48_000_u32;
         let ramp_frames = studio_parameter_ramp_frames(sr);
-        let mut synth = WasmAudioSynthesizer::new(sr);
+        let mut synth = WasmAudioSynthesizer::new(sr).expect("valid sample rate");
         let pre = synth.generate_isochronic_vec(200.0, 10.0, 0.1, 0.5, 600);
         let prev = pre[599];
 
@@ -1616,5 +1617,11 @@ mod tests {
         assert!(loopback_qual_bundle_len(h) > 0);
         assert_eq!(loopback_qual_destroy(h), 1);
         assert_eq!(loopback_qual_destroy(h), 0);
+    }
+
+    #[test]
+    fn stateful_synth_try_new_rejects_zero_sample_rate() {
+        assert!(StatefulAudioSynthesizer::try_new(0).is_err());
+        assert!(StatefulAudioSynthesizer::try_new(48_000).is_ok());
     }
 }

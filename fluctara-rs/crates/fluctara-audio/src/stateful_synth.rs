@@ -43,16 +43,18 @@ pub struct StatefulAudioSynthesizer {
 }
 
 impl StatefulAudioSynthesizer {
-    /// Construct a stateful synthesizer bound to `sample_rate_hz`.
+    /// Construct a validated stateful synthesizer bound to `sample_rate_hz`.
     ///
-    /// Callers enforcing strict rate bounds should validate `sample_rate_hz` before construction.
-    #[must_use]
-    pub fn new(sample_rate_hz: u32) -> Self {
-        Self {
+    /// # Errors
+    /// Returns an error string when `sample_rate_hz` is zero.
+    pub fn try_new(sample_rate_hz: u32) -> Result<Self, &'static str> {
+        let binaural = BinauralGenerator::try_new(sample_rate_hz)?;
+        let isochronic = IsochronicGenerator::try_new(sample_rate_hz)?;
+        Ok(Self {
             sample_rate: sample_rate_hz,
             ramp_frames: studio_parameter_ramp_frames(sample_rate_hz),
-            binaural: BinauralGenerator::new(sample_rate_hz),
-            isochronic: IsochronicGenerator::new(sample_rate_hz),
+            binaural,
+            isochronic,
             binaural_phase_l: 0,
             binaural_phase_r: 0,
             binaural_initialized: false,
@@ -69,7 +71,16 @@ impl StatefulAudioSynthesizer {
                 pulse_hz: LinearParameterRamp::new(0.0),
                 amplitude: LinearParameterRamp::new(0.0),
             },
-        }
+        })
+    }
+
+    /// Construct a stateful synthesizer bound to `sample_rate_hz`.
+    ///
+    /// # Panics
+    /// Panics when `sample_rate_hz` is zero. Prefer [`Self::try_new`] at FFI boundaries.
+    #[must_use]
+    pub fn new(sample_rate_hz: u32) -> Self {
+        Self::try_new(sample_rate_hz).expect("sample_rate must be > 0")
     }
 
     /// Return the configured sample rate in hertz.

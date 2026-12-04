@@ -107,10 +107,24 @@ pub struct HRVAnalyzer {
 }
 
 impl HRVAnalyzer {
+    /// Allocate a validated empty buffer of accepted RR intervals.
+    ///
+    /// # Errors
+    /// Returns an error string when `capacity == 0`.
+    pub fn try_new(capacity: usize) -> Result<Self, &'static str> {
+        if capacity == 0 {
+            return Err("capacity must be > 0");
+        }
+        Ok(Self {
+            buffer: Vec::with_capacity(capacity),
+            capacity,
+        })
+    }
+
     /// Allocate an empty buffer of accepted RR intervals.
     ///
-    /// Use positive capacity, at least ten to obtain metrics. Zero is stored
-    /// unchanged and causes an indexing panic on the first accepted interval.
+    /// Use positive capacity, at least ten to obtain metrics. Prefer [`Self::try_new`]
+    /// at FFI boundaries; zero capacity ignores incoming intervals instead of panicking.
     pub fn new(capacity: usize) -> Self {
         Self {
             buffer: Vec::with_capacity(capacity),
@@ -121,15 +135,12 @@ impl HRVAnalyzer {
     /// Accept a finite interval in inclusive 200–2500 milliseconds.
     ///
     /// Values outside the range, including NaN/infinities, are silently ignored.
-    /// At positive capacity, evict the oldest accepted value before adding.
+    /// At positive capacity, evict the oldest accepted value before adding; zero
+    /// capacity is a safe no-op.
     /// This numeric admission rule does not certify a normal-to-normal beat.
-    ///
-    /// # Panics
-    ///
-    /// Panics on an accepted interval if the configured capacity is zero.
     pub fn add_rr_interval(&mut self, rr_ms: f64) {
-        if !(200.0..=2500.0).contains(&rr_ms) {
-            return; // reject physiologically impossible values
+        if self.capacity == 0 || !(200.0..=2500.0).contains(&rr_ms) {
+            return; // reject zero-capacity buffer or physiologically impossible values
         }
         if self.buffer.len() >= self.capacity {
             self.buffer.remove(0);
@@ -850,5 +861,15 @@ mod tests {
             se_loose <= se_tight + 0.1,
             "loose tolerance should give <= tight entropy: tight={se_tight}, loose={se_loose}"
         );
+    }
+
+    #[test]
+    fn test_zero_capacity_rejected_by_try_new_and_never_panics_on_add() {
+        assert!(HRVAnalyzer::try_new(0).is_err());
+        assert!(HRVAnalyzer::try_new(10).is_ok());
+        let mut zero = HRVAnalyzer::new(0);
+        zero.add_rr_interval(850.0);
+        assert_eq!(zero.buffer_len(), 0);
+        assert!(zero.analyze().is_none());
     }
 }

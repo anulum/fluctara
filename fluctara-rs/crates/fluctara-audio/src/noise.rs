@@ -31,14 +31,22 @@ impl NoiseGenerator {
         Self::with_sample_rate(seed, crate::DEFAULT_SAMPLE_RATE)
     }
 
+    /// Construct a validated deterministic stream whose pink-noise poles are mapped to `sample_rate` Hz.
+    ///
+    /// # Errors
+    /// Returns an error string when `sample_rate` is zero.
+    pub fn try_with_sample_rate(seed: u64, sample_rate: u32) -> Result<Self, &'static str> {
+        Ok(Self {
+            core: NoiseCore::try_with_sample_rate(seed, sample_rate)?,
+        })
+    }
+
     /// Construct a deterministic stream whose pink-noise poles are mapped to `sample_rate` Hz.
     ///
     /// # Panics
-    /// Panics when `sample_rate` is zero.
+    /// Panics when `sample_rate` is zero. Prefer [`Self::try_with_sample_rate`] at FFI boundaries.
     pub fn with_sample_rate(seed: u64, sample_rate: u32) -> Self {
-        Self {
-            core: NoiseCore::with_sample_rate(seed, sample_rate),
-        }
+        Self::try_with_sample_rate(seed, sample_rate).expect("sample_rate must be > 0")
     }
 
     /// Return the configured sample rate in hertz.

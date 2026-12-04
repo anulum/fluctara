@@ -17,6 +17,8 @@
 use std::collections::VecDeque;
 use std::f64::consts::{PI, SQRT_2};
 
+use fluctara_dsp_core::{LinearParameterRamp, studio_parameter_ramp_frames};
+
 use crate::ebu::{TRUE_PEAK_FIR, TRUE_PEAK_FIR_2X};
 
 /// Default cutoff frequency in hertz for [`SymmetricDcBlocker`].
@@ -623,6 +625,8 @@ struct VirtualBassStepParams {
 pub struct VirtualBassProcessor {
     config: VirtualBassConfig,
     params: VirtualBassStepParams,
+    ramp_frames: usize,
+    enable_ramp: LinearParameterRamp,
     left: ChannelBassState,
     right: ChannelBassState,
 }
@@ -689,9 +693,13 @@ impl VirtualBassProcessor {
             high_pass_sub: config.high_pass_sub,
         };
 
+        let ramp_frames = studio_parameter_ramp_frames(config.sample_rate_hz);
+        let enable_ramp = LinearParameterRamp::new(if config.enabled { 1.0 } else { 0.0 });
         Ok(Self {
             config,
             params,
+            ramp_frames,
+            enable_ramp,
             left: ChannelBassState::new(peak_window),
             right: ChannelBassState::new(peak_window),
         })
@@ -702,15 +710,25 @@ impl VirtualBassProcessor {
         self.config.enabled
     }
 
-    /// Enable or disable virtual bass synthesis (bypassed bit-for-bit when false).
+    /// Enable or disable virtual bass synthesis, ramping smoothly over 12 ms to avoid clicks.
+    ///
+    /// When constructed disabled or after the 12 ms fade-out settles, audio passes through
+    /// bit-for-bit untouched.
     pub fn set_enabled(&mut self, enabled: bool) {
-        self.config.enabled = enabled;
+        if enabled != self.config.enabled {
+            self.config.enabled = enabled;
+            self.enable_ramp
+                .set_target(if enabled { 1.0 } else { 0.0 }, self.ramp_frames);
+        }
     }
 
-    /// Reset all crossover, bandpass, and envelope filter states symmetrically.
+    /// Reset all crossover, bandpass, and envelope filter states symmetrically and snap the
+    /// enable crossfade to the current enabled state.
     pub fn reset(&mut self) {
         self.left.reset();
         self.right.reset();
+        self.enable_ramp
+            .snap(if self.config.enabled { 1.0 } else { 0.0 });
     }
 
     #[inline]
@@ -794,13 +812,25 @@ impl VirtualBassProcessor {
         if left.len() != right.len() {
             return Err("left and right buffers must have equal length".into());
         }
-        if !self.config.enabled {
+        if !self.config.enabled && self.enable_ramp.remaining() == 0 {
             return Ok(());
         }
         let p = self.params;
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            *l = Self::step_channel(&mut self.left, &p, f64::from(*l)) as f32;
-            *r = Self::step_channel(&mut self.right, &p, f64::from(*r)) as f32;
+        if self.enable_ramp.remaining() == 0 {
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                *l = Self::step_channel(&mut self.left, &p, f64::from(*l)) as f32;
+                *r = Self::step_channel(&mut self.right, &p, f64::from(*r)) as f32;
+            }
+        } else {
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                let dry_l = f64::from(*l);
+                let dry_r = f64::from(*r);
+                let wet_l = Self::step_channel(&mut self.left, &p, dry_l);
+                let wet_r = Self::step_channel(&mut self.right, &p, dry_r);
+                let g = self.enable_ramp.next_sample();
+                *l = (dry_l + g * (wet_l - dry_l)) as f32;
+                *r = (dry_r + g * (wet_r - dry_r)) as f32;
+            }
         }
         Ok(())
     }
@@ -1134,5 +1164,60 @@ mod tests {
             "gain must recover > 0.98 after 6*release_ms, got {:.4}",
             lim.current_gain()
         );
+    }
+
+    #[test]
+    fn virtual_bass_set_enabled_ramps_smoothly_and_returns_to_bit_exact_bypass() {
+        let sr = 48_000_u32;
+        let cfg = VirtualBassConfig {
+            sample_rate_hz: sr,
+            enabled: false,
+            high_pass_sub: true,
+            ..VirtualBassConfig::default_for_rate(sr)
+        };
+        let mut vb = VirtualBassProcessor::new(cfg).expect("vb");
+        let n = 1024;
+        let make_tone = |offset: usize| -> Vec<f32> {
+            (0..n)
+                .map(|i| (0.6 * (TAU * 55.0 * ((offset + i) as f64) / f64::from(sr)).sin()) as f32)
+                .collect()
+        };
+
+        // Initially disabled: strictly bit-exact bypass.
+        let src0 = make_tone(0);
+        let mut l0 = src0.clone();
+        let mut r0 = src0.clone();
+        vb.process_stereo_in_place(&mut l0, &mut r0).unwrap();
+        assert_eq!(l0, src0);
+
+        // Toggle on mid-waveform: boundary must stay smooth (no step click).
+        vb.set_enabled(true);
+        let mut l1 = make_tone(n);
+        let mut r1 = l1.clone();
+        vb.process_stereo_in_place(&mut l1, &mut r1).unwrap();
+        let jump_on = (l1[0] - l0[n - 1]).abs();
+        assert!(
+            jump_on < 0.02,
+            "enabling virtual bass mid-stream clicked: jump_on={jump_on}"
+        );
+
+        // Toggle off mid-waveform: smooth fade-out over 12 ms, then bit-exact bypass again.
+        vb.set_enabled(false);
+        let mut l2 = make_tone(2 * n);
+        let mut r2 = l2.clone();
+        vb.process_stereo_in_place(&mut l2, &mut r2).unwrap();
+        let jump_off = (l2[0] - l1[n - 1]).abs();
+        assert!(
+            jump_off < 0.05,
+            "disabling virtual bass mid-stream clicked: jump_off={jump_off}"
+        );
+
+        // After 1024 frames (> 576-frame 12 ms ramp), bypass is once again bit-exact.
+        let src3 = make_tone(3 * n);
+        let mut l3 = src3.clone();
+        let mut r3 = src3.clone();
+        vb.process_stereo_in_place(&mut l3, &mut r3).unwrap();
+        assert_eq!(l3, src3);
+        assert_eq!(r3, src3);
     }
 }

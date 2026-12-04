@@ -75,7 +75,7 @@ export const wasmartifactpipeline_process_block_flat: (a: number, b: number, c: 
 export const wasmartifactpipeline_reset: (a: number) => void;
 export const wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
 export const wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-export const wasmaudiosynthesizer_new: (a: number) => number;
+export const wasmaudiosynthesizer_new: (a: number, b: number) => void;
 export const wasmaudiosynthesizer_reset: (a: number) => void;
 export const wasmaudiosynthesizer_sample_rate: (a: number) => number;
 export const wasmburgarpredictor_coefficients: (a: number) => number;

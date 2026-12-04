@@ -680,7 +680,8 @@ export class WasmTonnetzHarmonyEngine {
      */
     apply_transform_code(transform_code: number): Float64Array;
     /**
-     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain cleanly.
+     * Reconfigure timing, warmth, amplitude modulation depth, and nominal gain smoothly
+     * over 12 ms without resetting oscillator phases or progression state.
      */
     configure_dynamics(chord_duration_s: number, transition_s: number, harmonic_warmth: number, am_depth: number, gain: number): void;
     /**
@@ -1058,7 +1059,7 @@ export interface InitOutput {
     readonly wasmartifactpipeline_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_generate_binaural: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly wasmaudiosynthesizer_generate_isochronic: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly wasmaudiosynthesizer_new: (a: number) => number;
+    readonly wasmaudiosynthesizer_new: (a: number, b: number) => void;
     readonly wasmaudiosynthesizer_reset: (a: number) => void;
     readonly wasmaudiosynthesizer_sample_rate: (a: number) => number;
     readonly wasmburgarpredictor_coefficients: (a: number) => number;

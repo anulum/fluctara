@@ -52,13 +52,23 @@ pub struct SpatialProcessor {
 }
 
 impl SpatialProcessor {
+    /// Construct a validated spatial processor at `sample_rate` frames per second.
+    ///
+    /// # Errors
+    /// Returns an error string when `sample_rate` is zero.
+    pub fn try_new(sample_rate: u32) -> Result<Self, &'static str> {
+        if sample_rate == 0 {
+            return Err("sample_rate must be > 0");
+        }
+        Ok(Self { sample_rate })
+    }
+
     /// Construct at `sample_rate` frames per second.
     ///
     /// # Panics
-    /// Panics when `sample_rate` is zero.
+    /// Panics when `sample_rate` is zero. Prefer [`Self::try_new`] at FFI boundaries.
     pub fn new(sample_rate: u32) -> Self {
-        assert!(sample_rate > 0);
-        Self { sample_rate }
+        Self::try_new(sample_rate).expect("sample_rate must be > 0")
     }
 
     /// Interaural Time Difference in seconds.

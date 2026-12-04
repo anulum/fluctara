@@ -226,16 +226,16 @@ impl PyEVSScorer {
         update_interval_ms: u32,
         min_samples_for_score: usize,
         artifact_threshold_uv: f64,
-    ) -> Self {
-        Self {
-            inner: EVSScorer::new(EVSConfig {
-                sample_rate,
-                window_seconds,
-                update_interval_ms,
-                min_samples_for_score,
-                artifact_threshold_uv,
-            }),
-        }
+    ) -> PyResult<Self> {
+        let inner = EVSScorer::try_new(EVSConfig {
+            sample_rate,
+            window_seconds,
+            update_interval_ms,
+            min_samples_for_score,
+            artifact_threshold_uv,
+        })
+        .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     fn set_target(&mut self, hz: f64) {

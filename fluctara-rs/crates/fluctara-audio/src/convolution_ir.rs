@@ -22,6 +22,8 @@ use std::f64::consts::{PI, TAU};
 use std::mem::size_of;
 use std::sync::Arc;
 
+use fluctara_dsp_core::{LinearParameterRamp, studio_parameter_ramp_frames};
+
 use crate::ebu::{integrated_loudness, true_peak_linear_at_rate, ungated_loudness};
 
 /// Real-time audio quantum size in frames (matches the `128`-frame WebAudio quantum).
@@ -42,12 +44,17 @@ pub const CONVOLUTION_CEILING_DBTP: f64 = -1.0;
 //   Stage 3: B = 8192 (FFT 16384), offset 16_384, up to 45 partitions -> [16_384, 385_024)
 const HEAD_MAX_SAMPLES: usize = 1_024;
 
-// Staggered IFFT quanta: Stage 1 (r=1 mod 4), Stage 2 (r=10 mod 16), Stage 3 (r=56 mod 64)
-// never collide on the same quantum.
-const TAIL_SPECS: [(usize, usize, usize, usize); 3] = [
-    (1_024, 4_096, 512, 1),
-    (4_096, 16_384, 2_048, 10),
-    (16_384, MAX_IR_SAMPLES, 8_192, 56),
+// Staggered forward-FFT and inverse-FFT quanta across all three tail stages so
+// no two tail transforms ever collide on the same 128-frame quantum mod 64:
+//   Stage 1 (Q= 4): FWD r= 0 (q≡0 mod 4),  MAC r=1,      INV r= 2 (q≡2 mod 4),  idle r=3
+//   Stage 2 (Q=16): FWD r= 3 (q≡3 mod 16), MAC r=4..11,  INV r=11 (q≡11 mod 16), idle r=12..15
+//   Stage 3 (Q=64): FWD r=15 (q≡15 mod 64), MAC r=16..63, INV r=63 (q≡63 mod 64)
+// Notice Stage 1 is idle on q≡3 (mod 4) (covering all Stage 2 & 3 transforms) and
+// Stage 2 is idle on q≡15 (mod 16) (covering both Stage 3 transforms).
+const TAIL_SPECS: [(usize, usize, usize, usize, usize); 3] = [
+    (1_024, 4_096, 512, 0, 2),
+    (4_096, 16_384, 2_048, 3, 11),
+    (16_384, MAX_IR_SAMPLES, 8_192, 15, 63),
 ];
 
 #[inline]
@@ -384,7 +391,7 @@ impl ConvolverPlanSet {
     fn for_ir_len(ir_len: usize) -> Self {
         let head = Arc::new(RealFftPlan32::new(CONVOLUTION_FFT_SIZE));
         let mut tails = Vec::with_capacity(TAIL_SPECS.len());
-        for (start, _max_end, block_size, _ifft_q) in TAIL_SPECS {
+        for (start, _max_end, block_size, _fft_q, _ifft_q) in TAIL_SPECS {
             if ir_len > start {
                 tails.push(Arc::new(RealFftPlan32::new(block_size * 2)));
             }
@@ -513,6 +520,7 @@ impl HeadStage {
 struct TailStage {
     block_size: usize,
     quanta_per_block: usize,
+    fft_quantum: usize,
     ifft_quantum: usize,
     plan: Arc<RealFftPlan32>,
     partitions: Vec<Vec<Complex32>>,
@@ -520,6 +528,7 @@ struct TailStage {
     /// Index of the most recently stored input block `X_{m-1}` in `fdl`.
     fdl_latest: usize,
     in_prev: Vec<f32>,
+    in_fft: Vec<f32>,
     in_curr: Vec<f32>,
     out_ready: Vec<f32>,
     out_next: Vec<f32>,
@@ -532,12 +541,13 @@ impl TailStage {
     fn new(
         ir_tail: &[f32],
         block_size: usize,
+        fft_quantum: usize,
         ifft_quantum: usize,
         plan: Arc<RealFftPlan32>,
     ) -> Self {
         let quanta_per_block = block_size / CONVOLUTION_BLOCK_SIZE;
         debug_assert!(quanta_per_block >= 4);
-        debug_assert!(ifft_quantum >= 1 && ifft_quantum + 1 < quanta_per_block);
+        debug_assert!(fft_quantum + 1 < ifft_quantum && ifft_quantum < quanta_per_block);
         debug_assert_eq!(plan.real_size, block_size * 2);
 
         let spec_len = plan.spectrum_len();
@@ -555,12 +565,14 @@ impl TailStage {
         Self {
             block_size,
             quanta_per_block,
+            fft_quantum,
             ifft_quantum,
             plan,
             partitions,
             fdl,
             fdl_latest: 0,
             in_prev: vec![0.0; block_size],
+            in_fft: vec![0.0; block_size],
             in_curr: vec![0.0; block_size],
             out_ready: vec![0.0; block_size],
             out_next: vec![0.0; block_size],
@@ -582,6 +594,7 @@ impl TailStage {
             .map(|v| v.capacity() * size_of::<Complex32>())
             .sum();
         let time_bytes = (self.in_prev.capacity()
+            + self.in_fft.capacity()
             + self.in_curr.capacity()
             + self.out_ready.capacity()
             + self.out_next.capacity())
@@ -598,6 +611,7 @@ impl TailStage {
         }
         self.fdl_latest = 0;
         self.in_prev.fill(0.0);
+        self.in_fft.fill(0.0);
         self.in_curr.fill(0.0);
         self.out_ready.fill(0.0);
         self.out_next.fill(0.0);
@@ -622,14 +636,28 @@ impl TailStage {
         }
         self.in_curr[offset..offset + CONVOLUTION_BLOCK_SIZE].copy_from_slice(input);
 
-        // 2. Spread frequency-domain MACs for next block `Y_{m+1}` evenly across `0..ifft_quantum`.
-        if r == 0 {
-            self.accum.fill(Complex32::default());
-        }
-        if r < self.ifft_quantum {
+        // 2. Dedicated staggered forward-FFT quantum for completed `[in_prev, in_fft]` -> FDL.
+        let mac_start = self.fft_quantum + 1;
+        let mac_quanta = self.ifft_quantum - mac_start;
+        if r == self.fft_quantum {
+            let half_pairs = self.block_size >> 1;
+            for k in 0..half_pairs {
+                self.fft_scratch[k] = Complex32::new(self.in_prev[2 * k], self.in_prev[2 * k + 1]);
+                self.fft_scratch[half_pairs + k] =
+                    Complex32::new(self.in_fft[2 * k], self.in_fft[2 * k + 1]);
+            }
             let p_count = self.partitions.len();
-            let p_start = (p_count * r) / self.ifft_quantum;
-            let p_end = (p_count * (r + 1)) / self.ifft_quantum;
+            self.fdl_latest = (self.fdl_latest + 1) % p_count;
+            let fdl_slot = &mut self.fdl[self.fdl_latest];
+            self.plan
+                .forward_packed_to_half_spectrum(&mut self.fft_scratch, fdl_slot);
+            self.accum.fill(Complex32::default());
+        } else if r >= mac_start && r < self.ifft_quantum {
+            // 3. Spread frequency-domain MACs for next block `Y_{m+1}` evenly across `mac_start..ifft_quantum`.
+            let step = r - mac_start;
+            let p_count = self.partitions.len();
+            let p_start = (p_count * step) / mac_quanta;
+            let p_end = (p_count * (step + 1)) / mac_quanta;
             for p in p_start..p_end {
                 let slot = (self.fdl_latest + p_count - p) % p_count;
                 let x_spec = &self.fdl[slot];
@@ -640,7 +668,7 @@ impl TailStage {
                 }
             }
         } else if r == self.ifft_quantum {
-            // 3. Dedicated IFFT quantum for `Y_{m+1}` -> `out_next` (staggered across stages).
+            // 4. Dedicated staggered IFFT quantum for `Y_{m+1}` -> `out_next`.
             self.plan.inverse_half_spectrum_second_half(
                 &self.accum,
                 &mut self.fft_scratch,
@@ -648,20 +676,11 @@ impl TailStage {
             );
         }
 
-        // 4. Final quantum of block `m`: forward FFT of `[in_prev, in_curr]` -> FDL, swap outputs.
+        // 5. Final quantum of block `m`: O(1) 3-buffer rotation (zero FFT work here) & swap outputs.
         if r + 1 == self.quanta_per_block {
-            let half_pairs = self.block_size >> 1;
-            for k in 0..half_pairs {
-                self.fft_scratch[k] = Complex32::new(self.in_prev[2 * k], self.in_prev[2 * k + 1]);
-                self.fft_scratch[half_pairs + k] =
-                    Complex32::new(self.in_curr[2 * k], self.in_curr[2 * k + 1]);
-            }
-            let p_count = self.partitions.len();
-            self.fdl_latest = (self.fdl_latest + 1) % p_count;
-            let fdl_slot = &mut self.fdl[self.fdl_latest];
-            self.plan
-                .forward_packed_to_half_spectrum(&mut self.fft_scratch, fdl_slot);
-            std::mem::swap(&mut self.in_prev, &mut self.in_curr);
+            // Rotate: in_prev <- in_fft, in_fft <- in_curr, in_curr <- old in_prev (overwritten next block).
+            std::mem::swap(&mut self.in_prev, &mut self.in_fft);
+            std::mem::swap(&mut self.in_fft, &mut self.in_curr);
             std::mem::swap(&mut self.out_ready, &mut self.out_next);
             self.sub_quantum = 0;
         } else {
@@ -726,12 +745,13 @@ impl PartitionedConvolver {
 
         let mut tails = Vec::with_capacity(plans.tails.len());
         let mut plan_idx = 0_usize;
-        for (start, max_end, block_size, ifft_q) in TAIL_SPECS {
+        for (start, max_end, block_size, fft_q, ifft_q) in TAIL_SPECS {
             if ir.len() > start {
                 let end = ir.len().min(max_end);
                 tails.push(TailStage::new(
                     &ir[start..end],
                     block_size,
+                    fft_q,
                     ifft_q,
                     Arc::clone(&plans.tails[plan_idx]),
                 ));
@@ -870,6 +890,8 @@ pub struct StereoPartitionedConvolver {
     left: PartitionedConvolver,
     right: PartitionedConvolver,
     wet_mix: f64,
+    wet_mix_ramp: LinearParameterRamp,
+    ramp_frames: usize,
     wet_norm_gain: f64,
     scratch_l: [f32; CONVOLUTION_BLOCK_SIZE],
     scratch_r: [f32; CONVOLUTION_BLOCK_SIZE],
@@ -915,6 +937,8 @@ impl StereoPartitionedConvolver {
             left,
             right,
             wet_mix,
+            wet_mix_ramp: LinearParameterRamp::new(wet_mix),
+            ramp_frames: studio_parameter_ramp_frames(sample_rate_hz),
             wet_norm_gain,
             scratch_l: [0.0; CONVOLUTION_BLOCK_SIZE],
             scratch_r: [0.0; CONVOLUTION_BLOCK_SIZE],
@@ -939,7 +963,7 @@ impl StereoPartitionedConvolver {
             + size_of::<[f32; CONVOLUTION_BLOCK_SIZE]>() * 2
     }
 
-    /// Update wet mix in `[0.0, 1.0]`.
+    /// Update wet mix in `[0.0, 1.0]`, ramping smoothly over 12 ms to avoid clicks.
     ///
     /// # Errors
     /// Rejects non-finite values or values outside `[0.0, 1.0]`.
@@ -948,13 +972,15 @@ impl StereoPartitionedConvolver {
             return Err("wet_mix must lie in 0.0..=1.0".into());
         }
         self.wet_mix = wet_mix;
+        self.wet_mix_ramp.set_target(wet_mix, self.ramp_frames);
         Ok(())
     }
 
-    /// Reset left and right convolver histories.
+    /// Reset left and right convolver histories and snap the wet-mix smoother to its target.
     pub fn reset(&mut self) {
         self.left.reset();
         self.right.reset();
+        self.wet_mix_ramp.snap(self.wet_mix);
     }
 
     /// Process one exact `128`-frame stereo block in place with zero heap allocations.
@@ -975,9 +1001,10 @@ impl StereoPartitionedConvolver {
         self.left.process_block_128(left, &mut self.scratch_l)?;
         self.right.process_block_128(right, &mut self.scratch_r)?;
 
-        let dry_g = 1.0 - self.wet_mix;
-        let wet_g = self.wet_mix * self.wet_norm_gain;
         for i in 0..CONVOLUTION_BLOCK_SIZE {
+            let wet_mix = self.wet_mix_ramp.next_sample();
+            let dry_g = 1.0 - wet_mix;
+            let wet_g = wet_mix * self.wet_norm_gain;
             let dry_l = f64::from(sanitize_sample(left[i]));
             let dry_r = f64::from(sanitize_sample(right[i]));
             left[i] = (dry_g * dry_l + wet_g * f64::from(self.scratch_l[i])) as f32;
@@ -1581,6 +1608,77 @@ mod tests {
             stereo
                 .process_stereo_block_128(&mut short_l, &mut short_r)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn tail_stage_forward_and_inverse_ffts_never_collide_across_64_quanta() {
+        for q in 0..64usize {
+            let mut active_transforms = 0usize;
+            for &(_, _, block_size, fft_q, ifft_q) in &TAIL_SPECS {
+                let quanta_per_block = block_size / CONVOLUTION_BLOCK_SIZE;
+                let r = q % quanta_per_block;
+                if r == fft_q || r == ifft_q {
+                    active_transforms += 1;
+                }
+            }
+            assert!(
+                active_transforms <= 1,
+                "quantum {q} collided {active_transforms} tail FFT/IFFT transforms"
+            );
+        }
+        // On Stage 3's heaviest quanta (15 and 63), both Stage 1 and Stage 2 must be completely idle.
+        for heavy_q in [15usize, 63usize] {
+            let r1 = heavy_q % 4;
+            let r2 = heavy_q % 16;
+            assert!(
+                r1 > TAIL_SPECS[0].4,
+                "Stage 1 active on heavy quantum {heavy_q}"
+            );
+            assert!(
+                r2 > TAIL_SPECS[1].4,
+                "Stage 2 active on heavy quantum {heavy_q}"
+            );
+        }
+    }
+
+    #[test]
+    fn stereo_set_wet_mix_ramps_smoothly_over_12ms_without_step_clicks() {
+        let sr = 48_000_u32;
+        // Delayed unit-impulse IR (10-sample delay) so dry and wet differ sharply on a constant tone.
+        let mut ir = vec![0.0_f32; 64];
+        ir[10] = -1.0;
+        let mut conv = StereoPartitionedConvolver::new(&ir, &ir, sr, 0.0).expect("stereo conv");
+        let mut out_l = Vec::new();
+        // Warm up steady dry signal (DC = 0.5).
+        for _ in 0..2 {
+            let mut l = [0.5_f32; CONVOLUTION_BLOCK_SIZE];
+            let mut r = [0.5_f32; CONVOLUTION_BLOCK_SIZE];
+            conv.process_stereo_block_128(&mut l, &mut r).unwrap();
+            out_l.extend_from_slice(&l);
+        }
+        // Switch wet_mix 0.0 -> 1.0 (instantaneous step would jump by ~1.0 in one sample).
+        conv.set_wet_mix(1.0).unwrap();
+        for _ in 0..8 {
+            let mut l = [0.5_f32; CONVOLUTION_BLOCK_SIZE];
+            let mut r = [0.5_f32; CONVOLUTION_BLOCK_SIZE];
+            conv.process_stereo_block_128(&mut l, &mut r).unwrap();
+            out_l.extend_from_slice(&l);
+        }
+        let max_step = out_l
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_step < 0.01,
+            "set_wet_mix produced audible step discontinuity {max_step}"
+        );
+        // After 12 ms (576 frames), output has settled to full wet (-0.5 * wet_norm_gain).
+        let expected_wet = (conv.wet_norm_gain() * -0.5) as f32;
+        let tail = *out_l.last().unwrap();
+        assert!(
+            (tail - expected_wet).abs() < 1e-4,
+            "expected settled wet {expected_wet}, got {tail}"
         );
     }
 }

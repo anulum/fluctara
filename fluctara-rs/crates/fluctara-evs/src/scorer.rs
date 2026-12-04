@@ -81,6 +81,27 @@ pub struct EVSScorer {
 pub const HISTORY_CAP: usize = 7_200;
 
 impl EVSScorer {
+    /// Validate configuration and build a scorer without risking division by zero.
+    ///
+    /// # Errors
+    /// Rejects non-positive or non-finite `sample_rate`, `window_seconds`,
+    /// `artifact_threshold_uv`, or `update_interval_ms == 0`.
+    pub fn try_new(config: EVSConfig) -> Result<Self, &'static str> {
+        if !config.sample_rate.is_finite() || config.sample_rate <= 0.0 {
+            return Err("sample_rate must be finite and > 0");
+        }
+        if !config.window_seconds.is_finite() || config.window_seconds <= 0.0 {
+            return Err("window_seconds must be finite and > 0");
+        }
+        if config.update_interval_ms == 0 {
+            return Err("update_interval_ms must be > 0");
+        }
+        if !config.artifact_threshold_uv.is_finite() || config.artifact_threshold_uv <= 0.0 {
+            return Err("artifact_threshold_uv must be finite and > 0");
+        }
+        Ok(Self::new(config))
+    }
+
     /// Build a scorer for the given configuration.
     ///
     /// The FFT window and the rolling-score capacity are fixed here from that
@@ -88,7 +109,7 @@ impl EVSScorer {
     /// deliberately no way to mutate the configuration afterwards.
     pub fn new(config: EVSConfig) -> Self {
         let ws = config.window_size();
-        let rolling_cap = 120usize.max(60_000 / config.update_interval_ms as usize);
+        let rolling_cap = 120usize.max(60_000 / config.update_interval_ms.max(1) as usize);
         Self {
             eeg: EEGProcessor::new(config.sample_rate, ws),
             sample_buf: VecDeque::with_capacity(ws),
@@ -478,7 +499,7 @@ impl EVSScorer {
             .clamp(0.0, 100.0);
 
         self.rolling_evs.push_back(evs_score);
-        let rolling_cap = 120usize.max(60_000 / self.config.update_interval_ms as usize);
+        let rolling_cap = 120usize.max(60_000 / self.config.update_interval_ms.max(1) as usize);
         while self.rolling_evs.len() > rolling_cap {
             self.rolling_evs.pop_front();
         }
@@ -1246,5 +1267,31 @@ mod tests {
         // Reset clears the recorded baseline report.
         short_eng.reset();
         assert!(short_eng.last_baseline_report().is_none());
+    }
+
+    #[test]
+    fn try_new_rejects_zero_update_interval_and_new_guards_div_by_zero() {
+        let mut cfg = make_config();
+        cfg.update_interval_ms = 0;
+        assert!(EVSScorer::try_new(cfg).is_err());
+        // Direct EVSScorer::new with update_interval_ms == 0 must not divide by zero.
+        let mut cfg_zero = make_config();
+        cfg_zero.update_interval_ms = 0;
+        let mut scorer = EVSScorer::new(cfg_zero);
+        scorer.set_target(10.0);
+        let sig = alpha_signal(512, 256.0, 20.0);
+        let _ = scorer.add_samples(&sig);
+
+        let mut bad_sr = make_config();
+        bad_sr.sample_rate = 0.0;
+        assert!(EVSScorer::try_new(bad_sr).is_err());
+
+        let mut bad_win = make_config();
+        bad_win.window_seconds = -1.0;
+        assert!(EVSScorer::try_new(bad_win).is_err());
+
+        let mut bad_art = make_config();
+        bad_art.artifact_threshold_uv = f64::NAN;
+        assert!(EVSScorer::try_new(bad_art).is_err());
     }
 }

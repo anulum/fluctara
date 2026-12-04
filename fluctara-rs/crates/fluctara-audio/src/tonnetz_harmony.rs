@@ -52,6 +52,7 @@
 //! presence does not establish clinical, physiological, or therapeutic efficacy.
 
 use core::f64::consts::{PI, TAU};
+use fluctara_dsp_core::{LinearParameterRamp, studio_parameter_ramp_frames};
 use serde::{Deserialize, Serialize};
 
 use crate::functional::{
@@ -610,6 +611,11 @@ pub struct TonnetzHarmonyEngine {
     phase_l: [f64; 3],
     phase_r: [f64; 3],
     am_phase: f64,
+    // 12 ms linear parameter smoothers for click-free live dynamics updates.
+    ramp_frames: usize,
+    harmonic_warmth_ramp: LinearParameterRamp,
+    am_depth_ramp: LinearParameterRamp,
+    gain_ramp: LinearParameterRamp,
     rng: Pcg64Mcg,
 }
 
@@ -629,6 +635,10 @@ impl TonnetzHarmonyEngine {
         let transition_frames =
             (libm::round(config.transition_s * sr_f).max(1.0) as u64).min(chord_frames);
         let last_tonic_root_drift_cents = voiced_tonic_drift_cents(initial_freqs, anchor_hz);
+        let ramp_frames = studio_parameter_ramp_frames(config.sample_rate);
+        let harmonic_warmth_ramp = LinearParameterRamp::new(config.harmonic_warmth);
+        let am_depth_ramp = LinearParameterRamp::new(config.am_depth);
+        let gain_ramp = LinearParameterRamp::new(config.gain);
         Ok(Self {
             config,
             anchor_hz,
@@ -647,8 +657,69 @@ impl TonnetzHarmonyEngine {
             phase_l: [0.0; 3],
             phase_r: [0.0; 3],
             am_phase: 0.0,
+            ramp_frames,
+            harmonic_warmth_ramp,
+            am_depth_ramp,
+            gain_ramp,
             rng: Pcg64Mcg::from_seed(config.seed),
         })
+    }
+
+    /// Update chord timing, harmonic warmth, AM depth, and gain in place without resetting
+    /// oscillator phases, ramping timbre and level parameters linearly over 12 ms.
+    ///
+    /// # Errors
+    /// Validates the candidate configuration atomically and returns an error string without
+    /// mutating engine state if any parameter is out of range.
+    pub fn configure_dynamics(
+        &mut self,
+        chord_duration_s: f64,
+        transition_s: f64,
+        harmonic_warmth: f64,
+        am_depth: f64,
+        gain: f64,
+    ) -> Result<(), String> {
+        let mut candidate = self.config;
+        candidate.chord_duration_s = chord_duration_s;
+        candidate.transition_s = transition_s;
+        candidate.harmonic_warmth = harmonic_warmth;
+        candidate.am_depth = am_depth;
+        candidate.gain = gain;
+        candidate.validate()?;
+
+        let sr_f = f64::from(candidate.sample_rate);
+        let new_chord_frames = libm::round(candidate.chord_duration_s * sr_f).max(1.0) as u64;
+        let new_transition_frames =
+            (libm::round(candidate.transition_s * sr_f).max(1.0) as u64).min(new_chord_frames);
+
+        // Preserve any in-progress glide without jumping by rebasing from current_freqs_hz.
+        if self.frame_in_chord < self.transition_frames {
+            self.start_freqs_hz = self.current_freqs_hz;
+            self.frame_in_chord = 0;
+        } else {
+            self.frame_in_chord = self
+                .frame_in_chord
+                .max(new_transition_frames)
+                .min(new_chord_frames);
+        }
+
+        self.config = candidate;
+        self.chord_frames = new_chord_frames;
+        self.transition_frames = new_transition_frames;
+        if self.rendered_frames == 0 {
+            // Pre-render configuration snaps immediately so WASM callers configuring
+            // dynamics right after construction match `TonnetzHarmonyEngine::new` bit-for-bit.
+            self.harmonic_warmth_ramp.snap(candidate.harmonic_warmth);
+            self.am_depth_ramp.snap(candidate.am_depth);
+            self.gain_ramp.snap(candidate.gain);
+        } else {
+            self.harmonic_warmth_ramp
+                .set_target(candidate.harmonic_warmth, self.ramp_frames);
+            self.am_depth_ramp
+                .set_target(candidate.am_depth, self.ramp_frames);
+            self.gain_ramp.set_target(candidate.gain, self.ramp_frames);
+        }
+        Ok(())
     }
 
     /// Borrow the validated [`TonnetzConfig`].
@@ -757,16 +828,19 @@ impl TonnetzHarmonyEngine {
             self.config.entrainment_mode,
             TonnetzEntrainmentMode::AmplitudeModulated | TonnetzEntrainmentMode::Hybrid
         );
-        let am_depth = if use_am { self.config.am_depth } else { 0.0 };
-        let w2 = 0.28 * self.config.harmonic_warmth;
-        let w3 = 0.10 * self.config.harmonic_warmth;
-        let voice_norm = self.config.gain / (3.0 * (1.0 + w2 + w3));
         // Gentle voice amplitude weighting: fundamental/root slightly stronger for pitch clarity.
         const VOICE_WEIGHTS: [f64; 3] = [1.08, 0.96, 0.96];
         let am_inc = TAU * self.config.beat_hz * self.inv_sr;
         let inv_trans = 1.0 / (self.transition_frames as f64);
 
         for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+            let warmth = self.harmonic_warmth_ramp.next_sample();
+            let am_depth_now = self.am_depth_ramp.next_sample();
+            let gain_now = self.gain_ramp.next_sample();
+            let am_depth = if use_am { am_depth_now } else { 0.0 };
+            let w2 = 0.28 * warmth;
+            let w3 = 0.10 * warmth;
+            let voice_norm = gain_now / (3.0 * (1.0 + w2 + w3));
             if self.frame_in_chord >= self.chord_frames {
                 let chosen = self.choose_next_transform();
                 let next = self.triad.apply(chosen);
@@ -895,6 +969,9 @@ impl TonnetzHarmonyEngine {
         self.phase_l = [0.0; 3];
         self.phase_r = [0.0; 3];
         self.am_phase = 0.0;
+        self.harmonic_warmth_ramp.snap(self.config.harmonic_warmth);
+        self.am_depth_ramp.snap(self.config.am_depth);
+        self.gain_ramp.snap(self.config.gain);
         self.rng = Pcg64Mcg::from_seed(self.config.seed);
     }
 }
@@ -1079,6 +1156,59 @@ mod tests {
             analytic_max_slope * 1.15
         );
         assert!(engine.snapshot().transition_count >= 2);
+    }
+
+    #[test]
+    fn configure_dynamics_snaps_before_first_frame_and_ramps_mid_stream() {
+        let mut direct_cfg = TonnetzConfig::default_for(48_000, 6.0, 12345);
+        direct_cfg.chord_duration_s = 0.5;
+        direct_cfg.transition_s = 0.1;
+        direct_cfg.harmonic_warmth = 0.5;
+        direct_cfg.am_depth = 0.35;
+        direct_cfg.gain = 0.25;
+        let mut direct = TonnetzHarmonyEngine::new(direct_cfg).expect("direct config");
+        direct.apply_transform(TonnetzTransform::L);
+
+        let mut configured =
+            TonnetzHarmonyEngine::new(TonnetzConfig::default_for(48_000, 6.0, 12345))
+                .expect("default config");
+        configured
+            .configure_dynamics(0.5, 0.1, 0.5, 0.35, 0.25)
+            .expect("pre-render configure_dynamics");
+        configured.apply_transform(TonnetzTransform::L);
+
+        let mut dl = vec![0.0_f32; 1024];
+        let mut dr = vec![0.0_f32; 1024];
+        let mut cl = vec![0.0_f32; 1024];
+        let mut cr = vec![0.0_f32; 1024];
+        direct
+            .process_block(&mut dl, &mut dr)
+            .expect("direct render");
+        configured
+            .process_block(&mut cl, &mut cr)
+            .expect("configured render");
+        assert_eq!(
+            dl, cl,
+            "pre-render configure_dynamics must match direct construction bit-for-bit"
+        );
+        assert_eq!(
+            dr, cr,
+            "pre-render configure_dynamics must match direct construction bit-for-bit"
+        );
+
+        // Mid-stream configure_dynamics must ramp linearly rather than snapping.
+        configured
+            .configure_dynamics(0.5, 0.1, 0.5, 0.35, 0.75)
+            .expect("mid-stream configure_dynamics");
+        let mut post_l = vec![0.0_f32; 64];
+        let mut post_r = vec![0.0_f32; 64];
+        configured
+            .process_block(&mut post_l, &mut post_r)
+            .expect("post render");
+        assert!(
+            (post_l[0] - cl[1023]).abs() < 0.05,
+            "mid-stream gain update must glide without step click"
+        );
     }
 
     #[test]
@@ -1342,6 +1472,54 @@ mod tests {
             tone_mag(&r, 223.0) > 10.0 * tone_mag(&r, 220.0)
                 && ((tone_mag(&r, 223.0) / tone_mag(&r, 217.0)) - expected_cs_ratio).abs() < 0.2,
             "Hybrid R must split root to 223 Hz with AM sideband ratio ~{expected_cs_ratio:.2}"
+        );
+    }
+
+    #[test]
+    fn configure_dynamics_ramps_smoothly_without_resetting_oscillator_phases() {
+        let sr = 48_000_u32;
+        let mut cfg = TonnetzConfig::default_for(sr, 6.0, 2026);
+        cfg.entrainment_mode = TonnetzEntrainmentMode::Hybrid;
+        cfg.gain = 0.6;
+        cfg.harmonic_warmth = 0.8;
+        cfg.am_depth = 0.5;
+        let mut eng = TonnetzHarmonyEngine::new(cfg).expect("tonnetz");
+
+        // Advance mid-cycle so oscillator phases and triad progression are non-zero.
+        let _ = eng.apply_transform(TonnetzTransform::R);
+        let mut pre_l = vec![0.0_f32; 2_400];
+        let mut pre_r = vec![0.0_f32; 2_400];
+        eng.process_block(&mut pre_l, &mut pre_r).unwrap();
+        let last_pre_l = *pre_l.last().unwrap();
+        let snap_before = eng.snapshot();
+        let phase_before = eng.phase_l;
+
+        // Invalid dynamics update must fail closed without mutating anything.
+        assert!(eng.configure_dynamics(0.0, 0.5, 0.2, 0.1, 0.2).is_err());
+        assert_eq!(eng.phase_l, phase_before);
+
+        // Live dynamics change must keep phases continuous (no reset to 0) and avoid boundary click.
+        eng.configure_dynamics(6.0, 0.4, 0.1, 0.1, 0.15)
+            .expect("valid dynamics update");
+        assert_eq!(eng.phase_l, phase_before);
+        assert_eq!(eng.snapshot().triad, snap_before.triad);
+        assert_eq!(
+            eng.snapshot().transition_count,
+            snap_before.transition_count
+        );
+
+        let mut post_l = vec![0.0_f32; 1_024];
+        let mut post_r = vec![0.0_f32; 1_024];
+        eng.process_block(&mut post_l, &mut post_r).unwrap();
+
+        let boundary_jump = (post_l[0] - last_pre_l).abs();
+        let max_natural_step = pre_l
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            boundary_jump <= max_natural_step * 1.5 + 1e-4,
+            "configure_dynamics caused phase reset / click: boundary_jump={boundary_jump} vs natural={max_natural_step}"
         );
     }
 }

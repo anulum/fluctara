@@ -17,7 +17,7 @@
 //! 2. **Typed `wasm-bindgen` class [`WasmClosedLoopEngine`]** for main-thread, worker, and Node
 //!    parity harnesses.
 
-use std::sync::{LazyLock, Mutex};
+use std::cell::RefCell;
 
 use fluctara_closedloop::{
     AudioRouteLatencyProfile, CLOSEDLOOP_TELEMETRY_LEN, ClosedLoopActuationMode,
@@ -41,8 +41,10 @@ struct WorkletEngineSlot {
     program_scratch: Vec<u8>,
 }
 
-static WORKLET_SLOTS: LazyLock<Mutex<Vec<Option<WorkletEngineSlot>>>> =
-    LazyLock::new(|| Mutex::new(Vec::new()));
+thread_local! {
+    static WORKLET_SLOTS: RefCell<Vec<Option<WorkletEngineSlot>>> =
+        const { RefCell::new(Vec::new()) };
+}
 
 fn decode_quality_flag(code: u32) -> RealtimeQualityFlag {
     match code {
@@ -77,20 +79,20 @@ pub fn closedloop_worklet_create(sample_rate: u32, mode_code: u32) -> u32 {
         ingest_staging: vec![0.0_f64; MAX_STAGED_SENSOR_SAMPLES],
         program_scratch: vec![0_u8; MAX_PROGRAM_UTF8_BYTES],
     };
-    let Ok(mut table) = WORKLET_SLOTS.lock() else {
-        return 0;
-    };
-    for (idx, entry) in table.iter_mut().enumerate() {
-        if entry.is_none() {
-            *entry = Some(slot);
-            return (idx + 1) as u32;
+    WORKLET_SLOTS.with(|cell| {
+        let mut table = cell.borrow_mut();
+        for (idx, entry) in table.iter_mut().enumerate() {
+            if entry.is_none() {
+                *entry = Some(slot);
+                return (idx + 1) as u32;
+            }
         }
-    }
-    if table.len() >= MAX_WORKLET_HANDLES {
-        return 0;
-    }
-    table.push(Some(slot));
-    table.len() as u32
+        if table.len() >= MAX_WORKLET_HANDLES {
+            return 0;
+        }
+        table.push(Some(slot));
+        table.len() as u32
+    })
 }
 
 /// Release a previously created worklet engine handle (`1..=32`). Returns `1` if freed, `0` otherwise.
@@ -99,13 +101,13 @@ pub fn closedloop_worklet_destroy(handle: u32) -> u32 {
     if handle == 0 {
         return 0;
     }
-    let Ok(mut table) = WORKLET_SLOTS.lock() else {
-        return 0;
-    };
-    let Some(entry) = table.get_mut((handle - 1) as usize) else {
-        return 0;
-    };
-    if entry.take().is_some() { 1 } else { 0 }
+    WORKLET_SLOTS.with(|cell| {
+        let mut table = cell.borrow_mut();
+        let Some(entry) = table.get_mut((handle - 1) as usize) else {
+            return 0;
+        };
+        u32::from(entry.take().is_some())
+    })
 }
 
 /// Reset oscillator, filter, trust, and telemetry states on `handle`. Returns `1` on success.
@@ -313,20 +315,23 @@ pub fn closedloop_worklet_configure_sspe_from_staging(
 /// for `slot_idx` (`0..8`), or `NaN` if the handle/slot is invalid or no SSPE forecaster is attached.
 #[wasm_bindgen]
 pub fn closedloop_worklet_sspe_last_variance_rad2(handle: u32, slot_idx: usize) -> f64 {
-    let Ok(slots) = WORKLET_SLOTS.lock() else {
-        return f64::NAN;
-    };
-    let idx = handle as usize;
-    if handle == 0 || idx > slots.len() {
+    if handle == 0 {
         return f64::NAN;
     }
-    match slots[idx - 1].as_ref() {
-        Some(slot) => slot
-            .engine
-            .sspe_last_variance_rad2(slot_idx)
-            .unwrap_or(f64::NAN),
-        None => f64::NAN,
-    }
+    WORKLET_SLOTS.with(|cell| {
+        let slots = cell.borrow();
+        let idx = handle as usize;
+        if idx > slots.len() {
+            return f64::NAN;
+        }
+        match slots[idx - 1].as_ref() {
+            Some(slot) => slot
+                .engine
+                .sspe_last_variance_rad2(slot_idx)
+                .unwrap_or(f64::NAN),
+            None => f64::NAN,
+        }
+    })
 }
 
 /// Detach any SSPE forecaster attached to `slot_idx` (`0..8`). Returns `1` on valid handle.
@@ -537,13 +542,13 @@ where
     if handle == 0 {
         return 0;
     }
-    let Ok(mut table) = WORKLET_SLOTS.lock() else {
-        return 0;
-    };
-    let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
-        return 0;
-    };
-    f(slot)
+    WORKLET_SLOTS.with(|cell| {
+        let mut table = cell.borrow_mut();
+        let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
+            return 0;
+        };
+        f(slot)
+    })
 }
 
 fn with_slot_mut_ptr<T, F>(handle: u32, f: F) -> *mut T
@@ -553,13 +558,13 @@ where
     if handle == 0 {
         return core::ptr::null_mut();
     }
-    let Ok(mut table) = WORKLET_SLOTS.lock() else {
-        return core::ptr::null_mut();
-    };
-    let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
-        return core::ptr::null_mut();
-    };
-    f(slot)
+    WORKLET_SLOTS.with(|cell| {
+        let mut table = cell.borrow_mut();
+        let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
+            return core::ptr::null_mut();
+        };
+        f(slot)
+    })
 }
 
 fn with_slot_const_ptr<T, F>(handle: u32, f: F) -> *const T
@@ -569,13 +574,13 @@ where
     if handle == 0 {
         return core::ptr::null();
     }
-    let Ok(table) = WORKLET_SLOTS.lock() else {
-        return core::ptr::null();
-    };
-    let Some(Some(slot)) = table.get((handle - 1) as usize) else {
-        return core::ptr::null();
-    };
-    f(slot)
+    WORKLET_SLOTS.with(|cell| {
+        let table = cell.borrow();
+        let Some(Some(slot)) = table.get((handle - 1) as usize) else {
+            return core::ptr::null();
+        };
+        f(slot)
+    })
 }
 
 /// Typed `wasm-bindgen` wrapper around [`ClosedLoopAudioEngine`] for main-thread and Node parity callers.
@@ -1002,11 +1007,11 @@ mod tests {
             1
         );
         assert_eq!(closedloop_worklet_render_quantum(h, 128, 1.0), 1);
-        {
-            let guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let guard = cell.borrow();
             let slot = guard[(h - 1) as usize].as_ref().expect("slot");
             assert_eq!(slot.engine.telemetry()[3] as u32, 4); // RouteLatencyUnmeasured
-        }
+        });
         assert_eq!(closedloop_worklet_set_route_profile(h, 8.0, false, true), 1);
         assert_eq!(closedloop_worklet_set_pac_parameters(h, 0.0, 0.8), 1);
         assert_eq!(closedloop_worklet_set_plas_thresholds(h, 0.0, 15.0), 1);
@@ -1016,13 +1021,13 @@ mod tests {
         );
 
         // Stage 125 samples of 6 Hz theta into slot 1 via the arena staging slice.
-        {
-            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let mut guard = cell.borrow_mut();
             let slot = guard[(h - 1) as usize].as_mut().expect("slot");
             for (n, dst) in slot.ingest_staging.iter_mut().enumerate().take(125) {
                 *dst = 35.0 * (core::f64::consts::TAU * 6.0 * (n as f64) / 250.0).cos();
             }
-        }
+        });
         assert_eq!(
             closedloop_worklet_ingest_staged_samples(h, 1, 125, 250.0, 500_000.0, 0, 10.0),
             1
@@ -1036,23 +1041,23 @@ mod tests {
         assert_eq!(closedloop_worklet_report_ring_overflow(0, 1, 13.0), 0);
         assert_eq!(closedloop_worklet_report_ring_overflow(h, 2, 13.0), 1);
         assert_eq!(closedloop_worklet_render_quantum(h, 128, 14.0), 1);
-        {
-            let guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let guard = cell.borrow();
             let slot = guard[(h - 1) as usize].as_ref().expect("slot");
             assert_eq!(slot.engine.telemetry()[1] as u32, 2); // Off
             assert_eq!(slot.engine.ring_overflow_slots(), 2);
-        }
+        });
 
         assert_eq!(closedloop_worklet_unplug_slot(h, 1), 1);
         assert_eq!(closedloop_worklet_reset_trust(h), 1);
         assert_eq!(closedloop_worklet_set_mode(h, 2), 1);
         // Load a 2-node network without a respiratory role: switching to RSA must return 0.
         let no_resp_json = br#"{"schema":"fluctara.compiled-kuramoto-program.v1","model_name":"fluctara.compiled-kuramoto-sakaguchi-prc","model_version":"1.0.0","program_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","calibrated":false,"illustrative":true,"frequency_recipe":"wasm_role_test","seed":1,"dt_s":0.001,"objective":"phase_synchronisation","node_names":["theta_n","gamma_n"],"node_roles":["theta","gamma"],"omega_rad_s":[37.7,251.3],"sigma":[0.0,0.0],"prc_kinds":["type_ii","type_ii"],"initial_phases_rad":[0.0,0.0],"edges":[],"target_indices":[0,1],"metastability_window":8}"#;
-        {
-            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let mut guard = cell.borrow_mut();
             let slot = guard[(h - 1) as usize].as_mut().expect("slot");
             slot.program_scratch[..no_resp_json.len()].copy_from_slice(no_resp_json);
-        }
+        });
         assert_eq!(closedloop_worklet_set_mode(h, 0), 1);
         assert_eq!(
             closedloop_worklet_load_program_utf8(h, no_resp_json.len()),
@@ -1061,11 +1066,11 @@ mod tests {
         assert_eq!(closedloop_worklet_set_mode(h, 1), 1); // theta role declared
         assert_eq!(closedloop_worklet_set_mode(h, 2), 0); // respiratory role absent -> refused
         assert!(closedloop_worklet_sspe_last_variance_rad2(h, 1).is_nan());
-        {
-            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let mut guard = cell.borrow_mut();
             let slot = guard[(h - 1) as usize].as_mut().expect("slot");
             slot.ingest_staging[..7].copy_from_slice(&[256.0, 6.0, 0.996, 1.0e-3, 2.0, 1.0, 1.0]);
-        }
+        });
         assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 1, 7), 1);
         assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 1, 3), 0);
         assert_eq!(closedloop_worklet_configure_sspe_from_staging(h, 99, 7), 0);
@@ -1074,11 +1079,11 @@ mod tests {
         assert_eq!(closedloop_worklet_set_max_phase_variance(h, 0.0), 0);
         assert_eq!(closedloop_worklet_disable_sspe_slot(h, 1), 1);
         assert!(closedloop_worklet_sspe_last_variance_rad2(h, 1).is_nan());
-        {
-            let mut guard = WORKLET_SLOTS.lock().expect("lock");
+        WORKLET_SLOTS.with(|cell| {
+            let mut guard = cell.borrow_mut();
             let slot = guard[(h - 1) as usize].as_mut().expect("slot");
             slot.ingest_staging[..3].copy_from_slice(&[256.0, 60.0, 30.0]);
-        }
+        });
         assert_eq!(
             closedloop_worklet_configure_sleep_gate_from_staging(h, 3),
             1
