@@ -32,6 +32,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Fixed (2026-12-04 — Closed-loop Kuramoto step backlog and SSPE elapsed time)
+
+- The closed-loop AudioWorklet engine (`fluctara-closedloop/src/worklet_engine.rs`) caps Kuramoto integration at 256 steps per render quantum and then drops the excess backlog, keeping only the sub-step remainder, so the model can no longer fall ever further behind audio time; a non-finite or non-positive step size no longer accumulates. SSPE elapsed time now advances on every configured slot, not only the active one, so a mode switch forecasts from the true age of that slot's last estimate.
+- Rebuilt the reproducible main-thread and worklet WebAssembly binaries and updated `src/fluctara/static/wasm/PROVENANCE.json`.
+
 ### Fixed (2026-12-04 — Closed outcome tracker, pure-ASGI local budget, and health schema probe)
 
 - A process-wide `OutcomeTracker` that another caller had closed stayed in the intelligence singleton, so a later `PATCH /api/v1/sessions` raised `sqlite3.ProgrammingError: Cannot operate on a closed database`. The clinical route tests no longer leave one shared tracker installed after they return. `close` still marks a store closed, and the getters still open a new store instead of reusing it. A closed store with no `outcomes.db` still counts as absent for erasure.

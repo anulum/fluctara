@@ -1768,13 +1768,16 @@ impl ClosedLoopAudioEngine {
             }
         }
 
-        // Advance projected phase state on the active slot across the rendered quantum so consecutive
-        // quanta between sensor packets remain continuous without step jumps.
+        // Advance projected phase state on every initialised SSPE slot and on the active slot
+        // projection across the rendered quantum so mode switches and inter-packet gaps remain
+        // time-consistent without stale variance forecasts.
         let quantum_s = (frames as f64) * dt_sample;
-        let primary_slot = self.mode.primary_slot();
-        if self.sspe_slots[primary_slot].is_some() {
-            self.sspe_elapsed_s[primary_slot] += quantum_s;
+        for slot in 0..MAX_REALTIME_SLOTS {
+            if self.sspe_slots[slot].is_some() {
+                self.sspe_elapsed_s[slot] += quantum_s;
+            }
         }
+        let primary_slot = self.mode.primary_slot();
         if let Some(ref mut p) = self.slot_projections[primary_slot] {
             p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * quantum_s);
         } else if self.mode == ClosedLoopActuationMode::RsaBaroreflex
@@ -1794,13 +1797,26 @@ impl ClosedLoopAudioEngine {
                 .kuramoto
                 .set_stimulus_drives(&self.stim_drive_scratch[..n_stim]);
         }
+        const MAX_KURAMOTO_STEPS_PER_QUANTUM: usize = 256;
         let dt_k = self.kuramoto.program().dt_s;
-        self.kuramoto_accum_s += (frames as f64) * dt_sample;
-        let mut guard = 0_usize;
-        while self.kuramoto_accum_s >= dt_k && guard < 256 {
-            self.kuramoto.step_once();
-            self.kuramoto_accum_s -= dt_k;
-            guard += 1;
+        if dt_k.is_finite() && dt_k > 0.0 {
+            self.kuramoto_accum_s += quantum_s;
+            let mut guard = 0_usize;
+            while self.kuramoto_accum_s >= dt_k && guard < MAX_KURAMOTO_STEPS_PER_QUANTUM {
+                self.kuramoto.step_once();
+                self.kuramoto_accum_s -= dt_k;
+                guard += 1;
+            }
+            if !self.kuramoto_accum_s.is_finite() {
+                self.kuramoto_accum_s = 0.0;
+            } else if self.kuramoto_accum_s >= dt_k {
+                // Drain excess backlog past the per-quantum step cap while keeping the
+                // sub-step remainder in [0, dt_k) so lag never accumulates permanently.
+                self.kuramoto_accum_s = libm::fmod(self.kuramoto_accum_s, dt_k);
+                if self.kuramoto_accum_s < 0.0 {
+                    self.kuramoto_accum_s = 0.0;
+                }
+            }
         }
 
         self.rendered_frames = self.rendered_frames.saturating_add(frames as u64);
@@ -3536,6 +3552,131 @@ mod tests {
             !engine
                 .sleep_gate_snapshot()
                 .is_some_and(|s| s.cues_admitted)
+        );
+    }
+
+    #[test]
+    fn kuramoto_accumulator_drains_excess_backlog_without_permanent_lag() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(8_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        let dt_k = engine.kuramoto.program().dt_s;
+        assert!(dt_k > 0.0 && dt_k.is_finite());
+        // 4096 frames at 8 kHz = 0.512 s = 512 steps at dt_k = 1 ms (> 256 per-quantum cap).
+        engine
+            .render_quantum(MAX_WORKLET_QUANTUM_FRAMES, 512.0)
+            .expect("first large quantum");
+        assert!(
+            engine.kuramoto_accum_s.is_finite()
+                && engine.kuramoto_accum_s >= 0.0
+                && engine.kuramoto_accum_s < dt_k,
+            "kuramoto_accum_s must drain below dt_k ({dt_k}), got {}",
+            engine.kuramoto_accum_s
+        );
+        // Repeated large quanta must never accumulate unbounded lag.
+        engine
+            .render_quantum(MAX_WORKLET_QUANTUM_FRAMES, 1024.0)
+            .expect("second large quantum");
+        assert!(
+            engine.kuramoto_accum_s.is_finite()
+                && engine.kuramoto_accum_s >= 0.0
+                && engine.kuramoto_accum_s < dt_k,
+            "repeated large quantum leaked backlog: {}",
+            engine.kuramoto_accum_s
+        );
+    }
+
+    #[test]
+    fn sspe_elapsed_time_advances_across_all_initialised_slots_not_only_primary() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile {
+                output_latency_ms: 10.0,
+                is_bluetooth_a2dp: false,
+                latency_measured: true,
+            })
+            .expect("route profile");
+        let sspe_cfg_so = SspeConfig {
+            sample_rate_hz: 256.0,
+            center_hz: 0.85,
+            damping_a: 0.996,
+            process_noise_var: 1.0e-3,
+            observation_noise_var: 2.0,
+            initial_cov: 1.0,
+            scale_mode: fluctara_signal::SspeScaleMode::AdaptiveRms,
+        };
+        let sspe_cfg_theta = SspeConfig {
+            sample_rate_hz: 256.0,
+            center_hz: 6.0,
+            damping_a: 0.992,
+            process_noise_var: 1.0e-3,
+            observation_noise_var: 2.0,
+            initial_cov: 1.0,
+            scale_mode: fluctara_signal::SspeScaleMode::AdaptiveRms,
+        };
+        engine.configure_sspe_slot(0, sspe_cfg_so).expect("sspe 0");
+        engine
+            .configure_sspe_slot(1, sspe_cfg_theta)
+            .expect("sspe 1");
+
+        let so_samples: Vec<f64> = (0..128)
+            .map(|i| 50.0 * libm::sin(TAU * 0.85 * (i as f64) / 256.0))
+            .collect();
+        let theta_samples: Vec<f64> = (0..128)
+            .map(|i| 30.0 * libm::sin(TAU * 6.0 * (i as f64) / 256.0))
+            .collect();
+        engine
+            .ingest_samples(
+                0,
+                &so_samples,
+                256.0,
+                200_000,
+                RealtimeQualityFlag::Normal,
+                0.0,
+            )
+            .expect("ingest slot 0");
+        engine
+            .ingest_samples(
+                1,
+                &theta_samples,
+                256.0,
+                200_000,
+                RealtimeQualityFlag::Normal,
+                0.0,
+            )
+            .expect("ingest slot 1");
+        let fresh_theta_var = engine
+            .sspe_last_variance_rad2(1)
+            .expect("fresh theta variance");
+
+        // Render 1.0 s (375 * 128 frames @ 48 kHz) while slot 0 (SwsPlas) is primary.
+        for q in 0..375_usize {
+            let now_ms = (q as f64) * (128.0 * 1_000.0 / 48_000.0);
+            engine.render_quantum(128, now_ms).expect("render sws");
+        }
+        assert!(
+            (engine.sspe_elapsed_s[0] - 1.0).abs() < 1.0e-9,
+            "primary slot 0 elapsed mismatch: {}",
+            engine.sspe_elapsed_s[0]
+        );
+        assert!(
+            (engine.sspe_elapsed_s[1] - 1.0).abs() < 1.0e-9,
+            "secondary slot 1 elapsed must also advance by 1.0 s, got {}",
+            engine.sspe_elapsed_s[1]
+        );
+        // Switching to ThetaGammaPac must immediately evaluate the ~1.0 s aged horizon variance.
+        engine
+            .set_mode(ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("switch to theta_gamma_pac");
+        engine
+            .render_quantum(128, 1_000.0)
+            .expect("render theta after 1 s");
+        let aged_theta_var = engine
+            .sspe_last_variance_rad2(1)
+            .expect("aged theta variance");
+        assert!(
+            aged_theta_var > fresh_theta_var * 2.0,
+            "aged slot-1 SSPE variance ({aged_theta_var}) must reflect 1.0 s elapsed vs fresh ({fresh_theta_var})"
         );
     }
 }

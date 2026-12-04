@@ -229,7 +229,7 @@ Indices and tables
 .. |metric:version| replace:: 0.3.0
 .. |metric:rust_crates| replace:: 20
 .. |metric:rust_modules| replace:: 190+
-.. |metric:rust_tests| replace:: 1,000+
+.. |metric:rust_tests| replace:: 1,100+
 .. |metric:rest_routers| replace:: 200+
 .. |metric:rest_operations| replace:: 2,300+
 .. |metric:ws_routers| replace:: 14
