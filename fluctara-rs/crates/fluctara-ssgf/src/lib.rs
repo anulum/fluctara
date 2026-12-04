@@ -30,6 +30,6 @@ pub mod spectral;
 pub use costs::{CostBreakdown, CostWeights};
 pub use decoder::GradientMethod;
 pub use engine::{AudioMapping, SSGFConfig, SSGFEngine, SSGFStepLog};
-pub use micro::MicroCycleEngine;
+pub use micro::{MicroCycleEngine, MicroCycleParams};
 pub use node_space::NodeSpace;
 pub use spectral::{GaugeMethod, SpectralBridge};

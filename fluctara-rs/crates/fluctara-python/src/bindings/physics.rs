@@ -146,18 +146,18 @@ impl PyL16Controller {
         refusal_lr_factor: f64,
         refusal_d_factor: f64,
         refusal_tau_factor: f64,
-    ) -> Self {
-        Self {
-            inner: L16Controller::new(
-                n,
-                plv_threshold,
-                plv_window,
-                h_rec_window,
-                refusal_lr_factor,
-                refusal_d_factor,
-                refusal_tau_factor,
-            ),
-        }
+    ) -> PyResult<Self> {
+        let inner = L16Controller::try_new(fluctara_physics::L16ControllerParams {
+            n,
+            plv_threshold,
+            plv_window,
+            h_rec_window,
+            refusal_lr_factor,
+            refusal_d_factor,
+            refusal_tau_factor,
+        })
+        .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Execute one L16 controller step.
@@ -533,9 +533,9 @@ impl PySSGFEngine {
             ..SSGFConfig::default()
         };
 
-        Ok(Self {
-            inner: SSGFEngine::new(&omega_vec, &k_vec, config),
-        })
+        let inner =
+            SSGFEngine::try_new(&omega_vec, &k_vec, config).map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     /// Run n outer-cycle steps. Returns list of step log dicts.

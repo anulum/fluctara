@@ -49,7 +49,7 @@ pub use kuramoto_v2::{
     DelayRingKind, MAX_FAST_DELAY_S, MAX_HARMONIC_ORDER, MAX_LIMIT_CYCLE_FORCING_V2,
     MAX_SLOW_DELAY_S, MAX_SLOW_RING_PHASE_STEP_RAD, OscillatorRoleV2,
 };
-pub use l16_closure::{L16Controller, L16ControllerState, PIState};
+pub use l16_closure::{L16Controller, L16ControllerParams, L16ControllerState, PIState};
 pub use params::{LAYER_NAMES, N_LAYERS, OMEGA_N, build_knm_matrix};
 pub use sec_functional::{SECFunctional, SECResult};
 pub use upde::{SimpleRng, UPDEState, UPDEStepper};

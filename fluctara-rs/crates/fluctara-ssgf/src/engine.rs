@@ -102,6 +102,76 @@ pub struct SSGFConfig {
     pub apply_l16_weights: bool,
 }
 
+impl SSGFConfig {
+    /// Validate oscillator count, finite parameters, positive step/bandwidth scales, and windows.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.n == 0 {
+            return Err("SSGF oscillator count n must be >= 1".to_string());
+        }
+        self.n
+            .checked_mul(self.n)
+            .ok_or_else(|| format!("SSGF oscillator count {} overflows n*n", self.n))?;
+        if !self.rbf_sigma.is_finite() || self.rbf_sigma <= 0.0 {
+            return Err(format!(
+                "rbf_sigma must be finite and positive, got {}",
+                self.rbf_sigma
+            ));
+        }
+        if !self.dt_micro.is_finite() || self.dt_micro < 0.0 {
+            return Err(format!(
+                "dt_micro must be finite and non-negative, got {}",
+                self.dt_micro
+            ));
+        }
+        if !self.dt_outer.is_finite() || self.dt_outer <= 0.0 {
+            return Err(format!(
+                "dt_outer must be finite and positive, got {}",
+                self.dt_outer
+            ));
+        }
+        if !self.lr_z.is_finite() || self.lr_z < 0.0 {
+            return Err(format!(
+                "lr_z must be finite and non-negative, got {}",
+                self.lr_z
+            ));
+        }
+        if !self.sigma_g.is_finite()
+            || !self.noise_amp.is_finite()
+            || self.noise_amp < 0.0
+            || !self.field_pressure.is_finite()
+        {
+            return Err("SSGF coupling/noise parameters must be finite and valid".to_string());
+        }
+        if !self.plv_threshold.is_finite() {
+            return Err("plv_threshold must be finite".to_string());
+        }
+        if self.plv_window == 0 {
+            return Err("plv_window must be >= 1".to_string());
+        }
+        if self.h_rec_window < 2 {
+            return Err(format!(
+                "h_rec_window must be >= 2, got {}",
+                self.h_rec_window
+            ));
+        }
+        if !self.fd_eps.is_finite() || self.fd_eps <= 0.0 {
+            return Err(format!(
+                "fd_eps must be finite and positive, got {}",
+                self.fd_eps
+            ));
+        }
+        if !self.pgbo_alpha.is_finite()
+            || !self.pgbo_kappa.is_finite()
+            || !self.pgbo_weight.is_finite()
+            || !self.pgbo_u_cap.is_finite()
+            || self.pgbo_u_cap <= 0.0
+        {
+            return Err("PGBO config parameters must be finite with pgbo_u_cap > 0".to_string());
+        }
+        Ok(())
+    }
+}
+
 impl Default for SSGFConfig {
     fn default() -> Self {
         Self {
@@ -226,6 +296,24 @@ pub struct SSGFEngine {
 }
 
 impl SSGFEngine {
+    /// Construct a validated SSGF engine, rejecting `n == 0`, mismatched `omega`/`k`,
+    /// non-finite values, or invalid step/window parameters.
+    pub fn try_new(omega: &[f64], k: &[f64], config: SSGFConfig) -> Result<Self, String> {
+        config.validate()?;
+        let n = config.n;
+        let n_sq = n * n;
+        if omega.len() != n {
+            return Err(format!("omega length {} != n={n}", omega.len()));
+        }
+        if k.len() != n_sq {
+            return Err(format!("k length {} != n*n={n_sq}", k.len()));
+        }
+        if omega.iter().any(|v| !v.is_finite()) || k.iter().any(|v| !v.is_finite()) {
+            return Err("omega and k entries must be finite".to_string());
+        }
+        Ok(Self::new(omega, k, config))
+    }
+
     /// Copy baseline omega/k, seed state, construct components and decode initial eigenpairs.
     ///
     /// Require positive n<=16, omega.len()>=n, k.len()>=n*n, finite model
@@ -651,10 +739,14 @@ impl SSGFEngine {
             *z_i -= effective_lr * g_i;
         }
 
-        // 9. L16 closure
-        let plv_i = 6.min(n.saturating_sub(2));
-        let plv_j = 8.min(n.saturating_sub(1));
-        let plv = self.windowed_plv(plv_i, plv_j);
+        // 9. L16 closure: require at least two distinct oscillators before measuring PLV.
+        let plv = if n >= 2 {
+            let plv_i = 6.min(n - 2);
+            let plv_j = 8.min(n - 1);
+            self.windowed_plv(plv_i, plv_j)
+        } else {
+            0.0
+        };
 
         let l16_costs = L16CostInputs {
             c7_symbolic: log.costs.c7_symbolic,
@@ -754,21 +846,21 @@ impl SSGFEngine {
         let n = self.cfg.n;
 
         // W density
-        let w_density =
-            self.ns.w.iter().filter(|&&v| v > 0.01).count() as f64 / (n * (n - 1)).max(1) as f64;
+        let w_density = self.ns.w.iter().filter(|&&v| v > 0.01).count() as f64
+            / n.saturating_mul(n.saturating_sub(1)).max(1) as f64;
 
         // Layer reads
-        let beat_hz = if n > 1 {
+        let beat_hz = if n > 1 && self.ns.theta.len() > 1 {
             0.5 + 39.5 * self.ns.theta[1].cos().abs()
         } else {
             10.0
         };
-        let pulse_hz = if n > 3 {
+        let pulse_hz = if n > 3 && self.ns.theta.len() > 3 {
             1.0 + 19.0 * self.ns.theta[3].cos().abs()
         } else {
             6.0
         };
-        let spatial_angle = if n > 6 {
+        let spatial_angle = if n > 6 && self.ns.theta.len() > 6 {
             (self.ns.theta[6].rem_euclid(std::f64::consts::TAU)).to_degrees()
         } else {
             0.0
@@ -1322,5 +1414,83 @@ mod tests {
                 f_last.costs.c7_symbolic,
             );
         }
+    }
+
+    #[test]
+    fn test_ssgf_handles_n_zero_n_one_and_n_gt_16() {
+        // n == 0 infallible path must not panic on NodeSpace, outer_step, or audio_mapping.
+        let mut eng0 = SSGFEngine::new(
+            &[],
+            &[],
+            SSGFConfig {
+                n: 0,
+                pgbo_enabled: false,
+                ..SSGFConfig::default()
+            },
+        );
+        let log0 = eng0.outer_step();
+        assert!(!log0.gate_open);
+        let map0 = eng0.audio_mapping();
+        assert!(map0.geometry_density.is_finite());
+
+        // n == 1 must not self-lock PLV to 1.0 and open the gate.
+        let mut eng1 = SSGFEngine::try_new(
+            &[1.0],
+            &[0.0],
+            SSGFConfig {
+                n: 1,
+                pgbo_enabled: false,
+                ..SSGFConfig::default()
+            },
+        )
+        .expect("n=1 valid");
+        let log1 = eng1.outer_step();
+        assert!(!log1.gate_open, "single oscillator cannot self-lock PLV");
+
+        // n == 20 (> 16) runs end-to-end with PGBO and L16 enabled without panic.
+        let n = 20;
+        let omega = vec![1.0; n];
+        let k = vec![0.05; n * n];
+        let mut eng20 = SSGFEngine::try_new(
+            &omega,
+            &k,
+            SSGFConfig {
+                n,
+                n_micro: 3,
+                ..SSGFConfig::default()
+            },
+        )
+        .expect("n=20 valid");
+        let logs20 = eng20.run(3);
+        assert_eq!(logs20.len(), 3);
+        assert!(
+            logs20
+                .iter()
+                .all(|l| l.r_global.is_finite() && l.h_rec.is_finite())
+        );
+
+        // Validated constructor rejects n == 0 and invalid parameters.
+        assert!(
+            SSGFEngine::try_new(
+                &[],
+                &[],
+                SSGFConfig {
+                    n: 0,
+                    ..SSGFConfig::default()
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            SSGFEngine::try_new(
+                &[f64::NAN],
+                &[0.0],
+                SSGFConfig {
+                    n: 1,
+                    ..SSGFConfig::default()
+                }
+            )
+            .is_err()
+        );
     }
 }

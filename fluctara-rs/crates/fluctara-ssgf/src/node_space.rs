@@ -36,23 +36,32 @@ pub struct NodeSpace {
 }
 
 impl NodeSpace {
-    /// Allocate zero-filled arrays and a false mask for positive n.
+    /// Allocate zero-filled arrays and a false mask for `n` oscillators.
     ///
-    /// Allocates Gram latents; does not compute weights or eigenpairs. n=0 can
-    /// underflow n-1 in checked builds; oversized n can overflow/allocation-fail.
-    /// No Result-based validation is provided.
-    pub fn new(n: usize) -> Self {
-        let dim_z = n * (n - 1) / 2;
-        Self {
+    /// Returns an error if `n * n` overflows `usize`.
+    pub fn try_new(n: usize) -> Result<Self, String> {
+        let n_sq = n
+            .checked_mul(n)
+            .ok_or_else(|| format!("NodeSpace dimension {n} overflows n * n"))?;
+        let dim_z = n
+            .checked_mul(n.saturating_sub(1))
+            .ok_or_else(|| format!("NodeSpace dimension {n} overflows triangular latent size"))?
+            / 2;
+        Ok(Self {
             n,
             z: vec![0.0; dim_z],
             theta: vec![0.0; n],
-            w: vec![0.0; n * n],
-            phi_target: vec![0.0; n * n],
+            w: vec![0.0; n_sq],
+            phi_target: vec![0.0; n_sq],
             protected_mask: vec![false; n],
             eigvals: vec![0.0; n],
-            eigvecs: vec![0.0; n * n],
-        }
+            eigvecs: vec![0.0; n_sq],
+        })
+    }
+
+    /// Allocate zero-filled arrays and a false mask for `n` oscillators (`n == 0` yields empty arrays).
+    pub fn new(n: usize) -> Self {
+        Self::try_new(n).expect("NodeSpace dimension n overflows allocation size")
     }
 
     /// Seed z in [-0.5,0.5), theta in `[0,2*pi)`, identity target and false mask.

@@ -72,8 +72,15 @@ pub fn softplus_deriv(x: f64) -> f64 {
 /// assert!((w[1] - std::f64::consts::LN_2).abs() < 1e-12);
 /// ```
 pub fn decode_gram_softplus(z: &[f64], n: usize, w_out: &mut [f64]) {
-    debug_assert_eq!(z.len(), n * (n - 1) / 2);
-    debug_assert_eq!(w_out.len(), n * n);
+    let Some(n_sq) = n.checked_mul(n) else {
+        w_out.fill(0.0);
+        return;
+    };
+    let dim_z = n.saturating_mul(n.saturating_sub(1)) / 2;
+    if n == 0 || z.len() < dim_z || w_out.len() < n_sq {
+        w_out.fill(0.0);
+        return;
+    }
 
     let mut idx = 0;
     for i in 0..n {
@@ -89,20 +96,24 @@ pub fn decode_gram_softplus(z: &[f64], n: usize, w_out: &mut [f64]) {
 
 /// Fill row-major `W[i,j]`=exp(-distance^2/(2*sigma^2)) with zero diagonal.
 ///
-/// Require n>0 and at least n*n output entries. D=floor(z.len()/n);
-/// only the first n*D coordinates are used and trailing coordinates ignored.
-/// D=0 zeroes the entire output. Use positive finite sigma with finite
-/// nonzero square/reciprocal; parameters are unchecked and n=0 panics.
+/// Safe for `n == 0`, `D = floor(z.len()/n) == 0`, short `w_out`, or non-finite /
+/// zero `sigma` (all of which zero `w_out` and return cleanly without panicking).
 /// Coordinates and bandwidth share arbitrary model units.
 pub fn decode_rbf(z: &[f64], n: usize, sigma: f64, w_out: &mut [f64]) {
-    let d = z.len() / n;
-    if d == 0 {
-        for v in w_out.iter_mut() {
-            *v = 0.0;
-        }
+    let Some(n_sq) = n.checked_mul(n) else {
+        w_out.fill(0.0);
+        return;
+    };
+    if n == 0 || w_out.len() < n_sq {
+        w_out.fill(0.0);
         return;
     }
+    let d = z.len() / n;
     let two_sigma2 = 2.0 * sigma * sigma;
+    if d == 0 || !two_sigma2.is_finite() || two_sigma2 <= 0.0 {
+        w_out.fill(0.0);
+        return;
+    }
 
     for i in 0..n {
         w_out[i * n + i] = 0.0;
@@ -151,6 +162,9 @@ where
 {
     let dim = z.len();
     let mut grad = vec![0.0; dim];
+    if dim == 0 || !eps.is_finite() || eps <= 0.0 {
+        return grad;
+    }
     let mut z_perturb = z.to_vec();
 
     for i in 0..dim {
@@ -186,15 +200,18 @@ fn compute_du_dw(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) {
-    debug_assert_eq!(du_dw.len(), n * n);
-    for v in du_dw.iter_mut() {
-        *v = 0.0;
+    du_dw.fill(0.0);
+    let Some(n_sq) = n.checked_mul(n) else {
+        return;
+    };
+    if n == 0 || du_dw.len() < n_sq || w.len() < n_sq {
+        return;
     }
 
     // ── C9_memory: default mode = (row_sum[8]/n - 1)^2 ──────────────
     // ∂C9/∂W[8,j] = 2 * (row_sum[8]/n - 1) * (1/n)   for all j ≠ 8
     let l9_idx = 8;
-    if l9_idx < n && w.len() >= n * n {
+    if l9_idx < n {
         let mut row_sum = 0.0;
         for j in 0..n {
             row_sum += w[l9_idx * n + j];
@@ -211,15 +228,16 @@ fn compute_du_dw(
 
     // ── C10_boundary: Σ_{i,j: mask[i]≠mask[j]} W[i,j]² / count ────
     // ∂C10/∂W[i,j] = 2 * W[i,j] / count   when mask[i] ≠ mask[j]
-    if !protected_mask.is_empty() {
-        let prot_count: usize = protected_mask.iter().filter(|&&v| v).count();
+    if protected_mask.len() >= n {
+        let mask = &protected_mask[..n];
+        let prot_count: usize = mask.iter().filter(|&&v| v).count();
         if prot_count > 0 && prot_count < n {
             let cross_count = 2 * prot_count * (n - prot_count);
             let factor = weights.c10 * 2.0 / cross_count as f64;
             for i in 0..n {
-                let mi = protected_mask[i];
+                let mi = mask[i];
                 for j in 0..n {
-                    if mi != protected_mask[j] {
+                    if mi != mask[j] {
                         du_dw[i * n + j] += factor * w[i * n + j];
                     }
                 }
@@ -232,7 +250,7 @@ fn compute_du_dw(
     // The gap penalty term depends on eigvals → stop-gradient.
     let alpha_frob = 0.01;
     let w_reg = weights.reg;
-    for idx in 0..n * n {
+    for idx in 0..n_sq {
         du_dw[idx] += w_reg * 2.0 * alpha_frob * w[idx];
     }
 }
@@ -267,7 +285,7 @@ pub(crate) fn add_spectral_du_dw(
     {
         return;
     }
-    let need_c7 = weights.c7 != 0.0 && spectral.phi_target.len() >= n * 2;
+    let need_c7 = weights.c7 != 0.0 && spectral.phi_target.len() >= n * n;
     let need_c8 = weights.c8 != 0.0 && spectral.theta.len() > 7 && spectral.eigvals[1] > 1e-12;
     if !need_c7 && !need_c8 {
         return;
@@ -371,9 +389,14 @@ pub(crate) fn add_spectral_du_dw(
 
 /// Chain rule from matrix partials `du_dw` through Gram-softplus latents `z`.
 fn chain_rule_gram(z: &[f64], n: usize, du_dw: &[f64]) -> Vec<f64> {
-    let dim_z = n * (n - 1) / 2;
-    debug_assert_eq!(z.len(), dim_z);
-    let mut grad = vec![0.0; dim_z];
+    let dim_z = n.saturating_mul(n.saturating_sub(1)) / 2;
+    let Some(n_sq) = n.checked_mul(n) else {
+        return vec![0.0; z.len()];
+    };
+    if n < 2 || z.len() < dim_z || du_dw.len() < n_sq {
+        return vec![0.0; z.len()];
+    }
+    let mut grad = vec![0.0; z.len()];
     let mut k = 0;
     for i in 0..n {
         for j in (i + 1)..n {
@@ -388,9 +411,19 @@ fn chain_rule_gram(z: &[f64], n: usize, du_dw: &[f64]) -> Vec<f64> {
 /// Chain rule from matrix partials `du_dw` through RBF coordinates `z`.
 fn chain_rule_rbf(z: &[f64], n: usize, sigma: f64, w: &[f64], du_dw: &[f64]) -> Vec<f64> {
     let dim_z = z.len();
-    let d = dim_z / n;
-    let inv_sigma2 = 1.0 / (sigma * sigma);
     let mut grad = vec![0.0; dim_z];
+    let Some(n_sq) = n.checked_mul(n) else {
+        return grad;
+    };
+    if n == 0 || w.len() < n_sq || du_dw.len() < n_sq {
+        return grad;
+    }
+    let d = dim_z / n;
+    let sigma2 = sigma * sigma;
+    if d == 0 || !sigma2.is_finite() || sigma2 <= 0.0 {
+        return grad;
+    }
+    let inv_sigma2 = 1.0 / sigma2;
     let z_chunks: Vec<&[f64]> = z.chunks_exact(d).collect();
 
     for i in 0..n {
@@ -419,7 +452,6 @@ pub(crate) fn gradient_analytic_gram_with_spectral(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) -> Vec<f64> {
-    debug_assert_eq!(du_dw.len(), n * n);
     compute_du_dw(w, n, spectral.protected_mask, weights, du_dw);
     add_spectral_du_dw(w, n, spectral, weights, du_dw);
     chain_rule_gram(z, n, du_dw)
@@ -435,7 +467,6 @@ pub(crate) fn gradient_analytic_rbf_with_spectral(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) -> Vec<f64> {
-    debug_assert_eq!(du_dw.len(), n * n);
     compute_du_dw(w, n, spectral.protected_mask, weights, du_dw);
     add_spectral_du_dw(w, n, spectral, weights, du_dw);
     chain_rule_rbf(z, n, sigma, w, du_dw)
@@ -443,13 +474,10 @@ pub(crate) fn gradient_analytic_rbf_with_spectral(
 
 /// Differentiate C9 row 8, C10 boundary and 0.01 Frobenius costs through softplus.
 ///
-/// Require positive n, exactly n*(n-1)/2 z, at least n*n decoded weights,
-/// exactly n*n du_dw scratch, and empty or n-sized mask. Shapes are
-/// unvalidated apart from debug assertions and may panic. Match W to z.
-/// Scratch is overwritten; output has triangular length. Pair(i,j) combines
-/// both independent matrix partials with softplus_deriv(`z[k]`); C9 counts
-/// row 8 once. Eigenpair-dependent costs remain frozen, so this is not the
-/// full objective derivative. No explicit memory probes are differentiated.
+/// Safe for `n == 0` or incompatible buffer sizes (returns a zero gradient of
+/// length `z.len()`). Pair `(i, j)` combines both independent matrix partials
+/// with `softplus_deriv(z[k])`; C9 counts row 8 once. Eigenpair-dependent costs
+/// remain frozen, so this is not the full objective derivative.
 pub fn gradient_analytic_gram(
     z: &[f64],
     n: usize,
@@ -458,26 +486,16 @@ pub fn gradient_analytic_gram(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) -> Vec<f64> {
-    let dim_z = n * (n - 1) / 2;
-    debug_assert_eq!(z.len(), dim_z);
-    debug_assert_eq!(du_dw.len(), n * n);
-
     compute_du_dw(w, n, protected_mask, weights, du_dw);
     chain_rule_gram(z, n, du_dw)
 }
 
 /// Differentiate C9/C10/Frobenius costs through the RBF point layout.
 ///
-/// Require n>0 and D=floor(z.len()/n)>0; n=0 or empty points panic.
-/// Use at least n*n W, exactly n*n du_dw scratch, empty or n-sized mask,
-/// and weights decoded from the same points and bandwidth. No shape or
-/// finite-value validation beyond scratch debug assertion is provided.
-///
-/// Use positive finite sigma with finite nonzero square/reciprocal; no
-/// bandwidth floor is applied. The pair Jacobian is `W[i,j]`*(`z[j,d]`-`z[i,d]`)/
-/// sigma^2 for point i and its negative for point j. Scratch is overwritten;
-/// output has z.len() entries with unused trailing-coordinate gradients 0.
-/// Eigenpair terms are frozen and explicit memory probes are not included.
+/// Safe for `n == 0`, `D = floor(z.len()/n) == 0`, short buffers, or non-finite /
+/// zero `sigma` (all of which return a zero gradient of length `z.len()` without
+/// panicking). The pair Jacobian is `W[i,j]*(z[j,d]-z[i,d])/sigma^2` for point `i`
+/// and its negative for point `j`.
 ///
 /// # Examples
 ///
@@ -502,8 +520,6 @@ pub fn gradient_analytic_rbf(
     weights: &CostWeights,
     du_dw: &mut [f64],
 ) -> Vec<f64> {
-    debug_assert_eq!(du_dw.len(), n * n);
-
     compute_du_dw(w, n, protected_mask, weights, du_dw);
     chain_rule_rbf(z, n, sigma, w, du_dw)
 }
@@ -850,5 +866,58 @@ mod tests {
             "exact spectral analytic gradient differed from FD by {max_err}"
         );
         assert!(grad_a.iter().any(|v| v.abs() > 1e-3));
+    }
+
+    #[test]
+    fn test_decoders_and_gradients_handle_zero_n_and_zero_dim_without_panic() {
+        let mut empty_w: Vec<f64> = Vec::new();
+        decode_gram_softplus(&[], 0, &mut empty_w);
+        decode_rbf(&[], 0, 1.0, &mut empty_w);
+
+        let mut w4 = [1.0; 4];
+        decode_rbf(&[0.5], 2, 1.0, &mut w4);
+        assert!(w4.iter().all(|&v| v == 0.0));
+        decode_rbf(&[0.5, 1.0], 2, 0.0, &mut w4);
+        assert!(w4.iter().all(|&v| v == 0.0));
+
+        let mut empty_du: Vec<f64> = Vec::new();
+        assert!(
+            gradient_analytic_gram(&[], 0, &[], &[], &CostWeights::default(), &mut empty_du)
+                .is_empty()
+        );
+        assert!(
+            gradient_analytic_rbf(
+                &[],
+                0,
+                1.0,
+                &[],
+                &[],
+                &CostWeights::default(),
+                &mut empty_du
+            )
+            .is_empty()
+        );
+
+        let mut du4 = [0.0; 4];
+        let g_d0 = gradient_analytic_rbf(
+            &[0.5],
+            2,
+            1.0,
+            &[0.0; 4],
+            &[],
+            &CostWeights::default(),
+            &mut du4,
+        );
+        assert_eq!(g_d0, vec![0.0]);
+        let g_s0 = gradient_analytic_rbf(
+            &[0.5, 1.0],
+            2,
+            0.0,
+            &[0.0; 4],
+            &[],
+            &CostWeights::default(),
+            &mut du4,
+        );
+        assert_eq!(g_s0, vec![0.0, 0.0]);
     }
 }

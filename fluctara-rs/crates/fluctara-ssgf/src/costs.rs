@@ -99,7 +99,10 @@ pub fn cost_micro(theta: &[f64]) -> f64 {
 /// validation: caller must supply complete n*n arrays or indexing may panic.
 /// Sign/basis ambiguity is not corrected here.
 pub fn cost_c7_symbolic(eigvecs: &[f64], phi_target: &[f64], n: usize) -> f64 {
-    if n < 2 || eigvecs.len() < n * 2 || phi_target.len() < n * 2 {
+    let Some(n_sq) = n.checked_mul(n) else {
+        return 0.0;
+    };
+    if n < 2 || eigvecs.len() < n_sq || phi_target.len() < n_sq {
         return 0.0;
     }
     // Compare Fiedler vector (column 1) between actual and target
@@ -185,10 +188,14 @@ pub fn cost_c9_memory(w: &[f64], n: usize, memory_probes: Option<&[f64]>) -> f64
 /// assert_eq!(cost_c9_memory(&[0.;4], 2, None), 0.);
 /// ```
 pub fn cost_c10_boundary(w: &[f64], n: usize, protected_mask: &[bool]) -> f64 {
-    if protected_mask.is_empty() {
+    let Some(n_sq) = n.checked_mul(n) else {
+        return 0.0;
+    };
+    if n == 0 || protected_mask.len() < n || w.len() < n_sq {
         return 0.0;
     }
-    let prot_count: usize = protected_mask.iter().filter(|&&v| v).count();
+    let mask = &protected_mask[..n];
+    let prot_count: usize = mask.iter().filter(|&&v| v).count();
     if prot_count == 0 || prot_count == n {
         return 0.0;
     }
@@ -197,7 +204,7 @@ pub fn cost_c10_boundary(w: &[f64], n: usize, protected_mask: &[bool]) -> f64 {
     let mut count = 0;
     for i in 0..n {
         for j in 0..n {
-            if protected_mask[i] != protected_mask[j] {
+            if mask[i] != mask[j] {
                 let v = w[i * n + j];
                 sum_sq += v * v;
                 count += 1;
@@ -384,5 +391,15 @@ mod tests {
         );
         assert!(cb.u_total > 0.0, "Total cost should be positive");
         assert!(cb.c_micro > 0.0, "Micro cost should be positive");
+    }
+
+    #[test]
+    fn test_cost_c7_and_c10_guard_short_slices_without_panic() {
+        assert_eq!(cost_c7_symbolic(&[0.0; 8], &[0.0; 8], 4), 0.0);
+        assert_eq!(
+            cost_c10_boundary(&[1.0; 4], 4, &[true, false, true, false]),
+            0.0
+        );
+        assert_eq!(cost_c10_boundary(&[1.0; 16], 4, &[true, false]), 0.0);
     }
 }

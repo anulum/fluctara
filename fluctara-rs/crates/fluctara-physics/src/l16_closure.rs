@@ -77,6 +77,58 @@ impl PIState {
             ..Self::new(setpoint, kp, ki)
         }
     }
+    /// Validate that gains, setpoint, state, and ordered clamp bounds are finite.
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.setpoint.is_finite()
+            || !self.kp.is_finite()
+            || !self.ki.is_finite()
+            || !self.integral.is_finite()
+            || !self.last_error.is_finite()
+        {
+            return Err("PIState parameters and state must be finite".to_string());
+        }
+        if !self.integral_min.is_finite() || !self.integral_max.is_finite() {
+            return Err("PIState integral bounds must be finite".to_string());
+        }
+        if self.integral_min > self.integral_max {
+            return Err(format!(
+                "integral_min ({}) must be <= integral_max ({})",
+                self.integral_min, self.integral_max
+            ));
+        }
+        if !self.output_min.is_finite() || !self.output_max.is_finite() {
+            return Err("PIState output bounds must be finite".to_string());
+        }
+        if self.output_min > self.output_max {
+            return Err(format!(
+                "output_min ({}) must be <= output_max ({})",
+                self.output_min, self.output_max
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Clamp `value` safely to ordered finite `[lo, hi]` without panicking on
+/// inverted or non-finite bounds.
+#[inline]
+fn safe_clamp(value: f64, lo: f64, hi: f64) -> f64 {
+    let (min_b, max_b) = match (lo.is_finite(), hi.is_finite()) {
+        (true, true) => {
+            if lo <= hi {
+                (lo, hi)
+            } else {
+                (hi, lo)
+            }
+        }
+        (true, false) => (lo, lo),
+        (false, true) => (hi, hi),
+        (false, false) => (0.0, 0.0),
+    };
+    if !value.is_finite() {
+        return min_b;
+    }
+    value.clamp(min_b, max_b)
 }
 
 impl Default for PIState {
@@ -87,9 +139,10 @@ impl Default for PIState {
 
 /// Accumulate error*dt, clamp integral, then clamp PI output. The error is
 /// setpoint-measured, or measured-setpoint when the controller is reverse acting.
-/// dt is simulation seconds. Inputs must be finite and bounds non-NaN and
-/// ordered; reversed/NaN clamp bounds panic. Zero error still returns the
-/// positive output floor. State integral and last_error are updated.
+/// dt is simulation seconds. Non-finite inputs or negative `dt` leave the
+/// integral unpoisoned and return a finite clamped output; inverted or non-finite
+/// bounds are ordered/sanitised rather than panicking. Zero error still returns
+/// the positive output floor. State integral and last_error are updated on valid steps.
 ///
 /// # Examples
 ///
@@ -100,15 +153,51 @@ impl Default for PIState {
 /// assert_eq!(pi.integral, 0.0);
 /// ```
 pub fn pi_step(pi: &mut PIState, measured: f64, dt: f64) -> f64 {
+    if !pi.integral.is_finite() {
+        pi.integral = safe_clamp(0.0, pi.integral_min, pi.integral_max);
+    }
+    if !measured.is_finite()
+        || !dt.is_finite()
+        || dt < 0.0
+        || !pi.setpoint.is_finite()
+        || !pi.kp.is_finite()
+        || !pi.ki.is_finite()
+    {
+        let fallback = if pi.ki.is_finite() && pi.integral.is_finite() {
+            pi.ki * pi.integral
+        } else {
+            0.0
+        };
+        return safe_clamp(fallback, pi.output_min, pi.output_max);
+    }
+
     let error = if pi.reverse_acting {
         measured - pi.setpoint
     } else {
         pi.setpoint - measured
     };
-    pi.integral += error * dt;
-    pi.integral = pi.integral.clamp(pi.integral_min, pi.integral_max);
-    let output = pi.kp * error + pi.ki * pi.integral;
-    let output = output.clamp(pi.output_min, pi.output_max);
+    if !error.is_finite() {
+        return safe_clamp(pi.ki * pi.integral, pi.output_min, pi.output_max);
+    }
+    let next_integral = pi.integral + error * dt;
+    if next_integral.is_finite() {
+        pi.integral = safe_clamp(next_integral, pi.integral_min, pi.integral_max);
+    } else {
+        pi.integral = safe_clamp(
+            if (error * dt).is_sign_positive() {
+                pi.integral_max
+            } else {
+                pi.integral_min
+            },
+            pi.integral_min,
+            pi.integral_max,
+        );
+    }
+    let output = safe_clamp(
+        pi.kp * error + pi.ki * pi.integral,
+        pi.output_min,
+        pi.output_max,
+    );
     pi.last_error = error;
     output
 }
@@ -212,7 +301,59 @@ pub struct L16Controller {
     pub state: L16ControllerState,
 }
 
+/// Validated configuration parameters for [`L16Controller::try_new`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct L16ControllerParams {
+    /// Oscillator / matrix row capacity `n`.
+    pub n: usize,
+    /// Phase-locking value threshold above which the closure gate opens.
+    pub plv_threshold: f64,
+    /// Rolling PLV window length (`>= 1`).
+    pub plv_window: usize,
+    /// Rolling recurrence-entropy window length (`>= 2`).
+    pub h_rec_window: usize,
+    /// Learning-rate scaling factor applied when closure refusal triggers.
+    pub refusal_lr_factor: f64,
+    /// Phase-step scaling factor applied when closure refusal triggers.
+    pub refusal_d_factor: f64,
+    /// Time-constant scaling factor applied when closure refusal triggers.
+    pub refusal_tau_factor: f64,
+}
+
 impl L16Controller {
+    /// Construct a validated L16 closure controller from [`L16ControllerParams`].
+    ///
+    /// Rejects non-finite scalar parameters, `plv_window == 0`, or `h_rec_window < 2`.
+    pub fn try_new(params: L16ControllerParams) -> Result<Self, String> {
+        if !params.plv_threshold.is_finite() {
+            return Err("plv_threshold must be finite".to_string());
+        }
+        if params.plv_window == 0 {
+            return Err("plv_window must be >= 1".to_string());
+        }
+        if params.h_rec_window < 2 {
+            return Err(format!(
+                "h_rec_window must be >= 2, got {}",
+                params.h_rec_window
+            ));
+        }
+        if !params.refusal_lr_factor.is_finite()
+            || !params.refusal_d_factor.is_finite()
+            || !params.refusal_tau_factor.is_finite()
+        {
+            return Err("refusal scaling factors must be finite".to_string());
+        }
+        Ok(Self::new(
+            params.n,
+            params.plv_threshold,
+            params.plv_window,
+            params.h_rec_window,
+            params.refusal_lr_factor,
+            params.refusal_d_factor,
+            params.refusal_tau_factor,
+        ))
+    }
+
     /// Configure matrix row capacity, PLV threshold/windows and refusal factors.
     /// Inputs are unchecked. Use finite scalars, PLV window >=1 and H_rec window
     /// in 2..100 for a nonvacuous reachable step-based check. Lambda PIs are
@@ -282,24 +423,36 @@ impl L16Controller {
         p_h1: f64,
         h_frob: f64,
     ) -> f64 {
-        let r = r_global.clamp(0.0, 1.0);
-        let h1_deficit = (0.72 - p_h1).max(0.0);
+        let r = if r_global.is_finite() {
+            r_global.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let h1_deficit = if p_h1.is_finite() {
+            (0.72 - p_h1).max(0.0)
+        } else {
+            0.72
+        };
 
         // Simplified path when eigenvector data is unavailable
         if eigvecs.is_empty() || phi_target.is_empty() || eigvecs_cols == 0 || phi_cols == 0 {
             return ((1.0 - r) + h1_deficit).max(0.0);
         }
 
-        // Alignment error: Frobenius norm of (eigvecs - phi_target)
+        // Alignment error: Frobenius squared norm of (eigvecs - phi_target) using each
+        // matrix's actual column-major row stride so differing row counts or self.n < stride
+        // never mis-index across columns.
         let k = eigvecs_cols.min(phi_cols);
-        let rows = self.n.min(eigvecs.len() / eigvecs_cols.max(1));
+        let ev_stride = eigvecs.len() / eigvecs_cols;
+        let pt_stride = phi_target.len() / phi_cols;
+        let rows = self.n.min(ev_stride).min(pt_stride);
         let mut alignment_err = 0.0;
         for col in 0..k {
             for row in 0..rows {
-                let ev_idx = col * rows + row; // column-major
-                let pt_idx = col * rows + row;
-                if ev_idx < eigvecs.len() && pt_idx < phi_target.len() {
-                    let diff = eigvecs[ev_idx] - phi_target[pt_idx];
+                let ev = eigvecs[col * ev_stride + row];
+                let pt = phi_target[col * pt_stride + row];
+                if ev.is_finite() && pt.is_finite() {
+                    let diff = ev - pt;
                     alignment_err += diff * diff;
                 }
             }
@@ -307,47 +460,73 @@ impl L16Controller {
 
         // Predictive error: 1 - R_global
         let pred_err = 1.0 - r;
+        let pgbo_energy = if h_frob.is_finite() {
+            0.01 * h_frob.max(0.0)
+        } else {
+            0.0
+        };
 
-        // Entropy flux: phase dispersion
-        let n = theta.len() as f64;
-        if n < 1.0 {
-            return (alignment_err + pred_err + h1_deficit + 0.01 * h_frob).max(0.0);
+        // Entropy flux: phase dispersion over finite phase lanes only.
+        let mut finite_count = 0usize;
+        let mut sum_sin = 0.0;
+        let mut sum_cos = 0.0;
+        let mut sum_sin2 = 0.0;
+        let mut sum_cos2 = 0.0;
+        for &th in theta {
+            if th.is_finite() {
+                let s = th.sin();
+                let c = th.cos();
+                sum_sin += s;
+                sum_cos += c;
+                sum_sin2 += s * s;
+                sum_cos2 += c * c;
+                finite_count += 1;
+            }
         }
-        let (sum_sin, sum_cos, sum_sin2, sum_cos2) =
-            theta
-                .iter()
-                .fold((0.0, 0.0, 0.0, 0.0), |(ss, sc, ss2, sc2), &th| {
-                    let s = th.sin();
-                    let c = th.cos();
-                    (ss + s, sc + c, ss2 + s * s, sc2 + c * c)
-                });
-        let mean_sin = sum_sin / n;
-        let mean_cos = sum_cos / n;
-        let var_sin = sum_sin2 / n - mean_sin * mean_sin;
-        let var_cos = sum_cos2 / n - mean_cos * mean_cos;
-        let phase_var = var_sin + var_cos;
-
-        let pgbo_energy = 0.01 * h_frob;
+        let phase_var = if finite_count == 0 {
+            0.0
+        } else {
+            let nf = finite_count as f64;
+            let mean_sin = sum_sin / nf;
+            let mean_cos = sum_cos / nf;
+            let var_sin = (sum_sin2 / nf - mean_sin * mean_sin).max(0.0);
+            let var_cos = (sum_cos2 / nf - mean_cos * mean_cos).max(0.0);
+            var_sin + var_cos
+        };
 
         (alignment_err + pred_err + phase_var + h1_deficit + pgbo_energy).max(0.0)
     }
 
-    /// Append an unchecked PLV sample, retain at most plv_window, and average.
-    /// Callers supply finite samples in `[0,1]`. A zero window discards the sample
-    /// and returns zero; no sample or threshold clamping occurs.
+    /// Append a finite PLV sample, retain at most `plv_window`, and return the mean.
+    ///
+    /// Non-finite samples are ignored rather than poisoning the rolling window.
+    /// A zero window discards stored samples and returns `0.0`.
     pub fn update_plv(&mut self, plv: f64) -> f64 {
-        self.state.plv_buffer.push(plv);
+        if self.plv_window == 0 {
+            self.state.plv_buffer.clear();
+            return 0.0;
+        }
+        if plv.is_finite() {
+            self.state.plv_buffer.push(plv);
+        }
         if self.state.plv_buffer.len() > self.plv_window {
             let start = self.state.plv_buffer.len() - self.plv_window;
             self.state.plv_buffer = self.state.plv_buffer[start..].to_vec();
         }
-        let sum: f64 = self.state.plv_buffer.iter().sum();
-        sum / self.state.plv_buffer.len().max(1) as f64
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for &v in &self.state.plv_buffer {
+            if v.is_finite() {
+                sum += v;
+                count += 1;
+            }
+        }
+        if count == 0 { 0.0 } else { sum / count as f64 }
     }
 
     /// Compare average stored PLV strictly greater than plv_threshold.
-    /// An empty buffer returns false. This reports a model gate; no write is
-    /// performed and threshold equality leaves it closed.
+    /// An empty buffer or non-finite threshold returns false. This reports a model
+    /// gate; no write is performed and threshold equality leaves it closed.
     ///
     /// # Examples
     ///
@@ -359,35 +538,50 @@ impl L16Controller {
     /// c.update_plv(0.8); assert!(c.plv_gate_open());
     /// ```
     pub fn plv_gate_open(&self) -> bool {
-        if self.state.plv_buffer.is_empty() {
+        if !self.plv_threshold.is_finite() {
             return false;
         }
-        let sum: f64 = self.state.plv_buffer.iter().sum();
-        let avg = sum / self.state.plv_buffer.len() as f64;
+        let mut sum = 0.0;
+        let mut count = 0usize;
+        for &v in &self.state.plv_buffer {
+            if v.is_finite() {
+                sum += v;
+                count += 1;
+            }
+        }
+        if count == 0 {
+            return false;
+        }
+        let avg = sum / count as f64;
         avg > self.plv_threshold
     }
 
-    /// After at least h_rec_window+1 history entries, compare adjacent pairs
-    /// in the last h_rec_window values: window-1 strict increases are required.
-    /// A positive check sets factors and increments refusal_count, even if
-    /// repeated without a new sample. A negative warmed check resets factors.
-    /// Insufficient history returns false without resetting earlier state.
-    /// Windows 0/1 give a vacuous positive check once warmed; window>=100
-    /// cannot warm through step, which retains at most 100 samples.
-    /// Keep window/counter arithmetic bounded to avoid integer overflow.
+    /// After at least `h_rec_window + 1` history entries (requiring `h_rec_window >= 2`),
+    /// compare adjacent finite pairs in the last `h_rec_window` values: `window - 1`
+    /// strict increases are required. A positive check sets factors and saturating-increments
+    /// `refusal_count`. Windows `< 2` cannot form an adjacent pair and return `false`.
     pub fn check_refusal(&mut self) -> bool {
+        if self.h_rec_window < 2 {
+            self.state.refusal_active = false;
+            self.state.lr_z_scale = 1.0;
+            self.state.d_theta_scale = 1.0;
+            self.state.tau_d_scale = 1.0;
+            return false;
+        }
         let hist = &self.state.h_rec_history;
-        if hist.len() < self.h_rec_window + 1 {
+        if hist.len() < self.h_rec_window.saturating_add(1) {
             return false;
         }
 
         let start = hist.len() - self.h_rec_window;
         let recent = &hist[start..];
-        let rising = recent.windows(2).all(|w| w[0] < w[1]);
+        let rising = recent
+            .windows(2)
+            .all(|w| w[0].is_finite() && w[1].is_finite() && w[0] < w[1]);
 
         if rising {
             self.state.refusal_active = true;
-            self.state.refusal_count += 1;
+            self.state.refusal_count = self.state.refusal_count.saturating_add(1);
             self.state.lr_z_scale = self.refusal_lr_factor;
             self.state.d_theta_scale = self.refusal_d_factor;
             self.state.tau_d_scale = self.refusal_tau_factor;
@@ -677,5 +871,119 @@ mod tests {
             5,
             "PLV buffer should be truncated to window"
         );
+    }
+
+    #[test]
+    fn test_compute_h_rec_respects_distinct_column_strides() {
+        let ctrl = L16Controller::new(2, 0.6, 10, 5, 0.5, 0.5, 1.5);
+        // Column-major 4x2 eigvecs and 3x2 phi_target whose top 2x2 submatrices are identical.
+        let eigvecs_4x2 = [1.0, 2.0, 100.0, 200.0, 3.0, 4.0, 300.0, 400.0];
+        let phi_3x2 = [1.0, 2.0, 999.0, 3.0, 4.0, 888.0];
+        let h = ctrl.compute_h_rec(&[0.0, 0.0], &eigvecs_4x2, 2, &phi_3x2, 2, 1.0, 0.72, 0.0);
+        assert!(h.abs() < 1e-12, "identical top 2x2 must give 0.0, got {h}");
+
+        // Perturbing row 1 of column 1 by +2.0 changes alignment_err by 4.0.
+        let mut phi_shifted = phi_3x2;
+        phi_shifted[3 + 1] += 2.0;
+        let h_diff = ctrl.compute_h_rec(
+            &[0.0, 0.0],
+            &eigvecs_4x2,
+            2,
+            &phi_shifted,
+            2,
+            1.0,
+            0.72,
+            0.0,
+        );
+        assert!(
+            (h_diff - 4.0).abs() < 1e-12,
+            "expected alignment_err 4.0, got {h_diff}"
+        );
+    }
+
+    #[test]
+    fn test_pi_step_survives_nan_negative_dt_and_inverted_bounds() {
+        let mut pi = PIState::new(1.0, 0.5, 0.05);
+        let out_nan = pi_step(&mut pi, f64::NAN, 0.01);
+        assert!(out_nan.is_finite());
+        assert_eq!(pi.integral, 0.0);
+
+        let out_neg_dt = pi_step(&mut pi, 0.5, -0.1);
+        assert!(out_neg_dt.is_finite());
+        assert_eq!(pi.integral, 0.0);
+
+        // Next valid finite step must compute normally without NaN poisoning.
+        let recovered = pi_step(&mut pi, 0.0, 0.01);
+        assert!((recovered - 0.5005).abs() < 1e-12, "recovered={recovered}");
+
+        // Inverted bounds must not panic.
+        let mut inverted = PIState::new(1.0, 0.5, 0.05);
+        inverted.integral_min = 5.0;
+        inverted.integral_max = 1.0;
+        inverted.output_min = 2.0;
+        inverted.output_max = 0.5;
+        let clamped = pi_step(&mut inverted, 0.0, 0.01);
+        assert!((0.5..=2.0).contains(&clamped));
+        assert!(inverted.validate().is_err());
+    }
+
+    #[test]
+    fn test_l16_nan_inputs_and_small_refusal_window_fail_safe() {
+        let mut ctrl = L16Controller::new(2, 0.6, 5, 1, 0.5, 0.5, 1.5);
+        // NaN in theta must not collapse alignment_err=2.0 to 0.0.
+        let h = ctrl.compute_h_rec(
+            &[f64::NAN, 0.0],
+            &[1.0, 0.0, 0.0, 1.0],
+            2,
+            &[0.0; 4],
+            2,
+            1.0,
+            0.72,
+            0.0,
+        );
+        assert!((h - 2.0).abs() < 1e-12, "expected 2.0, got {h}");
+
+        // NaN PLV must not poison the rolling average.
+        ctrl.update_plv(0.8);
+        let avg = ctrl.update_plv(f64::NAN);
+        assert!((avg - 0.8).abs() < 1e-12, "avg={avg}");
+        assert!(ctrl.plv_gate_open());
+
+        // h_rec_window < 2 must never vacuously fire refusal.
+        ctrl.state.h_rec_history = vec![1.0, 0.5];
+        assert!(!ctrl.check_refusal());
+
+        // Validated constructor rejects invalid windows and non-finite scalars.
+        let valid = L16ControllerParams {
+            n: 16,
+            plv_threshold: 0.6,
+            plv_window: 5,
+            h_rec_window: 5,
+            refusal_lr_factor: 0.5,
+            refusal_d_factor: 0.5,
+            refusal_tau_factor: 1.5,
+        };
+        assert!(
+            L16Controller::try_new(L16ControllerParams {
+                plv_window: 0,
+                ..valid
+            })
+            .is_err()
+        );
+        assert!(
+            L16Controller::try_new(L16ControllerParams {
+                h_rec_window: 1,
+                ..valid
+            })
+            .is_err()
+        );
+        assert!(
+            L16Controller::try_new(L16ControllerParams {
+                plv_threshold: f64::NAN,
+                ..valid
+            })
+            .is_err()
+        );
+        assert!(L16Controller::try_new(valid).is_ok());
     }
 }

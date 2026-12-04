@@ -14,8 +14,9 @@ use fluctara_physics::SimpleRng;
 
 /// Fixed-count seeded phase engine with copied baseline coupling and scratch.
 ///
-/// Supports at most 16 oscillators because trigonometric scratch is fixed-size.
-/// It reads no clock, signal source or device; all rates are model inputs.
+/// Supports arbitrary oscillator counts `n` using preallocated trigonometric
+/// scratch buffers. It reads no clock, signal source or device; all rates are
+/// model inputs.
 pub struct MicroCycleEngine {
     n: usize,
     omega: Vec<f64>,
@@ -28,17 +29,82 @@ pub struct MicroCycleEngine {
     // Scratch arrays
     dtheta: Vec<f64>,
     noise: Vec<f64>,
+    s_j: Vec<f64>,
+    c_j: Vec<f64>,
     rng: SimpleRng,
 }
 
+/// Validated scalar parameters for [`MicroCycleEngine::try_new`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MicroCycleParams {
+    /// Oscillator count (`>= 1`).
+    pub n: usize,
+    /// Micro-step size in model-time units (finite, `>= 0`).
+    pub dt_micro: f64,
+    /// Global coupling scale `sigma_g` (finite).
+    pub sigma_g: f64,
+    /// Stochastic noise amplitude (finite).
+    pub noise_amp: f64,
+    /// External field pressure coefficient (finite).
+    pub field_pressure: f64,
+    /// PGBO geometry feedback weight (finite).
+    pub pgbo_weight: f64,
+    /// Deterministic RNG seed.
+    pub seed: u64,
+}
+
 impl MicroCycleEngine {
+    /// Construct a validated micro-cycle engine for `n >= 1` oscillators.
+    ///
+    /// Rejects `n == 0`, mismatched `omega`/`k` lengths, negative or non-finite
+    /// `dt_micro`, or non-finite parameters.
+    pub fn try_new(omega: &[f64], k: &[f64], params: MicroCycleParams) -> Result<Self, String> {
+        let n = params.n;
+        if n == 0 {
+            return Err("micro-cycle oscillator count n must be >= 1".to_string());
+        }
+        let n_sq = n
+            .checked_mul(n)
+            .ok_or_else(|| format!("oscillator count {n} overflows n*n coupling matrix"))?;
+        if omega.len() != n {
+            return Err(format!("omega length {} != n={n}", omega.len()));
+        }
+        if k.len() != n_sq {
+            return Err(format!("k length {} != n*n={n_sq}", k.len()));
+        }
+        if omega.iter().any(|v| !v.is_finite()) || k.iter().any(|v| !v.is_finite()) {
+            return Err("omega and k entries must be finite".to_string());
+        }
+        if !params.dt_micro.is_finite() || params.dt_micro < 0.0 {
+            return Err(format!(
+                "dt_micro must be finite and non-negative, got {}",
+                params.dt_micro
+            ));
+        }
+        if !params.sigma_g.is_finite()
+            || !params.noise_amp.is_finite()
+            || !params.field_pressure.is_finite()
+            || !params.pgbo_weight.is_finite()
+        {
+            return Err("micro-cycle scalar parameters must be finite".to_string());
+        }
+        Ok(Self::new(
+            n,
+            omega,
+            k,
+            params.dt_micro,
+            params.sigma_g,
+            params.noise_amp,
+            params.field_pressure,
+            params.pgbo_weight,
+            params.seed,
+        ))
+    }
+
     /// Copy omega (at least n entries) and row-major k (at least n*n entries).
     ///
-    /// Use n<=16, finite phases/rates/weights and finite nonnegative dt_micro in
-    /// model-time units. sigma_g scales decoded coupling, pgbo_weight scales H,
-    /// field_pressure multiplies cos(theta), noise_amp scales the seeded normal
-    /// term. Parameters and shapes are not checked; invalid slices/counts may
-    /// panic in step. The seed defines internal RNG state.
+    /// Supports arbitrary `n >= 0`. Use finite phases/rates/weights and finite
+    /// nonnegative `dt_micro` in model-time units. The seed defines internal RNG state.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n: usize,
@@ -62,38 +128,54 @@ impl MicroCycleEngine {
             pgbo_weight,
             dtheta: vec![0.0; n],
             noise: vec![0.0; n],
+            s_j: vec![0.0; n],
+            c_j: vec![0.0; n],
             rng: SimpleRng::new(seed),
         }
     }
 
-    /// Advance the first n phases in place using stored model dt_micro.
+    /// Advance the first `n` phases in place using stored model `dt_micro`.
     ///
-    /// Require theta.len()>=n, w.len()>=n*n and optional H.len()>=n*n; short
-    /// slices or n>16 may panic. Caller supplies finite rates/phases/couplings
-    /// and nonnegative finite dt. Baseline, sigma_g*W and pgbo_weight*H couple
-    /// through phase differences, with field_pressure*cos(theta) and noise.
+    /// Safe for any `n >= 0` (including `n > 16`). If `n == 0` or input slices
+    /// are shorter than required, the call returns without panicking. Negative or
+    /// non-finite `dt_micro` is clamped to `0.0` so `sqrt(dt_micro)` never emits `NaN`.
     ///
-    /// Euler–Maruyama: the deterministic derivative is multiplied by dt_micro and
-    /// the noise increment noise_amp*sqrt(dt_micro)*N(0,1) is added separately, so
-    /// the phase diffuses with variance noise_amp²·dt per step. (Earlier versions
-    /// put the noise inside the derivative, an increment of order dt_micro^(3/2).)
-    /// RNG advances even with zero noise; output wraps to `[0,2*pi)`.
+    /// Euler–Maruyama: the deterministic derivative is multiplied by `dt_micro` and
+    /// the noise increment `noise_amp * sqrt(dt_micro) * N(0, 1)` is added separately,
+    /// so the phase diffuses with variance `noise_amp²·dt` per step.
+    /// RNG advances even with zero noise; output wraps to `[0, 2*pi)`.
     #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self, theta: &mut [f64], w: &[f64], h_munu: Option<&[f64]>) {
         let n = self.n;
-        let sqrt_dt = self.dt_micro.sqrt();
+        let Some(n_sq) = n.checked_mul(n) else {
+            return;
+        };
+        if n == 0
+            || theta.len() < n
+            || w.len() < n_sq
+            || self.omega.len() < n
+            || self.k.len() < n_sq
+        {
+            return;
+        }
+        let h_slice = h_munu.filter(|h| h.len() >= n_sq);
+        let dt = if self.dt_micro.is_finite() && self.dt_micro > 0.0 {
+            self.dt_micro
+        } else {
+            0.0
+        };
+        let sqrt_dt = dt.sqrt();
         let tau = std::f64::consts::TAU;
 
-        let mut s_j = [0.0; 16];
-        let mut c_j = [0.0; 16];
         for j in 0..n {
-            s_j[j] = theta[j].sin();
-            c_j[j] = theta[j].cos();
+            let th = if theta[j].is_finite() { theta[j] } else { 0.0 };
+            self.s_j[j] = th.sin();
+            self.c_j[j] = th.cos();
         }
 
         for i in 0..n {
-            let si = s_j[i];
-            let ci = c_j[i];
+            let si = self.s_j[i];
+            let ci = self.c_j[i];
 
             let mut sum_sk = 0.0;
             let mut sum_ck = 0.0;
@@ -103,8 +185,8 @@ impl MicroCycleEngine {
             let mut sum_ch = 0.0;
 
             for j in 0..n {
-                let sj = s_j[j];
-                let cj = c_j[j];
+                let sj = self.s_j[j];
+                let cj = self.c_j[j];
 
                 let kj = self.k[i * n + j];
                 sum_sk += kj * sj;
@@ -114,7 +196,7 @@ impl MicroCycleEngine {
                 sum_sw += wj * sj;
                 sum_cw += wj * cj;
 
-                if let Some(h) = h_munu {
+                if let Some(h) = h_slice {
                     let hj = h[i * n + j];
                     sum_sh += hj * sj;
                     sum_ch += hj * cj;
@@ -123,7 +205,7 @@ impl MicroCycleEngine {
 
             let coupling_k = ci * sum_sk - si * sum_ck;
             let coupling_w = ci * sum_sw - si * sum_cw;
-            let coupling_h = if h_munu.is_some() {
+            let coupling_h = if h_slice.is_some() {
                 ci * sum_sh - si * sum_ch
             } else {
                 0.0
@@ -138,8 +220,10 @@ impl MicroCycleEngine {
         }
 
         for i in 0..n {
-            theta[i] += self.dtheta[i] * self.dt_micro + self.noise[i];
-            theta[i] = theta[i].rem_euclid(tau);
+            let next = theta[i] + self.dtheta[i] * dt + self.noise[i];
+            if next.is_finite() {
+                theta[i] = next.rem_euclid(tau);
+            }
         }
     }
 
@@ -163,14 +247,21 @@ impl MicroCycleEngine {
     /// Uses the entire supplied slice, independently of configured n; empty
     /// returns 0. This is a dimensionless model observable, with no EEG measurement.
     pub fn compute_order_parameter(&self, theta: &[f64]) -> f64 {
-        let n = theta.len() as f64;
-        if n < 1.0 {
+        let mut sum_sin = 0.0;
+        let mut sum_cos = 0.0;
+        let mut count = 0usize;
+        for &th in theta {
+            if th.is_finite() {
+                sum_sin += th.sin();
+                sum_cos += th.cos();
+                count += 1;
+            }
+        }
+        if count == 0 {
             return 0.0;
         }
-        let (sum_sin, sum_cos) = theta
-            .iter()
-            .fold((0.0, 0.0), |(s, c), &th| (s + th.sin(), c + th.cos()));
-        let r = ((sum_sin / n).powi(2) + (sum_cos / n).powi(2)).sqrt();
+        let nf = count as f64;
+        let r = (sum_sin / nf).hypot(sum_cos / nf);
         r.clamp(0.0, 1.0)
     }
 
@@ -302,5 +393,74 @@ mod tests {
             .zip(theta_before.iter())
             .any(|(a, b)| (a - b).abs() > 1e-6);
         assert!(moved, "Geometry feedback should affect phases");
+    }
+
+    #[test]
+    fn test_micro_supports_more_than_16_oscillators_and_guards_edges() {
+        let n = 24;
+        let omega = vec![1.0; n];
+        let k = vec![0.1; n * n];
+        let mut engine = MicroCycleEngine::try_new(
+            &omega,
+            &k,
+            MicroCycleParams {
+                n,
+                dt_micro: 0.001,
+                sigma_g: 0.1,
+                noise_amp: 0.01,
+                field_pressure: 0.05,
+                pgbo_weight: 0.0,
+                seed: 42,
+            },
+        )
+        .expect("n=24 should be valid");
+        let mut theta: Vec<f64> = (0..n).map(|i| i as f64 * 0.2).collect();
+        let w = vec![0.05; n * n];
+        engine.run_microcycle(&mut theta, &w, 5, None);
+        assert!(
+            theta
+                .iter()
+                .all(|&v| v.is_finite() && (0.0..std::f64::consts::TAU).contains(&v))
+        );
+
+        // Negative dt_micro must not produce NaN via sqrt().
+        let mut neg_dt =
+            MicroCycleEngine::new(2, &[1.0; 2], &[0.0; 4], -0.01, 0.0, 1.0, 0.0, 0.0, 7);
+        let mut th2 = [0.5, 1.5];
+        neg_dt.step(&mut th2, &[0.0; 4], None);
+        assert!(th2.iter().all(|v| v.is_finite()));
+
+        assert!(
+            MicroCycleEngine::try_new(
+                &[],
+                &[],
+                MicroCycleParams {
+                    n: 0,
+                    dt_micro: 0.001,
+                    sigma_g: 0.0,
+                    noise_amp: 0.0,
+                    field_pressure: 0.0,
+                    pgbo_weight: 0.0,
+                    seed: 1,
+                },
+            )
+            .is_err()
+        );
+        assert!(
+            MicroCycleEngine::try_new(
+                &[1.0; 2],
+                &[0.0; 4],
+                MicroCycleParams {
+                    n: 2,
+                    dt_micro: -0.001,
+                    sigma_g: 0.0,
+                    noise_amp: 0.0,
+                    field_pressure: 0.0,
+                    pgbo_weight: 0.0,
+                    seed: 1,
+                },
+            )
+            .is_err()
+        );
     }
 }

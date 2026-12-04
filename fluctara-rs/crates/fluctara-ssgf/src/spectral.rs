@@ -67,6 +67,13 @@ impl SpectralBridge {
     /// nonnegativity or finiteness validation is performed.
     pub fn normalised_laplacian(&mut self, w: &[f64]) -> &[f64] {
         let n = self.n;
+        let Some(n_sq) = n.checked_mul(n) else {
+            return &self.l_scratch;
+        };
+        if n == 0 || w.len() < n_sq {
+            self.l_scratch.fill(0.0);
+            return &self.l_scratch;
+        }
 
         // Compute degree vector
         for i in 0..n {
@@ -132,6 +139,12 @@ impl SpectralBridge {
         eigvecs_out: &mut [f64],
     ) {
         let n = self.n;
+        let Some(n_sq) = n.checked_mul(n) else {
+            return;
+        };
+        if n == 0 || w.len() < n_sq || eigvals_out.len() < n || eigvecs_out.len() < n_sq {
+            return;
+        }
 
         // Build Laplacian
         self.normalised_laplacian(w);
