@@ -500,3 +500,108 @@ def test_rust_vs_python_exact_numerical_parity_and_router_kuramoto_coupling() ->
     assert kuramoto.snapshot()["active_observations"] == 1
     router.reset()
     assert kuramoto.snapshot()["active_observations"] == 0
+
+
+def test_costas_pll_sws_phase_compensation_and_ibi_parity() -> None:
+    """Costas PLL DC-blocker compensation and IBI coasting match < 1e-13 across Rust and Python."""
+
+    def _signed_diff(a: float, b: float) -> float:
+        return math.atan2(math.sin(a - b), math.cos(a - b))
+
+    has_engine, rust_cls = sp_mod._probe_rust_sensor_projector()
+    bridges = [SensorProjectorBridge(prefer_rust=False)]
+    if has_engine and rust_cls is not None:
+        bridges.append(SensorProjectorBridge(prefer_rust=True))
+
+    # 1. Slow-wave (0.85 Hz @ 50 Hz, 180 s with +100 uV DC offset) steady-state bias <= 0.5 deg
+    fs = 50
+    f0 = 0.85
+    n_total = 180 * fs
+    window = round(2.0 * fs / f0)
+    warmup_n = n_total - window
+    cfg_sws = ChannelProjectionConfig(mode="causal_quadrature_pll", center_hz=f0)
+    sws_ch = [ChannelDescriptor(index=0, channel_id="fz", measure_id="eeg.sws", unit_ucum="uV")]
+
+    final_phases: list[float] = []
+    for bridge in bridges:
+        bridge.configure_channel("eeg.sws", 0, cfg_sws)
+        warmup_vals = [
+            100.0 + 40.0 * math.cos(math.tau * f0 * n / fs + 0.7) for n in range(warmup_n)
+        ]
+        bridge.ingest_frame(
+            _frame(stream_id="eeg.sws", seq=1, num_hz=fs, channels=sws_ch, values=warmup_vals)
+        )
+        sum_err = 0.0
+        last_phase = 0.0
+        for idx, n in enumerate(range(warmup_n, n_total), start=2):
+            true_phase = math.tau * f0 * n / fs + 0.7
+            val = 100.0 + 40.0 * math.cos(true_phase)
+            out = bridge.ingest_frame(
+                _frame(stream_id="eeg.sws", seq=idx, num_hz=fs, channels=sws_ch, values=[val])
+            )
+            last_phase = out["channels"][0]["phase_rad"]
+            sum_err += _signed_diff(last_phase, true_phase)
+        mean_bias_deg = math.degrees(sum_err / window)
+        assert abs(mean_bias_deg) <= 0.5, f"SWS bias {mean_bias_deg:+.3f} deg exceeded 0.5 deg"
+        final_phases.append(last_phase)
+
+    if len(final_phases) == 2:
+        assert abs(final_phases[0] - final_phases[1]) < 1.0e-13
+
+    # 2. Event-driven IBI: rate_hz invariance, rejected interval coast, and fallback period
+    ibi_ch = [ChannelDescriptor(index=0, channel_id="rr", measure_id="cardiac.rr", unit_ucum="ms")]
+    cfg_ibi = ChannelProjectionConfig(mode="interval_beat_to_phase")
+    ibi_outputs: list[tuple[float, float, float]] = []
+    for bridge in bridges:
+        bridge.reset()
+        bridge.configure_channel("ibi.1hz", 0, cfg_ibi)
+        bridge.configure_channel("ibi.10hz", 0, cfg_ibi)
+        r1 = bridge.ingest_frame(
+            _frame(
+                stream_id="ibi.1hz",
+                seq=1,
+                num_hz=1,
+                channels=ibi_ch,
+                values=[800.0, 800.0, 800.0],
+            )
+        )
+        r10 = bridge.ingest_frame(
+            _frame(
+                stream_id="ibi.10hz",
+                seq=1,
+                num_hz=10,
+                channels=ibi_ch,
+                values=[800.0, 800.0, 800.0],
+            )
+        )
+        assert abs(_signed_diff(r1["channels"][0]["phase_rad"], 0.0)) < 1.0e-12
+        assert abs(_signed_diff(r10["channels"][0]["phase_rad"], 0.0)) < 1.0e-12
+
+        # Coast across 100 ms rejected artifact then 0.0 sentinel at 2 Hz (0.5 s fallback)
+        r_coast1 = bridge.ingest_frame(
+            _frame(stream_id="ibi.1hz", seq=2, num_hz=2, channels=ibi_ch, values=[100.0])
+        )
+        exp1 = math.tau * (100.0 / 800.0)
+        assert abs(_signed_diff(r_coast1["channels"][0]["phase_rad"], exp1)) < 1.0e-12
+
+        r_coast2 = bridge.ingest_frame(
+            _frame(stream_id="ibi.1hz", seq=3, num_hz=2, channels=ibi_ch, values=[0.0])
+        )
+        exp2 = (exp1 + (math.tau / 0.8) * 0.5) % math.tau
+        assert abs(_signed_diff(r_coast2["channels"][0]["phase_rad"], exp2)) < 1.0e-12
+
+        r_resync = bridge.ingest_frame(
+            _frame(stream_id="ibi.1hz", seq=4, num_hz=2, channels=ibi_ch, values=[800.0])
+        )
+        assert abs(_signed_diff(r_resync["channels"][0]["phase_rad"], 0.0)) < 1.0e-12
+        ibi_outputs.append(
+            (
+                r_coast1["channels"][0]["phase_rad"],
+                r_coast2["channels"][0]["phase_rad"],
+                r_resync["channels"][0]["phase_rad"],
+            )
+        )
+
+    if len(ibi_outputs) == 2:
+        for a, b in zip(ibi_outputs[0], ibi_outputs[1], strict=True):
+            assert abs(a - b) < 1.0e-13

@@ -489,6 +489,12 @@ class ReferenceSensorProjector:
         self._pairs.clear()
 
     @staticmethod
+    def _dc_blocker_phase_lead(alpha_dc: float, omega_rad_s: float, dt: float) -> float:
+        w_dt = max(1.0e-12, min(math.pi - 1.0e-12, omega_rad_s * dt))
+        half = 0.5 * w_dt
+        return math.atan2(alpha_dc * math.cos(half), (2.0 - alpha_dc) * math.sin(half))
+
+    @staticmethod
     def _update_pll(
         state: _ChannelState,
         values: list[int | float],
@@ -507,8 +513,8 @@ class ReferenceSensorProjector:
             state.omega_est = omega0
             state.last_omega0 = omega0
 
-        f_dc = min(0.25 * f0_eff, 0.5)
-        alpha_dc = 1.0 - math.exp(-math.tau * f_dc * dt)
+        f_dc = min(0.05 * f0_eff, 0.5)
+        alpha_dc = -math.expm1(-math.tau * f_dc * dt)
         b_lp = min(0.35 * f0_eff, 0.20 * rate_hz)
         alpha_lp = 1.0 - math.exp(-math.tau * b_lp * dt)
         w_pll = math.tau * min(0.15 * f0_eff, 0.08 * rate_hz)
@@ -519,7 +525,10 @@ class ReferenceSensorProjector:
         for s in range(sample_count):
             if missing_mask[s]:
                 state.phi_nco = _wrap_tau(state.phi_nco + state.omega_nco * dt)
-                state.phase_est = state.phi_nco
+                phi_dc = ReferenceSensorProjector._dc_blocker_phase_lead(
+                    alpha_dc, state.omega_nco, dt
+                )
+                state.phase_est = _wrap_tau(state.phi_nco - phi_dc)
                 continue
             x = _sample_at(values, layout, chan_pos, chan_count, sample_count, s)
             if not state.initialized:
@@ -542,8 +551,9 @@ class ReferenceSensorProjector:
             state.coh_cos += alpha_q * (math.cos(err) - state.coh_cos)
             state.coh_sin += alpha_q * (math.sin(err) - state.coh_sin)
 
+            phi_dc = ReferenceSensorProjector._dc_blocker_phase_lead(alpha_dc, state.omega_nco, dt)
             state.amp_est = amp
-            state.phase_est = _wrap_tau(state.phi_nco + err)
+            state.phase_est = _wrap_tau(state.phi_nco + err - phi_dc)
             state.omega_nco = max(0.5 * omega0, min(1.5 * omega0, state.omega_nco + ki * err * dt))
             omega_inst = max(0.25 * omega0, min(2.0 * omega0, state.omega_nco + kp * err))
             state.omega_est = omega_inst
@@ -572,15 +582,21 @@ class ReferenceSensorProjector:
                 _sample_at(values, layout, chan_pos, chan_count, sample_count, s) * unit_scale_ms
             )
             if 200.0 <= ibi_ms <= 3_000.0:
-                omega_beat = math.tau / (ibi_ms * 1.0e-3)
+                rr_s = ibi_ms * 1.0e-3
+                omega_beat = math.tau / rr_s
                 if state.valid_samples > 0 and state.amp_est > 0.0:
                     rel_diff = abs(ibi_ms - state.amp_est) / state.amp_est
                     state.ibi_rel_jitter += 0.25 * (rel_diff - state.ibi_rel_jitter)
                 state.initialized = True
                 state.amp_est = ibi_ms
                 state.omega_est = omega_beat
-                state.phase_est = _wrap_tau(state.phase_est + omega_beat * dt)
+                state.phase_est = 0.0
                 state.valid_samples += 1
+            elif state.initialized:
+                elapsed_s = (
+                    ibi_ms * 1.0e-3 if math.isfinite(ibi_ms) and 0.0 < ibi_ms <= 60_000.0 else dt
+                )
+                state.phase_est = _wrap_tau(state.phase_est + state.omega_est * elapsed_s)
 
     def _accumulate_shrinkage(self, touched_keys: list[tuple[str, int]]) -> None:
         touched_set = set(touched_keys)

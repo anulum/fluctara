@@ -1235,6 +1235,41 @@ fn infer_nominal_center_hz(measure_lower: &str) -> f64 {
     }
 }
 
+#[inline]
+fn dc_blocker_phase_lead(alpha_dc: f64, omega_rad_s: f64, dt: f64) -> f64 {
+    // Exact discrete-time phase lead of H_dc(z) = a (1 - z^-1) / (1 - a z^-1) with a = 1 - alpha_dc:
+    // arg H_dc(e^{j w dt}) = atan2(alpha_dc * cos(w dt / 2), (2 - alpha_dc) * sin(w dt / 2)).
+    let w_dt = (omega_rad_s * dt).clamp(1.0e-12, PI - 1.0e-12);
+    let (sin_h, cos_h) = libm::sincos(0.5 * w_dt);
+    libm::atan2(alpha_dc * cos_h, (2.0 - alpha_dc) * sin_h)
+}
+
+#[inline]
+fn step_ibi_sample(state: &mut ChannelState, ibi_ms: f64, fallback_dt: f64) {
+    if (200.0..=3_000.0).contains(&ibi_ms) {
+        let rr_s = ibi_ms * 1.0e-3;
+        let omega_beat = TAU / rr_s;
+        if state.valid_samples > 0 && state.amp_est > 0.0 {
+            let rel_diff = libm::fabs(ibi_ms - state.amp_est) / state.amp_est;
+            state.ibi_rel_jitter += 0.25 * (rel_diff - state.ibi_rel_jitter);
+        }
+        state.initialized = true;
+        state.amp_est = ibi_ms;
+        state.omega_est = omega_beat;
+        // Each valid inter-beat interval spans one full cardiac cycle (omega_beat * rr_s == TAU),
+        // anchoring beat arrival at phase 0 modulo 2*pi independently of transport frame rate.
+        state.phase_est = 0.0;
+        state.valid_samples += 1;
+    } else if state.initialized {
+        let elapsed_s = if ibi_ms.is_finite() && ibi_ms > 0.0 && ibi_ms <= 60_000.0 {
+            ibi_ms * 1.0e-3
+        } else {
+            fallback_dt
+        };
+        state.phase_est = wrap_tau(state.phase_est + state.omega_est * elapsed_s);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn update_pll_channel(
     state: &mut ChannelState,
@@ -1255,8 +1290,8 @@ fn update_pll_channel(
         state.last_omega0 = omega0;
     }
 
-    let f_dc = (0.25 * f0_eff).min(0.5);
-    let alpha_dc = 1.0 - libm::exp(-TAU * f_dc * dt);
+    let f_dc = (0.05 * f0_eff).min(0.5);
+    let alpha_dc = -libm::expm1(-TAU * f_dc * dt);
     let b_lp = (0.35 * f0_eff).min(0.20 * rate_hz);
     let alpha_lp = 1.0 - libm::exp(-TAU * b_lp * dt);
     let w_pll = TAU * (0.15 * f0_eff).min(0.08 * rate_hz);
@@ -1267,7 +1302,8 @@ fn update_pll_channel(
     for (s, &is_missing) in missing_mask.iter().enumerate().take(sample_count) {
         if is_missing {
             state.phi_nco = wrap_tau(state.phi_nco + state.omega_nco * dt);
-            state.phase_est = state.phi_nco;
+            let phi_dc = dc_blocker_phase_lead(alpha_dc, state.omega_nco, dt);
+            state.phase_est = wrap_tau(state.phi_nco - phi_dc);
             continue;
         }
         let x = sample_at(payload, layout, chan_pos, chan_count, sample_count, s);
@@ -1296,8 +1332,9 @@ fn update_pll_channel(
         state.coh_cos += alpha_q * (cos_e - state.coh_cos);
         state.coh_sin += alpha_q * (sin_e - state.coh_sin);
 
+        let phi_dc = dc_blocker_phase_lead(alpha_dc, state.omega_nco, dt);
         state.amp_est = amp;
-        state.phase_est = wrap_tau(state.phi_nco + err);
+        state.phase_est = wrap_tau(state.phi_nco + err - phi_dc);
         state.omega_nco = (state.omega_nco + ki * err * dt)
             .max(0.5 * omega0)
             .min(1.5 * omega0);
@@ -1335,18 +1372,7 @@ fn update_ibi_channel(
         }
         let ibi_ms =
             sample_at(payload, layout, chan_pos, chan_count, sample_count, s) * unit_scale_ms;
-        if (200.0..=3_000.0).contains(&ibi_ms) {
-            let omega_beat = TAU / (ibi_ms * 1.0e-3);
-            if state.valid_samples > 0 && state.amp_est > 0.0 {
-                let rel_diff = libm::fabs(ibi_ms - state.amp_est) / state.amp_est;
-                state.ibi_rel_jitter += 0.25 * (rel_diff - state.ibi_rel_jitter);
-            }
-            state.initialized = true;
-            state.amp_est = ibi_ms;
-            state.omega_est = omega_beat;
-            state.phase_est = wrap_tau(state.phase_est + omega_beat * dt);
-            state.valid_samples += 1;
-        }
+        step_ibi_sample(state, ibi_ms, dt);
     }
 }
 
@@ -1359,8 +1385,8 @@ fn update_pll_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, f0_
         state.last_omega0 = omega0;
     }
 
-    let f_dc = (0.25 * f0_eff).min(0.5);
-    let alpha_dc = 1.0 - libm::exp(-TAU * f_dc * dt);
+    let f_dc = (0.05 * f0_eff).min(0.5);
+    let alpha_dc = -libm::expm1(-TAU * f_dc * dt);
     let b_lp = (0.35 * f0_eff).min(0.20 * rate_hz);
     let alpha_lp = 1.0 - libm::exp(-TAU * b_lp * dt);
     let w_pll = TAU * (0.15 * f0_eff).min(0.08 * rate_hz);
@@ -1394,8 +1420,9 @@ fn update_pll_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, f0_
         state.coh_cos += alpha_q * (cos_e - state.coh_cos);
         state.coh_sin += alpha_q * (sin_e - state.coh_sin);
 
+        let phi_dc = dc_blocker_phase_lead(alpha_dc, state.omega_nco, dt);
         state.amp_est = amp;
-        state.phase_est = wrap_tau(state.phi_nco + err);
+        state.phase_est = wrap_tau(state.phi_nco + err - phi_dc);
         state.omega_nco = (state.omega_nco + ki * err * dt)
             .max(0.5 * omega0)
             .min(1.5 * omega0);
@@ -1411,19 +1438,7 @@ fn update_pll_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, f0_
 fn update_ibi_slice(state: &mut ChannelState, samples: &[f64], rate_hz: f64, unit_scale_ms: f64) {
     let dt = 1.0 / rate_hz;
     for &raw in samples {
-        let ibi_ms = raw * unit_scale_ms;
-        if (200.0..=3_000.0).contains(&ibi_ms) {
-            let omega_beat = TAU / (ibi_ms * 1.0e-3);
-            if state.valid_samples > 0 && state.amp_est > 0.0 {
-                let rel_diff = libm::fabs(ibi_ms - state.amp_est) / state.amp_est;
-                state.ibi_rel_jitter += 0.25 * (rel_diff - state.ibi_rel_jitter);
-            }
-            state.initialized = true;
-            state.amp_est = ibi_ms;
-            state.omega_est = omega_beat;
-            state.phase_est = wrap_tau(state.phase_est + omega_beat * dt);
-            state.valid_samples += 1;
-        }
+        step_ibi_sample(state, raw * unit_scale_ms, dt);
     }
 }
 
@@ -1884,6 +1899,171 @@ mod tests {
                     RealtimeQualityFlag::Normal
                 )
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn costas_pll_dc_blocker_phase_compensation_eliminates_low_frequency_bias() {
+        let signed_diff = |a: f64, b: f64| libm::atan2(libm::sin(a - b), libm::cos(a - b));
+        let cases = [
+            // (fs, f_cfg, f_true, duration_s, dc_offset, max_abs_bias_deg)
+            (250.0_f64, 0.85_f64, 0.85_f64, 180.0_f64, 100.0_f64, 0.5_f64),
+            (250.0_f64, 1.00_f64, 0.85_f64, 180.0_f64, 50.0_f64, 0.5_f64),
+            (25.0_f64, 0.10_f64, 0.10_f64, 1500.0_f64, 2.5_f64, 0.5_f64),
+        ];
+
+        for (fs, f_cfg, f_true, duration_s, dc_offset, max_bias_deg) in cases {
+            let mut proj = SensorProjector::new();
+            proj.configure_realtime_slot(
+                0,
+                ChannelProjectionConfig {
+                    mode: PhaseEstimatorMode::CausalQuadraturePll,
+                    center_hz: Some(f_cfg),
+                    transport_latency_s: 0.0,
+                    transport_jitter_s: 0.0,
+                    kuramoto_obs_idx: Some(0),
+                },
+                PhaseEstimatorMode::CausalQuadraturePll,
+                f_cfg,
+                false,
+            )
+            .expect("slot config");
+
+            let n_total = (duration_s * fs) as usize;
+            let window = ((2.0 * fs / f_true).round() as usize).max(16);
+            let warmup_n = n_total - window;
+            let warmup: Vec<f64> = (0..warmup_n)
+                .map(|n| dc_offset + 40.0 * libm::cos(TAU * f_true * (n as f64) / fs + 0.7))
+                .collect();
+            proj.ingest_realtime_slot(0, &warmup, fs, 0, RealtimeQualityFlag::Normal)
+                .expect("warmup ingest");
+
+            let mut sum_err = 0.0_f64;
+            for n in warmup_n..n_total {
+                let true_phase = TAU * f_true * (n as f64) / fs + 0.7;
+                let x = dc_offset + 40.0 * libm::cos(true_phase);
+                let out = proj
+                    .ingest_realtime_slot(0, &[x], fs, 0, RealtimeQualityFlag::Normal)
+                    .expect("sample ingest");
+                sum_err += signed_diff(out.phase_rad, true_phase);
+            }
+            let mean_bias_deg = (sum_err / (window as f64)) * (180.0 / PI);
+            assert!(
+                mean_bias_deg.abs() <= max_bias_deg,
+                "f_cfg={f_cfg} f_true={f_true} bias {mean_bias_deg:+.3} deg exceeded ±{max_bias_deg} deg"
+            );
+        }
+    }
+
+    #[test]
+    fn ibi_advances_by_elapsed_interval_and_coasts_across_rejected_beats() {
+        let signed_diff = |a: f64, b: f64| libm::atan2(libm::sin(a - b), libm::cos(a - b));
+        let cfg = ChannelProjectionConfig {
+            mode: PhaseEstimatorMode::IntervalBeatToPhase,
+            center_hz: None,
+            transport_latency_s: 0.015,
+            transport_jitter_s: 0.002,
+            kuramoto_obs_idx: Some(2),
+        };
+
+        // Valid beats anchor cleanly at R-peak phase 0 regardless of transport frame rate.
+        let mut p_1hz = SensorProjector::new();
+        let mut p_10hz = SensorProjector::new();
+        p_1hz
+            .configure_realtime_slot(
+                2,
+                cfg.clone(),
+                PhaseEstimatorMode::IntervalBeatToPhase,
+                1.0,
+                false,
+            )
+            .expect("1 Hz slot");
+        p_10hz
+            .configure_realtime_slot(
+                2,
+                cfg.clone(),
+                PhaseEstimatorMode::IntervalBeatToPhase,
+                1.0,
+                false,
+            )
+            .expect("10 Hz slot");
+        let r1 = p_1hz
+            .ingest_realtime_slot(
+                2,
+                &[800.0, 800.0, 800.0],
+                1.0,
+                0,
+                RealtimeQualityFlag::Normal,
+            )
+            .expect("1 Hz ingest");
+        let r10 = p_10hz
+            .ingest_realtime_slot(
+                2,
+                &[800.0, 800.0, 800.0],
+                10.0,
+                0,
+                RealtimeQualityFlag::Normal,
+            )
+            .expect("10 Hz ingest");
+        assert!(signed_diff(r1.phase_rad, 0.0).abs() < 1.0e-12);
+        assert!(signed_diff(r10.phase_rad, 0.0).abs() < 1.0e-12);
+        assert!((r1.omega_rad_s - TAU / 0.8).abs() < 1.0e-12);
+
+        // Rejected positive interval (100 ms false trigger) coasts forward by omega_est * 0.1 s.
+        let coasted = p_1hz
+            .ingest_realtime_slot(2, &[100.0], 1.0, 0, RealtimeQualityFlag::Normal)
+            .expect("rejected 100 ms beat");
+        let expected_coast = TAU * (100.0 / 800.0);
+        assert!(
+            signed_diff(coasted.phase_rad, expected_coast).abs() < 1.0e-12,
+            "expected coast {expected_coast}, got {}",
+            coasted.phase_rad
+        );
+
+        // Rejected non-positive sentinel coasts by fallback frame period 1/rate_hz (0.5 s @ 2 Hz).
+        let coasted_fallback = p_1hz
+            .ingest_realtime_slot(2, &[0.0], 2.0, 0, RealtimeQualityFlag::Normal)
+            .expect("rejected 0 ms sentinel");
+        let expected_after_fallback = wrap_tau(expected_coast + (TAU / 0.8) * 0.5);
+        assert!(signed_diff(coasted_fallback.phase_rad, expected_after_fallback).abs() < 1.0e-12);
+
+        // Subsequent valid R-peak re-synchronises cleanly to phase 0 and matches ingest_frame bit-for-bit.
+        let resynced = p_1hz
+            .ingest_realtime_slot(2, &[800.0], 1.0, 0, RealtimeQualityFlag::Normal)
+            .expect("resynced beat");
+        assert!(signed_diff(resynced.phase_rad, 0.0).abs() < 1.0e-12);
+
+        let mut frame_proj = SensorProjector::new();
+        let mut slot_proj = SensorProjector::new();
+        frame_proj
+            .configure_channel("ibi.p", 0, cfg.clone())
+            .expect("frame cfg");
+        slot_proj
+            .configure_realtime_slot(0, cfg, PhaseEstimatorMode::IntervalBeatToPhase, 1.0, false)
+            .expect("slot cfg");
+        let ibi_seq = vec![800.0, 100.0, 0.0, 3_500.0];
+        let frame = make_frame(FrameSpec {
+            stream_id: "ibi.p",
+            seq: 1,
+            rate: (2, 1),
+            uncertainty_ns: 0,
+            layout: SampleLayout::ChannelMajor,
+            channels: vec![desc(0, "rr", "cardiac.rr_interval", "ms")],
+            samples: SamplePayload::Float64(ibi_seq.clone()),
+            missing: vec![],
+            quality: vec![],
+        });
+        let f_out = frame_proj.ingest_frame(&frame).expect("frame ibi");
+        let s_out = slot_proj
+            .ingest_realtime_slot(0, &ibi_seq, 2.0, 0, RealtimeQualityFlag::Normal)
+            .expect("slot ibi");
+        assert_eq!(
+            f_out.channels[0].phase_rad.to_bits(),
+            s_out.phase_rad.to_bits()
+        );
+        assert_eq!(
+            f_out.channels[0].omega_rad_s.to_bits(),
+            s_out.omega_rad_s.to_bits()
         );
     }
 }
