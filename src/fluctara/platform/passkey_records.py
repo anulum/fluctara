@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS passkey_challenges (
     challenge BLOB NOT NULL,
     expires_at INTEGER NOT NULL,
     security_epoch INTEGER,
-    metadata_json TEXT NOT NULL DEFAULT '{}'
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    client_key TEXT
 )
 """
 
@@ -123,6 +124,8 @@ def ensure_passkey_schema(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE passkey_challenges ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
         )
+    if "client_key" not in challenge_columns:
+        conn.execute("ALTER TABLE passkey_challenges ADD COLUMN client_key TEXT")
     conn.execute(_CREATE_SECURITY_EPOCHS)
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_passkey_credentials_user ON passkey_credentials(user_id)"
@@ -133,6 +136,10 @@ def ensure_passkey_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_passkey_challenges_user_purpose "
         "ON passkey_challenges(user_id, purpose)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_passkey_challenges_client "
+        "ON passkey_challenges(purpose, client_key)"
     )
     conn.commit()
 

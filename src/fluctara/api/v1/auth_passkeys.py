@@ -64,6 +64,7 @@ from fluctara.api.v1.auth import (
 )
 from fluctara.config import (
     is_production,
+    load_config,
     webauthn_allowed_aaguids,
     webauthn_allowed_origins,
     webauthn_default_tenant_profile,
@@ -76,6 +77,7 @@ from fluctara.config import (
     webauthn_rp_id,
     webauthn_rp_name,
 )
+from fluctara.middleware.rate_limiter import resolve_client_network
 from fluctara.platform.auth_tx import enqueue_security_notice_in_tx
 from fluctara.platform.email_identity import normalise_email
 from fluctara.platform.models import User
@@ -786,7 +788,12 @@ def authentication_options(req: PasskeyAuthenticationOptionsRequest, request: Re
         metadata = {"discoverable": False, "hint_email": email}
     else:
         metadata = {"discoverable": True}
-    token, challenge = _passkeys().begin_challenge("authentication", user_id, metadata=metadata)
+    token, challenge = _passkeys().begin_challenge(
+        "authentication",
+        user_id,
+        metadata=metadata,
+        client_key=resolve_client_network(request, load_config().trusted_proxies),
+    )
     options = generate_authentication_options(
         rp_id=webauthn_rp_id(),
         challenge=challenge,

@@ -655,24 +655,34 @@ def test_unknown_account_options_are_nonenumerating_and_cannot_authenticate() ->
     assert response.status_code == 401
 
 
-def test_passkey_authentication_shares_auth_ip_and_global_rate_limit(
+def test_passkey_options_budget_does_not_spend_sign_in_attempts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Options exhaustion leaves login attempts, and login exhaustion leaves options."""
     monkeypatch.setenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", "2")
     monkeypatch.setenv("FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS", "20")
+    monkeypatch.setenv("FLUCTARA_PASSKEY_OPTIONS_RATE_LIMIT_REQUESTS", "2")
     client = TestClient(create_app(), base_url="https://localhost")
+    options = "/api/v1/auth/passkeys/authentication/options"
     for _ in range(2):
-        response = client.post(
-            "/api/v1/auth/passkeys/authentication/options",
-            json={"email": "unknown@example.test"},
-        )
-        assert response.status_code == 200
-    blocked = client.post(
-        "/api/v1/auth/passkeys/authentication/options",
-        json={"email": "unknown@example.test"},
+        assert client.post(options, json={}).status_code == 200
+    blocked_options = client.post(options, json={})
+    assert blocked_options.status_code == 429
+    assert blocked_options.headers["X-RateLimit-Scope"] == "client"
+    body = {"email": "missing@example.test", "password": "secret123"}
+    assert client.post("/api/v1/auth/login", json=body).status_code == 401
+    sign_in = TestClient(create_app(), base_url="https://localhost")
+    assert sign_in.post("/api/v1/auth/login", json=body).status_code == 401
+    assert sign_in.post("/api/v1/auth/login", json=body).status_code == 401
+    blocked_login = sign_in.post("/api/v1/auth/login", json=body)
+    assert blocked_login.status_code == 429
+    assert blocked_login.headers["X-RateLimit-Scope"] == "client"
+    assert sign_in.post(options, json={}).status_code == 200
+    verify = sign_in.post(
+        "/api/v1/auth/passkeys/authentication/verify",
+        json={"ceremony_token": "x", "credential": {}},
     )
-    assert blocked.status_code == 429
-    assert blocked.headers["X-RateLimit-Scope"] == "client"
+    assert verify.status_code == 429
 
 
 def test_registration_requires_authenticated_verified_account() -> None:

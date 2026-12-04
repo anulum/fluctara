@@ -36,6 +36,10 @@ from fluctara.platform.passkey_records import (
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent
 
 PASSKEY_CHALLENGE_TTL_S = 300
+# Live authentication ceremonies across every client. One client cannot fill this
+# by itself: each client network keeps at most PASSKEY_AUTHENTICATION_CLIENT_QUOTA.
+PASSKEY_AUTHENTICATION_CHALLENGE_CAP = 1024
+PASSKEY_AUTHENTICATION_CLIENT_QUOTA = 8
 _PURPOSES = frozenset({"authentication", "registration", "signup", "recovery", "reauthentication"})
 _EPOCH_BOUND_PURPOSES = frozenset({"registration", "recovery", "reauthentication"})
 _TRANSPORTS = frozenset({"ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"})
@@ -90,6 +94,7 @@ class PasskeyStore:
         now: int | None = None,
         expected_security_epoch: int | None = None,
         metadata: dict[str, Any] | None = None,
+        client_key: str | None = None,
     ) -> tuple[str, bytes]:
         """Persist and return an opaque one-use ceremony token plus challenge.
 
@@ -106,6 +111,10 @@ class PasskeyStore:
             raise ValueError(f"{purpose} challenge requires a user")
         if expected_security_epoch is not None and expected_security_epoch < 0:
             raise ValueError("invalid expected passkey security epoch")
+        if client_key is not None and (
+            not isinstance(client_key, str) or not 1 <= len(client_key) <= 64
+        ):
+            raise ValueError("invalid passkey challenge client")
         issued_at = int(time.time()) if now is None else now
         token = secrets.token_urlsafe(32)
         challenge = os.urandom(32)
@@ -128,8 +137,8 @@ class PasskeyStore:
                 conn.execute(
                     "INSERT INTO passkey_challenges "
                     "(token_hash, purpose, user_id, challenge, expires_at, "
-                    "security_epoch, metadata_json) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "security_epoch, metadata_json, client_key) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         hashlib.sha256(token.encode("ascii")).digest(),
                         purpose,
@@ -138,13 +147,31 @@ class PasskeyStore:
                         issued_at + PASSKEY_CHALLENGE_TTL_S,
                         security_epoch,
                         metadata_json,
+                        client_key,
                     ),
                 )
+                if purpose == "authentication":
+                    _enforce_authentication_challenge_bounds(conn, issued_at, client_key)
                 conn.commit()
             except Exception:
                 conn.rollback()
                 raise
         return token, challenge
+
+    def count_challenges(self, purpose: str | None = None) -> int:
+        """How many ceremonies are stored. Tests use this to see the cap."""
+        if purpose is None:
+            row = self._conn().execute("SELECT COUNT(*) FROM passkey_challenges").fetchone()
+        else:
+            row = (
+                self._conn()
+                .execute(
+                    "SELECT COUNT(*) FROM passkey_challenges WHERE purpose = ?",
+                    (purpose,),
+                )
+                .fetchone()
+            )
+        return int(row[0] if row else 0)
 
     def consume_challenge(
         self,
@@ -462,3 +489,84 @@ class PasskeyStore:
             if conn is not None:
                 conn.close()
                 self._local.conn = None
+
+
+def _delete_oldest_authentication(
+    conn: sqlite3.Connection,
+    now: int,
+    *,
+    client_key: str | None,
+    limit: int,
+) -> None:
+    """Delete the oldest live authentication rows for one client, or for every client."""
+    if limit <= 0:
+        return
+    if client_key is None:
+        where = "purpose = 'authentication' AND expires_at >= ? AND client_key IS NULL"
+        parameters: tuple[object, ...] = (now, limit)
+    else:
+        where = "purpose = 'authentication' AND expires_at >= ? AND client_key = ?"
+        parameters = (now, client_key, limit)
+    conn.execute(
+        f"""
+        DELETE FROM passkey_challenges
+        WHERE rowid IN (
+            SELECT rowid FROM passkey_challenges
+            WHERE {where}
+            ORDER BY rowid ASC
+            LIMIT ?
+        )
+        """,
+        parameters,
+    )
+
+
+def _enforce_authentication_challenge_bounds(
+    conn: sqlite3.Connection,
+    now: int,
+    client_key: str | None,
+) -> None:
+    """Keep one client's ceremonies inside the quota, then the whole table inside the cap.
+
+    The quota drops that client's own oldest rows, so a refresh cannot fill the
+    table. When the table is still over the cap, the oldest row of the client
+    who currently holds the most is dropped. A client with fewer live ceremonies
+    is left alone.
+    """
+    if client_key is not None:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) FROM passkey_challenges
+            WHERE purpose = 'authentication' AND expires_at >= ? AND client_key = ?
+            """,
+            (now, client_key),
+        ).fetchone()
+        held = int(row[0] if row else 0)
+        _delete_oldest_authentication(
+            conn,
+            now,
+            client_key=client_key,
+            limit=held - PASSKEY_AUTHENTICATION_CLIENT_QUOTA,
+        )
+    row = conn.execute(
+        """
+        SELECT COUNT(*) FROM passkey_challenges
+        WHERE purpose = 'authentication' AND expires_at >= ?
+        """,
+        (now,),
+    ).fetchone()
+    overflow = int(row[0] if row else 0) - PASSKEY_AUTHENTICATION_CHALLENGE_CAP
+    for _ in range(max(0, overflow)):
+        hog = conn.execute(
+            """
+            SELECT client_key FROM passkey_challenges
+            WHERE purpose = 'authentication' AND expires_at >= ?
+            GROUP BY client_key
+            ORDER BY COUNT(*) DESC, MIN(rowid) ASC
+            LIMIT 1
+            """,
+            (now,),
+        ).fetchone()
+        if hog is None:
+            return
+        _delete_oldest_authentication(conn, now, client_key=hog[0], limit=1)

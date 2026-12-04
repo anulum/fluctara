@@ -53,6 +53,31 @@ def client_network(host: str | None) -> str:
     return str(address)
 
 
+def resolve_client_network(request: Request, trusted_proxies: frozenset[str]) -> str:
+    """Return the client network a request is counted against.
+
+    Behind a trusted proxy the client is the nearest ``X-Forwarded-For`` hop that is
+    not itself a trusted proxy, read from the right: hops to its left were supplied by
+    the client and can be anything. Without a trusted proxy the header is ignored.
+
+    Parameters
+    ----------
+    request:
+        The incoming request.
+    trusted_proxies:
+        Addresses allowed to supply ``X-Forwarded-For``. An empty set ignores the header.
+    """
+    direct_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for")
+    if not forwarded or direct_ip not in trusted_proxies:
+        return client_network(direct_ip)
+    hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+    for hop in reversed(hops):
+        if hop not in trusted_proxies:
+            return client_network(hop)
+    return client_network(hops[0] if hops else direct_ip)
+
+
 @dataclass(frozen=True)
 class RateLimitPolicy:
     """One sliding-window budget inside the single process limiter."""
@@ -167,21 +192,8 @@ class RateLimiterMiddleware:
         state["sweep"] = now
 
     def _client_ip(self, request: Request) -> str:
-        """Return the client network a request is counted against.
-
-        Behind a trusted proxy the client is the nearest ``X-Forwarded-For`` hop that is
-        not itself a trusted proxy, read from the right: hops to its left were supplied by
-        the client and can be anything. Without a trusted proxy the header is ignored.
-        """
-        direct_ip = request.client.host if request.client else "unknown"
-        forwarded = request.headers.get("x-forwarded-for")
-        if not forwarded or direct_ip not in self._trusted_proxies:
-            return client_network(direct_ip)
-        hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
-        for hop in reversed(hops):
-            if hop not in self._trusted_proxies:
-                return client_network(hop)
-        return client_network(hops[0] if hops else direct_ip)
+        """Return the client network a request is counted against."""
+        return resolve_client_network(request, self._trusted_proxies)
 
     def _matches(self, request: Request, policy: RateLimitPolicy) -> bool:
         if request.url.path in policy.excluded_paths:

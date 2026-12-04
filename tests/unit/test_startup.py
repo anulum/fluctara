@@ -260,6 +260,9 @@ def test_dev_mode_raises_auth_rate_limit_default(monkeypatch: MonkeyPatch) -> No
     )
     assert auth_limiter.requests_per_window == 1000
     assert auth_limiter.global_requests_per_window == 10000
+    options = next(policy for policy in policies if policy.namespace == "passkey_options")
+    assert options.requests_per_window == 1000
+    assert options.global_requests_per_window is None
 
 
 def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPatch) -> None:
@@ -278,6 +281,13 @@ def test_auth_rate_limit_has_production_aggregate_default(monkeypatch: MonkeyPat
         policy for policy in _rate_policies(app) if policy.path_prefix == _AUTH_RATE_LIMIT_PATHS
     )
     assert auth_limiter.global_requests_per_window == 600
+    options = next(
+        policy for policy in _rate_policies(app) if policy.namespace == "passkey_options"
+    )
+    assert options.requests_per_window == 60
+    assert options.global_requests_per_window is None
+    assert "/api/v1/auth/passkeys/authentication/verify" in _AUTH_RATE_LIMIT_PATHS
+    assert "/api/v1/auth/passkeys/authentication/options" not in _AUTH_RATE_LIMIT_PATHS
 
 
 def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyPatch) -> None:

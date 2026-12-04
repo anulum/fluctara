@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-04 — Passkey ceremonies use the trusted-proxy client)
+
+- Authentication options resolve the client network with the same trusted-proxy rule as the rate limiter. Behind a trusted proxy the rightmost untrusted `X-Forwarded-For` hop is the client. A direct connection ignores a forged `X-Forwarded-For` header.
+
+### Fixed (2026-12-04 — Passkey options cannot deny every network)
+
+- Authentication options keep 60 requests per client network over 300 seconds and have no process-wide cap. One network may hold 8 live authentication challenges; a later options call from that network drops its own oldest challenge. When the shared table reaches 1024 live authentication challenges, the oldest challenge of the network holding the most is dropped, and another network's ceremony can still be consumed. Login and `.../authentication/verify` stay on the sign-in budget.
+
+### Fixed (2026-12-04 — Passkey options no longer spend the sign-in budget)
+
+- `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
+
 ### Fixed (2026-12-04 — Closed outcome tracker, pure-ASGI local budget, and health schema probe)
 
 - A process-wide `OutcomeTracker` that another caller had closed stayed in the intelligence singleton, so a later `PATCH /api/v1/sessions` raised `sqlite3.ProgrammingError: Cannot operate on a closed database`. The clinical route tests no longer leave one shared tracker installed after they return. `close` still marks a store closed, and the getters still open a new store instead of reusing it. A closed store with no `outcomes.db` still counts as absent for erasure.

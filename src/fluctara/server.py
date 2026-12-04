@@ -78,7 +78,7 @@ _AUTH_RATE_LIMIT_PATHS = (
     "/api/v1/auth/email/verify",
     "/api/v1/auth/email/resend-verification",
     "/api/v1/auth/email/change",
-    "/api/v1/auth/passkeys/authentication",
+    "/api/v1/auth/passkeys/authentication/verify",
     "/api/v1/auth/passkeys/registration",
     "/api/v1/auth/passkeys/signup",
     "/api/v1/auth/passkeys/reauthentication",
@@ -351,6 +351,11 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # filled by ten client networks and then refused sign-in to everyone.
     auth_global_rate_limit_default = 10000 if dev_mode else 600
     auth_rate_window_default = 300
+    # Passkey-first /login asks for authentication options on every load. That request
+    # mints a challenge but does not run PBKDF2, so it must not spend the sign-in budget.
+    # 60 per client network covers a shared NAT refreshing the page. There is no
+    # process-wide cap: a few networks must not refuse options to everyone else.
+    passkey_options_rate_limit_default = 1000 if dev_mode else 60
     # Review helpful-vote throttle: generous enough for any legitimate reader
     # (30 votes/min/IP), tight enough to make bulk vote-stuffing impractical.
     vote_rate_limit_default = 1000 if dev_mode else 30
@@ -444,6 +449,19 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
                 exact_paths=_PURCHASE_INITIATION_PATHS,
                 methods=frozenset({"POST"}),
                 namespace="purchase_initiation",
+            ),
+            RateLimitPolicy(
+                requests_per_window=_int_env(
+                    "FLUCTARA_PASSKEY_OPTIONS_RATE_LIMIT_REQUESTS",
+                    passkey_options_rate_limit_default,
+                ),
+                window_seconds=_int_env(
+                    "FLUCTARA_PASSKEY_OPTIONS_RATE_LIMIT_WINDOW_SECONDS",
+                    auth_rate_window_default,
+                ),
+                exact_paths=frozenset({"/api/v1/auth/passkeys/authentication/options"}),
+                methods=frozenset({"POST"}),
+                namespace="passkey_options",
             ),
             RateLimitPolicy(
                 requests_per_window=_int_env(
