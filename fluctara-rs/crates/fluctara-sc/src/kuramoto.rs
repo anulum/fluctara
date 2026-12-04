@@ -6,7 +6,24 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Stochastic SCPN (Kuramoto) Engine
 
-use crate::bipolar::{xorshift64_next, Bitstream, StochasticError};
+use crate::bipolar::{Bitstream, StochasticError, NONZERO_DEFAULT_SEED};
+
+/// Derive an independent non-zero stream seed via SplitMix64 mixing so
+/// consecutive bitstreams and MUX select masks never walk shifted overlapping
+/// xorshift64 trajectories.
+#[inline]
+fn derive_stream_seed(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    if z == 0 {
+        NONZERO_DEFAULT_SEED
+    } else {
+        z
+    }
+}
 
 /// A Kuramoto oscillator population integrated through stochastic bitstreams.
 ///
@@ -148,7 +165,7 @@ impl StochasticSCPN {
 
     fn encode_bipolar(&mut self, value: f64) -> Result<Bitstream, StochasticError> {
         if let Some(ref mut state) = self.rng_state {
-            let stream_seed = xorshift64_next(state);
+            let stream_seed = derive_stream_seed(state);
             Bitstream::from_f64_seeded(value, self.bit_len, stream_seed)
         } else {
             Bitstream::try_from_f64(value, self.bit_len)
@@ -157,7 +174,7 @@ impl StochasticSCPN {
 
     fn mux_add(&mut self, a: &Bitstream, b: &Bitstream) -> Result<Bitstream, StochasticError> {
         if let Some(ref mut state) = self.rng_state {
-            let mux_seed = xorshift64_next(state);
+            let mux_seed = derive_stream_seed(state);
             a.add_scaled_seeded(b, mux_seed)
         } else {
             Ok(a.add_scaled(b))
@@ -430,6 +447,32 @@ mod tests {
                 Err(StochasticError::InvalidTimeStep(_))
             ));
             assert_eq!(scpn.phases, vec![0.1, 0.2, 0.3]);
+        }
+    }
+
+    #[test]
+    fn consecutive_seeded_bitstreams_are_uncorrelated_across_lags() {
+        // Without SplitMix64 mixing, consecutive encode_bipolar calls drew consecutive
+        // xorshift64 states s_1, s_2 = F(s_1) as stream seeds, causing stream B's bit k
+        // to compare the EXACT SAME xorshift64 word as stream A's bit k+1 (100% lag-1
+        // correlation across 4095/4095 bits!).
+        let bit_len = 4096;
+        let mut scpn = StochasticSCPN::new_seeded(2, bit_len, 0.01, 0xCAFE_BABE_1234_5678)
+            .expect("valid seed");
+        let a = scpn.encode_bipolar(0.0).expect("stream a");
+        let b = scpn.encode_bipolar(0.0).expect("stream b");
+        let bit =
+            |bs: &Bitstream, idx: usize| -> bool { ((bs.blocks[idx / 64] >> (idx % 64)) & 1) != 0 };
+        for lag in [0usize, 1, 2] {
+            let count = bit_len - lag;
+            let matches = (0..count)
+                .filter(|&k| bit(&a, k + lag) == bit(&b, k))
+                .count();
+            let agreement = matches as f64 / count as f64;
+            assert!(
+                (agreement - 0.5).abs() < 0.05,
+                "consecutive seeded bitstreams correlated at lag {lag}: agreement={agreement:.4}"
+            );
         }
     }
 }

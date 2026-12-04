@@ -147,8 +147,16 @@ fn spectral_coherence(rr_intervals_ms: &[f64]) -> f64 {
     (around_peak / total).clamp(0.0, 1.0)
 }
 
+/// Minimum denominator accepted for Lomb-Scargle trigonometric projection sums
+/// (`Σ cos²` and `Σ sin²`) to prevent near-zero floating-point cancellation
+/// blow-ups at aliasing frequencies of regular sampling grids.
+const LOMB_DENOM_FLOOR: f64 = 1e-12;
+
 /// Lomb-Scargle power of the centred series `values` sampled at `times` (seconds) at `hz`.
 fn lomb_scargle_power(times: &[f64], values: &[f64], hz: f64) -> f64 {
+    if !hz.is_finite() || hz <= 0.0 {
+        return 0.0;
+    }
     let omega = 2.0 * PI * hz;
     let (sin_sum, cos_sum) = times.iter().fold((0.0, 0.0), |(s, c), &t| {
         let (sin, cos) = (2.0 * omega * t).sin_cos();
@@ -164,10 +172,10 @@ fn lomb_scargle_power(times: &[f64], values: &[f64], hz: f64) -> f64 {
         sin_sq += sin * sin;
     }
     let mut power = 0.0;
-    if cos_sq > 0.0 {
+    if cos_sq > LOMB_DENOM_FLOOR {
         power += y_cos * y_cos / cos_sq;
     }
-    if sin_sq > 0.0 {
+    if sin_sq > LOMB_DENOM_FLOOR {
         power += y_sin * y_sin / sin_sq;
     }
     0.5 * power
@@ -320,5 +328,34 @@ mod tests {
         let diffs = [10.0, 15.0, 10.0, 10.0];
         let expected_rmssd = (diffs.iter().map(|d| d * d).sum::<f64>() / 4.0).sqrt();
         assert!((result.rmssd - expected_rmssd).abs() < 0.01);
+    }
+
+    #[test]
+    fn lomb_scargle_guards_near_zero_denominator_and_non_positive_frequency() {
+        // Uniform 1.0 s sampling at exact Nyquist (0.5 Hz): sin(pi * k) is theoretically 0
+        // for every k, leaving sin_sq ~ O(1e-29) purely from IEEE-754 pi rounding.
+        // Without a denominator floor (1e-12), dividing y_sin^2 / sin_sq amplifies float noise
+        // into a spurious contribution on top of the exact cosine term.
+        let n = 64usize;
+        let times: Vec<f64> = (0..n).map(|k| k as f64).collect();
+        let values: Vec<f64> = (0..n)
+            .map(|k| {
+                let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+                sign * (k as f64 - (n as f64 - 1.0) / 2.0)
+            })
+            .collect();
+        // Exact cosine projection sum: sum(values[k] * (-1)^k) = sum(k - 31.5) = 0, so the
+        // true Nyquist power of this odd-envelope alternating sequence is strictly 0.0.
+        // With unguarded `sin_sq > 0.0`, float rounding gives a huge spurious power >> 1.0.
+        let nyq_power = lomb_scargle_power(&times, &values, 0.5);
+        assert!(
+            nyq_power < 1e-6,
+            "near-zero sin_sq cancellation blew up Nyquist Lomb-Scargle power to {nyq_power:.3e}"
+        );
+
+        // Non-positive or non-finite query frequency must return 0.0 instead of NaN.
+        for bad_hz in [0.0, -0.1, f64::NAN, f64::INFINITY] {
+            assert_eq!(lomb_scargle_power(&times, &values, bad_hz), 0.0);
+        }
     }
 }

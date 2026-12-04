@@ -260,9 +260,10 @@ impl UPDEStepper {
     ///
     /// # Errors
     ///
-    /// Returns an error for a phase-vector length other than sixteen or a
-    /// non-finite phase. Parameters, time and counter are not validated; an
-    /// invalid parameter may produce an Ok snapshot with non-finite values.
+    /// Returns an error for a phase-vector length other than sixteen, a
+    /// non-finite phase, or a non-finite or negative `dt`. Other parameters,
+    /// time and counter are not validated; an invalid parameter may produce an
+    /// Ok snapshot with non-finite values.
     ///
     /// # Examples
     ///
@@ -279,6 +280,9 @@ impl UPDEStepper {
         let theta = &state.theta;
         if theta.len() != self.n {
             return Err("theta length mismatch");
+        }
+        if !self.dt.is_finite() || self.dt < 0.0 {
+            return Err("dt must be finite and non-negative");
         }
 
         for &th in theta.iter() {
@@ -564,5 +568,23 @@ mod tests {
             "R should increase: {r_before} → {}",
             final_state.r_global
         );
+    }
+
+    #[test]
+    fn test_stepper_rejects_negative_and_non_finite_dt() {
+        let initial = UPDEState::new(vec![0.1; N_LAYERS]);
+        for bad_dt in [-0.01, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut stepper = UPDEStepper::new(bad_dt, 0.1, 0.05);
+            assert!(
+                stepper.step(&initial).is_err(),
+                "step must refuse invalid dt={bad_dt}"
+            );
+        }
+        // dt == 0.0 remains valid (finite and non-negative) and leaves phases unchanged.
+        let mut zero_dt = UPDEStepper::new(0.0, 0.1, 0.05);
+        let next = zero_dt.step(&initial).expect("dt=0.0 must be accepted");
+        assert_eq!(next.step_count, 1);
+        assert_eq!(next.t, 0.0);
+        assert!(next.theta.iter().all(|th| th.is_finite()));
     }
 }

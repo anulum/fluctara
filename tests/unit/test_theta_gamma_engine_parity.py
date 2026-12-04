@@ -141,3 +141,32 @@ if theta_gamma._HAS_RUST:
         expected = PACResult(0.0, 0.0, 0.0, 0.0, 0.0)
         assert native == expected
         assert python == expected
+
+    def test_volt_scale_powers_and_reversed_band_preserve_precision_and_parity(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Volt-scale EEG preserves quadratic/linear scaling and reversed bands yield zero."""
+        base = SIGNALS["theta-coupled gamma"]
+        volts = 50e-6 * base
+        for native in (True, False):
+            r_u = _measured(monkeypatch, native, base)
+            r_v = _measured(monkeypatch, native, volts)
+            assert r_v.theta_power > 0.0
+            assert r_v.gamma_power > 0.0
+            assert r_v.raw_mvl > 0.0
+            assert r_v.theta_power == pytest.approx(r_u.theta_power * (50e-6**2), rel=1e-9)
+            assert r_v.gamma_power == pytest.approx(r_u.gamma_power * (50e-6**2), rel=1e-9)
+            assert r_v.raw_mvl == pytest.approx(r_u.raw_mvl * 50e-6, rel=1e-9)
+
+        # Native vs Python agree on Volt-scale outputs to tight relative precision.
+        v_native = _measured(monkeypatch, True, volts)
+        v_python = _measured(monkeypatch, False, volts)
+        assert v_python.theta_power == pytest.approx(v_native.theta_power, rel=1e-9)
+        assert v_python.gamma_power == pytest.approx(v_native.gamma_power, rel=1e-9)
+        assert v_python.raw_mvl == pytest.approx(v_native.raw_mvl, rel=1e-9)
+
+        # Reversed band edges (hi <= lo) return all-zero on both implementations.
+        for native in (True, False):
+            monkeypatch.setattr(theta_gamma, "_HAS_RUST", native)
+            rev = measure_pac(base, RATE, (8.0, 4.0), (50.0, 30.0))
+            assert rev == PACResult(0.0, 0.0, 0.0, 0.0, 0.0)

@@ -531,6 +531,15 @@ class TestCoherenceComputation:
         assert breath_pacer._lomb_scargle_power([], [], 0.1) == 0.0
         assert breath_pacer._lomb_scargle_power([0.0], [3.0], 0.1) == pytest.approx(4.5)
 
+    def test_lomb_scargle_guards_nyquist_cancellation_and_invalid_hz(self) -> None:
+        """Near-zero sin_sq at exact Nyquist and non-positive/non-finite Hz do not blow up."""
+        n = 64
+        times = [float(k) for k in range(n)]
+        values = [(1.0 if k % 2 == 0 else -1.0) * (k - (n - 1) / 2.0) for k in range(n)]
+        assert breath_pacer._lomb_scargle_power(times, values, 0.5) < 1e-6
+        for bad_hz in (0.0, -0.1, math.nan, math.inf):
+            assert breath_pacer._lomb_scargle_power(times, values, bad_hz) == 0.0
+
     @pytest.mark.skipif(not breath_pacer._HAS_RUST, reason="requires the Rust extension")
     def test_rust_and_python_agree(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The compiled and pure-Python implementations give the same ratio."""

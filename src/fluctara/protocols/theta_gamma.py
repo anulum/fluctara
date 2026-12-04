@@ -97,6 +97,29 @@ class PACResult:
     raw_mvl: float = 0.0
 
 
+def _raised_cosine_band_weights(
+    freqs: npt.NDArray[np.float64], lo: float, hi: float
+) -> npt.NDArray[np.float64]:
+    """Smooth raised-cosine band-pass weights matching ``fluctara-protocols/src/pac.rs``."""
+    if hi <= lo:
+        return np.zeros_like(freqs, dtype=float)
+    bw = hi - lo
+    base_tw = min(0.10 * bw, 2.0)
+    tw_lo = min(base_tw, 0.5 * lo) if lo > 0.0 else 0.0
+    tw_hi = base_tw
+
+    if tw_lo <= 0.0:
+        low_gain = np.where(freqs >= lo, 1.0, 0.0)
+    else:
+        t_lo = np.clip((freqs - (lo - tw_lo)) / (2.0 * tw_lo), 0.0, 1.0)
+        low_gain = 0.5 * (1.0 - np.cos(math.pi * t_lo))
+
+    t_hi = np.clip((freqs - (hi - tw_hi)) / (2.0 * tw_hi), 0.0, 1.0)
+    high_gain = 0.5 * (1.0 + np.cos(math.pi * t_hi))
+    result: npt.NDArray[np.float64] = low_gain * high_gain
+    return result
+
+
 def measure_pac(
     eeg_data: npt.NDArray[np.floating[Any]],
     sample_rate: float = 256.0,
@@ -144,10 +167,11 @@ def measure_pac(
 
     def _analytic_band(lo: float, hi: float) -> npt.NDArray[np.complex128]:
         analytic = np.zeros_like(spectrum)
-        pos_mask = (freqs > 0.0) & (freqs >= lo) & (freqs <= hi)
-        analytic[pos_mask] = 2.0 * spectrum[pos_mask]
-        if lo <= 0.0 <= hi:
-            analytic[0] = spectrum[0]
+        weights = _raised_cosine_band_weights(freqs, lo, hi)
+        pos_mask = (freqs > 0.0) & (weights > 0.0)
+        analytic[pos_mask] = 2.0 * weights[pos_mask] * spectrum[pos_mask]
+        if lo <= 0.0 <= hi and weights[0] > 0.0:
+            analytic[0] = weights[0] * spectrum[0]
         return np.fft.ifft(analytic)[:n]
 
     theta_analytic = _analytic_band(*theta_band)
@@ -192,9 +216,9 @@ def measure_pac(
         modulation_index=mi_rounded,
         preferred_phase=round(preferred_phase, 4),
         coupling_strength=mi_rounded,
-        theta_power=round(theta_power, 2),
-        gamma_power=round(gamma_power, 2),
-        raw_mvl=round(raw_mvl, 4),
+        theta_power=theta_power,
+        gamma_power=gamma_power,
+        raw_mvl=raw_mvl,
     )
 
 

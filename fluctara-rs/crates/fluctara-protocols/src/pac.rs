@@ -42,15 +42,17 @@ pub struct PACResult {
     /// Normalised coupling strength in `[0, 1]`, equal to the Tort et al. (2010)
     /// Modulation Index (replacing the legacy unnormalised `min(raw_mvl * 10, 1)` clamp).
     pub coupling_strength: f64,
-    /// Mean squared magnitude of the theta-band analytic signal, rounded to two
-    /// decimals, in the square of the input's units.
+    /// Mean squared magnitude of the theta-band analytic signal in the square of
+    /// the input's units (full floating-point precision so Volt-scale EEG does
+    /// not underflow to zero).
     pub theta_power: f64,
     /// Mean squared magnitude of the gamma-band analytic signal, on the same
-    /// convention as `theta_power`.
+    /// full-precision convention as `theta_power`.
     pub gamma_power: f64,
     /// Canolty et al. (2006) raw amplitude-weighted Mean Vector Length
-    /// `|mean(gamma_amplitude * exp(i * theta_phase))|`, rounded to four decimals.
-    /// Carries the input's amplitude scale and is comparable only within the same scale.
+    /// `|mean(gamma_amplitude * exp(i * theta_phase))|` at full floating-point
+    /// precision. Carries the input's amplitude scale and is comparable only
+    /// within the same scale.
     pub raw_mvl: f64,
 }
 
@@ -61,8 +63,9 @@ pub struct PACResult {
 /// alongside the raw Canolty et al. (2006) Mean Vector Length (`raw_mvl`) and
 /// circular preferred phase (`preferred_phase`).
 ///
-/// Band signals are isolated via Hilbert-analytic FFT band-pass over
-/// `n.next_power_of_two()` bins. Fewer than eight samples, a non-positive or
+/// Band signals are isolated via Hilbert-analytic FFT band-pass with smooth
+/// raised-cosine band-edge tapers over `n.next_power_of_two()` bins to suppress
+/// brick-wall Gibbs ringing. Fewer than eight samples, a non-positive or
 /// non-finite `sample_rate`, or any non-finite sample or band edge return an
 /// all-zero [`PACResult`]. When gamma power is negligible numerical dust
 /// (`<= 1e-24 * theta_power`) or fewer than all 18 phase bins are populated,
@@ -175,10 +178,47 @@ pub fn measure_pac(
         modulation_index: mi_rounded,
         preferred_phase: (preferred_phase * 10000.0).round() / 10000.0,
         coupling_strength: mi_rounded,
-        theta_power: (theta_power * 100.0).round() / 100.0,
-        gamma_power: (gamma_power * 100.0).round() / 100.0,
-        raw_mvl: (raw_mvl * 10000.0).round() / 10000.0,
+        theta_power,
+        gamma_power,
+        raw_mvl,
     }
+}
+
+/// Smooth raised-cosine band-pass weight for `freq` over `[lo, hi]`.
+///
+/// Applies a symmetric cosine transition skirt of half-width
+/// `tw = (0.10 * (hi - lo)).min(2.0)` Hz (capped at `0.5 * lo` on the lower
+/// skirt when `lo > 0.0` so it never crosses DC), holding flat unity gain
+/// across `[lo + tw_lo, hi - tw_hi]` and smoothly rolling off to zero outside
+/// `(lo - tw_lo, hi + tw_hi)`.
+fn raised_cosine_band_weight(freq: f64, lo: f64, hi: f64) -> f64 {
+    if hi <= lo {
+        return 0.0;
+    }
+    let bw = hi - lo;
+    let base_tw = (0.10 * bw).min(2.0);
+    let tw_lo = if lo > 0.0 { base_tw.min(0.5 * lo) } else { 0.0 };
+    let tw_hi = base_tw;
+
+    let low_gain = if tw_lo <= 0.0 {
+        if freq >= lo { 1.0 } else { 0.0 }
+    } else if freq <= lo - tw_lo {
+        0.0
+    } else if freq >= lo + tw_lo {
+        1.0
+    } else {
+        0.5 * (1.0 - (PI * (freq - (lo - tw_lo)) / (2.0 * tw_lo)).cos())
+    };
+
+    let high_gain = if freq >= hi + tw_hi {
+        0.0
+    } else if freq <= hi - tw_hi {
+        1.0
+    } else {
+        0.5 * (1.0 + (PI * (freq - (hi - tw_hi)) / (2.0 * tw_hi)).cos())
+    };
+
+    low_gain * high_gain
 }
 
 fn extract_analytic(
@@ -189,16 +229,23 @@ fn extract_analytic(
 ) -> Vec<Complex64> {
     let fft_size = proc.window_size();
     let mut filtered = vec![Complex64::new(0.0, 0.0); fft_size];
+    if hi <= lo {
+        return filtered;
+    }
     let freq_res = proc.sample_rate() / fft_size as f64;
 
     for i in 1..fft_size / 2 {
         let freq = i as f64 * freq_res;
-        if freq >= lo && freq <= hi {
-            filtered[i] = spectrum[i] * 2.0;
+        let w = raised_cosine_band_weight(freq, lo, hi);
+        if w > 0.0 {
+            filtered[i] = spectrum[i] * (2.0 * w);
         }
     }
-    if 0.0 >= lo && 0.0 <= hi {
-        filtered[0] = spectrum[0];
+    if lo <= 0.0 && 0.0 <= hi {
+        let w0 = raised_cosine_band_weight(0.0, lo, hi);
+        if w0 > 0.0 {
+            filtered[0] = spectrum[0] * w0;
+        }
     }
 
     proc.ifft_in_place(&mut filtered);
@@ -543,5 +590,62 @@ mod tests {
             assert!((val.re - (i + 1) as f64).abs() < 1e-10);
             assert!(val.im.abs() < 1e-10);
         }
+    }
+
+    #[test]
+    fn volt_scale_power_and_mvl_preserve_precision_and_taper_suppresses_gibbs_ringing() {
+        // 1. Volt-scale EEG (50 uV = 50e-6 V): fixed *100/100 and *10000/10000 rounding
+        //    silently truncated theta_power, gamma_power, and raw_mvl to 0.0.
+        let base = modulated_signal(1024, 256.0, 6.0, 40.0, 0.75);
+        let volts: Vec<f64> = base.iter().map(|&v| v * 50e-6).collect();
+        let r_u = measure_pac(&base, 256.0, (4.0, 8.0), (30.0, 100.0));
+        let r_v = measure_pac(&volts, 256.0, (4.0, 8.0), (30.0, 100.0));
+        assert!(
+            r_v.theta_power > 0.0 && r_v.gamma_power > 0.0 && r_v.raw_mvl > 0.0,
+            "Volt-scale PAC metrics must not underflow to zero: {:?}",
+            r_v
+        );
+        let scale2 = (50e-6_f64).powi(2);
+        assert!(
+            (r_v.theta_power / (r_u.theta_power * scale2) - 1.0).abs() < 1e-9,
+            "theta_power must scale quadratically: r_v={} r_u={}",
+            r_v.theta_power,
+            r_u.theta_power
+        );
+        assert!(
+            (r_v.gamma_power / (r_u.gamma_power * scale2) - 1.0).abs() < 1e-9,
+            "gamma_power must scale quadratically: r_v={} r_u={}",
+            r_v.gamma_power,
+            r_u.gamma_power
+        );
+        assert!(
+            (r_v.raw_mvl / (r_u.raw_mvl * 50e-6) - 1.0).abs() < 1e-9,
+            "raw_mvl must scale linearly: r_v={} r_u={}",
+            r_v.raw_mvl,
+            r_u.raw_mvl
+        );
+
+        // 2. Smooth raised-cosine band-edge taper suppresses far-tail Gibbs ringing on an
+        //    impulse by > 20 dB compared with a hard brick-wall FFT rectangle.
+        let n = 2048;
+        let sr = 256.0;
+        let proc = FFTProcessor::new(sr, n);
+        let mut spec = vec![Complex64::new(0.0, 0.0); n];
+        spec[n / 2] = Complex64::new(1.0, 0.0);
+        proc.fft_in_place(&mut spec);
+        let analytic = extract_analytic(&proc, &spec, 30.0, 100.0);
+        let peak = analytic[n / 2].norm();
+        // Far tail >= 1.0 s (256 samples) from impulse: brick-wall sinc rings at ~1.5e-3 of peak;
+        // raised-cosine skirt decays as 1/t^3 to < 1e-4 of peak.
+        let far_tail_max = analytic[..n / 2 - 256]
+            .iter()
+            .chain(analytic[n / 2 + 256..].iter())
+            .map(|c| c.norm())
+            .fold(0.0_f64, f64::max);
+        let tail_ratio = far_tail_max / peak;
+        assert!(
+            tail_ratio < 1e-4,
+            "Gibbs far-tail ringing too large: far_tail_max/peak={tail_ratio:.3e}"
+        );
     }
 }

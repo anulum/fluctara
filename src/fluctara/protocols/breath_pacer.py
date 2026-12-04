@@ -46,8 +46,13 @@ _GRID_STEP_HZ = 0.001
 _MIN_DURATION_S = 25.0
 
 
+_LOMB_DENOM_FLOOR = 1e-12
+
+
 def _lomb_scargle_power(times: list[float], values: list[float], hz: float) -> float:
     """Lomb-Scargle power of a centred series sampled at ``times`` (seconds) at ``hz``."""
+    if not math.isfinite(hz) or hz <= 0.0:
+        return 0.0
     omega = 2.0 * math.pi * hz
     sin_sum = sum(math.sin(2.0 * omega * t) for t in times)
     cos_sum = sum(math.cos(2.0 * omega * t) for t in times)
@@ -61,9 +66,9 @@ def _lomb_scargle_power(times: list[float], values: list[float], hz: float) -> f
         cos_sq += cos * cos
         sin_sq += sin * sin
     power = 0.0
-    if cos_sq > 0.0:
+    if cos_sq > _LOMB_DENOM_FLOOR:
         power += y_cos * y_cos / cos_sq
-    if sin_sq > 0.0:
+    if sin_sq > _LOMB_DENOM_FLOOR:
         power += y_sin * y_sin / sin_sq
     return 0.5 * power
 

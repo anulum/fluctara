@@ -32,6 +32,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `POST /api/v1/auth/passkeys/authentication/options` is no longer on the sign-in budget. Login, password verification, and `.../authentication/verify` stay on the 10-per-300-second budget. Development mode still defaults sign-in to 1000 and gives the options budget the same 1000 per client network.
 
+### Fixed (2026-12-04 — Full-precision PAC metrics, independent stochastic streams, Lomb-Scargle denominator floor, and UPDE time-step guard)
+
+- Theta-gamma phase-amplitude coupling (`fluctara-protocols/src/pac.rs` and `src/fluctara/protocols/theta_gamma.py`) now returns `theta_power`, `gamma_power`, and `raw_mvl` at full floating-point precision instead of rounding to 2 or 4 decimal places, and both implementations band-pass with raised-cosine band edges instead of a hard cut, which suppresses Gibbs ringing.
+- Stochastic Kuramoto noise streams (`fluctara-sc/src/kuramoto.rs`) now seed independent `SplitMix64` bitstreams per stream instead of sharing correlated pseudorandom state.
+- Lomb-Scargle HRV coherence estimation (`fluctara-protocols/src/breath.rs` and `src/fluctara/protocols/breath_pacer.py`) guards the trigonometric denominator against near-zero cancellation.
+- `fluctara-physics/src/upde.rs` enforces a finite positive `dt` guard, documented in `docs/manual/architecture/physics-contracts.md` and `docs/sphinx/architecture/physics-contracts.rst`.
+
 ### Fixed (2026-12-04 — HRV Parseval power normalisation, Welch/FFT precision, filtfilt padding, EEG windows, and parabolic peak refinement)
 
 - **HRV spectral power scale change (`lf_power`, `hf_power` in `ms²`):** `HRVAnalyzer` (`fluctara-signal/src/hrv.rs`) now applies Hann-window energy compensation and one-sided PSD normalisation (`c_k * |X[k]|² / (sum(Hann²) * N_fft)`, with `c_k = 2` for interior bins and `1` for DC/Nyquist) so total spectral power conserves tachogram variance independently of zero-padding, and partitions LF (`[0.04, 0.15)` Hz) and HF (`[0.15, 0.40]` Hz) disjointly so a bin at `0.15 Hz` is counted once (in HF). **Absolute LF and HF power values rise by about `16/3` (~`5.33×`), so values recorded before this change are about `5.3×` lower; `lf_hf_ratio`, `rmssd_ms`, `sdnn_ms`, stress/recovery indices, and HRV state classification are unaffected.** Documented in `docs/manual/api/biometrics.md`, `docs/sphinx/api/biometrics.rst`, `docs/manual/architecture/signal-contracts.md`, and `docs/sphinx/architecture/signal-contracts.rst`.

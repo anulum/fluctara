@@ -25,7 +25,7 @@ UPDE stepping and random state
 
 UPDEState owns phases, simulation time, global order R and a step counter. new accepts any vector length, starts time/count at zero and computes R. Empty phases give ``R=0``; non-finite phases can give NaN. ``compute_order_parameter`` recomputes R without validating phases. random(n) creates n phases using a clock-derived seed.
 
-UPDEStepper accepts fixed sixteen-rate/matrix parameters without checking their finiteness, dt, field pressure or noise sign. Callers must supply finite parameters and finite nonnegative dt. step explicitly refuses phase lengths other than sixteen and non-finite phases. It does not validate time/count or parameter state; an invalid parameter can produce an Ok snapshot with non-finite results.
+UPDEStepper accepts fixed sixteen-rate/matrix parameters without checking their finiteness, dt, field pressure or noise sign. Callers must supply finite parameters and finite nonnegative dt. step explicitly refuses phase lengths other than sixteen, non-finite phases, and non-finite or negative dt (before computing sqrt(dt) or advancing the RNG). It does not validate time/count or other parameter state; an invalid coupling, rate, pressure or noise parameter can produce an Ok snapshot with non-finite results.
 
 Heun is enabled by default. It evaluates original and Euler-predicted drift, averages them and reuses the same additive noise increment. The legacy Euler option uses one drift evaluation. Neither option supplies a universal error-halving, convergence or stability guarantee for arbitrary parameters.
 
