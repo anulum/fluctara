@@ -466,13 +466,16 @@ impl PySpatialProcessor {
         Ok(Self { inner })
     }
 
-    /// Spatialize mono signal. Returns (left, right) as lists of f32.
+    /// One-shot spatial render of a mono signal. Returns `(left, right)` as lists of `f32`.
+    ///
+    /// Leaves the streaming fractional-delay ring untouched so independent renders
+    /// do not leak tail history across calls.
     ///
     /// Args:
     ///     mono: mono audio samples
-    ///     azimuth: degrees, 0=front, positive=right [-180, 180]
+    ///     azimuth: degrees, 0=front, positive=right (wrapped into [-180, 180])
     ///     elevation: degrees, 0=level, positive=up [-90, 90]
-    ///     distance: meters from listener
+    ///     distance: metres from listener
     ///     frequency_hz: dominant frequency for ILD calculation
     #[pyo3(signature = (mono, azimuth, elevation, distance, frequency_hz))]
     fn spatialize(
@@ -490,6 +493,33 @@ impl PySpatialProcessor {
             distance,
         };
         py.detach(|| self.inner.spatialize(&mono, &pos, frequency_hz))
+    }
+
+    /// Stream a mono chunk through the stateful fractional-delay ring.
+    ///
+    /// Preserves delay history across consecutive chunks without inserting leading
+    /// zeros at chunk boundaries. Call :meth:`reset` to clear the delay history.
+    #[pyo3(signature = (mono, azimuth, elevation, distance, frequency_hz))]
+    fn process(
+        &mut self,
+        py: Python<'_>,
+        mono: Vec<f32>,
+        azimuth: f64,
+        elevation: f64,
+        distance: f64,
+        frequency_hz: f64,
+    ) -> (Vec<f32>, Vec<f32>) {
+        let pos = Position3D {
+            azimuth,
+            elevation,
+            distance,
+        };
+        py.detach(|| self.inner.spatialize_stream(&mono, &pos, frequency_hz))
+    }
+
+    /// Clear the stateful fractional-delay ring so streaming resumes from silence.
+    fn reset(&mut self) {
+        self.inner.reset();
     }
 
     fn itd(&self, azimuth_deg: f64) -> f64 {

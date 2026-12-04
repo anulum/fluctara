@@ -27,10 +27,12 @@ from fluctara.audio.synthesizer import (
     MonauralParams,
     NoiseParams,
     SpatialParams,
+    SpatialStream,
     _normalize_to_amplitude,
     _python_isochronic,
     _python_noise,
     _python_spatialize,
+    _PythonSpatialProcessor,
     _require_rust,
     mono_to_wav_bytes,
     stereo_to_wav_bytes,
@@ -564,6 +566,76 @@ class TestPythonHelpers:
         assert np.allclose(front_30[0], rear_150[0], atol=1e-7)
         assert np.allclose(front_30[1], rear_150[1], atol=1e-7)
 
+    def test_python_spatialize_wraps_azimuth_and_guards_non_finite(self) -> None:
+        """270 deg wraps to -90 deg (consistent ITD/ILD) and non-finite inputs stay finite."""
+        mono = np.sin(np.linspace(0.0, 10.0, 256, dtype=np.float32))
+        az_270 = _python_spatialize(
+            mono, SpatialParams(azimuth=270.0, distance=1.0, frequency_hz=2000.0), 48_000
+        )
+        az_m90 = _python_spatialize(
+            mono, SpatialParams(azimuth=-90.0, distance=1.0, frequency_hz=2000.0), 48_000
+        )
+        assert np.array_equal(az_270[0], az_m90[0])
+        assert np.array_equal(az_270[1], az_m90[1])
+
+        az_m270 = _python_spatialize(
+            mono, SpatialParams(azimuth=-270.0, distance=1.0, frequency_hz=2000.0), 48_000
+        )
+        az_90 = _python_spatialize(
+            mono, SpatialParams(azimuth=90.0, distance=1.0, frequency_hz=2000.0), 48_000
+        )
+        assert np.array_equal(az_m270[0], az_90[0])
+        assert np.array_equal(az_m270[1], az_90[1])
+
+        rear_180 = _python_spatialize(
+            mono, SpatialParams(azimuth=180.0, distance=1.0, frequency_hz=2000.0), 48_000
+        )
+        assert np.array_equal(rear_180[0], mono)
+        assert np.array_equal(rear_180[1], mono)
+
+        bad_mono = mono.copy()
+        bad_mono[5] = np.nan
+        l_nan, r_nan = _python_spatialize(
+            bad_mono,
+            SpatialParams(azimuth=float("nan"), distance=float("nan"), frequency_hz=float("nan")),
+            48_000,
+        )
+        assert np.all(np.isfinite(l_nan))
+        assert np.all(np.isfinite(r_nan))
+
+        with pytest.raises(ValueError, match="sample_rate"):
+            _PythonSpatialProcessor(0)
+        with pytest.raises(ValueError, match="sample_rate"):
+            SpatialStream(SpatialParams(), sample_rate=0)
+
+    def test_python_spatial_stream_chunked_continuity_and_reset(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """NumPy SpatialStream preserves fractional-delay ring across irregular chunks."""
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", False)
+        sr = 48_000
+        t = np.arange(384, dtype=np.float64) / sr
+        mono = np.sin(2.0 * np.pi * 440.0 * t).astype(np.float32)
+        params = SpatialParams(azimuth=60.0, distance=1.5, frequency_hz=2000.0)
+        whole_l, whole_r = _python_spatialize(mono, params, sr)
+
+        stream = SpatialStream(params, sample_rate=sr)
+        chunks = [7, 13, 19, 64, 128, 153]
+        out_l, out_r = [], []
+        offset = 0
+        for size in chunks:
+            cl, cr = stream.process(mono[offset : offset + size])
+            out_l.append(cl)
+            out_r.append(cr)
+            offset += size
+        assert np.array_equal(np.concatenate(out_l), whole_l)
+        assert np.array_equal(np.concatenate(out_r), whole_r)
+
+        stream.reset()
+        replay_l, replay_r = stream.process(mono[:64], params=params)
+        assert np.array_equal(replay_l, whole_l[:64])
+        assert np.array_equal(replay_r, whole_r[:64])
+
 
 class TestAudioSynthesizerRustPath:
     """Rust-backed generators (the extension is loaded in this environment)."""
@@ -822,6 +894,11 @@ class TestBackendParity:
             SpatialParams(azimuth=0.0, distance=1.0, frequency_hz=400.0),
             SpatialParams(azimuth=55.0, distance=0.25, frequency_hz=2500.0),
             SpatialParams(azimuth=-70.0, distance=2.5, frequency_hz=1250.0),
+            SpatialParams(azimuth=90.0, distance=1.0, frequency_hz=2000.0),
+            SpatialParams(azimuth=150.0, distance=1.0, frequency_hz=2000.0),
+            SpatialParams(azimuth=270.0, distance=1.0, frequency_hz=2000.0),
+            SpatialParams(azimuth=-270.0, distance=1.0, frequency_hz=2000.0),
+            SpatialParams(azimuth=180.0, distance=1.0, frequency_hz=2000.0),
         ],
     )
     def test_spatialize_matches_compiled_engine(
@@ -834,6 +911,59 @@ class TestBackendParity:
         )
         assert np.array_equal(compiled[0], numpy_floor[0])
         assert np.array_equal(compiled[1], numpy_floor[1])
+
+    def test_spatial_stream_matches_compiled_engine_across_chunks(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Chunked SpatialStream matches bit-for-bit across Rust and NumPy backends."""
+        assert audio_engine_module._HAS_RUST, "compiled fluctara_engine must be installed"
+        sr = 48_000
+        t = np.arange(512, dtype=np.float64) / sr
+        mono = np.sin(2.0 * np.pi * 440.0 * t).astype(np.float32)
+        p_right = SpatialParams(azimuth=60.0, distance=1.25, frequency_hz=2000.0)
+        p_left = SpatialParams(azimuth=270.0, distance=1.25, frequency_hz=2000.0)
+        chunks = [9, 17, 29, 64, 137, 256]
+
+        def _run_stream(use_rust: bool) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+            monkeypatch.setattr(audio_engine_module, "_HAS_RUST", use_rust)
+            stream = SpatialStream(p_right, sample_rate=sr)
+            left_parts, right_parts = [], []
+            offset = 0
+            for idx, size in enumerate(chunks):
+                active = p_right if idx < 3 else p_left
+                cl, cr = stream.process(mono[offset : offset + size], params=active)
+                left_parts.append(cl)
+                right_parts.append(cr)
+                offset += size
+            stream.reset()
+            replay_l, replay_r = stream.process(mono[:64])
+            return (
+                np.concatenate(left_parts),
+                np.concatenate(right_parts),
+                replay_l,
+                replay_r,
+            )
+
+        rust_l, rust_r, rust_rl, rust_rr = _run_stream(True)
+        py_l, py_r, py_rl, py_rr = _run_stream(False)
+        assert np.array_equal(rust_l, py_l)
+        assert np.array_equal(rust_r, py_r)
+        assert np.array_equal(rust_rl, py_rl)
+        assert np.array_equal(rust_rr, py_rr)
+
+        # Whole-buffer vs chunked identity under constant position on Rust backend.
+        monkeypatch.setattr(audio_engine_module, "_HAS_RUST", True)
+        whole_l, whole_r = AudioSynthesizer(sample_rate=sr).spatialize(mono, p_right)
+        stream = SpatialStream(p_right, sample_rate=sr)
+        out_l, out_r = [], []
+        offset = 0
+        for size in chunks:
+            cl, cr = stream.process(mono[offset : offset + size])
+            out_l.append(cl)
+            out_r.append(cr)
+            offset += size
+        assert np.array_equal(np.concatenate(out_l), whole_l)
+        assert np.array_equal(np.concatenate(out_r), whole_r)
 
 
 class TestAudioSynthesizerGuards:

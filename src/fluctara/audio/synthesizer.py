@@ -18,6 +18,7 @@ compiled engine (:mod:`fluctara.audio.lut_oscillator`,
 from __future__ import annotations
 
 import json
+import math
 import struct
 from dataclasses import dataclass, field
 from io import BytesIO
@@ -289,6 +290,8 @@ _KELLET_GAINS_44K1 = (0.0990460, 0.2965164, 1.0526913)
 _HEAD_RADIUS_M = 0.0875
 _SPEED_OF_SOUND_M_S = 343.0
 _MIN_DISTANCE_M = 0.1
+_MAX_SPATIAL_SAMPLE_RATE_HZ = 1_536_000
+_MAX_WOODWORTH_ITD_S = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * (0.5 * math.pi + 1.0)
 
 
 def _pink_coefficients_for_rate(
@@ -402,39 +405,173 @@ class NoiseStream:
         self._generator.reset()
 
 
+def _wrap_azimuth_deg(azimuth_deg: float) -> float:
+    """Fold an arbitrary azimuth in degrees into ``[-180.0, 180.0]``."""
+    if not math.isfinite(azimuth_deg):
+        return 0.0
+    rem = math.fmod(azimuth_deg + 180.0, 360.0)
+    if rem < 0.0:
+        rem += 360.0
+    wrapped = rem - 180.0
+    if wrapped == -180.0 and azimuth_deg > 0.0:
+        wrapped = 180.0
+    return 0.0 if wrapped == 0.0 else wrapped
+
+
+def _spatial_itd(azimuth_deg: float) -> float:
+    """Woodworth spherical-head ITD in seconds, symmetric front/back across ``+-90`` degrees."""
+    wrapped_deg = _wrap_azimuth_deg(azimuth_deg)
+    abs_deg = abs(wrapped_deg)
+    lateral_deg = min(abs_deg, 180.0 - abs_deg)
+    if lateral_deg == 0.0:
+        return 0.0
+    lateral_rad = math.radians(lateral_deg)
+    mag = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * (lateral_rad + math.sin(lateral_rad))
+    return math.copysign(mag, wrapped_deg)
+
+
+def _spatial_ild(azimuth_deg: float, frequency_hz: float) -> tuple[float, float]:
+    """Frequency-dependent interaural level difference aligned with wrapped azimuth."""
+    if not math.isfinite(azimuth_deg) or not math.isfinite(frequency_hz):
+        return 1.0, 1.0
+    wrapped_deg = _wrap_azimuth_deg(azimuth_deg)
+    abs_deg = abs(wrapped_deg)
+    lateral_deg = min(abs_deg, 180.0 - abs_deg)
+    if lateral_deg == 0.0:
+        return 1.0, 1.0
+    ild_factor = min(max((frequency_hz - 500.0) / 1500.0, 0.0), 1.0)
+    shadow = ild_factor * 0.3 * math.sin(math.radians(lateral_deg))
+    return (1.0 - shadow, 1.0) if wrapped_deg > 0.0 else (1.0, 1.0 - shadow)
+
+
+def _spatial_distance_gain(distance: float) -> float:
+    """Inverse-distance attenuation capped at unity, defaulting ``NaN`` to unity."""
+    if math.isnan(distance):
+        return 1.0
+    return min(1.0 / max(distance, _MIN_DISTANCE_M), 1.0)
+
+
+class _PythonSpatialProcessor:
+    """Stateful NumPy mirror of ``SpatialProcessor`` with Woodworth fractional-delay ring."""
+
+    def __init__(self, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        if sample_rate <= 0 or sample_rate > _MAX_SPATIAL_SAMPLE_RATE_HZ:
+            raise ValueError(
+                f"sample_rate must lie in 1..={_MAX_SPATIAL_SAMPLE_RATE_HZ}, got {sample_rate}"
+            )
+        self._sample_rate = sample_rate
+        self._max_delay_samples = int(math.ceil(_MAX_WOODWORTH_ITD_S * float(sample_rate)))
+        self._history_len = self._max_delay_samples + 1
+        self._history = np.zeros(self._history_len, dtype=np.float32)
+
+    def reset(self) -> None:
+        """Clear fractional-delay history so streaming resumes from silence."""
+        self._history.fill(np.float32(0.0))
+
+    def process(
+        self,
+        mono: npt.NDArray[np.floating[Any]],
+        azimuth: float,
+        elevation: float,
+        distance: float,
+        frequency_hz: float,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Stream a mono chunk through the fractional-delay ring, matching Rust bit-for-bit."""
+        del elevation
+        mono_f32 = np.asarray(mono, dtype=np.float32)
+        mono_clean = np.where(np.isfinite(mono_f32), mono_f32, np.float32(0.0)).astype(
+            np.float32, copy=False
+        )
+        n = len(mono_clean)
+        itd = _spatial_itd(float(azimuth))
+        delay_samples = min(abs(itd) * float(self._sample_rate), float(self._max_delay_samples))
+        int_delay = int(math.floor(delay_samples))
+        frac = delay_samples - float(int_delay)
+
+        gain_l, gain_r = _spatial_ild(float(azimuth), float(frequency_hz))
+        dist_gain = _spatial_distance_gain(float(distance))
+        gl = np.float32(gain_l * dist_gain)
+        gr = np.float32(gain_r * dist_gain)
+
+        padded = np.concatenate((self._history, mono_clean))
+        self._history = padded[-self._history_len :].copy()
+
+        if itd == 0.0:
+            return (mono_clean * gl).astype(np.float32, copy=True), (mono_clean * gr).astype(
+                np.float32, copy=True
+            )
+
+        h = self._history_len
+        s0 = padded[h - int_delay : h - int_delay + n].astype(np.float64)
+        s1 = padded[h - int_delay - 1 : h - int_delay - 1 + n].astype(np.float64)
+        delayed = (s0 * (1.0 - frac) + s1 * frac).astype(np.float32)
+        if itd > 0.0:
+            return (delayed * gl).astype(np.float32, copy=False), (mono_clean * gr).astype(
+                np.float32, copy=True
+            )
+        return (mono_clean * gl).astype(np.float32, copy=True), (delayed * gr).astype(
+            np.float32, copy=False
+        )
+
+
+class SpatialStream:
+    """Continuous stereo spatialiser preserving Woodworth fractional-delay history across chunks."""
+
+    def __init__(self, params: SpatialParams, sample_rate: int = DEFAULT_SAMPLE_RATE):
+        """Start a stateful spatial stream on the compiled engine or the NumPy mirror."""
+        if sample_rate <= 0 or sample_rate > _MAX_SPATIAL_SAMPLE_RATE_HZ:
+            raise ValueError(
+                f"sample_rate must lie in 1..={_MAX_SPATIAL_SAMPLE_RATE_HZ}, got {sample_rate}"
+            )
+        self.params = params
+        self.sample_rate = sample_rate
+        self._processor: Any = (
+            RustSpatialProcessor(sample_rate) if _HAS_RUST else _PythonSpatialProcessor(sample_rate)
+        )
+
+    def process(
+        self,
+        mono: npt.NDArray[np.floating[Any]],
+        params: SpatialParams | None = None,
+    ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+        """Render the next mono chunk continuously using ``params`` or the stream default."""
+        active = self.params if params is None else params
+        mono_f32 = np.asarray(mono, dtype=np.float32)
+        if isinstance(self._processor, _PythonSpatialProcessor):
+            return self._processor.process(
+                mono_f32,
+                active.azimuth,
+                active.elevation,
+                active.distance,
+                active.frequency_hz,
+            )
+        left, right = self._processor.process(
+            mono_f32.tolist(),
+            active.azimuth,
+            active.elevation,
+            active.distance,
+            active.frequency_hz,
+        )
+        return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
+
+    def reset(self) -> None:
+        """Clear fractional-delay history so the stream resumes from silence."""
+        self._processor.reset()
+
+
 def _python_spatialize(
     mono: npt.NDArray[np.floating[Any]],
     params: SpatialParams,
     sample_rate: int,
 ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
-    """Mirror ``SpatialProcessor::process`` over spherical azimuths in ``[-180, 180]`` degrees.
-
-    ``sin(azimuth)`` exhibits Woodworth front/back cone-of-confusion symmetry beyond
-    ``+-90`` degrees, matching the compiled Rust kernel bit-for-bit in ``float32``.
-    """
-    az_rad = float(np.deg2rad(float(params.azimuth)))
-    sin_az = float(np.sin(az_rad))
-    itd = (_HEAD_RADIUS_M / _SPEED_OF_SOUND_M_S) * sin_az
-    itd_samples = int(np.floor(abs(itd) * float(sample_rate) + 0.5))
-
-    ild_factor = float(np.clip((float(params.frequency_hz) - 500.0) / 1500.0, 0.0, 1.0))
-    shadow = ild_factor * 0.3 * abs(sin_az)
-    gain_l, gain_r = (1.0 - shadow, 1.0) if params.azimuth >= 0.0 else (1.0, 1.0 - shadow)
-    dist_gain = min(1.0 / max(float(params.distance), _MIN_DISTANCE_M), 1.0)
-
-    gl = np.float32(gain_l * dist_gain)
-    gr = np.float32(gain_r * dist_gain)
-    mono_f32 = np.asarray(mono, dtype=np.float32)
-    n = len(mono_f32)
-    left = (mono_f32 * gl).astype(np.float32, copy=True)
-    right = (mono_f32 * gr).astype(np.float32, copy=True)
-    if itd > 0.0 and 0 < itd_samples < n:
-        # Source on the right (azimuth > 0) reaches the left ear later.
-        left = np.concatenate((np.zeros(itd_samples, dtype=np.float32), left[: n - itd_samples]))
-    elif itd < 0.0 and 0 < itd_samples < n:
-        # Source on the left (azimuth < 0) reaches the right ear later.
-        right = np.concatenate((np.zeros(itd_samples, dtype=np.float32), right[: n - itd_samples]))
-    return left, right
+    """Mirror ``SpatialProcessor::spatialize`` with wrapped Woodworth ITD and fractional delay."""
+    return _PythonSpatialProcessor(sample_rate).process(
+        mono,
+        params.azimuth,
+        params.elevation,
+        params.distance,
+        params.frequency_hz,
+    )
 
 
 class AudioSynthesizer:

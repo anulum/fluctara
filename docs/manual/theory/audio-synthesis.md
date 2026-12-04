@@ -64,17 +64,23 @@ Noise layers are mixed with entrainment tones at configurable amplitude (default
 
 ## Spatial Audio
 
-The native spatial processor applies analytic interaural gains and integer delays to mono input. It does not convolve a measured HRTF dataset.
+The native spatial processor applies analytic interaural level cues and a Woodworth spherical-head fractional interaural delay to mono input. It does not convolve a measured HRTF dataset.
 
 **Position model (\`\`fluctara-audio::spatial.rs\`\`):**
 
 $$\text{Position3D} = (\text{azimuth},\; \text{elevation},\; \text{distance})$$
 
-- **Azimuth:** degrees, conventionally -180° to +180°; 0° is front and positive is right.
+- **Azimuth:** degrees, wrapped canonically into $[-180^\circ, 180^\circ]$ ($0^\circ$ is front, positive is right; e.g. $270^\circ$ wraps to $-90^\circ$ so ITD and ILD always agree on the delayed and attenuated ear; non-finite inputs fall back to $0^\circ$).
 - **Elevation:** retained degrees; ignored by the current processor.
-- **Distance:** metres; gain is `min(1, 1 / max(distance, 0.1))`.
+- **Distance:** metres; gain is `min(1, 1 / max(distance, 0.1))` (`NaN` falls back to `1.0`).
 
-The processor replaces both output slices and retains no filter history. Delays insert leading zeros and discard the corresponding tail; a delay as long as the input is omitted. Position records do not establish physical speaker locations or device delivery.
+**Woodworth spherical diffraction ITD** (Woodworth, 1938, *Experimental Psychology*; Woodworth & Schlosberg, 1954): with head radius $a = 0.0875\;\text{m}$, speed of sound $c = 343.0\;\text{m/s}$, and lateral angle $\alpha = \min(|\theta_{\text{wrapped}}|,\; \pi - |\theta_{\text{wrapped}}|) \in [0, \pi/2]$ (preserving front/back cone-of-confusion symmetry across $\pm 90^\circ$):
+
+$$\text{ITD}(\theta) = \operatorname{sign}(\theta_{\text{wrapped}})\,\frac{a}{c}\bigl(\alpha + \sin\alpha\bigr)$$
+
+This reaches $\pm 655.82\;\mu\text{s}$ at $\theta = \pm 90^\circ$ and $0\;\mu\text{s}$ at $0^\circ$ and $\pm 180^\circ$.
+
+**Stateful fractional-delay ring:** Streaming calls (`SpatialProcessor::process`, `spatialize_stream`, and Python `SpatialStream`) write sanitised mono samples into a bounded circular delay ring and read the far ear by linear sub-sample interpolation, carrying history continuously across chunk boundaries without leading-zero clicks even when a chunk is shorter than the interaural delay. One-shot `spatialize` applies the same fractional-delay kernel from a zeroed delay history without mutating the streaming ring. Position records do not establish physical speaker locations or device delivery.
 
 ## Audio Mixing Pipeline
 
@@ -82,7 +88,7 @@ The final audio output combines multiple layers:
 
 1.  **Carrier tone** (binaural or isochronic)
 2.  **Noise layer** (selected colour, mixed at `noise_amp`)
-3.  **Optional spatial processing** (analytic gains and integer delays)
+3.  **Optional spatial processing** (Woodworth spherical ITD fractional-delay ring and frequency-dependent ILD)
 4.  **Ramp envelope** (fade-in at session start, fade-out at end)
 
 Mixing produces floating-point PCM; master gain and relative loudness compensation are not peak limiters. The route layer validates and encodes supported output as WAV at 8–192 kHz in 16-bit or 24-bit PCM or 32-bit float. The `/api/v1/audio` generators render and encode one block of 65 536 frames at a time, so their memory does not grow with the duration; a render whose data would exceed the 4 GiB size field of a WAV file is refused before admission.
