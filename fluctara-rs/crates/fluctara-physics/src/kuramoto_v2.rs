@@ -975,7 +975,13 @@ impl CompiledKuramotoV2 {
                         "slow delay {delay_s} s exceeds allocated slow ring capacity"
                     ));
                 }
-                Ok(self.sample_slow_with_current(node, steps_behind_head, &self.re, &self.im))
+                Ok(self.sample_slow_with_current(
+                    node,
+                    steps_behind_head,
+                    sub_phase,
+                    &self.re,
+                    &self.im,
+                ))
             }
         }
     }
@@ -1005,19 +1011,19 @@ impl CompiledKuramotoV2 {
         &self,
         node: usize,
         steps_behind_head: f64,
+        sub_phase: f64,
         cur_re: &[f64],
         cur_im: &[f64],
     ) -> (f64, f64) {
         let cap = self.slow_cap;
         let base = node * cap;
         if steps_behind_head <= 0.0 {
-            // Between the latest decimated slow tick and current fast step: interpolate toward cur.
-            let sub = (self.step_index % (self.slow_decimation as u64)) as f64
-                / (self.slow_decimation as f64);
-            if sub <= 1.0e-15 {
+            // Between the latest decimated slow tick (slow_head, at 0) and cur (at sub_phase > 0):
+            // target time relative to slow_head is (-steps_behind_head) = sub_phase - delay_ticks.
+            if sub_phase <= 1.0e-15 {
                 return (cur_re[node], cur_im[node]);
             }
-            let alpha = ((sub + steps_behind_head) / sub).clamp(0.0, 1.0);
+            let alpha = (-steps_behind_head / sub_phase).clamp(0.0, 1.0);
             let h_re = self.slow_re[base + self.slow_head];
             let h_im = self.slow_im[base + self.slow_head];
             return (
@@ -1063,7 +1069,13 @@ impl CompiledKuramotoV2 {
                 let sub_phase =
                     ((self.step_index % (self.slow_decimation as u64)) as f64 + step_offset) / dec;
                 let steps_behind_head = edge.delay_steps_f64 - sub_phase;
-                self.sample_slow_with_current(edge.source, steps_behind_head, cur_re, cur_im)
+                self.sample_slow_with_current(
+                    edge.source,
+                    steps_behind_head,
+                    sub_phase,
+                    cur_re,
+                    cur_im,
+                )
             }
         }
     }
@@ -2049,5 +2061,75 @@ mod tests {
         let snap_reset = engine.snapshot();
         assert_eq!(snap_reset.radius_clamp_counts, vec![0, 0]);
         assert_eq!(snap_reset.nonfinite_reset_counts, vec![0, 0]);
+    }
+
+    #[test]
+    fn slow_ring_sub_decimation_interpolation_and_heun_corrector_boundary_are_exact() {
+        // 0.5 Hz uncoupled source with dt = 2 ms, slow_decimation = 25 (slow_dt = 50 ms).
+        // Edge delay = 1 ms (0.5 fast steps = 0.02 slow ticks), strictly smaller than one slow tick
+        // so both mid-decimation lookup and Heun corrector at decimation boundaries (step_index % 25 == 0,
+        // step_offset = 1.0) exercise the steps_behind_head <= 0.0 interpolation branch.
+        let mut p = CompiledKuramotoProgramV2::minimal_two_node(0.5, 0.5, 1, 1, 0.0);
+        p.dt_s = 0.002;
+        p.slow_decimation = 25;
+        p.edges[0].delay_ring = DelayRingKind::Slow;
+        p.edges[0].delay_s = 0.001;
+        let mut engine = CompiledKuramotoV2::new(p).expect("valid program");
+
+        // 1. Mid-decimation (step 12, t = 24 ms, sub_phase = 12/25 = 0.48):
+        //    delay=0 returns cur; delay=24 ms returns slow_head (1, 0); delay=12 ms returns exact midpoint.
+        let snap12 = engine.step_n(12);
+        let cur12 = (snap12.re[0], snap12.im[0]);
+        let d_zero = engine.delayed_state(0, 0.0, DelayRingKind::Slow).unwrap();
+        let d_head = engine.delayed_state(0, 0.024, DelayRingKind::Slow).unwrap();
+        let d_mid = engine.delayed_state(0, 0.012, DelayRingKind::Slow).unwrap();
+        assert!(
+            libm::hypot(d_zero.0 - cur12.0, d_zero.1 - cur12.1) < 1.0e-12,
+            "zero-delay slow lookup must equal current state: {d_zero:?} vs {cur12:?}"
+        );
+        assert!(
+            libm::hypot(d_head.0 - 1.0, d_head.1 - 0.0) < 1.0e-12,
+            "delay=sub_phase*slow_dt must equal slow_head (1,0): {d_head:?}"
+        );
+        let expected_mid = (0.5 * (1.0 + cur12.0), 0.5 * (0.0 + cur12.1));
+        assert!(
+            libm::hypot(d_mid.0 - expected_mid.0, d_mid.1 - expected_mid.1) < 1.0e-12,
+            "half-subphase slow lookup must equal linear midpoint: {d_mid:?} vs {expected_mid:?}"
+        );
+
+        // 2. Decimation boundary (step 25, step_index % 25 == 0) with Heun corrector step_offset = 1.0:
+        //    slow_head is at t = 50 ms; pred is at t = 52 ms (sub_phase = 1/25 = 0.04 slow ticks).
+        //    For delay = 1 ms (0.02 slow ticks), target time is 51 ms -> exact midpoint 0.5*(slow_head + pred).
+        let snap25 = engine.step_n(13);
+        assert_eq!(snap25.step_index, 25);
+        let head25 = (snap25.re[0], snap25.im[0]);
+        let pred26_re = [head25.0 + 0.12, 1.0];
+        let pred26_im = [head25.1 - 0.24, 0.0];
+        let edge = engine.edges[0];
+        let sampled = engine.sample_edge_source(&edge, &pred26_re, &pred26_im, 1.0);
+        let expected_boundary = (
+            0.5 * (head25.0 + pred26_re[0]),
+            0.5 * (head25.1 + pred26_im[0]),
+        );
+        assert!(
+            libm::hypot(
+                sampled.0 - expected_boundary.0,
+                sampled.1 - expected_boundary.1
+            ) < 1.0e-12,
+            "Heun corrector on decimation boundary must interpolate with step_offset=1.0: got {sampled:?}, expected {expected_boundary:?}"
+        );
+
+        // 3. Continuity across steps_behind_head = 0 (delay = 24 ms - eps vs 24 ms + eps at step 37):
+        let _ = engine.step_n(12); // step 37, sub_phase = 12/25 = 24 ms ahead of slow_head (step 25)
+        let just_below = engine
+            .delayed_state(0, 0.024 - 1.0e-9, DelayRingKind::Slow)
+            .unwrap();
+        let just_above = engine
+            .delayed_state(0, 0.024 + 1.0e-9, DelayRingKind::Slow)
+            .unwrap();
+        assert!(
+            libm::hypot(just_below.0 - just_above.0, just_below.1 - just_above.1) < 1.0e-6,
+            "slow-ring lookup must be continuous across slow_head boundary: {just_below:?} vs {just_above:?}"
+        );
     }
 }

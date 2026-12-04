@@ -60,6 +60,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every HTTP response emits a W3C `traceparent`.** A valid incoming header keeps its trace id. Anything else starts a new trace.
 - **A Sentry event is the allowlisted error item from the 2026-12-01 decision.** The description is fixed, stack locals and request bodies stay off, and Sentry does not propagate its own trace. An email address or token in the original event does not leave. A route error wrapped in `ExceptionGroup` is grouped as the exception the route raised. The `sentry-sdk` pin stays on 2.x, as that decision requires.
 
+### Fixed (2026-12-04 — Slow-ring Heun sub-step interpolation and sign continuity in CompiledKuramotoV2)
+
+- Passed `sub_phase` (including the Heun corrector `step_offset = 1.0`) directly into `CompiledKuramotoV2::sample_slow_with_current` and corrected the sub-decimation interpolation weight from `(sub + steps_behind_head) / sub` to `(-steps_behind_head / sub_phase).clamp(0.0, 1.0)`, restoring exact linear interpolation between `slow_head` and `cur`, `C0` continuity across `slow_head` boundaries, and accurate Heun corrector evaluation on decimation boundaries.
+- Rebuilt `src/fluctara/static/wasm/fluctara_wasm_bg.wasm` reproducibly with `rustc 1.98.1` and `wasm-pack 0.15.1` (`fluctara_worklet_wasm_bg.wasm` unchanged) and recorded updated provenance in `src/fluctara/static/wasm/PROVENANCE.json`.
+
 ### Fixed (2026-12-04 — Chaos attractor basin defaults, stability ceilings and non-finite guards)
 
 - Replaced the shared `(1, 1, 1)` default initial state in `fluctara-audio::chaos::ChaosEngine` and `fluctara.audio.chaos.ChaosTrajectory` with per-attractor symmetry-breaking in-basin defaults (`sprott`: `(0.63, 0.47, -0.54)`, `chua`: `(0.7, 0.0, 0.0)`, `halvorsen`: `(-1.48, -1.51, 2.04)`, `thomas`: `(1.1, 1.1, -0.01)`, `aizawa`: `(0.1, 0.0, 0.0)`, retaining `(1, 1, 1)` for `lorenz`, `rossler`, and `chen`) so default trajectories no longer decay to silence (`halvorsen`), freeze at a fixed point (`thomas`), or explode outside the double-scroll basin (`chua`).

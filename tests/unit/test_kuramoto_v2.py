@@ -291,3 +291,44 @@ def test_pyo3_and_wasm32_compiled_kuramoto_v2_bit_exact_parity(tmp_path: Path) -
     assert wasm_out["order_parameter_r"] == py_snap["order_parameter_r"]
     assert wasm_out["radius_clamp_counts"] == py_snap["radius_clamp_counts"] == [0] * 20
     assert wasm_out["nonfinite_reset_counts"] == py_snap["nonfinite_reset_counts"] == [0] * 20
+
+
+def test_slow_ring_sub_decimation_lookup_endpoints_and_midpoint() -> None:
+    """Sub-decimation slow-ring lookups interpolate continuously from slow_head to cur."""
+    prog = {
+        "schema": "fluctara.compiled-kuramoto-program.v2",
+        "model_version": "2.0.0",
+        "dt_s": 0.002,
+        "slow_decimation": 25,
+        "seed": 42,
+        "node_ids": ["src", "dst"],
+        "node_roles": [None, None],
+        "omega_rad_s": [math.tau * 0.5, math.tau * 0.5],
+        "mu": [1.0, 1.0],
+        "noise_sigma": [0.0, 0.0],
+        "initial_re": [1.0, 1.0],
+        "initial_im": [0.0, 0.0],
+        "edges": [
+            {
+                "source": 0,
+                "target": 1,
+                "coupling": 0.0,
+                "delay_s": 0.001,
+                "frustration_rad": 0.0,
+                "mode": "phase_harmonic",
+                "n_order": 1,
+                "m_order": 1,
+                "delay_ring": "slow",
+            }
+        ],
+        "target_indices": [0, 1],
+    }
+    eng = fluctara_engine.RustCompiledKuramotoV2(json.dumps(prog))
+    snap = eng.step(12)
+    cur = (snap["re"][0], snap["im"][0])
+    d_zero = eng.delayed_state(0, 0.0, "slow")
+    d_head = eng.delayed_state(0, 0.024, "slow")
+    d_mid = eng.delayed_state(0, 0.012, "slow")
+    assert math.hypot(d_zero[0] - cur[0], d_zero[1] - cur[1]) < 1.0e-12
+    assert math.hypot(d_head[0] - 1.0, d_head[1] - 0.0) < 1.0e-12
+    assert math.hypot(d_mid[0] - 0.5 * (1.0 + cur[0]), d_mid[1] - 0.5 * cur[1]) < 1.0e-12
