@@ -114,6 +114,21 @@ def render_section(section: Section, number: int) -> str:
     return "\n".join(parts)
 
 
+def _evidence_switcher(slug: str) -> str:
+    """Return a reciprocal Evidence surface switcher for the architecture page."""
+
+    if slug != "evidence-architecture":
+        return ""
+    return (
+        '\n    <nav class="evidence-surface-switch" aria-label="Evidence surfaces">'
+        "<span>Evidence views:</span>"
+        '<a href="/evidence-architecture/" aria-current="page">'
+        "Methodology &amp; three layers</a>"
+        '<a href="/evidence/">Evidence Lens — reviewed records</a>'
+        "</nav>"
+    )
+
+
 def render(page: TopicPage) -> str:
     """Render one complete topic page."""
 
@@ -148,7 +163,7 @@ def render(page: TopicPage) -> str:
       <p class="eyebrow">{escape(kicker)}</p>
       <h1>{escape(page.heading)}</h1>
       <p class="topic-lede">{escape(page.lede)}</p>
-    </header>
+    </header>{_evidence_switcher(page.slug)}
   </div>
   <div class="container">
    <div class="topic-container">

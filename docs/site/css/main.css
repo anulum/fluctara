@@ -686,6 +686,21 @@ section > .container { position: relative; z-index: 1; }
 }
 .breadcrumbs li + li::before { content: '/'; margin-right: 8px; color: var(--border-light); }
 .breadcrumbs a { color: var(--accent-cyan); }
+.evidence-surface-switch {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-top: 18px; padding: 10px 14px; border: 1px solid var(--border-subtle);
+  border-radius: var(--r-card); background: var(--surface-hint); font-size: var(--fs-sm);
+}
+.evidence-surface-switch span { color: var(--text-secondary); }
+.evidence-surface-switch a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 4px 12px;
+  border: 1px solid var(--border-subtle); border-radius: var(--r-ctl);
+  color: var(--accent-cyan); text-decoration: none;
+}
+.evidence-surface-switch a[aria-current="page"] {
+  border-color: var(--accent-cyan); background: var(--surface-soft);
+  color: var(--text-primary); font-weight: 600;
+}
 .route-hero { padding: 72px 0 48px; }
 .route-hero .container { max-width: 900px; margin-left: max(24px, calc((100vw - 1200px) / 2)); }
 .route-hero h1 { max-width: 820px; margin: 14px 0 18px; font-size: clamp(2.1rem, 4.2vw, 3.2rem); }

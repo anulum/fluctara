@@ -403,3 +403,39 @@ def test_landing_gate_rejects_stale_or_missing_semantic_tokens(
     errors = validate_landing_html(html, main_css=main_css, landing_css=landing_css)
 
     assert any(expected in error for error in errors)
+
+
+def test_evidence_surface_switcher_and_reduced_motion_scroll() -> None:
+    """Guard the reduced-motion scroll override and verify the reciprocal Evidence switcher."""
+    from datetime import UTC, datetime
+
+    from tools.public_evidence_site import load_json, render_index, validate_inputs
+    from tools.public_topic_content import TOPIC_PAGES
+    from tools.public_topic_site import render as render_topic
+
+    main_css = (SITE / "css/main.css").read_text(encoding="utf-8")
+    assert "@media (prefers-reduced-motion: reduce)" in main_css
+    assert "scroll-behavior: auto" in main_css
+    assert len(main_css.encode("utf-8")) <= BYTE_BUDGETS["css/main.css"]
+
+    arch_page = next(p for p in TOPIC_PAGES if p.slug == "evidence-architecture")
+    safety_page = next(p for p in TOPIC_PAGES if p.slug == "safety")
+    arch_html = render_topic(arch_page)
+    assert "evidence-surface-switch" in arch_html
+    assert (
+        '<a href="/evidence-architecture/" aria-current="page">'
+        "Methodology &amp; three layers</a>"
+        '<a href="/evidence/">Evidence Lens — reviewed records</a>'
+    ) in arch_html
+    assert arch_html == (SITE / "evidence-architecture/index.html").read_text(encoding="utf-8")
+    assert "evidence-surface-switch" not in render_topic(safety_page)
+
+    pub = load_json(SITE / "data/public_evidence.json")
+    inputs = validate_inputs(pub, datetime(2026, 12, 4, tzinfo=UTC))
+    lens_html = render_index(inputs)
+    assert "evidence-surface-switch" in lens_html
+    assert (
+        '<a href="/evidence-architecture/">Methodology &amp; three layers</a>'
+        '<a href="/evidence/" aria-current="page">Evidence Lens — reviewed records</a>'
+    ) in lens_html
+    assert lens_html == (SITE / "evidence/index.html").read_text(encoding="utf-8")
