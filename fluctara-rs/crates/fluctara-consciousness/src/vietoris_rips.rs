@@ -141,16 +141,46 @@ impl PersistenceDiagram {
     }
 }
 
-/// Euclidean distance between two points (shorter dimension zero-padded).
+/// Overflow- and underflow-safe Euclidean distance between two points
+/// (shorter dimension zero-padded).
 fn distance(a: &[f64], b: &[f64]) -> f64 {
     let d = a.len().max(b.len());
-    let mut acc = 0.0;
+    let mut max_abs = 0.0_f64;
     for k in 0..d {
         let av = a.get(k).copied().unwrap_or(0.0);
         let bv = b.get(k).copied().unwrap_or(0.0);
-        acc += (av - bv) * (av - bv);
+        let diff = (av - bv).abs();
+        if diff.is_nan() {
+            return f64::NAN;
+        }
+        if diff > max_abs {
+            max_abs = diff;
+        }
     }
-    acc.sqrt()
+    if max_abs == 0.0 || !max_abs.is_finite() {
+        return max_abs;
+    }
+    let mut acc = 0.0_f64;
+    for k in 0..d {
+        let av = a.get(k).copied().unwrap_or(0.0);
+        let bv = b.get(k).copied().unwrap_or(0.0);
+        let scaled = (av - bv) / max_abs;
+        acc += scaled * scaled;
+    }
+    max_abs * acc.sqrt()
+}
+
+/// Monotonic filtration maximum that propagates `NaN` rather than silently
+/// dropping it via IEEE-754 `maxNum`.
+#[inline]
+fn filtration_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else if a >= b {
+        a
+    } else {
+        b
+    }
 }
 
 /// Union-find with path halving; returns the root of `x`.
@@ -183,7 +213,12 @@ fn vietoris_rips_core(
     points: &[&[f64]],
     budget: Option<(Instant, f64)>,
 ) -> (PersistenceDiagram, bool) {
-    let n = points.len();
+    let finite_points: Vec<&[f64]> = points
+        .iter()
+        .copied()
+        .filter(|pt| pt.iter().all(|v| v.is_finite()))
+        .collect();
+    let n = finite_points.len();
     let mut diagram = PersistenceDiagram::default();
     if n < 2 {
         return (diagram, false);
@@ -195,7 +230,11 @@ fn vietoris_rips_core(
     let mut edges: Vec<(f64, u32, u32)> = Vec::with_capacity(n * (n - 1) / 2);
     for i in 0..n {
         for j in (i + 1)..n {
-            edges.push((distance(points[i], points[j]), i as u32, j as u32));
+            edges.push((
+                distance(finite_points[i], finite_points[j]),
+                i as u32,
+                j as u32,
+            ));
         }
     }
     edges.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
@@ -239,7 +278,8 @@ fn vietoris_rips_core(
                 }
                 let dik = edges[edge_index[i * n + k] as usize].0;
                 let djk = edges[edge_index[j * n + k] as usize].0;
-                triangles.push((dij.max(dik).max(djk), i as u32, j as u32, k as u32));
+                let tri_diam = filtration_max(filtration_max(dij, dik), djk);
+                triangles.push((tri_diam, i as u32, j as u32, k as u32));
                 built_count += 1;
             }
         }
@@ -294,10 +334,12 @@ fn vietoris_rips_core(
 
 /// Exact Vietoris–Rips persistence (H0 + H1) of a Euclidean point cloud.
 ///
-/// Fewer than two points yield an empty diagram; two points a single H0 bar;
-/// H1 needs at least three. Duplicate points are handled (zero-length bars
-/// in H0 are kept — a merge at distance 0 is a real merge; zero-lifetime H1
-/// pairs are diagonal points and are dropped).
+/// Points containing non-finite coordinates (`NaN` or `±Inf`) are ignored so
+/// filtration monotonicity is always preserved. Fewer than two finite points
+/// yield an empty diagram; two points a single H0 bar; H1 needs at least three.
+/// Duplicate points are handled (zero-length bars in H0 are kept — a merge at
+/// distance 0 is a real merge; zero-lifetime H1 pairs are diagonal points and
+/// are dropped).
 pub fn vietoris_rips_persistence(cloud: &[Vec<f64>]) -> PersistenceDiagram {
     let refs: Vec<&[f64]> = cloud.iter().map(Vec::as_slice).collect();
     vietoris_rips_core(&refs, None).0
@@ -316,13 +358,17 @@ pub fn persistent_entropy(lifetimes: &[f64]) -> (f64, f64) {
     if positive.len() <= 1 {
         return (0.0, 0.0);
     }
-    let total: f64 = positive.iter().sum();
-    if !total.is_finite() || total <= 0.0 {
+    let max_val = positive.iter().copied().fold(0.0_f64, f64::max);
+    if !max_val.is_finite() || max_val <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let scaled_total: f64 = positive.iter().map(|&l| l / max_val).sum();
+    if !scaled_total.is_finite() || scaled_total <= 0.0 {
         return (0.0, 0.0);
     }
     let mut entropy = 0.0;
     for &l in &positive {
-        let p = l / total;
+        let p = (l / max_val) / scaled_total;
         if p > 0.0 {
             entropy -= p * p.ln();
         }
@@ -429,9 +475,14 @@ pub fn vietoris_rips_summary_budgeted(
         let (pe_h1, _) = persistent_entropy(&h1_lifetimes);
         let (pe_total, norm_pe_total) = persistent_entropy(&combined_lifetimes);
 
-        let total_lifetime = h0_total_lifetime + h1_total;
-        let loop_dom = if total_lifetime > 0.0 {
-            normalise_zero((h1_total / total_lifetime).clamp(0.0, 1.0))
+        let loop_dom = if h0_total_lifetime.is_finite() && h1_total.is_finite() {
+            let scale = h0_total_lifetime.max(h1_total);
+            if scale > 0.0 {
+                let denom = (h0_total_lifetime / scale) + (h1_total / scale);
+                normalise_zero(((h1_total / scale) / denom).clamp(0.0, 1.0))
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
@@ -878,5 +929,86 @@ mod tests {
         assert!(tight.phi_e.is_none());
         assert!(!tight.h0_total_lifetime.is_sign_negative());
         assert!(!tight.persistent_entropy_h0.is_sign_negative());
+    }
+
+    #[test]
+    fn nonfinite_points_are_filtered_without_inverting_filtration() {
+        let cloud = vec![
+            vec![0.0, 0.0],
+            vec![1.0, 0.0],
+            vec![1.0, 1.0],
+            vec![0.0, 1.0],
+            vec![f64::NAN, 0.5],
+            vec![f64::INFINITY, -0.5],
+            vec![0.5, f64::NEG_INFINITY],
+        ];
+        let d = vietoris_rips_persistence(&cloud);
+        assert_eq!(d.h0.len(), 3, "only the 4 finite square vertices merge");
+        assert!(
+            d.h0.iter()
+                .all(|b| b.birth.is_finite() && b.death.is_finite())
+        );
+        assert_eq!(
+            d.h1.len(),
+            1,
+            "unit square H1 loop must survive NaN/Inf outliers"
+        );
+        assert!((d.h1[0].birth - 1.0).abs() < 1e-12);
+        assert!((d.h1[0].death - 2.0_f64.sqrt()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn extreme_finite_scales_avoid_distance_overflow_and_underflow() {
+        for scale in [1e200_f64, 1e-200_f64] {
+            let square = vec![
+                vec![0.0, 0.0],
+                vec![scale, 0.0],
+                vec![scale, scale],
+                vec![0.0, scale],
+            ];
+            let d = vietoris_rips_persistence(&square);
+            assert_eq!(d.h0.len(), 3, "scale={scale:e}: expected 3 H0 bars");
+            assert!(
+                d.h0.iter()
+                    .all(|b| b.death.is_finite() && ((b.death - scale) / scale).abs() < 1e-12),
+                "scale={scale:e}: unexpected H0 deaths {:?}",
+                d.h0
+            );
+            assert_eq!(d.h1.len(), 1, "scale={scale:e}: expected 1 H1 bar");
+            let expected_death = scale * 2.0_f64.sqrt();
+            assert!(
+                ((d.h1[0].birth - scale) / scale).abs() < 1e-12,
+                "scale={scale:e}: unexpected H1 birth {}",
+                d.h1[0].birth
+            );
+            assert!(
+                ((d.h1[0].death - expected_death) / expected_death).abs() < 1e-12,
+                "scale={scale:e}: unexpected H1 death {}",
+                d.h1[0].death
+            );
+        }
+
+        // Budgeted summary retains exact scale invariance at extreme magnitudes.
+        let unit = vietoris_rips_summary_budgeted(&circle(16, 1.0), 16, 60_000.0);
+        for scale in [1e200_f64, 1e-200_f64] {
+            let extreme = vietoris_rips_summary_budgeted(&circle(16, scale), 16, 60_000.0);
+            assert_eq!(extreme.h1_count, Some(1), "scale={scale:e}");
+            assert!(
+                (extreme.phi_e.unwrap() - unit.phi_e.unwrap()).abs() < 1e-12,
+                "scale={scale:e}: phi_e drifted {} vs {}",
+                extreme.phi_e.unwrap(),
+                unit.phi_e.unwrap()
+            );
+        }
+
+        // Persistent entropy stays exact without sum overflow at 1e308 and underflow at 1e-308.
+        for scale in [1e308_f64, 1e-308_f64] {
+            let (pe, norm) = persistent_entropy(&[scale, scale]);
+            assert!(
+                (pe - 2.0_f64.ln()).abs() < 1e-12,
+                "scale={scale:e}: pe={pe}"
+            );
+            assert!((norm - 1.0).abs() < 1e-12, "scale={scale:e}: norm={norm}");
+        }
     }
 }
