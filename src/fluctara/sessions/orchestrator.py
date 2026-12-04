@@ -20,12 +20,20 @@ qualified one without the session claiming to have read it.
 from __future__ import annotations
 
 import contextlib
+import json
+import math
 import threading
 import time
 import uuid
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
+from fluctara.db.field_seal import PHISealError
+from fluctara.logging import get_logger
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
+
+logger = get_logger(__name__)
 
 #: Every sample the orchestrator scores arrives from the caller, never from a device it reads.
 CLIENT_SUPPLIED = "client_supplied"
@@ -46,9 +54,58 @@ DEFAULT_START_HZ = 10.0
 SESSION_START_UNAVAILABLE = "The session could not start right now. Please try again later."
 """Caller text when starting fails for a reason only the operator can fix (logged, not returned)."""
 
+# A tick may carry glucose. Values outside this range, and non-finite numbers, never
+# reach the report builder: a float near 1e200 or a huge integer overflows the summary.
+GLUCOSE_MG_DL_MIN = 20.0
+GLUCOSE_MG_DL_MAX = 600.0
+CGM_READING_REFUSED = "cgm_readings value_mg_dl must be a finite number from 20 to 600 mg/dL"
+
+
+class CgmReadingRejected(ValueError):
+    """A client glucose reading is not a finite value in the admitted range."""
+
+    def __init__(self) -> None:
+        super().__init__(CGM_READING_REFUSED)
+
+
+def refuse_unusable_cgm_readings(device_data: dict[str, Any]) -> None:
+    """Refuse a tick whose glucose readings cannot be summarised safely.
+
+    Raises
+    ------
+    CgmReadingRejected
+        Any reading is missing, not a finite number, or outside 20 to 600 mg/dL.
+    """
+    readings = device_data.get("cgm_readings")
+    if readings is None:
+        return
+    if not isinstance(readings, list):
+        raise CgmReadingRejected
+    for reading in readings:
+        if not isinstance(reading, dict) or "value_mg_dl" not in reading:
+            raise CgmReadingRejected
+        value = reading["value_mg_dl"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise CgmReadingRejected
+        try:
+            numeric = float(value)
+        except OverflowError as exc:
+            raise CgmReadingRejected from exc
+        if not math.isfinite(numeric) or not GLUCOSE_MG_DL_MIN <= numeric <= GLUCOSE_MG_DL_MAX:
+            raise CgmReadingRejected
+
 
 class SessionStateConflict(RuntimeError):
     """A session cannot start because the orchestrator is not idle; the text is caller-safe."""
+
+
+class SessionSafetyUnavailable(RuntimeError):
+    """EVS, biometrics, or the coordinator did not initialise, so no session may start."""
+
+    def __init__(self, subsystems: tuple[str, ...]) -> None:
+        self.subsystems = subsystems
+        names = ", ".join(subsystems)
+        super().__init__(f"safety-critical session subsystem unavailable: {names}")
 
 
 class SessionOrchestrator:
@@ -97,6 +154,8 @@ class SessionOrchestrator:
         self._voiceai = None
         self._spaceweather = None
         self._cgm = None
+        self._safety_unavailable: tuple[str, ...] = ()
+        self._optional_unavailable: tuple[str, ...] = ()
 
     @property
     def state(self) -> SessionState:
@@ -135,16 +194,32 @@ class SessionOrchestrator:
                 if key in kwargs:
                     setattr(self, f"_{key}", kwargs[key])
 
+    def note_init_failures(self, *, safety: tuple[str, ...], optional: tuple[str, ...]) -> None:
+        """Remember wiring failures without starting a session.
+
+        Safety names make :meth:`start` refuse. Optional names are reported by
+        :meth:`status` and the session still runs without those components.
+        """
+        with self._lock:
+            self._safety_unavailable = safety
+            self._optional_unavailable = optional
+
     def start(self, config: StartSessionRequest) -> dict[str, Any]:
         """Start a session from idle.
 
         Raises
         ------
+        SessionSafetyUnavailable
+            If EVS, biometrics, or the closed-loop coordinator failed to initialise.
+            The orchestrator stays idle.
         RuntimeError
             If a session is already running, or the device manager cannot connect the device
             (``DeviceNotIntegratedError``); a refused connection leaves the orchestrator idle
             with no session.
         """
+        with self._lock:
+            if self._safety_unavailable:
+                raise SessionSafetyUnavailable(self._safety_unavailable)
         device_integration = self._device_integration_for(config.device_type)
         with self._lock:
             if self._state != SessionState.IDLE:
@@ -207,7 +282,12 @@ class SessionOrchestrator:
             self._baseline_powers = None
 
     def tick(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
-        """Called on each device data arrival. Drives state transitions."""
+        """Called on each device data arrival. Drives state transitions.
+
+        A glucose reading that is not a finite value from 20 to 600 mg/dL raises
+        :class:`CgmReadingRejected` before any sample is scored.
+        """
+        refuse_unusable_cgm_readings(device_data)
         state = self._state
 
         if state == SessionState.BASELINE:
@@ -235,6 +315,7 @@ class SessionOrchestrator:
                 "telemetry_count": len(self._telemetry),
                 "evs_avg": self._evs_avg(),
                 "evs_peak": self._evs_peak(),
+                "unavailable_subsystems": list(self._optional_unavailable),
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
@@ -299,8 +380,19 @@ class SessionOrchestrator:
                 if twin and twin.get("recommended_protocol"):
                     self._protocol_id = str(twin["recommended_protocol"])
                     return self._protocol_id
-            except Exception:
-                pass
+            except (
+                json.JSONDecodeError,
+                SQLAlchemyError,
+                PHISealError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                # get_twin loads a stored row: JSON, the PHI seal, or the database.
+                logger.warning(
+                    "session_voice_twin_protocol_unavailable",
+                    subsystem="voiceai",
+                    error_type=type(exc).__name__,
+                )
 
         if self._recommender is not None and self._outcome_tracker is not None:
             outcomes = self._outcome_tracker.list_recent(5)
@@ -416,8 +508,13 @@ class SessionOrchestrator:
                                 else "continue"
                             ),
                         }
-            except Exception:
-                pass
+            except (KeyError, TypeError) as exc:
+                # A reading missing value_mg_dl, or a summary over non-numeric values.
+                logger.warning(
+                    "session_cgm_adaptation_unavailable",
+                    subsystem="cgm",
+                    error_type=type(exc).__name__,
+                )
 
         # Vibrana: sync visual parameters to current entrainment frequency
         vibrana_sync = None

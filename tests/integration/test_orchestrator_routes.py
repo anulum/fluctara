@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Iterator
 from typing import NoReturn
 
@@ -21,7 +22,7 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionOrchestrator
 
 
 @pytest.fixture(autouse=True)
@@ -207,27 +208,40 @@ def test_wired_orchestrator_names_the_synthetic_device_and_refuses_an_unconnecta
     assert aborted["device_integration"] == "simulated_unqualified"
 
 
-def test_lazy_orchestrator_tolerates_every_subsystem_failing(
+def test_lazy_orchestrator_records_every_subsystem_failing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Each subsystem is wired under its own guard: if every constructor raises,
-    # the orchestrator must still come up and serve requests (each except-branch
-    # is taken, none propagates).
-    """The orchestrator is built even when every subsystem fails to construct."""
+    """Every caught constructor failure leaves an idle orchestrator; safety refuses start."""
 
-    def _boom(*_args: object, **_kwargs: object) -> NoReturn:
+    def _runtime(*_args: object, **_kwargs: object) -> NoReturn:
         raise RuntimeError("subsystem unavailable")
 
+    def _missing(*_args: object, **_kwargs: object) -> NoReturn:
+        raise ImportError("subsystem unavailable")
+
+    def _sqlite(*_args: object, **_kwargs: object) -> NoReturn:
+        raise sqlite3.OperationalError("unable to open database file")
+
+    raisers = {
+        "EVSScorer": _runtime,
+        "BiometricsAnalyzer": _runtime,
+        "get_coordinator": _sqlite,
+    }
     for module_path, attr in _WIRED_SUBSYSTEMS:
-        monkeypatch.setattr(f"{module_path}.{attr}", _boom)
+        monkeypatch.setattr(f"{module_path}.{attr}", raisers.get(attr, _missing))
 
     registry.reset()
     client = _client()
 
-    r = client.get("/api/v1/orchestrator/status")
-    assert r.status_code == 200
-    assert len(registry._orchestrators) == 1
-    assert r.json()["state"] == "idle"
+    status = client.get("/api/v1/orchestrator/status")
+    assert status.status_code == 200
+    body = status.json()
+    assert body["state"] == "idle"
+    assert "evs" not in body["unavailable_subsystems"]
+    assert "voiceai" in body["unavailable_subsystems"]
+    refused = client.post("/api/v1/orchestrator/start", json={"goal": "relax"})
+    assert refused.status_code == 503
+    assert refused.json()["detail"] == SESSION_START_UNAVAILABLE
 
 
 def test_each_account_runs_its_own_session() -> None:

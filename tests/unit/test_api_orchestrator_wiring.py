@@ -30,9 +30,12 @@ def _empty_registry() -> Iterator[None]:
 
 
 def test_registry_wires_all_subsystems() -> None:
-    """The account's orchestrator wires every optional subsystem it can import."""
+    """The account's orchestrator wires the safety-critical and optional subsystems."""
     orch = registry.orchestrator_for("account-a")
     for attr in (
+        "_evs",
+        "_bio",
+        "_coordinator",
         "_lazarus",
         "_vibrana",
         "_atlas",

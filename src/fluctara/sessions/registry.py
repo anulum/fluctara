@@ -26,112 +26,150 @@ and still are not.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import TYPE_CHECKING, Any
 
+from fluctara.logging import get_logger
 from fluctara.platform.account_state import AccountState
 from fluctara.sessions.orchestrator import SessionOrchestrator
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+logger = get_logger(__name__)
 
-def _subsystems(account_id: str) -> dict[str, Any]:
-    """Return the subsystems available in this build, skipping those that cannot be built."""
+#: A session without these cannot tell whether entrainment is safe to keep running.
+_SAFETY_CRITICAL_SUBSYSTEMS = frozenset({"evs", "bio", "coordinator"})
+
+
+def _warn_subsystem(name: str, exc: BaseException) -> None:
+    """Record a subsystem initialisation failure without the exception text."""
+    logger.warning(
+        "session_subsystem_init_failed",
+        subsystem=name,
+        error_type=type(exc).__name__,
+    )
+
+
+def _subsystems(account_id: str) -> tuple[dict[str, Any], tuple[str, ...], tuple[str, ...]]:
+    """Return constructed subsystems and the names that could not be built.
+
+    Each site catches only the exceptions its callee raises. ``evs``, ``bio`` and
+    ``coordinator`` are safety-critical: their names come back in the second tuple and
+    :meth:`SessionOrchestrator.start` refuses the session. Optional names come back in
+    the third tuple and stay visible on the session status. The orchestrator is stored
+    either way, still idle.
+    """
     kwargs: dict[str, Any] = {}
+    safety: list[str] = []
+    optional: list[str] = []
+
+    def _fail(name: str, exc: BaseException) -> None:
+        _warn_subsystem(name, exc)
+        if name in _SAFETY_CRITICAL_SUBSYSTEMS:
+            safety.append(name)
+        else:
+            optional.append(name)
 
     try:
         from fluctara.evs.scorer import EVSScorer
 
         kwargs["evs"] = EVSScorer()
-    except Exception:
-        pass
+    except (ImportError, RuntimeError) as exc:
+        # EVSScorer raises RuntimeError when the Rust extension is absent.
+        _fail("evs", exc)
 
     try:
         from fluctara.biometrics.processing import BiometricsAnalyzer
 
         kwargs["bio"] = BiometricsAnalyzer()
-    except Exception:
-        pass
+    except (ImportError, RuntimeError) as exc:
+        # BiometricsAnalyzer raises RuntimeError when the Rust extension is absent.
+        _fail("bio", exc)
 
     try:
         from fluctara.closedloop.provider import get_coordinator
 
         # The account's own coordinator, so /closedloop/status reflects this account's
-        # orchestrated session and no one else's.
+        # orchestrated session and no one else's. A configured state mirror can raise
+        # sqlite3.Error or OSError while opening its database.
         kwargs["coordinator"] = get_coordinator(account_id)
-    except Exception:
-        pass
+    except (ImportError, sqlite3.Error, OSError) as exc:
+        _fail("coordinator", exc)
 
     try:
         from fluctara.intelligence.recommender import ProtocolRecommender
 
         kwargs["recommender"] = ProtocolRecommender()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("recommender", exc)
 
     try:
         from fluctara.devices.orchestrator import DeviceOrchestrator
 
         kwargs["device_manager"] = DeviceOrchestrator()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("device_manager", exc)
 
     try:
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 
         kwargs["lazarus"] = CoherenceHealingSimulator()
-    except Exception:
-        pass
+    except ImportError as exc:
+        # The simulator module raises ImportError when the Rust binding is stale.
+        _fail("lazarus", exc)
 
     try:
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
         kwargs["vibrana"] = SacredGeometryVisualizer()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("vibrana", exc)
 
     try:
         from fluctara.atlas.body_atlas import BodyAtlas
 
         kwargs["atlas"] = BodyAtlas()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("atlas", exc)
 
     try:
         from fluctara.temporal.analyzer import TemporalAnalyzer
 
         kwargs["temporal"] = TemporalAnalyzer()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("temporal", exc)
 
     try:
         from fluctara.voiceai.suite import VoiceAI
 
         kwargs["voiceai"] = VoiceAI()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("voiceai", exc)
 
     try:
         from fluctara.spaceweather.provider import SpaceWeatherProvider
 
         kwargs["spaceweather"] = SpaceWeatherProvider()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("spaceweather", exc)
 
     try:
         from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
 
         kwargs["cgm"] = CGMReportBuilder()
-    except Exception:
-        pass
+    except ImportError as exc:
+        _fail("cgm", exc)
 
-    return kwargs
+    return kwargs, tuple(safety), tuple(optional)
 
 
 def _build(account_id: str) -> SessionOrchestrator:
     """Build an orchestrator for one account and wire it to this build's subsystems."""
+    kwargs, safety, optional = _subsystems(account_id)
     orchestrator = SessionOrchestrator(account_id=account_id)
-    orchestrator.configure(**_subsystems(account_id))
+    orchestrator.configure(**kwargs)
+    orchestrator.note_init_failures(safety=safety, optional=optional)
     return orchestrator
 
 

@@ -24,7 +24,13 @@ from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest, known_device_type
-from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
+from fluctara.sessions.orchestrator import (
+    CGM_READING_REFUSED,
+    SESSION_START_UNAVAILABLE,
+    CgmReadingRejected,
+    SessionSafetyUnavailable,
+    SessionStateConflict,
+)
 from fluctara.sessions.registry import orchestrator_for
 
 router = APIRouter(prefix="/api/v1/orchestrator", tags=["orchestrator"])
@@ -58,7 +64,8 @@ def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)
     """Start a session for the caller and name its signal source.
 
     422 for a device type the catalogue does not list, 400 for an unknown goal, 409 while the
-    caller's own session runs or when this server cannot connect the device.
+    caller's own session runs or when this server cannot connect the device, 503 when EVS,
+    biometrics, or the closed-loop coordinator did not initialise.
     """
     orch = orchestrator_for(user_id)
     try:
@@ -75,6 +82,12 @@ def start_session(req: StartRequest, user_id: str = Depends(get_current_user_id)
     )
     try:
         return orch.start(config)
+    except SessionSafetyUnavailable as exc:
+        logger.warning(
+            "session start refused: safety subsystem unavailable: %s",
+            ", ".join(exc.subsystems),
+        )
+        raise HTTPException(503, SESSION_START_UNAVAILABLE) from None
     except (SessionStateConflict, DeviceNotIntegratedError) as exc:
         raise HTTPException(409, str(exc)) from None
     except RuntimeError as exc:
@@ -95,7 +108,10 @@ def tick_session(req: TickRequest, user_id: str = Depends(get_current_user_id)) 
     if req.data:
         require_biometric_choice(user_id)
     orch = orchestrator_for(user_id)
-    event = orch.tick(req.data)
+    try:
+        event = orch.tick(req.data)
+    except CgmReadingRejected:
+        raise HTTPException(422, CGM_READING_REFUSED) from None
     if event:
         return event
     return {"state": orch.state.value}

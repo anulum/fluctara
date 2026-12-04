@@ -18,7 +18,13 @@ from fluctara.api.v1.deps import MAX_LIST_LIMIT
 from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
-from fluctara.sessions.orchestrator import SESSION_START_UNAVAILABLE, SessionStateConflict
+from fluctara.sessions.orchestrator import (
+    CGM_READING_REFUSED,
+    SESSION_START_UNAVAILABLE,
+    CgmReadingRejected,
+    SessionSafetyUnavailable,
+    SessionStateConflict,
+)
 from fluctara.sessions.registry import orchestrator_for
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
@@ -80,6 +86,13 @@ async def orchestrator_stream(ws: WebSocket) -> None:
                     continue
                 try:
                     result = orch.start(config)
+                except SessionSafetyUnavailable as exc:
+                    logger.warning(
+                        "session start refused: safety subsystem unavailable: %s",
+                        ", ".join(exc.subsystems),
+                    )
+                    await ws.send_json({"type": "error", "msg": SESSION_START_UNAVAILABLE})
+                    continue
                 except (SessionStateConflict, DeviceNotIntegratedError) as exc:
                     await ws.send_json({"type": "error", "msg": str(exc)})
                     continue
@@ -116,7 +129,11 @@ async def orchestrator_stream(ws: WebSocket) -> None:
                 if data and not biometric_choice_given(user_id):
                     await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
                     continue
-                event = orch.tick(data)
+                try:
+                    event = orch.tick(data)
+                except CgmReadingRejected:
+                    await ws.send_json({"type": "error", "msg": CGM_READING_REFUSED})
+                    continue
                 if event:
                     await ws.send_json({"type": "tick_result", **event})
                 else:

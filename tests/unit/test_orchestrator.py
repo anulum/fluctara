@@ -20,6 +20,7 @@ cleanup. Driven with mock subsystems; the orchestrator has no Rust path.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Any
@@ -32,7 +33,7 @@ from fluctara.devices.catalog import DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
-from fluctara.sessions.orchestrator import SessionOrchestrator
+from fluctara.sessions.orchestrator import CgmReadingRejected, SessionOrchestrator
 from tests.unit._optional import must
 
 
@@ -843,7 +844,7 @@ def test_protocol_survives_a_twin_lookup_that_fails() -> None:
     """A twin lookup that raises does not stop the session from choosing a protocol."""
     orch = SessionOrchestrator(account_id="account-a")
     voiceai = MagicMock()
-    voiceai.get_twin = MagicMock(side_effect=RuntimeError("twin store unavailable"))
+    voiceai.get_twin = MagicMock(side_effect=json.JSONDecodeError("Expecting value", "", 0))
     orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
     orch.start(_default_config(baseline_duration_s=0.01))
     time.sleep(0.02)
@@ -978,9 +979,9 @@ def test_protocol_voiceai_twin_without_recommendation() -> None:
 
 def test_protocol_voiceai_exception_falls_through() -> None:
     """A failing twin lookup falls back to the goal map."""
-    orch = SessionOrchestrator()
+    orch = SessionOrchestrator(account_id="account-a")
     voiceai = MagicMock()
-    voiceai.get_twin = MagicMock(side_effect=RuntimeError("boom"))
+    voiceai.get_twin = MagicMock(side_effect=json.JSONDecodeError("Expecting value", "", 0))
     orch.configure(voiceai=voiceai, coordinator=_mock_coordinator())
     orch.start(_default_config(goal=SessionGoal.RELAX, baseline_duration_s=0.01))
     time.sleep(0.02)
@@ -1051,7 +1052,7 @@ def test_entraining_cgm_exception_suppressed() -> None:
     """A failing CGM summary is left out of telemetry."""
     orch = SessionOrchestrator()
     cgm = MagicMock()
-    cgm.summarize = MagicMock(side_effect=RuntimeError("boom"))
+    cgm.summarize = MagicMock(side_effect=TypeError("unsupported operand"))
     _drive_to_entraining(orch, cgm=cgm)
     event = must(orch.tick({"eeg_channels": [[0.5]], "cgm_readings": [{"value_mg_dl": 100.0}]}))
     assert "cgm" not in event
@@ -1170,3 +1171,13 @@ def test_cleanup_disconnects_device() -> None:
     summary = _run_full_session(orch, device_manager=dm)
     assert summary["state"] == "complete"
     dm.disconnect.assert_called_once_with("dev1")
+
+
+def test_unusable_glucose_is_refused_before_the_tick_scores_it() -> None:
+    """Overflowing or non-finite glucose never reaches the report builder."""
+    orch = SessionOrchestrator()
+    orch._state = SessionState.ENTRAINING
+    orch._cgm = MagicMock()
+    with pytest.raises(CgmReadingRejected, match="20 to 600"):
+        orch.tick({"cgm_readings": [{"value_mg_dl": 1e200}, {"value_mg_dl": 0}]})
+    orch._cgm.summarize.assert_not_called()
