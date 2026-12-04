@@ -628,6 +628,21 @@
     });
   }
 
+  function renderIosBleWorkaroundNote() {
+    var note = guide.ios_ble_workaround_note;
+    var compat = document.getElementById('compatibility');
+    if (typeof note !== 'string' || !note || !compat) {
+      return;
+    }
+    if (document.getElementById('ios-ble-workaround-note')) {
+      return;
+    }
+    var p = el('p', 'cite-summary', note);
+    p.id = 'ios-ble-workaround-note';
+    compat.appendChild(p);
+  }
+
+  renderIosBleWorkaroundNote();
   initFacets();
   renderGoals();
   renderDirectory();

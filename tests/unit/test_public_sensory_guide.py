@@ -21,6 +21,7 @@ from tools.public_sensory_guide import (
     DEVICE_REQUEST_HREF,
     DEVICE_REQUEST_MAILTO,
     GOAL_SPECS,
+    IOS_BLE_WORKAROUND_NOTE,
     QUALIFICATION_RUNGS,
     build_compatibility_rows,
     build_device_directory,
@@ -210,6 +211,15 @@ def test_guide_validation_and_static_anchors_refuse_every_violation() -> None:
             {**guide, "missing_device_mailto": "mailto:invented@example.invalid"},
             DEVICE_CATALOG,
         )
+
+    assert guide["ios_ble_workaround_note"] == IOS_BLE_WORKAROUND_NOTE
+    assert "Bluefy" in IOS_BLE_WORKAROUND_NOTE and "WebBLE" in IOS_BLE_WORKAROUND_NOTE
+    assert "neither endorsed nor verified by Fluctara" in IOS_BLE_WORKAROUND_NOTE
+    assert "server macro pacing" in IOS_BLE_WORKAROUND_NOTE
+    assert "http://" not in IOS_BLE_WORKAROUND_NOTE and "https://" not in IOS_BLE_WORKAROUND_NOTE
+
+    with pytest.raises(ValueError, match="explicit non-endorsement"):
+        validate_guide_payload({**guide, "ios_ble_workaround_note": "Use Bluefy."}, DEVICE_CATALOG)
 
     # Static HTML contains every #<device-type>, #loop-<id>, compatibility, researchers, mailto.
     html = render_html(snapshot)

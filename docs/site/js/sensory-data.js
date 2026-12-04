@@ -10786,6 +10786,7 @@
         "note": "Any LAN Lab Streaming Layer outlet"
       }
     ],
+    "ios_ble_workaround_note": "iOS note: Safari, the other standard iOS browsers, and Firefox do not implement Web Bluetooth. Third-party iOS browsers such as Bluefy or WebBLE add navigator.bluetooth themselves; they are neither endorsed nor verified by Fluctara, Fluctara has not tested its Bluetooth sensor paths (BLE heart-rate straps, Muse 2/S, OpenBCI Ganglion) in them, and their Bluetooth and background permissions are controlled by those browsers. If such a browser lacks cross-origin isolation, SharedArrayBuffer, or AudioWorklet, the app falls back from local AudioWorklet pacing to server macro pacing, and the phase-locked Tier-1 loops do not run. Fluctara's Web Serial, WebUSB, and WebHID paths need a Chromium browser (Web Serial and WebHID on desktop only); local BrainFlow and LSL require a desktop host on the same LAN.",
     "goals": [
       {
         "id": "hrv-breath",

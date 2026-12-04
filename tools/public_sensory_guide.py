@@ -48,6 +48,20 @@ RESEARCH_INQUIRY_HREF: Final[str] = (
     "mailto:protoscience@anulum.li?subject=Fluctara%20research%20and%20qualification"
 )
 
+#: Factual, explicitly non-endorsed iOS WebBLE browser workaround note and limits.
+IOS_BLE_WORKAROUND_NOTE: Final[str] = (
+    "iOS note: Safari, the other standard iOS browsers, and Firefox do not implement Web "
+    "Bluetooth. Third-party iOS browsers such as Bluefy or WebBLE add navigator.bluetooth "
+    "themselves; they are neither endorsed nor verified by Fluctara, Fluctara has not tested "
+    "its Bluetooth sensor paths (BLE heart-rate straps, Muse 2/S, OpenBCI Ganglion) in them, "
+    "and their Bluetooth and background permissions are controlled by those browsers. If such "
+    "a browser lacks cross-origin isolation, SharedArrayBuffer, or AudioWorklet, the app "
+    "falls back from local AudioWorklet pacing to server macro pacing, and the phase-locked "
+    "Tier-1 loops do not run. Fluctara's Web Serial, WebUSB, and WebHID paths need a Chromium "
+    "browser (Web Serial and WebHID on desktop only); local BrainFlow and LSL require a "
+    "desktop host on the same LAN."
+)
+
 #: Ordered four-rung hardware qualification ladder.
 QUALIFICATION_RUNGS: Final[tuple[tuple[str, str], ...]] = (
     ("adapter_implemented", "Adapter implemented"),
@@ -481,6 +495,7 @@ def build_guide_payload(
     directory = build_device_directory(catalog, interfaces, loops, links, records)
     return {
         "compatibility": build_compatibility_rows(catalog),
+        "ios_ble_workaround_note": IOS_BLE_WORKAROUND_NOTE,
         "goals": build_goals_payload(directory),
         "qualification_rungs": [
             {"id": rid, "label": rlabel} for rid, rlabel in QUALIFICATION_RUNGS
@@ -529,6 +544,12 @@ def validate_guide_payload(
     mailto = str(guide.get("missing_device_mailto", ""))
     if not mailto.startswith(f"mailto:{DEVICE_REQUEST_MAILTO}") or "\n" in mailto or "\r" in mailto:
         raise ValueError("guide.missing_device_mailto must use the confirmed mailto address")
+
+    ios_note = guide.get("ios_ble_workaround_note")
+    if not isinstance(ios_note, str) or "neither endorsed nor verified by Fluctara" not in ios_note:
+        raise ValueError(
+            "guide.ios_ble_workaround_note must state explicit non-endorsement by Fluctara"
+        )
 
 
 def render_static_loop_buttons(loops: Sequence[Mapping[str, object]]) -> str:

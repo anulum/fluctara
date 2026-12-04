@@ -465,7 +465,7 @@ def test_keyboard_only_navigation_theme_sync_reduced_motion_and_mobile_390(
     )
     try:
         nojs_page = nojs_ctx.new_page()
-        nojs_page.goto(public_site_url + "/sensory/", wait_until="domcontentloaded")
+        nojs_page.goto(public_site_url + "/sensory/", wait_until="load")
         assert nojs_page.locator("#inventory-tbody tr").count() == len(INTERFACE_SPECS)
         assert nojs_page.locator("#polar_h10").count() == 1
         assert nojs_page.locator("#loop-sws-plas").count() == 1
@@ -488,6 +488,12 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert compat_top is not None and goals_top is not None
         assert compat_top["y"] < goals_top["y"]
         assert "Safari" in (page.locator("#compatibility").text_content() or "")
+        ios_note = page.locator("#compatibility #ios-ble-workaround-note")
+        assert ios_note.count() == 1 and ios_note.is_visible()
+        ios_note_text = ios_note.text_content() or ""
+        assert "Bluefy" in ios_note_text and "WebBLE" in ios_note_text
+        assert "neither endorsed nor verified by Fluctara" in ios_note_text
+        assert "server macro pacing" in ios_note_text
 
         # 2. Goal selector recommends ONLY works_today devices across every goal tab.
         goal_btns = page.locator("#goal-tabs .goal-btn")
