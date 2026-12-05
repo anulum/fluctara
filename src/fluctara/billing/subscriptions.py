@@ -60,6 +60,7 @@ from fluctara.billing.stripe_lifecycle import (
 from fluctara.billing.stripe_provider import StripeProvider
 from fluctara.config import billing_db_path, is_production
 from fluctara.platform.membership import PRICING, PRICING_CURRENCY, Tier
+from fluctara.webhooks.replay_store import signatures_match
 
 # Reject webhook events whose signature timestamp is older than this (replay
 # protection), matching Stripe's default tolerance.
@@ -272,9 +273,19 @@ class SubscriptionBilling:
         secret = self._webhook_secret
         if not secret or not sig_header:
             return False
-        parts = dict(p.split("=", 1) for p in sig_header.split(",") if "=" in p)
-        timestamp, signature = parts.get("t"), parts.get("v1")
-        if not timestamp or not signature:
+        timestamp: str | None = None
+        signatures: list[str] = []
+        for part in sig_header.split(","):
+            if "=" not in part:
+                continue
+            key, value = part.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            if key == "t" and timestamp is None:
+                timestamp = value
+            elif key == "v1" and value:
+                signatures.append(value)
+        if not timestamp or not signatures:
             return False
         try:
             ts = int(timestamp)
@@ -285,7 +296,10 @@ class SubscriptionBilling:
             return False
         signed = timestamp.encode() + b"." + raw_body
         expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(expected, signature)
+        matched = False
+        for signature in signatures:
+            matched = matched or signatures_match(signature, expected)
+        return matched
 
     def create_checkout_session(
         self,

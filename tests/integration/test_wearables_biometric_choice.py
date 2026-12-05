@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -71,9 +72,20 @@ def _grant(user_id: str) -> None:
     )
 
 
+def _terra_signature(payload: str) -> str:
+    """Terra signs ``t=<unix>,v1=<hex>`` over ``t`` + ``.`` + the raw body.
+
+    https://docs.tryterra.co/destinations/webhooks.md (Manual verification).
+    A raw HMAC of the body is not a signature Terra sends.
+    """
+    timestamp = str(int(time.time()))
+    digest = hmac.new(_SECRET.encode(), f"{timestamp}.{payload}".encode(), "sha256").hexdigest()
+    return f"t={timestamp},v1={digest}"
+
+
 def _webhook(client: TestClient, event: dict[str, Any]) -> dict[str, Any]:
     payload = json.dumps(event)
-    signature = hmac.new(_SECRET.encode(), payload.encode(), "sha256").hexdigest()
+    signature = _terra_signature(payload)
     response = client.post(_WEBHOOK, json={"payload": payload, "signature": signature})
     assert response.status_code == 200
     return cast("dict[str, Any]", response.json())
@@ -178,6 +190,6 @@ def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
     assert service.apple_get_devices("wear-mine")[0]["device_id"] == "aw1"
     # Called without a retention decision, the service keeps nothing even for a known owner.
     payload = json.dumps({"type": "daily", "user": {"user_id": simulated}})
-    signature = hmac.new(_SECRET.encode(), payload.encode(), "sha256").hexdigest()
+    signature = _terra_signature(payload)
     assert service.terra_process_webhook(payload, signature)["retained"] is False
     assert service._terra_webhooks.get(simulated, []) == []

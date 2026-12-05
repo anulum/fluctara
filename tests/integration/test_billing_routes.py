@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import sqlite3
+import threading
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import cast
@@ -1042,8 +1043,11 @@ def test_polar_webhook_events_audit_distinctly(
         "type": "subscription.updated",
         "data": {"id": "polar-sub-A", "metadata": {"user_id": "ghost-user"}},
     }
-    for msg_id in ("msg-update-1", "msg-update-2", "msg-update-2"):
-        assert _polar_signed_post(client, secret, update, msg_id).status_code == 200
+    assert _polar_signed_post(client, secret, update, "msg-update-1").status_code == 200
+    assert _polar_signed_post(client, secret, update, "msg-update-2").status_code == 200
+    replay = _polar_signed_post(client, secret, update, "msg-update-2")
+    assert replay.status_code == 200
+    assert replay.json()["detail"] == "already processed"
 
     with sqlite3.connect(billing_db) as conn:
         rows = conn.execute(
@@ -1059,6 +1063,110 @@ def test_polar_webhook_events_audit_distinctly(
         "id": "msg-update-1",
         "object_id": "polar-sub-A",
     }
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+def _polar_ready(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, secret: str) -> TestClient:
+    billing_db = tmp_path / "billing" / "billing.db"
+    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "polar_test_token")
+    monkeypatch.setenv("POLAR_PRODUCT_PRO_MONTHLY", "prod_pro_monthly")
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing_db))
+    monkeypatch.setenv("FLUCTARA_MAIL_DB_PATH", str(tmp_path / "mail.db"))
+    monkeypatch.setenv("FLUCTARA_MAIL_TRANSPORT", "sink")
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+    billing_mod._engine = SubscriptionBilling()
+    return TestClient(create_app(), base_url="https://testserver", raise_server_exceptions=False)
+
+
+def test_polar_retry_after_a_failed_process_succeeds_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failed process releases the id, and the retry processes it once."""
+    from fluctara.billing.polar_webhook import PolarWebhookProcessor
+
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    client = _polar_ready(monkeypatch, tmp_path, secret)
+    event = {
+        "type": "subscription.active",
+        "data": {"id": "polar-retry", "metadata": {"user_id": "ghost-user"}},
+    }
+    calls = {"n": 0}
+    real = PolarWebhookProcessor.process
+
+    def flaky(self: PolarWebhookProcessor, item: object) -> object:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("store down")
+        return real(self, item)
+
+    monkeypatch.setattr(PolarWebhookProcessor, "process", flaky)
+    failed = _polar_signed_post(client, secret, event, "msg-retry")
+    assert failed.status_code == 500
+    recovered = _polar_signed_post(client, secret, event, "msg-retry")
+    assert recovered.status_code == 200
+    assert recovered.json()["provider"] == "polar"
+    again = _polar_signed_post(client, secret, event, "msg-retry")
+    assert again.status_code == 200
+    assert again.json()["detail"] == "already processed"
+    assert calls["n"] == 2
+    reset_user_store()
+    reset_mail_provider(close_store=True)
+
+
+# The holder starts a TestClient. Its lifespan runs before process(), and a loaded
+# CI shard (many pytest processes) can spend longer than a few seconds there. A
+# short wait then reports a missed rendezvous. Sixty seconds stays under the
+# 300 s per-test ceiling.
+_POLAR_IN_FLIGHT_SYNC_S = 60
+
+
+def test_polar_in_flight_duplicate_is_retryable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A second worker that arrives during processing is told to retry."""
+    from fluctara.billing.polar_webhook import PolarWebhookProcessor
+
+    secret = "whsec_" + base64.b64encode(b"fedcba9876543210fedcba9876543210").decode()
+    client = _polar_ready(monkeypatch, tmp_path, secret)
+    event = {
+        "type": "subscription.active",
+        "data": {"id": "polar-flight", "metadata": {"user_id": "ghost-user"}},
+    }
+    entered = threading.Event()
+    release = threading.Event()
+    real = PolarWebhookProcessor.process
+
+    def slow(self: PolarWebhookProcessor, item: object) -> object:
+        entered.set()
+        assert release.wait(_POLAR_IN_FLIGHT_SYNC_S), "in-flight holder was not released"
+        return real(self, item)
+
+    monkeypatch.setattr(PolarWebhookProcessor, "process", slow)
+    holder: list[Response] = []
+    first = TestClient(client.app, base_url="https://testserver", raise_server_exceptions=False)
+
+    def run_first() -> None:
+        holder.append(_polar_signed_post(first, secret, event, "msg-flight"))
+
+    worker = threading.Thread(target=run_first)
+    worker.start()
+    assert entered.wait(_POLAR_IN_FLIGHT_SYNC_S), "in-flight holder did not enter process()"
+    duplicate = _polar_signed_post(client, secret, event, "msg-flight")
+    release.set()
+    worker.join(_POLAR_IN_FLIGHT_SYNC_S)
+    assert not worker.is_alive(), "in-flight holder was still running after join"
+    assert len(holder) == 1, "in-flight holder did not record exactly one response"
+    assert duplicate.status_code == 503, "in-flight duplicate status"
+    assert duplicate.headers["retry-after"] == "2", "in-flight duplicate Retry-After"
+    assert duplicate.json()["detail"] == "webhook is already being processed", (
+        "in-flight duplicate detail"
+    )
+    assert holder[0].status_code == 200, "in-flight holder status"
     reset_user_store()
     reset_mail_provider(close_store=True)
 

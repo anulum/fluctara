@@ -30,9 +30,48 @@ from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
+from fluctara.webhooks.replay_store import (
+    REPLAY_ACQUIRED,
+    REPLAY_IN_FLIGHT,
+    claim_webhook_replay,
+    finish_webhook_delivery,
+    release_webhook_delivery,
+    reset_webhook_replay_cache,
+    signatures_match,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
+
+
+# Terra signs ``t=<unix seconds>,v1=<hex>`` and the payload ``f"{t}.{raw_body}"``.
+# https://docs.tryterra.co/destinations/webhooks.md (Manual verification, step 2–4).
+# Five minutes is the tolerance Terra's own help centre calls sensible.
+TERRA_SIGNATURE_TOLERANCE_S = 300
+
+
+def reset_terra_replay_cache() -> None:
+    """Drop remembered Terra deliveries. Tests use this between cases."""
+    reset_webhook_replay_cache("terra")
+
+
+def _claim_terra_delivery(key: str, now: float, signed_at: int) -> str:
+    """Claim this delivery until ``signed_at`` plus the five-minute tolerance.
+
+    The key is not ``now`` plus five minutes, so a sender clock that is ahead
+    of this worker does not free the delivery early. The claim starts in flight.
+    Processing failure releases it. Success marks it processed.
+    """
+    return claim_webhook_replay(
+        "terra",
+        key,
+        expires_at=float(signed_at) + TERRA_SIGNATURE_TOLERANCE_S,
+        now=now,
+    )
+
+
+class WebhookDeliveryInProgress(Exception):
+    """Another worker is still processing this signed delivery."""
 
 
 class WebhookConfigurationError(RuntimeError):
@@ -1471,62 +1510,74 @@ class WearablesCompatibilityService:
                 "Terra webhook signing secret is not configured; refusing to process "
                 "an unverifiable webhook"
             )
-        if not self._terra_verify_signature(payload, signature, signing_secret):
+        state, delivery_key = self._terra_delivery_state(payload, signature, signing_secret)
+        if state == REPLAY_IN_FLIGHT:
+            raise WebhookDeliveryInProgress()
+        if state != REPLAY_ACQUIRED:
             raise ValueError("Invalid webhook signature")
         try:
             data = json.loads(payload)
         except json.JSONDecodeError as exc:
+            release_webhook_delivery("terra", delivery_key)
             raise ValueError("Invalid Terra webhook payload") from exc
 
-        event_type = str(data.get("type") or "unknown")
-        user = data.get("user") or {}
-        user_id = str(user.get("user_id") or "")
-        provider = str(user.get("provider") or "UNKNOWN").upper()
-        timestamp = _now()
+        try:
+            event_type = str(data.get("type") or "unknown")
+            user = data.get("user") or {}
+            user_id = str(user.get("user_id") or "")
+            provider = str(user.get("provider") or "UNKNOWN").upper()
+            timestamp = _now()
 
-        known = self._terra_users.get(user_id)
-        owner = known.reference_id if known is not None else user.get("reference_id")
-        retained = bool(user_id and isinstance(owner, str) and owner and may_retain(owner))
-        if retained:
-            self._terra_webhooks.setdefault(user_id, []).append(
-                {
-                    "event_type": event_type,
-                    "timestamp": _iso(timestamp),
-                    "data": data,
-                }
-            )
+            known = self._terra_users.get(user_id)
+            owner = known.reference_id if known is not None else user.get("reference_id")
+            retained = bool(user_id and isinstance(owner, str) and owner and may_retain(owner))
+            if retained:
+                self._terra_webhooks.setdefault(user_id, []).append(
+                    {
+                        "event_type": event_type,
+                        "timestamp": _iso(timestamp),
+                        "data": data,
+                    }
+                )
 
-        if event_type == "auth" and user_id:
-            normalized_provider = provider if provider in TERRA_SUPPORTED_PROVIDERS else "GARMIN"
-            existing = self._terra_users.get(user_id)
-            self._terra_users[user_id] = TerraUserRecord(
-                user_id=user_id,
-                provider=normalized_provider,
-                reference_id=user.get("reference_id"),
-                scopes=list(
-                    user.get("scopes") or ["activity", "sleep", "daily", "body", "nutrition"]
-                ),
-                created_at=existing.created_at if existing else timestamp,
-                last_webhook_update=timestamp,
-            )
-        elif event_type in {"deauth", "access_revoked"} and user_id:
-            self._terra_users.pop(user_id, None)
-            self._terra_webhooks.pop(user_id, None)
-            retained = False
-        elif user_id and user_id in self._terra_users:
-            self._terra_users[user_id].last_webhook_update = timestamp
+            if event_type == "auth" and user_id:
+                normalized_provider = (
+                    provider if provider in TERRA_SUPPORTED_PROVIDERS else "GARMIN"
+                )
+                existing = self._terra_users.get(user_id)
+                self._terra_users[user_id] = TerraUserRecord(
+                    user_id=user_id,
+                    provider=normalized_provider,
+                    reference_id=user.get("reference_id"),
+                    scopes=list(
+                        user.get("scopes") or ["activity", "sleep", "daily", "body", "nutrition"]
+                    ),
+                    created_at=existing.created_at if existing else timestamp,
+                    last_webhook_update=timestamp,
+                )
+            elif event_type in {"deauth", "access_revoked"} and user_id:
+                self._terra_users.pop(user_id, None)
+                self._terra_webhooks.pop(user_id, None)
+                retained = False
+            elif user_id and user_id in self._terra_users:
+                self._terra_users[user_id].last_webhook_update = timestamp
 
-        return {
-            "event_type": event_type,
-            "user_id": user_id,
-            "provider": provider if provider != "UNKNOWN" else user.get("provider"),
-            "data_type": data.get("type"),
-            "processed_at": _iso(timestamp),
-            # Reaching here means both the secret and the signature checks passed
-            # (either raises otherwise), so the payload is always verified.
-            "signature_verified": True,
-            "retained": retained,
-        }
+            result = {
+                "event_type": event_type,
+                "user_id": user_id,
+                "provider": provider if provider != "UNKNOWN" else user.get("provider"),
+                "data_type": data.get("type"),
+                "processed_at": _iso(timestamp),
+                # Reaching here means both the secret and the signature checks passed
+                # (either raises otherwise), so the payload is always verified.
+                "signature_verified": True,
+                "retained": retained,
+            }
+        except Exception:
+            release_webhook_delivery("terra", delivery_key)
+            raise
+        finish_webhook_delivery("terra", delivery_key)
+        return result
 
     def forget_biometric(self, user_id: str) -> int:
         """Drop ``user_id``'s readings; returns how many samples, sessions and events went.
@@ -2253,12 +2304,72 @@ class WearablesCompatibilityService:
             "simulated": True,
         }
 
-    def _terra_verify_signature(self, payload: str, signature: str, secret: str) -> bool:
-        if not signature:
-            return False
-        digest = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), "sha256").hexdigest()
-        normalized = signature.strip()
-        return normalized in {digest, f"sha256={digest}"}
+    def _terra_verify_signature(
+        self,
+        payload: str,
+        signature: str,
+        secret: str,
+        *,
+        now: float | None = None,
+    ) -> bool:
+        """Return whether this worker acquired the signed delivery.
+
+        An in-flight or already processed delivery is not acquired. Callers that
+        must answer a retry use :meth:`_terra_delivery_state`.
+        """
+        state, _key = self._terra_delivery_state(payload, signature, secret, now=now)
+        return state == REPLAY_ACQUIRED
+
+    def _terra_delivery_state(
+        self,
+        payload: str,
+        signature: str,
+        secret: str,
+        *,
+        now: float | None = None,
+    ) -> tuple[str, str]:
+        """Verify Terra's ``t=<seconds>,v1=<hex>`` header and claim it.
+
+        The signed string is the timestamp, a dot, and the raw body, as Terra's
+        webhook guide specifies. Every ``v1`` signature is compared as bytes.
+        A timestamp outside five minutes is refused. The claim is in flight
+        until processing finishes or fails. Schemes other than ``v1`` are ignored.
+        """
+        if not signature or not secret:
+            return "invalid", ""
+        timestamp: str | None = None
+        candidates: list[str] = []
+        for part in signature.split(","):
+            if "=" not in part:
+                continue
+            prefix, value = part.split("=", 1)
+            prefix = prefix.strip()
+            value = value.strip()
+            if prefix == "t" and timestamp is None:
+                timestamp = value
+            elif prefix == "v1" and value:
+                candidates.append(value)
+        if timestamp is None or not candidates:
+            return "invalid", ""
+        try:
+            signed_at = int(timestamp)
+        except ValueError:
+            return "invalid", ""
+        current = time.time() if now is None else now
+        if abs(current - signed_at) > TERRA_SIGNATURE_TOLERANCE_S:
+            return "invalid", ""
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            f"{timestamp}.{payload}".encode(),
+            "sha256",
+        ).hexdigest()
+        matched = False
+        for candidate in candidates:
+            matched = matched or signatures_match(candidate, expected)
+        if not matched:
+            return "invalid", ""
+        delivery_key = f"{timestamp}.{expected}"
+        return _claim_terra_delivery(delivery_key, current, signed_at), delivery_key
 
     def _parse_ts(self, value: str) -> datetime:
         parsed = datetime.fromisoformat(value)

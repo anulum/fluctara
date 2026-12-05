@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hmac
 import json
+import time
 from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,13 +25,24 @@ from fluctara.server import create_app
 TERRA_WEBHOOK_SECRET = "terra-webhook-test-secret"
 
 
-def _terra_signature(payload: str, secret: str = TERRA_WEBHOOK_SECRET) -> str:
-    """Compute the HMAC-SHA256 signature the Terra webhook route expects for ``payload``.
+def _terra_signature(
+    payload: str,
+    secret: str = TERRA_WEBHOOK_SECRET,
+    *,
+    now: int | None = None,
+) -> str:
+    """Build a Terra ``t=<seconds>,v1=<hex>`` header for ``payload``.
 
-    Mirrors ``WearablesCompatibilityService._terra_verify_signature`` so tests can send a
-    genuinely valid signature now that the webhook fails closed on an unverifiable payload.
+    The signed string is the timestamp, a dot, and the raw body, matching
+    ``https://docs.tryterra.co/destinations/webhooks.md``.
     """
-    return hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), "sha256").hexdigest()
+    timestamp = int(time.time()) if now is None else now
+    digest = hmac.new(
+        secret.encode("utf-8"),
+        f"{timestamp}.{payload}".encode(),
+        "sha256",
+    ).hexdigest()
+    return f"t={timestamp},v1={digest}"
 
 
 @pytest.fixture(autouse=True)
@@ -908,6 +921,9 @@ class TestTerraWebhook:
     def _signing_secret(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # The webhook fails closed without a configured signing secret, so every
         # verified-path case in this class needs one present.
+        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+
+        reset_terra_replay_cache()
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
 
     def test_unauthenticated_delivery_reaches_the_secret_check(
@@ -942,14 +958,65 @@ class TestTerraWebhook:
         from fluctara.middleware import quota_manager as quota
 
         monkeypatch.setitem(quota.TIER_QUOTAS, "free", 1)
-        payload = json.dumps({"type": "ping"})
-        body = {"payload": payload, "signature": _terra_signature(payload)}
+        payload = json.dumps({"type": "ping", "case": "quota"})
         metered = "/api/v1/membership/tiers/zzz-nonexistent-for-quota-test"
+        issued_at = int(time.time())
         with TestClient(create_app(), client=("203.0.113.50", 50000)) as client:
             assert client.get(metered).status_code == 404
             assert client.get(metered).status_code == 429
-            statuses = [client.post(self.URL, json=body).status_code for _ in range(5)]
+            statuses = [
+                client.post(
+                    self.URL,
+                    json={
+                        "payload": payload,
+                        "signature": _terra_signature(payload, now=issued_at + offset),
+                    },
+                ).status_code
+                for offset in range(5)
+            ]
         assert statuses == [200, 200, 200, 200, 200]
+
+    def test_replay_and_stale_timestamp_are_refused(self) -> None:
+        """A second copy of one signed delivery is refused, and so is an old timestamp."""
+        payload = json.dumps({"type": "ping", "replay": "one"})
+        issued_at = int(time.time())
+        signature = _terra_signature(payload, now=issued_at)
+        stale = _terra_signature(payload, now=issued_at - 301)
+        with TestClient(create_app()) as client:
+            fresh = client.post(self.URL, json={"payload": payload, "signature": signature})
+            replay = client.post(self.URL, json={"payload": payload, "signature": signature})
+            old = client.post(self.URL, json={"payload": payload, "signature": stale})
+        assert fresh.status_code == 200
+        assert replay.status_code == 400
+        assert old.status_code == 400
+        assert replay.json()["detail"] == "Invalid webhook signature"
+        assert old.json()["detail"] == "Invalid webhook signature"
+
+    def test_two_apps_share_one_terra_replay_refusal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The same delivery is refused on a second app that shares the counter file."""
+        monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
+        payload = json.dumps({"type": "ping", "replay": "workers"})
+        signature = _terra_signature(payload)
+        first = TestClient(create_app())
+        second = TestClient(create_app())
+        assert (
+            first.post(self.URL, json={"payload": payload, "signature": signature}).status_code
+            == 200
+        )
+        refused = second.post(self.URL, json={"payload": payload, "signature": signature})
+        assert refused.status_code == 400
+        assert refused.json()["detail"] == "Invalid webhook signature"
+
+    def test_a_non_ascii_v1_is_400(self) -> None:
+        """A non-ASCII ``v1`` of the digest length is a client error, not a crash."""
+        payload = json.dumps({"type": "ping", "case": "non-ascii"})
+        signature = f"t={int(time.time())},v1=" + ("é" * 64)
+        with TestClient(create_app()) as client:
+            response = client.post(self.URL, json={"payload": payload, "signature": signature})
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Invalid webhook signature"
 
     def test_missing_secret_is_503(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

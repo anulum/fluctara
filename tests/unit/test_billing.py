@@ -65,6 +65,16 @@ class TestWebhookSignature:
         header = _sign("whsec_attacker", self.BODY, int(self.NOW))
         assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
+    def test_every_v1_is_compared(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A wrong ``v1`` before the real one still verifies, and so does the reverse."""
+        eng = self._engine(monkeypatch)
+        real = _sign(self.SECRET, self.BODY, int(self.NOW))
+        digest = real.rsplit("=", 1)[-1]
+        ts = int(self.NOW)
+        leading = f"t={ts},v1=abcd,v1={digest}"
+        assert eng.verify_webhook_signature(self.BODY, leading, now=self.NOW) is True
+        assert eng.verify_webhook_signature(self.BODY, f"{real},v1=ffff", now=self.NOW) is True
+
     def test_expired_timestamp_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         eng = self._engine(monkeypatch)
         old = int(self.NOW - WEBHOOK_TOLERANCE_S - 1)
@@ -80,6 +90,12 @@ class TestWebhookSignature:
         assert eng.verify_webhook_signature(self.BODY, "", now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "v1=deadbeef", now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "t=notanint,v1=x", now=self.NOW) is False
+
+    def test_a_non_ascii_v1_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A 64-character non-ASCII ``v1`` is a mismatch, not a TypeError."""
+        eng = self._engine(monkeypatch)
+        header = f"t={int(self.NOW)},v1=" + ("é" * 64)
+        assert eng.verify_webhook_signature(self.BODY, header, now=self.NOW) is False
 
     def test_unconfigured_secret_rejects_everything(self) -> None:
         eng = SubscriptionBilling()  # no STRIPE_WEBHOOK_SECRET

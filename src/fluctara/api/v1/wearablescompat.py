@@ -44,6 +44,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.devices.wearables_compat import (
     WebhookConfigurationError,
+    WebhookDeliveryInProgress,
     get_wearables_compat_service,
 )
 
@@ -594,6 +595,12 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
         )
     except WebhookConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+    except WebhookDeliveryInProgress:
+        raise HTTPException(
+            status_code=503,
+            detail="webhook is already being processed",
+            headers={"Retry-After": "2"},
+        ) from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 

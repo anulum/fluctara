@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -37,6 +38,17 @@ from fluctara.billing.subscriptions import BillingProviderError, Subscription, S
 from fluctara.config import app_base_url
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
+from fluctara.webhooks.replay_store import (
+    REPLAY_ACQUIRED,
+    REPLAY_IN_FLIGHT,
+    REPLAY_PROCESSED,
+    claim_webhook_replay,
+    finish_webhook_delivery,
+    release_webhook_delivery,
+)
+
+# standardwebhooks.Webhook.verify refuses a timestamp outside five minutes.
+POLAR_REPLAY_TOLERANCE_S = 300
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -402,26 +414,56 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
         event = verify_polar_event(raw, request.headers, secret)
     except PolarWebhookError as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
-    outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(event)
-    # Any verified event about an account may change its membership: drop the cached
-    # answer so the next admission asks Polar.
-    if outcome.user_id:
-        engine.invalidate_subscription(outcome.user_id)
-    # Record each provider event under its own audit key: the Standard Webhooks
-    # message id identifies one event, so a redelivery keeps one row while repeated
-    # updates of the same object each keep theirs. The Polar object id is kept for
-    # tracing. No customer PII is persisted here.
-    audit_payload = {
-        key: value
-        for key, value in (
-            ("id", request.headers.get("webhook-id", "")),
-            ("object_id", outcome.entity_id),
-        )
-        if value
-    }
-    engine.record_webhook(
-        outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
+    webhook_id = request.headers.get("webhook-id", "").strip()
+    try:
+        signed_at = int(request.headers.get("webhook-timestamp", "").strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid webhook signature") from None
+    if not webhook_id:
+        raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    claim = claim_webhook_replay(
+        "polar",
+        webhook_id,
+        expires_at=float(signed_at) + POLAR_REPLAY_TOLERANCE_S,
+        now=time.time(),
     )
+    if claim == REPLAY_PROCESSED:
+        return {"detail": "already processed", "ok": True, "provider": "polar"}
+    if claim == REPLAY_IN_FLIGHT:
+        raise HTTPException(
+            status_code=503,
+            detail="webhook is already being processed",
+            headers={"Retry-After": "2"},
+        )
+    if claim != REPLAY_ACQUIRED:
+        raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    try:
+        outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(
+            event
+        )
+        # Any verified event about an account may change its membership: drop the cached
+        # answer so the next admission asks Polar.
+        if outcome.user_id:
+            engine.invalidate_subscription(outcome.user_id)
+        # Record each provider event under its own audit key: the Standard Webhooks
+        # message id identifies one event, so a redelivery keeps one row while repeated
+        # updates of the same object each keep theirs. The Polar object id is kept for
+        # tracing. No customer PII is persisted here.
+        audit_payload = {
+            key: value
+            for key, value in (
+                ("id", request.headers.get("webhook-id", "")),
+                ("object_id", outcome.entity_id),
+            )
+            if value
+        }
+        engine.record_webhook(
+            outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
+        )
+    except Exception:
+        release_webhook_delivery("polar", webhook_id)
+        raise
+    finish_webhook_delivery("polar", webhook_id)
     return {"action": outcome.action, "ok": outcome.ok, "provider": "polar"}
 
 

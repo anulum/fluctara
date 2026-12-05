@@ -54,6 +54,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "utc_instants.py",
             "size_limits.py",
             "i18n",
+            "webhooks",
         ),
     ),
     (

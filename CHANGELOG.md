@@ -51,6 +51,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The GIL-release test of the Lomb-Scargle cycle detector may now grow its input to 8,388,608 samples (was 2,097,152). The single-pass detector became fast enough that hosted runners finished the largest input in under the 0.15 s the test needs to observe other Python threads running.
 - `tests/thread_custody_support.thread_cpu_seconds` reports no CPU time for a thread that is no longer alive, as its contract states. The kernel task of a joined thread can stay readable in `/proc` for a moment, which made the thread-custody test fail intermittently. A regression test reproduces that window deterministically.
 
+### Fixed (2026-12-04 — A failed Polar webhook can be retried)
+
+- The Polar `webhook-id` is claimed before processing and released if processing fails, so a Standard Webhooks retry with the same id is processed. A redelivery of an event that already finished returns HTTP 200 with `already processed`. A second delivery while the first is still processing returns HTTP 503 with `Retry-After`. Terra releases its claim the same way when processing fails.
+
+### Fixed (2026-12-04 — Webhook replay uses the signed window and the shared store)
+
+- A Terra delivery stays refused until its signed timestamp plus five minutes, including when the sender clock is ahead, and every worker sees that refusal through the shared counter store. Signature comparison is on bytes, so a non-ASCII `v1` is HTTP 400. Stripe compares each `v1` the same way. A Polar `webhook-id` is claimed in that same store until its timestamp plus the library's five-minute tolerance.
+
+### Fixed (2026-12-04 — Terra webhook replay and constant-time signatures)
+
+- `POST /api/v2/terra/webhook` verifies Terra's `t=<unix>,v1=<hex>` header. The signed string is the timestamp, a dot, and the raw body, as documented at `https://docs.tryterra.co/destinations/webhooks.md`. A timestamp more than five minutes from now is refused, a repeated delivery inside that window is refused, and every `v1` value is compared without stopping at the first match. Stripe's billing webhook compares every `v1` the same way. Polar stays on the Standard Webhooks library, which already checks the timestamp.
+
 ### Fixed (2026-12-04 — Logging, telemetry, and sessions-envelope tests stand alone)
 
 - `configure_logging` clears the handlers on `uvicorn`, `uvicorn.error`, and `uvicorn.access` and turns propagation back on, after uvicorn has installed its own stderr handler. Those error lines are JSON and carry the request trace id. `uvicorn.error` and `uvicorn.access` stay at WARNING. Module loggers are created at import and bind their processor chain on the first log, which is after this configuration.
