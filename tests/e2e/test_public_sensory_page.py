@@ -26,7 +26,7 @@ from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Browser, ConsoleMessage, Page, Request
+    from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request
 
 
 def _browser_from_page(page: Page) -> Browser:
@@ -35,6 +35,55 @@ def _browser_from_page(page: Page) -> Browser:
     browser = page.context.browser
     assert browser is not None
     return browser
+
+
+def _arm_scroll_end_wait(page: Page) -> None:
+    """Listen for the end of a scroll that moves the page away from where it is now.
+
+    A ``scrollend`` that leaves the page where it was is ignored. The late event of an
+    earlier instant ``scrollTo`` is such an end, and it must not release the wait before
+    the scroll the caller is about to start.
+    """
+    page.evaluate(
+        """() => {
+            const start = window.scrollY;
+            window.__fluctaraScrollEnded = false;
+            const onEnd = () => {
+                if (window.scrollY !== start) {
+                    window.__fluctaraScrollEnded = true;
+                    window.removeEventListener('scrollend', onEnd);
+                }
+            };
+            window.addEventListener('scrollend', onEnd);
+        }"""
+    )
+
+
+def _wait_for_scroll_end(page: Page) -> None:
+    """Return once the scroll armed by :func:`_arm_scroll_end_wait` has ended."""
+    page.wait_for_function("() => window.__fluctaraScrollEnded === true")
+
+
+def _click_and_wait_for_scroll_end(page: Page, link: Locator) -> None:
+    """Click an in-page link and return once the smooth scroll it starts has ended.
+
+    The target can already satisfy a position check before the scroll begins, so waiting on
+    that check would let the assertions read the page mid-scroll.
+    """
+    _arm_scroll_end_wait(page)
+    link.click()
+    _wait_for_scroll_end(page)
+
+
+def _jump_bar_bottom_and_loop_list_top(page: Page) -> tuple[float, float]:
+    """Read the sticky jump bar's bottom and ``#loop-list``'s top in one layout snapshot."""
+    jump_bottom, loop_top = page.evaluate(
+        """() => [
+            document.querySelector('.sensory-jump').getBoundingClientRect().bottom,
+            document.getElementById('loop-list').getBoundingClientRect().top,
+        ]"""
+    )
+    return float(jump_bottom), float(loop_top)
 
 
 def _open_audited_page(
@@ -848,6 +897,30 @@ def test_body_figure_v2_geometry_and_table_semantics_across_all_18_states(
         page.context.close()
 
 
+def test_the_scroll_end_wait_ignores_an_end_that_leaves_the_page_where_it_was(
+    public_page: Page, public_site_url: str
+) -> None:
+    """A stale ``scrollend`` cannot release the wait; the end of a scroll that moves does.
+
+    The page has just been scrolled to 2,200 px, as before the Loops-pill repeat click, and a
+    ``scrollend`` arrives while it stays there: the wait must still hold.
+    """
+    browser = _browser_from_page(public_page)
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        page = context.new_page()
+        page.goto(f"{public_site_url}/sensory/", wait_until="load")
+        page.evaluate("window.scrollTo({ top: 2200, behavior: 'instant' })")
+        _arm_scroll_end_wait(page)
+        page.evaluate("window.dispatchEvent(new Event('scrollend'))")
+        assert page.evaluate("window.__fluctaraScrollEnded") is False
+        page.evaluate("window.scrollTo({ top: 400, behavior: 'smooth' })")
+        _wait_for_scroll_end(page)
+        assert page.evaluate("window.scrollY") == 400
+    finally:
+        context.close()
+
+
 def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
     public_page: Page, public_site_url: str
 ) -> None:
@@ -895,31 +968,17 @@ def test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics(
             assert metrics["tracksBeforeMarkers"] is True
 
         # Desktop Loops pill clears sticky jump bar on both first click and repeat click.
-        page.locator('#sensory-jump-bar a[href="#loop-list"]').click()
+        loops_pill = page.locator('#sensory-jump-bar a[href="#loop-list"]')
+        _click_and_wait_for_scroll_end(page, loops_pill)
         assert page.evaluate("window.location.hash") == "#loop-list"
-        loop_settled_js = """() => {
-            const jb = document.querySelector('.sensory-jump').getBoundingClientRect().bottom;
-            const top = document.getElementById('loop-list').getBoundingClientRect().top;
-            return top >= jb - 1 && top < 900;
-        }"""
-        page.wait_for_function(loop_settled_js, timeout=5000)
-        d_jump_bottom = page.locator(".sensory-jump").evaluate(
-            "el => el.getBoundingClientRect().bottom"
-        )
-        d_loop_top = page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top")
+        d_jump_bottom, d_loop_top = _jump_bar_bottom_and_loop_list_top(page)
         assert d_jump_bottom - 1 <= d_loop_top < 900, (
             f"desktop #loop-list first click top {d_loop_top} vs jump bar {d_jump_bottom}"
         )
         page.evaluate("window.scrollTo({ top: 2200, behavior: 'instant' })")
         assert page.locator("#loop-list").evaluate("el => el.getBoundingClientRect().top") < 0
-        page.locator('#sensory-jump-bar a[href="#loop-list"]').click()
-        page.wait_for_function(loop_settled_js, timeout=5000)
-        d_jump_bottom_repeat = page.locator(".sensory-jump").evaluate(
-            "el => el.getBoundingClientRect().bottom"
-        )
-        d_loop_top_repeat = page.locator("#loop-list").evaluate(
-            "el => el.getBoundingClientRect().top"
-        )
+        _click_and_wait_for_scroll_end(page, loops_pill)
+        d_jump_bottom_repeat, d_loop_top_repeat = _jump_bar_bottom_and_loop_list_top(page)
         assert d_jump_bottom_repeat - 1 <= d_loop_top_repeat < 900, (
             f"desktop #loop-list repeat click top {d_loop_top_repeat} "
             f"vs jump bar {d_jump_bottom_repeat}"

@@ -30,6 +30,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Measured effect.** On the next run, CI 47481916007 (`ccc3b891`), the plan from the record kept so far gave coverage shards a spread of 627 s. The plan this rule records, judged on that same run's measured module times, cuts the spread to 252 s. For Python 3.11 it falls from 508 s to 149 s, and for Python 3.13 from 457 s to 170 s. The spread that remains is runner speed: on that run two shards ran most of their modules 1.5 to 1.8 times slower on the same code. No plan removes that.
 - **The test.** `tests/unit/test_ci_test_shards.py` pins the rule with a split module, a grown module, jitter under a factor of two and a small move under 30 s. Dropping the rule, or either of its two conditions, fails it.
 
+### Fixed (2026-12-05 — The sensory Loops-pill test reads the page after the scroll ends)
+
+- `test_animated_closed_loop_choreography_display_font_and_mobile_ergonomics` clicks the `/sensory/` Loops pill and checks that `#loop-list` clears the sticky jump bar. It waited for a position check that already holds before the smooth scroll starts: the list rests below the bar on load. So it read the bar and the list in two separate calls while the scroll was running, and any stall between them failed it. That was the single failure seen at load 30, "top 219.9 vs jump bar 291.9".
+- The test now waits for the end of the scroll the click starts, and reads both positions in one snapshot. Only a `scrollend` that leaves the page somewhere other than where it was when the wait began counts. Before the repeat click, the test's own instant `scrollTo` dispatches a late `scrollend` of its own, which must not release the wait. No timeout is raised and nothing is retried.
+- With 120 ms added between its two reads, the previous test fails, reading "top 208.9 vs jump bar 294.9". The same pause before the new snapshot passes.
+- A new test sends a `scrollend` to a page that has not moved, and requires the wait to hold until a real scroll ends. A one-shot listener without the position check fails it. With a stale `scrollend` forced between arming and the repeat click, such a listener reproduces the CI failure ("repeat click top -1786.1 vs jump bar 100.0"), and the new wait passes.
+
 ### Changed (2026-12-05 — The combined coverage floor rises to 99.40 %)
 
 - The combined coverage gate rises from 99.29 % to 99.40 %, the total the green CI run 47462536784 measured at `b00cdf3d` (99.407 %), floored to two decimals. It changes in `pyproject.toml`, the `coverage-gate` step of `ci-coverage-evidence.yml`, `tools/preflight.py`, the command-parity record, `CONTRIBUTING.md` and the generated figures. No gate is lowered and nothing is excluded.
