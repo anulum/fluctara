@@ -582,11 +582,14 @@ impl TCBOController {
         (self.cfg.tau_h1 - p_h1).max(0.0)
     }
 
-    /// Execute one absolute PI step around `kappa_base` (`current_kappa`). Returns `kappa_new`.
+    /// Execute one absolute PI step. `current_kappa` is the fixed baseline and is passed
+    /// unchanged on every call.
     ///
-    /// Uses signed error `e = tau_h1 - p_h1` so surplus `p_h1 > tau_h1` unwinds the clamped
-    /// integral instead of ratcheting irreversibly to `kappa_max`. Non-finite inputs leave
-    /// controller state unpoisoned and return a finite clamped coupling.
+    /// Returns `(current_kappa + kp * e + ki * integral)` clamped to the configured kappa
+    /// bounds, with signed error `e = tau_h1 - p_h1`. Surplus `p_h1 > tau_h1` unwinds the
+    /// clamped integral instead of ratcheting to `kappa_max`. Passing the previous return
+    /// value back in integrates that integral a second time and is not this contract.
+    /// Non-finite inputs leave controller state unpoisoned and return a finite clamped coupling.
     pub fn step(&mut self, p_h1: f64, current_kappa: f64, dt: f64) -> f64 {
         if !p_h1.is_finite() || !current_kappa.is_finite() || !dt.is_finite() {
             let safe = if current_kappa.is_finite() {
@@ -811,12 +814,15 @@ mod tests {
     #[test]
     fn test_tcbo_controller_kappa_clamped() {
         let mut ctrl = TCBOController::default_params();
-        // Drive hard to saturate
+        let baseline = ctrl.cfg.kappa_max;
         let mut kappa = 0.0;
         for _ in 0..1000 {
-            kappa = ctrl.step(0.0, kappa, 1.0);
+            kappa = ctrl.step(0.0, baseline, 1.0);
         }
-        assert!(kappa <= ctrl.cfg.kappa_max, "Kappa {kappa} exceeds max");
+        assert!(
+            (kappa - ctrl.cfg.kappa_max).abs() < 1e-12,
+            "a fixed baseline at kappa_max stays clamped there, got {kappa}"
+        );
     }
 
     #[test]
@@ -914,6 +920,31 @@ mod tests {
     }
 
     #[test]
+    fn current_kappa_is_the_fixed_baseline() {
+        let baseline = 1.0;
+        let mut absolute = TCBOController::default_params();
+        let first = absolute.step(0.2, baseline, 0.5);
+        let second = absolute.step(0.2, baseline, 0.5);
+        // e = 0.72 - 0.2 = 0.52. After one step the integral is 0.26, so
+        // kappa = 1 + 0.8 * 0.52 + 0.2 * 0.26 = 1.468. The next step still
+        // uses the baseline, with integral 0.52: 1 + 0.416 + 0.104 = 1.52.
+        assert!((first - 1.468).abs() < 1e-12, "first absolute step {first}");
+        assert!(
+            (second - 1.52).abs() < 1e-12,
+            "second absolute step {second}"
+        );
+
+        let mut fed_back = TCBOController::default_params();
+        let first_fed = fed_back.step(0.2, baseline, 0.5);
+        let second_fed = fed_back.step(0.2, first_fed, 0.5);
+        assert!((first - first_fed).abs() < 1e-12);
+        assert!(
+            (second - second_fed).abs() > 0.4,
+            "passing the previous output back is not this contract: {second} vs {second_fed}"
+        );
+    }
+
+    #[test]
     fn tcbo_controller_unwinds_at_surplus_and_never_ratchets() {
         let mut ctrl = TCBOController::try_new(TCBOControllerConfig::default()).expect("valid");
         let kappa_base = 1.0;
@@ -931,14 +962,14 @@ mod tests {
             "exact setpoint must not double-integrate: {k_eq_1} vs {k_eq_2}"
         );
 
-        // Sustained surplus (p_h1 = 1.0) unwinds integral and reduces kappa below baseline.
-        let mut k_fb = 3.86;
+        // Sustained surplus (p_h1 = 1.0) unwinds the integral below the same fixed baseline.
+        let mut k_surplus = kappa_base;
         for _ in 0..60 {
-            k_fb = ctrl.step(1.0, k_fb, 0.5);
+            k_surplus = ctrl.step(1.0, kappa_base, 0.5);
         }
         assert!(
-            k_fb < 1.0,
-            "controller must unwind on sustained p_h1=1.0 instead of ratcheting to kappa_max, got {k_fb}"
+            k_surplus < kappa_base,
+            "controller must unwind on sustained p_h1=1.0 instead of ratcheting to kappa_max, got {k_surplus}"
         );
         assert!(ctrl.integral < 0.0);
 

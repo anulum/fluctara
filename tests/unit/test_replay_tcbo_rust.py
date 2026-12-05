@@ -76,20 +76,30 @@ def test_tcbo_observer_circular_embedding_and_shift_invariance() -> None:
 
 
 def test_tcbo_controller_unwinds_and_validates_bounds() -> None:
-    """RustTCBOController unwinds on sustained p_h1=1.0 and rejects inverted kappa bounds."""
+    """current_kappa is the fixed baseline on every call, not the previous output."""
     from fluctara_engine import RustTCBOController
 
+    baseline = 1.0
     ctrl = RustTCBOController(tau_h1=0.72, kp=0.8, ki=0.2, kappa_max=5.0)
-    kappa = 1.0
-    for _ in range(5):
-        kappa = ctrl.step(0.2, 1.0, 0.5)
-    assert kappa > 1.0
+    # e = 0.52. One step stores integral 0.26: 1 + 0.416 + 0.052 = 1.468.
+    # The next call still passes the baseline, with integral 0.52: 1.52.
+    first = ctrl.step(0.2, baseline, 0.5)
+    second = ctrl.step(0.2, baseline, 0.5)
+    assert first == pytest.approx(1.468)
+    assert second == pytest.approx(1.52)
 
-    # Sustained surplus unwinds instead of ratcheting to kappa_max=5.0.
-    k_fb = 3.86
+    fed = RustTCBOController(tau_h1=0.72, kp=0.8, ki=0.2, kappa_max=5.0)
+    first_fed = fed.step(0.2, baseline, 0.5)
+    second_fed = fed.step(0.2, first_fed, 0.5)
+    assert second_fed == pytest.approx(1.988)
+    assert second_fed != pytest.approx(second)
+
+    # Sustained surplus uses the same baseline and unwinds below it.
+    surplus = baseline
     for _ in range(60):
-        k_fb = ctrl.step(1.0, k_fb, 0.5)
-    assert k_fb < 1.0
+        surplus = ctrl.step(1.0, baseline, 0.5)
+    assert surplus < baseline
+    assert surplus < 5.0
 
     with pytest.raises(ValueError, match="kappa_min"):
         RustTCBOController(kappa_max=-1.0)

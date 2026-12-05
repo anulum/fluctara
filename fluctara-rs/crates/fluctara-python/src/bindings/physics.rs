@@ -389,7 +389,12 @@ impl PyTCBOController {
         Ok(Self { inner })
     }
 
-    /// Execute one PI step. Returns new kappa.
+    /// One absolute PI step.
+    ///
+    /// `current_kappa` is the fixed baseline and is passed unchanged on every
+    /// call. The result is `baseline + kp * e + ki * integral`, clamped to the
+    /// configured kappa bounds, with `e = tau_h1 - p_h1`. Passing the previous
+    /// return value back integrates that integral a second time.
     fn step(&mut self, p_h1: f64, current_kappa: f64, dt: f64) -> f64 {
         self.inner.step(p_h1, current_kappa, dt)
     }

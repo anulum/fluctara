@@ -34,6 +34,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `tests/unit/test_engine_stub.py` also checks that the stub has no catch-all.
   - `mypy --strict` on the CI scope reports nothing it did not report before.
 
+
+
+### Fixed (2026-12-05 — TCBO current_kappa stays the fixed baseline)
+
+- `TCBOController::step` and `RustTCBOController.step` take `current_kappa` as the fixed baseline on every call. The result is `baseline + kp * e + ki * integral`, clamped. The tests no longer pass the previous output back in, which integrated the integral term a second time. There is no production caller.
 ### Fixed (2026-12-05 — Configuring logging keeps the root handlers it did not install)
 
 - `configure_logging`, which `create_app` calls, emptied the root logger's handler list before adding its own. That also removed any handler other code had put there, such as pytest's log capture or an exporter. So `test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook` saw an empty `caplog` whenever it was the first test in its module to build the app, including when run alone. It passed in CI only because an earlier test built the cached app first.
