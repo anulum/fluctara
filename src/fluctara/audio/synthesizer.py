@@ -27,7 +27,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import numpy.typing as npt
 
-from fluctara.audio.carrier_mix import MixNormalizationMode, edge_samples_from_ms
+from fluctara.audio.carrier_mix import MixNormalisationMode, edge_samples_from_ms
 from fluctara.audio.lut_mixer import (
     channel_names,
     mixer_carriers,
@@ -158,7 +158,7 @@ class MixerParams:
     carriers: list[dict[str, Any]] = field(default_factory=list)
     master_amplitude: float = 0.85
     ramp_seconds: float = 2.0
-    normalization_mode: MixNormalizationMode = "rms"
+    normalisation_mode: MixNormalisationMode = "rms"
 
 
 EnvironmentalKindName = Literal["rain", "forest", "stream", "ocean", "wind", "fire", "night"]
@@ -861,7 +861,7 @@ class AudioSynthesizer:
         """Render the compiled multi-carrier mixer's stereo mix; no carriers give silence."""
         n = self._num_samples(duration_s)
         if _HAS_RUST:
-            if params.normalization_mode == "rms":
+            if params.normalisation_mode == "rms":
                 mixer = RustMultiCarrierMixer(
                     params.carriers,
                     self.sample_rate,
@@ -874,7 +874,7 @@ class AudioSynthesizer:
                     self.sample_rate,
                     params.master_amplitude,
                     params.ramp_seconds,
-                    params.normalization_mode,
+                    params.normalisation_mode,
                 )
             left, right = mixer.generate(n)
             return np.asarray(left, dtype=np.float32), np.asarray(right, dtype=np.float32)
@@ -886,7 +886,7 @@ class AudioSynthesizer:
             frames=n,
             start=0,
             stop=n,
-            normalization_mode=params.normalization_mode,
+            normalisation_mode=params.normalisation_mode,
         )
 
     def environmental_mix(

@@ -80,7 +80,7 @@ def _wav_peak(wav_bytes: bytes) -> float:
 def test_default_isochronic_and_mix_routes_are_byte_identical_to_goldens(
     audio_client: TestClient,
 ) -> None:
-    """Omitting opt-in normalization_mode and edge_ms produces byte-identical WAV digests."""
+    """Omitting opt-in normalisation_mode and edge_ms produces byte-identical WAV digests."""
     for sr, expected_sha in (
         (44100, _GOLDEN_ISOCHRONIC_44100),
         (48000, _GOLDEN_ISOCHRONIC_48000),
@@ -188,7 +188,7 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
             carriers=carriers,
             master_amplitude=0.85,
             ramp_seconds=0.0,
-            normalization_mode="peak_safe",
+            normalisation_mode="peak_safe",
         ),
         1.0,
     )
@@ -201,7 +201,7 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
             carriers=carriers,
             master_amplitude=0.85,
             ramp_seconds=0.0,
-            normalization_mode="peak_safe",
+            normalisation_mode="peak_safe",
         ),
         1.0,
     )
@@ -222,9 +222,9 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
         synth.isochronic_chaos(iso_explicit, chaos, 0.3, 0.1),
     )
 
-    # Direct invalid normalization_mode refusals on Python and Rust surfaces.
+    # Direct invalid normalisation_mode refusals on Python and Rust surfaces.
     bad_mode: Any = "loud"
-    with pytest.raises(ValueError, match="normalization_mode"):
+    with pytest.raises(ValueError, match="normalisation_mode"):
         mixer_stereo(
             mixer_carriers(carriers),
             sample_rate=48000,
@@ -233,9 +233,9 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
             frames=480,
             start=0,
             stop=480,
-            normalization_mode=bad_mode,
+            normalisation_mode=bad_mode,
         )
-    with pytest.raises(ValueError, match="normalization_mode"):
+    with pytest.raises(ValueError, match="normalisation_mode"):
         generator_streams.mix_stream(
             carriers,
             master_amplitude=0.85,
@@ -243,12 +243,12 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
             duration_s=0.1,
             sample_rate=48000,
             bit_depth=16,
-            normalization_mode=bad_mode,
+            normalisation_mode=bad_mode,
         )
     if _HAS_RUST:
         from fluctara_engine import RustMultiCarrierMixer
 
-        with pytest.raises(ValueError, match="normalization_mode"):
+        with pytest.raises(ValueError, match="normalisation_mode"):
             RustMultiCarrierMixer(carriers, 48000, 0.85, 0.0, "loud")
         iso_with_ms = [
             {
@@ -284,7 +284,7 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
             duration_s=0.1,
             sample_rate=48000,
             bit_depth=16,
-            normalization_mode="peak_safe",
+            normalisation_mode="peak_safe",
         ).iter_bytes()
     )
     assert _wav_peak(py_stream) <= 0.85 + 1e-3
@@ -360,7 +360,7 @@ def test_http_opt_in_peak_safe_and_edge_ms_and_422_validation(audio_client: Test
     assert chaos_ms.status_code == 200 and chaos_samples.status_code == 200
     assert chaos_ms.content == chaos_samples.content
 
-    # 3. Opt-in normalization_mode="peak_safe" and carrier edge_ms on /mix.
+    # 3. Opt-in normalisation_mode="peak_safe" and carrier edge_ms on /mix.
     mix_ms = audio_client.post(
         "/api/v1/audio/mix",
         headers={"Idempotency-Key": "mix-peak-safe-ms"},
@@ -381,20 +381,20 @@ def test_http_opt_in_peak_safe_and_edge_ms_and_422_validation(audio_client: Test
             "duration_s": 0.25,
             "sample_rate": 96000,
             "bit_depth": 16,
-            "normalization_mode": "peak_safe",
+            "normalisation_mode": "peak_safe",
         },
     )
     assert mix_ms.status_code == 200, mix_ms.text
     assert _wav_peak(mix_ms.content) <= 0.8 + 1e-3
 
-    # 4. Unknown normalization_mode and invalid edge_ms return HTTP 422.
+    # 4. Unknown normalisation_mode and invalid edge_ms return HTTP 422.
     bad_mode = audio_client.post(
         "/api/v1/audio/mix",
         headers={"Idempotency-Key": "mix-bad-mode"},
         json={
             "carriers": _MIX_CARRIERS,
             "duration_s": 0.25,
-            "normalization_mode": "unbounded",
+            "normalisation_mode": "unbounded",
         },
     )
     assert bad_mode.status_code == 422

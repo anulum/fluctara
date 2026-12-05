@@ -116,7 +116,7 @@ Endpoints
      - ``MixRequest``
      - Sum binaural and isochronic carriers into one stereo WAV with equal-
        loudness balance, golden-angle phases, a raised-cosine fade, and
-       ``normalization_mode`` (``"rms"`` default or opt-in ``"peak_safe"``;
+       ``normalisation_mode`` (``"rms"`` default or opt-in ``"peak_safe"``;
        see MixRequest below).
    * - POST
      - ``/multichannel``
@@ -733,7 +733,7 @@ Supported ``color`` values: ``white``, ``pink``, ``brown``,
        }
      ],
      "master_amplitude": 0.85,
-     "normalization_mode": "peak_safe",
+     "normalisation_mode": "peak_safe",
      "ramp_seconds": 2.0,
      "duration_s": 300.0,
      "sample_rate": 48000,
@@ -755,7 +755,7 @@ the same opt-in ``edge_ms`` (``0–100 ms``) alongside default
 ``edge_samples = 220``. Other fields, non-finite numbers and a carrier whose
 highest tone (``carrier_hz + beat_hz`` for binaural, ``carrier_hz`` for
 isochronic) is above 20,000 Hz or not strictly below 0.45 × the sample rate are
-refused with 422 before admission. By default (``normalization_mode: "rms"``),
+refused with 422 before admission. By default (``normalisation_mode: "rms"``),
 ``/mix`` scales carrier ``i`` of ``n`` by
 ``amplitude × master_amplitude / √n`` and by its ISO 226 equal-loudness gain
 relative to the carrier that needs the most boost, starts it at the
@@ -763,10 +763,10 @@ golden-angle phase ``i × 2π(1 − 1/φ)`` (so ``phase_offset`` is not used), a
 fades both ends over ``ramp_seconds``; this default ``1/√n`` incoherent-power
 scaling can exceed full scale (``±1.0``) when ``n > 1`` carriers add coherently.
 Callers requiring guaranteed headroom can opt into
-``normalization_mode: "peak_safe"``, which scales by
+``normalisation_mode: "peak_safe"``, which scales by
 ``master_amplitude / max(Σ(|amplitude_i| × gain_i), 1.0)`` so
 ``|sample| <= master_amplitude`` for arbitrary carrier counts and coherent
-phases; unknown ``normalization_mode`` values are refused with HTTP 422. An
+phases; unknown ``normalisation_mode`` values are refused with HTTP 422. An
 isochronic carrier in ``/mix`` is gated with raised-cosine edges of the
 resolved ``edge_samples``. ``/multichannel`` renders each carrier at
 ``amplitude × master_amplitude`` from phase zero, without loudness balance or

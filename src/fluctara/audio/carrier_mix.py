@@ -61,7 +61,7 @@ GOLDEN_ANGLE = 2.0 * math.pi * (1.0 - 2.0 / (1.0 + math.sqrt(5.0)))
 MAX_EDGE_MS = 100.0
 
 #: Carrier gain normalisation mode for stereo multi-carrier mixes.
-MixNormalizationMode = Literal["rms", "peak_safe"]
+MixNormalisationMode = Literal["rms", "peak_safe"]
 
 
 def edge_samples_from_ms(edge_ms: float, sample_rate: int) -> int:
@@ -157,7 +157,7 @@ __all__ = [
     "GOLDEN_ANGLE",
     "ISO226_40_PHON",
     "MAX_EDGE_MS",
-    "MixNormalizationMode",
+    "MixNormalisationMode",
     "carrier_gain",
     "edge_samples_from_ms",
     "golden_phase",

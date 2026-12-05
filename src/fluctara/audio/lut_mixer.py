@@ -40,7 +40,7 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.carrier_mix import (
-    MixNormalizationMode,
+    MixNormalisationMode,
     edge_samples_from_ms,
     golden_phase,
     mixer_ramp_gain,
@@ -209,18 +209,18 @@ def mixer_stereo(
     frames: int,
     start: int,
     stop: int,
-    normalization_mode: MixNormalizationMode = "rms",
+    normalisation_mode: MixNormalisationMode = "rms",
 ) -> tuple[Samples, Samples]:
     """Return samples ``start`` to ``stop`` of the engine's stereo mix of ``frames`` samples.
 
-    No carriers give silence. ``normalization_mode="rms"`` preserves the legacy
-    ``master_amplitude / sqrt(N)`` scaling; ``normalization_mode="peak_safe"`` divides
+    No carriers give silence. ``normalisation_mode="rms"`` preserves the legacy
+    ``master_amplitude / sqrt(N)`` scaling; ``normalisation_mode="peak_safe"`` divides
     by ``max(sum(|amplitude_i| * gain_i), 1.0)`` so peaks never exceed ``master_amplitude``.
     """
     _check_range(sample_rate, start, stop, frames)
-    if normalization_mode not in ("rms", "peak_safe"):
+    if normalisation_mode not in ("rms", "peak_safe"):
         raise ValueError(
-            f"unknown normalization_mode '{normalization_mode}': expected rms|peak_safe"
+            f"unknown normalisation_mode '{normalisation_mode}': expected rms|peak_safe"
         )
     left = np.zeros(stop - start, dtype=np.float32)
     right = np.zeros(stop - start, dtype=np.float32)
@@ -228,7 +228,7 @@ def mixer_stereo(
         return left, right
     with np.errstate(over="ignore", invalid="ignore"):
         gains = relative_loudness_gains([carrier.carrier_hz for carrier in carriers])
-        if normalization_mode == "rms":
+        if normalisation_mode == "rms":
             weight = np.float32(master_amplitude) / np.sqrt(np.float32(len(carriers)))
         else:
             l1_sum = sum(

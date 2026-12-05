@@ -50,7 +50,7 @@ use fluctara_audio::{
     SyntheticRoomPreset, TuningLatticeKind, VirtualBassConfig, VirtualBassProcessor, XRMapper,
     analyze_quality, audio_fingerprint, convolve_stereo_loudness_compensated,
     fingerprint_similarity, generate_synthetic_room_ir, limit_stereo_true_peak,
-    mixer::{CarrierConfig, MixNormalizationMode, MixerConfig},
+    mixer::{CarrierConfig, MixNormalisationMode, MixerConfig},
     observe_codec_survival, plan_mastering_gain,
 };
 use fluctara_consciousness::{

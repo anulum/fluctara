@@ -352,7 +352,7 @@ class MixRequest(BaseModel):
     duration_s: float = Field(5.0, ge=0.1, le=3600.0)
     sample_rate: int = Field(44100, ge=8000, le=192000)
     bit_depth: Literal[16, 24, 32] = 16
-    normalization_mode: Literal["rms", "peak_safe"] = Field(
+    normalisation_mode: Literal["rms", "peak_safe"] = Field(
         "rms",
         description=(
             "Carrier gain normalisation mode: 'rms' (legacy 1/sqrt(N) default; can exceed "
@@ -695,7 +695,7 @@ async def generate_mix(req: MixRequest) -> RenderedStreamResponse:
             duration_s=req.duration_s,
             sample_rate=req.sample_rate,
             bit_depth=req.bit_depth,
-            normalization_mode=req.normalization_mode,
+            normalisation_mode=req.normalisation_mode,
         )
     )
 

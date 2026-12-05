@@ -136,7 +136,7 @@ pub use granular::{
     admissible_offsets, grain_reads, grain_window, render_grains,
 };
 pub use isochronic::{IsochronicGenerator, MAX_EDGE_MS};
-pub use mixer::{CarrierConfig, CarrierType, MixNormalizationMode, MixerConfig, MultiCarrierMixer};
+pub use mixer::{CarrierConfig, CarrierType, MixNormalisationMode, MixerConfig, MultiCarrierMixer};
 pub use monaural::{MonauralBeatGenerator, SpatialAmProcessor};
 pub use noise::{NoiseColor, NoiseGenerator};
 pub use quality::{

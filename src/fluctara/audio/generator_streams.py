@@ -35,7 +35,7 @@ import numpy as np
 import numpy.typing as npt
 
 from fluctara.audio.block_render import block_ranges, frame_count, sample_times
-from fluctara.audio.carrier_mix import MixNormalizationMode, edge_samples_from_ms
+from fluctara.audio.carrier_mix import MixNormalisationMode, edge_samples_from_ms
 from fluctara.audio.chaos import ChaosDivergence, ChaosTrajectory
 from fluctara.audio.lut_mixer import MixerCarrier, channel_names, mixer_carriers, mixer_stereo
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
@@ -222,30 +222,30 @@ def mix_stream(
     duration_s: float,
     sample_rate: int,
     bit_depth: BitDepth,
-    normalization_mode: MixNormalizationMode = "rms",
+    normalisation_mode: MixNormalisationMode = "rms",
 ) -> PcmWavStream:
     """The engine's stereo mix of ``carriers``, rendered by the engine's mixer when installed.
 
     Raises
     ------
     ValueError
-        A carrier the mixer cannot read or an unknown ``normalization_mode``.
+        A carrier the mixer cannot read or an unknown ``normalisation_mode``.
     """
     frames = frame_count(duration_s, sample_rate)
     typed = mixer_carriers(carriers, sample_rate=sample_rate)
-    if normalization_mode not in ("rms", "peak_safe"):
+    if normalisation_mode not in ("rms", "peak_safe"):
         raise ValueError(
-            f"unknown normalization_mode '{normalization_mode}': expected rms|peak_safe"
+            f"unknown normalisation_mode '{normalisation_mode}': expected rms|peak_safe"
         )
     mixer_type = engine_class("RustMultiCarrierMixer")
 
     def engine_blocks(mixer_class: Any) -> Iterator[Signal]:
         """Yield the engine mixer's ranges, which join into its whole mix."""
-        if normalization_mode == "rms":
+        if normalisation_mode == "rms":
             mixer = mixer_class(list(carriers), sample_rate, master_amplitude, ramp_seconds)
         else:
             mixer = mixer_class(
-                list(carriers), sample_rate, master_amplitude, ramp_seconds, normalization_mode
+                list(carriers), sample_rate, master_amplitude, ramp_seconds, normalisation_mode
             )
         for start, stop in block_ranges(frames):
             left, right = mixer.generate_range(frames, start, stop - start)
@@ -262,7 +262,7 @@ def mix_stream(
                 frames=frames,
                 start=start,
                 stop=stop,
-                normalization_mode=normalization_mode,
+                normalisation_mode=normalisation_mode,
             )
             yield _stereo(left, right)
 

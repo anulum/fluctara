@@ -149,10 +149,10 @@ belong to the host.
 Gain, validation and admitted output
 ------------------------------------
 
-Stereo mixing applies carrier-count scaling (``MixNormalizationMode::Rms``,
+Stereo mixing applies carrier-count scaling (``MixNormalisationMode::Rms``,
 default ``1/√N`` for byte-identical compatibility — which can exceed full scale
 ``±1.0`` when ``N > 1`` carriers align coherently — or opt-in
-``MixNormalizationMode::PeakSafe``, scaling by
+``MixNormalisationMode::PeakSafe``, scaling by
 ``1 / max(Σ(|amplitude_i| × gain_i), 1.0)`` so ``|sample| <= master_amplitude``),
 optional fixed-table relative loudness gains and whole-session ramps. The
 relative gains are at most unity, and under default ``Rms`` mode changed

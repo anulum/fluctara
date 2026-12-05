@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — The opt-in mixer field is spelt `normalisation_mode`)
+
+- The opt-in carrier gain mode added on 2026-12-04 is now `normalisation_mode` on `POST /api/v1/audio/mix`, `MultiCarrierMixer`, `AudioSynthesizer`, the generator streams and the LUT mixer. In Rust it is `MixerConfig::normalisation_mode` with `MixNormalisationMode`, and in the PyO3 engine the keyword is `normalisation_mode`. This matches the project's British spelling, which the same mixer already uses for `loudness_normalise`. The American spelling was never released, so no alias is kept. A request that still sends it is not refused yet: the field is ignored, like any unknown `MixRequest` field, and the request runs in the default `rms` mode.
+- The WebAssembly artefacts rebuilt from the renamed sources are byte-identical to the shipped ones. Only the input fingerprint in `src/fluctara/static/wasm/PROVENANCE.json` changes.
+
 ### Added (2026-12-04 — A measured list of the files that do not yet meet the quality requirements)
 
 - `tools/non_compliant_files.py` writes, from measurements, the list of files that do not yet meet the repository's requirements. Each file appears with its numbers under every heading it falls short on:
@@ -76,7 +81,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added (2026-12-04 — Opt-in peak-safe mixer normalisation and sample-rate-invariant isochronic edge duration)
 
-- Added opt-in `normalization_mode="peak_safe"` on `POST /api/v1/audio/mix` (`MixRequest`), `MultiCarrierMixer`, `AudioSynthesizer`, and generator streams. Under `peak_safe`, multi-carrier output scales by `master_amplitude / max(sum(|amplitude_i| * gain_i), 1.0)` so coherent multi-carrier sums stay within `±master_amplitude`; omitting `normalization_mode` preserves the default `"rms"` (`1/√n`) output byte-for-byte.
+- Added opt-in `normalisation_mode="peak_safe"` on `POST /api/v1/audio/mix` (`MixRequest`), `MultiCarrierMixer`, `AudioSynthesizer`, and generator streams. Under `peak_safe`, multi-carrier output scales by `master_amplitude / max(sum(|amplitude_i| * gain_i), 1.0)` so coherent multi-carrier sums stay within `±master_amplitude`; omitting `normalisation_mode` preserves the default `"rms"` (`1/√n`) output byte-for-byte.
 - Added opt-in `edge_ms` (`0–100 ms`, finite) on `POST /api/v1/audio/isochronic`, `POST /api/v1/audio/isochronic/chaos`, isochronic carriers in `POST /api/v1/audio/mix`, and `IsochronicGenerator`, converting milliseconds to sample frames with half-up rounding (`floor(edge_ms * 1e-3 * sample_rate + 0.5)`) so raised-cosine edge duration stays constant across `44.1–192 kHz` while omitting `edge_ms` preserves the default 220-sample edges.
 - Updated `docs/manual/api/audio.md`, `docs/sphinx/api/audio.rst`, `docs/manual/architecture/audio-contracts.md`, and `docs/sphinx/architecture/audio-contracts.rst`, and rebuilt the reproducible WebAssembly binary and provenance manifest.
 

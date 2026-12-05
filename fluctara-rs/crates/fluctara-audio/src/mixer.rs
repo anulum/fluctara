@@ -73,7 +73,7 @@ pub enum CarrierType {
 /// Carrier gain normalisation mode applied across stereo mixes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MixNormalizationMode {
+pub enum MixNormalisationMode {
     /// Legacy incoherent-power scaling (`master_amplitude / sqrt(N)`).
     ///
     /// Default for byte-identical backwards compatibility. Because coherent
@@ -158,7 +158,7 @@ pub struct MixerConfig {
     pub carriers: Vec<CarrierConfig>,
     /// Common synthesis clock in frames per second; construction requires nonzero.
     pub sample_rate: u32,
-    /// Linear master multiplier, default 0.85; peak-bounded only under [`MixNormalizationMode::PeakSafe`].
+    /// Linear master multiplier, default 0.85; peak-bounded only under [`MixNormalisationMode::PeakSafe`].
     pub master_amplitude: f32,
     /// Ramp duration at session start/end (seconds). Default 2.0.
     pub ramp_seconds: f64,
@@ -168,7 +168,7 @@ pub struct MixerConfig {
     /// Carrier gain normalisation mode (`Rms` default for byte-identical legacy
     /// `1/sqrt(N)` scaling; opt-in `PeakSafe` for guaranteed `|sample| <= master_amplitude`).
     #[serde(default)]
-    pub normalization_mode: MixNormalizationMode,
+    pub normalisation_mode: MixNormalisationMode,
 }
 
 impl Default for MixerConfig {
@@ -179,7 +179,7 @@ impl Default for MixerConfig {
             master_amplitude: 0.85,
             ramp_seconds: 2.0,
             loudness_normalise: true,
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         }
     }
 }
@@ -419,9 +419,9 @@ impl MultiCarrierMixer {
         } else {
             vec![1.0; n]
         };
-        let weight = match self.config.normalization_mode {
-            MixNormalizationMode::Rms => self.config.master_amplitude / (n as f32).sqrt(),
-            MixNormalizationMode::PeakSafe => {
+        let weight = match self.config.normalisation_mode {
+            MixNormalisationMode::Rms => self.config.master_amplitude / (n as f32).sqrt(),
+            MixNormalisationMode::PeakSafe => {
                 let l1_sum: f64 = self
                     .config
                     .carriers
@@ -699,7 +699,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.1,
             loudness_normalise: false, // disable for deterministic tests
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         }
     }
 
@@ -977,7 +977,7 @@ mod tests {
             master_amplitude: 1.0,
             ramp_seconds: 0.0,
             loudness_normalise: false,
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         });
         let (left, _) = mixer.generate(2_000);
         // At sample 50 (~1.1 ms into a 5 ms raised-cosine rise), envelope must still be well below unity.
@@ -999,7 +999,7 @@ mod tests {
             master_amplitude: 1.0,
             ramp_seconds: 0.0,
             loudness_normalise: false,
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         });
         let (tiny_l, _) = tiny_mixer.generate(2_000);
         assert!(tiny_l.iter().all(|s| s.is_finite() && s.abs() <= 1.01));
@@ -1018,7 +1018,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.0,
             loudness_normalise: false,
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         });
         let peak_mixer = MultiCarrierMixer::new(MixerConfig {
             carriers,
@@ -1026,7 +1026,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.0,
             loudness_normalise: false,
-            normalization_mode: MixNormalizationMode::PeakSafe,
+            normalisation_mode: MixNormalisationMode::PeakSafe,
         });
         let (rms_l, rms_r) = rms_mixer.generate(48_000);
         let rms_peak = rms_l
@@ -1067,7 +1067,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.0,
             loudness_normalise: true,
-            normalization_mode: MixNormalizationMode::Rms,
+            normalisation_mode: MixNormalisationMode::Rms,
         });
         let single_safe = MultiCarrierMixer::new(MixerConfig {
             carriers: single,
@@ -1075,7 +1075,7 @@ mod tests {
             master_amplitude: 0.85,
             ramp_seconds: 0.0,
             loudness_normalise: true,
-            normalization_mode: MixNormalizationMode::PeakSafe,
+            normalisation_mode: MixNormalisationMode::PeakSafe,
         });
         assert_eq!(single_rms.generate(1024), single_safe.generate(1024));
 
