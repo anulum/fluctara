@@ -124,6 +124,14 @@ Every invocation opens and verifies encrypted custody in safe `idle` state. The 
 
 The ops commands that write an evidence artefact never overwrite one: `recovery-drill --report`, `audio-routing-inventory --output`, `audio-routing-probe --receipt`, `evidence-migrate --receipt`, `evidence-rollback --receipt`, `evidence-export --output`, `phi-reseal --receipt` and `partner-keys-migrate --receipt`. An existing artefact path, or a temporary file left beside it by an interrupted write, is refused before the command does any work, so a migration, rollback, drill, probe or re-seal never runs only to end without its record.
 
+### ops user-statistics-snapshot
+
+Record today's aggregate account counts in `app.db`, once per UTC day. The auth and billing stores are read read-only and only counts are printed, as one JSON line. A second run on the same day keeps the first snapshot and prints `"created": false`. A missing or unreadable store ends the command with status 2 and writes nothing. The `fluctara-user-statistics.timer` systemd unit runs it daily; see [Public Statistics API](../api/public-statistics.md).
+
+``` bash
+fluctara ops user-statistics-snapshot
+```
+
 ### ops sqlite-backup
 
 Create verified online backups of one or more SQLite databases. This command uses SQLite's backup API, writes one backup file per role, and creates a `manifest.json` containing file sizes, SHA-256 checksums, integrity-check results, host, timestamp, and operational reason.

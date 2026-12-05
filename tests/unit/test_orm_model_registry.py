@@ -12,12 +12,13 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     DefaultClause,
     Float,
@@ -126,6 +127,7 @@ EXPECTED_MODELS = {
     ),
     "studio": ("StudioProjectRecord", "StudioRevisionRecord"),
     "integration_identity": ("IntegrationServiceKeyRecord",),
+    "user_statistics": ("UserStatisticsSnapshotRecord",),
 }
 
 EXPECTED_TABLE_ORDER = (
@@ -201,9 +203,10 @@ EXPECTED_TABLE_ORDER = (
     "studio_projects",
     "studio_revisions",
     "integration_service_keys",
+    "user_statistics_snapshots",
 )
 
-EXPECTED_METADATA_SHA256 = "3692d5a8a22a38fce6f76415737a3ef167baac1bdaf21d38cc4caf7fde6c748f"
+EXPECTED_METADATA_SHA256 = "5adf93277e481e2d17421272ca5b1de028eab136466703b04f3e86bd2b9dbd3d"
 
 
 def _default_fingerprint(value: Any) -> str | None:
@@ -322,11 +325,18 @@ def _column_value(table_name: str, column: Any) -> object:
     if isinstance(column.type, Boolean):
         return True
     if isinstance(column.type, Integer):
-        return 1
+        # The snapshot table checks internal + external = total.
+        snapshot_total = (table_name, column.name) == (
+            "user_statistics_snapshots",
+            "accounts_total",
+        )
+        return 2 if snapshot_total else 1
     if isinstance(column.type, Float):
         return 1.25
     if isinstance(column.type, DateTime):
         return datetime(2026, 8, 26, 12, 0, tzinfo=UTC)
+    if isinstance(column.type, Date):
+        return date(2026, 8, 26)
     if isinstance(column.type, JSON):
         return {"proof": table_name}
     if isinstance(column.type, String):

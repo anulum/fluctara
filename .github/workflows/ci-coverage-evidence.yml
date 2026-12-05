@@ -66,6 +66,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/discovery.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/ops/user_statistics.py,src/fluctara/api/v1/public_statistics.py,src/fluctara/db/orm/user_statistics.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/legacy_api_policy.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/surface_ledger.py' \

@@ -292,6 +292,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Maximum queued rows to attempt in this drain pass",
     )
 
+    ops_sub.add_parser(
+        "user-statistics-snapshot",
+        help="Record today's aggregate account counts (once per UTC day, counts only)",
+    )
+
     phi_reseal = ops_sub.add_parser(
         "phi-reseal",
         help="Seal stored plaintext rows of every store that seals PHI at rest",
@@ -718,6 +723,10 @@ def _ops(args: argparse.Namespace) -> int:
                 f"remaining={keys_report.remaining}"
             )
             return 0
+        if args.ops_command == "user-statistics-snapshot":
+            from fluctara.ops.user_statistics import run_snapshot_command
+
+            return run_snapshot_command()
         if args.ops_command == "mail-deliver":
             from fluctara.mail.delivery import MailDeliveryWorker
             from fluctara.mail.provider import get_mail_store, get_mail_transport

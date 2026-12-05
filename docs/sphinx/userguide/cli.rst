@@ -194,6 +194,20 @@ beside it by an interrupted write, is refused before the command does any work,
 so a migration, rollback, drill, probe or re-seal never runs only to end without
 its record.
 
+ops user-statistics-snapshot
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Record today's aggregate account counts in ``app.db``, once per UTC day. The
+auth and billing stores are read read-only and only counts are printed, as one
+JSON line. A second run on the same day keeps the first snapshot and prints
+``"created": false``. A missing or unreadable store ends the command with
+status 2 and writes nothing. The ``fluctara-user-statistics.timer`` systemd unit
+runs it daily; see :doc:`../api/public-statistics`.
+
+.. code-block:: bash
+
+   fluctara ops user-statistics-snapshot
+
 ops sqlite-backup
 ^^^^^^^^^^^^^^^^^
 

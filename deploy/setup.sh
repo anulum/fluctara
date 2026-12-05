@@ -111,6 +111,8 @@ main() {
   # The loader comes from the release tree verified above.
   # shellcheck source=deploy/env_file.sh
   source "${staged}/deploy/env_file.sh"
+  # shellcheck source=deploy/user_statistics_units.sh
+  source "${staged}/deploy/user_statistics_units.sh"
   load_systemd_env_file "${env_file}"
 
   echo "==> Databases"
@@ -123,10 +125,12 @@ main() {
 
   echo "==> systemd units"
   write_units "${systemd_dir}" "${app_dir}" "${env_file}" "${data_dir}" "${log_dir}" "${backup_dir}"
+  write_user_statistics_units "${systemd_dir}" "${app_dir}" "${env_file}" "${data_dir}"
   printf '%s\n' "${release_sha}" | run_as_app tee "${app_dir}/DEPLOYED_SHA" >/dev/null
   systemctl daemon-reload
   systemctl enable --now fluctara.service
   systemctl enable --now fluctara-mail-deliver.timer
+  systemctl enable --now fluctara-user-statistics.timer
 
   echo ""
   echo "=== Setup Complete: ${release_sha} ==="

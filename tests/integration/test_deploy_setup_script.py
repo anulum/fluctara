@@ -72,6 +72,10 @@ class SetupHarness:
         shutil.copyfile(
             REPO_ROOT / "deploy" / "env_file.sh", self.staged / "deploy" / "env_file.sh"
         )
+        shutil.copyfile(
+            REPO_ROOT / "deploy" / "user_statistics_units.sh",
+            self.staged / "deploy" / "user_statistics_units.sh",
+        )
         self.manifest = tmp_path / "releases" / f"{SHA}.sha256"
         self.manifest.write_text(_manifest_of(self.staged))
 
@@ -190,6 +194,7 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     ]
     assert order == sorted(order)
     assert "systemctl enable --now fluctara-mail-deliver.timer" in calls
+    assert "systemctl enable --now fluctara-user-statistics.timer" in calls
     assert "Setup Complete" in result.stdout
 
 

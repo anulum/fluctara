@@ -71,6 +71,8 @@ EXEMPT_PREFIXES = (
     "/api/v1/entrainment/bands",
     "/api/v1/entrainment/classify",
     "/api/v1/membership/tiers",
+    # Aggregate, anonymous figures for the website; no account data is returned.
+    "/api/v1/public/statistics",
     "/api/v1/onboarding/goals",
     "/api/v1/onboarding/contraindications",
     "/api/v1/onboarding/experience-levels",

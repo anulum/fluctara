@@ -53,6 +53,7 @@ main() {
   APP_USER="${FLUCTARA_APP_USER:-fluctara}"
   APP_HOME="${FLUCTARA_APP_HOME:-/home/${APP_USER}}"
   SERVICE="${FLUCTARA_SERVICE:-fluctara}"
+  SYSTEMD_DIR="${FLUCTARA_SYSTEMD_DIR:-/etc/systemd/system}"
   HEALTH_URL="${FLUCTARA_HEALTH_URL:-http://127.0.0.1:8000/ready}"
   HEALTH_TIMEOUT="${FLUCTARA_HEALTH_TIMEOUT:-120}"
   # The host is shared: the Rust build gets two jobs at low priority.
@@ -74,6 +75,8 @@ main() {
   # release tree just verified against its manifest.
   # shellcheck source=deploy/env_file.sh
   source "${STAGED_TREE}/deploy/env_file.sh"
+  # shellcheck source=deploy/user_statistics_units.sh
+  source "${STAGED_TREE}/deploy/user_statistics_units.sh"
   load_systemd_env_file "${ENV_FILE}"
 
   APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
@@ -158,6 +161,12 @@ main() {
 
   # Validate the new code + extension + deps BEFORE touching the live service.
   run_as_app "${VENV}/bin/python" -c "from fluctara.server import create_app; import fluctara; app = create_app(); print(f'dry-run OK: fluctara {fluctara.__version__}, {len(app.routes)} routes')"
+
+  # The daily statistics snapshot units: written from this release, so an existing
+  # host gets them on update as a fresh host gets them on setup.
+  write_user_statistics_units "${SYSTEMD_DIR}" "${APP_DIR}" "${ENV_FILE}" "$(dirname "${APP_DB}")"
+  systemctl daemon-reload
+  systemctl enable --now fluctara-user-statistics.timer
 
   # The tree now on disk is the release: record it before the restart.
   printf '%s\n' "${release_sha}" | run_as_app tee "${APP_DIR}/DEPLOYED_SHA" >/dev/null

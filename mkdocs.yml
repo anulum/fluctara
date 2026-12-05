@@ -193,6 +193,7 @@ nav:
     - "WebSocket Endpoints": api/websockets.md
     - "Additional API Domains": api/remaining-endpoints.md
     - "Discovery API": api/discovery.md
+    - "Public Statistics API": api/public-statistics.md
   - "User Guide":
     - "CLI Reference": userguide/cli.md
     - "Configuration": userguide/configuration.md

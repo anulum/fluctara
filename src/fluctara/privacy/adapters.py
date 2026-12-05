@@ -195,6 +195,9 @@ NON_PERSONAL_OR_SEPARATE_AUTHORITY_TABLES: frozenset[str] = frozenset(
         "commerce_deliveries",
         "commerce_purchase_access",
         "commerce_purchase_assets",
+        # Aggregate daily account counts only: no identifier, address or other
+        # personal data, so nothing in it belongs to one person to export or erase.
+        "user_statistics_snapshots",
     }
 )
 

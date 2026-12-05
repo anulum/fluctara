@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-04 — Daily aggregate user statistics and a public registered-user figure)
+
+- `fluctara ops user-statistics-snapshot` records one append-only row of aggregate account counts per UTC day in the new `user_statistics_snapshots` table (Alembic `c3d4e5f6a7b9`; SQLite triggers refuse `UPDATE` and `DELETE`). It reads the auth and billing stores read-only, counts inside SQLite so no address reaches the application, treats accounts holding a `permanent_` team grant as internal, and exits with status 2 without writing when a store is missing.
+- `GET /api/v1/public/statistics` publishes the newest day's external account count with its date, without an account, cacheable for an hour; both values are `null` before the first snapshot.
+- `deploy/user_statistics_units.sh` defines `fluctara-user-statistics.service` and a daily 00:15 UTC timer; `setup.sh` and `update.sh` both install and enable them, and the release sandbox test proves a release writes both units and enables the timer. Documented in the API reference (MkDocs and Sphinx), the CLI reference and `deploy/README.md`.
+- The route is recorded in the surface ledger as server-only, read by the website. The snapshot table is classified as non-personal for data-subject rights: it holds counts only, so it has nothing to export or erase.
+
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 
 - The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.

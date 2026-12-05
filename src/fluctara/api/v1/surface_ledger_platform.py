@@ -61,6 +61,19 @@ PLATFORM_REGISTRATION_RECORDS: tuple[_R, ...] = (
         ),
     ),
     _R(
+        "fluctara.api.v1.public_statistics",
+        "router",
+        _A.PLATFORM,
+        _D.SERVER_ONLY,
+        frozenset({_C.WEBSITE}),
+        (
+            "The website's statistics line reads the newest daily snapshot: "
+            "the number of registered accounts outside the team and its date. "
+            "No account is needed and no personal data is returned; the app "
+            "has no screen for it."
+        ),
+    ),
+    _R(
         "fluctara.api.v1.i18ncompat",
         "router",
         _A.PLATFORM,

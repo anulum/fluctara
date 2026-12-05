@@ -22,6 +22,7 @@ user, application tree, data, environment file and systemd units.
 | API service | `fluctara.service`: uvicorn on `127.0.0.1:8000`, `--proxy-headers --forwarded-allow-ips=127.0.0.1` |
 | Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
 | Mail drain | `fluctara-mail-deliver.timer` (every minute) |
+| User statistics | `fluctara-user-statistics.timer` (daily, 00:15 UTC) |
 | TLS proxy site | the frontend repository's `operations/caddy/fluctara.caddy`, installed by the host operator |
 | Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
 
@@ -219,6 +220,21 @@ touching the network, so the timer can run in production before live mail is
 switched on. Permanent provider rejections are dead-lettered (`status=failed`);
 transient failures are retried with exponential backoff until the retry budget
 is exhausted.
+
+## Daily User Statistics
+
+A oneshot service records one row of aggregate account counts per UTC day in
+`app.db`; the public website shows the external count. It reads the auth and
+billing stores read-only and prints counts only.
+
+| Unit | Role |
+| --- | --- |
+| `fluctara-user-statistics.service` | Runs `fluctara ops user-statistics-snapshot` once |
+| `fluctara-user-statistics.timer` | Triggers the snapshot daily at 00:15 UTC (`Persistent=true`) |
+
+Both `setup.sh` and `update.sh` write the two units from `deploy/user_statistics_units.sh`
+and enable the timer, so an existing host receives them with its next update.
+See [Public Statistics API](../docs/manual/api/public-statistics.md).
 
 Inspect or run it manually:
 

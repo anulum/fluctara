@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEPLOY_FILES = ("release.sh", "update.sh", "env_file.sh")
+DEPLOY_FILES = ("release.sh", "update.sh", "env_file.sh", "user_statistics_units.sh")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -67,6 +67,8 @@ class ReleaseHarness:
         self._seed_venv()
         self.units = tmp_path / "units"
         self.units.mkdir()
+        self.systemd_dir = tmp_path / "systemd"
+        self.systemd_dir.mkdir()
         self.stub_bin = tmp_path / "bin"
         self.stub_bin.mkdir()
         self._seed_system_stubs()
@@ -209,6 +211,7 @@ class ReleaseHarness:
                 "FLUCTARA_STAGING_BASE": str(self.tmp / "staging"),
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
                 "FLUCTARA_APPLY_POLL_SECONDS": "1",
+                "FLUCTARA_SYSTEMD_DIR": str(self.systemd_dir),
             }
         )
         env.update(extra_env or {})
@@ -258,6 +261,12 @@ def test_published_commit_is_staged_verified_and_applied(tmp_path: Path) -> None
     assert f"systemd-run fluctara-release-{sha[:12]}-" in harness.calls
     assert f"systemctl stop fluctara-release-{sha[:12]}-" in harness.calls
     assert not (harness.stage_root / sha).exists()
+    # The release installs the daily statistics snapshot units from the staged tree.
+    service = (harness.systemd_dir / "fluctara-user-statistics.service").read_text()
+    timer = (harness.systemd_dir / "fluctara-user-statistics.timer").read_text()
+    assert f"ExecStart={harness.app_dir}/.venv/bin/fluctara ops user-statistics-snapshot" in service
+    assert "OnCalendar=*-*-* 00:15:00 UTC" in timer
+    assert "systemctl enable --now fluctara-user-statistics.timer" in harness.calls
 
 
 def test_release_runs_the_committed_updater_not_the_working_copy(tmp_path: Path) -> None:

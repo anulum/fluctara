@@ -24,6 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
 ENV_FILE_SH = REPO_ROOT / "deploy" / "env_file.sh"
+STATS_UNITS_SH = REPO_ROOT / "deploy" / "user_statistics_units.sh"
 
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
@@ -49,6 +50,7 @@ def _write_tree(root: Path, files: dict[str, str]) -> None:
         target.write_text(content)
     (root / "deploy").mkdir(exist_ok=True)
     shutil.copyfile(ENV_FILE_SH, root / "deploy" / "env_file.sh")
+    shutil.copyfile(STATS_UNITS_SH, root / "deploy" / "user_statistics_units.sh")
 
 
 def manifest_of(root: Path) -> str:
@@ -90,6 +92,8 @@ class UpdateHarness:
                 tree.pop(rel)
             else:
                 tree[rel] = content
+        self.systemd_dir = tmp_path / "etc" / "systemd" / "system"
+        self.systemd_dir.mkdir(parents=True)
         self.staged = tmp_path / "releases" / NEW_SHA
         _write_tree(self.staged, tree)
         self.manifest = tmp_path / "releases" / f"{NEW_SHA}.sha256"
@@ -172,6 +176,7 @@ class UpdateHarness:
                 "FLUCTARA_HEALTH_TIMEOUT": "4",
                 "FLUCTARA_RELEASE_SHA": NEW_SHA,
                 "FLUCTARA_STAGED_TREE": str(self.staged),
+                "FLUCTARA_SYSTEMD_DIR": str(self.systemd_dir),
             }
         )
         env.update(extra_env or {})
@@ -198,6 +203,15 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
     assert result.returncode == 0, result.stderr
     assert (harness.app_dir / "README.md").read_text() == "docs only\n"
     assert harness.deployed_sha() == NEW_SHA
+    # An existing host receives the daily statistics units from the release itself.
+    timer = (harness.systemd_dir / "fluctara-user-statistics.timer").read_text()
+    assert "OnCalendar=*-*-* 00:15:00 UTC" in timer
+    service = (harness.systemd_dir / "fluctara-user-statistics.service").read_text()
+    assert "fluctara ops user-statistics-snapshot" in service
+    assert f"ReadWritePaths={harness.tmp / 'db'}" in service
+    assert "systemctl enable --now fluctara-user-statistics.timer" in harness.calls
+    timer_enabled = harness.calls.index("fluctara-user-statistics.timer")
+    assert timer_enabled < harness.calls.index("systemctl restart")
     calls = harness.calls
     assert "fluctara ops sqlite-backup" in calls
     for name in ("auth", "billing", "mail", "rights", "delivery", "evidence-graph"):

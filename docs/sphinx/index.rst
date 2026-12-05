@@ -166,6 +166,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/websockets
    api/remaining-endpoints
    api/discovery
+   api/public-statistics
 
 .. toctree::
    :maxdepth: 2

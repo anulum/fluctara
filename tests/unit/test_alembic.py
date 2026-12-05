@@ -14,6 +14,7 @@ import tempfile
 
 from alembic import command
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import DatabaseError
 
 from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
@@ -52,6 +53,7 @@ def test_upgrade_creates_tables() -> None:
     assert "self_tracking_periods" in tables
     assert "self_tracking_events" in tables
     assert "measure_qualification_revisions" in tables
+    assert "user_statistics_snapshots" in tables
     assert "alembic_version" in tables
 
 
@@ -535,3 +537,54 @@ def test_generic_store_version_migration_is_exact_and_reversible() -> None:
     engine.dispose()
     with contextlib.suppress(OSError):
         os.unlink(db_path)
+
+
+def test_user_statistics_migration_is_append_only_and_reversible() -> None:
+    """The snapshot revision adds a table whose rows SQLite refuses to change, and removes it."""
+    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+        db_path = f.name
+    db_url = f"sqlite:///{db_path}"
+    cfg = alembic_config(db_url)
+    command.upgrade(cfg, "e2f3a4b5c6d7")
+    engine = create_engine(db_url)
+    assert "user_statistics_snapshots" not in inspect(engine).get_table_names()
+    engine.dispose()
+
+    command.upgrade(cfg, "c3d4e5f6a7b9")
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO user_statistics_snapshots VALUES "
+                "('2026-12-04', '2026-12-04 00:15:00', 3, 1, 2, 1, 0, 0, 1)"
+            )
+        )
+    refused: list[str] = []
+    for statement in (
+        "UPDATE user_statistics_snapshots SET accounts_total = 4, accounts_external = 3",
+        "DELETE FROM user_statistics_snapshots",
+    ):
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(statement))
+        except DatabaseError as exc:
+            refused.append(str(exc))
+    with engine.connect() as conn:
+        kept = conn.execute(text("SELECT accounts_total FROM user_statistics_snapshots")).scalar()
+    engine.dispose()
+    assert len(refused) == 2
+    assert all("append-only" in message for message in refused)
+    assert kept == 3
+
+    command.downgrade(cfg, "e2f3a4b5c6d7")
+    engine = create_engine(db_url)
+    tables = set(inspect(engine).get_table_names())
+    with engine.connect() as conn:
+        triggers = conn.execute(
+            text("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'user_stat%'")
+        ).fetchall()
+    engine.dispose()
+    with contextlib.suppress(OSError):
+        os.unlink(db_path)
+    assert "user_statistics_snapshots" not in tables
+    assert triggers == []
