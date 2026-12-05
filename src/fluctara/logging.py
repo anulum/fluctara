@@ -25,6 +25,9 @@ import structlog
 
 from fluctara.config import log_format_json
 
+# The name of the root handler ``configure_logging`` installs, so a later call replaces it.
+_ROOT_HANDLER_NAME = "fluctara"
+
 
 def configure_logging(
     level: str = "INFO",
@@ -39,6 +42,10 @@ def configure_logging(
     ``uvicorn``, ``uvicorn.error``, and ``uvicorn.access`` and turns
     propagation back on. ``uvicorn.error`` and ``uvicorn.access`` stay at
     WARNING, as do ``httpcore`` and ``httpx``.
+
+    On the root logger it replaces only the handler an earlier call installed,
+    so calling it again does not duplicate output. Handlers that other code put
+    on the root logger are kept.
 
     Args:
         level: Log level (DEBUG, INFO, WARNING, ERROR).
@@ -85,10 +92,14 @@ def configure_logging(
     )
 
     handler = logging.StreamHandler(sys.stdout)
+    handler.set_name(_ROOT_HANDLER_NAME)
     handler.setFormatter(formatter)
 
     root = logging.getLogger()
-    root.handlers.clear()
+    # Replace only the handler an earlier call installed. A handler someone else put on
+    # the root logger, such as a test's log capture or an exporter, keeps receiving records.
+    for installed in [h for h in root.handlers if h.get_name() == _ROOT_HANDLER_NAME]:
+        root.removeHandler(installed)
     root.addHandler(handler)
     root.setLevel(log_level)
 

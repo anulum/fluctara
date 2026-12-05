@@ -162,6 +162,37 @@ def test_foreign_logger_carries_the_bound_trace_id(monkeypatch: pytest.MonkeyPat
         _restore_logging(saved)
 
 
+def test_configuration_keeps_root_handlers_it_did_not_install() -> None:
+    """A second configuration replaces its own handler and keeps everyone else's.
+
+    A test's log capture is such a handler: ``create_app`` configures logging,
+    and a capture installed before it must still receive the records after it.
+    """
+    saved = _snapshot_logging()
+    root = logging.getLogger()
+    received: list[str] = []
+
+    class _Collector(logging.Handler):
+        """A handler other code installed on the root logger, as a log capture is."""
+
+        def emit(self, record: logging.LogRecord) -> None:
+            """Keep the message of every record that reaches this handler."""
+            received.append(record.getMessage())
+
+    foreign = _Collector(level=logging.INFO)
+    try:
+        root.addHandler(foreign)
+        configure_logging(level="INFO", json_format=True)
+        configure_logging(level="INFO", json_format=True)
+        logging.getLogger("fluctara.test").info("after configuration")
+
+        assert foreign in root.handlers
+        assert received == ["after configuration"]
+        assert [h.get_name() for h in root.handlers].count("fluctara") == 1
+    finally:
+        _restore_logging(saved)
+
+
 def test_format_autodetects_console_when_env_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_LOG_FORMAT", raising=False)
     configure_logging(level="WARNING")

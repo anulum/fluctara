@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-05 — Configuring logging keeps the root handlers it did not install)
+
+- `configure_logging`, which `create_app` calls, emptied the root logger's handler list before adding its own. That also removed any handler other code had put there, such as pytest's log capture or an exporter. So `test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook` saw an empty `caplog` whenever it was the first test in its module to build the app, including when run alone. It passed in CI only because an earlier test built the cached app first.
+- It now names its handler and replaces only that one on a later call, so repeated configuration still writes each line once. Production starts uvicorn with `--factory` and installs no other root handler, so its output is unchanged.
+- `tests/unit/test_logging.py` checks that a handler installed before configuration still receives records after two configurations, and that exactly one of the app's handlers remains.
+
 ### Changed (2026-12-05 — The combined coverage floor rises to 99.40 %)
 
 - The combined coverage gate rises from 99.29 % to 99.40 %, the total the green CI run 47462536784 measured at `b00cdf3d` (99.407 %), floored to two decimals. It changes in `pyproject.toml`, the `coverage-gate` step of `ci-coverage-evidence.yml`, `tools/preflight.py`, the command-parity record, `CONTRIBUTING.md` and the generated figures. No gate is lowered and nothing is excluded.
