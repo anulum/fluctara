@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from array import array
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
@@ -182,6 +183,35 @@ def test_size_scaled_binding_lets_other_python_threads_run(
     assert longest <= MAX_PAUSE_SHARE * span, (
         f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
         "the binding holds the GIL while it computes"
+    )
+
+
+CONVERSION_PAUSE_SHARE = 0.08
+"""The cycle detector reads a list in chunks, so its longest pause is a small share of the call."""
+
+
+def _lomb_scargle_array(samples: int) -> Call:
+    """Build the periodogram call over ``samples`` samples held in a float64 ``array``."""
+    series = array("d", _cyclic(samples))
+    return lambda: fluctara_engine.py_detect_cycles(series, 1.0, 0.001, 0.5)
+
+
+@pytest.mark.parametrize("build", [_lomb_scargle, _lomb_scargle_array], ids=["list", "array"])
+def test_the_cycle_detector_releases_the_gil_while_it_reads_its_input(
+    build: Callable[[int], Call],
+) -> None:
+    """Reading a long sample container into Rust does not stop other threads for its length.
+
+    The conversion used to hold the GIL, a pause that grew with the input to about 15 % of
+    the call. The samples are now read in bounded chunks, and the GIL is left free between
+    chunks long enough for a waiting thread to take it.
+    """
+    call, size = _calibrated(build, 1_024, 8_388_608)
+    longest, span = _longest_pause(call)
+    assert span >= MIN_CALL_S / 2, f"the measured call at size {size} lasted only {span:.3f} s"
+    assert longest <= CONVERSION_PAUSE_SHARE * span, (
+        f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
+        "the binding holds the GIL while it reads its input"
     )
 
 

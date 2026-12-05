@@ -47,6 +47,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
   Five tests that only asserted the removed calls against mocks are gone.
 
+### Fixed (2026-12-05 — The cycle detector no longer holds the GIL while it reads its samples)
+
+- `py_detect_cycles` used to convert its whole input into Rust while holding the GIL, so other Python threads stopped for as long as the read took. That is an O(n) pause, about 15 % of the call, and it grew as the computation got faster. The samples are now read in chunks of 65,536, and the GIL is left free for 100 µs between chunks so a waiting thread can take it.
+  - **Why the free interval:** releasing and at once retaking the lock does not let a waiter in.
+  - **Pause at 2,097,152 samples:** list 38 → 2.5 ms, tuple 37 → 2.4 ms, `array('d')` 51 → 3.4 ms.
+  - **Speed without contention:** unchanged within noise.
+  - **Reading semantics:** a list is read through its own iterator, and any other sequence through Python's iterator, so a change another thread makes between chunks is seen as a Python loop would see it.
+  - **Unchanged:** NumPy arrays, which are not Python sequences, and the refusal of strings, mappings and non-numeric samples.
+- `tests/unit/test_native_gil_release.py` gains a stricter pause bound for the cycle detector: 8 % of the call, for list and `array` inputs. `tests/unit/test_detect_cycles_input.py` pins that every container of the same samples gives the same cycles.
+
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 
 - The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.
