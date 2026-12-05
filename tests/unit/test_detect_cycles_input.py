@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import math
 from array import array
+from collections.abc import Callable, Sequence
 
 import fluctara_engine
 import numpy as np
+import numpy.typing as npt
 import pytest
 
 SAMPLES = 200_000
@@ -32,7 +34,9 @@ def _series(samples: int = SAMPLES) -> list[float]:
     ]
 
 
-def _cycles(data: object) -> object:
+def _cycles(
+    data: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+) -> object:
     """Return the detected cycles of ``data`` at one sample per second."""
     return fluctara_engine.py_detect_cycles(data, 1.0, 0.001, 0.5)
 
@@ -73,5 +77,7 @@ def test_lists_of_every_chunk_shape_are_read_whole() -> None:
 )
 def test_samples_that_are_not_numbers_are_refused(data: object) -> None:
     """A non-numeric sample, a string, ``None`` or a mapping raises ``TypeError``."""
+    # These inputs break the typed signature on purpose, so the binding is called untyped.
+    detect_untyped: Callable[..., object] = fluctara_engine.py_detect_cycles
     with pytest.raises(TypeError):
-        _cycles(data)
+        detect_untyped(data, 1.0, 0.001, 0.5)

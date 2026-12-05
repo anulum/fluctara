@@ -374,7 +374,15 @@ class EEGCompatibilityService:
         """Return band powers from the Rust analyser, or from the identical Python spectrum."""
         if self._engine is not None:
             raw = self._engine.eeg_band_powers(signal)
-            return {band: float(raw[band]) for band in (*_PRIMARY_BANDS, "smr")}
+            spectrum = {
+                "delta": raw["delta"],
+                "theta": raw["theta"],
+                "alpha": raw["alpha"],
+                "beta": raw["beta"],
+                "gamma": raw["gamma"],
+                "smr": raw["smr"],
+            }
+            return {band: spectrum[band] for band in (*_PRIMARY_BANDS, "smr")}
         return _spectrum_band_powers(signal, 256)
 
     def _compute_peak_frequency(self, signal: list[float]) -> float:

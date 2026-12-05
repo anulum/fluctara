@@ -250,7 +250,7 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
 
         with pytest.raises(ValueError, match="normalisation_mode"):
             RustMultiCarrierMixer(carriers, 48000, 0.85, 0.0, "loud")
-        iso_with_ms = [
+        iso_with_ms: list[dict[str, int | float | str]] = [
             {
                 "type": "isochronic",
                 "carrier_hz": 340.0,
@@ -259,7 +259,7 @@ def test_peak_safe_mode_and_edge_ms_rust_python_parity(
                 "edge_ms": 5.0,
             }
         ]
-        iso_with_samples = [
+        iso_with_samples: list[dict[str, int | float | str]] = [
             {
                 "type": "isochronic",
                 "carrier_hz": 340.0,

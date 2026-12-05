@@ -87,7 +87,7 @@ class PhaseLockLoop:
         self.ki = ki
         self.bandwidth = bandwidth
         if _HAS_RUST:
-            self._rust = RustPhaseLockLoop(kp, ki, bandwidth)
+            self._rust: RustPhaseLockLoop | None = RustPhaseLockLoop(kp, ki, bandwidth)
         else:
             self._rust = None
         self._integral = 0.0
@@ -134,7 +134,7 @@ class FrequencyTracker:
         if window < 1:
             raise ValueError("window must be >= 1")
         if _HAS_RUST:
-            self._rust = RustFrequencyTracker(window)
+            self._rust: RustFrequencyTracker | None = RustFrequencyTracker(window)
         else:
             self._rust = None
         self._phases: deque[tuple[float, float]] = deque(maxlen=window)

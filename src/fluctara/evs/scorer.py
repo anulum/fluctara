@@ -14,7 +14,10 @@ session summary all run in Rust; this class only marshals types.
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fluctara_engine import _BaselineReport, _EVSBaseline, _EVSSessionSummary, _EVSSnapshot
 
 try:
     from fluctara_engine import RustEVSScorer
@@ -85,7 +88,7 @@ class EVSScorer:
         with self._lock:
             self._engine.add_baseline_sample(voltage)
 
-    def finalize_baseline(self) -> dict[str, Any] | None:
+    def finalize_baseline(self) -> _EVSBaseline | None:
         """End baseline collection and return its band powers on a session window's scale.
 
         Each baseline window is checked against non-finite samples, the configured
@@ -96,13 +99,13 @@ class EVSScorer:
         counts and the caller-safe refusal reason.
         """
         with self._lock:
-            result: dict[str, Any] | None = self._engine.finalize_baseline()
+            result: _EVSBaseline | None = self._engine.finalize_baseline()
         return result
 
-    def last_baseline_report(self) -> dict[str, Any] | None:
+    def last_baseline_report(self) -> _BaselineReport | None:
         """Return window acceptance/rejection counts and refusal reason from the last baseline."""
         with self._lock:
-            result: dict[str, Any] | None = self._engine.last_baseline_report()
+            result: _BaselineReport | None = self._engine.last_baseline_report()
         return result
 
     @property
@@ -112,32 +115,32 @@ class EVSScorer:
             result: bool = self._engine.has_baseline
         return result
 
-    def add_sample(self, voltage: float) -> dict[str, Any] | None:
+    def add_sample(self, voltage: float) -> _EVSSnapshot | None:
         """Feed one sample and return a snapshot when it completes a scored window.
 
         ``None`` also covers baseline collection, an unelapsed interval, a partial window,
         a missing target and an artifact; only an artifact raises :attr:`artifact_count`.
         """
         with self._lock:
-            result: dict[str, Any] | None = self._engine.add_sample(voltage)
+            result: _EVSSnapshot | None = self._engine.add_sample(voltage)
         return result
 
-    def add_samples(self, voltages: list[float]) -> list[dict[str, Any]]:
+    def add_samples(self, voltages: list[float]) -> list[_EVSSnapshot]:
         """Feed a batch of samples and return every snapshot it produced."""
         with self._lock:
-            result: list[dict[str, Any]] = self._engine.add_samples(voltages)
+            result: list[_EVSSnapshot] = self._engine.add_samples(voltages)
         return result
 
-    def latest_snapshot(self) -> dict[str, Any] | None:
+    def latest_snapshot(self) -> _EVSSnapshot | None:
         """Return the most recent snapshot, or ``None`` before any was produced."""
         with self._lock:
-            result: dict[str, Any] | None = self._engine.latest_snapshot()
+            result: _EVSSnapshot | None = self._engine.latest_snapshot()
         return result
 
-    def history(self, n: int = 50) -> list[dict[str, Any]]:
+    def history(self, n: int = 50) -> list[_EVSSnapshot]:
         """Return the last ``n`` retained snapshots (at least the most recent 7,200 are kept)."""
         with self._lock:
-            result: list[dict[str, Any]] = self._engine.history(n)
+            result: list[_EVSSnapshot] = self._engine.history(n)
         return result
 
     @property
@@ -154,13 +157,13 @@ class EVSScorer:
             result: int = self._engine.artifact_count
         return result
 
-    def session_summary(self, duration_s: float) -> dict[str, Any]:
+    def session_summary(self, duration_s: float) -> _EVSSessionSummary:
         """Summarise the session over a caller-supplied duration, recorded unchecked.
 
         With no snapshots the summary is all zeros and grade ``F``.
         """
         with self._lock:
-            result: dict[str, Any] = self._engine.session_summary(duration_s)
+            result: _EVSSessionSummary = self._engine.session_summary(duration_s)
         return result
 
     def reset(self) -> None:

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 
 import pytest
@@ -30,7 +31,7 @@ def test_public_bridge_preserves_exact_native_log_and_audio_projection(seed: int
     direct = RustSSGFEngine(seed=seed)
     for count in (1, 4):
         actual = [asdict(row) for row in bridge.step(count)]
-        expected = direct.run(count)
+        expected: Sequence[Mapping[str, object]] = direct.run(count)
         assert actual == [{key: row[key] for key in actual[0]} for row in expected]
         assert bridge.audio_mapping() == direct.audio_mapping()
     assert bridge.step_count == 5

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -65,7 +66,7 @@ def _xorshift_gaussian(state: list[int]) -> float:
 
 
 def _simulate_capture(
-    plan: dict[str, Any],
+    plan: Mapping[str, Any],
     per_run_delays_ms: list[float],
     *,
     gain: float = 0.8,
@@ -266,18 +267,14 @@ def test_rust_report_builder_takes_probe_settings_only_as_known_keywords() -> No
     )
     assert defaults_json == explicit_json
 
+    # These calls break the typed signature on purpose, so they use the binding untyped.
+    build_untyped: Callable[..., object] = fluctara_engine.py_build_loopback_timing_report_json
     with pytest.raises(TypeError, match="positional"):
-        fluctara_engine.py_build_loopback_timing_report_json(
-            recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, 48_000
-        )
+        build_untyped(recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, 48_000)
     with pytest.raises(TypeError, match="unexpected keyword argument 'sample_rate'"):
-        fluctara_engine.py_build_loopback_timing_report_json(
-            recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, sample_rate=48_000
-        )
+        build_untyped(recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, sample_rate=48_000)
     with pytest.raises(TypeError):
-        fluctara_engine.py_build_loopback_timing_report_json(
-            recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, repeats="three"
-        )
+        build_untyped(recorded, "Wired Studio Headphones", NOW_ISO, EXPIRES_ISO, repeats="three")
 
 
 def test_mls_2047_loopback_parity_and_default_expiry() -> None:

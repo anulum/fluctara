@@ -10,13 +10,17 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+_rust_weighted_mean: Callable[[Sequence[float], Sequence[float]], float] | None
 try:
-    from fluctara_engine import py_weighted_effectiveness_mean as _rust_weighted_mean
+    from fluctara_engine import py_weighted_effectiveness_mean
 except ImportError:
     _rust_weighted_mean = None
+else:
+    _rust_weighted_mean = py_weighted_effectiveness_mean
 
 
 class ScoreSource(StrEnum):

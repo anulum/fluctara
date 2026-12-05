@@ -61,7 +61,9 @@ def test_tcbo_observer_circular_embedding_and_shift_invariance() -> None:
     p_a = obs_a.compute()
     p_b = obs_b.compute()
     summary = obs_a.topology_summary(24, 60000.0)
-    expected_h1 = float(summary["h1_max_lifetime"])
+    h1_max = summary["h1_max_lifetime"]
+    assert h1_max is not None
+    expected_h1 = float(h1_max)
     expected_p = 1.0 / (1.0 + math.exp(-0.5 * expected_h1))
     assert obs_a.s_h1 == pytest.approx(expected_h1, abs=1e-12)
     assert p_a == pytest.approx(expected_p, abs=1e-12)

@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fluctara_engine import _BrainwaveBand, _ProtocolSnapshot, _ProtocolSummary, _ProtocolTarget
 
 try:
     from fluctara_engine import (
@@ -98,19 +101,19 @@ class ProtocolRunner:
     def current_phase_name(self) -> str | None:
         return self._runner.current_phase_name()
 
-    def current_target(self) -> dict[str, Any] | None:
+    def current_target(self) -> _ProtocolTarget | None:
         return self._runner.current_target()
 
-    def snapshot(self) -> dict[str, Any] | None:
+    def snapshot(self) -> _ProtocolSnapshot | None:
         return self._runner.snapshot()
 
 
-def list_protocols() -> list[dict[str, Any]]:
+def list_protocols() -> list[_ProtocolSummary]:
     _require_rust("list_protocols")
     return py_list_protocols()
 
 
-def brainwave_bands() -> list[dict[str, Any]]:
+def brainwave_bands() -> list[_BrainwaveBand]:
     _require_rust("brainwave_bands")
     return py_brainwave_bands()
 

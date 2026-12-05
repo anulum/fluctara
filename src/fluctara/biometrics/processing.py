@@ -15,7 +15,10 @@ py_heart_brain_coherence (Park et al. 2014)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fluctara_engine import _AdaptationOutcome, _EEGBandPowers, _HRVMetrics
 
 try:
     from fluctara_engine import (
@@ -69,10 +72,10 @@ class BiometricsAnalyzer:
     def hrv_buffer_len(self) -> int:
         return self._hrv.buffer_len()
 
-    def analyze_hrv(self) -> dict[str, Any] | None:
+    def analyze_hrv(self) -> _HRVMetrics | None:
         return self._hrv.analyze()
 
-    def eeg_band_powers(self, signal: list[float]) -> dict[str, Any]:
+    def eeg_band_powers(self, signal: list[float]) -> _EEGBandPowers:
         return self._eeg.band_powers(signal)
 
     def eeg_peak_frequency(self, signal: list[float]) -> float | None:
@@ -165,7 +168,7 @@ class ClosedLoopController:
     def reset(self) -> None:
         self._state.reset()
 
-    def evaluate_rules(self, metrics: list[float], time_s: float) -> list[dict[str, Any]]:
+    def evaluate_rules(self, metrics: list[float], time_s: float) -> list[_AdaptationOutcome]:
         return self._adaptation.evaluate(metrics, time_s)
 
     def rule_count(self) -> int:

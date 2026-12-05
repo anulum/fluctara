@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1019,7 +1020,15 @@ def _calibrate(args: argparse.Namespace) -> int:
 
     elapsed = time.monotonic() - t0
 
-    numeric_bands = [k for k in band_readings[0] if isinstance(band_readings[0][k], (int, float))]
+    # Every band power is numeric; "dominant", the only other key, names a band.
+    numeric_bands: tuple[Literal["delta", "theta", "alpha", "beta", "gamma", "smr"], ...] = (
+        "delta",
+        "theta",
+        "alpha",
+        "beta",
+        "gamma",
+        "smr",
+    )
     avg_powers: dict[str, float] = {}
     for band in numeric_bands:
         vals = [r[band] for r in band_readings]
@@ -1027,8 +1036,8 @@ def _calibrate(args: argparse.Namespace) -> int:
 
     print(f"Calibration complete in {elapsed:.2f}s ({len(band_readings)} windows)")
     print("Baseline band powers (uV^2):")
-    for band, power in sorted(avg_powers.items()):
-        print(f"  {band:>10}: {power:.4f}")
+    for name, power in sorted(avg_powers.items()):
+        print(f"  {name:>10}: {power:.4f}")
     return 0
 
 

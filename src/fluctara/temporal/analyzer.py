@@ -148,7 +148,7 @@ class TemporalAnalyzer:
             ts = list(buf.timestamps)
             sr = len(ts) / max(ts[-1] - ts[0], 1e-6)
             raw = _rust_detect_cycles(values, sr, min_freq, max_freq)
-            cycles = []
+            cycles: list[dict[str, Any]] = []
             for item in raw if isinstance(raw, list) else []:
                 freq, period, amplitude, power = item
                 cycles.append(

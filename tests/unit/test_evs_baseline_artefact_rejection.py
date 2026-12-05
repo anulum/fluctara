@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,9 @@ from fastapi.testclient import TestClient
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+
+if TYPE_CHECKING:
+    from fluctara_engine import _EVSBaseline
 
 
 def _alpha(n: int, sr: float = 256.0, amplitude: float = 20.0) -> list[float]:
@@ -32,7 +36,7 @@ def _inject_blink(samples: list[float], start: int, width: int, peak_uv: float) 
     return out
 
 
-def _baseline(scorer: EVSScorer, samples: list[float]) -> dict[str, float] | None:
+def _baseline(scorer: EVSScorer, samples: list[float]) -> _EVSBaseline | None:
     """Collect ``samples`` into ``scorer`` and finalise the baseline."""
     scorer.start_baseline()
     for v in samples:

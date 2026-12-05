@@ -15,7 +15,7 @@ installed, renders and refusals are compared with the engine directly.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
@@ -346,8 +346,10 @@ def test_carriers_are_refused_with_the_engine_exception_class(
         import fluctara_engine
     except ImportError:
         return
+    # The refused carriers are invalid on purpose, so the binding is called untyped.
+    mixer_untyped: Callable[..., object] = fluctara_engine.RustMultiCarrierMixer
     with pytest.raises(error):
-        fluctara_engine.RustMultiCarrierMixer([dict(carrier)], 44_100, 0.85, 1.0)
+        mixer_untyped([dict(carrier)], 44_100, 0.85, 1.0)
 
 
 @pytest.mark.parametrize(

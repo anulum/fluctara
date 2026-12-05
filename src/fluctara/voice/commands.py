@@ -378,13 +378,13 @@ class VoiceCommandParser(PersistentEngineMixin):
         for cp, rx in _COMPILED:
             m = rx.search(text)
             if m:
-                groups = m.groups()
+                matched = m.groups()
                 params = {}
                 for i, name in enumerate(cp.param_names):
-                    if i < len(groups) and groups[i] is not None:
-                        params[name] = groups[i].strip()
+                    if i < len(matched) and matched[i] is not None:
+                        params[name] = matched[i].strip()
                 response = cp.response_template
-                for i, g in enumerate(groups):
+                for i, g in enumerate(matched):
                     if g is not None:
                         response = response.replace(f"{{{i}}}", g.strip())
                 return cp.intent, cp.category, params, response, 1.0

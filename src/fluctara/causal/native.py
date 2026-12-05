@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
-from typing import Literal, NamedTuple, cast
+from typing import Literal, NamedTuple
 
 KernelBackend = Literal["auto", "python", "rust"]
 
@@ -71,10 +71,7 @@ def bounded_probability(
     """Compute the frozen bounded intervention probability."""
 
     if _use_rust(backend):
-        return cast(
-            float,
-            _rust_probability(features, coefficients, baseline, strength, minimum, maximum),
-        )
+        return _rust_probability(features, coefficients, baseline, strength, minimum, maximum)
     if not features or len(features) != len(coefficients):
         raise ValueError("features and coefficients must have equal non-zero length")
     values = (*features, *coefficients, baseline, strength, minimum, maximum)
@@ -103,16 +100,13 @@ def deterministic_draw(
     """Derive a counter-based uniform draw from immutable decision identity."""
 
     if _use_rust(backend):
-        return cast(
-            float,
-            _rust_draw(
-                assignment_seed_sha256,
-                protocol_sha256,
-                participant_sha256,
-                decision_index,
-                history_sha256,
-                policy_state_sha256,
-            ),
+        return _rust_draw(
+            assignment_seed_sha256,
+            protocol_sha256,
+            participant_sha256,
+            decision_index,
+            history_sha256,
+            policy_state_sha256,
         )
     hasher = hashlib.sha256()
     for value in (
@@ -217,9 +211,6 @@ def wcls_constant_effect(
     """Estimate a constant marginal effect with stabilised WCLS and HAC error."""
 
     if _use_rust(backend):
-        result = cast(
-            tuple[float, float, float, float, float],
-            _rust_wcls(actions, propensities, outcomes, centring_probability, hac_lag),
-        )
+        result = _rust_wcls(actions, propensities, outcomes, centring_probability, hac_lag)
         return KernelEstimate(*result)
     return _python_wcls(actions, propensities, outcomes, centring_probability, hac_lag)

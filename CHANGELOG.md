@@ -14,6 +14,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — The compiled engine's stub types every member, with no catch-all)
+
+- **The stub is complete.** `fluctara-rs/crates/fluctara-python/fluctara_engine.pyi` now declares all 56 classes and 115 functions the engine exports, with their real parameter names, defaults and types. The interim module `__getattr__`, which typed every undeclared member as `Any`, is gone.
+- **CI checks every member.** The compiled-path CI job runs `mypy.stubtest` without `--ignore-missing-stub`. Its allowlist (`stubtest-allowlist.txt`) admits only the compiled submodule that the package re-exports.
+- **Dict returns.** A value the bindings build as a dict is a `TypedDict` keyed exactly as their `set_item` calls are; examples are HRV metrics, EVS snapshots, Kuramoto snapshots and loopback analyses. Its value types were recorded over the engine's 197 backend test files and checked against the binding source.
+  - Fields the bindings store as an `Option` include `None`.
+  - The Tonnetz pitch classes are `bytes`, as PyO3 returns a `[u8; 3]`.
+- **Parameters.** Callbacks, the studio streams' validated numbers, and the loopback report's keyword options are typed from the binding bodies. `py_detect_cycles` takes a sequence of numbers or a float64 or float32 NumPy array, as its binding reads them.
+- **What the complete stub surfaced in the backend:**
+  - three redundant `cast`s, now removed;
+  - two import fallbacks that rebound engine names to `None`, now typed as optional;
+  - a list assigned where an array was declared;
+  - two variables reused for different types, now renamed;
+  - the coach's engine attribute, now a small `Protocol`, so its test double satisfies it;
+  - the band-power and EVS wrappers, now typed with the engine's exact dicts.
+- **Tests.**
+  - Three tests call the bindings with deliberately invalid arguments. They now do so through an explicitly untyped view of the callable, and a comment says why.
+  - `tests/unit/test_engine_stub.py` also checks that the stub has no catch-all.
+  - `mypy --strict` on the CI scope reports nothing it did not report before.
+
 ### Fixed (2026-12-05 — Configuring logging keeps the root handlers it did not install)
 
 - `configure_logging`, which `create_app` calls, emptied the root logger's handler list before adding its own. That also removed any handler other code had put there, such as pytest's log capture or an exporter. So `test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook` saw an empty `caplog` whenever it was the first test in its module to build the app, including when run alone. It passed in CI only because an earlier test built the cached app first.

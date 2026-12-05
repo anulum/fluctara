@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import math
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
+    from fluctara_engine import _EEGBandPowers
+
     from fluctara.sessions.models import SessionState
     from fluctara.sessions.orchestrator import SessionOrchestrator
 
@@ -111,12 +113,12 @@ def test_live_sized_packets_yield_eeg_band_powers_with_the_real_analyzer() -> No
     from fluctara.biometrics.processing import BiometricsAnalyzer
     from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 
-    seen: list[dict[str, Any]] = []
+    seen: list[_EEGBandPowers] = []
 
     class RecordingAnalyzer(BiometricsAnalyzer):
         """The compiled analyzer, recording the bands it computes."""
 
-        def eeg_band_powers(self, signal: list[float]) -> dict[str, Any]:
+        def eeg_band_powers(self, signal: list[float]) -> _EEGBandPowers:
             bands = super().eeg_band_powers(signal)
             seen.append(bands)
             return bands

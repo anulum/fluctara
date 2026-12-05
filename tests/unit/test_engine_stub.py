@@ -5,13 +5,13 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — The compiled engine's stub declares what the typed wrappers use
-"""The engine stub declares every engine name the typed wrappers import.
+"""The engine stub declares every engine member, with no fallback for undeclared names.
 
-The stub ships in the engine wheel and mypy reads it from the binding crate, so
-the wrappers in ``src/fluctara`` are typed against it rather than against an
-untyped module. CI also runs ``mypy.stubtest`` against the built engine, which
-checks each declared signature; this test checks, without the engine, that the
-stub keeps declaring every name those wrappers import.
+The stub ships in the engine wheel and mypy reads it from the binding crate, so the
+wrappers in ``src/fluctara`` are typed against it rather than against an untyped module.
+CI also runs ``mypy.stubtest`` against the built engine, which checks that the stub
+declares every member with its signature; these tests check, without the engine, that
+the stub keeps declaring what the wrappers import and offers no catch-all.
 """
 
 from __future__ import annotations
@@ -58,9 +58,22 @@ def test_every_engine_name_the_typed_wrappers_import_is_declared() -> None:
 
 
 def test_every_declared_engine_class_is_final() -> None:
-    """PyO3 classes cannot be subclassed, and the stub says so."""
-    classes = [node for node in _stub_declarations().values() if isinstance(node, ast.ClassDef)]
+    """PyO3 classes cannot be subclassed, and the stub says so for each one."""
+    # The TypedDicts describe the dicts the engine returns; only the PyO3 classes are final.
+    classes = [
+        node
+        for node in _stub_declarations().values()
+        if isinstance(node, ast.ClassDef)
+        and not any(isinstance(base, ast.Name) and base.id == "TypedDict" for base in node.bases)
+    ]
     assert classes
     for node in classes:
         decorators = {d.id for d in node.decorator_list if isinstance(d, ast.Name)}
         assert "final" in decorators, f"{node.name} is not marked @final"
+
+
+def test_the_stub_has_no_catch_all_for_undeclared_names() -> None:
+    """With no module ``__getattr__``, an undeclared name is an error, not ``Any``."""
+    tree = ast.parse(STUB.read_text(encoding="utf-8"))
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert "__getattr__" not in functions

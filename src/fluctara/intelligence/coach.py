@@ -14,9 +14,19 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Protocol
 
 from fluctara.intelligence.dose_response import DoseResponseModel
 from fluctara.intelligence.dose_response_advisor import DoseResponseAdvisor
+
+
+class _ResponseEngine(Protocol):
+    """What the coach asks of the on-device language engine, called positionally."""
+
+    def generate_response(
+        self, system_prompt: str, user_message: str, biometric_context: str, /
+    ) -> str:
+        """Return the engine's reply to ``user_message`` under ``system_prompt``."""
 
 
 class CoachingStyle(StrEnum):
@@ -67,7 +77,7 @@ class BrainCoach:
         """Load the local model named by ``FLUCTARA_ARCANE_MODEL``; templates answer without it."""
         self._sessions: dict[str, CoachSession] = {}
         self._dose_advisor = DoseResponseAdvisor()
-        self._engine = None
+        self._engine: _ResponseEngine | None = None
         model_path = os.environ.get("FLUCTARA_ARCANE_MODEL")
         if not model_path:
             return

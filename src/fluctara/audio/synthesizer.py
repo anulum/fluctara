@@ -738,7 +738,7 @@ class AudioSynthesizer:
         c_engine = RustChaosEngine(chaos.attractor_type, chaos.dt)
         if chaos.initial_state:
             c_engine.set_state(*chaos.initial_state)
-        left, right = engine.generate_chaos_modulated(
+        chaos_left, chaos_right = engine.generate_chaos_modulated(
             params.carrier_hz,
             params.beat_hz,
             params.amplitude,
@@ -747,7 +747,7 @@ class AudioSynthesizer:
             intensity,
             int(self.sample_rate * duration_s),
         )
-        return np.array(left, dtype=np.float32), np.array(right, dtype=np.float32)
+        return np.array(chaos_left, dtype=np.float32), np.array(chaos_right, dtype=np.float32)
 
     def isochronic_chaos(
         self, params: IsochronicParams, chaos: ChaosParams, intensity: float, duration_s: float

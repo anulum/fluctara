@@ -15,6 +15,7 @@ import json
 import math
 import shutil
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -448,7 +449,7 @@ def test_pyo3_and_wasm32_artifact_pipeline_parity_and_latency(tmp_path: Path) ->
     # PyO3 reference: 8-ch Online ASR across 8 blocks of 128 samples.
     py_pipe8 = fluctara_engine.RustArtifactPipeline(fs, 8, imu_axes=3)
     py_pipe8.calibrate_asr(cal)
-    py_blocks8: list[tuple[list[list[float]], dict[str, Any]]] = []
+    py_blocks8: list[tuple[list[list[float]], Mapping[str, object]]] = []
     for blk in range(8):
         s, e = blk * 128, (blk + 1) * 128
         py_blocks8.append(
@@ -457,7 +458,7 @@ def test_pyo3_and_wasm32_artifact_pipeline_parity_and_latency(tmp_path: Path) ->
 
     # PyO3 reference: 4-ch Muse fallback across 2 blocks of 128 samples.
     py_pipe4 = fluctara_engine.RustArtifactPipeline(fs, 4, imu_axes=3)
-    py_blocks4: list[tuple[list[list[float]], dict[str, Any]]] = []
+    py_blocks4: list[tuple[list[list[float]], Mapping[str, object]]] = []
     for blk in range(2):
         s, e = blk * 128, (blk + 1) * 128
         py_blocks4.append(

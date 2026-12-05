@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — mypy.stubtest allowlist for the compiled engine's stub
+#
+# maturin installs the compiled module as fluctara_engine/fluctara_engine.<abi>.so and
+# re-exports it from the package. The package stub declares every member, so the
+# compiled submodule needs no stub of its own; it is the only allowed difference.
+fluctara_engine.fluctara_engine
