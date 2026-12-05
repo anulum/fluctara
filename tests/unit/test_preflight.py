@@ -122,7 +122,7 @@ class TestGateRoster:
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
         """The coverage gate enforces the CI floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=99.29" in cmd
+        assert "--cov-fail-under=99.40" in cmd
         assert "--cov-precision=2" in cmd
 
 
@@ -338,7 +338,7 @@ class TestMain:
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 2
-        assert "--cov-fail-under=99.29" in pytest_calls[0]
+        assert "--cov-fail-under=99.40" in pytest_calls[0]
         assert pytest_calls[1].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(

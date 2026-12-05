@@ -32,7 +32,7 @@ jobs:
         with:
           pattern: coverage-data-*
           merge-multiple: true
-      - name: Combine shard coverage and enforce the 99.29% floor
+      - name: Combine shard coverage and enforce the 99.40% floor
         # Guard all producer files: fourteen shards, one PostgreSQL runtime file,
         # one compiled-runtime file and one Studio runtime file. A missing producer could
         # otherwise pass falsely.
@@ -383,7 +383,7 @@ jobs:
           coverage report \
             --include='src/fluctara/sleep/suite.py,src/fluctara/sleep/orm_store.py,src/fluctara/sleep/observations.py,src/fluctara/sleep/clock_rules.py,src/fluctara/api/v1/sleep.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --show-missing --precision=2 --fail-under=99.29
+          coverage report --show-missing --precision=2 --fail-under=99.40
       - name: Keep the combined coverage report
         if: ${{ !cancelled() && hashFiles('coverage-combined.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

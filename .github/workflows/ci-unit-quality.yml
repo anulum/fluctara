@@ -409,7 +409,7 @@ jobs:
   # kernels, intelligence, HDF5 research export, EVS, SCPN and SSGF surfaces.
   # Studio's actual native renderer is present in every shard; native-absent
   # refusal probes isolate their imports. `coverage-gate` combines seventeen files
-  # (including PostgreSQL and Studio) and enforces the 99.29 % floor on the union.
+  # (including PostgreSQL and Studio) and enforces the 99.40 % floor on the union.
   # No xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. When the planner
   # warns that a shard outgrows its target, raise the matrix and the plan count.
@@ -483,8 +483,8 @@ jobs:
           SHARD: ${{ matrix.shard }}
           FLUCTARA_THREAD_CPU_REPORT: shard-report/coverage/threads-${{ matrix.shard }}.jsonl
         # --cov-fail-under=0 because a single shard sees only ~1/14 of the tests
-        # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
-        # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates
+        # and would otherwise trip pyproject's fail_under=99.40; the gate enforces
+        # 99.40 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
         # without their being hung.
         run: |

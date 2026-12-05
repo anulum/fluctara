@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — The combined coverage floor rises to 99.40 %)
+
+- The combined coverage gate rises from 99.29 % to 99.40 %, the total the green CI run 47462536784 measured at `b00cdf3d` (99.407 %), floored to two decimals. It changes in `pyproject.toml`, the `coverage-gate` step of `ci-coverage-evidence.yml`, `tools/preflight.py`, the command-parity record, `CONTRIBUTING.md` and the generated figures. No gate is lowered and nothing is excluded.
+
 ### Added (2026-12-05 — Tests for the webhook and statistics branches left without one)
 
 - A Terra delivery that arrives while the same signed delivery is still being processed is answered 503 with `Retry-After: 2`. The test sends it from inside the first delivery's processing, through a second app that shares the replay store; only the first event is kept.

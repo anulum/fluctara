@@ -66,7 +66,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device �
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
-| **Test Coverage** | <!-- metric:total_tests -->17,000+<!-- /metric --> test functions (<!-- metric:python_tests -->16,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.29 %<!-- /metric --> combined coverage floor in CI |
+| **Test Coverage** | <!-- metric:total_tests -->17,000+<!-- /metric --> test functions (<!-- metric:python_tests -->16,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust), <!-- metric:coverage_floor -->99.40 %<!-- /metric --> combined coverage floor in CI |
 | **Feature Reference (27)** | Heun integrator, Welch PSD, sample/permutation entropy, DFA, 1/f slope, chirped beats, ISO 226, stochastic resonance, PLV, RSA, artifact classifier, heart-brain coherence, IAF-relative, closed-loop PID, sigmoid, adverse events, ultradian BRAC, dose-response, washout, reproducibility, polyvagal, sleep debt, neural efficiency, Discovery Engine, Session Context |
 
 ## Architecture
@@ -276,7 +276,7 @@ collects more instances because many are parametrised.
 
 CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
 and 3.13, and on 3.12 as an eight-way sharded coverage run whose partials are
-combined and gated at <!-- metric:coverage_floor -->99.29 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
+combined and gated at <!-- metric:coverage_floor -->99.40 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 The Python test extra installs HTTPX2 for Starlette's `TestClient`. To run the
@@ -339,7 +339,7 @@ Health check: `GET /health`
 | `python-gates` | exact-coverage gates of the catalogue, figure sweep (its seven test modules in parallel traced processes), paid audiovisual, paid-asset, recovery and non-compliant-files tooling (3.11) |
 | `coverage (0–13)` | full suite on 3.12, fourteen duration-balanced module shards, each writing a partial coverage file |
 | `shard-timings`, `rust-shard-timings` | record each module's duration from the shards' JUnit reports; a push to main saves them for the next plan |
-| `coverage-gate` | combines the shard partials, enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union and keeps the combined report as JSON for the list of files still short of 100 % |
+| `coverage-gate` | combines the shard partials, enforces the <!-- metric:coverage_floor -->99.40 %<!-- /metric --> coverage floor on the union and keeps the combined report as JSON for the list of files still short of 100 % |
 | `native-runtime` | builds the Rust extension wheel and host-core artifacts once and plans the eight Rust-path shards from recorded module durations |
 | `python-with-rust` | compiled-path gates and the Rust-runtime coverage artifact, on the shared extension |
 | `python-with-rust-suite (0–7)` | full suite against the shared Rust extension, eight duration-balanced module shards |
