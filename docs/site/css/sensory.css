@@ -1469,7 +1469,9 @@
   gap: 5px;
 }
 
-.tbl-dev {
+/* Generated rows drop the class; `:where` keeps the specificity of `.tbl-dev`. */
+.tbl-dev,
+.dl > :where(span) {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1742,7 +1744,8 @@
 }
 
 .dev-card.is-deep-target,
-.tbl-dev:target {
+.tbl-dev:target,
+.dl > :where(span):target {
   border-color: var(--dir-loop);
   box-shadow: 0 0 0 2px var(--dir-loop);
 }

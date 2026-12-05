@@ -26,6 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Alembic's offline SQL for PostgreSQL (`alembic upgrade --sql`) creates the user statistics table and its checks without the SQLite-only append-only triggers.
 - Each test fails when its branch is broken: the route's in-progress answer removed, the service's in-progress branch removed, fractional timestamps accepted, parts without `=` not skipped, triggers on every dialect.
 
+### Changed (2026-12-05 — `/sensory/` gains 1,164 bytes of headroom under its unchanged 45,000-byte budget, with no visible change)
+
+- `docs/site/sensory/index.html` was 44,976 bytes against its 45,000-byte budget. It is now 43,836. The budget is unchanged.
+- **Device rows.** The generated device rows of the interface table no longer carry `class="tbl-dev"`, which saves 784 bytes. `sensory.css` styles them as `.dl > :where(span)`, with the same specificity as `.tbl-dev`. The rows that `sensory-map.js` builds keep the class, and the script is unchanged.
+- **Indentation.** The generator drops the leading spaces the shared page shell indents its lines with, which saves 356 bytes. A newline already separates those lines, so the spaces rendered nothing. The generator refuses to strip a page that holds preformatted text.
+- **Proof.** Base and candidate render pixel-identical full pages, with identical accessibility snapshots of the body map, the interface table and `<main>`. That holds at 20 widths on both sides of every layout breakpoint, from 360 to 1,600 px, with JavaScript on and off, under both reduced-motion preferences. A base-against-base control is identical in all 80 cases. With the new markup but the old stylesheet, every no-JavaScript case differs.
+
 ### Added (2026-12-04 — Daily aggregate user statistics and a public registered-user figure)
 
 - `fluctara ops user-statistics-snapshot` records one append-only row of aggregate account counts per UTC day in the new `user_statistics_snapshots` table (Alembic `c3d4e5f6a7b9`; SQLite triggers refuse `UPDATE` and `DELETE`). It reads the auth and billing stores read-only, counts inside SQLite so no address reaches the application, treats accounts holding a `permanent_` team grant as internal, and exits with status 2 without writing when a store is missing.

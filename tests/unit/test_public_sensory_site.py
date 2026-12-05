@@ -47,6 +47,7 @@ from tools.public_sensory_site import (
     project_integration_status,
     render_html,
     self_test,
+    strip_line_indentation,
     validate_rendered_html,
     validate_snapshot,
 )
@@ -465,11 +466,13 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     assert MANUFACTURER_LINK_HINT in html
 
     # Parse every static table device span and assert its status chip matches DEVICE_CATALOG.
-    dev_spans = re.findall(
-        r'<span class="tbl-dev"(.*?)</span>(?=\s*<span class="tbl-dev"|</div>)',
-        html,
-        flags=re.DOTALL,
-    )
+    dev_spans = [
+        span
+        for device_list in re.findall(r'<div class="dl">(.*?)</div>', html, flags=re.DOTALL)
+        for span in re.findall(
+            r"<span((?: id=\"[^\"]*\")?>.*?)</span>", device_list, flags=re.DOTALL
+        )
+    ]
     assert len(dev_spans) >= len(DEVICE_CATALOG)
 
     seen_catalog_devices: set[str] = set()
@@ -846,3 +849,20 @@ def test_build_snapshot_without_figure_overrides_falls_back_to_spec_positions() 
         validate_rendered_html(valid_html.replace('id="polar_h10"', 'data-x="polar_h10"', 1))
     with pytest.raises(SensorySiteError, match="missing static loop anchor"):
         validate_rendered_html(valid_html.replace('id="loop-sws-plas"', 'data-x="loop-sws"', 1))
+
+
+def test_shell_indentation_is_stripped_only_where_whitespace_collapses() -> None:
+    """Leading spaces go from every line; a preformatted element refuses the strip."""
+    assert strip_line_indentation("<head>\n  <meta>\n    <title>x</title>\n</head>") == (
+        "<head>\n<meta>\n<title>x</title>\n</head>"
+    )
+    for preformatted in ("<pre>\n  kept</pre>", "<TEXTAREA>\n  kept</TEXTAREA>"):
+        with pytest.raises(SensorySiteError, match="preformatted text"):
+            strip_line_indentation(preformatted)
+
+
+def test_generated_device_rows_carry_no_class_and_no_indentation() -> None:
+    """The committed page spends no bytes on the device-row class or on line indentation."""
+    html = SENSORY_HTML.read_text(encoding="utf-8")
+    assert 'class="tbl-dev"' not in html
+    assert not [line for line in html.split("\n") if line.startswith(" ")]

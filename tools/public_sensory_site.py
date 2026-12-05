@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -694,7 +695,8 @@ def _render_device_cell(
             link_html = f' <a href="#{_esc_attr(str(dt_val))}">↑</a>'
         else:
             link_html = ""
-        parts.append(f'<span class="tbl-dev"{id_attr}>{name_html} {chip_html}{link_html}</span>')
+        # Styled as `.dl > :where(span)`; the class would cost 16 bytes on each of ~50 devices.
+        parts.append(f"<span{id_attr}>{name_html} {chip_html}{link_html}</span>")
     return f'<div class="dl">{"".join(parts)}</div>'
 
 
@@ -1030,9 +1032,23 @@ def render_html(
         + body
         + footer(1, CANONICAL_URL)
     )
-
+    html = strip_line_indentation(html)
     validate_rendered_html(html)
     return html
+
+
+def strip_line_indentation(html: str) -> str:
+    """Drop the leading spaces the shared page shell indents its lines with.
+
+    A newline already separates the lines, so the spaces after it collapse into that
+    one space and render nothing. That holds only where whitespace collapses, so a
+    page with a preformatted element is refused rather than altered.
+    """
+    if re.search(r"<(?:pre|textarea)\b", html, flags=re.IGNORECASE):
+        raise SensorySiteError(
+            "sensory/index.html: cannot strip indentation around preformatted text"
+        )
+    return "\n".join(line.lstrip(" ") for line in html.split("\n"))
 
 
 def validate_rendered_html(html: str) -> None:
