@@ -2008,14 +2008,15 @@
 
 .eeg-stage {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 372px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 
 .eeg-svg {
   width: 100%;
-  max-width: 280px;
+  /* 280 user units at up to 372 px render the 10.25-unit labels at 13.1 px. */
+  max-width: 372px;
   height: auto;
   display: block;
   margin-inline: auto;
@@ -2047,7 +2048,7 @@
 
 .eeg-orient {
   fill: var(--sensory-muted);
-  font: 600 9.5px/1 var(--sensory-mono);
+  font: 600 10.25px/1 var(--sensory-mono);
 }
 
 .eeg-node .eeg-dot {
@@ -2071,12 +2072,12 @@
 
 .eeg-lbl-active {
   fill: var(--on-accent);
-  font: 700 9.5px/1 var(--sensory-mono);
+  font: 700 10.25px/1 var(--sensory-mono);
 }
 
 .eeg-lbl-ref {
   fill: var(--text-primary);
-  font: 700 9.5px/1 var(--sensory-mono);
+  font: 700 10.25px/1 var(--sensory-mono);
 }
 
 .eeg-meta-head {
@@ -2202,6 +2203,13 @@
   grid-template-columns: 1fr;
 }
 
+/* The 372 px montage leaves its notes column too narrow below 1400 px: stack them. */
+@media (max-width: 1400px) {
+  .eeg-stage {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Responsive tablet & redesigned mobile layout (zero overflow at 390px) ── */
 @media (max-width: 980px) {
   .sensory-header,
@@ -2223,6 +2231,14 @@
 @media (max-width: 640px) {
   .sensory-main .container.sensory-wide {
     padding-inline: 14px;
+  }
+
+  /* On a phone the montage takes up to 16 px of the section's 22 px padding on each
+     side, so its labels stay at 12 px or more at 390 px; it centres when there is room. */
+  .eeg-svg {
+    width: calc(100% + 32px);
+    max-width: 372px;
+    margin-inline: max(-16px, calc((100% - 372px) / 2));
   }
 
   .body-svg .callout-line,

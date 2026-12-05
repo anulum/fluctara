@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-05 — EEG 10–20 montage labels read at 12 px or more on desktop and on a 390 px phone)
+
+- The electrode and orientation labels of the `/sensory/` EEG 10–20 montage rendered at 9.03 px everywhere: 9.5-unit text in a 280-unit figure capped at 280 px. The figure now grows to 372 px and its labels to 10.25 units, which still fit inside the existing discs, so they read at 13.1 px from 430 px wide upward and at 12.2 px on a 390 px phone. No electrode moved and no label overlaps another, in any montage or cranial mode.
+- On a phone the figure uses up to 16 px of the section padding on each side and stays centred when there is room; below 1,400 px the montage notes sit under the figure instead of beside it, so the notes column is never squeezed. Nothing overflows at 390 px.
+- `tests/e2e/test_public_sensory_page.py` checks every montage at 1440 px and at 390 px: labels at 12 px or more, inside their discs, never overlapping, and the figure inside the viewport. The previous styles fail it at 9.03 px.
+
 ### Changed (2026-12-05 — The opt-in mixer field is spelt `normalisation_mode`)
 
 - The opt-in carrier gain mode added on 2026-12-04 is now `normalisation_mode` on `POST /api/v1/audio/mix`, `MultiCarrierMixer`, `AudioSynthesizer`, the generator streams and the LUT mixer. In Rust it is `MixerConfig::normalisation_mode` with `MixNormalisationMode`, and in the PyO3 engine the keyword is `normalisation_mode`. This matches the project's British spelling, which the same mixer already uses for `loudness_normalise`. The American spelling was never released, so no alias is kept. A request that still sends it is not refused yet: the field is ignored, like any unknown `MixRequest` field, and the request runs in the default `rms` mode.

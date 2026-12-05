@@ -555,6 +555,43 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         dl_page.context.close()
 
 
+_EEG_LABEL_AUDIT_JS = r"""() => {
+  const svg = document.getElementById('eeg-1020-svg');
+  const m = svg.getScreenCTM();
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  const labels = [...svg.querySelectorAll('.eeg-node text')];
+  const boxes = labels.map(t => [t.getBoundingClientRect(),
+                                 t.parentElement.querySelector('circle').getBoundingClientRect()]);
+  let outside = 0;
+  let overlaps = 0;
+  boxes.forEach(([b, disc], i) => {
+    if (b.left < disc.left - 0.5 || b.right > disc.right + 0.5) outside += 1;
+    boxes.slice(i + 1).forEach(([o]) => {
+      const apartX = b.right <= o.left || o.right <= b.left;
+      const apartY = b.bottom <= o.top || o.bottom <= b.top;
+      if (!apartX && !apartY) overlaps += 1;
+    });
+  });
+  const sizes = labels.map(t => parseFloat(getComputedStyle(t).fontSize) * scale);
+  return {count: labels.length, minPx: Math.min(...sizes), outside, overlaps,
+          right: svg.getBoundingClientRect().right};
+}"""
+
+
+def _assert_eeg_labels_legible(page: Page, montage: str, viewport_width: int) -> None:
+    """Assert that every labelled electrode of ``montage`` reads at 12 px or more.
+
+    The labels sit inside their discs, never overlap each other, and the figure
+    stays inside the viewport.
+    """
+    audit = page.evaluate(_EEG_LABEL_AUDIT_JS)
+    assert audit["count"] > 0, f"{montage}: no electrode labels"
+    assert audit["minPx"] >= 12.0, f"{montage} at {viewport_width}px: label {audit['minPx']:.2f}px"
+    assert audit["outside"] == 0, f"{montage}: {audit['outside']} labels outside their discs"
+    assert audit["overlaps"] == 0, f"{montage}: {audit['overlaps']} overlapping labels"
+    assert audit["right"] <= viewport_width, f"{montage}: figure ends at {audit['right']}px"
+
+
 def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
     public_page: Page, public_site_url: str
 ) -> None:
@@ -635,6 +672,7 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
                 )
             )
             assert active_sites == expected_sites, f"{dt_val}: {active_sites} != {expected_sites}"
+            _assert_eeg_labels_legible(page, dt_val, 1440)
         page.locator('.eeg-btn[data-montage="muse_s"]').click()
         assert "Athena has not been tested" in (page.locator("#eeg-meta").text_content() or "")
 
@@ -656,6 +694,9 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
         mob_page.locator('#mobile-site-strip .mob-site-btn[data-mob-site="scalp-eeg"]').click()
         assert mob_page.locator("#insp-title").text_content() == "EEG"
         mob_page.locator('.fig-btn[data-figure="female"]').click()
+        for dt_val in expected_montages:
+            mob_page.locator(f'.eeg-btn[data-montage="{dt_val}"]').click()
+            _assert_eeg_labels_legible(mob_page, dt_val, 390)
         mob_page.locator('.eeg-btn[data-montage="neurosity_crown"]').click()
         assert mob_page.evaluate("document.documentElement.scrollWidth") <= 390
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
