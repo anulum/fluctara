@@ -91,6 +91,20 @@ class TestWebhookSignature:
         assert eng.verify_webhook_signature(self.BODY, "v1=deadbeef", now=self.NOW) is False
         assert eng.verify_webhook_signature(self.BODY, "t=notanint,v1=x", now=self.NOW) is False
 
+    def test_parts_that_are_not_a_timestamp_or_a_signature_are_skipped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A part without ``=``, another scheme, an empty ``v1`` and a second ``t`` are ignored.
+
+        The real ``v1`` after them still verifies; the same parts without it do not.
+        """
+        eng = self._engine(monkeypatch)
+        ts = int(self.NOW)
+        digest = _sign(self.SECRET, self.BODY, ts).rsplit("=", 1)[-1]
+        noise = f"t={ts},garbage,v0=legacy,v1=,t={ts + 999}"
+        assert eng.verify_webhook_signature(self.BODY, f"{noise},v1={digest}", now=self.NOW) is True
+        assert eng.verify_webhook_signature(self.BODY, noise, now=self.NOW) is False
+
     def test_a_non_ascii_v1_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A 64-character non-ASCII ``v1`` is a mismatch, not a TypeError."""
         eng = self._engine(monkeypatch)

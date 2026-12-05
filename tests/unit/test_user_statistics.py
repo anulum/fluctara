@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 from collections.abc import Iterator
@@ -16,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from alembic import command
 from sqlalchemy import ClauseElement, create_engine, create_mock_engine, delete, text, update
 from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import Session
@@ -32,6 +34,7 @@ from fluctara.ops.user_statistics import (
     record_daily_snapshot,
     run_snapshot_command,
 )
+from tests.alembic_support import alembic_config
 
 _AUTH_USERS = (
     "CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, "
@@ -375,3 +378,20 @@ def test_postgresql_schema_gets_the_table_but_no_sqlite_triggers() -> None:
     assert "CREATE TABLE user_statistics_snapshots" in ddl
     assert "ck_user_statistics_partition" in ddl
     assert "TRIGGER" not in ddl
+
+
+def test_the_migration_writes_postgresql_sql_without_the_sqlite_triggers() -> None:
+    """Alembic's offline SQL for PostgreSQL creates the table and its checks, and no trigger.
+
+    This is the ``alembic upgrade --sql`` output an operator reviews before a
+    PostgreSQL migration; the append-only triggers are SQLite's alone.
+    """
+    buffer = io.StringIO()
+    config = alembic_config("postgresql://")
+    config.output_buffer = buffer
+    command.upgrade(config, "e2f3a4b5c6d7:c3d4e5f6a7b9", sql=True)
+
+    sql = buffer.getvalue()
+    assert "CREATE TABLE user_statistics_snapshots" in sql
+    assert "ck_user_statistics_partition" in sql
+    assert "TRIGGER" not in sql

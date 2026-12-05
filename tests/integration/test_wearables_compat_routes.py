@@ -1057,6 +1057,54 @@ class TestTerraWebhook:
         assert again.json()["detail"] == "already processed"
         assert _retained_terra_events("terra-replay-workers") == 1
 
+    def test_a_delivery_still_in_progress_is_503_with_retry_after(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The same signed delivery, arriving while the first is processed, is asked to retry.
+
+        The owner's biometric choice is read while the first delivery holds its
+        claim, so the second delivery is sent from there, through a second app
+        that shares the replay store. Only the first event is retained.
+        """
+        monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra-in-progress",
+                    "provider": "GARMIN",
+                    "reference_id": "in-progress",
+                },
+            }
+        )
+        signature = _terra_signature(payload)
+        # Status, Retry-After and detail of the delivery sent while the first is processed.
+        concurrent: list[tuple[int, str | None, str]] = []
+
+        def retain_while_redelivered(_owner: str) -> bool:
+            second = TestClient(create_app())
+            response = second.post(self.URL, json={"payload": payload, "signature": signature})
+            concurrent.append(
+                (
+                    response.status_code,
+                    response.headers.get("Retry-After"),
+                    response.json()["detail"],
+                )
+            )
+            return True
+
+        monkeypatch.setattr(
+            "fluctara.api.v1.wearablescompat.biometric_choice_given", retain_while_redelivered
+        )
+        first = TestClient(create_app()).post(
+            self.URL, json={"payload": payload, "signature": signature}
+        )
+
+        assert first.status_code == 200
+        assert first.json()["retained"] is True
+        assert concurrent == [(503, "2", "webhook is already being processed")]
+        assert _retained_terra_events("terra-in-progress") == 1
+
     def test_a_non_ascii_v1_is_400(self) -> None:
         """A non-ASCII ``v1`` of the digest length is a client error, not a crash."""
         payload = json.dumps({"type": "ping", "case": "non-ascii"})

@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-05 — Tests for the webhook and statistics branches left without one)
+
+- A Terra delivery that arrives while the same signed delivery is still being processed is answered 503 with `Retry-After: 2`. The test sends it from inside the first delivery's processing, through a second app that shares the replay store; only the first event is kept.
+- A Terra signature whose `t` is not a whole number of seconds is refused, and the same body signed with whole seconds is accepted.
+- In a Stripe signature header, a part without `=`, another scheme, an empty `v1` and a second `t` are skipped, so the real `v1` after them still verifies and the same parts alone do not.
+- Alembic's offline SQL for PostgreSQL (`alembic upgrade --sql`) creates the user statistics table and its checks without the SQLite-only append-only triggers.
+- Each test fails when its branch is broken: the route's in-progress answer removed, the service's in-progress branch removed, fractional timestamps accepted, parts without `=` not skipped, triggers on every dialect.
+
 ### Added (2026-12-04 — Daily aggregate user statistics and a public registered-user figure)
 
 - `fluctara ops user-statistics-snapshot` records one append-only row of aggregate account counts per UTC day in the new `user_statistics_snapshots` table (Alembic `c3d4e5f6a7b9`; SQLite triggers refuse `UPDATE` and `DELETE`). It reads the auth and billing stores read-only, counts inside SQLite so no address reaches the application, treats accounts holding a `permanent_` team grant as internal, and exits with status 2 without writing when a store is missing.

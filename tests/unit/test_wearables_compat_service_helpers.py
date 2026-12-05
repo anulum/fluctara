@@ -370,6 +370,25 @@ class TestTerraSignatureVerification:
             payload, f"t={signed_at},v1={first}", now=float(signed_at)
         ) == {"detail": "already processed", "ok": True, "provider": "terra"}
 
+    def test_a_terra_timestamp_that_is_not_whole_seconds_is_refused(
+        self, service: WearablesCompatibilityService
+    ) -> None:
+        """A correctly signed ``t`` that is not an integer count of seconds is not a delivery."""
+        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+
+        reset_terra_replay_cache()
+        payload, secret, timestamp = '{"type":"ping"}', "s3cr3t", "1700000000.5"
+        digest = hmac.new(secret.encode(), f"{timestamp}.{payload}".encode(), sha256).hexdigest()
+        header = f"t={timestamp},v1={digest}"
+        assert (
+            service._terra_verify_signature(payload, header, secret, now=1_700_000_000.0) is False
+        )
+        whole = "1700000000"
+        signed = hmac.new(secret.encode(), f"{whole}.{payload}".encode(), sha256).hexdigest()
+        assert service._terra_verify_signature(
+            payload, f"t={whole},v1={signed}", secret, now=1_700_000_000.0
+        )
+
     def test_an_unfinished_terra_claim_expires_with_the_lease(
         self, service: WearablesCompatibilityService
     ) -> None:
