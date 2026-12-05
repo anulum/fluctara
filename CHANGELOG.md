@@ -66,6 +66,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The HRV replay and the band-power replay check validation read analyser values through `fluctara.replay._numbers.number_at`. It refuses a value that is not a number, including a boolean, by name, instead of passing it to `float()` under a suppression. A missing reading still raises `KeyError`. Six suppressions are gone, and the new tests pin both refusals.
 - The 27 suppressions in 20 test modules are replaced by real types: `TypedDict` override types with `Unpack`, `Literal` event types, `isinstance` narrowing, typed fixtures, `monkeypatch.setattr` instead of assigning to module attributes, and typed helper signatures. The invalid passkey cases are now typed, so the `cast` that passed them is gone too. All 58 `type: ignore` markers in the backend are gone; `mypy --strict` on the CI scope reports no new finding.
 
+### Fixed (2026-12-05 — Landing marker pairs are checked marker by marker, and reversed markers fail as a publication error)
+
+- `tools/public_catalogue_site.py` replaces the landing catalogue shelf and the landing action group through one helper. It refuses the template unless each marker occurs exactly once with the start before the end.
+- Reversed markers now raise `PublicationError` ("the … end marker precedes its start marker") instead of a bare `ValueError` from `str.index`.
+- New tests cover both regions for a missing or doubled start or end marker, and for reversed markers. Dropping the end-marker count check now fails four of them. The previous tests let that change through.
+
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 
 - The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.

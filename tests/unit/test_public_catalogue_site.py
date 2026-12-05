@@ -14,6 +14,7 @@ import runpy
 import shutil
 import sys
 from argparse import Namespace
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from html import escape
@@ -741,6 +742,42 @@ def test_landing_catalogue_replacement_requires_one_marker_pair() -> None:
     assert replace_landing_catalogue(f"before{fragment}after", fragment) == f"before{fragment}after"
     with pytest.raises(PublicationError, match="one catalogue feature marker pair"):
         replace_landing_catalogue("no markers", fragment)
+
+
+_MARKED_REGIONS = [
+    pytest.param(replace_landing_ctas, "catalogue-cta", "catalogue CTA", id="cta"),
+    pytest.param(replace_landing_catalogue, "catalogue-feature", "catalogue feature", id="feature"),
+]
+
+
+@pytest.mark.parametrize(("replace_region", "marker", "name"), _MARKED_REGIONS)
+@pytest.mark.parametrize(
+    "layout",
+    [
+        pytest.param("{start}a", id="start-only"),
+        pytest.param("a{end}", id="end-only"),
+        pytest.param("{start}a{end}b{end}", id="second-end"),
+        pytest.param("{start}a{start}b{end}", id="second-start"),
+    ],
+)
+def test_marked_region_needs_exactly_one_start_and_one_end_marker(
+    replace_region: Callable[[str, str], str], marker: str, name: str, layout: str
+) -> None:
+    """Each marker of the pair is counted on its own: a missing or doubled one is refused."""
+    start, end = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
+    html = layout.format(start=start, end=end)
+    with pytest.raises(PublicationError, match=f"expected one {name} marker pair"):
+        replace_region(html, f"{start}new{end}")
+
+
+@pytest.mark.parametrize(("replace_region", "marker", "name"), _MARKED_REGIONS)
+def test_marked_region_refuses_an_end_marker_before_its_start(
+    replace_region: Callable[[str, str], str], marker: str, name: str
+) -> None:
+    """Reversed markers fail with the documented publication error, not a bare ValueError."""
+    start, end = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
+    with pytest.raises(PublicationError, match=f"the {name} end marker precedes its start marker"):
+        replace_region(f"before{end}copy{start}after", f"{start}new{end}")
 
 
 def test_disabled_page_inventory_and_missing_roots(tmp_path: Path) -> None:

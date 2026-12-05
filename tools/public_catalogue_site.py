@@ -692,22 +692,31 @@ def link_sample_plan(html: str, inputs: CatalogueInputs) -> str:
     )
 
 
+def _replace_marker_pair(
+    html: str, start_marker: str, end_marker: str, fragment: str, name: str
+) -> str:
+    """Replace the region from ``start_marker`` through ``end_marker`` with ``fragment``.
+
+    Raises ``PublicationError`` unless each marker occurs exactly once, the start
+    before the end, so a damaged template never publishes a half-replaced page.
+    """
+    if html.count(start_marker) != 1 or html.count(end_marker) != 1:
+        raise PublicationError(f"site/index.html: expected one {name} marker pair")
+    start = html.index(start_marker)
+    end = html.find(end_marker, start)
+    if end < 0:
+        raise PublicationError(f"site/index.html: the {name} end marker precedes its start marker")
+    return html[:start] + fragment + html[end + len(end_marker) :]
+
+
 def replace_landing_catalogue(html: str, fragment: str) -> str:
     """Replace exactly one generated landing shelf without touching editorial copy."""
-    if html.count(LANDING_START) != 1 or html.count(LANDING_END) != 1:
-        raise PublicationError("site/index.html: expected one catalogue feature marker pair")
-    start = html.index(LANDING_START)
-    end = html.index(LANDING_END, start) + len(LANDING_END)
-    return html[:start] + fragment + html[end:]
+    return _replace_marker_pair(html, LANDING_START, LANDING_END, fragment, "catalogue feature")
 
 
 def replace_landing_ctas(html: str, fragment: str) -> str:
     """Replace the generated landing action group with one authority state."""
-    if html.count(LANDING_CTA_START) != 1 or html.count(LANDING_CTA_END) != 1:
-        raise PublicationError("site/index.html: expected one catalogue CTA marker pair")
-    start = html.index(LANDING_CTA_START)
-    end = html.index(LANDING_CTA_END, start) + len(LANDING_CTA_END)
-    return html[:start] + fragment + html[end:]
+    return _replace_marker_pair(html, LANDING_CTA_START, LANDING_CTA_END, fragment, "catalogue CTA")
 
 
 def render_build_offers(
