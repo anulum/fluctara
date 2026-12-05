@@ -125,7 +125,7 @@
       "producer_categories": ["unit-quality", "integration-runtime", "compiler-ffi", "product-validation"],
       "producer_jobs": ["coverage", "postgres", "python-with-rust", "studio-export-qualification"],
       "artifact_pattern": "coverage-data-*",
-      "expected_files": 11
+      "expected_files": 17
     }
   ]
 }

@@ -13,7 +13,6 @@ import json
 import runpy
 import sys
 from pathlib import Path
-from typing import cast
 
 import pytest
 import tools.sweep_figures as figure_sweep
@@ -24,14 +23,17 @@ from fluctara.cymatics.parameter_space import (
     FIGURE_PARAMETER_SPACES,
     FigureParameterSpace,
     ParameterAxis,
-    ParameterPoint,
     parameter_points,
+)
+from tests.unit._figure_sweep_support import (
+    SWEEP_GROUPS,
+    WIDE,
+    load_committed_report,
+    sweep_cases,
 )
 from tests.unit._perf_budget import perf_budget
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT = ROOT / "operations/catalogue/figure_safe_regions.json"
-WIDE = 16 / 9
 
 
 def _space(name: str) -> FigureParameterSpace:
@@ -162,32 +164,22 @@ def test_unbuildable_point_and_missing_builder_fail_explicitly() -> None:
 @pytest.fixture(scope="module")
 def committed_report() -> figure_sweep.SweepReport:
     """Read the catalogue baseline shared by the figure checks."""
-    return cast(figure_sweep.SweepReport, json.loads(REPORT.read_text(encoding="utf-8")))
+    return load_committed_report()
 
 
-# Each case traces the full 24-angle, four-distance scan for one parameter point.
-@pytest.mark.timeout(perf_budget(30.0))
-@pytest.mark.parametrize(
-    ("space", "index", "point"),
-    [
-        pytest.param(space, index, point, id=f"{space.figure}-{index + 1}")
-        for space in FIGURE_PARAMETER_SPACES
-        for index, point in enumerate(parameter_points(space))
-    ],
-)
-def test_real_sweep_matches_the_committed_safe_region_report(
-    space: FigureParameterSpace,
-    index: int,
-    point: ParameterPoint,
-    committed_report: figure_sweep.SweepReport,
-) -> None:
-    """Compare a live screening result with its exact catalogue entry."""
+def test_the_sweep_groups_cover_every_figure_family_exactly_once() -> None:
+    """The per-family sweep modules together screen all 180 points, none twice.
 
-    outcome = figure_sweep.evaluate(space, point, WIDE)
-    assert (
-        figure_sweep.PointResult(parameters=point, **outcome)
-        == (committed_report["figures"][space.figure]["points"][index])
-    )
+    The live screening of each point runs in ``test_figure_sweep_<group>.py``; a
+    family missing from every group, or present in two, would silently drop or
+    double a share of the sweep.
+    """
+    grouped = [family for families in SWEEP_GROUPS.values() for family in families]
+    assert sorted(grouped) == sorted(space.figure for space in FIGURE_PARAMETER_SPACES)
+    assert len(grouped) == len(set(grouped))
+    modules = sorted(path.stem for path in Path(__file__).parent.glob("test_figure_sweep_*.py"))
+    assert modules == sorted(f"test_figure_sweep_{group}" for group in SWEEP_GROUPS)
+    assert sum(len(sweep_cases(group)) for group in SWEEP_GROUPS) == 180
 
 
 def test_committed_report_covers_all_figures_and_preserves_spiral_symmetry(

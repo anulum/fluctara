@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
+
+- The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.
+- The 180-point figure safe-region sweep is split by figure family into six modules (`tests/unit/test_figure_sweep_*.py`, shared helpers in `tests/unit/_figure_sweep_support.py`), so the planner can spread a 12.5 min module over shards. A guard test proves the groups hold every family exactly once and all 180 points. The exact figure-coverage step of `python-gates` runs the seven modules in parallel traced processes, at most one per CPU, and combines their data, instead of one 21.5 min serial run. No test or threshold is removed or relaxed.
+
 ### Fixed (2026-12-05 — EEG 10–20 montage labels read at 12 px or more on desktop and on a 390 px phone)
 
 - The electrode and orientation labels of the `/sensory/` EEG 10–20 montage rendered at 9.03 px everywhere: 9.5-unit text in a 280-unit figure capped at 280 px. The figure now grows to 372 px and its labels to 10.25 units, which still fit inside the existing discs, so they read at 13.1 px from 430 px wide upward and at 12.2 px on a 390 px phone. No electrode moved and no label overlaps another, in any montage or cranial mode.

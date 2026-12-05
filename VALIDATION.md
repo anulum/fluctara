@@ -8,7 +8,7 @@ at two significant digits); pytest collects more at runtime through parametrisat
 
 | Suite | At least | Scope |
 |-------|------:|-------|
-| Python unit | <!-- metric:python_tests_unit -->9,000+<!-- /metric --> | `pytest tests/unit/` |
+| Python unit | <!-- metric:python_tests_unit -->9,100+<!-- /metric --> | `pytest tests/unit/` |
 | Python integration | <!-- metric:python_tests_integration -->7,000+<!-- /metric --> | `pytest tests/integration/` |
 | Python e2e | <!-- metric:python_tests_e2e -->180+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
 | Python, other | <!-- metric:python_tests_other -->0<!-- /metric --> | top-level test modules and support modules under `tests/` |
@@ -29,7 +29,7 @@ All gates must pass before merge to main.
 |------|-----|------------------|
 | ruff check | `python` | `ruff check src/ tests/` |
 | ruff format | `python` | `ruff format --check src/ tests/` |
-| pytest + coverage | `coverage` / `coverage-gate` | eight Python 3.12 shards and three runtime producers combine before the coverage floor; Python 3.11/3.13 run the plain suite in eight shards each |
+| pytest + coverage | `coverage` / `coverage-gate` | fourteen Python 3.12 shards and three runtime producers combine before the coverage floor; Python 3.11/3.13 run the plain suite in eight shards each |
 | Non-compliant files list | `python-gates` (tool at 100 % coverage); `coverage-gate` keeps `coverage-combined-json` | `tools/non_compliant_files.py` lists, from measurements, every file with statements or branches the combined run misses, source modules no end-to-end run exercises, undocumented public items (ruff `D1`) and suppression or exclusion markers; every publication refreshes the list |
 | mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
 | pip-audit | `security-python` | Python dependency security scan |

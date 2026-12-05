@@ -265,7 +265,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 | Layer | At least | Framework |
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test` |
-| Python unit tests | <!-- metric:python_tests_unit -->9,000+<!-- /metric --> | pytest |
+| Python unit tests | <!-- metric:python_tests_unit -->9,100+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->7,000+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->180+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->0<!-- /metric --> | pytest |
@@ -334,10 +334,10 @@ Health check: `GET /health`
 
 | Job | What it checks |
 |-----|---------------|
-| `host-core`, `native-wheels` | build the host-core artifacts once and one native renderer wheel per Python ABI; plan each lane's eight shards from recorded module durations and verify the matrices |
+| `host-core`, `native-wheels` | build the host-core artifacts once and one native renderer wheel per Python ABI; plan each lane's shards from recorded module durations (eight per interpreter leg, fourteen for coverage) and verify the matrices |
 | `python (3.11/3.13, 0–7)` | plain full-suite pass (no coverage), eight duration-balanced module shards per interpreter |
-| `python-gates` | exact-coverage gates of the catalogue, figure sweep, paid audiovisual, paid-asset, recovery and non-compliant-files tooling (3.11) |
-| `coverage (0–7)` | full suite on 3.12, eight duration-balanced module shards, each writing a partial coverage file |
+| `python-gates` | exact-coverage gates of the catalogue, figure sweep (its seven test modules in parallel traced processes), paid audiovisual, paid-asset, recovery and non-compliant-files tooling (3.11) |
+| `coverage (0–13)` | full suite on 3.12, fourteen duration-balanced module shards, each writing a partial coverage file |
 | `shard-timings`, `rust-shard-timings` | record each module's duration from the shards' JUnit reports; a push to main saves them for the next plan |
 | `coverage-gate` | combines the shard partials, enforces the <!-- metric:coverage_floor -->99.29 %<!-- /metric --> coverage floor on the union and keeps the combined report as JSON for the list of files still short of 100 % |
 | `native-runtime` | builds the Rust extension wheel and host-core artifacts once and plans the eight Rust-path shards from recorded module durations |

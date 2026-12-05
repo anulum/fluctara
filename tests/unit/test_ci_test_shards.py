@@ -281,10 +281,10 @@ def test_verify_matrix_checks_the_shard_list(tmp_path: Path) -> None:
 
 
 def test_the_real_workflows_run_their_planned_shard_counts() -> None:
-    """Every sharded CI job runs the eight shards the planner is asked for."""
+    """Every sharded CI job runs its planned count: eight per leg, fourteen for coverage."""
     workflows = REPO / ".github" / "workflows"
     shards.verify_matrix(workflows / "ci-unit-quality.yml", "python", 8)
-    shards.verify_matrix(workflows / "ci-unit-quality.yml", "coverage", 8)
+    shards.verify_matrix(workflows / "ci-unit-quality.yml", "coverage", 14)
     shards.verify_matrix(workflows / "ci-compiler-ffi.yml", "python-with-rust-suite", 8)
 
 

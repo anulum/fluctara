@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   # Builds the host-core artifacts once for every Python leg below and plans the
-  # duration-balanced eight-shard split of the suite legs from one timing snapshot.
+  # duration-balanced split of the suite legs from one timing snapshot: eight shards
+  # per interpreter leg and fourteen for the coverage leg, the critical path.
   host-core:
     runs-on: ubuntu-24.04
     steps:
@@ -48,12 +49,16 @@ jobs:
           key: fluctara-test-timings-coverage-${{ github.sha }}
           restore-keys: |
             fluctara-test-timings-coverage-
-      - name: Plan eight duration-balanced shards per lane from one snapshot
+      - name: Plan duration-balanced shards per lane from one snapshot
         # Every discovered module runs in exactly one shard; measured durations only
         # order the assignment. A missing snapshot gives the deterministic round robin.
+        # The coverage leg gets fourteen shards: tracing makes it the critical path, and
+        # the planner projected 23.6 min on eight against its 15 min target.
         run: |
-          python tools/ci_test_shards.py plan --lane py311 --lane py313 --lane coverage --count 8 --timings-dir shard-timings --output shard-plan
-          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python --job coverage --count 8
+          python tools/ci_test_shards.py plan --lane py311 --lane py313 --count 8 --timings-dir shard-timings --output shard-plan
+          python tools/ci_test_shards.py plan --lane coverage --count 14 --timings-dir shard-timings --output shard-plan
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python --count 8
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job coverage --count 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-shard-plan
@@ -306,11 +311,17 @@ jobs:
       - name: Enforce exact figure safety-envelope coverage
         env:
           COVERAGE_FILE: /tmp/fluctara-figure-sweep-coverage/.coverage
+        # The 180-point sweep is split by figure family into test_figure_sweep_*.py.
+        # Each module runs in its own traced process, at most one per CPU, and writes
+        # its own data file; xargs fails the step if any process fails. The perf
+        # budgets already allow for tracing (x4), far above one process per CPU.
         run: |
           mkdir -p /tmp/fluctara-figure-sweep-coverage
-          coverage run --branch \
-            --source=tools.sweep_figures,fluctara.cymatics.parameter_space \
-            -m pytest tests/unit/test_figure_sweep.py -q --timeout=90
+          printf '%s\n' tests/unit/test_figure_sweep.py tests/unit/test_figure_sweep_*.py \
+            | xargs -P "$(nproc)" -I '{}' coverage run --parallel-mode --branch \
+              --source=tools.sweep_figures,fluctara.cymatics.parameter_space \
+              -m pytest '{}' -q --timeout=90
+          coverage combine
           coverage report \
             --include='tools/sweep_figures.py,src/fluctara/cymatics/parameter_space.py' \
             --show-missing --precision=2 --fail-under=100
@@ -389,7 +400,7 @@ jobs:
             --show-missing --precision=2 --fail-under=100
 
   # Coverage is measured on 3.12 and SHARDED so no single leg runs the whole suite
-  # under tracing. host-core plans the eight shards from the latest measured module
+  # under tracing. host-core plans the fourteen shards from the latest measured module
   # durations of this lane (longest first onto the least-loaded shard; a module
   # without history weighs the median, so new tests enter at once), and
   # shard-timings records this run's durations for the next plan. Each shard writes
@@ -397,7 +408,7 @@ jobs:
   # entrainment, breath-pacer, cymatics, orchestrator, VIBRANA, federated/PAC
   # kernels, intelligence, HDF5 research export, EVS, SCPN and SSGF surfaces.
   # Studio's actual native renderer is present in every shard; native-absent
-  # refusal probes isolate their imports. `coverage-gate` combines eleven files
+  # refusal probes isolate their imports. `coverage-gate` combines seventeen files
   # (including PostgreSQL and Studio) and enforces the 99.29 % floor on the union.
   # No xdist: the perf budgets are inline wall-clock asserts and parallel workers
   # would inflate them past even the coverage-aware multiplier. When the planner
@@ -412,7 +423,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -465,13 +476,13 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
           sudo chmod 0700 /mnt/fluctara-test-custody
           mkdir -m 700 /mnt/fluctara-test-custody/tmp
-      - name: Run coverage shard ${{ matrix.shard }} of 8
+      - name: Run coverage shard ${{ matrix.shard }} of 14
         env:
           TMPDIR: /mnt/fluctara-test-custody/tmp
           LANE: coverage
           SHARD: ${{ matrix.shard }}
           FLUCTARA_THREAD_CPU_REPORT: shard-report/coverage/threads-${{ matrix.shard }}.jsonl
-        # --cov-fail-under=0 because a single shard sees only ~1/8 of the tests
+        # --cov-fail-under=0 because a single shard sees only ~1/14 of the tests
         # and would otherwise trip pyproject's fail_under=99.29; the gate enforces
         # 99.29 % on the combined data. --timeout is 90 s: coverage tracing inflates
         # the heaviest tests (a fresh create_app registers 60+ routers) past 30 s
@@ -479,7 +490,7 @@ jobs:
         run: |
           # Every test module under tests/, so none runs unmeasured (a top-level one did).
           mapfile -t FILES < "shard-plan/$LANE/shard-$SHARD.txt"
-          echo "Coverage shard $SHARD of 8: ${#FILES[@]} test modules"
+          echo "Coverage shard $SHARD of 14: ${#FILES[@]} test modules"
           test "${#FILES[@]}" -gt 0
           mkdir -p "shard-report/$LANE"
           cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
@@ -526,7 +537,9 @@ jobs:
           path: shard-reports
           merge-multiple: true
       - name: Verify the executed shards and record the measured durations
-        run: python tools/ci_test_shards.py record --lane py311 --lane py313 --lane coverage --count 8 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
+        run: |
+          python tools/ci_test_shards.py record --lane py311 --lane py313 --count 8 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
+          python tools/ci_test_shards.py record --lane coverage --count 14 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
       - name: Retain the py311 durations measured on main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
