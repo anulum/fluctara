@@ -72,6 +72,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Reversed markers now raise `PublicationError` ("the … end marker precedes its start marker") instead of a bare `ValueError` from `str.index`.
 - New tests cover both regions for a missing or doubled start or end marker, and for reversed markers. Dropping the end-marker count check now fails four of them. The previous tests let that change through.
 
+### Added (2026-12-05 — The atlas's reduced-motion fallback is tested on its own)
+
+- The `/sensory/` layers script stops its organ animation either when the page sets `data-motion="reduced"` or, when nothing has set that attribute, when the operating system asks for reduced motion. With `sensory-map.js` loaded, the map always sets the attribute first, so no test reached the second path.
+- `test_atlas_motion_follows_the_os_preference_without_the_sensory_map` blocks `sensory-map.js` and checks that nothing sets `data-motion`. The layers script must then stay still under a reduced-motion preference, with the diaphragm at rest, and animate without one. There must be no page error.
+- With the media-query fallback removed from `sensory-layers.js`, the reduced-motion case fails, while the existing atlas test still passes.
+
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 
 - The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.

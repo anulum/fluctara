@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
+import pytest
 from tools.public_sensory_content import (
     INTERFACE_SPECS,
     LOOP_SPECS,
@@ -1215,6 +1216,44 @@ def test_anatomical_atlas_five_physiological_layers_posterior_silhouette_and_org
 
     _verify_regional_zoom_insets_and_32_sites(browser, public_site_url)
     _verify_universal_ecosystem_descriptive_explorer(browser, public_site_url)
+
+
+@pytest.mark.parametrize(("preference", "animating"), [("reduce", False), ("no-preference", True)])
+def test_atlas_motion_follows_the_os_preference_without_the_sensory_map(
+    public_page: Page,
+    public_site_url: str,
+    preference: Literal["reduce", "no-preference"],
+    animating: bool,
+) -> None:
+    """Without ``sensory-map.js``, the layers script follows the OS motion preference itself.
+
+    Nothing sets ``data-motion`` then. With the map loaded, the map writes that attribute
+    from the same preference first, so the layers script's media-query fallback is never
+    consulted; this runs the fallback alone.
+    """
+    browser = _browser_from_page(public_page)
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, reduced_motion=preference
+    )
+    try:
+        page = context.new_page()
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/js/sensory-map.js", lambda route: route.abort())
+        page.goto(f"{public_site_url}/sensory/", wait_until="load")
+        page.wait_for_function("() => Boolean(window.FLUCTARA_LAYERS_CONTROLLER)")
+        # Two frames, so a started animation has moved the diaphragm before it is read.
+        page.evaluate(
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
+
+        assert page.evaluate("document.documentElement.getAttribute('data-motion')") is None
+        assert page.evaluate("() => window.FLUCTARA_LAYERS_CONTROLLER.isAnimating()") is animating
+        diaphragm = page.locator("#physio-diaphragm-front").get_attribute("transform")
+        assert (diaphragm == "translate(0 0)") is not animating, diaphragm
+        assert page_errors == []
+    finally:
+        context.close()
 
 
 def _verify_regional_zoom_insets_and_32_sites(browser: Browser, public_site_url: str) -> None:
