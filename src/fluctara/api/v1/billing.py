@@ -437,6 +437,8 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
             headers={"Retry-After": "2"},
         )
     if claim.state != REPLAY_ACQUIRED:
+        # ReplayClaim.state is a plain string from the store: anything other than the
+        # three known states fails closed, so the event is never processed unleased.
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
     try:
         outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(

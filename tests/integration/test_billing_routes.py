@@ -1228,6 +1228,108 @@ def test_polar_webhook_rejects_invalid_signature(
     assert response.json()["detail"] == "Invalid webhook signature"
 
 
+def _polar_signed_headers(secret: str, body: bytes, msg_id: str) -> dict[str, str]:
+    """Sign ``body`` for ``msg_id`` now and return the standard-webhooks headers."""
+    from datetime import UTC, datetime
+
+    from standardwebhooks import Webhook
+
+    ts = datetime.now(UTC)
+    return {
+        "webhook-id": msg_id,
+        "webhook-timestamp": str(int(ts.timestamp())),
+        "webhook-signature": Webhook(secret).sign(msg_id, ts, body.decode()),
+        "Content-Type": "application/json",
+    }
+
+
+def test_polar_webhook_refuses_a_signed_fractional_timestamp(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A correctly signed event whose timestamp is not whole seconds is refused.
+
+    The signature library reads the timestamp as a float and signs its whole
+    seconds, so ``<seconds>.0`` verifies; the endpoint still requires integer
+    seconds before it records the delivery.
+    """
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    _enable_polar_mode(monkeypatch, tmp_path)
+    billing_mod._engine = SubscriptionBilling()
+    body = b'{"type":"subscription.active","data":{"id":"s-frac"}}'
+    headers = _polar_signed_headers(secret, body, "msg_frac")
+    headers["webhook-timestamp"] += ".0"
+
+    client = TestClient(create_app(), base_url="https://testserver")
+    response = client.post("/api/v1/billing/webhook", content=body, headers=headers)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook signature"
+
+
+def test_polar_webhook_refuses_a_signed_blank_delivery_id(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A correctly signed event whose delivery id is only whitespace is refused.
+
+    The signature covers the id as sent, so a blank id verifies; without a real
+    id the delivery cannot be deduplicated, so it is never processed.
+    """
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    _enable_polar_mode(monkeypatch, tmp_path)
+    billing_mod._engine = SubscriptionBilling()
+    body = b'{"type":"subscription.active","data":{"id":"s-blank"}}'
+
+    client = TestClient(create_app(), base_url="https://testserver")
+    response = client.post(
+        "/api/v1/billing/webhook", content=body, headers=_polar_signed_headers(secret, body, " ")
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook signature"
+
+
+def test_polar_webhook_fails_closed_on_an_unknown_replay_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A replay claim in any state but the three known ones refuses the event.
+
+    Fault injection at the store boundary: the claim answers a state no store
+    should return, as a corrupted or future store could. The signed event must
+    not be processed without a lease or deduplication.
+    """
+    from fluctara.billing.polar_webhook import PolarWebhookProcessor
+    from fluctara.webhooks.replay_store import ReplayClaim
+
+    secret = "whsec_" + base64.b64encode(b"0123456789abcdef0123456789abcdef").decode()
+    monkeypatch.setenv("POLAR_WEBHOOK_SECRET", secret)
+    _enable_polar_mode(monkeypatch, tmp_path)
+    billing_mod._engine = SubscriptionBilling()
+    monkeypatch.setattr(
+        billing_mod, "claim_webhook_replay", lambda *_args, **_kwargs: ReplayClaim("expired", "")
+    )
+    processed: list[object] = []
+    monkeypatch.setattr(
+        PolarWebhookProcessor, "process", lambda _self, event: processed.append(event)
+    )
+    body = b'{"type":"subscription.active","data":{"id":"s-unknown-state"}}'
+
+    client = TestClient(create_app(), base_url="https://testserver")
+    response = client.post(
+        "/api/v1/billing/webhook",
+        content=body,
+        headers=_polar_signed_headers(secret, body, "msg_x"),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid webhook signature"
+    assert processed == []
+
+
 # ── 10. Billing mode (demo) ─────────────────────────────────────────
 
 
