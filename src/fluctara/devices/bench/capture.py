@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Device Bench Capture Recorder
+"""Record one device session into a sealed :class:`DeviceSessionCapture`.
+
+The recorder collects transport payloads, the decoded-content digest of each
+frame the live adapter built from them, and connection lifecycle events, all on
+the host monotonic clock relative to the capture start. Adapter hooks call it
+from their polling thread, so every method is guarded by one lock.
+"""
+
+from __future__ import annotations
+
+import base64
+import math
+import threading
+from typing import Any
+
+import numpy as np
+
+from fluctara.contracts.device_bench import (
+    DEVICE_SESSION_CAPTURE_SCHEMA_V1,
+    ZERO_DIGEST,
+    BenchTarget,
+    CaptureAuthority,
+    CapturedPacket,
+    DeviceSessionCapture,
+    EvidenceTier,
+    LifecycleEvent,
+    LifecycleKind,
+    PayloadEncoding,
+    device_session_capture_digest,
+)
+from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.bench.replay import BRAINFLOW_CHANNEL_PREFIX, decoded_content_digest
+from fluctara.devices.neuro.brainflow_adapter import ChunkSink
+
+
+class CaptureRecorder:
+    """Accumulate one session's packets, frame digests and lifecycle events.
+
+    Parameters
+    ----------
+    payload_encoding : PayloadEncoding
+        Encoding of every payload this recorder receives.
+    start_ns : int
+        Host monotonic time of the capture start, in nanoseconds; every recorded
+        time is relative to it.
+    """
+
+    def __init__(self, *, payload_encoding: PayloadEncoding, start_ns: int) -> None:
+        """Start an empty recording at ``start_ns``."""
+        self._encoding = payload_encoding
+        self._start_ns = start_ns
+        self._lock = threading.Lock()
+        self._packets: list[CapturedPacket] = []
+        self._frame_digests: list[str] = []
+        self._lifecycle: list[LifecycleEvent] = []
+
+    def add_packet(
+        self,
+        *,
+        channel: str,
+        payload: bytes,
+        arrival_ns: int,
+        device_counter: int | None = None,
+    ) -> None:
+        """Record one transport payload as the next packet.
+
+        Parameters
+        ----------
+        channel : str
+            Transport channel identifier.
+        payload : bytes
+            The payload exactly as received.
+        arrival_ns : int
+            Host monotonic arrival time in nanoseconds.
+        device_counter : int or None
+            The device's own counter for the payload, when its protocol has one.
+
+        Raises
+        ------
+        ValueError
+            When the arrival precedes the capture start.
+        """
+        relative = self._relative(arrival_ns)
+        with self._lock:
+            self._packets.append(
+                CapturedPacket(
+                    index=len(self._packets),
+                    host_receive_ns=relative,
+                    channel=channel,
+                    payload_b64=base64.b64encode(payload).decode("ascii"),
+                    device_counter=device_counter,
+                )
+            )
+
+    def add_frame(self, frame: SignalFrame) -> None:
+        """Record the decoded-content digest of the next frame the adapter built.
+
+        Parameters
+        ----------
+        frame : SignalFrame
+            The frame the live adapter delivered.
+        """
+        digest = decoded_content_digest(frame)
+        with self._lock:
+            self._frame_digests.append(digest)
+
+    def add_lifecycle(self, kind: LifecycleKind, *, arrival_ns: int) -> None:
+        """Record one connection lifecycle event.
+
+        Parameters
+        ----------
+        kind : LifecycleKind
+            The event.
+        arrival_ns : int
+            Host monotonic time of the event in nanoseconds.
+
+        Raises
+        ------
+        ValueError
+            When the event precedes the capture start.
+        """
+        relative = self._relative(arrival_ns)
+        with self._lock:
+            self._lifecycle.append(LifecycleEvent(event=kind, host_receive_ns=relative))
+
+    def seal(
+        self,
+        *,
+        capture_id: str,
+        target: BenchTarget,
+        tier: EvidenceTier,
+        authority: CaptureAuthority,
+        procedure_id: str,
+        procedure_version: int,
+        started_at_utc_us: int,
+        host_clock_domain: str = "host.monotonic",
+        raw_custody_ref: str | None = None,
+    ) -> DeviceSessionCapture:
+        """Return the recording as a validated capture sealed by its digest.
+
+        Parameters
+        ----------
+        capture_id, target, tier, authority, procedure_id, procedure_version
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        started_at_utc_us : int
+            Capture start in UTC microseconds since the Unix epoch.
+        host_clock_domain : str
+            Host clock domain identifier.
+        raw_custody_ref : str or None
+            Private custody reference, required for on-body evidence.
+
+        Returns
+        -------
+        DeviceSessionCapture
+            The sealed capture.
+
+        Raises
+        ------
+        pydantic.ValidationError
+            When the recording does not form a valid capture, for example with
+            no packets.
+        """
+        with self._lock:
+            fields: dict[str, Any] = {
+                "schema": DEVICE_SESSION_CAPTURE_SCHEMA_V1,
+                "capture_id": capture_id,
+                "target": target,
+                "tier": tier,
+                "authority": authority,
+                "raw_custody_ref": raw_custody_ref,
+                "procedure_id": procedure_id,
+                "procedure_version": procedure_version,
+                "started_at_utc_us": started_at_utc_us,
+                "host_clock_domain": host_clock_domain,
+                "payload_encoding": self._encoding,
+                "packets": tuple(self._packets),
+                "lifecycle": tuple(self._lifecycle),
+                "decoded_frame_sha256": tuple(self._frame_digests),
+            }
+        construct_fields = {key: value for key, value in fields.items() if key != "schema"}
+        unsealed = DeviceSessionCapture.model_construct(
+            schema_id=DEVICE_SESSION_CAPTURE_SCHEMA_V1,
+            capture_sha256=ZERO_DIGEST,
+            **construct_fields,
+        )
+        fields["capture_sha256"] = device_session_capture_digest(unsealed)
+        return DeviceSessionCapture.model_validate(fields)
+
+    def _relative(self, arrival_ns: int) -> int:
+        if arrival_ns < self._start_ns:
+            raise ValueError("arrival is before the capture started")
+        return arrival_ns - self._start_ns
+
+
+def brainflow_chunk_sink(recorder: CaptureRecorder, *, counter_row: int | None) -> ChunkSink:
+    """Return a BrainFlow ``on_chunk`` hook that records each block as one packet.
+
+    Parameters
+    ----------
+    recorder : CaptureRecorder
+        A recorder for ``brainflow_rows_f64le`` payloads.
+    counter_row : int or None
+        Row index of the board's package counter, from BrainFlow's descriptor;
+        ``None`` when the board has none.
+
+    Returns
+    -------
+    ChunkSink
+        A callable for :meth:`BrainFlowAdapter.start_stream`'s ``on_chunk``.
+    """
+
+    def sink(preset_label: str, data: Any, arrival_ns: int) -> None:
+        block = np.asarray(data, dtype="<f8")
+        counter: int | None = None
+        if counter_row is not None and counter_row < block.shape[0]:
+            first = float(block[counter_row][0])
+            counter = int(first) if math.isfinite(first) and first >= 0 else None
+        recorder.add_packet(
+            channel=f"{BRAINFLOW_CHANNEL_PREFIX}{preset_label}",
+            payload=block.tobytes(order="C"),
+            arrival_ns=arrival_ns,
+            device_counter=counter,
+        )
+
+    return sink

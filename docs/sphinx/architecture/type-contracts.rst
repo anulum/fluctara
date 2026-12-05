@@ -58,6 +58,8 @@ Choose the record by its responsibility
      - Composition of emission plans, admission and acquisition/delivery references.
    * - ``conformance``
      - Simulated adapter replay; replay cannot become hardware qualification.
+   * - ``device_bench``
+     - Bench captures, derived records and unit inventory; synthetic captures never pass.
    * - ``edge_sync``
      - Documented platform constraints/replay; provider access and current behavior need separate evidence.
    * - ``edge_runtime``
@@ -126,12 +128,14 @@ Keep digest conventions distinct
 
    * - Family
      - Convention
-   * - Active sensing, evidence graph, conformance, edge-sync helpers
+   * - Active sensing, evidence graph, conformance, device-bench, edge-sync helpers
      - ``sha256:`` prefix and lowercase hexadecimal.
    * - Protocol packages, programme passports, edge-runtime envelopes
      - Lowercase hexadecimal without a prefix.
    * - Conformance and edge-sync receipts
      - Replace the receipt digest with the zero digest before hashing.
+   * - Device-bench captures, records, inventory entries
+     - Replace the record's own digest with the zero digest; exclude a record's detached signature.
    * - Programme-passport helpers
      - Omit documented schema/digest/signature wrapper keys.
    * - Edge-runtime envelopes

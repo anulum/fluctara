@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://anulum.li/schemas/fluctara.device-bench.v1.schema.json",
+  "title": "Fluctara device bench capture, record and unit inventory v1",
+  "description": "Recorded device sessions and their evaluated bench records. Check outcomes and the record verdict are derived from the measurements; a synthetic capture never yields a passing verdict.",
+  "oneOf": [
+    {"$ref": "#/$defs/capture"},
+    {"$ref": "#/$defs/record"},
+    {"$ref": "#/$defs/inventory"}
+  ],
+  "x-fluctara-boundary": "A passing record qualifies only the exact unit, firmware, transport path, host software and evidence tier it names; it states no medical, diagnostic or therapeutic property.",
+  "$defs": {
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "entry_id",
+        "device_type",
+        "unit_serial_sha256",
+        "received_on",
+        "acquisition",
+        "supplier",
+        "entry_sha256"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.device-unit-inventory.v1"},
+        "entry_id": {"$ref": "#/$defs/identifier"},
+        "device_type": {"$ref": "#/$defs/identifier"},
+        "unit_serial_sha256": {"$ref": "#/$defs/digest"},
+        "received_on": {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "acquisition": {"enum": ["loan", "purchase", "donation"]},
+        "supplier": {"$ref": "#/$defs/label"},
+        "entry_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9][a-z0-9_.:/+-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "hexDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "wireCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "signedWireInteger": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "scaleExponent": {
+      "type": "integer",
+      "minimum": -18,
+      "maximum": 18
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "tier": {
+      "enum": ["signal_path", "on_body"]
+    },
+    "authority": {
+      "enum": ["live_hardware", "synthetic_fixture"]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_type",
+        "transport",
+        "adapter_id",
+        "adapter_version",
+        "unit_serial_sha256",
+        "firmware_version",
+        "host_os",
+        "host_os_version",
+        "runtime_id",
+        "runtime_version",
+        "application_version",
+        "site_id"
+      ],
+      "properties": {
+        "device_type": {"$ref": "#/$defs/identifier"},
+        "transport": {"$ref": "#/$defs/identifier"},
+        "adapter_id": {"$ref": "#/$defs/identifier"},
+        "adapter_version": {"$ref": "#/$defs/version"},
+        "unit_serial_sha256": {"$ref": "#/$defs/digest"},
+        "firmware_version": {"$ref": "#/$defs/version"},
+        "hardware_revision": {"oneOf": [{"$ref": "#/$defs/version"}, {"type": "null"}]},
+        "host_os": {"$ref": "#/$defs/identifier"},
+        "host_os_version": {"$ref": "#/$defs/version"},
+        "runtime_id": {"$ref": "#/$defs/identifier"},
+        "runtime_version": {"$ref": "#/$defs/version"},
+        "application_version": {"$ref": "#/$defs/version"},
+        "site_id": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "packet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "host_receive_ns", "channel", "payload_b64"],
+      "properties": {
+        "index": {"$ref": "#/$defs/wireCount"},
+        "host_receive_ns": {"$ref": "#/$defs/wireCount"},
+        "channel": {"$ref": "#/$defs/identifier"},
+        "payload_b64": {
+          "type": "string",
+          "maxLength": 65536,
+          "contentEncoding": "base64",
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+        },
+        "device_counter": {"oneOf": [{"$ref": "#/$defs/wireCount"}, {"type": "null"}]}
+      }
+    },
+    "lifecycleEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event", "host_receive_ns"],
+      "properties": {
+        "event": {"enum": ["connected", "disconnected", "reconnected", "permission_lost"]},
+        "host_receive_ns": {"$ref": "#/$defs/wireCount"}
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "capture_id",
+        "target",
+        "tier",
+        "authority",
+        "procedure_id",
+        "procedure_version",
+        "started_at_utc_us",
+        "host_clock_domain",
+        "payload_encoding",
+        "packets",
+        "capture_sha256"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.device-session-capture.v1"},
+        "capture_id": {"$ref": "#/$defs/identifier"},
+        "target": {"$ref": "#/$defs/target"},
+        "tier": {"$ref": "#/$defs/tier"},
+        "authority": {"$ref": "#/$defs/authority"},
+        "raw_custody_ref": {"oneOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]},
+        "procedure_id": {"$ref": "#/$defs/identifier"},
+        "procedure_version": {"$ref": "#/$defs/revision"},
+        "started_at_utc_us": {"$ref": "#/$defs/wireCount"},
+        "host_clock_domain": {"$ref": "#/$defs/identifier"},
+        "payload_encoding": {
+          "enum": ["transport_bytes", "brainflow_rows_f64le", "lsl_chunk_f64le"]
+        },
+        "packets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2000000,
+          "items": {"$ref": "#/$defs/packet"}
+        },
+        "lifecycle": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {"$ref": "#/$defs/lifecycleEvent"}
+        },
+        "decoded_frame_sha256": {
+          "type": "array",
+          "maxItems": 2000000,
+          "items": {"$ref": "#/$defs/digest"}
+        },
+        "capture_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "measured": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "scale_exponent", "unit_ucum"],
+      "properties": {
+        "value": {"$ref": "#/$defs/signedWireInteger"},
+        "scale_exponent": {"$ref": "#/$defs/scaleExponent"},
+        "unit_ucum": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[\\u0021-\\u007e]+$"
+        }
+      }
+    },
+    "threshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comparator", "limit", "scale_exponent", "source_id"],
+      "properties": {
+        "comparator": {"enum": ["eq", "le", "lt", "ge", "gt"]},
+        "limit": {"$ref": "#/$defs/signedWireInteger"},
+        "scale_exponent": {"$ref": "#/$defs/scaleExponent"},
+        "source_id": {"$ref": "#/$defs/identifier"}
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check_id", "required", "outcome", "detail"],
+      "properties": {
+        "check_id": {"$ref": "#/$defs/identifier"},
+        "required": {"type": "boolean"},
+        "measured": {"oneOf": [{"$ref": "#/$defs/measured"}, {"type": "null"}]},
+        "threshold": {"oneOf": [{"$ref": "#/$defs/threshold"}, {"type": "null"}]},
+        "outcome": {"enum": ["pass", "fail", "measured_only", "not_measured", "not_applicable"]},
+        "detail": {"$ref": "#/$defs/label"}
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "key_id", "public_key_b64", "signature_b64", "signed_sha256"],
+      "properties": {
+        "algorithm": {"const": "ed25519"},
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9._:/+-]*$"
+        },
+        "public_key_b64": {
+          "type": "string",
+          "minLength": 44,
+          "maxLength": 44,
+          "contentEncoding": "base64"
+        },
+        "signature_b64": {
+          "type": "string",
+          "minLength": 88,
+          "maxLength": 88,
+          "contentEncoding": "base64"
+        },
+        "signed_sha256": {"$ref": "#/$defs/hexDigest"}
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "record_id",
+        "target",
+        "tier",
+        "capture_authority",
+        "procedure_id",
+        "procedure_version",
+        "capture_sha256",
+        "capture_duration_ns",
+        "evaluator_version",
+        "acceptance_policy_id",
+        "acceptance_policy_version",
+        "evaluated_at_utc_us",
+        "checks",
+        "replay_receipt_sha256",
+        "replay_passed",
+        "verdict",
+        "limitations",
+        "operator_id",
+        "record_sha256"
+      ],
+      "properties": {
+        "schema": {"const": "fluctara.device-bench-record.v1"},
+        "record_id": {"$ref": "#/$defs/identifier"},
+        "target": {"$ref": "#/$defs/target"},
+        "tier": {"$ref": "#/$defs/tier"},
+        "capture_authority": {"$ref": "#/$defs/authority"},
+        "procedure_id": {"$ref": "#/$defs/identifier"},
+        "procedure_version": {"$ref": "#/$defs/revision"},
+        "capture_sha256": {"$ref": "#/$defs/digest"},
+        "capture_duration_ns": {"$ref": "#/$defs/wireCount"},
+        "evaluator_version": {"$ref": "#/$defs/version"},
+        "acceptance_policy_id": {"$ref": "#/$defs/identifier"},
+        "acceptance_policy_version": {"$ref": "#/$defs/revision"},
+        "evaluated_at_utc_us": {"$ref": "#/$defs/wireCount"},
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/check"}
+        },
+        "replay_receipt_sha256": {"oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "replay_passed": {"type": ["boolean", "null"]},
+        "verdict": {"enum": ["pass", "fail", "incomplete"]},
+        "limitations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/label"}
+        },
+        "operator_id": {"$ref": "#/$defs/identifier"},
+        "signature": {"oneOf": [{"$ref": "#/$defs/signature"}, {"type": "null"}]},
+        "record_sha256": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

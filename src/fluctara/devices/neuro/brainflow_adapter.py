@@ -110,6 +110,8 @@ if HAS_BRAINFLOW and sys.version_info < (3, 12):
 
 FrameSink = Callable[[SignalFrame], None]
 LossSink = Callable[[str], None]
+ChunkSink = Callable[[str, Any, int], None]
+"""Receives ``(preset_label, board_block, arrival_ns)`` for every block a frame is built from."""
 
 
 @dataclass(frozen=True)
@@ -451,7 +453,13 @@ class BrainFlowAdapter:
         self._connected = False
         self._board = None
 
-    def start_stream(self, callback: FrameSink, on_lost: LossSink | None = None) -> None:
+    def start_stream(
+        self,
+        callback: FrameSink,
+        on_lost: LossSink | None = None,
+        *,
+        on_chunk: ChunkSink | None = None,
+    ) -> None:
         """Begin delivering canonical frames on a background polling thread.
 
         Parameters
@@ -463,6 +471,10 @@ class BrainFlowAdapter:
             streaming. It runs on the polling thread after the adapter has marked itself
             disconnected. A failure that races a deliberate stop is still reported,
             because the transport did fail.
+        on_chunk:
+            Optional bench recorder hook. Receives the preset label, the raw BrainFlow
+            block and its host arrival time for every block a frame is built from,
+            just before that frame reaches ``callback``.
 
         Raises
         ------
@@ -484,7 +496,7 @@ class BrainFlowAdapter:
         self._streaming = True
         self._stop_event.clear()
         self._thread = threading.Thread(
-            target=self._poll_loop, args=(callback, on_lost), daemon=True
+            target=self._poll_loop, args=(callback, on_lost, on_chunk), daemon=True
         )
         self._thread.start()
 
@@ -567,7 +579,57 @@ class BrainFlowAdapter:
             quality,
         )
 
-    def _poll_loop(self, callback: FrameSink, on_lost: LossSink | None) -> None:
+    def build_frame(self, state: _PresetStreamState, data: Any, arrival_ns: int) -> SignalFrame:
+        """Build the next canonical frame of one preset stream from a BrainFlow block.
+
+        The live poll loop and recorded-session replay both build frames here, so a
+        replayed block yields the same decoded content as the live one.
+
+        Parameters
+        ----------
+        state
+            A preset stream of this adapter, from the live session or from
+            :meth:`replay_streams`; its frame sequence advances by one.
+        data
+            BrainFlow board block, rows by samples, with at least the preset's rows.
+        arrival_ns
+            Host monotonic receive time of the block in nanoseconds.
+
+        Returns
+        -------
+        SignalFrame
+            The canonical frame with hardware timestamp extensions where available.
+        """
+        channels = [data[ch].tolist() for ch in state.layout.row_indices]
+        extensions, quality = self._build_timestamp_extensions(state, data, arrival_ns)
+        state.sequence += 1
+        return state.factory.build(
+            channels,
+            ticks=arrival_ns,
+            sequence=state.sequence,
+            quality=quality,
+            extensions=extensions,
+        )
+
+    def replay_streams(self) -> list[_PresetStreamState]:
+        """Resolve fresh preset streams for this board without opening it.
+
+        Used by recorded-session replay, which feeds recorded blocks to
+        :meth:`build_frame` in their recorded order.
+
+        Returns
+        -------
+        list
+            One stream per preset, each with its frame sequence at zero.
+        """
+        return self._build_preset_streams()
+
+    def _poll_loop(
+        self,
+        callback: FrameSink,
+        on_lost: LossSink | None,
+        on_chunk: ChunkSink | None = None,
+    ) -> None:
         board = self._board
         assert board is not None
         streams = list(self._preset_streams)
@@ -597,19 +659,10 @@ class BrainFlowAdapter:
                     )
                     continue
                 self._samples_received += n_samples
-                channels = [data[ch].tolist() for ch in state.layout.row_indices]
                 arrival_ns = time.monotonic_ns()
-                extensions, quality = self._build_timestamp_extensions(state, data, arrival_ns)
-                state.sequence += 1
-                callback(
-                    state.factory.build(
-                        channels,
-                        ticks=arrival_ns,
-                        sequence=state.sequence,
-                        quality=quality,
-                        extensions=extensions,
-                    )
-                )
+                if on_chunk is not None:
+                    on_chunk(state.layout.preset_label, data, arrival_ns)
+                callback(self.build_frame(state, data, arrival_ns))
             self._stop_event.wait(poll_s)
 
     def _fallback_preset_streams(self) -> list[_PresetStreamState]:

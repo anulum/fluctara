@@ -1,6 +1,6 @@
 # CLI Reference
 
-Fluctara provides a command-line interface for server management, audio generation, device calibration, deterministic adapter replay conformance, smartwatch edge-sync replay, and local encrypted edge-runtime custody. The entry point is the `fluctara` command (installed via `pip install -e .`).
+Fluctara provides a command-line interface for server management, audio generation, device calibration, deterministic adapter replay conformance, device bench qualification, smartwatch edge-sync replay, and local encrypted edge-runtime custody. The entry point is the `fluctara` command (installed via `pip install -e .`).
 
 ## Global Options
 
@@ -91,6 +91,26 @@ fluctara edge-sync \
 ```
 
 `--json` prints canonical receipt JSON. The replay covers permissions, bounded offline buffering, relay acknowledgements, duplicates, corrections, clock epochs, retention and cursor reset. A passing receipt remains documented architecture and replay evidence only; see [Smartwatch Edge Sync](../api/edge_sync.md).
+
+### device-bench
+
+Record, replay and evaluate physical device sessions on the bench, and derive each device path's qualification rung from committed evidence:
+
+``` bash
+fluctara device-bench procedures
+fluctara device-bench inventory --entry-id ... --device openbci_cyton --unit-serial ... \
+  --received-on 2026-12-04 --acquisition loan --supplier ... --output inventory.json
+fluctara device-bench capture --device openbci_cyton --serial-port /dev/ttyUSB0 \
+  --capture-id ... --duration-s 600 --unit-serial ... --firmware-version ... \
+  --site-id ... --output capture.json
+fluctara device-bench replay --capture capture.json
+fluctara device-bench evaluate --capture capture.json --record-id ... \
+  --operator-id ... --limitation "..." --output record.json
+fluctara device-bench verify inventory.json record.json
+fluctara device-bench ladder
+```
+
+Every subcommand writes a new file and refuses to overwrite one; a capture is written readable by its owner only. `--synthetic-board` rehearses the bench on BrainFlow's synthetic board, and such a capture can never pass. `replay` exits non-zero on any frame mismatch or failed receipt, `evaluate` unless the verdict is `pass`, and `verify` when any file fails validation, seal or signature. `ladder` reads `operations/evidence/device_bench/` unless `--evidence` names another directory. See [Device Bench Qualification](../api/device_bench.md).
 
 ## edge runtime
 

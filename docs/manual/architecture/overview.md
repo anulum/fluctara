@@ -12,7 +12,7 @@ Fluctara is a dual-language system: **Rust** handles all numerical computation (
 | Engines         | <!-- metric:persistent_stores -->66<!-- /metric --> ORM-backed persistent stores |
 | Database models | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy tables |
 | Device catalogue | <!-- metric:device_types -->33<!-- /metric --> device types (EEG, HRV, fNIRS, CGM, wearables), <!-- metric:device_adapters_unqualified -->10<!-- /metric --> with an unqualified local adapter |
-| Test files      | <!-- metric:python_test_files -->1,200+<!-- /metric --> (<!-- metric:python_tests -->16,000+<!-- /metric --> Python test definitions) |
+| Test files      | <!-- metric:python_test_files -->1,300+<!-- /metric --> (<!-- metric:python_tests -->16,000+<!-- /metric --> Python test definitions) |
 
 ## Boundary Principle
 

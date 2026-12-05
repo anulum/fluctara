@@ -1,0 +1,10 @@
+{
+  "schema": "fluctara.device-unit-inventory.v1",
+  "entry_id": "fixture.inventory.cyton.0001",
+  "device_type": "openbci_cyton",
+  "unit_serial_sha256": "sha256:b0f6512052874470e5b81bd69a2575a518e15106af616db875344cc601f09c4e",
+  "received_on": "2026-12-03",
+  "acquisition": "loan",
+  "supplier": "Fixture supplier; never a real unit.",
+  "entry_sha256": "sha256:582647238df0117f97a61d0aa13397cf59e098aa94ec39bc775545f3ea18c375"
+}

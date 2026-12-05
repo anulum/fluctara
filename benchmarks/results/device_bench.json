@@ -1,0 +1,131 @@
+{
+  "measured_at": "2026-12-04T02:46:06.593333+00:00",
+  "host": "god-of-the-math",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "processor": "Intel(R) Xeon(R) CPU E5-2640 0 @ 2.50GHz",
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "brainflow": "5.24.0",
+  "cpu_affinity": [
+    2,
+    14
+  ],
+  "isolation": "taskset -c 2,14 (one physical core and its sibling on NUMA node 0); shared host, other workloads running, no reserved cores; Rust criterion run pinned the same way",
+  "load_before": [
+    30.40625,
+    28.35546875,
+    30.17822265625
+  ],
+  "load_after": [
+    37.57177734375,
+    32.32421875,
+    31.37841796875
+  ],
+  "source_revision": "9be8ffe1d2dc1015f6f9f57de896613c431998ec",
+  "source_tree_clean": false,
+  "source_sha256": {
+    "benchmarks/benchmark_device_bench.py": "2bdf147e5d3f0ce6f96c95db79b34be89460275bf8ed8e02f60586db85d96733",
+    "src/fluctara/contracts/device_bench.py": "10b7b64005faf40da41d72b80c6d73ee5002ecc80d0be45beacbb7bfe2e30e45",
+    "src/fluctara/devices/bench/capture.py": "ebb81dee27ff2b7ef54721127f46e7626f66acefc3efe66bdd1e6fd38c60f01a",
+    "src/fluctara/devices/bench/evaluate.py": "667ca83473a96d8a40c3215087f80b0faa8045ff07276c1f32ca172d01faf12d",
+    "src/fluctara/devices/bench/measure.py": "fba0be866f44723beb5526f8c8d77f28822156185962311248c35c30cf0e7385",
+    "src/fluctara/devices/bench/replay.py": "881f04519e14e146aa2f0c28a7e5486f8cc8da91569e8cb9aeac4b49971f5bdb",
+    "src/fluctara/devices/neuro/brainflow_adapter.py": "ab1aee5b8e4bf688e52d4e9c47e7819aec9bc729c832b4327bb903a12c2a90cd",
+    "fluctara-rs/crates/fluctara-types/src/device_bench.rs": "c0b8982dfb3d844313497d177ddd9748d9db56622da8980cbd3c81d616e0224a",
+    "fluctara-rs/crates/fluctara-types/benches/types_bench.rs": "26fa5fc9367c33b60ffddc329451ddd545573e25c5d3ed15ac5ae3ebc2df74e4"
+  },
+  "workload": {
+    "seconds": 600,
+    "blocks": 15000,
+    "samples": 150000,
+    "capture_bytes": 41215701,
+    "capture_sha256": "sha256:281b11a7860b5fc2621050d28ce3baeba186c1657c7c83eb80e99d8ef1a4298f"
+  },
+  "samples_per_stage": 5,
+  "warmup_runs": 1,
+  "method": "perf_counter_ns around each real call; the whole pipeline runs once per sample, stages in operator order; allocations included; Rust estimates are criterion medians of parse-and-validate on the same capture file and the shared fixtures",
+  "limitations": "One host, no confidence interval, no service capacity or latency claim; the capture is synthetic and ideal, so every required check passes and the verdict is incomplete by authority; BrainFlow parsing of a live board is not timed",
+  "python_results": {
+    "stages": {
+      "parse_capture": {
+        "samples_s": [
+          1.559007786,
+          1.549712795,
+          1.501282697,
+          1.553504487,
+          1.45205795
+        ],
+        "median_s": 1.549712795,
+        "min_s": 1.45205795,
+        "max_s": 1.559007786
+      },
+      "replay": {
+        "samples_s": [
+          11.269476222,
+          11.308950954,
+          11.601192372,
+          11.136971638,
+          10.628275608
+        ],
+        "median_s": 11.269476222,
+        "min_s": 10.628275608,
+        "max_s": 11.601192372
+      },
+      "receipt": {
+        "samples_s": [
+          14.247719642,
+          13.789353557,
+          13.897637546,
+          13.520142819,
+          14.197539471
+        ],
+        "median_s": 13.897637546,
+        "min_s": 13.520142819,
+        "max_s": 14.247719642
+      },
+      "evaluate": {
+        "samples_s": [
+          2.613038596,
+          2.407303072,
+          2.487483378,
+          2.389238528,
+          2.498486998
+        ],
+        "median_s": 2.487483378,
+        "min_s": 2.389238528,
+        "max_s": 2.613038596
+      },
+      "parse_record": {
+        "samples_s": [
+          0.000673678,
+          0.00062737,
+          0.000678856,
+          0.000578491,
+          0.000628324
+        ],
+        "median_s": 0.000628324,
+        "min_s": 0.000578491,
+        "max_s": 0.000678856
+      }
+    },
+    "record_verdict": "incomplete"
+  },
+  "rust_results": {
+    "capture_fixture": {
+      "median_s": 0.00011599985454376682,
+      "mean_s": 0.00011577202656243602
+    },
+    "record_fixture": {
+      "median_s": 8.876649383756279e-05,
+      "mean_s": 8.86581038132057e-05
+    },
+    "inventory_fixture": {
+      "median_s": 1.568200031887755e-05,
+      "mean_s": 1.5727778070799498e-05
+    },
+    "long_capture": {
+      "median_s": 1.0720724205,
+      "mean_s": 1.069048055
+    }
+  }
+}

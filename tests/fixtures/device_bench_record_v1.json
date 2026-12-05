@@ -1,0 +1,77 @@
+{
+  "schema": "fluctara.device-bench-record.v1",
+  "record_id": "fixture.record.cyton.0001",
+  "target": {
+    "device_type": "openbci_cyton",
+    "transport": "brainflow_local",
+    "adapter_id": "fluctara.brainflow",
+    "adapter_version": "9be8ffe1",
+    "unit_serial_sha256": "sha256:b0f6512052874470e5b81bd69a2575a518e15106af616db875344cc601f09c4e",
+    "firmware_version": "v3.1.2",
+    "hardware_revision": null,
+    "host_os": "linux",
+    "host_os_version": "6.8.0",
+    "runtime_id": "brainflow",
+    "runtime_version": "5.23.0",
+    "application_version": "0.3.0",
+    "site_id": "bench.fixture"
+  },
+  "tier": "signal_path",
+  "capture_authority": "synthetic_fixture",
+  "procedure_id": "bench.eeg.ads1299.test_signal",
+  "procedure_version": 1,
+  "capture_sha256": "sha256:c7d9ead07a2817d920d6e437ce5f75288f6b0738fac953c97283eeca792d0ab3",
+  "capture_duration_ns": 30000000,
+  "evaluator_version": "9be8ffe1",
+  "acceptance_policy_id": "fluctara.bench.acceptance",
+  "acceptance_policy_version": 1,
+  "evaluated_at_utc_us": 1796334600000000,
+  "checks": [
+    {
+      "check_id": "declared_rate_matches_configuration",
+      "required": true,
+      "measured": {
+        "value": 250,
+        "scale_exponent": 0,
+        "unit_ucum": "Hz"
+      },
+      "threshold": {
+        "comparator": "eq",
+        "limit": 250,
+        "scale_exponent": 0,
+        "source_id": "ti.ads1299.datasheet"
+      },
+      "outcome": "pass",
+      "detail": "Configured and declared rate agree."
+    },
+    {
+      "check_id": "rate_accuracy_ppb",
+      "required": true,
+      "measured": {
+        "value": 1200,
+        "scale_exponent": -9,
+        "unit_ucum": "1"
+      },
+      "threshold": null,
+      "outcome": "measured_only",
+      "detail": "No cited tolerance yet; measured only."
+    },
+    {
+      "check_id": "scaling_against_test_signal",
+      "required": false,
+      "measured": null,
+      "threshold": null,
+      "outcome": "not_applicable",
+      "detail": "Fixture carries no test-signal segment."
+    }
+  ],
+  "replay_receipt_sha256": "sha256:f6b367f1be07ea0fd1bc3858dd73cb8815e02d8b75ed357dc92717eacd95f1a7",
+  "replay_passed": true,
+  "verdict": "incomplete",
+  "limitations": [
+    "Synthetic fixture; never hardware evidence."
+  ],
+  "operator_id": "bench.operator.fixture",
+  "signature": null,
+  "record_sha256": "sha256:8eb3feea8231da17b5c711e824c5e34c2382797e784ff0e36fd81599395b7760"
+}

@@ -109,6 +109,10 @@ the stream stays silent past its stall bound (2 s by default); a stream without
 a positive, finite nominal sample rate is refused at connect, since canonical
 frames need one.
 
+Signal-path qualification of physical units on the bench, and the ladder that
+derives each path's rung from committed evidence, is documented in
+:doc:`device_bench`.
+
 Smartwatch acquisition and recovery constraints differ by platform and mode.
 The vendor-neutral edge-node contract, official-source matrix, bounded offline
 buffer and cursor replay are documented in :doc:`edge_sync`.

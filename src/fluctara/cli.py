@@ -376,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print the canonical receipt instead of a concise summary",
     )
+    device_bench = _add_device_bench_parser(sub)
     edge_sync = sub.add_parser(
         "edge-sync",
         help="Replay a smartwatch edge-node sync fixture",
@@ -402,9 +403,94 @@ def main(argv: list[str] | None = None) -> int:
         return _conformance(args)
     elif args.command == "edge-sync":
         return _edge_sync(args)
+    elif args.command == "device-bench":
+        if args.bench_command is None:
+            device_bench.print_help()
+            return 0
+        from fluctara.devices.bench.commands import run_device_bench
+
+        return run_device_bench(args)
     else:
         parser.print_help()
         return 0
+
+
+#: Unit acquisition kinds; equal to ``UnitAcquisition`` in the device-bench contract.
+_BENCH_ACQUISITIONS = ("loan", "purchase", "donation")
+
+
+def _add_device_bench_parser(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> argparse.ArgumentParser:
+    """Register ``device-bench`` and its subcommands; their handlers load on use."""
+
+    bench = sub.add_parser(
+        "device-bench",
+        help="Record, replay, evaluate and verify device bench evidence",
+    )
+    commands = bench.add_subparsers(dest="bench_command")
+    procedures = commands.add_parser("procedures", help="List procedures and cited sources")
+    procedures.add_argument("--json", action="store_true", help="Print the listing as JSON")
+
+    inventory = commands.add_parser("inventory", help="Write a sealed unit inventory entry")
+    inventory.add_argument("--entry-id", required=True, help="Inventory entry identifier")
+    inventory.add_argument("--device", required=True, help="Catalogue device type")
+    inventory.add_argument(
+        "--unit-serial", required=True, help="Unit serial; only its digest is written"
+    )
+    inventory.add_argument("--received-on", required=True, help="Receipt date, YYYY-MM-DD")
+    inventory.add_argument("--acquisition", required=True, choices=_BENCH_ACQUISITIONS)
+    inventory.add_argument("--supplier", required=True, help="Who supplied the unit")
+    inventory.add_argument("--output", required=True, help="New inventory entry JSON path")
+
+    capture = commands.add_parser("capture", help="Record a BrainFlow bench session")
+    capture.add_argument("--device", required=True, help="Catalogue device type")
+    capture.add_argument("--capture-id", required=True, help="Capture identifier")
+    capture.add_argument("--duration-s", required=True, type=float, help="Session seconds")
+    capture.add_argument(
+        "--unit-serial", required=True, help="Unit serial; only its digest is written"
+    )
+    capture.add_argument("--firmware-version", required=True, help="Unit firmware version")
+    capture.add_argument("--site-id", required=True, help="Bench site identifier")
+    capture.add_argument("--hardware-revision", help="Unit hardware revision")
+    capture.add_argument("--serial-port", help="BrainFlow serial port of the unit")
+    capture.add_argument("--mac-address", help="BrainFlow MAC address of the unit")
+    capture.add_argument(
+        "--synthetic-board",
+        action="store_true",
+        help="Rehearse on BrainFlow's synthetic board; the capture can never pass",
+    )
+    capture.add_argument("--output", required=True, help="New capture JSON path (mode 0600)")
+
+    replay = commands.add_parser("replay", help="Replay a BrainFlow capture through the adapter")
+    replay.add_argument("--capture", required=True, help="Capture JSON path")
+    replay.add_argument("--output", help="Write the conformance receipt JSON")
+    replay.add_argument("--json", action="store_true", help="Print the canonical receipt")
+
+    evaluate = commands.add_parser("evaluate", help="Evaluate a capture into a sealed record")
+    evaluate.add_argument("--capture", required=True, help="Capture JSON path")
+    evaluate.add_argument("--record-id", required=True, help="Record identifier")
+    evaluate.add_argument("--operator-id", required=True, help="Bench operator identifier")
+    evaluate.add_argument(
+        "--limitation",
+        required=True,
+        action="append",
+        help="Limitation stated in the record; repeat for each",
+    )
+    evaluate.add_argument("--output", help="Write the sealed record JSON")
+    evaluate.add_argument("--json", action="store_true", help="Print the canonical record")
+
+    verify = commands.add_parser("verify", help="Re-validate captures, records and inventory")
+    verify.add_argument("paths", nargs="+", help="Bench contract JSON files")
+
+    ladder = commands.add_parser("ladder", help="Derive each device path's qualification rung")
+    ladder.add_argument(
+        "--evidence",
+        default="operations/evidence/device_bench",
+        help="Committed evidence directory",
+    )
+    ladder.add_argument("--json", action="store_true", help="Print the ladder as JSON")
+    return bench
 
 
 def _serve() -> int:

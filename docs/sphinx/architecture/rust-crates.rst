@@ -29,8 +29,8 @@ Crate Map
    * - ``fluctara-types``
      - Shared types, error definitions, and configuration structs used by
        all other crates. Owns frame, capability, qualification, delivery,
-       evidence-graph, adapter replay-conformance, privacy-sovereign
-       edge-runtime and smartwatch edge-sync wire contracts.
+       evidence-graph, adapter replay-conformance, device-bench,
+       privacy-sovereign edge-runtime and smartwatch edge-sync wire contracts.
    * - ``fluctara-core``
      - Scoring engine, token gating, and safety kernel. Provides the
        foundational computation primitives that other crates depend on.
@@ -127,6 +127,10 @@ Most crates use ``fluctara-types`` for shared type definitions;
 The ``conformance`` module validates replay-only suites and hash-bound receipts
 against the shared Python fixture; it cannot promote replay evidence into
 hardware qualification.
+The ``device_bench`` module validates session captures, bench records and unit
+inventory entries against the shared Python fixtures, reproducing their
+digests; it re-derives every check outcome and verdict and refuses a synthetic
+capture that claims a pass.
 The ``edge_sync`` module validates the official-source platform matrix,
 versioned edge-node replay suites and hash-bound receipts against the shared
 Python fixture. It keeps exact-device qualification false.

@@ -56,6 +56,18 @@ pathology and lifecycle replay plus the vendor-neutral plug-in protocol.
 legacy device-data projection. A passing receipt remains replay evidence and
 cannot create a qualification claim.
 
+Device Bench Qualification
+--------------------------
+
+``fluctara.contracts.device_bench`` defines the session-capture, bench-record
+and unit-inventory records that the Rust ``fluctara-types::device_bench`` module
+mirrors. ``fluctara.devices.bench`` records live BrainFlow sessions through the
+production adapter, replays them, measures them, evaluates them against cited
+procedures, and derives the qualification ladder from committed evidence;
+``fluctara.devices.bench.commands`` implements ``fluctara device-bench``. A
+bench record is verification evidence for a qualification claim and changes no
+catalogue status by itself.
+
 Smartwatch Edge Sync
 --------------------
 
@@ -203,7 +215,8 @@ Core Infrastructure
      - Runtime configuration management
    * - ``cli``
      - Command-line interface (``serve``, ``generate``, ``calibrate``,
-       ``conformance``, ``edge-sync`` and production operations)
+       ``conformance``, ``device-bench``, ``edge-sync`` and production
+       operations)
    * - ``db``
      - SQLAlchemy ORM: 16 models, Alembic migrations, ``GenericStore``
    * - ``middleware``

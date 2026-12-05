@@ -54,6 +54,8 @@ pub mod config;
 pub mod conformance;
 /// Versioned per-channel delivery and synchronisation evidence.
 pub mod delivery;
+/// Device bench session captures and evaluated bench records.
+pub mod device_bench;
 /// Privacy-sovereign edge package-update and selective-disclosure contracts.
 pub mod edge_runtime;
 /// Versioned smartwatch edge-node and deterministic sync contracts.

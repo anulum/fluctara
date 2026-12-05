@@ -303,3 +303,19 @@ def test_an_ops_command_refuses_an_existing_artefact_before_any_work(
     assert f"refusing to overwrite evidence artefact: {artefact}" in capsys.readouterr().err
     assert existing.read_text(encoding="utf-8") == "kept\n"
     assert [path.name for path in tmp_path.iterdir()] == [existing.name]
+
+
+def test_device_bench_acquisition_choices_follow_the_contract() -> None:
+    """Device bench acquisition choices follow the contract."""
+    from fluctara.cli import _BENCH_ACQUISITIONS
+    from fluctara.contracts.device_bench import UnitAcquisition
+
+    assert set(_BENCH_ACQUISITIONS) == {kind.value for kind in UnitAcquisition}
+
+
+def test_device_bench_subcommands_reject_missing_arguments() -> None:
+    """Device bench subcommands reject missing arguments."""
+    for command in ("inventory", "capture", "replay", "evaluate", "verify"):
+        with pytest.raises(SystemExit) as exc:
+            main(["device-bench", command])
+        assert exc.value.code == 2

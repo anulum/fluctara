@@ -135,6 +135,7 @@ nav:
     - "Capability Discovery": api/capabilities.md
     - "Active Sensing": api/active_sensing.md
     - "Adapter Replay Conformance": api/device_conformance.md
+    - "Device Bench Qualification": api/device_bench.md
     - "Acquisition Provenance and Quality": api/acquisition.md
     - "Closed-Loop Admission and Shadow Qualification": api/closed-loop-shadow.md
     - "Embeddable Regulation SDK": api/embed.md

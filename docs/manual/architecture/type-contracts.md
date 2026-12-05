@@ -42,6 +42,7 @@ for custody and the [Rust workspace](rust-crates.md) for crate relationships.
 | `delivery` | Declared, observed and unavailable checkpoint evidence; no physical-delivery inference from parsing. |
 | `active_sensing` | Composition of emission plans, admission results and acquisition/delivery references. |
 | `conformance` | Simulated adapter replay expectations and receipts; replay authority cannot become hardware qualification. |
+| `device_bench` | Bench session captures, evaluated records and unit inventory; verdicts are derived, synthetic captures never pass, and a record is evidence for a claim rather than a qualification. |
 | `edge_sync` | Documented platform constraints and deterministic replay; provider access and current platform behavior require separate evidence. |
 | `edge_runtime` | Package-update and disclosure envelopes; clients resolve policy, consent, attestation and cryptographic trust. |
 | `protocol_package` | Content-addressed packages, bounded adaptation inputs and migration; compilation and execution are separate. |
@@ -105,9 +106,10 @@ explicit; matching strings are not a UCUM dimensional analysis.
 
 | Family | Digest convention |
 |---|---|
-| Active sensing, evidence graph, conformance and edge-sync helpers | `sha256:` prefix followed by lowercase hexadecimal. |
+| Active sensing, evidence graph, conformance, device-bench and edge-sync helpers | `sha256:` prefix followed by lowercase hexadecimal. |
 | Protocol-package, programme-passport and edge-runtime envelopes | Lowercase hexadecimal without a prefix. |
 | Conformance and edge-sync receipt helpers | Hash the record with its receipt digest replaced by the zero digest. |
+| Device-bench captures, records and inventory entries | Hash the record with its own digest replaced by the zero digest; a record's detached signature is excluded. |
 | Programme-passport helpers | Omit the documented schema/digest/signature wrapper keys before hashing. |
 | Edge-runtime envelopes | Omit the envelope's own digest field before hashing. |
 

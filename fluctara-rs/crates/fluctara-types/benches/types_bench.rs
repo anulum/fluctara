@@ -13,8 +13,15 @@
 //!
 //! The cheap arithmetic here is measured on both branches where it has two:
 //! `clamp_score` has a non-finite guard, and `elapsed_ticks` has a wrap path.
+//!
+//! Device bench validation re-derives every outcome and recomputes the seal, so
+//! its cost grows with the capture. It is measured on the shared fixtures and,
+//! when `FLUCTARA_BENCH_CAPTURE` names a file written by
+//! `benchmarks/benchmark_device_bench.py write-capture`, on that ten-minute
+//! capture: the same document the Python benchmark parses.
 use criterion::{Criterion, criterion_group, criterion_main};
 use fluctara_types::active_sensing::{active_sensing_digest, canonical_active_sensing_json};
+use fluctara_types::device_bench::{DeviceBenchRecord, DeviceSessionCapture, DeviceUnitInventory};
 use fluctara_types::score::clamp_score;
 use fluctara_types::time::{TickPeriod, elapsed_ticks};
 use serde_json::{Value, json};
@@ -102,8 +109,45 @@ fn bench_elapsed_ticks_wrapped(c: &mut Criterion) {
     });
 }
 
+/// Parse a capture document and validate it, seal included.
+fn validate_capture(text: &str) {
+    let capture: DeviceSessionCapture = serde_json::from_str(text).unwrap();
+    capture.validate().unwrap();
+}
+
+fn bench_device_bench_validate(c: &mut Criterion) {
+    let mut group = c.benchmark_group("device_bench_validate");
+    let capture = include_str!("../../../../tests/fixtures/device_session_capture_v1.json");
+    let record = include_str!("../../../../tests/fixtures/device_bench_record_v1.json");
+    let inventory = include_str!("../../../../tests/fixtures/device_unit_inventory_v1.json");
+    group.bench_function("capture_fixture", |b| {
+        b.iter(|| validate_capture(black_box(capture)))
+    });
+    group.bench_function("record_fixture", |b| {
+        b.iter(|| {
+            let parsed: DeviceBenchRecord = serde_json::from_str(black_box(record)).unwrap();
+            parsed.validate().unwrap();
+        })
+    });
+    group.bench_function("inventory_fixture", |b| {
+        b.iter(|| {
+            let parsed: DeviceUnitInventory = serde_json::from_str(black_box(inventory)).unwrap();
+            parsed.validate().unwrap();
+        })
+    });
+    if let Ok(path) = std::env::var("FLUCTARA_BENCH_CAPTURE") {
+        let long = std::fs::read_to_string(path).unwrap();
+        group.sample_size(10);
+        group.bench_function("long_capture", |b| {
+            b.iter(|| validate_capture(black_box(&long)))
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_device_bench_validate,
     bench_canonical_json,
     bench_digest,
     bench_clamp_score_finite,

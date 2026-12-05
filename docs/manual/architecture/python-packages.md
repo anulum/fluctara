@@ -26,6 +26,10 @@ This pattern lets the API layer choose between ephemeral and persistent operatio
 
 `fluctara.contracts.conformance` mirrors the Rust-owned replay suite and hash-bound receipt records. `fluctara.devices.conformance` owns deterministic pathology and lifecycle replay plus the vendor-neutral plug-in protocol. `fluctara.devices.frames` constructs canonical signal frames and isolates the legacy device-data projection. A passing receipt remains replay evidence and cannot create a qualification claim.
 
+## Device Bench Qualification
+
+`fluctara.contracts.device_bench` defines the session-capture, bench-record and unit-inventory records that the Rust `fluctara-types::device_bench` module mirrors. `fluctara.devices.bench` records live BrainFlow sessions through the production adapter, replays them, measures them, evaluates them against cited procedures, and derives the qualification ladder from committed evidence; `fluctara.devices.bench.commands` implements `fluctara device-bench`. A bench record is verification evidence for a qualification claim and changes no catalogue status by itself.
+
 ## Smartwatch Edge Sync
 
 `fluctara.contracts.edge_sync` mirrors the Rust-owned platform evidence, edge-node, event and hash-bound receipt records. `fluctara.devices.edge_sync` owns deterministic permission, bounded-buffer, relay, acknowledgement, correction, ordering, clock-epoch and cursor-recovery replay. Neither module connects to a provider or qualifies physical hardware.
@@ -84,7 +88,7 @@ Typed objects retain exact versions and distinguish present, missing and withdra
 |--------------|-----------------------------------------------------------------------------------------------------------------|
 | `server`     | FastAPI application factory (`create_app()`)                                                                    |
 | `config`     | Runtime configuration management                                                                                |
-| `cli`        | Command-line interface (`serve`, `generate`, `calibrate`, `conformance`, `edge-sync` and production operations) |
+| `cli`        | Command-line interface (`serve`, `generate`, `calibrate`, `conformance`, `device-bench`, `edge-sync` and production operations) |
 | `db`         | SQLAlchemy ORM: 16 models, Alembic migrations, `GenericStore`                                                   |
 | `middleware` | Security headers, input validation, rate limiting, CORS, logging                                                |
 | `platform`   | Auth, membership, onboarding, presets                                                                           |

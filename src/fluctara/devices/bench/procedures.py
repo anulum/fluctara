@@ -1,0 +1,392 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Device Bench Procedures
+"""Versioned bench procedures for the implemented device adapter paths.
+
+A procedure names the operator steps for one evidence tier, the checks the
+evaluator measures and, for each pass/fail check, a limit taken from a cited
+primary source (:mod:`fluctara.devices.bench.sources`). Acceptance policy
+version 1 (FLUCTARA PM, 2026-12-04) applies: loss, gap-disclosure and jitter
+limits for radio links, test-signal amplitude and vendor-unspecified rate
+accuracy are measured only.
+
+Only the OpenBCI Cyton and Cyton+Daisy BrainFlow paths have a sourced
+signal-path reference in version 1: the ADS1299 internal test signal. Every
+other implemented path resolves to the unreferenced procedure, whose required
+reference check cannot be measured, so its records stay incomplete until a
+sourced reference exists. No on-body procedure exists until the owner decides
+where raw on-body captures are kept.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+from types import MappingProxyType
+
+from fluctara.contracts.device_bench import Comparator, EvidenceTier
+from fluctara.devices.bench.sources import SOURCES
+from fluctara.devices.catalog import (
+    DEVICE_CATALOG,
+    DeviceTransport,
+    DeviceType,
+    IntegrationStatus,
+)
+
+ACCEPTANCE_POLICY_ID = "fluctara.bench.acceptance"
+ACCEPTANCE_POLICY_VERSION = 1
+ADS1299_CLOCK_HZ = 2_048_000
+ADS1299_SLOW_TEST_SIGNAL_HZ = Fraction(ADS1299_CLOCK_HZ, 2**21)
+
+
+@dataclass(frozen=True)
+class CheckSpec:
+    """One check a procedure measures, with its cited limit when one exists.
+
+    Attributes
+    ----------
+    check_id : str
+        Check identifier, unique within the procedure.
+    required : bool
+        Whether the record verdict depends on the check.
+    unit_ucum : str
+        UCUM unit of the measured value.
+    scale_exponent : int
+        Decimal exponent of one integer step of the measured value.
+    description : str
+        What the check measures.
+    comparator, limit, source_id : optional
+        The cited threshold: all three together, or none.
+    """
+
+    check_id: str
+    required: bool
+    unit_ucum: str
+    scale_exponent: int
+    description: str
+    comparator: Comparator | None = None
+    limit: int | None = None
+    source_id: str | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse a partial threshold or one citing an unregistered source."""
+        parts = (self.comparator, self.limit, self.source_id)
+        if any(part is None for part in parts) and any(part is not None for part in parts):
+            raise ValueError("a threshold needs comparator, limit and source together")
+        if self.source_id is not None and self.source_id not in SOURCES:
+            raise ValueError(f"unknown source {self.source_id!r}")
+
+
+@dataclass(frozen=True)
+class CounterSpec:
+    """How a path's device counter maps to sample indices.
+
+    Attributes
+    ----------
+    modulus : int
+        Wrap modulus after division.
+    divisor : int
+        Raw counter steps per output sample.
+    """
+
+    modulus: int
+    divisor: int
+
+
+@dataclass(frozen=True)
+class BenchProcedure:
+    """A versioned bench procedure for a set of device paths and one tier.
+
+    Attributes
+    ----------
+    procedure_id, version : str, int
+        Identity cited by captures and records.
+    title : str
+        Short title.
+    device_types, transports : frozenset
+        The catalogue paths the procedure covers.
+    tier : EvidenceTier
+        The evidence tier.
+    steps : tuple of str
+        Operator steps, in order.
+    rationale : tuple of str
+        Why each limit is set or left measured only.
+    checks : tuple of CheckSpec
+        The checks.
+    counter : CounterSpec or None
+        Device counter mapping, when the path has one.
+    test_signal_hz : Fraction or None
+        Nominal test-signal frequency, when the procedure uses one.
+    """
+
+    procedure_id: str
+    version: int
+    title: str
+    device_types: frozenset[DeviceType]
+    transports: frozenset[DeviceTransport]
+    tier: EvidenceTier
+    steps: tuple[str, ...]
+    rationale: tuple[str, ...]
+    checks: tuple[CheckSpec, ...]
+    counter: CounterSpec | None = None
+    test_signal_hz: Fraction | None = None
+
+
+_INFORMATIONAL = (
+    CheckSpec(
+        check_id="lost_samples",
+        required=False,
+        unit_ucum="1",
+        scale_exponent=0,
+        description="Samples the device counter says were produced but never received.",
+    ),
+    CheckSpec(
+        check_id="arrival_jitter_p99_ns",
+        required=False,
+        unit_ucum="ns",
+        scale_exponent=0,
+        description="Nearest-rank p99 of packet arrival deviation from the declared clock.",
+    ),
+    CheckSpec(
+        check_id="reconnect_recoveries",
+        required=False,
+        unit_ucum="1",
+        scale_exponent=0,
+        description="Connection outages that recovered during the capture.",
+    ),
+)
+
+
+def _test_signal_procedure(
+    device_type: DeviceType,
+    *,
+    procedure_id: str,
+    title: str,
+    rate_hz: int,
+    rate_source: str,
+    counter: CounterSpec,
+) -> BenchProcedure:
+    return BenchProcedure(
+        procedure_id=procedure_id,
+        version=1,
+        title=title,
+        device_types=frozenset({device_type}),
+        transports=frozenset({DeviceTransport.BRAINFLOW_LOCAL}),
+        tier=EvidenceTier.SIGNAL_PATH,
+        steps=(
+            "Power the board from its battery pack; connect the USB radio dongle to the "
+            "bench host.",
+            "Open the BrainFlow path with the dongle's serial port and start a capture.",
+            "Send the SDK command '-' to apply the 1x slow internal test signal to every channel.",
+            "Record at least ten minutes without touching the board or its electrodes.",
+            "Switch the board off and on once, reconnect, and record one more minute.",
+            "Stop the capture, seal it and keep it with the unit's inventory record.",
+        ),
+        rationale=(
+            "Declared rate: the documented stream rate of the board.",
+            "Rate accuracy: the ADS1299 internal oscillator is specified to +-2.5 % over "
+            "-40..85 C; the data rate and the test-signal frequency both derive from it.",
+            "Test-signal frequency: CONFIG2 '00' pulses at fCLK / 2^21 = 0.9765625 Hz at the "
+            "nominal 2.048 MHz clock.",
+            "Flat channels: the SDK states that a working board shows the square wave on every "
+            "channel, so a flat channel fails.",
+            "Amplitude is measured only: the datasheet table gives +-1 / +-2 mV while its "
+            "register map gives (VREFP - VREFN) / 2400, which is 1.875 mV at 4.5 V; the SDK's "
+            "1855-1865 uVrms band is computed by the OpenBCI GUI, whose RMS method differs.",
+            "Loss and jitter are measured only: the board reaches the dongle over an RFduino "
+            "radio link, and acceptance policy v1 leaves radio-link limits to the first real "
+            "captures.",
+        ),
+        checks=(
+            CheckSpec(
+                check_id="declared_rate_hz",
+                required=True,
+                unit_ucum="Hz",
+                scale_exponent=0,
+                description="Sampling rate the replayed frames declare.",
+                comparator=Comparator.EQ,
+                limit=rate_hz,
+                source_id=rate_source,
+            ),
+            CheckSpec(
+                check_id="rate_error_abs_ppb",
+                required=True,
+                unit_ucum="1",
+                scale_exponent=-9,
+                description="Absolute counter-based sampling-rate error against the declared rate.",
+                comparator=Comparator.LE,
+                limit=25_000_000,
+                source_id="ti.ads1299.oscillator",
+            ),
+            CheckSpec(
+                check_id="test_signal_frequency_error_abs_ppb",
+                required=True,
+                unit_ucum="1",
+                scale_exponent=-9,
+                description=(
+                    "Largest absolute test-signal frequency error over the EEG channels against "
+                    "fCLK / 2^21."
+                ),
+                comparator=Comparator.LE,
+                limit=25_000_000,
+                source_id="ti.ads1299.oscillator",
+            ),
+            CheckSpec(
+                check_id="flatline_channels",
+                required=True,
+                unit_ucum="1",
+                scale_exponent=0,
+                description=(
+                    "EEG channels whose values never change while the test signal is applied."
+                ),
+                comparator=Comparator.EQ,
+                limit=0,
+                source_id="openbci.cyton.test_signal",
+            ),
+            CheckSpec(
+                check_id="test_signal_amplitude_uv",
+                required=False,
+                unit_ucum="uV",
+                scale_exponent=-3,
+                description="Median half peak-to-peak test-signal amplitude over the EEG channels.",
+            ),
+            *_INFORMATIONAL,
+        ),
+        counter=counter,
+        test_signal_hz=ADS1299_SLOW_TEST_SIGNAL_HZ,
+    )
+
+
+def _implemented_paths() -> frozenset[tuple[DeviceType, DeviceTransport]]:
+    return frozenset(
+        (info.device_type, path.transport)
+        for info in DEVICE_CATALOG.values()
+        for path in info.paths
+        if path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+    )
+
+
+_CYTON = _test_signal_procedure(
+    DeviceType.OPENBCI_CYTON,
+    procedure_id="bench.eeg.cyton.test_signal",
+    title="OpenBCI Cyton ADS1299 internal test signal over BrainFlow",
+    rate_hz=250,
+    rate_source="openbci.cyton.sample_rate",
+    counter=CounterSpec(modulus=256, divisor=1),
+)
+_CYTON_DAISY = _test_signal_procedure(
+    DeviceType.OPENBCI_CYTON_DAISY,
+    procedure_id="bench.eeg.cyton_daisy.test_signal",
+    title="OpenBCI Cyton+Daisy ADS1299 internal test signal over BrainFlow",
+    rate_hz=125,
+    rate_source="openbci.cyton_daisy.sample_rate",
+    counter=CounterSpec(modulus=128, divisor=2),
+)
+_REFERENCED = frozenset(
+    (device, transport)
+    for bench in (_CYTON, _CYTON_DAISY)
+    for device in bench.device_types
+    for transport in bench.transports
+)
+_UNREFERENCED_PATHS = sorted(
+    _implemented_paths() - _REFERENCED, key=lambda path: (path[0].value, path[1].value)
+)
+_UNREFERENCED = BenchProcedure(
+    procedure_id="bench.signal_path.unreferenced",
+    version=1,
+    title="Signal-path capture for paths without a sourced reference",
+    device_types=frozenset(device for device, _ in _UNREFERENCED_PATHS),
+    transports=frozenset(transport for _, transport in _UNREFERENCED_PATHS),
+    tier=EvidenceTier.SIGNAL_PATH,
+    steps=(
+        "Connect the unit on its catalogued path and start a capture.",
+        "Record at least ten minutes from the unit's own signal path.",
+        "Disconnect and reconnect once, record one more minute, then seal the capture.",
+    ),
+    rationale=(
+        "No primary source gives a signal-path reference for these paths in version 1, so the "
+        "required reference check cannot be measured and the record stays incomplete.",
+    ),
+    checks=(
+        CheckSpec(
+            check_id="signal_path_reference",
+            required=True,
+            unit_ucum="1",
+            scale_exponent=0,
+            description="A sourced signal-path reference; none exists for this path yet.",
+        ),
+        *_INFORMATIONAL,
+    ),
+)
+
+PROCEDURES: MappingProxyType[tuple[str, int], BenchProcedure] = MappingProxyType(
+    {(bench.procedure_id, bench.version): bench for bench in (_CYTON, _CYTON_DAISY, _UNREFERENCED)}
+)
+
+
+def procedure(procedure_id: str, version: int) -> BenchProcedure:
+    """Return a procedure by identifier and version.
+
+    Parameters
+    ----------
+    procedure_id : str
+        Procedure identifier.
+    version : int
+        Procedure version.
+
+    Returns
+    -------
+    BenchProcedure
+        The procedure.
+
+    Raises
+    ------
+    ValueError
+        When no such procedure exists.
+    """
+    try:
+        return PROCEDURES[(procedure_id, version)]
+    except KeyError:
+        raise ValueError(f"unknown procedure {procedure_id!r} version {version}") from None
+
+
+def procedure_for(
+    device_type: DeviceType,
+    transport: DeviceTransport,
+    tier: EvidenceTier,
+) -> BenchProcedure:
+    """Return the procedure covering one catalogue path and evidence tier.
+
+    Parameters
+    ----------
+    device_type : DeviceType
+        Catalogue device.
+    transport : DeviceTransport
+        Catalogue transport path.
+    tier : EvidenceTier
+        Evidence tier.
+
+    Returns
+    -------
+    BenchProcedure
+        The covering procedure.
+
+    Raises
+    ------
+    ValueError
+        When the path has no implemented adapter, or the tier is on-body.
+    """
+    if tier is EvidenceTier.ON_BODY:
+        raise ValueError("no on_body procedure exists until the owner decides raw-capture custody")
+    if (device_type, transport) not in _implemented_paths():
+        raise ValueError(
+            f"no adapter is implemented for {device_type.value} over {transport.value}"
+        )
+    for bench in (_CYTON, _CYTON_DAISY):
+        if device_type in bench.device_types and transport in bench.transports:
+            return bench
+    return _UNREFERENCED

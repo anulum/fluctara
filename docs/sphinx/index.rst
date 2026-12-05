@@ -111,6 +111,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/capabilities
    api/active_sensing
    api/device_conformance
+   api/device_bench
    api/acquisition
    api/closed-loop-shadow
    api/embed

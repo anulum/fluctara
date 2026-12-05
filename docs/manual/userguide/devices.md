@@ -114,6 +114,20 @@ fluctara edge-sync \
 
 The replay retains digest-only simulated metadata in a bounded buffer until explicit acknowledgement. It tests duplicate suppression, adjacent corrections, clock epochs, cursor reset and expiry. It does not qualify any watch, phone, account, firmware or provider integration. See [Smartwatch Edge Sync](../api/edge_sync.md).
 
+## Device Bench Qualification
+
+A physical unit earns its standing on the bench, not from the catalogue. `fluctara device-bench` records a session through the production adapter, replays it, evaluates it against a versioned procedure whose limits cite primary documents, and derives each path's qualification rung from the inventory entries and records committed under `operations/evidence/device_bench/`:
+
+``` bash
+fluctara device-bench capture --device openbci_cyton --serial-port /dev/ttyUSB0 \
+  --capture-id bench.capture.cyton.0001 --duration-s 600 \
+  --unit-serial "<serial on the unit>" --firmware-version v3.1.2 \
+  --site-id bench.lab-1 --output /private/bench/capture-cyton-0001.json
+fluctara device-bench ladder
+```
+
+Only the OpenBCI Cyton and Cyton+Daisy test-signal procedures can pass today; every other implemented path stays `incomplete` until a primary source supplies its reference. The bench qualifies the signal path only, never a person or a clinical use. See [Device Bench Qualification](../api/device_bench.md).
+
 ## Dependencies
 
 - **BrainFlow** (`pip install brainflow`) — required for EEG devices (Muse, OpenBCI, Neurosity, Emotiv, FocusCalm)
