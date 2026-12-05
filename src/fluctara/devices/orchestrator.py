@@ -5,7 +5,12 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Device Orchestrator
-"""Central device orchestrator — routes data to EVS + biometrics pipelines.
+"""Central device orchestrator — routes device data to its listeners, an attached EVS
+engine and an attached closed-loop coordinator.
+
+EEG band powers and RR intervals are analysed where they are consumed: the closed-loop
+coordinator accumulates each channel into a full window before it computes band powers,
+so the small packets live adapters deliver are analysed there, not here.
 
 A physical device whose stream is lost (its adapter reports a transport failure) is
 dropped at once: its connection and its latest sample are forgotten, so nothing serves
@@ -99,7 +104,6 @@ class DeviceOrchestrator:
         self._lock = threading.Lock()
         self._listeners: list[Queue[Any]] = []
         self._evs_engine: Any = None
-        self._biometrics_engine: Any = None
         self._coordinator: Any = None
         self._latest_data: dict[str, Any] | None = None
         self._latest_data_owner: str | None = None
@@ -110,10 +114,6 @@ class DeviceOrchestrator:
     def set_evs_engine(self, engine: Any) -> None:
         """Attach the EVS engine that receives the first EEG channel."""
         self._evs_engine = engine
-
-    def set_biometrics_engine(self, engine: Any) -> None:
-        """Attach the biometrics engine for band powers and RR intervals."""
-        self._biometrics_engine = engine
 
     def set_coordinator(self, coordinator: Any) -> None:
         """Attach the closed-loop coordinator that receives every frame."""
@@ -525,15 +525,6 @@ class DeviceOrchestrator:
         if eeg and self._evs_engine is not None:
             for voltage in eeg[0]:
                 self._evs_engine.add_sample(voltage)
-
-        if eeg and self._biometrics_engine is not None:
-            for ch_data in eeg:
-                if len(ch_data) >= 256:
-                    self._biometrics_engine.eeg_band_powers(ch_data[:256])
-
-        hr_rr = projected.get("hr_rr_ms")
-        if hr_rr is not None and self._biometrics_engine is not None:
-            self._biometrics_engine.add_rr_interval(hr_rr)
 
         if self._coordinator is not None:
             self._coordinator.on_data(canonical if canonical is not None else projected)

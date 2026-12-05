@@ -182,19 +182,6 @@ def test_data_routing_to_evs_engine() -> None:
     assert mock_evs.add_sample.call_count > 0
 
 
-def test_data_routing_to_biometrics_engine() -> None:
-    """Synthetic EEG samples reach the biometrics engine."""
-    mgr = DeviceOrchestrator()
-    mock_bio = MagicMock()
-    mock_bio.eeg_band_powers = MagicMock(return_value={})
-    mock_bio.add_rr_interval = MagicMock()
-    mgr.set_biometrics_engine(mock_bio)
-
-    result = mgr.connect(DeviceType.SYNTHETIC_EEG)
-    time.sleep(0.4)
-    mgr.disconnect(result["device_id"])
-
-
 # --- Owner scoping (opt-in caller identity) -------------------------------
 
 
@@ -363,18 +350,6 @@ def test_a_loss_reported_after_a_deliberate_disconnect_records_nothing() -> None
     assert mgr.lost_devices() == []
 
 
-def test_on_device_data_full_window_drives_band_powers() -> None:
-    """A full EEG window drives band-power computation."""
-    mgr = DeviceOrchestrator()
-    mock_bio = MagicMock()
-    mock_bio.eeg_band_powers = MagicMock(return_value={})
-    mgr.set_biometrics_engine(mock_bio)
-    _insert(mgr, "dev_x", owner=None)
-    # a channel with >= 256 samples triggers the band-power window
-    mgr._on_device_data("dev_x", {"eeg_channels": [[0.1] * 300]})
-    mock_bio.eeg_band_powers.assert_called_once()
-
-
 def test_on_device_data_projects_canonical_frame_for_legacy_consumers() -> None:
     """A canonical frame is projected to the legacy channel fields."""
     mgr = DeviceOrchestrator()
@@ -447,15 +422,6 @@ class TestDeviceOrchestratorExtended:
         mock_evs = MagicMock()
         mgr.set_evs_engine(mock_evs)
         assert mgr._evs_engine is mock_evs
-
-    def test_set_biometrics_engine(self) -> None:
-        """The biometrics engine is stored."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
-        mgr = DeviceOrchestrator()
-        mock_bio = MagicMock()
-        mgr.set_biometrics_engine(mock_bio)
-        assert mgr._biometrics_engine is mock_bio
 
     def test_add_remove_listener(self) -> None:
         """A listener can be added and removed."""
@@ -561,22 +527,6 @@ class TestDeviceOrchestratorExtended:
         mgr.disconnect(r1["device_id"])
         mgr.disconnect(r2["device_id"])
 
-    def test_on_device_data_hr_rr_to_biometrics(self) -> None:
-        """RR intervals reach the biometrics engine."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
-        mgr = DeviceOrchestrator()
-        mock_bio = MagicMock()
-        mgr.set_biometrics_engine(mock_bio)
-
-        result = mgr.connect(DeviceType.SYNTHETIC_HR)
-        time.sleep(1.2)
-        mgr.disconnect(result["device_id"])
-
-        # HR synthetic device emits hr_rr_ms
-        if mock_bio.add_rr_interval.call_count > 0:
-            assert mock_bio.add_rr_interval.call_count >= 1
-
     def test_listener_full_queue_drops_and_retries(self) -> None:
         """A full listener queue drops its oldest item and takes the new one."""
         from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -623,20 +573,6 @@ class TestDeviceOrchestratorExtended:
             exc_types = (RuntimeError, OSError)
         with pytest.raises(exc_types):
             mgr.connect(DeviceType.OPENBCI_CYTON)
-
-    def test_on_device_data_eeg_to_biometrics_engine_band_powers(self) -> None:
-        """When eeg data has >= 256 samples, biometrics engine gets band powers."""
-        from fluctara.devices.orchestrator import DeviceOrchestrator
-
-        mgr = DeviceOrchestrator()
-        mock_bio = MagicMock()
-        mock_bio.eeg_band_powers = MagicMock(return_value={})
-        mgr.set_biometrics_engine(mock_bio)
-
-        result = mgr.connect(DeviceType.SYNTHETIC_EEG)
-        # Wait long enough for ~256 samples at 256Hz (~1 second)
-        time.sleep(1.5)
-        mgr.disconnect(result["device_id"])
 
         # The synthetic device sends 25-26 samples per batch (256/10)
         # After ~1.5 seconds, the batches accumulate and eventually one has >= 256

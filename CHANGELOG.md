@@ -21,6 +21,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `deploy/user_statistics_units.sh` defines `fluctara-user-statistics.service` and a daily 00:15 UTC timer; `setup.sh` and `update.sh` both install and enable them, and the release sandbox test proves a release writes both units and enables the timer. Documented in the API reference (MkDocs and Sphinx), the CLI reference and `deploy/README.md`.
 - The route is recorded in the surface ledger as server-only, read by the website. The snapshot table is classified as non-personal for data-subject rights: it holds counts only, so it has nothing to export or erase.
 
+### Removed (2026-12-05 — The device orchestrator's unwired biometrics dispatch)
+
+- `DeviceOrchestrator.set_biometrics_engine` and its EEG band-power and RR-interval calls are removed:
+  - nothing in production attached a biometrics engine;
+  - the band powers were discarded;
+  - they were computed only when a single packet held 256 samples per channel, which live adapters never deliver (about 25 per poll).
+
+  EEG band powers and RR intervals are analysed where they are consumed: the closed-loop coordinator accumulates each channel into a full 256-sample window before it computes band powers for its rules.
+- `tests/integration/test_closedloop_small_packet_band_powers.py` drives that real chain. An account gives the biometric choice through the privacy API, starts its loop over `/ws/closedloop` and ingests 25-sample packets:
+  - on theta, ten packets drive nothing, and the eleventh completes a window and fires the low-focus rule;
+  - on alpha, nothing fires.
+
+  Five tests that only asserted the removed calls against mocks are gone.
+
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 
 - The coverage leg now runs in fourteen duration-balanced shards instead of eight; the Python 3.11 and 3.13 legs keep eight. On eight the planner projected 23.6 min for the longest coverage shard against its 15 min target, and one shard took 36 min; fourteen meets the target with room for the suite to grow. `coverage-gate` now expects seventeen data files.
