@@ -61,7 +61,7 @@ def pearson_r(x: list[float], y: list[float]) -> float:
     Delegates to Rust when the compiled extension is available.
     """
     if _HAS_RUST:
-        return _rust_pearson_r(x, y)  # type: ignore[no-any-return]
+        return _rust_pearson_r(x, y)
     n = min(len(x), len(y))
     if n < 3:
         return 0.0

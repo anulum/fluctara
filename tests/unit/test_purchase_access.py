@@ -13,6 +13,7 @@ import base64
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from sqlalchemy import create_engine
@@ -212,12 +213,12 @@ def _provider_event(
     *,
     email: str | None = "buyer@example.com",
     verified: bool = True,
-    event_type: str = "order.paid",
+    event_type: Literal["order.created", "order.paid", "order.refunded"] = "order.paid",
 ) -> ProviderEvent:
     refunded = 4900 if event_type == "order.refunded" else 0
     return ProviderEvent(
         event_id=f"provider-{event_type}-{attempt_id}",
-        event_type=event_type,  # type: ignore[arg-type]
+        event_type=event_type,
         occurred_at=START + timedelta(minutes=1),
         order_id=order_id,
         attempt_id=attempt_id,

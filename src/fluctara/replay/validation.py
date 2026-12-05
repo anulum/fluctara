@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from fluctara.biometrics.processing import BiometricsAnalyzer, _require_rust
+from fluctara.replay._numbers import number_at
 from fluctara.replay.edf import EdfReader
 from fluctara.replay.stream import window_starts
 
@@ -161,9 +162,7 @@ def validate_eeg(
         window = reader.read_physical(reference_signal, start, window_size).tolist()
         powers = dsp.band_powers(window)
         for band in _BANDS:
-            # Mapping value is str|float (the "dominant" key is a label); the five
-            # numeric bands are always float at runtime.
-            value = float(powers[band])  # type: ignore[arg-type]
+            value = number_at(powers, band)
             band_sums[band] += value
             if not math.isfinite(value):
                 all_finite = False

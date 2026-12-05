@@ -89,6 +89,22 @@ def test_negative_band_power_flags_out_of_bounds(tmp_path: Path) -> None:
     assert report.all_finite is True
 
 
+class _LabelledBandDsp(_FakeDsp):
+    """An analyser whose alpha band arrives as a label instead of a power."""
+
+    def band_powers(self, window: list[float]) -> Mapping[str, object]:
+        powers = dict(super().band_powers(window))
+        powers["alpha"] = "high"
+        return powers
+
+
+def test_a_band_power_that_is_not_a_number_is_refused(tmp_path: Path) -> None:
+    """A band power that is not a real number is refused, not coerced."""
+    path = _two_channel_edf(tmp_path / "l.edf")
+    with EdfReader(path) as reader, pytest.raises(ValueError, match="'alpha' is not a number"):
+        validate_eeg(reader, dsp=_LabelledBandDsp())
+
+
 def test_peak_above_nyquist_flags_out_of_bounds(tmp_path: Path) -> None:
     path = _two_channel_edf(tmp_path / "p.edf")
     with EdfReader(path) as reader:  # sample_rate 256 → Nyquist 128

@@ -15,6 +15,7 @@ labels invented for the test.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -112,13 +113,13 @@ def test_only_a_contiguous_frame_admits_a_command() -> None:
     ],
 )
 def test_artefact_and_declared_gaps_hold_rather_than_command(
-    mutate: object, expected_state: AcquisitionState
+    mutate: Callable[[SignalFrame], object], expected_state: AcquisitionState
 ) -> None:
     """A frame the producer itself marks unusable never drives a command."""
     monitor = AcquisitionMonitor()
     gate = ControlTrustGate()
     frame = _frame()
-    mutate(frame)  # type: ignore[operator]
+    mutate(frame)
 
     decision = gate.evaluate(_observe(monitor, frame, arrival_ns=1_000))
 

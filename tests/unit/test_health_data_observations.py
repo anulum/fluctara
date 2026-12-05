@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import NotRequired, TypedDict, Unpack
 
 import pytest
 
@@ -43,18 +44,50 @@ def _moment(hours_ago: float = 0.0) -> str:
     return (datetime.now(UTC) - timedelta(hours=hours_ago)).isoformat()
 
 
-def _build(**overrides: object) -> dict[str, object]:
+class _ObservationFields(TypedDict, total=False):
+    """Fields a test replaces on the default observation, typed as the builder takes them."""
+
+    observation_id: str
+    type_id: str
+    provenance: Provenance
+    started_at: str
+    recorded_at: str
+    value: float | None
+    ended_at: str | None
+    note: str
+    source: str
+    source_record_id: str
+    consent_id: str | None
+
+
+class _Observation(TypedDict):
+    """Every field the builder receives: the required ones, then the optional ones."""
+
+    observation_id: str
+    type_id: str
+    provenance: Provenance
+    started_at: str
+    recorded_at: str
+    value: NotRequired[float | None]
+    ended_at: NotRequired[str | None]
+    note: NotRequired[str]
+    source: NotRequired[str]
+    source_record_id: NotRequired[str]
+    consent_id: NotRequired[str | None]
+
+
+def _build(**overrides: Unpack[_ObservationFields]) -> dict[str, object]:
     """Build one self-reported mood observation, with fields replaced."""
-    fields: dict[str, object] = {
+    fields: _Observation = {
         "observation_id": "obs_1",
         "type_id": "mood",
         "provenance": Provenance.SELF_REPORT,
         "started_at": _moment(1),
         "recorded_at": _moment(0.5),
         "value": 6.0,
+        **overrides,
     }
-    fields.update(overrides)
-    return build_observation(**fields)  # type: ignore[arg-type]
+    return build_observation(**fields)
 
 
 class TestCatalogue:
@@ -138,7 +171,7 @@ class TestBuild:
         ],
     )
     def test_each_rule_refuses_with_its_reason(
-        self, overrides: dict[str, object], message: str
+        self, overrides: _ObservationFields, message: str
     ) -> None:
         """Every refusal names what was wrong."""
         with pytest.raises(ObservationRefused, match=message):

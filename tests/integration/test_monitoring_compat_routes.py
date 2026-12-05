@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
-from fastapi import Request
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from fluctara.api.v1.monitoringcompat import get_metrics
@@ -127,7 +127,9 @@ class TestMetrics:
 
     def test_server_errors_are_counted_and_rated(self, metrics_client: TestClient) -> None:
         metrics_client.get("/api/v2/monitoring/metrics")
-        registry = metrics_client.app.state.metrics  # type: ignore[attr-defined]
+        app = metrics_client.app
+        assert isinstance(app, FastAPI)
+        registry = app.state.metrics
         registry.observe(method="GET", route="/boom", status=500, duration_s=0.25)
         body = metrics_client.get("/api/v2/monitoring/metrics").json()
         assert body["server_errors"] == 1

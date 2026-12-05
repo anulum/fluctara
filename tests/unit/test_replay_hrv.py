@@ -101,6 +101,23 @@ def test_analyze_none_raises(tmp_path: Path) -> None:
         validate_hrv(reader, dsp=_FakeHrvDsp(None))
 
 
+@pytest.mark.parametrize("reading", ["40.0", True, None])
+def test_a_reading_that_is_not_a_number_is_refused(tmp_path: Path, reading: object) -> None:
+    """An analyser reading that is not a real number is refused, not coerced."""
+    path = _ecg_record(tmp_path / "x.hea")
+    metrics = {**_HEALTHY, "rmssd_ms": reading}
+    with WfdbReader(path) as reader, pytest.raises(ValueError, match="'rmssd_ms' is not a number"):
+        validate_hrv(reader, dsp=_FakeHrvDsp(metrics))
+
+
+def test_a_missing_reading_is_refused(tmp_path: Path) -> None:
+    """An analyser that omits a reading fails loudly."""
+    path = _ecg_record(tmp_path / "x.hea")
+    metrics = {key: value for key, value in _HEALTHY.items() if key != "sdnn_ms"}
+    with WfdbReader(path) as reader, pytest.raises(KeyError, match="sdnn_ms"):
+        validate_hrv(reader, dsp=_FakeHrvDsp(metrics))
+
+
 def test_too_few_beats_raises(tmp_path: Path) -> None:
     path = _ecg_record(tmp_path / "few.hea", n_beats=5)
     with WfdbReader(path) as reader, pytest.raises(ValueError, match="beats detected"):

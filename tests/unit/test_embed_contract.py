@@ -45,7 +45,8 @@ class TestBiometricReading:
     def test_is_frozen(self) -> None:
         reading = BiometricReading(coherence=0.3)
         with pytest.raises(dataclasses.FrozenInstanceError):
-            reading.coherence = 0.9  # type: ignore[misc]
+            field = "coherence"
+            setattr(reading, field, 0.9)
 
 
 class TestRegulationDecision:
@@ -89,4 +90,5 @@ class TestRegulationDecision:
             rationale="held",
         )
         with pytest.raises(dataclasses.FrozenInstanceError):
-            decision.target_beat_hz = 11.0  # type: ignore[misc]
+            field = "target_beat_hz"
+            setattr(decision, field, 11.0)

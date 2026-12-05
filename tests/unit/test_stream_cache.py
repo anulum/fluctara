@@ -163,10 +163,10 @@ class TestPrune:
         os.utime(stale, (old, old))
         real_unlink = Path.unlink
 
-        def maybe_boom(self: Path, *args: object, **kwargs: object) -> None:
+        def maybe_boom(self: Path, missing_ok: bool = False) -> None:
             if self.name == "00stale.wav":
                 raise OSError("locked")
-            real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
+            real_unlink(self, missing_ok=missing_ok)
 
         monkeypatch.setattr(Path, "unlink", maybe_boom)
         assert stream_cache.prune_cache(max_age_s=5_000) == 0

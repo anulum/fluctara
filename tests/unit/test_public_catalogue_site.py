@@ -317,7 +317,7 @@ def test_primitive_validators_reject_every_invalid_shape(tmp_path: Path) -> None
 
 def test_projection_digest_rejects_malformed_products() -> None:
     _, projection = approved_publication()
-    invalid_values: list[tuple[object, str]] = [
+    invalid_values: list[tuple[dict[str, Any], str]] = [
         ({"products": None}, "expected array"),
         ({"products": [None]}, "expected object"),
         ({"products": [{}]}, "structured_data: expected object"),
@@ -329,7 +329,7 @@ def test_projection_digest_rejects_malformed_products() -> None:
     ]
     for value, match in invalid_values:
         with pytest.raises(PublicationError, match=match):
-            calculate_projection_digest(value)  # type: ignore[arg-type]
+            calculate_projection_digest(value)
 
     assert calculate_projection_digest(projection) == projection["projection_sha256"]
 

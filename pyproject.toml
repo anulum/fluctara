@@ -216,22 +216,15 @@ warn_unused_configs = true
 # __init__.py) re-execs the real package at runtime, but mypy cannot see through
 # its dynamic exec and would otherwise shadow the genuine top-level attributes
 # (e.g. `fluctara.__version__`) whenever mypy runs from the repo root.
-mypy_path = ["src"]
+# The compiled engine ships its stub in its wheel; reading it from the binding crate
+# types the engine for mypy also where the wheel is not installed.
+mypy_path = ["src", "fluctara-rs/crates/fluctara-python"]
 
 [[tool.mypy.overrides]]
 # scpn-phase-orchestrator is an optional dev/validation extra (not a shipped-runtime
 # dependency) and ships no type information; the coherence-audit adapter narrows its
 # results back to typed numpy arrays / floats at the boundary.
 module = ["scpn_phase_orchestrator.*"]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# fluctara_engine is the PyO3 compiled extension (fluctara-rs); it ships no .pyi
-# stubs yet, and the tests only probe its availability / call through the typed
-# Python wrappers in src/fluctara. Stub generation from the Rust source is a
-# follow-up in the Rust lane — until then the import is acknowledged untyped
-# rather than silently Any-typed at every call site.
-module = ["fluctara_engine"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

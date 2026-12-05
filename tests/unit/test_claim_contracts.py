@@ -87,7 +87,9 @@ def test_submission_normalises_time_and_requires_stable_evidence() -> None:
     with pytest.raises(ValidationError, match="UTC offset"):
         ClaimSubmission.model_validate(_submission(expires_at=datetime(2026, 9, 1)))
     duplicate = _submission()
-    duplicate["evidence"] = tuple(duplicate["evidence"]) * 2  # type: ignore[arg-type]
+    evidence = duplicate["evidence"]
+    assert isinstance(evidence, list | tuple)
+    duplicate["evidence"] = tuple(evidence) * 2
     with pytest.raises(ValidationError, match="unique and ascending"):
         ClaimSubmission.model_validate(duplicate)
 

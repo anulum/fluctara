@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -330,7 +331,8 @@ def test_secret_bearing_or_unbounded_metadata_is_rejected(tmp_path: Path) -> Non
     with pytest.raises(ValueError, match="metadata key"):
         store.append("login_failed", "failure", metadata={"Invalid-Key": "value"})
     with pytest.raises(TypeError, match="strings, integers, or booleans"):
-        store.append("login_failed", "failure", metadata={"reason": 1.5})  # type: ignore[dict-item] # deliberate invalid runtime input
+        # Metadata parsed from a request is untyped until the store checks it.
+        store.append("login_failed", "failure", metadata=json.loads('{"reason": 1.5}'))
 
 
 @pytest.mark.parametrize("metadata_json", ("[]", '{"nested":[]}'))

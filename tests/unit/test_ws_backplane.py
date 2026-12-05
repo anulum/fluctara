@@ -158,15 +158,17 @@ class TestStartStop:
         # The failed start cleaned up the half-open resources.
         assert fake_redis.closed is True
 
-    async def test_stop_tolerates_close_errors(self, fake_redis: _FakeRedis) -> None:
+    async def test_stop_tolerates_close_errors(
+        self, fake_redis: _FakeRedis, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         bp = WsBackplane("redis://localhost:6379/0")
         assert await bp.start() is True
 
         async def _boom() -> None:
             raise ConnectionError("already gone")
 
-        fake_redis.pubsub_obj.aclose = _boom  # type: ignore[method-assign]
-        fake_redis.aclose = _boom  # type: ignore[method-assign]
+        monkeypatch.setattr(fake_redis.pubsub_obj, "aclose", _boom)
+        monkeypatch.setattr(fake_redis, "aclose", _boom)
         await bp.stop()
         assert bp.running is False
 

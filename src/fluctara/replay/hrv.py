@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from fluctara.biometrics.processing import BiometricsAnalyzer, _require_rust
+from fluctara.replay._numbers import number_at
 from fluctara.replay.ecg import detect_rr_intervals
 from fluctara.replay.wfdb import WfdbReader
 
@@ -120,11 +121,11 @@ def validate_hrv(
     if metrics is None:
         raise ValueError("HRV analyser returned no metrics")
 
-    mean_hr = float(metrics["mean_hr_bpm"])  # type: ignore[arg-type]
-    rmssd = float(metrics["rmssd_ms"])  # type: ignore[arg-type]
-    sdnn = float(metrics["sdnn_ms"])  # type: ignore[arg-type]
-    hf_power = float(metrics["hf_power"])  # type: ignore[arg-type]
-    lf_hf = float(metrics["lf_hf_ratio"])  # type: ignore[arg-type]
+    mean_hr = number_at(metrics, "mean_hr_bpm")
+    rmssd = number_at(metrics, "rmssd_ms")
+    sdnn = number_at(metrics, "sdnn_ms")
+    hf_power = number_at(metrics, "hf_power")
+    lf_hf = number_at(metrics, "lf_hf_ratio")
 
     values = (mean_hr, rmssd, sdnn, hf_power, lf_hf)
     all_finite = all(math.isfinite(value) for value in values)

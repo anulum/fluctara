@@ -47,17 +47,27 @@ class TestUpsertDialectDispatch:
         store = _Store(sqlite_session)
         assert store._upsert_insert() is sqlite_insert
 
-    def test_postgresql_dialect_selects_postgresql_insert(self) -> None:
+    def test_postgresql_dialect_selects_postgresql_insert(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         store = _Store()
-        store._db = SimpleNamespace(  # type: ignore[assignment]
-            get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+        monkeypatch.setattr(
+            store,
+            "_db",
+            SimpleNamespace(
+                get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+            ),
         )
         assert store._upsert_insert() is postgresql_insert
 
-    def test_unsupported_dialect_raises(self) -> None:
+    def test_unsupported_dialect_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         store = _Store()
-        store._db = SimpleNamespace(  # type: ignore[assignment]
-            get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
+        monkeypatch.setattr(
+            store,
+            "_db",
+            SimpleNamespace(
+                get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="mysql"))
+            ),
         )
         with pytest.raises(RuntimeError, match="sqlite and postgresql, not 'mysql'"):
             store._upsert_insert()

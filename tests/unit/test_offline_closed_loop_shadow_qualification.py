@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 from tools.offline_closed_loop_shadow_qualification import (
     Entry,
     _collect,
@@ -101,13 +102,17 @@ def test_an_injected_fault_shows_up_as_a_held_admission(tmp_path: Path) -> None:
     assert "/1/0" in markdown
 
 
-def test_no_recordings_is_an_error_not_an_empty_report(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+def test_no_recordings_is_an_error_not_an_empty_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """An empty input set must not look like a passing run."""
     assert main([str(tmp_path)]) == 1
     assert "no .edf records found" in capsys.readouterr().err
 
 
-def test_without_an_output_path_the_report_goes_to_stdout(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+def test_without_an_output_path_the_report_goes_to_stdout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """The default sink is stdout, so the tool composes with a pipeline."""
     _edf(tmp_path / "stdout.edf")
 

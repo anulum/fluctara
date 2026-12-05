@@ -26,6 +26,7 @@ from tools.public_topic_content import (
     TOPIC_PAGES,
     Row,
     Section,
+    TopicPage,
 )
 from tools.public_topic_site import held_as_draft, render
 
@@ -33,11 +34,11 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "docs/site"
 
 
-def text_of(page: object) -> str:
+def text_of(page: TopicPage) -> str:
     """Return every authored string on a page, joined."""
 
-    parts: list[str] = [page.heading, page.lede, page.boundary]  # type: ignore[attr-defined]
-    for section in page.sections:  # type: ignore[attr-defined]
+    parts: list[str] = [page.heading, page.lede, page.boundary]
+    for section in page.sections:
         parts.append(section.heading)
         parts.extend(section.paragraphs)
         parts.extend(section.bullets)

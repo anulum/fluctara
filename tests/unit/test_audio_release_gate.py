@@ -15,7 +15,7 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -214,10 +214,14 @@ def test_request_round_trip_is_closed_and_hash_validated() -> None:
         replace(request, boundaries=(20, 10)).validate()
     with pytest.raises(AudioReleaseViolation, match="boundaries"):
         replace(request, boundaries=(True,)).validate()
+    # A stored request arrives untyped, so values outside the closed vocabulary
+    # reach validate() as plain strings.
+    unsupported_schema: dict[str, Any] = {"schema_version": "unsupported"}
     with pytest.raises(AudioReleaseViolation, match="schema"):
-        replace(request, schema_version="unsupported").validate()  # type: ignore[arg-type]
+        replace(request, **unsupported_schema).validate()
+    side_door: dict[str, Any] = {"source_origin": "side-door"}
     with pytest.raises(AudioReleaseViolation, match="source_origin"):
-        replace(request, source_origin="side-door").validate()  # type: ignore[arg-type]
+        replace(request, **side_door).validate()
     with pytest.raises(AudioReleaseViolation, match="prior_release"):
         replace(request, prior_release_receipt_sha256="bad").validate()
 

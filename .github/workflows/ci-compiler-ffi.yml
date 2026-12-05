@@ -122,6 +122,12 @@ jobs:
           sudo chown "$(id -u):$(id -g)" /mnt/fluctara-test-custody
           sudo chmod 0700 /mnt/fluctara-test-custody
           mkdir -m 700 /mnt/fluctara-test-custody/tmp
+      - name: Check the engine type stub against the built engine
+        # The stub ships in the wheel; stubtest compares every declared member with the
+        # compiled module, so a Rust signature change without its stub fails here.
+        run: |
+          . .venv/bin/activate
+          python -m mypy.stubtest fluctara_engine --ignore-missing-stub
       - name: Require real compiled cymatics and saved geometry replay
         run: |
           . .venv/bin/activate

@@ -91,7 +91,7 @@ def test_environmental_mix_projects_canonical_versioned_request(
         return carrier_channels, environment, json.dumps(receipt)
 
     module = types.ModuleType("fluctara_engine")
-    module.py_mix_environmental_soundscape = fake_mix  # type: ignore[attr-defined]
+    monkeypatch.setattr(module, "py_mix_environmental_soundscape", fake_mix, raising=False)
     monkeypatch.setitem(sys.modules, "fluctara_engine", module)
 
     left = np.linspace(-0.1, 0.1, 64, dtype=np.float32)

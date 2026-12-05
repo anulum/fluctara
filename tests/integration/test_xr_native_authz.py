@@ -281,9 +281,12 @@ class TestWebXRStaticAndMapping:
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         stub = types.ModuleType("fluctara_engine")
-        stub.py_map_metatron_xr = lambda radius: [  # type: ignore[attr-defined]
-            {"x": radius, "y": 0.0, "z": 0.0}
-        ]
+        monkeypatch.setattr(
+            stub,
+            "py_map_metatron_xr",
+            lambda radius: [{"x": radius, "y": 0.0, "z": 0.0}],
+            raising=False,
+        )
         monkeypatch.setitem(sys.modules, "fluctara_engine", stub)
         r = client.post("/api/v1/webxr/mapping", json={"radius": 2.0}, headers=ALICE)
         assert r.status_code == 200

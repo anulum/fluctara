@@ -13,7 +13,7 @@ import hashlib
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, cast
+from typing import NotRequired, TypedDict, Unpack
 
 import pytest
 
@@ -21,8 +21,39 @@ from fluctara.platform import passkey_store
 from fluctara.platform.passkey_store import PASSKEY_CHALLENGE_TTL_S, PasskeyStore
 
 
-def _add(store: PasskeyStore, credential_id: bytes = b"credential-1", **overrides: object) -> None:
-    values: dict[str, object] = {
+class _CredentialFields(TypedDict, total=False):
+    """Fields a test replaces on the default credential, typed as the store takes them."""
+
+    user_id: str
+    public_key: bytes
+    sign_count: int
+    device_type: str
+    backed_up: bool
+    transports: list[str]
+    label: str
+    now: int | None
+
+
+class _Credential(TypedDict):
+    """Every field the store receives for one credential."""
+
+    credential_id: bytes
+    user_id: str
+    public_key: bytes
+    sign_count: int
+    device_type: str
+    backed_up: bool
+    transports: list[str]
+    label: str
+    now: NotRequired[int | None]
+
+
+def _add(
+    store: PasskeyStore,
+    credential_id: bytes = b"credential-1",
+    **overrides: Unpack[_CredentialFields],
+) -> None:
+    values: _Credential = {
         "credential_id": credential_id,
         "user_id": "user-1",
         "public_key": b"cose-public-key",
@@ -32,9 +63,9 @@ def _add(store: PasskeyStore, credential_id: bytes = b"credential-1", **override
         "transports": ["internal", "usb"],
         "label": "Laptop",
         "now": 100,
+        **overrides,
     }
-    values.update(overrides)
-    store.add_credential(**values)  # type: ignore[arg-type]  # deliberate invalid variants below
+    store.add_credential(**values)
 
 
 def test_authentication_challenges_stay_inside_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -328,26 +359,33 @@ def test_duplicate_credential_id_is_rejected() -> None:
         _add(store)
 
 
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {"credential_id": b""},
-        {"credential_id": b"x" * 1025},
-        {"public_key": b""},
-        {"public_key": b"x" * 4097},
-        {"user_id": ""},
-        {"user_id": "x" * 129},
-        {"sign_count": -1},
-        {"device_type": ""},
-        {"device_type": "x" * 65},
-        {"transports": ["telepathy"]},
-        {"label": ""},
-        {"label": "x" * 65},
-    ],
-)
-def test_invalid_credential_state_is_rejected(overrides: dict[str, object]) -> None:
+class _CredentialCase(_CredentialFields, total=False):
+    """One credential override, the identifier included, as a test case gives it."""
+
+    credential_id: bytes
+
+
+# Every value has the type the store takes; each is refused for its value alone.
+_INVALID_CREDENTIALS: list[_CredentialCase] = [
+    {"credential_id": b""},
+    {"credential_id": b"x" * 1025},
+    {"public_key": b""},
+    {"public_key": b"x" * 4097},
+    {"user_id": ""},
+    {"user_id": "x" * 129},
+    {"sign_count": -1},
+    {"device_type": ""},
+    {"device_type": "x" * 65},
+    {"transports": ["telepathy"]},
+    {"label": ""},
+    {"label": "x" * 65},
+]
+
+
+@pytest.mark.parametrize("overrides", _INVALID_CREDENTIALS)
+def test_invalid_credential_state_is_rejected(overrides: _CredentialCase) -> None:
     with pytest.raises(ValueError):
-        cast(Any, _add)(PasskeyStore(), **overrides)
+        _add(PasskeyStore(), **overrides)
 
 
 def test_transports_are_deduplicated_and_sorted() -> None:

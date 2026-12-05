@@ -18,6 +18,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 from standardwebhooks import Webhook
 
 from fluctara.api.v1 import order_checkout as checkout_api
@@ -84,15 +85,15 @@ def _provider(transport: httpx.BaseTransport | None = None) -> PolarSandboxProvi
     )
 
 
-def configured_provider(**overrides: object) -> object:
-    settings: dict[str, object] = {
-        "access_token": "token",
-        "webhook_secret": SECRET,
-        "success_url": "https://fluctara.com/success",
-        "return_url": "https://fluctara.com/return",
-    }
-    settings.update(overrides)
-    return PolarSandboxProvider(**settings)  # type: ignore[arg-type]
+def configured_provider(
+    *, access_token: str = "token", success_url: str = "https://fluctara.com/success"
+) -> PolarSandboxProvider:
+    return PolarSandboxProvider(
+        access_token=access_token,
+        webhook_secret=SECRET,
+        success_url=success_url,
+        return_url="https://fluctara.com/return",
+    )
 
 
 def test_provider_refuses_incomplete_or_unsafe_configuration() -> None:
@@ -472,7 +473,7 @@ def test_route_configuration_and_error_mapping_fail_closed(
 
     monkeypatch.delenv("FLUCTARA_COMMERCE_TOKEN_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing_token:
-        checkout_api._fulfilment(None, _provider())  # type: ignore[arg-type]
+        checkout_api._fulfilment(Session(), _provider())
     assert missing_token.value.status_code == 503
 
     for exc, status in (

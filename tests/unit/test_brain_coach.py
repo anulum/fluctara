@@ -179,7 +179,7 @@ class TestLocalEngine:
             def __init__(self, path: str) -> None:
                 self.path = path
 
-        fake_mod.RustArcaneSapienceEngine = _FakeEngine  # type: ignore[attr-defined]
+        monkeypatch.setattr(fake_mod, "RustArcaneSapienceEngine", _FakeEngine, raising=False)
         monkeypatch.setitem(sys.modules, "fluctara_engine", fake_mod)
         monkeypatch.setenv("FLUCTARA_ARCANE_MODEL", "/models/arcane")
         coach = BrainCoach()

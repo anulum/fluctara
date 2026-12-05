@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import json
 import time
+from typing import NotRequired, TypedDict, Unpack
 
 import pytest
 
@@ -29,17 +30,43 @@ from fluctara.platform.stream_tokens import (
 _SECRET = "stream-secret-xyz"
 
 
-def _make(secret: str = _SECRET, **overrides: object) -> str:
-    params = {
+class _TokenFields(TypedDict, total=False):
+    """Claims a test replaces on the default token, typed as the issuer takes them."""
+
+    protocol_id: str
+    duration_s: float | None
+    sample_rate: int
+    bit_depth: int
+    amplitude_scale: float
+    ttl_s: int
+    user_id: str | None
+    admission_id: str | None
+
+
+class _Token(TypedDict):
+    """Every claim the issuer receives for one token."""
+
+    protocol_id: str
+    duration_s: float | None
+    sample_rate: int
+    bit_depth: int
+    amplitude_scale: float
+    ttl_s: int
+    user_id: NotRequired[str | None]
+    admission_id: NotRequired[str | None]
+
+
+def _make(secret: str = _SECRET, **overrides: Unpack[_TokenFields]) -> str:
+    params: _Token = {
         "protocol_id": "deep_sleep_induction",
         "duration_s": 300.0,
         "sample_rate": 44100,
         "bit_depth": 16,
         "amplitude_scale": 1.0,
         "ttl_s": 3600,
+        **overrides,
     }
-    params.update(overrides)
-    return create_stream_token(secret, **params)  # type: ignore[arg-type]
+    return create_stream_token(secret, **params)
 
 
 def _sign(payload: dict[str, object], secret: str = _SECRET) -> str:
