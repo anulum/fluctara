@@ -36,7 +36,10 @@ the ``0.15 Hz`` boundary bin is counted once (in HF). **Scale note (since
 scaling (so readings recorded before 2026-12-04 are about ``5.3×`` lower and
 should not be compared directly without rescaling); ``lf_hf_ratio``,
 ``rmssd_ms``, ``sdnn_ms``, stress/recovery indices, and HRV state
-classification are unaffected.
+classification are unaffected. Each analysis also returns ``psd_scale``,
+currently ``parseval_one_sided_hann_v2``, which names this scale: keep it
+with any ``lf_power`` or ``hf_power`` you store, and treat values that have
+no ``psd_scale`` as the earlier scale.
 
 Endpoints
 ---------

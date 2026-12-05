@@ -52,6 +52,14 @@ class TestBiometricsAnalyzer:
         assert "stress_index" in result
         assert result["mean_hr_bpm"] > 0
 
+    def test_analyze_hrv_names_the_scale_of_its_band_powers(self) -> None:
+        eng = BiometricsAnalyzer()
+        for i in range(20):
+            eng.add_rr_interval(900.0 + 20.0 * math.sin(i * 0.3))
+        result = eng.analyze_hrv()
+        assert result is not None
+        assert result["psd_scale"] == "parseval_one_sided_hann_v2"
+
     def test_analyze_hrv_exposes_nonlinear_metrics(self) -> None:
         """Sample entropy, DFA alpha and RSA reach Python, finite even when SampEn is undefined."""
         eng = BiometricsAnalyzer()

@@ -85,6 +85,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The route-error test opens its own database and auth store, collects a leftover thread-bound connection on the calling thread before the recorder starts, and restores the process engine, the auth stores, and the Sentry client. That leftover no longer becomes the captured exception.
 - The retired sessions-envelope test asserts that the envelope reaches no local subscriber and that the reader still delivers the next user envelope.
 
+### Added (2026-12-04 — The HRV analysis names the scale of its band powers)
+
+- The native HRV analysis (`RustHRVAnalyzer.analyze`, `GET /api/v1/biometrics/hrv/analyze` and the `hrv` object of `POST /api/v1/biometrics/demo/step`) now returns `psd_scale`, currently `parseval_one_sided_hann_v2`. It names the one-sided, Hann-energy-normalised scale of `lf_power` and `hf_power` introduced on 2026-12-04, so clients that store band powers can tell them from earlier values, which are about 5.3 times lower and carry no `psd_scale`. Documented in `docs/manual/api/biometrics.md` and `docs/sphinx/api/biometrics.rst`.
+
 ### Fixed (2026-12-04 — Passkey ceremonies use the trusted-proxy client)
 
 - Authentication options resolve the client network with the same trusted-proxy rule as the rate limiter. Behind a trusted proxy the rightmost untrusted `X-Forwarded-For` hop is the client. A direct connection ignores a forged `X-Forwarded-For` header.

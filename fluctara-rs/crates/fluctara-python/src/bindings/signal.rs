@@ -12,6 +12,15 @@ use super::super::*;
 
 // ─── Signal: PyHRVAnalyzer ───────────────────────────────────────────
 
+/// Name of the scale of `lf_power` and `hf_power` in the HRV analysis.
+///
+/// Since 2026-12-04 the band powers are one-sided periodogram powers in ms²,
+/// normalised by the Hann window energy so that they add up to the tachogram
+/// variance. They are about 16/3 times the earlier two-sided, uncompensated
+/// values, which carried no scale name. Anyone who stores or compares band
+/// powers keeps this name with them. Change it whenever the scale changes.
+const HRV_PSD_SCALE: &str = "parseval_one_sided_hann_v2";
+
 #[pyclass(name = "RustHRVAnalyzer")]
 struct PyHRVAnalyzer {
     inner: fluctara_signal::HRVAnalyzer,
@@ -48,6 +57,7 @@ impl PyHRVAnalyzer {
                 dict.set_item("lf_power", m.lf_power)?;
                 dict.set_item("hf_power", m.hf_power)?;
                 dict.set_item("lf_hf_ratio", m.lf_hf_ratio)?;
+                dict.set_item("psd_scale", HRV_PSD_SCALE)?;
                 dict.set_item("stress_index", m.stress_index)?;
                 dict.set_item("recovery_index", m.recovery_index)?;
                 dict.set_item("coherence_score", m.coherence_score)?;

@@ -77,6 +77,7 @@ def test_steps_fill_the_demo_buffer_and_restart_empties_it() -> None:
     answers = [_step(client, step, restart=step == 1) for step in range(1, 31)]
     assert [a["buffer_len"] for a in answers] == list(range(1, 31))
     assert answers[-1]["hrv"] is not None
+    assert answers[-1]["hrv"]["psd_scale"] == "parseval_one_sided_hann_v2"
     assert _step(client, 1, restart=True)["buffer_len"] == 1
 
 
