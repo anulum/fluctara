@@ -586,7 +586,11 @@ def get_terra_comprehensive_data(
 
 @terra_router.post("/webhook")
 def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
-    """Verify a Terra webhook and retain it with its owner's biometric choice; no secret is 503."""
+    """Verify a Terra webhook and retain it with its owner's biometric choice; no secret is 503.
+
+    A verified delivery that was already processed returns HTTP 200 with
+    ``already processed``. An invalid signature stays HTTP 400.
+    """
     try:
         return get_wearables_compat_service().terra_process_webhook(
             request.payload,

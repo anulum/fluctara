@@ -16,6 +16,7 @@ provider, reversed date range, empty mean) is asserted directly.
 from __future__ import annotations
 
 import hmac
+import json
 import time
 from datetime import date
 from hashlib import sha256
@@ -24,11 +25,13 @@ import pytest
 
 from fluctara.devices import wearables_compat as wc
 from fluctara.devices.wearables_compat import (
+    TERRA_SIGNATURE_TOLERANCE_S,
     WearablesCompatibilityService,
     WebhookConfigurationError,
     _mean,
     _numeric_sample_value,
 )
+from fluctara.webhooks.replay_store import TERRA_PROCESSED_RETENTION_S
 
 
 @pytest.fixture
@@ -224,14 +227,24 @@ class TestTerraSignatureVerification:
             is False
         )
 
-    def test_clock_ahead_replay_stays_refused_through_the_signed_window(
+    def test_clock_ahead_replay_stays_processed_through_the_signed_window(
         self, service: WearablesCompatibilityService
     ) -> None:
         """A sender 200 seconds ahead does not free the key before ``t + 150``."""
         from fluctara.devices.wearables_compat import reset_terra_replay_cache
 
         reset_terra_replay_cache()
-        payload, secret = '{"type":"auth"}', "s3cr3t"
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra-ahead",
+                    "provider": "GARMIN",
+                    "reference_id": "ahead-owner",
+                },
+            }
+        )
+        secret = "s3cr3t"
         signed_at = 1_700_000_200
         digest = hmac.new(
             secret.encode(),
@@ -239,10 +252,140 @@ class TestTerraSignatureVerification:
             sha256,
         ).hexdigest()
         header = f"t={signed_at},v1={digest}"
-        assert service._terra_verify_signature(payload, header, secret, now=signed_at - 200) is True
-        assert (
-            service._terra_verify_signature(payload, header, secret, now=signed_at + 150) is False
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", secret)
+        try:
+            first = service.terra_process_webhook(
+                payload,
+                header,
+                may_retain=lambda _owner: True,
+                now=float(signed_at - 200),
+            )
+            assert first["event_type"] == "auth"
+            assert len(service._terra_webhooks["terra-ahead"]) == 1
+            again = service.terra_process_webhook(
+                payload,
+                header,
+                may_retain=lambda _owner: True,
+                now=float(signed_at + 150),
+            )
+            assert again == {"detail": "already processed", "ok": True, "provider": "terra"}
+            assert len(service._terra_webhooks["terra-ahead"]) == 1
+        finally:
+            monkeypatch.undo()
+
+    def test_the_inclusive_instant_stays_processed_and_the_next_second_is_invalid(
+        self, service: WearablesCompatibilityService
+    ) -> None:
+        """At ``t + 300`` the same delivery is already processed and is not stored again.
+
+        One second later the signature is outside the window and stays invalid. A marker
+        that expired at exactly ``t + 300`` would already have been pruned.
+        """
+        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+
+        reset_terra_replay_cache()
+        assert TERRA_PROCESSED_RETENTION_S == TERRA_SIGNATURE_TOLERANCE_S + 1
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra-boundary",
+                    "provider": "GARMIN",
+                    "reference_id": "boundary-owner",
+                },
+            }
         )
+        secret = "s3cr3t"
+        signed_at = 1_700_000_000
+        digest = hmac.new(
+            secret.encode(),
+            f"{signed_at}.{payload}".encode(),
+            sha256,
+        ).hexdigest()
+        header = f"t={signed_at},v1={digest}"
+        calls = {"n": 0}
+
+        def retain(_owner: str) -> bool:
+            calls["n"] += 1
+            return True
+
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", secret)
+        try:
+            first = service.terra_process_webhook(
+                payload, header, may_retain=retain, now=float(signed_at)
+            )
+            assert first["retained"] is True
+            boundary = service.terra_process_webhook(
+                payload,
+                header,
+                may_retain=retain,
+                now=float(signed_at + TERRA_SIGNATURE_TOLERANCE_S),
+            )
+            assert boundary == {"detail": "already processed", "ok": True, "provider": "terra"}
+            assert len(service._terra_webhooks["terra-boundary"]) == 1
+            assert calls["n"] == 1
+            with pytest.raises(ValueError, match="Invalid webhook signature"):
+                service.terra_process_webhook(
+                    payload,
+                    header,
+                    may_retain=retain,
+                    now=float(signed_at + TERRA_SIGNATURE_TOLERANCE_S + 1),
+                )
+            assert calls["n"] == 1
+        finally:
+            monkeypatch.undo()
+
+    def test_a_fresh_timestamp_of_the_same_body_is_a_new_delivery(
+        self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two identical Terra bodies with different signed timestamps are both accepted.
+
+        Replaying the first signature is still the already-processed delivery.
+        """
+        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+
+        reset_terra_replay_cache()
+        secret = "s3cr3t"
+        monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", secret)
+        payload = '{"type":"ping","fresh":"one"}'
+        signed_at = 1_700_000_000
+        first = hmac.new(secret.encode(), f"{signed_at}.{payload}".encode(), sha256).hexdigest()
+        assert (
+            service.terra_process_webhook(
+                payload, f"t={signed_at},v1={first}", now=float(signed_at)
+            )["event_type"]
+            == "ping"
+        )
+        later = signed_at + 120
+        second = hmac.new(secret.encode(), f"{later}.{payload}".encode(), sha256).hexdigest()
+        assert (
+            service.terra_process_webhook(payload, f"t={later},v1={second}", now=float(later))[
+                "event_type"
+            ]
+            == "ping"
+        )
+        assert service.terra_process_webhook(
+            payload, f"t={signed_at},v1={first}", now=float(signed_at)
+        ) == {"detail": "already processed", "ok": True, "provider": "terra"}
+
+    def test_an_unfinished_terra_claim_expires_with_the_lease(
+        self, service: WearablesCompatibilityService
+    ) -> None:
+        """A claim that is never finished can be acquired again after the lease."""
+        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+
+        reset_terra_replay_cache()
+        payload, secret, signed_at = '{"type":"auth"}', "s3cr3t", 1_700_000_000
+        digest = hmac.new(secret.encode(), f"{signed_at}.{payload}".encode(), sha256).hexdigest()
+        header = f"t={signed_at},v1={digest}"
+        assert service._terra_verify_signature(payload, header, secret, now=float(signed_at))
+        assert (
+            service._terra_verify_signature(payload, header, secret, now=float(signed_at + 10))
+            is False
+        )
+        assert service._terra_verify_signature(payload, header, secret, now=float(signed_at + 31))
 
     def test_a_failed_process_releases_the_claim(
         self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
@@ -270,8 +413,11 @@ class TestTerraSignatureVerification:
             service.terra_process_webhook(payload, header, may_retain=flaky)["event_type"]
             == "daily"
         )
-        with pytest.raises(ValueError, match="Invalid webhook signature"):
-            service.terra_process_webhook(payload, header, may_retain=flaky)
+        assert service.terra_process_webhook(payload, header, may_retain=flaky) == {
+            "detail": "already processed",
+            "ok": True,
+            "provider": "terra",
+        }
         assert calls["n"] == 2
 
 

@@ -45,6 +45,20 @@ def _terra_signature(
     return f"t={timestamp},v1={digest}"
 
 
+def _retain_every_owner(_owner: str) -> bool:
+    """Keep the Terra event so a replay can show the stored list stays put."""
+    return True
+
+
+def _retained_terra_events(terra_user_id: str) -> int:
+    """Return how many Terra webhook events this process holds for ``terra_user_id``."""
+    from fluctara.devices import wearables_compat
+
+    service = wearables_compat._service
+    assert service is not None
+    return len(service._terra_webhooks.get(terra_user_id, []))
+
+
 @pytest.fixture(autouse=True)
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the bridge itself; the biometric choice has its own tests."""
@@ -958,7 +972,6 @@ class TestTerraWebhook:
         from fluctara.middleware import quota_manager as quota
 
         monkeypatch.setitem(quota.TIER_QUOTAS, "free", 1)
-        payload = json.dumps({"type": "ping", "case": "quota"})
         metered = "/api/v1/membership/tiers/zzz-nonexistent-for-quota-test"
         issued_at = int(time.time())
         with TestClient(create_app(), client=("203.0.113.50", 50000)) as client:
@@ -968,7 +981,9 @@ class TestTerraWebhook:
                 client.post(
                     self.URL,
                     json={
-                        "payload": payload,
+                        "payload": (
+                            payload := json.dumps({"type": "ping", "case": f"quota-{offset}"})
+                        ),
                         "signature": _terra_signature(payload, now=issued_at + offset),
                     },
                 ).status_code
@@ -976,9 +991,27 @@ class TestTerraWebhook:
             ]
         assert statuses == [200, 200, 200, 200, 200]
 
-    def test_replay_and_stale_timestamp_are_refused(self) -> None:
-        """A second copy of one signed delivery is refused, and so is an old timestamp."""
-        payload = json.dumps({"type": "ping", "replay": "one"})
+    def test_replay_is_already_processed_and_a_stale_copy_stays_invalid(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A second copy of one signed delivery is already processed and is not stored again.
+
+        A timestamp outside five minutes stays HTTP 400.
+        """
+        monkeypatch.setattr(
+            "fluctara.api.v1.wearablescompat.biometric_choice_given",
+            _retain_every_owner,
+        )
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra-replay-one",
+                    "provider": "GARMIN",
+                    "reference_id": "replay-owner",
+                },
+            }
+        )
         issued_at = int(time.time())
         signature = _terra_signature(payload, now=issued_at)
         stale = _terra_signature(payload, now=issued_at - 301)
@@ -987,27 +1020,42 @@ class TestTerraWebhook:
             replay = client.post(self.URL, json={"payload": payload, "signature": signature})
             old = client.post(self.URL, json={"payload": payload, "signature": stale})
         assert fresh.status_code == 200
-        assert replay.status_code == 400
+        assert fresh.json()["retained"] is True
+        assert replay.status_code == 200
+        assert replay.json()["detail"] == "already processed"
+        assert _retained_terra_events("terra-replay-one") == 1
         assert old.status_code == 400
-        assert replay.json()["detail"] == "Invalid webhook signature"
         assert old.json()["detail"] == "Invalid webhook signature"
 
-    def test_two_apps_share_one_terra_replay_refusal(
+    def test_two_apps_share_one_processed_terra_delivery(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The same delivery is refused on a second app that shares the counter file."""
+        """The same delivery is already processed on a second app, and the stored list stays put."""
         monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
-        payload = json.dumps({"type": "ping", "replay": "workers"})
+        monkeypatch.setattr(
+            "fluctara.api.v1.wearablescompat.biometric_choice_given",
+            _retain_every_owner,
+        )
+        payload = json.dumps(
+            {
+                "type": "auth",
+                "user": {
+                    "user_id": "terra-replay-workers",
+                    "provider": "GARMIN",
+                    "reference_id": "replay-workers",
+                },
+            }
+        )
         signature = _terra_signature(payload)
         first = TestClient(create_app())
         second = TestClient(create_app())
-        assert (
-            first.post(self.URL, json={"payload": payload, "signature": signature}).status_code
-            == 200
-        )
-        refused = second.post(self.URL, json={"payload": payload, "signature": signature})
-        assert refused.status_code == 400
-        assert refused.json()["detail"] == "Invalid webhook signature"
+        accepted = first.post(self.URL, json={"payload": payload, "signature": signature})
+        assert accepted.status_code == 200
+        assert accepted.json()["retained"] is True
+        again = second.post(self.URL, json={"payload": payload, "signature": signature})
+        assert again.status_code == 200
+        assert again.json()["detail"] == "already processed"
+        assert _retained_terra_events("terra-replay-workers") == 1
 
     def test_a_non_ascii_v1_is_400(self) -> None:
         """A non-ASCII ``v1`` of the digest length is a client error, not a crash."""

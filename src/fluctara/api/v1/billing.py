@@ -39,16 +39,15 @@ from fluctara.config import app_base_url
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.user_store_provider import get_user_store
 from fluctara.webhooks.replay_store import (
+    POLAR_PROCESSED_RETENTION_S,
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
     REPLAY_PROCESSED,
+    WEBHOOK_IN_FLIGHT_LEASE_S,
     claim_webhook_replay,
     finish_webhook_delivery,
     release_webhook_delivery,
 )
-
-# standardwebhooks.Webhook.verify refuses a timestamp outside five minutes.
-POLAR_REPLAY_TOLERANCE_S = 300
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -416,26 +415,28 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     webhook_id = request.headers.get("webhook-id", "").strip()
     try:
-        signed_at = int(request.headers.get("webhook-timestamp", "").strip())
+        int(request.headers.get("webhook-timestamp", "").strip())
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from None
     if not webhook_id:
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    # standardwebhooks.Webhook.verify already refused a timestamp outside five minutes.
+    observed_at = time.time()
     claim = claim_webhook_replay(
         "polar",
         webhook_id,
-        expires_at=float(signed_at) + POLAR_REPLAY_TOLERANCE_S,
-        now=time.time(),
+        expires_at=observed_at + WEBHOOK_IN_FLIGHT_LEASE_S,
+        now=observed_at,
     )
-    if claim == REPLAY_PROCESSED:
+    if claim.state == REPLAY_PROCESSED:
         return {"detail": "already processed", "ok": True, "provider": "polar"}
-    if claim == REPLAY_IN_FLIGHT:
+    if claim.state == REPLAY_IN_FLIGHT:
         raise HTTPException(
             status_code=503,
             detail="webhook is already being processed",
             headers={"Retry-After": "2"},
         )
-    if claim != REPLAY_ACQUIRED:
+    if claim.state != REPLAY_ACQUIRED:
         raise HTTPException(status_code=400, detail="Invalid webhook signature")
     try:
         outcome = PolarWebhookProcessor(_billing_notification_flow(), get_user_store()).process(
@@ -461,9 +462,15 @@ def _handle_polar_webhook(engine: SubscriptionBilling, raw: bytes, request: Requ
             outcome.event_type, audit_payload, {"action": outcome.action, "ok": outcome.ok}
         )
     except Exception:
-        release_webhook_delivery("polar", webhook_id)
+        release_webhook_delivery("polar", webhook_id, claim.token)
         raise
-    finish_webhook_delivery("polar", webhook_id)
+    finished_at = time.time()
+    finish_webhook_delivery(
+        "polar",
+        webhook_id,
+        expires_at=finished_at + POLAR_PROCESSED_RETENTION_S,
+        now=finished_at,
+    )
     return {"action": outcome.action, "ok": outcome.ok, "provider": "polar"}
 
 

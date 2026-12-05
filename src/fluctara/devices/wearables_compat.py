@@ -33,6 +33,9 @@ from fluctara.devices.wearables.whoop import WhoopCloudClient
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
+    REPLAY_PROCESSED,
+    TERRA_PROCESSED_RETENTION_S,
+    WEBHOOK_IN_FLIGHT_LEASE_S,
     claim_webhook_replay,
     finish_webhook_delivery,
     release_webhook_delivery,
@@ -55,19 +58,22 @@ def reset_terra_replay_cache() -> None:
     reset_webhook_replay_cache("terra")
 
 
-def _claim_terra_delivery(key: str, now: float, signed_at: int) -> str:
-    """Claim this delivery until ``signed_at`` plus the five-minute tolerance.
+def _claim_terra_delivery(key: str, now: float) -> tuple[str, str]:
+    """Claim this delivery for the in-flight lease.
 
-    The key is not ``now`` plus five minutes, so a sender clock that is ahead
-    of this worker does not free the delivery early. The claim starts in flight.
-    Processing failure releases it. Success marks it processed.
+    The signature tolerance is checked before this call. The lease is short so
+    a hard-killed worker does not block the provider's next attempt. The
+    processed marker lasts one second past that inclusive window, because a
+    later ``t`` is a different delivery and the stores drop a row at
+    ``expires_at <= now``.
     """
-    return claim_webhook_replay(
+    claim = claim_webhook_replay(
         "terra",
         key,
-        expires_at=float(signed_at) + TERRA_SIGNATURE_TOLERANCE_S,
+        expires_at=now + WEBHOOK_IN_FLIGHT_LEASE_S,
         now=now,
     )
+    return claim.state, claim.token
 
 
 class WebhookDeliveryInProgress(Exception):
@@ -1493,6 +1499,7 @@ class WearablesCompatibilityService:
         signature: str,
         *,
         may_retain: Callable[[str], bool] = _retain_nothing,
+        now: float | None = None,
     ) -> dict[str, Any]:
         """Verify a Terra webhook's signature, track auth and deauth events, and retain it.
 
@@ -1500,7 +1507,9 @@ class WearablesCompatibilityService:
         from the known Terra user or else from the event) for which ``may_retain`` says yes;
         the route passes the account's biometric choice. The default keeps nothing. A
         ``deauth`` or ``access_revoked`` event removes the Terra user together with the events
-        retained for it, which no account could reach once the user is gone.
+        retained for it, which no account could reach once the user is gone. A verified
+        delivery that was already processed returns ``already processed`` and does not run
+        the handler again. An invalid signature raises ``ValueError``.
         """
         if not payload.strip():
             raise ValueError("Invalid Terra webhook payload")
@@ -1510,15 +1519,19 @@ class WearablesCompatibilityService:
                 "Terra webhook signing secret is not configured; refusing to process "
                 "an unverifiable webhook"
             )
-        state, delivery_key = self._terra_delivery_state(payload, signature, signing_secret)
+        state, delivery_key, token, signed_at = self._terra_delivery_state(
+            payload, signature, signing_secret, now=now
+        )
         if state == REPLAY_IN_FLIGHT:
             raise WebhookDeliveryInProgress()
+        if state == REPLAY_PROCESSED:
+            return {"detail": "already processed", "ok": True, "provider": "terra"}
         if state != REPLAY_ACQUIRED:
             raise ValueError("Invalid webhook signature")
         try:
             data = json.loads(payload)
         except json.JSONDecodeError as exc:
-            release_webhook_delivery("terra", delivery_key)
+            release_webhook_delivery("terra", delivery_key, token)
             raise ValueError("Invalid Terra webhook payload") from exc
 
         try:
@@ -1574,9 +1587,17 @@ class WearablesCompatibilityService:
                 "retained": retained,
             }
         except Exception:
-            release_webhook_delivery("terra", delivery_key)
+            release_webhook_delivery("terra", delivery_key, token)
             raise
-        finish_webhook_delivery("terra", delivery_key)
+        observed_at = time.time() if now is None else now
+        # signed_at + tolerance + 1. The window includes t+300, and the stores
+        # prune a row whose expires_at is less than or equal to now.
+        finish_webhook_delivery(
+            "terra",
+            delivery_key,
+            expires_at=float(signed_at) + TERRA_PROCESSED_RETENTION_S,
+            now=observed_at,
+        )
         return result
 
     def forget_biometric(self, user_id: str) -> int:
@@ -2317,7 +2338,9 @@ class WearablesCompatibilityService:
         An in-flight or already processed delivery is not acquired. Callers that
         must answer a retry use :meth:`_terra_delivery_state`.
         """
-        state, _key = self._terra_delivery_state(payload, signature, secret, now=now)
+        state, _key, _token, _signed_at = self._terra_delivery_state(
+            payload, signature, secret, now=now
+        )
         return state == REPLAY_ACQUIRED
 
     def _terra_delivery_state(
@@ -2327,7 +2350,7 @@ class WearablesCompatibilityService:
         secret: str,
         *,
         now: float | None = None,
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, str, int]:
         """Verify Terra's ``t=<seconds>,v1=<hex>`` header and claim it.
 
         The signed string is the timestamp, a dot, and the raw body, as Terra's
@@ -2336,7 +2359,7 @@ class WearablesCompatibilityService:
         until processing finishes or fails. Schemes other than ``v1`` are ignored.
         """
         if not signature or not secret:
-            return "invalid", ""
+            return "invalid", "", "", 0
         timestamp: str | None = None
         candidates: list[str] = []
         for part in signature.split(","):
@@ -2350,14 +2373,14 @@ class WearablesCompatibilityService:
             elif prefix == "v1" and value:
                 candidates.append(value)
         if timestamp is None or not candidates:
-            return "invalid", ""
+            return "invalid", "", "", 0
         try:
             signed_at = int(timestamp)
         except ValueError:
-            return "invalid", ""
+            return "invalid", "", "", 0
         current = time.time() if now is None else now
         if abs(current - signed_at) > TERRA_SIGNATURE_TOLERANCE_S:
-            return "invalid", ""
+            return "invalid", "", "", 0
         expected = hmac.new(
             secret.encode("utf-8"),
             f"{timestamp}.{payload}".encode(),
@@ -2367,9 +2390,12 @@ class WearablesCompatibilityService:
         for candidate in candidates:
             matched = matched or signatures_match(candidate, expected)
         if not matched:
-            return "invalid", ""
-        delivery_key = f"{timestamp}.{expected}"
-        return _claim_terra_delivery(delivery_key, current, signed_at), delivery_key
+            return "invalid", "", "", 0
+        # A fresh ``t`` is a new delivery, including a healthcheck or a repeated
+        # deauth. The same signed ``t`` and body stays one delivery.
+        delivery_key = sha256(f"{timestamp}.{payload}".encode()).hexdigest()
+        state, token = _claim_terra_delivery(delivery_key, current)
+        return state, delivery_key, token, signed_at
 
     def _parse_ts(self, value: str) -> datetime:
         parsed = datetime.fromisoformat(value)

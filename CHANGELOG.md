@@ -51,6 +51,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The GIL-release test of the Lomb-Scargle cycle detector may now grow its input to 8,388,608 samples (was 2,097,152). The single-pass detector became fast enough that hosted runners finished the largest input in under the 0.15 s the test needs to observe other Python threads running.
 - `tests/thread_custody_support.thread_cpu_seconds` reports no CPU time for a thread that is no longer alive, as its contract states. The kernel task of a joined thread can stay readable in `/proc` for a moment, which made the thread-custody test fail intermittently. A regression test reproduces that window deterministically.
 
+### Fixed (2026-12-04 — A processed Terra delivery stays accepted through the inclusive window)
+
+- A verified Terra delivery that was already processed returns HTTP 200 `already processed`, the same answer Polar gives, so the provider does not treat the replay as a failed delivery. An invalid signature stays HTTP 400. The processed marker lasts until one second after the signed timestamp plus the five-minute tolerance, because that instant is still inside the window and the store drops a row when `expires_at <= now`.
+
+### Fixed (2026-12-04 — Webhook markers follow the provider retry horizon)
+
+- A processed Polar `webhook-id` is kept for the documented automatic retry span: 10 attempts with at most 20 minutes between them. An in-flight claim lasts 30 seconds and carries a fencing token. Finishing after that lease still records the processed marker, so a retry at 35 seconds does not run the handler again. Release deletes the claim only when the token matches.
+- A Terra delivery is keyed by its signed timestamp and raw body, so a later healthcheck or a repeated deauth with a fresh `t` is a new delivery. The processed marker lasts one second past the inclusive five-minute window, because an older `t` is refused before the claim. A replay of the same signed delivery returns HTTP 200 `already processed`.
+
 ### Fixed (2026-12-04 — A failed Polar webhook can be retried)
 
 - The Polar `webhook-id` is claimed before processing and released if processing fails, so a Standard Webhooks retry with the same id is processed. A redelivery of an event that already finished returns HTTP 200 with `already processed`. A second delivery while the first is still processing returns HTTP 503 with `Retry-After`. Terra releases its claim the same way when processing fails.

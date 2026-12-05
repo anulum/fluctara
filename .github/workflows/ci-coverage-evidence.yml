@@ -233,6 +233,8 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/billing.py' \
             --show-missing --precision=2 --fail-under=100
+          coverage report --include='src/fluctara/webhooks/__init__.py,src/fluctara/webhooks/replay_store.py' \
+            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/api/v1/evs.py,src/fluctara/platform/account_state.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/billing/stripe_provider.py' \

@@ -230,6 +230,7 @@ class SubscriptionBilling:
 
     @property
     def is_live(self) -> bool:
+        """Whether this engine talks to a real provider rather than the demo store."""
         return self.provider != "demo"
 
     @property
