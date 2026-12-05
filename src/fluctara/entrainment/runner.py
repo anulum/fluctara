@@ -102,18 +102,30 @@ class ProtocolRunner:
         return self._runner.current_phase_name()
 
     def current_target(self) -> _ProtocolTarget | None:
+        """Return the current phase's catalogue target, not interpolated.
+
+        ``None`` while idle; a completed run reports its last phase. During a transition
+        and after completion this can differ from the frequencies :meth:`snapshot` reports.
+        """
         return self._runner.current_target()
 
     def snapshot(self) -> _ProtocolSnapshot | None:
+        """Return the interpolated beat and carrier parameters of the current moment.
+
+        ``None`` while idle. These are catalogue parameters, not measured or delivered
+        audio.
+        """
         return self._runner.snapshot()
 
 
 def list_protocols() -> list[_ProtocolSummary]:
+    """Return a summary of every protocol in the native catalogue, in catalogue order."""
     _require_rust("list_protocols")
     return py_list_protocols()
 
 
 def brainwave_bands() -> list[_BrainwaveBand]:
+    """Return every brainwave band, from delta upward, with its low, high and centre frequency."""
     _require_rust("brainwave_bands")
     return py_brainwave_bands()
 

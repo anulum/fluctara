@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-05 — The seven public facade methods the typed stub changed are documented)
+
+- The native documentation gate failed on main after the stub typed these methods' returns. `BiometricsAnalyzer.analyze_hrv` and `eeg_band_powers`, `ClosedLoopController.evaluate_rules`, `ProtocolRunner.current_target` and `snapshot`, and the module functions `list_protocols` and `brainwave_bands` now carry docstrings. Each states its `None` cases and input requirements as the Rust implementation documents them. No code changed.
+
 ### Changed (2026-12-05 — The compiled engine's stub types every member, with no catch-all)
 
 - **The stub is complete.** `fluctara-rs/crates/fluctara-python/fluctara_engine.pyi` now declares all 56 classes and 115 functions the engine exports, with their real parameter names, defaults and types. The interim module `__getattr__`, which typed every undeclared member as `Any`, is gone.

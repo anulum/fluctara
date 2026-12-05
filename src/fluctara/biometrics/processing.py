@@ -73,9 +73,21 @@ class BiometricsAnalyzer:
         return self._hrv.buffer_len()
 
     def analyze_hrv(self) -> _HRVMetrics | None:
+        """Return time- and frequency-domain HRV metrics of the buffered RR intervals.
+
+        ``None`` until the buffer holds at least 10 intervals. The composites and labels
+        carry no fitted individual or clinical calibration.
+        """
         return self._hrv.analyze()
 
     def eeg_band_powers(self, signal: list[float]) -> _EEGBandPowers:
+        """Return the EEG band powers of the first configured window of ``signal``.
+
+        FFT bin power summed over the measured bands, with no automatic artifact
+        rejection. ``signal`` needs at least the configured window of samples; the
+        tail beyond it is ignored. A shorter signal raises the engine's ``PanicException``,
+        which does not derive from ``Exception``.
+        """
         return self._eeg.band_powers(signal)
 
     def eeg_peak_frequency(self, signal: list[float]) -> float | None:
@@ -169,6 +181,11 @@ class ClosedLoopController:
         self._state.reset()
 
     def evaluate_rules(self, metrics: list[float], time_s: float) -> list[_AdaptationOutcome]:
+        """Evaluate the adaptation rules in order and return the adjustments of those that fire.
+
+        ``metrics`` is indexed by each rule's metric index; a NaN entry marks an unavailable
+        metric and never fires a rule. ``time_s`` is the session clock for each rule's cooldown.
+        """
         return self._adaptation.evaluate(metrics, time_s)
 
     def rule_count(self) -> int:
