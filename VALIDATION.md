@@ -70,7 +70,11 @@ keyword subset. Every test module runs in exactly one shard.
 places the longest modules first on the least loaded shard, using the durations
 the JUnit reports of the last push to main recorded; a module with no record yet
 counts at the median, and a lane with no record falls back to an even round-robin
-split. A module that no longer exists drops out of the record. When the slowest
+split. A module that no longer exists drops out of the record. Each new measurement
+is averaged with the old value to damp one noisy run, except when a module's time
+moves by a factor of two or more and by at least 30 seconds: a split or rewritten
+module then takes its new time at once instead of halving the old one run by run.
+When the slowest
 shard's projected time passes 15 minutes, the plan warns with the shard count that
 would fit and names the module that dominates it, so the matrix can grow with the
 suite.

@@ -317,6 +317,51 @@ def test_record_folds_new_measurements_and_keeps_only_live_modules(tmp_path: Pat
     }
 
 
+def test_record_takes_a_structural_change_unsmoothed(tmp_path: Path) -> None:
+    """A module that was split or rewritten takes its new cost at once; jitter is smoothed.
+
+    The 2026-12-04 figure-sweep split left ``test_figure_sweep.py`` at 759 s in the
+    snapshot while it measured 24 s; smoothing halved the ghost once per run.
+    """
+    modules = [
+        "tests/unit/test_split.py",
+        "tests/unit/test_grown.py",
+        "tests/unit/test_jitter.py",
+        "tests/unit/test_small.py",
+    ]
+    root = _repo(tmp_path / "repo", modules)
+    previous = _snapshot(
+        tmp_path / "old.json",
+        "coverage",
+        {
+            "tests/unit/test_split.py": 759.0,
+            "tests/unit/test_grown.py": 20.0,
+            "tests/unit/test_jitter.py": 100.0,
+            "tests/unit/test_small.py": 10.0,
+        },
+    )
+    reports = tmp_path / "reports"
+    _junit(
+        reports / "junit.xml",
+        [
+            ("tests.unit.test_split", "24.0"),
+            ("tests.unit.test_grown", "140.0"),
+            ("tests.unit.test_jitter", "60.0"),
+            ("tests.unit.test_small", "30.0"),
+        ],
+    )
+    output = tmp_path / "next.json"
+    assert shards.record(root, "coverage", reports, previous, output, smoothing=0.5) == 4
+    assert json.loads(output.read_text())["durations"] == {
+        # 759 -> 24 and 20 -> 140: a factor above two and over 30 s apart, taken as measured.
+        "tests/unit/test_split.py": 24.0,
+        "tests/unit/test_grown.py": 140.0,
+        # 100 -> 60 is under a factor of two, and 10 -> 30 only 20 s apart: smoothed.
+        "tests/unit/test_jitter.py": 80.0,
+        "tests/unit/test_small.py": 20.0,
+    }
+
+
 def test_record_without_a_previous_snapshot_takes_the_measurement(tmp_path: Path) -> None:
     """A cold run records the measured durations as they are."""
     root = _repo(tmp_path / "repo", MODULES)

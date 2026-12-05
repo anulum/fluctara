@@ -20,6 +20,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - It now names its handler and replaces only that one on a later call, so repeated configuration still writes each line once. Production starts uvicorn with `--factory` and installs no other root handler, so its output is unchanged.
 - `tests/unit/test_logging.py` checks that a handler installed before configuration still receives records after two configurations, and that exactly one of the app's handlers remains.
 
+### Fixed (2026-12-05 — A split or rewritten test module takes its new duration at once in the shard timings)
+
+- The 14 coverage shards of CI run 47462536784 (`b00cdf3d`) took 349 s to 1,096 s of test time against a mean of 754 s. Two causes:
+  - **New modules at the median.** The six modules the figure sweep was split into were new to the timing record, so the planner weighed them at the median.
+  - **The stale entry.** The record still gave `tests/unit/test_figure_sweep.py`, left at 24 s by the split, its old 759 s. The planner therefore filled the rest of that shard with almost nothing.
+- **Why the stale entry stayed.** The run then recorded every new module at its measured time. But `tools/ci_test_shards.py record` averages each measurement with the previous value, so the stale entry only halved to 391 s, and then would have halved again on every run.
+- **The fix.** A measurement that differs from the previous value by a factor of two or more, and by at least 30 s, now replaces it unsmoothed. Smaller moves are still averaged as runner jitter. `VALIDATION.md` says so.
+- **Measured effect.** On the next run, CI 47481916007 (`ccc3b891`), the plan from the record kept so far gave coverage shards a spread of 627 s. The plan this rule records, judged on that same run's measured module times, cuts the spread to 252 s. For Python 3.11 it falls from 508 s to 149 s, and for Python 3.13 from 457 s to 170 s. The spread that remains is runner speed: on that run two shards ran most of their modules 1.5 to 1.8 times slower on the same code. No plan removes that.
+- **The test.** `tests/unit/test_ci_test_shards.py` pins the rule with a split module, a grown module, jitter under a factor of two and a small move under 30 s. Dropping the rule, or either of its two conditions, fails it.
+
 ### Changed (2026-12-05 — The combined coverage floor rises to 99.40 %)
 
 - The combined coverage gate rises from 99.29 % to 99.40 %, the total the green CI run 47462536784 measured at `b00cdf3d` (99.407 %), floored to two decimals. It changes in `pyproject.toml`, the `coverage-gate` step of `ci-coverage-evidence.yml`, `tools/preflight.py`, the command-parity record, `CONTRIBUTING.md` and the generated figures. No gate is lowered and nothing is excluded.

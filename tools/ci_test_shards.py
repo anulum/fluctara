@@ -70,6 +70,12 @@ DEFAULT_TARGET_SECONDS = 900.0
 DEFAULT_SMOOTHING = 0.5
 """Weight of a new measurement against the previous value of the same module."""
 
+STRUCTURAL_CHANGE_FACTOR = 2.0
+"""Ratio between a module's new and previous duration beyond which smoothing is skipped."""
+
+STRUCTURAL_CHANGE_SECONDS = 30.0
+"""Smallest change in seconds that counts as structural; smaller moves are runner jitter."""
+
 _LANE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 
@@ -355,6 +361,12 @@ def _case_seconds(case: ElementTree.Element) -> float:
     return seconds
 
 
+def _changed_structurally(previous: float, measured: float) -> bool:
+    """Whether a module's duration moved by far more than hosted-runner jitter."""
+    low, high = sorted((previous, measured))
+    return high - low >= STRUCTURAL_CHANGE_SECONDS and high >= STRUCTURAL_CHANGE_FACTOR * low
+
+
 def record(
     root: Path,
     lane: str,
@@ -366,9 +378,12 @@ def record(
     """Write the lane's next snapshot from the JUnit case durations of live modules.
 
     A measured module's new value is ``smoothing`` times the measurement plus the
-    rest of its previous value, which damps one noisy hosted run. A live module this
-    run did not measure keeps its previous value; a module that no longer exists is
-    dropped.
+    rest of its previous value, which damps one noisy hosted run. A measurement that
+    differs from the previous value by :data:`STRUCTURAL_CHANGE_FACTOR` or more, and by
+    at least :data:`STRUCTURAL_CHANGE_SECONDS`, replaces it unsmoothed: the module was
+    split, merged or rewritten, and smoothing would carry its old cost for runs, halving
+    it each time. A live module this run did not measure keeps its previous value; a
+    module that no longer exists is dropped.
 
     Parameters
     ----------
@@ -420,7 +435,11 @@ def record(
     for module, seconds in measured.items():
         value = max(seconds, 0.001)
         old = durations.get(module)
-        durations[module] = value if old is None else smoothing * value + (1 - smoothing) * old
+        durations[module] = (
+            value
+            if old is None or _changed_structurally(old, value)
+            else smoothing * value + (1 - smoothing) * old
+        )
     snapshot = {
         "schema": SCHEMA,
         "lane": lane,
