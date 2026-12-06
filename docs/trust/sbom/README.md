@@ -122,6 +122,7 @@ directory to each `pip-audit` call.
 
 A dependency whose new major release changes behaviour the project relies on is
 held below that major in `pyproject.toml`, with the reason beside the bound, and
-the move to the new major becomes its own reviewed change. `sentry-sdk` is held
-below 3 this way: Sentry 3 rejects `send_default_pii` and replaces it with
-`data_collection`, which collects more personal data by default.
+the move to the new major becomes its own reviewed change. `sentry-sdk` was held
+below 3 until the migration to Sentry 3's explicit zero-PII `data_collection`
+profile and allowlisted error envelope (`src/fluctara/telemetry/errors.py`), and
+is now bounded to `>=3.0.2,<4`.

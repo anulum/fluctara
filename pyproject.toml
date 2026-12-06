@@ -67,9 +67,8 @@ all = [
     "setuptools>=83",  # Avoid vulnerable transitive BrainFlow dependency
     "pylsl>=1.18.2",
     "prometheus-client>=0.25.0",
-    # The 2026-12-01 decision keeps this cap until the lock installs SDK 3.
-    # Events are already the allowlisted envelope, with PII removed.
-    "sentry-sdk>=2.66.0,<3",
+    # Sentry 3 uses explicit zero-PII data_collection and allowlisted envelopes.
+    "sentry-sdk>=3.0.2,<4",
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
     "redis>=8.0.1",
@@ -87,9 +86,8 @@ devices = [
 ]
 observability = [
     "prometheus-client>=0.25.0",
-    # The 2026-12-01 decision keeps this cap until the lock installs SDK 3.
-    # Events are already the allowlisted envelope, with PII removed.
-    "sentry-sdk>=2.66.0,<3",
+    # Sentry 3 uses explicit zero-PII data_collection and allowlisted envelopes.
+    "sentry-sdk>=3.0.2,<4",
     "opentelemetry-sdk>=1.44.0",
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
 ]

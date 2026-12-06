@@ -7,22 +7,25 @@
 # Fluctara — Sentry Error Tracking
 """Sentry error tracking, initialised only when a DSN is configured.
 
-Wires the Sentry SDK to capture unhandled exceptions from the request path. It
+Wires the Sentry 3 SDK to capture unhandled exceptions from the request path. It
 is a no-op unless both the SDK is installed and a DSN is configured
 (``FLUCTARA_SENTRY_DSN``), so the default install sends nothing and needs no
 network. Initialisation is a process-global side effect performed once from the
-app factory, with ``send_default_pii`` forced off — a health platform must never
-ship user personal data to an error sink. Distributed tracing is deliberately
-left disabled here; it is the separate OpenTelemetry subsystem.
+app factory with every ``data_collection`` category disabled, stack locals and
+source context off, explicit FastAPI/Starlette integrations only, and Sentry
+logs, metrics, spans and check-ins discarded — a health platform must never ship
+user personal data to an error sink. Distributed tracing stays exclusively in
+the separate OpenTelemetry subsystem.
 """
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from sentry_sdk._types import Event
+    from sentry_sdk._types import DataCollectionUserOptions, Event
 
 try:
     import sentry_sdk
@@ -38,6 +41,22 @@ _GROUP_EXCEPTION_TYPES = frozenset({"ExceptionGroup", "BaseExceptionGroup"})
 _GENERIC_EXCEPTION_TYPE = "ApplicationError"
 _FIXED_DESCRIPTION = "An application error was recorded."
 _DEPLOYMENT_ENVIRONMENTS = frozenset({"production", "development"})
+
+#: Sentry 3 ``data_collection`` profile that disables every personal-data category.
+RESTRICTED_DATA_COLLECTION: DataCollectionUserOptions = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {"request": {"mode": "off"}},
+    "http_bodies": [],
+    "url_query_params": {"mode": "off"},
+    "graphql": {"document": False, "variables": False},
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": False,
+    "frame_context_lines": 0,
+}
 
 
 def allowlisted_sentry_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
@@ -88,6 +107,12 @@ def _before_send(event: Event, hint: dict[str, Any]) -> Event:
     return cast("Event", allowlisted_sentry_event(cast(dict[str, Any], event), hint))
 
 
+def _drop_signal(item: Any, hint: dict[str, Any]) -> None:
+    """Discard non-error Sentry signals (logs, metrics, spans, check-ins)."""
+    del item, hint
+    return None
+
+
 def init_error_tracking(
     dsn: str | None,
     *,
@@ -95,7 +120,13 @@ def init_error_tracking(
     traces_sample_rate: float = DEFAULT_TRACES_SAMPLE_RATE,
     transport: Any = None,
 ) -> bool:
-    """Initialise Sentry when the SDK is present and a DSN is configured.
+    """Initialise Sentry 3 when the SDK is present and a DSN is configured.
+
+    Configures :data:`RESTRICTED_DATA_COLLECTION`, disables stack attachment,
+    local variables, source context, breadcrumbs, default/auto-enabling
+    integrations, tracing propagation, sessions and client reports, enables only
+    the explicit Starlette and FastAPI integrations, applies the allowlisted
+    error filter, and discards Sentry log, metric, span and check-in signals.
 
     Parameters
     ----------
@@ -115,15 +146,30 @@ def init_error_tracking(
     """
     if not HAS_SENTRY or not dsn:
         return False
+    from sentry_sdk.integrations.fastapi import FastApiIntegration
+    from sentry_sdk.integrations.starlette import StarletteIntegration
+
     options: dict[str, Any] = {
         "dsn": dsn,
         "environment": environment,
         "traces_sample_rate": traces_sample_rate,
-        "send_default_pii": False,
         "trace_propagation_targets": [],
-        "include_local_variables": False,
+        "data_collection": copy.deepcopy(RESTRICTED_DATA_COLLECTION),
+        "attach_stacktrace": False,
         "max_request_body_size": "never",
+        "max_breadcrumbs": 0,
+        "default_integrations": False,
+        "auto_enabling_integrations": False,
+        "auto_session_tracking": False,
+        "send_client_reports": False,
+        "enable_db_query_source": False,
+        "enable_http_request_source": False,
+        "integrations": [StarletteIntegration(), FastApiIntegration()],
         "before_send": _before_send,
+        "before_send_log": _drop_signal,
+        "before_send_metric": _drop_signal,
+        "before_send_span": _drop_signal,
+        "before_send_check_in": _drop_signal,
     }
     if transport is not None:
         options["transport"] = transport

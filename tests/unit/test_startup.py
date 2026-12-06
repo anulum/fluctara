@@ -1456,10 +1456,18 @@ def test_create_app_wires_sentry_and_otel_tracing_to_loopback_collector(
 
     provider: TracerProvider | None = None
     try:
+        from fluctara.telemetry.errors import RESTRICTED_DATA_COLLECTION
+
         app = create_app()
         sentry_client = sentry_sdk.get_client()
         assert sentry_client.is_active()
-        assert sentry_client.options["send_default_pii"] is False
+        assert "send_default_pii" not in sentry_client.options
+        assert "include_local_variables" not in sentry_client.options
+        assert sentry_client.options["data_collection"] == RESTRICTED_DATA_COLLECTION
+        assert sentry_client.options["attach_stacktrace"] is False
+        assert sentry_client.options["default_integrations"] is False
+        assert sentry_client.options["auto_enabling_integrations"] is False
+        assert set(sentry_client.integrations) == {"fastapi", "starlette"}
         assert sentry_client.options["environment"] == "development"
         assert any(_same(m.cls, TracingMiddleware) for m in app.user_middleware)
 
