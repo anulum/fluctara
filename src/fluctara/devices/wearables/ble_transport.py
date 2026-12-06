@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from bleak import BleakClient, BleakScanner  # noqa: F401 — availability probe
+    from bleak import BleakClient, BleakScanner
 
     HAS_BLEAK = True
 except ImportError:

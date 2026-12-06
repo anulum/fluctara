@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — BLE transport lint allowance)
+
+- Removed the stale unused-import allowance from the BLE transport. Its imported client and scanner are both used, so retaining the allowance could hide a future unused import on that line. Executable transport behavior is unchanged.
+
 ### Fixed (2026-12-06 — Seznam ownership file validation)
 
 - The public-site validator retains the token from each successful filename match instead of matching again behind a lint-suppressed assertion. It keeps the existing refusals for malformed, missing or ambiguous ownership files and mismatched file contents. Its real self-test also checks missing ownership files and multiple well-formed ownership files.
