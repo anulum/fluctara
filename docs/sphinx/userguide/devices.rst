@@ -23,13 +23,18 @@ Device status
      - A local installation with the device attached (BrainFlow USB dongle,
        Bluetooth or LAN; or local-network LSL outlet).
    * - Adapter implemented, unqualified
-     - Polar H10, Movesense HR2, Movesense Flash, generic Bluetooth heart rate,
-       OpenBCI Cyton/Daisy/Ganglion, Muse 2/S
-     - Browser Chromium Web Bluetooth (including Polar PMD, Movesense open GATT
-       SensorData Protocol for 125–500 Hz ECG, HR/RR, 9-axis IMU and
-       temperature, and 0x180D HR), WebSerial or WebUSB; Movesense MD medical
-       firmware is not integrated; Safari, iOS WebKit and Firefox need a local
-       host.
+     - Polar H10, Polar Verity Sense, Movesense HR2, Movesense Flash, generic
+       Bluetooth SIG heart rate / PLX / thermometer, OpenBCI Cyton/Daisy/Ganglion,
+       Muse 2/S
+     - Browser Chromium Web Bluetooth: Polar H10 PMD (``130 Hz`` ECG,
+       Pan-Tompkins RR, causal ``4 Hz`` ECG-derived respiration surrogate per
+       Moody et al. 1985 [not validated against a respiration reference], and
+       ``25/50/100/200 Hz`` ACC), Polar Verity Sense PMD (``55/135 Hz``
+       4-channel optical PPG, quality-gated optical PPI with ``[250, 2,000] ms``
+       artefact bounds, and ``52 Hz`` ACC), Movesense open GATT SensorData
+       Protocol (``125–500 Hz`` ECG, HR/RR, 9-axis IMU, temperature; Movesense
+       MD medical firmware not integrated), standard ``0x180D``/``0x1822``/``0x1809``,
+       WebSerial or WebUSB; Safari, iOS WebKit and Firefox need a local host.
    * - Simulated
      - Synthetic EEG, Synthetic Heart Rate
      - Generated in the server for testing; never a physical signal.
@@ -37,10 +42,6 @@ Device status
      - Emotiv EPOC X and Insight
      - Need the Emotiv Cortex app on the user's computer and an Emotiv client
        ID and licence.
-   * - Not integrated
-     - Polar Verity Sense
-     - Model-specific PMD optical PPG/PPI route is not implemented yet; standard
-       heart rate can pair via generic Bluetooth heart rate (0x180D).
    * - Not integrated
      - HeartMath
      - Its Bluetooth profile has not been verified.

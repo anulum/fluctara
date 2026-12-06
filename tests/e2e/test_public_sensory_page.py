@@ -328,7 +328,6 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
             DeviceType.EMOTIV_INSIGHT,
             DeviceType.FOCUSCALM,
             DeviceType.LIEF,
-            DeviceType.POLAR_VERITY,
             DeviceType.HEARTMATH,
             DeviceType.SPIRE,
         )
@@ -339,6 +338,16 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
             assert row.get_attribute("data-integration") == "not_integrated"
             assert "○ Planned" in (row.text_content() or "")
             assert "Works today" not in (row.text_content() or "")
+
+        # Polar Verity Sense carries the optical PMD adapter (implemented, unqualified) without ECG.
+        assert (
+            DEVICE_CATALOG[DeviceType.POLAR_VERITY].integration
+            is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+        )
+        verity_row = page.locator(
+            '#inventory-tbody .tbl-dev[data-device-type="polar_verity"]'
+        ).first
+        assert verity_row.get_attribute("data-integration") == "adapter_implemented_unqualified"
 
         # Scalp EEG inspector shows plain customer copy and expandable technical identifiers.
         page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]').dispatch_event(
@@ -566,7 +575,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert "0.1 Hz RSA" in (polar_card.text_content() or "")
 
         page.locator("#facet-status").select_option("works_today")
-        assert page.locator("#device-cards .dev-card").count() == 14
+        assert page.locator("#device-cards .dev-card").count() == 15
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")

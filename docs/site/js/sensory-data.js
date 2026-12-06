@@ -451,7 +451,7 @@
         {
           "transport": "web_bluetooth",
           "status": "adapter_implemented_unqualified",
-          "requirement": "Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+          "requirement": "Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
         },
         {
           "transport": "cloud_oauth",
@@ -469,15 +469,15 @@
       "device_type": "polar_verity",
       "display_name": "Polar Verity Sense",
       "category": "hr",
-      "sample_rate": 0,
+      "sample_rate": 55,
       "eeg_channel_count": 0,
-      "integration": "not_integrated",
-      "public_status": "planned",
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
       "paths": [
         {
           "transport": "web_bluetooth",
-          "status": "not_integrated",
-          "requirement": "Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D)."
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
         },
         {
           "transport": "cloud_oauth",
@@ -1807,7 +1807,7 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -1931,7 +1931,7 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -2050,12 +2050,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 2,
         "simulated": 0,
-        "planned": 2
+        "planned": 1
       },
-      "status_breakdown": "✓ 1 works today · ○ 2 planned",
-      "callout_status": "✓1 · ○2",
+      "status_breakdown": "✓ 2 works today · ○ 1 planned",
+      "callout_status": "✓2 · ○1",
       "has_simulated": false,
       "views": [
         "front"
@@ -2088,19 +2088,19 @@
           "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         },
         {
-          "name": "Polar Verity Sense",
+          "name": "Polar Verity Sense (55 Hz)",
           "display_name": "Polar Verity Sense",
           "source": "catalog",
           "device_type": "polar_verity",
-          "integration": "not_integrated",
-          "public_status": "planned",
-          "status_plain": "planned · not integrated yet",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
           "transports": [
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "Web Bluetooth (planned · not integrated yet): Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D). Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-          "technical_detail": "device_type=polar_verity · integration=not_integrated · paths: web_bluetooth [not_integrated], cloud_oauth [not_integrated]",
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
@@ -10907,7 +10907,7 @@
         "safari_ios": "No",
         "firefox": "No",
         "catalog_devices": 12,
-        "implemented_devices": 9,
+        "implemented_devices": 10,
         "note": "BLE straps, Muse 2/S, Ganglion"
       },
       {
@@ -10975,13 +10975,13 @@
         "recommended": [
           "generic_ble_hr",
           "polar_h10",
+          "polar_verity",
           "movesense_hr2",
           "movesense_flash"
         ],
         "planned": [
           "oura_ring",
           "whoop_band",
-          "polar_verity",
           "fitbit",
           "garmin",
           "samsung_health",
@@ -12177,7 +12177,7 @@
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration surrogate [Moody et al. 1985; not validated against a respiration reference]; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
         "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Polar",
@@ -12199,9 +12199,9 @@
         ],
         "primary_site_id": "chest-hr",
         "manufacturer_name": "Polar",
-        "public_status": "planned",
-        "integration": "not_integrated",
-        "status_plain": "planned · not integrated yet",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
         "transports": [
           "web_bluetooth",
           "cloud_oauth"
@@ -12222,15 +12222,15 @@
         ],
         "loops": [],
         "qualification": {
-          "rung": 0,
+          "rung": 1,
           "total_rungs": 4,
-          "stage_id": "not_integrated",
-          "label": "0/4 · Not integrated yet",
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
           "unit_received_date": null,
           "record_url": null
         },
-        "detail": "Web Bluetooth (planned · not integrated yet): Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer route is not implemented yet; standard heart rate can pair via Generic BLE Heart Rate (0x180D). Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
-        "technical_detail": "device_type=polar_verity · integration=not_integrated · paths: web_bluetooth [not_integrated], cloud_oauth [not_integrated]",
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz 4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, and 52 Hz 3-axis accelerometer; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+        "technical_detail": "device_type=polar_verity · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
         "manufacturer": {
           "manufacturer": "Polar",
           "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
@@ -19983,12 +19983,12 @@
         "device_type": "polar_verity",
         "display_name": "Polar Verity Sense",
         "schema": "fluctara.measure-qualification.v1",
-        "rung": 0,
-        "rung_label": "0/4 · Not integrated yet",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
         "verified": false,
-        "bench_state": "adapter_not_built",
-        "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
-        "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
         "acceptance_gates": {
           "latency_p99_max_ms": 150.0,
           "jitter_max_ms": 5.0,
@@ -20380,7 +20380,7 @@
           "site_labels": [
             "Chest (Strap)"
           ],
-          "public_status": "planned",
+          "public_status": "works_today",
           "transports": [
             "Web Bluetooth",
             "Cloud OAuth"

@@ -77,7 +77,7 @@ def _record(
 def test_without_evidence_every_implemented_path_sits_on_the_first_rung() -> None:
     """Without evidence every implemented path sits on the first rung."""
     ladder = derive_ladder(inventory=(), records=())
-    assert len(ladder) == 21
+    assert len(ladder) == 22
     assert {standing.rung for standing in ladder.values()} == {Rung.ADAPTER_IMPLEMENTED}
     assert (DeviceType.EMOTIV_EPOC_X, DeviceTransport.EMOTIV_CORTEX_LOCAL) not in ladder
 

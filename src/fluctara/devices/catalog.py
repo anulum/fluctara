@@ -538,8 +538,10 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.WEB_BLUETOOTH,
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG "
-                "with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and "
-                "Pan-Tompkins host-timed RR extraction; hardware timing qualification open); "
+                "with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, "
+                "Pan-Tompkins host-timed RR extraction, and causal 4 Hz ECG-derived respiration "
+                "surrogate [Moody et al. 1985; not validated against a respiration reference]; "
+                "hardware timing qualification open); "
                 "Safari, iOS WebKit, and Firefox require a native host.",
             ),
             DevicePath(
@@ -554,15 +556,16 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
         category=DeviceCategory.HR,
         board_id=-1,
         eeg_channels=(),
-        sample_rate=0,
+        sample_rate=55,
         display_name="Polar Verity Sense",
         paths=(
             DevicePath(
                 DeviceTransport.WEB_BLUETOOTH,
-                IntegrationStatus.NOT_INTEGRATED,
-                "Model-specific Polar Verity Sense PMD optical PPG/PPI and 52 Hz accelerometer "
-                "route is not implemented yet; standard heart rate can pair via Generic BLE "
-                "Heart Rate (0x180D).",
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Polar Verity Sense PMD 55/135 Hz "
+                "4-channel optical PPG, optical PPI with blocker and skin-contact quality gating, "
+                "and 52 Hz 3-axis accelerometer; hardware timing qualification open); "
+                "Safari, iOS WebKit, and Firefox require a native host.",
             ),
             DevicePath(
                 DeviceTransport.CLOUD_OAUTH,

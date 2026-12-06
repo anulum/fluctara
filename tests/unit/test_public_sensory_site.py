@@ -457,9 +457,9 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 14
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 15
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
-    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 21
+    assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 20
 
     html = SENSORY_HTML.read_text(encoding="utf-8")
     assert MANUFACTURER_DISCLAIMER in html
@@ -514,7 +514,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
     assert by_id["scalp-eeg"]["status_breakdown"] == "✓ 7 works today · ◈ 1 simulated · ○ 3 planned"
     assert by_id["chest-ecg"]["status_breakdown"] == "✓ 3 works today · ◈ 1 simulated · ○ 1 planned"
-    assert by_id["chest-hr"]["status_breakdown"] == "✓ 1 works today · ○ 2 planned"
+    assert by_id["chest-hr"]["status_breakdown"] == "✓ 2 works today · ○ 1 planned"
     assert by_id["chest-breath"]["status_breakdown"] == "✓ 1 works today · ○ 1 planned"
 
     # Device cards use plain customer language while keeping raw enums in technical_detail.

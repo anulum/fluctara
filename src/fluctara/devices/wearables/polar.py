@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Polar
-"""Polar H10 / Verity Sense — BLE HR + AccessLink cloud API."""
+"""Polar H10 / Verity Sense — BLE HR, PMD codec parity, and AccessLink cloud API."""
 
 from __future__ import annotations
 
@@ -15,6 +15,85 @@ from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.oauth import OAuthClient
 from fluctara.devices.provider_endpoints import PROVIDER_ENDPOINTS
 from fluctara.devices.wearables.base import WearableAdapter
+from fluctara.devices.wearables.polar_pmd import (
+    POLAR_ECG_SAMPLE_RATE_HZ,
+    POLAR_EDR_SAMPLE_RATE_HZ,
+    POLAR_PMD_CONTROL_POINT_UUID,
+    POLAR_PMD_DATA_UUID,
+    POLAR_PMD_SERVICE_UUID,
+    POLAR_PMD_TYPE_ACC,
+    POLAR_PMD_TYPE_ECG,
+    POLAR_PMD_TYPE_PPG,
+    POLAR_PMD_TYPE_PPI,
+    POLAR_PPI_MAX_PLAUSIBLE_MS,
+    POLAR_PPI_MIN_PLAUSIBLE_MS,
+    POLAR_VERITY_ACC_SAMPLE_RATE_HZ,
+    POLAR_VERITY_PPG_SAMPLE_RATE_HZ,
+    ParsedPolarAccFrame,
+    ParsedPolarEcgFrame,
+    ParsedPolarPmdFrame,
+    ParsedPolarPpgFrame,
+    ParsedPolarPpiFrame,
+    PolarPmdControlResponse,
+    PolarPpiSample,
+    build_polar_start_acc_command,
+    build_polar_start_ecg_command,
+    build_polar_start_ppg_command,
+    build_polar_start_ppi_command,
+    build_polar_stop_command,
+    decode_signed_int24_le,
+    parse_polar_pmd_control_response,
+    parse_polar_pmd_frame,
+)
+from fluctara.devices.wearables.polar_pmd_frames import (
+    PolarEdrExtractor,
+    polar_acc_to_signal_frame,
+    polar_ecg_to_signal_frame,
+    polar_edr_to_signal_frame,
+    polar_frame_to_signal_frame,
+    polar_ppg_to_signal_frame,
+    polar_ppi_to_signal_frame,
+)
+
+__all__ = [
+    "POLAR_ECG_SAMPLE_RATE_HZ",
+    "POLAR_EDR_SAMPLE_RATE_HZ",
+    "POLAR_PMD_CONTROL_POINT_UUID",
+    "POLAR_PMD_DATA_UUID",
+    "POLAR_PMD_SERVICE_UUID",
+    "POLAR_PMD_TYPE_ACC",
+    "POLAR_PMD_TYPE_ECG",
+    "POLAR_PMD_TYPE_PPG",
+    "POLAR_PMD_TYPE_PPI",
+    "POLAR_PPI_MAX_PLAUSIBLE_MS",
+    "POLAR_PPI_MIN_PLAUSIBLE_MS",
+    "POLAR_VERITY_ACC_SAMPLE_RATE_HZ",
+    "POLAR_VERITY_PPG_SAMPLE_RATE_HZ",
+    "ParsedPolarAccFrame",
+    "ParsedPolarEcgFrame",
+    "ParsedPolarPmdFrame",
+    "ParsedPolarPpgFrame",
+    "ParsedPolarPpiFrame",
+    "PolarAdapter",
+    "PolarCloudClient",
+    "PolarEdrExtractor",
+    "PolarPmdControlResponse",
+    "PolarPpiSample",
+    "build_polar_start_acc_command",
+    "build_polar_start_ecg_command",
+    "build_polar_start_ppg_command",
+    "build_polar_start_ppi_command",
+    "build_polar_stop_command",
+    "decode_signed_int24_le",
+    "parse_polar_pmd_control_response",
+    "parse_polar_pmd_frame",
+    "polar_acc_to_signal_frame",
+    "polar_ecg_to_signal_frame",
+    "polar_edr_to_signal_frame",
+    "polar_frame_to_signal_frame",
+    "polar_ppg_to_signal_frame",
+    "polar_ppi_to_signal_frame",
+]
 
 
 class PolarAdapter(WearableAdapter):

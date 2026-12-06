@@ -18,9 +18,10 @@ from fluctara.devices.catalog import (
 
 
 def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
-    """Polar H10, Movesense, Muse 2/S, and generic Bluetooth SIG drivers advertise Web BLE."""
+    """Polar H10, Verity Sense, Movesense, Muse 2/S, and Bluetooth SIG drivers advertise Web BLE."""
     expected = {
         DeviceType.POLAR_H10: (130, False),
+        DeviceType.POLAR_VERITY: (55, False),
         DeviceType.MOVESENSE_HR2: (250, False),
         DeviceType.MOVESENSE_FLASH: (250, False),
         DeviceType.MUSE_2: (256, True),
@@ -38,13 +39,14 @@ def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
         assert ble_paths[0].status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
 
 
-def test_polar_verity_sense_remains_not_integrated_for_pmd_and_never_claims_ecg() -> None:
-    """Polar Verity Sense lacks ECG and stays NOT_INTEGRATED until optical PPG/PPI PMD exists."""
+def test_polar_verity_sense_advertises_optical_pmd_and_never_claims_ecg() -> None:
+    """Polar Verity Sense advertises optical PPG/PPI/52 Hz ACC and never claims ECG."""
     info = DEVICE_CATALOG[DeviceType.POLAR_VERITY]
-    assert info.sample_rate == 0
+    assert info.sample_rate == 55
     ble_paths = [p for p in info.paths if p.transport is DeviceTransport.WEB_BLUETOOTH]
     assert len(ble_paths) == 1
-    assert ble_paths[0].status is IntegrationStatus.NOT_INTEGRATED
-    assert "ecg" not in ble_paths[0].requirement.lower()
-    assert "0x180d" in ble_paths[0].requirement.lower()
+    assert ble_paths[0].status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
+    req = ble_paths[0].requirement.lower()
+    assert "ecg" not in req
+    assert "ppg" in req and "ppi" in req and "52 hz" in req
     assert info.server_connectable is False

@@ -11,7 +11,7 @@ Fluctara is a dual-language system: **Rust** handles all numerical computation (
 | API routers     | <!-- metric:rest_routers -->200+<!-- /metric --> REST (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket (<!-- metric:ws_endpoints -->24<!-- /metric --> endpoints) |
 | Engines         | <!-- metric:persistent_stores -->66<!-- /metric --> ORM-backed persistent stores |
 | Database models | <!-- metric:db_models -->76<!-- /metric --> SQLAlchemy tables |
-| Device catalogue | <!-- metric:device_types -->37<!-- /metric --> device types (EEG, HRV, fNIRS, CGM, wearables), <!-- metric:device_adapters_unqualified -->14<!-- /metric --> with an unqualified local adapter |
+| Device catalogue | <!-- metric:device_types -->37<!-- /metric --> device types (EEG, HRV, fNIRS, CGM, wearables), <!-- metric:device_adapters_unqualified -->15<!-- /metric --> with an unqualified local adapter |
 | Test files      | <!-- metric:python_test_files -->1,300+<!-- /metric --> (<!-- metric:python_tests -->16,000+<!-- /metric --> Python test definitions) |
 
 ## Boundary Principle
