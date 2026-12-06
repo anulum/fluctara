@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Compiled-runtime coverage of the REST EEG refusal paths)
+
+- **The compiled-runtime coverage step now runs the REST EEG sample-rate and short-signal route tests.** The step enforces 100 % coverage of `src/fluctara/api/v1/biometrics.py`, but its test list did not include `tests/integration/test_biometrics_eeg_sample_rate.py` and `tests/integration/test_biometrics_eeg_short_input.py`, so the HTTP 422 refusals of `/eeg/band_powers` and `/eeg/peak_frequency` counted as missed and the step failed on main. Both modules are now in the list; no threshold changed.
+
 ### Changed (2026-12-06 — Concurrent EEG headsets give one combined estimate per adaptation tick)
 
 - **Behaviour change, also for one headset.**
