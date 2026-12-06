@@ -329,6 +329,18 @@ def test_a_sibling_scorer_copies_settings_and_target_but_not_samples_or_baseline
     assert child.samples_added == 1
 
 
+def test_a_sibling_of_a_scorer_without_a_target_has_no_target() -> None:
+    """A stream added before any target is chosen gets a scorer that has none either."""
+    parent = EVSScorer(sample_rate=256.0)
+    assert parent.target_hz is None
+
+    child = parent.sibling(500.0)
+    assert child.sample_rate == 500.0
+    assert child.target_hz is None
+    parent.set_target(10.0)
+    assert child.target_hz is None
+
+
 def _session() -> tuple[SessionOrchestrator, EVSScorer]:
     evs = EVSScorer()
     orchestrator = SessionOrchestrator()

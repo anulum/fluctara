@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Per-stream EVS sibling without a target is tested)
+
+- **`EVSScorer.sibling` on a scorer with no target is now tested.** The per-stream scorer added for concurrent EEG streams copies its parent's target only when one is set; the case without a target was never exercised, so the full-suite coverage gate read `src/fluctara/evs/scorer.py` at 99.30 % (branch 134->136) on main. A test now builds a sibling before any target is chosen and checks that it has none, and that a later target on the parent does not reach it.
+
 ### Fixed (2026-12-06 — Deterministic leak check in the malformed pool-size health test)
 
 - **`test_malformed_pool_size_starts_and_degrades_health` no longer fails at random.** It set `FLUCTARA_DB_POOL_SIZE=abc` and asserted that `abc` is absent from the captured log, but the log also carries random hexadecimal request and trace ids, which contain `abc` by chance (main CI, coverage shard 7: request id `5eabc695…`). The malformed value is now `pool-size-not-an-integer`, which no hexadecimal id or timestamp can contain; the leak assertion itself is unchanged.
