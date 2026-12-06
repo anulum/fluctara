@@ -57,6 +57,12 @@ window is scored. Each sample is counted once.
 
 Every session names where its signal comes from in `signal_source`, and it is always `client_supplied`: each sample the orchestrator scores arrives in a tick from the caller. Connecting a device registers it and refuses one this server cannot reach, but nothing here reads samples from it; the catalogue integration status of the connected device is reported separately as `device_integration` (`simulated_unqualified` for `synthetic_eeg`, `adapter_implemented_unqualified` for a device with an unqualified local adapter, `null` when no device manager is configured). No device type falls back to a synthetic signal.
 
+**EVS sample rate** (since 2026-12-05). The session's EVS scorer is locked to the sample rate of the first EEG reading it receives. A reading declares its rate in `sample_rate`; a reading without one counts as 256 Hz.
+
+- **Before the first reading,** the scorer is rebuilt at that rate while still empty, keeping its target and baseline collection. So a 200 Hz Ganglion's baseline is measured at 200 Hz, not at the 256 Hz the scorer was built with.
+- **A later reading at another rate,** or at a rate outside 64–4,096 Hz, is not scored. It is counted in `evs_rate_mismatch`, in the status and in every telemetry event.
+- **No silent reset.** A session never mixes rates and never silently resets its baseline. A new session unlocks the rate.
+
 ### REST Endpoints
 
 | Method | Path | Request Model | Description |
@@ -64,8 +70,8 @@ Every session names where its signal comes from in `signal_source`, and it is al
 | POST | `/start` | `StartRequest` | Start a session. Fields: `goal` (`relax` default, `focus`, `sleep`, `meditate`, `custom`); `protocol_id` (optional override); `device_type` — a catalogue device type (default `synthetic_eeg`); `baseline_duration_s` 10–120 (30); `target_duration_s` 60–7200 (600); `cooldown_s` 5–120 (30). Returns `session_id`, `state` (`baseline`), `signal_source` and `device_integration`. 422 for a device type the catalogue does not list; 400 for an unknown goal; 409 while a session runs or when this server cannot connect the device (the message names the device's integration status), leaving no session behind. 503 when EVS, biometrics, or the closed-loop coordinator could not be initialised; the orchestrator stays idle. |
 | POST | `/tick` | `TickRequest` | Advance the caller's session with one sample. `data` carries the same fields as the WebSocket `tick` action. Returns the telemetry event the tick produced, the summary when cooldown ends, or `{"state": "idle"}` without a running session. A sample carries the caller's readings, so a tick with data needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21); an empty `data` only advances the session clock. |
 | POST | `/abort` | --- | Abort the running session and return its summary (`session_id`, `state` `complete`, `signal_source`, `protocol_id`, `goal`, `duration_s`, `baseline_powers`, `evs_grade`, `evs_avg`, `evs_peak`, `adaptation_count`, `telemetry_count`, `recommendations`, `insights`, `aborted`), or `{"state": "idle"}` without a session. |
-| GET | `/status` | --- | `session_id`, `state`, `signal_source`, `device_integration`, `protocol_id`, `elapsed_s`, `adaptation_count`, `telemetry_count`, `evs_avg`, `evs_peak`, `unavailable_subsystems` (optional components that did not initialise; the session still runs). |
-| GET | `/telemetry` | `n` (1–200, default 50) | The last `n` telemetry events: `timestamp`, `state`, `session_id`, `signal_source`, and when present `evs_score`, `evs_snapshot`, `adaptation`, `lazarus`, `vibrana`, `spaceweather`, `cgm`. At most 2 000 events are kept. |
+| GET | `/status` | --- | `session_id`, `state`, `signal_source`, `device_integration`, `protocol_id`, `elapsed_s`, `adaptation_count`, `telemetry_count`, `evs_avg`, `evs_peak`, `unavailable_subsystems` (optional components that did not initialise; the session still runs), `evs_sample_rate` (the rate the session's EVS is locked to; `null` before the first EEG reading) and `evs_rate_mismatch` (readings not scored because they declared another or an unusable rate). |
+| GET | `/telemetry` | `n` (1–200, default 50) | The last `n` telemetry events: `timestamp`, `state`, `session_id`, `signal_source`, `evs_rate_mismatch`, and when present `evs_score`, `evs_snapshot`, `adaptation`, `lazarus`, `vibrana`, `spaceweather`, `cgm`. At most 2 000 events are kept. |
 
 ### Request Models
 

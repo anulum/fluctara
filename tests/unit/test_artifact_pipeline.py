@@ -300,6 +300,9 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
             self.samples.append(v)
             return {"evs_score": 0.72}
 
+        def retune(self, sample_rate: float) -> None:
+            self.sample_rate = sample_rate
+
     class _StubBio:
         def __init__(self) -> None:
             self.rr: list[float] = []

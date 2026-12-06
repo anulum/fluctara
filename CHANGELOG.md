@@ -43,6 +43,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (2026-12-05 — TCBO current_kappa stays the fixed baseline)
 
 - `TCBOController::step` and `RustTCBOController.step` take `current_kappa` as the fixed baseline on every call. The result is `baseline + kp * e + ki * integral`, clamped. The tests no longer pass the previous output back in, which integrated the integral term a second time. There is no production caller.
+### Fixed (2026-12-05 — The closed loop and a session's EVS read each EEG stream at its own sample rate)
+
+- **The defect.** The closed loop computed every EEG window's band powers as if the stream ran at 256 Hz, whatever its rate.
+  - A 200 Hz Ganglion's frequencies came out 1.28 times too high: a 7 Hz theta wave read as alpha.
+  - A 500 Hz board's came out 0.51 times too low: a 9.5 Hz alpha wave read as theta.
+  - So the focus rule fired, or stayed silent, on the wrong band.
+- **The fix.** The coordinator passes each packet's `sample_rate` to the analyser, which reads the window at that rate, and a change of rate starts new windows.
+  - Each window is about one second long, the next power of two at or above the rate (`band_power_window`), so every band keeps a bin up to 4,096 Hz.
+  - A packet with an unusable rate also starts new windows.
+  - A reading without a rate keeps 256 Hz.
+  - A declared rate outside 64–4,096 Hz yields no band powers. Numpy integers count as integers.
+  - The analyser keeps at most 8 processors for other rates.
+- **A session's EVS scorer** had the same defect: it was built at 256 Hz before any device rate was known, so a 200 Hz Ganglion's 7 Hz baseline was recorded as alpha.
+  - The session now locks EVS to the first EEG reading's rate. It rebuilds the still-empty scorer at that rate, keeping its target and baseline collection.
+  - A later reading at another rate is not scored. It is counted as `evs_rate_mismatch` in the session status and telemetry, which also show `evs_sample_rate`. The baseline is never silently reset.
+  - `EVSScorer.retune` refuses once the scorer holds a sample.
+- **Tests** use the real engines at the rates BrainFlow declares for real boards (Ganglion 200, Cyton 250, Muse 2 256, BioListener 500 Hz). 7 Hz is theta and 9.5 Hz is alpha at every rate, and only theta fires the focus rule. A session's 7 Hz baseline is theta at 200, 250 and 500 Hz.
+
 ### Fixed (2026-12-05 — Configuring logging keeps the root handlers it did not install)
 
 - `configure_logging`, which `create_app` calls, emptied the root logger's handler list before adding its own. That also removed any handler other code had put there, such as pytest's log capture or an exporter. So `test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook` saw an empty `caplog` whenever it was the first test in its module to build the app, including when run alone. It passed in CI only because an earlier test built the cached app first.

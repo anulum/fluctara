@@ -39,6 +39,10 @@ class EVSScorer:
     target is set and the window is not rejected as an artifact. A target between 13 and
     15 Hz is scored against the 12–15 Hz SMR sub-band, which overlaps alpha and beta.
     Calls are serialised by an internal lock, so one scorer may be shared across threads.
+
+    The sample rate is fixed when the scorer is built. :meth:`retune` rebuilds it for another
+    rate, but only while it holds no sample, so a baseline or a scored window is never
+    silently discarded.
     """
 
     def __init__(
@@ -59,12 +63,57 @@ class EVSScorer:
         # One account's scorer is shared across request threads, and batch scoring
         # releases the GIL in Rust, so every engine call is serialised here.
         self._lock = threading.RLock()
-        self._engine = RustEVSScorer(
+        self._window_seconds = window_seconds
+        self._update_interval_ms = update_interval_ms
+        self._artifact_threshold_uv = artifact_threshold_uv
+        self._sample_rate = float(sample_rate)
+        self._samples_added = 0
+        self._collecting_baseline = False
+        self._engine = self._build_engine(sample_rate)
+
+    def _build_engine(self, sample_rate: float) -> RustEVSScorer:
+        """Build a compiled scorer at ``sample_rate`` with this scorer's settings."""
+        return RustEVSScorer(
             sample_rate=sample_rate,
-            window_seconds=window_seconds,
-            update_interval_ms=update_interval_ms,
-            artifact_threshold_uv=artifact_threshold_uv,
+            window_seconds=self._window_seconds,
+            update_interval_ms=self._update_interval_ms,
+            artifact_threshold_uv=self._artifact_threshold_uv,
         )
+
+    @property
+    def sample_rate(self) -> float:
+        """Return the sample rate, in hertz, the scorer reads its samples at."""
+        with self._lock:
+            return self._sample_rate
+
+    @property
+    def samples_added(self) -> int:
+        """Return how many samples (baseline and scored) were added since the last reset."""
+        with self._lock:
+            return self._samples_added
+
+    def retune(self, sample_rate: float) -> None:
+        """Rebuild the scorer for ``sample_rate``, keeping its target and baseline collection.
+
+        Raises
+        ------
+        RuntimeError
+            If the scorer holds any sample: changing the rate would discard it silently.
+        """
+        rate = float(sample_rate)
+        with self._lock:
+            if rate == self._sample_rate:
+                return
+            if self._samples_added:
+                raise RuntimeError("an EVS scorer that holds samples cannot change its sample rate")
+            target = self._engine.target_hz
+            engine = self._build_engine(rate)
+            if target is not None:
+                engine.set_target(target)
+            if self._collecting_baseline:
+                engine.start_baseline()
+            self._engine = engine
+            self._sample_rate = rate
 
     def set_target(self, hz: float) -> None:
         """Set the target frequency and clear snapshots and counters, keeping the baseline."""
@@ -82,11 +131,13 @@ class EVSScorer:
         """Begin collecting a resting baseline, discarding any previous buffer."""
         with self._lock:
             self._engine.start_baseline()
+            self._collecting_baseline = True
 
     def add_baseline_sample(self, voltage: float) -> None:
         """Add one sample to the baseline buffer; ignored unless collection is running."""
         with self._lock:
             self._engine.add_baseline_sample(voltage)
+            self._samples_added += 1
 
     def finalize_baseline(self) -> _EVSBaseline | None:
         """End baseline collection and return its band powers on a session window's scale.
@@ -100,6 +151,7 @@ class EVSScorer:
         """
         with self._lock:
             result: _EVSBaseline | None = self._engine.finalize_baseline()
+            self._collecting_baseline = False
         return result
 
     def last_baseline_report(self) -> _BaselineReport | None:
@@ -123,12 +175,14 @@ class EVSScorer:
         """
         with self._lock:
             result: _EVSSnapshot | None = self._engine.add_sample(voltage)
+            self._samples_added += 1
         return result
 
     def add_samples(self, voltages: list[float]) -> list[_EVSSnapshot]:
         """Feed a batch of samples and return every snapshot it produced."""
         with self._lock:
             result: list[_EVSSnapshot] = self._engine.add_samples(voltages)
+            self._samples_added += len(voltages)
         return result
 
     def latest_snapshot(self) -> _EVSSnapshot | None:
@@ -170,3 +224,5 @@ class EVSScorer:
         """Clear everything, including the target and the baseline."""
         with self._lock:
             self._engine.reset()
+            self._samples_added = 0
+            self._collecting_baseline = False

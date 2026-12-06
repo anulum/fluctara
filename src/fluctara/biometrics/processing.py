@@ -15,7 +15,11 @@ py_heart_brain_coherence (Park et al. 2014)."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import math
+import numbers
+import threading
+from collections import OrderedDict
+from typing import TYPE_CHECKING, Any, SupportsIndex
 
 if TYPE_CHECKING:
     from fluctara_engine import _AdaptationOutcome, _EEGBandPowers, _HRVMetrics
@@ -53,8 +57,57 @@ def _require_rust(name: str) -> None:
         )
 
 
+#: Stream sample rates the EEG band-power analyser accepts, in hertz.
+EEG_SAMPLE_RATE_RANGE_HZ: tuple[float, float] = (64.0, 4096.0)
+
+#: Processors kept for rates other than the configured one; the least recently used goes first.
+MAX_RATE_PROCESSORS = 8
+
+
+def band_power_window(sample_rate: float) -> int:
+    """Return the band-power window for ``sample_rate``: the next power of two at or above it.
+
+    About one second of samples, so the spectrum's bin width (rate / window) never exceeds
+    1 Hz and every measured band, down to the 3 Hz SMR band, keeps at least one bin at any
+    rate from 64 to 4096 Hz. A fixed 256-sample window left bands empty from 1024 Hz up.
+    """
+    return 1 << max(0, math.ceil(math.log2(sample_rate)))
+
+
+def _is_rate_number(value: object) -> bool:
+    """Whether ``value`` is a real number a rate may be: an integer of any kind or a float."""
+    return not isinstance(value, bool) and isinstance(value, (numbers.Integral, float))
+
+
+#: The rate a reading that declares none is read at: the rate EEG readings always assumed.
+LEGACY_EEG_SAMPLE_RATE_HZ = 256.0
+
+
+def declared_eeg_rate(device_data: dict[str, Any]) -> tuple[bool, float | None]:
+    """Return ``(usable, rate)`` for the EEG sample rate a reading declares, in hertz.
+
+    A reading that declares no rate is usable with ``rate`` ``None``: the reader's own
+    configured rate applies, as it always did for legacy readings. A declared rate that is
+    not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ` is not usable, and such a
+    reading is never read at a guessed rate.
+    """
+    raw = device_data.get("sample_rate")
+    if raw is None:
+        return True, None
+    low, high = EEG_SAMPLE_RATE_RANGE_HZ
+    if not _is_rate_number(raw) or not math.isfinite(raw) or not low <= raw <= high:
+        return False, None
+    return True, float(raw)
+
+
 class BiometricsAnalyzer:
-    """HRV + EEG + coherence signal processing facade."""
+    """HRV + EEG + coherence signal processing facade.
+
+    EEG band powers read a window at the rate it was sampled at: a stream's declared
+    ``sample_rate`` selects a processor for that rate, built on first use and kept in a small
+    least-recently-used set, since the compiled processor fixes its rate when it is built.
+    Without a rate, the configured ``eeg_sample_rate`` applies.
+    """
 
     def __init__(
         self,
@@ -65,6 +118,10 @@ class BiometricsAnalyzer:
         _require_rust("BiometricsAnalyzer")
         self._hrv = RustHRVAnalyzer(capacity=hrv_capacity)
         self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=eeg_window)
+        self._eeg_rate = float(eeg_sample_rate)
+        self._eeg_window = eeg_window
+        self._rate_processors: OrderedDict[float, RustEEGProcessor] = OrderedDict()
+        self._rate_lock = threading.Lock()
 
     def add_rr_interval(self, rr_ms: float) -> None:
         self._hrv.add_rr_interval(rr_ms)
@@ -80,15 +137,50 @@ class BiometricsAnalyzer:
         """
         return self._hrv.analyze()
 
-    def eeg_band_powers(self, signal: list[float]) -> _EEGBandPowers:
-        """Return the EEG band powers of the first configured window of ``signal``.
+    @property
+    def eeg_rate_processor_count(self) -> int:
+        """Number of processors held for rates other than the configured one."""
+        with self._rate_lock:
+            return len(self._rate_processors)
 
-        FFT bin power summed over the measured bands, with no automatic artifact
-        rejection. ``signal`` needs at least the configured window of samples; the
-        tail beyond it is ignored. A shorter signal raises the engine's ``PanicException``,
-        which does not derive from ``Exception``.
+    def eeg_band_powers(
+        self, signal: list[float], sample_rate: float | SupportsIndex | None = None
+    ) -> _EEGBandPowers:
+        """Return the band powers of ``signal``, read at ``sample_rate`` (hertz) if given.
+
+        FFT bin power of the first window of ``signal``, summed over the measured bands, with
+        no automatic artifact rejection. The window is the configured one when ``sample_rate``
+        is omitted or equals the configured rate, and :func:`band_power_window` of the rate
+        otherwise; the tail beyond it is ignored. A shorter signal raises the engine's
+        ``PanicException``, which does not derive from ``Exception``.
+
+        Raises
+        ------
+        ValueError
+            If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`.
         """
-        return self._eeg.band_powers(signal)
+        return self._processor_for(sample_rate).band_powers(signal)
+
+    def _processor_for(self, sample_rate: float | SupportsIndex | None) -> RustEEGProcessor:
+        """Return the processor for ``sample_rate``, building and caching it when needed."""
+        if sample_rate is None:
+            return self._eeg
+        low, high = EEG_SAMPLE_RATE_RANGE_HZ
+        rate = float(sample_rate) if _is_rate_number(sample_rate) else math.nan
+        if not math.isfinite(rate) or not low <= rate <= high:
+            raise ValueError(f"EEG sample rate must be a finite number from {low:g} to {high:g} Hz")
+        if rate == self._eeg_rate:
+            return self._eeg
+        with self._rate_lock:
+            processor = self._rate_processors.get(rate)
+            if processor is not None:
+                self._rate_processors.move_to_end(rate)
+                return processor
+            processor = RustEEGProcessor(sample_rate=rate, window_size=band_power_window(rate))
+            self._rate_processors[rate] = processor
+            if len(self._rate_processors) > MAX_RATE_PROCESSORS:
+                self._rate_processors.popitem(last=False)
+            return processor
 
     def eeg_peak_frequency(self, signal: list[float]) -> float | None:
         return self._eeg.peak_frequency(signal)

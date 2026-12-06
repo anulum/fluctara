@@ -29,6 +29,7 @@ from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from fluctara.biometrics.processing import LEGACY_EEG_SAMPLE_RATE_HZ, declared_eeg_rate
 from fluctara.db.field_seal import PHISealError
 from fluctara.logging import get_logger
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
@@ -136,6 +137,10 @@ class SessionOrchestrator:
         self._adaptation_count = 0
         self._evs_scores: list[float] = []
         self._baseline_powers: dict[str, Any] | None = None
+        # The sample rate the session's EVS is locked to (the first EEG reading's), and how
+        # many readings at another or an unusable rate were therefore not scored.
+        self._evs_rate: float | None = None
+        self._evs_rate_mismatch = 0
         self._lock = threading.Lock()
 
         self._evs = None
@@ -233,6 +238,8 @@ class SessionOrchestrator:
             self._adaptation_count = 0
             self._evs_scores = []
             self._baseline_powers = None
+            self._evs_rate = None
+            self._evs_rate_mismatch = 0
             self._protocol_id = None
             self._signal_source = CLIENT_SUPPLIED
             self._device_integration = device_integration
@@ -318,6 +325,8 @@ class SessionOrchestrator:
                 "evs_avg": self._evs_avg(),
                 "evs_peak": self._evs_peak(),
                 "unavailable_subsystems": list(self._optional_unavailable),
+                "evs_sample_rate": self._evs_rate,
+                "evs_rate_mismatch": self._evs_rate_mismatch,
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
@@ -351,9 +360,34 @@ class SessionOrchestrator:
             self._state = SessionState.BASELINE
             self._baseline_start = time.monotonic()
 
+    def _evs_accepts(self, evs: Any, device_data: dict[str, Any]) -> bool:
+        """Lock the session's EVS to the first EEG reading's rate; refuse any other rate.
+
+        The scorer is still empty at the first reading, so it is rebuilt at that rate with
+        its target and baseline collection kept. A later reading at another rate, or at a
+        rate the analyser cannot use, is not scored and is counted in ``evs_rate_mismatch``;
+        the baseline is never reset to follow it.
+        """
+        usable, declared = declared_eeg_rate(device_data)
+        rate = LEGACY_EEG_SAMPLE_RATE_HZ if declared is None else declared
+        with self._lock:
+            locked = self._evs_rate
+            if usable and locked is None:
+                try:
+                    evs.retune(rate)
+                except RuntimeError:
+                    usable = False
+                else:
+                    self._evs_rate = rate
+                    return True
+            if usable and rate == locked:
+                return True
+            self._evs_rate_mismatch += 1
+            return False
+
     def _tick_baseline(self, device_data: dict[str, Any]) -> dict[str, Any]:
         eeg = device_data.get("eeg_channels")
-        if eeg and self._evs is not None:
+        if eeg and self._evs is not None and self._evs_accepts(self._evs, device_data):
             for voltage in eeg[0]:
                 self._evs.add_baseline_sample(voltage)
 
@@ -581,7 +615,12 @@ class SessionOrchestrator:
     ) -> dict[str, Any] | None:
         eeg = device_data.get("eeg_channels")
         snap = None
-        if not skip_eeg and eeg and self._evs is not None:
+        if (
+            not skip_eeg
+            and eeg
+            and self._evs is not None
+            and self._evs_accepts(self._evs, device_data)
+        ):
             for voltage in eeg[0]:
                 result = self._evs.add_sample(voltage)
                 if result is not None:
@@ -730,6 +769,7 @@ class SessionOrchestrator:
             "session_id": self._session_id,
             "signal_source": self._signal_source,
             "device_integration": self._device_integration,
+            "evs_rate_mismatch": self._evs_rate_mismatch,
         }
         if evs_snapshot:
             event["evs_score"] = evs_snapshot.get("evs_score")

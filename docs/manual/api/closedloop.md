@@ -25,6 +25,13 @@ The coordinator keeps the latest 256 samples of every EEG channel across packets
 channel has a full window, so devices that deliver EEG in small chunks (an LSL inlet polled every 0.1 s at 256 Hz
 yields about 25 samples) still feed band powers to the adaptation rules. Starting a session clears the windows.
 
+- **Each window is read at the rate it was sampled at** (since 2026-12-05). The packet's `sample_rate`, which every canonical frame carries, selects the analyser's band-power processor for that rate. Before this, every window was read as 256 Hz: a 200 Hz Ganglion's frequencies came out 1.28 times too high, so a 7 Hz theta wave read as alpha.
+- **Each window is about one second long:** the next power of two at or above the rate. That is 256 samples from 129 to 256 Hz, 512 at 500 Hz, 1,024 at 1,000 Hz and 4,096 at 4,096 Hz. The bin width (rate ÷ window) therefore never exceeds 1 Hz, and every band down to the 3 Hz SMR band keeps a bin at any accepted rate. A fixed 256-sample window would leave bands empty from 1,024 Hz up.
+- **A change of rate starts new windows,** so samples at two rates never share one. **A packet with an unusable rate** also starts new windows, so no window spans it.
+- **A reading without a rate** (a legacy `eeg_channels` packet) keeps the analyser's configured 256 Hz.
+- **A declared rate the analyser cannot use** yields no band powers for that packet, rather than powers at a guessed rate. That means anything that is not a finite number (an integer of any kind, or a float) from 64 to 4,096 Hz. Frames above 4,000 Hz are refused earlier, by the sensor projector.
+- **Bounded cache.** The analyser keeps at most 8 processors for rates other than its configured one and drops the least recently used, so client-declared rates cannot grow its memory.
+
 ## Online Artifact Conditioning (ASR, IMU-RLS & Adaptive Mains Notch)
 
 Callers may opt in to attaching a real-time multi-channel artifact conditioning pipeline (`fluctara_signal::ArtifactPipeline`,

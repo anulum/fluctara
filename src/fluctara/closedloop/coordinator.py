@@ -16,6 +16,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from fluctara.biometrics.processing import band_power_window, declared_eeg_rate
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.state_metrics import (
     RULE_METRICS,
@@ -104,6 +105,8 @@ class ClosedLoopCoordinator:
         self._trust_events: list[dict[str, Any]] = []
         self._replay_command_refusals = 0
         self._eeg_rings: list[deque[float]] = []
+        # The sample rate of the samples the EEG rings hold; a new rate starts new windows.
+        self._eeg_ring_rate: float | None = None
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
@@ -165,6 +168,7 @@ class ClosedLoopCoordinator:
             self._history.clear()
             self._trust_events.clear()
             self._eeg_rings.clear()
+            self._eeg_ring_rate = None
             self._rr_window.clear()
             self._last_published_revision = revision
             self._mirror_generation = command_generation
@@ -358,6 +362,7 @@ class ClosedLoopCoordinator:
             self._sync_evs_target()
             # A new session never computes bands from the previous session's samples.
             self._eeg_rings.clear()
+            self._eeg_ring_rate = None
             self._rr_window.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
@@ -687,9 +692,21 @@ class ClosedLoopCoordinator:
         bands = {}
         hrv = None
         if bio is not None:
-            window = self._eeg_window(eeg) if eeg else None
+            usable, rate = declared_eeg_rate(device_data)
+            if eeg and not usable:
+                # No window spans a packet that could not be read: samples on either side of
+                # it never join one window.
+                with self._lock:
+                    self._eeg_rings.clear()
+                    self._eeg_ring_rate = None
+            window = self._eeg_window(eeg, rate) if eeg and usable else None
             if window is not None:
-                bands = bio.eeg_band_powers(window)
+                # Each window is read at the rate it was sampled at, never at a guessed 256 Hz.
+                bands = (
+                    bio.eeg_band_powers(window)
+                    if rate is None
+                    else bio.eeg_band_powers(window, sample_rate=rate)
+                )
             hrv = bio.analyze_hrv()
 
         rr_arg = device_data.get("rr_intervals_ms", device_data.get("hr_rr_ms"))
@@ -779,30 +796,40 @@ class ClosedLoopCoordinator:
 
         return event
 
-    def _eeg_window(self, eeg: list[list[float]]) -> list[float] | None:
+    def _eeg_window(self, eeg: list[list[float]], rate: float | None) -> list[float] | None:
         """Add a packet's EEG to the per-channel rings and return a full window, if any.
 
         Live adapters deliver EEG in small chunks (an LSL inlet polled every 0.1 s at
         256 Hz yields about 25 samples), so a single packet never holds a whole window;
         band powers come from the latest ``EEG_WINDOW`` samples each channel has received.
+        Samples at one rate never share a window with samples at another: a packet at a new
+        rate clears the rings first.
 
         Parameters
         ----------
         eeg:
             One list of samples per channel.
+        rate:
+            The packet's declared sample rate in hertz, or ``None`` when it declares none.
 
         Returns
         -------
         list of float or None
             The latest window of the first channel that has filled one, else ``None``.
         """
+        # About one second of samples at the packet's rate (the analyser's window for it);
+        # a reading without a rate keeps the 256-sample window it always had.
+        size = self.EEG_WINDOW if rate is None else band_power_window(rate)
         with self._lock:
+            if rate != self._eeg_ring_rate:
+                self._eeg_rings.clear()
+                self._eeg_ring_rate = rate
             while len(self._eeg_rings) < len(eeg):
-                self._eeg_rings.append(deque(maxlen=self.EEG_WINDOW))
+                self._eeg_rings.append(deque(maxlen=size))
             for ring, samples in zip(self._eeg_rings, eeg, strict=False):
                 ring.extend(samples)
             for ring in self._eeg_rings[: len(eeg)]:
-                if len(ring) == self.EEG_WINDOW:
+                if len(ring) == size:
                     return list(ring)
         return None
 
