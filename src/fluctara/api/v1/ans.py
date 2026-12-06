@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1.ans_cardiorespiratory import router as cardiorespiratory_router
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
@@ -478,3 +479,6 @@ def classify(
         "heart_rate": req.heart_rate,
         "ans_state": state,
     }
+
+
+router.include_router(cardiorespiratory_router)

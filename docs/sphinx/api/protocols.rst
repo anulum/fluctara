@@ -467,3 +467,63 @@ without metrics and a goal-only recommendation do not. Withdrawing
 ``PUR-BIOMETRIC`` drops the caller's sessions with their metrics. Until
 2026-11-19 these requests used and kept the metrics without checking the
 choice.
+
+Cardiorespiratory sensorics: ``/api/v1/ans/cardiorespiratory``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Module:** ``src/fluctara/api/v1/ans_cardiorespiratory.py``
+(library package ``fluctara.devices.cardiorespiratory``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 34 20 36
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/api/v1/ans/cardiorespiratory/profiles``
+     - —
+     - Return cardiorespiratory hardware reference profiles with honest transport
+       status (dual-band RIP, nasal capnographs, and cloud-only Emfit QS BCG
+       marked ``NOT_INTEGRATED``; generic local-LAN JSON BCG bridge marked
+       ``ADAPTER_IMPLEMENTED_UNQUALIFIED``).
+   * - POST
+     - ``/api/v1/ans/cardiorespiratory/rip``
+     - ``DualRipRequest``
+     - Compute Konno–Mead thoracoabdominal phase angle, asynchrony index,
+       paradox ratio, demeaned ``weighted_rip_sum`` in caller units
+       (uncalibrated with default ``0.5 / 0.5`` weights), and breathing rate.
+       Requires ``PUR-BIOMETRIC``.
+   * - POST
+     - ``/api/v1/ans/cardiorespiratory/capnography-guard``
+     - ``CapnographyGuardRequest``
+     - Extract ``EtCO2`` from a capnogram waveform (or evaluate a scalar
+       ``etco2_mmhg`` reading) and return an advisory slowed target-cadence
+       ceiling whenever ``EtCO2`` falls below the configured threshold
+       (``30.0 mmHg`` default; resting normocapnia ``35–45 mmHg``).
+       Requires ``PUR-BIOMETRIC``.
+   * - POST
+     - ``/api/v1/ans/cardiorespiratory/scg-ptt``
+     - ``ScgPttRequest``
+     - Pair ECG R-peaks with sternal SCG (``R–AO`` interval, 30–220 ms, PEP
+       surrogate) and/or distal PPG intersecting-tangent systolic foot
+       (``PAT = PEP + PTT``, 50–500 ms), plus joint beat-by-beat true vascular
+       ``PTT = t_PPG_foot − t_AO`` (20–450 ms) when both waveforms are supplied.
+       Requires ``PUR-BIOMETRIC``.
+
+.. automodule:: fluctara.devices.cardiorespiratory.dual_rip
+   :members:
+
+.. automodule:: fluctara.devices.cardiorespiratory.capnography
+   :members:
+
+.. automodule:: fluctara.devices.cardiorespiratory.scg_ptt
+   :members:
+
+.. automodule:: fluctara.devices.cardiorespiratory.local_bcg
+   :members:
+
+.. automodule:: fluctara.api.v1.ans_cardiorespiratory
+   :members:
