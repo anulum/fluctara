@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.commerce import (
@@ -101,9 +101,8 @@ def _view() -> OrderView:
 
 def test_order_view_validates_against_draft_2020_12_schema() -> None:
     schema = cast(dict[str, Any], json.loads(SCHEMA.read_text(encoding="utf-8")))
-    validator_type = cast(Any, importlib.import_module("jsonschema")).Draft202012Validator
-    validator_type.check_schema(schema)
-    validator_type(schema, format_checker=validator_type.FORMAT_CHECKER).validate(
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER).validate(
         _view().model_dump(mode="json", by_alias=True)
     )
 

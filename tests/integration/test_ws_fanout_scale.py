@@ -15,6 +15,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -961,6 +962,34 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
         if proc is not None and proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=30.0)
+
+
+def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> None:
+    """A socket with neither send_text nor send_json raises TypeError and is marked dead."""
+    dead: list[str] = []
+    # The constructor's annotation admits only a text or JSON sender. A caller that passes
+    # anything else reaches the runtime guard, so the mailbox is built through an untyped view.
+    untyped_mailbox: Callable[..., ws_group._ClientMailbox] = ws_group._ClientMailbox
+
+    async def _exercise() -> bool:
+        direct = untyped_mailbox(object(), maxsize=4, on_dead=lambda: None)
+        with pytest.raises(TypeError, match="neither send_text nor send_json"):
+            await direct._send_raw('{"type":"hello"}')
+        mb = untyped_mailbox(object(), maxsize=4, on_dead=lambda: dead.append("dead"))
+        mb.start()
+        mb.send_direct({"type": "room_created", "room_id": "r-none"})
+        for _ in range(200):
+            if dead:
+                break
+            await asyncio.sleep(0.005)
+        refused = mb.enqueue_text(json.dumps({"type": "chat", "seq": 0}))
+        await mb.close(drain_timeout_s=0.5)
+        return refused
+
+    refused = asyncio.run(_exercise())
+    assert dead == ["dead"]
+    # The writer closed the mailbox after the failed send, so it takes no further frames.
+    assert refused is False
 
 
 def test_send_direct_priority_lane_survives_broadcast_flood() -> None:

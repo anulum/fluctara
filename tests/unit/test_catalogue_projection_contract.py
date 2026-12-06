@@ -9,12 +9,12 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.catalogue_projection import (
@@ -38,9 +38,8 @@ def test_shared_fixture_matches_contract_schema_and_digest(example: dict[str, An
     payload = projection.model_dump(mode="json", exclude={"projection_sha256"})
     assert projection.projection_sha256 == programme_catalogue_digest(payload)
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    validator = cast(Any, importlib.import_module("jsonschema")).Draft202012Validator
-    validator.check_schema(schema)
-    validator(schema).validate(projection.model_dump(mode="json", by_alias=True))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(projection.model_dump(mode="json", by_alias=True))
 
 
 @pytest.mark.parametrize(

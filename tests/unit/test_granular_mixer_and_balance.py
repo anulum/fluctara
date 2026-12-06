@@ -12,8 +12,9 @@ from __future__ import annotations
 import builtins
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import fluctara_engine
 import numpy as np
@@ -411,12 +412,14 @@ def test_balance_solver_branches_plan_wrapper_and_headroom_invariance() -> None:
             peak_sum_ceiling_linear=0.86,
             policy="fixed_carrier",
         )
+    # An unknown policy breaks the typed signature on purpose, so it is called untyped.
+    solve_untyped: Callable[..., object] = solve_bed_carrier_balance
     with pytest.raises(ValueError, match="unsupported_carrier_balance_policy"):
-        solve_bed_carrier_balance(
+        solve_untyped(
             carrier_peak_linear=0.5,
             bed_reference_rms_linear=0.02,
             bed_crest_db=16.0,
-            policy=cast(Any, "other"),
+            policy="other",
         )
     with pytest.raises(ValueError, match="unsupported_carrier_balance_policy"):
         fluctara_engine.py_solve_bed_carrier_balance(

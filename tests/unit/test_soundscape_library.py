@@ -14,7 +14,8 @@ import io
 import json
 import struct
 import zipfile
-from typing import Any, Literal, cast
+from collections.abc import Callable
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -289,5 +290,7 @@ def test_mono_wave_variants_round_trip_with_parser_bounds(
         encode_mono_wav(np.array([np.nan], dtype=np.float32), 48_000, 16)
     with pytest.raises(ValueError, match="sample_rate_hz"):
         encode_mono_wav(samples, 7_999, 16)
+    # A 64-bit depth breaks the typed signature on purpose, so the encoder is called untyped.
+    encode_untyped: Callable[..., object] = encode_mono_wav
     with pytest.raises(ValueError, match="bit_depth"):
-        encode_mono_wav(samples, 48_000, cast(Any, 64))
+        encode_untyped(samples, 48_000, 64)

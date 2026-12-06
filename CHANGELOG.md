@@ -14,6 +14,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — No `cast(Any, ...)` hides a type from mypy any more)
+
+All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three lines. Each now has a real type:
+- **`jsonschema` validators.** Twelve casts in eight contract tests loaded `jsonschema` through `importlib` and cast it to `Any`. They now import `Draft202012Validator`, its `ValidationError`, and `referencing`'s `Registry` and `Resource` directly, typed by the `types-jsonschema` stubs the CI typing lock already installs.
+- **Deliberately invalid inputs.** A test that passes an unknown enum value, a wrong literal, or a list where a mapping belongs now calls the function through an explicitly untyped view (`Callable[..., T]`), with a comment saying why. That covers the email-change authorities, the carrier-balance policy, the WAV bit depth, the Kuramoto compiler's refusals, the render-failure detail, and an unknown SCPN bridge. The device-rights test plants wrong-typed stand-ins through the service's instance dictionary, with the same comment.
+- **Values that were never invalid.**
+  - Booleans and finite or non-finite floats already satisfy `float`.
+  - The sensor frame's encoding is now the model's own `Literal`.
+  - Lifecycle targets use `ProgrammeLifecycle` members.
+  - A valid estimator loop is typed `EstimatorLiteral`.
+  - The cosmic coordinate's position is passed as typed keywords.
+  - A database session that the code under test never uses is a real, unbound `Session()`.
+- **Test doubles.**
+  - The failing billing adapter now satisfies `RightsAdapter`.
+  - The SCPN engine doubles are narrowed with `isinstance(..., MagicMock)`.
+  - The warmed route is narrowed to FastAPI's `_IncludedRouter`.
+  - The login audit test calls `record_login_success` with typed keywords.
+  - Middleware identity is compared as plain objects.
+  - The WebSocket auth fake is called through an untyped view.
+- **`fluctara.ws.group_session`.** The mailbox's socket is typed `_TextSender | _JsonSender`, two runtime-checkable protocols. It picks text frames or JSON objects once, at construction, instead of looking up `send_text` and casting on every frame. A socket with neither now raises `TypeError` at its first send, where it raised `AttributeError` before. A test builds a mailbox on such a socket and checks the `TypeError` and that the writer marks the connection dead.
+
+`mypy --strict` over the CI scope, run with the CI and typing locks exactly as CI installs them, reports no issues before or after.
+
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.

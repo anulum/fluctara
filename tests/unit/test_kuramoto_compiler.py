@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 from sqlalchemy import create_engine
@@ -47,6 +47,7 @@ from fluctara.scpn.kuramoto_compiler import (
     CompiledKuramotoRefusalError,
     CustomStructuralPrior,
     EmpiricalConnectivitySummary,
+    EstimatorLiteral,
     KuramotoProtocolCompiler,
     ServerCalibrationAttestation,
     compute_program_sha256,
@@ -366,12 +367,13 @@ def test_undirected_wpli_enforces_symmetry_while_psi_allows_directed_coupling() 
         (0.2, 0.0, 0.1),
         (0.1, 0.1, 0.0),
     )
-    for undirected in ("wpli", "icoh"):
+    undirected_estimators: tuple[EstimatorLiteral, ...] = ("wpli", "icoh")
+    for undirected in undirected_estimators:
         with pytest.raises(CompiledKuramotoRefusalError, match="symmetric connectivity matrix"):
             KuramotoProtocolCompiler.compile(
                 custom_prior=custom,
                 empirical_summary=EmpiricalConnectivitySummary(
-                    estimator=cast(Any, undirected),
+                    estimator=undirected,
                     weights=asym_weights,
                     effective_samples=120.0,
                 ),
@@ -457,12 +459,17 @@ def test_cluster_desynchronisation_and_non_clinical_claims_firewall() -> None:
 
 def test_compiler_and_reference_refusals_cover_boundary_conditions() -> None:
     """Malformed, boolean, non-finite, or out-of-range inputs raise CompiledKuramotoRefusalError."""
+    # The refusals below pass values outside the typed signatures on purpose, so those
+    # constructors and the compiler are called through untyped views.
+    compile_untyped: Callable[..., object] = KuramotoProtocolCompiler.compile
+    prior_untyped: Callable[..., CustomStructuralPrior] = CustomStructuralPrior
+    summary_untyped: Callable[..., EmpiricalConnectivitySummary] = EmpiricalConnectivitySummary
     with pytest.raises(CompiledKuramotoRefusalError, match="objective"):
-        KuramotoProtocolCompiler.compile(objective=cast(Any, "unknown"))
+        compile_untyped(objective="unknown")
     with pytest.raises(CompiledKuramotoRefusalError, match="dt_s must be within"):
         KuramotoProtocolCompiler.compile(dt_s=0.5)
     with pytest.raises(CompiledKuramotoRefusalError, match="dt_s must be a finite number"):
-        KuramotoProtocolCompiler.compile(dt_s=cast(Any, True))
+        KuramotoProtocolCompiler.compile(dt_s=True)
     with pytest.raises(CompiledKuramotoRefusalError, match="finite number"):
         KuramotoProtocolCompiler.compile(dt_s=10**400)
     with pytest.raises(CompiledKuramotoRefusalError, match="finite number"):
@@ -519,10 +526,10 @@ def test_compiler_and_reference_refusals_cover_boundary_conditions() -> None:
         )
     with pytest.raises(CompiledKuramotoRefusalError, match="prc_kinds"):
         KuramotoProtocolCompiler.compile(
-            custom_prior=CustomStructuralPrior(
+            custom_prior=prior_untyped(
                 ["a", "b"],
                 ["alpha", "alpha"],
-                cast(Any, ["bad", "type_i"]),
+                ["bad", "type_i"],
                 [[0.0, 0.0], [0.0, 0.0]],
                 [[0.0, 0.0], [0.0, 0.0]],
             )
@@ -561,9 +568,7 @@ def test_compiler_and_reference_refusals_cover_boundary_conditions() -> None:
     # Empirical summary refusals.
     with pytest.raises(CompiledKuramotoRefusalError, match="estimator"):
         KuramotoProtocolCompiler.compile(
-            empirical_summary=EmpiricalConnectivitySummary(
-                cast(Any, "bad"), [[0.0] * 16] * 16, 10.0
-            )
+            empirical_summary=summary_untyped("bad", [[0.0] * 16] * 16, 10.0)
         )
     with pytest.raises(CompiledKuramotoRefusalError, match="shape n x n"):
         KuramotoProtocolCompiler.compile(
@@ -720,15 +725,17 @@ def test_compiled_program_emits_and_validates_named_oscillator_roles() -> None:
                 node_roles=("theta",),
             )
         )
+    # An unknown role breaks the prior's typed signature on purpose, so it is built untyped.
+    prior_untyped: Callable[..., CustomStructuralPrior] = CustomStructuralPrior
     with pytest.raises(CompiledKuramotoRefusalError, match="unsupported oscillator role"):
         KuramotoProtocolCompiler.compile(
-            custom_prior=CustomStructuralPrior(
+            custom_prior=prior_untyped(
                 ("n0", "n1"),
                 ("theta", "gamma"),
                 ("type_ii", "type_ii"),
                 ((0.0, 0.0), (0.0, 0.0)),
                 ((0.0, 0.0), (0.0, 0.0)),
-                node_roles=(cast(Any, "alpha_unknown"), None),
+                node_roles=("alpha_unknown", None),
             )
         )
     with pytest.raises(CompiledKuramotoRefusalError, match="same role to multiple"):

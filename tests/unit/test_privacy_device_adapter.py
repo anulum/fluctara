@@ -19,18 +19,20 @@ from fluctara.privacy.rights import ComponentStatus, RightsOperation
 
 
 def _seed(service: WearablesCompatibilityService, subject: str) -> None:
-    state = cast(Any, service)
-    state._apple_adapters[subject] = SimpleNamespace(oauth_token="apple-secret")
-    state._apple_devices[subject] = [SimpleNamespace(device_id="private-device-id")]
-    state._apple_sessions[f"session-{subject}"] = SimpleNamespace(user_id=subject)
-    state._apple_samples[subject] = {"heart_rate": [{"value": 72.0}]}
-    state._wearables[subject] = {
+    # The seed plants stand-ins of the wrong types on purpose, carrying secrets the export
+    # must never read; they go in through the instance dictionary, which is untyped.
+    state = vars(service)
+    state["_apple_adapters"][subject] = SimpleNamespace(oauth_token="apple-secret")
+    state["_apple_devices"][subject] = [SimpleNamespace(device_id="private-device-id")]
+    state["_apple_sessions"][f"session-{subject}"] = SimpleNamespace(user_id=subject)
+    state["_apple_samples"][subject] = {"heart_rate": [{"value": 72.0}]}
+    state["_wearables"][subject] = {
         "GARMIN": SimpleNamespace(provider="GARMIN", access_token="garmin-secret")
     }
-    state._huawei[subject] = SimpleNamespace(access_token="huawei-secret")
-    state._emotibit[subject] = SimpleNamespace(device_secret="emotibit-secret")
+    state["_huawei"][subject] = SimpleNamespace(access_token="huawei-secret")
+    state["_emotibit"][subject] = SimpleNamespace(device_secret="emotibit-secret")
     terra = service.terra_connect_simulated(subject, "OURA")["user"]
-    state._terra_webhooks[terra["user_id"]] = [{"heart_rate": 70}]
+    state["_terra_webhooks"][terra["user_id"]] = [{"heart_rate": 70}]
 
 
 def _getter(service: WearablesCompatibilityService) -> Callable[[], WearablesCompatibilityService]:

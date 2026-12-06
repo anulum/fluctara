@@ -17,9 +17,8 @@ import os
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 
@@ -340,8 +339,10 @@ def test_failure_reason_bounds_and_damaged_reason_are_refused(
     for status, detail in ((200, "ok"), (600, "no"), (500, "x" * 20000)):
         with pytest.raises(ValueError):
             RenderFailure(status, detail)
+    # A list detail breaks RenderFailure's typed signature on purpose, so it is built untyped.
+    render_failure_untyped: Callable[..., RenderFailure] = RenderFailure
     with pytest.raises(ValueError, match="string or JSON object"):
-        RenderFailure(500, cast(Any, ["not", "an", "object"]))
+        render_failure_untyped(500, ["not", "an", "object"])
     operation = _admit(ledger, queue, "damaged", _request(1.0))
     worker = ledger.start("owner", operation.operation_id)
     assert worker is not None

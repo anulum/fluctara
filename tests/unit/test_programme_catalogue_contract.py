@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.programme_catalogue import (
@@ -23,6 +23,7 @@ from fluctara.contracts.programme_catalogue import (
     CollectionMembersReplace,
     ProgrammeAssetCreate,
     ProgrammeCatalogueExport,
+    ProgrammeLifecycle,
     ProgrammeSku,
     ProgrammeSkuCreate,
     ProgrammeVersionCreate,
@@ -47,9 +48,8 @@ def test_shared_export_fixture_matches_contract_schema_and_digest(
     payload = export.model_dump(mode="json", exclude={"catalogue_sha256"})
     assert export.catalogue_sha256 == programme_catalogue_digest(payload)
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    validator = cast(Any, importlib.import_module("jsonschema")).Draft202012Validator
-    validator.check_schema(schema)
-    validator(schema).validate(export.model_dump(mode="json"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(export.model_dump(mode="json"))
 
 
 def test_canonical_json_is_order_independent_and_utf8() -> None:
@@ -126,14 +126,14 @@ def test_supersession_reference_is_only_valid_for_superseded_target() -> None:
         ProgrammeVersionTransition(
             idempotency_key="version.transition.invalid.1",
             expected_revision=2,
-            target=cast(Any, "superseded"),
+            target=ProgrammeLifecycle.SUPERSEDED,
             reason="replacement ready",
         )
     with pytest.raises(ValidationError, match="only valid"):
         ProgrammeVersionTransition(
             idempotency_key="version.transition.invalid.2",
             expected_revision=2,
-            target=cast(Any, "active"),
+            target=ProgrammeLifecycle.ACTIVE,
             reason="activate",
             superseded_by_version="2.0.0",
         )

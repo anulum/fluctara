@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
-from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
@@ -158,14 +157,15 @@ def test_interpretive_record_rejects_coordinates() -> None:
     ],
 )
 def test_equatorial_coordinate_rejects_wrap_bounds_and_nonfinite(field: str, value: float) -> None:
-    kwargs = {"right_ascension_hours": 0.0, "declination_degrees": 0.0, field: value}
+    position = {"right_ascension_hours": 0.0, "declination_degrees": 0.0, field: value}
     with pytest.raises(ValidationError):
         CosmicCoordinate(
             frame=ReferenceFrame.FK5_J2000,
             kind=CoordinateKind.EQUATORIAL,
             epoch="J2000.0",
             uncertainty_status=UncertaintyStatus.UNKNOWN,
-            **cast(Any, kwargs),
+            right_ascension_hours=position["right_ascension_hours"],
+            declination_degrees=position["declination_degrees"],
         )
 
 

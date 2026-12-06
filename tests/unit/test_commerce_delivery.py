@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1 import order_delivery as delivery_api
 from fluctara.commerce.delivery import (
@@ -118,7 +119,7 @@ def test_known_media_extensions_and_safe_fallback() -> None:
 
 def _service(root: Path | None) -> CommerceDelivery:
     return CommerceDelivery(
-        cast(Any, None),
+        Session(),
         store=cast(CommerceStore, None),
         token_key=b"delivery-unit-key-material-at-least-32",
         asset_root=root,
@@ -130,7 +131,7 @@ def test_delivery_service_and_route_configuration_fail_closed(
 ) -> None:
     with pytest.raises(ValueError, match="32 bytes"):
         CommerceDelivery(
-            cast(Any, None),
+            Session(),
             store=cast(CommerceStore, None),
             token_key=b"short",
             asset_root=None,
@@ -141,7 +142,7 @@ def test_delivery_service_and_route_configuration_fail_closed(
     assert owner_error.value.status_code == 503
     monkeypatch.delenv("FLUCTARA_COMMERCE_TOKEN_SECRET", raising=False)
     with pytest.raises(HTTPException) as token_error:
-        delivery_api._delivery(cast(Any, None))
+        delivery_api._delivery(Session())
     assert token_error.value.status_code == 503
 
 

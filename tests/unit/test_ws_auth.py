@@ -10,8 +10,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -56,7 +57,12 @@ class TestWSAuthTokenType:
         from fluctara.ws import auth
 
         monkeypatch.setattr(auth, "_ws_secret", lambda: self._SECRET)
-        return asyncio.run(auth.authenticate_ws(cast(Any, ws)))
+        # The fake exposes only what authenticate_ws reads, not a whole WebSocket, so the
+        # call is untyped.
+        authenticate_untyped: Callable[..., Coroutine[object, object, str | None]] = (
+            auth.authenticate_ws
+        )
+        return asyncio.run(authenticate_untyped(ws))
 
     def test_access_token_via_query_param_is_accepted(
         self, monkeypatch: pytest.MonkeyPatch
@@ -144,7 +150,12 @@ class TestWSAuthOrigin:
         from fluctara.ws import auth
 
         monkeypatch.setattr(auth, "_ws_secret", lambda: self._SECRET)
-        return asyncio.run(auth.authenticate_ws(cast(Any, ws)))
+        # The fake exposes only what authenticate_ws reads, not a whole WebSocket, so the
+        # call is untyped.
+        authenticate_untyped: Callable[..., Coroutine[object, object, str | None]] = (
+            auth.authenticate_ws
+        )
+        return asyncio.run(authenticate_untyped(ws))
 
     def _token(self) -> str:
         return create_token("wsuser", self._SECRET, token_type="access")

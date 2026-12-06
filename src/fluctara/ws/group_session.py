@@ -91,7 +91,7 @@ from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import Any, Concatenate, ParamSpec, Protocol, TypeVar, cast
+from typing import Any, Concatenate, ParamSpec, Protocol, TypeVar, runtime_checkable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -145,11 +145,21 @@ def reset_dropped_messages_total() -> None:
     _dropped_messages_total = 0
 
 
+@runtime_checkable
 class _TextSender(Protocol):
-    """Minimal WebSocket interface required by :class:`_ClientMailbox`."""
+    """WebSocket interface :class:`_ClientMailbox` writes through: serialised JSON text."""
 
-    async def send_text(self, data: str) -> None:
+    async def send_text(self, data: str, /) -> None:
         """Send one serialised JSON text frame."""
+        ...
+
+
+@runtime_checkable
+class _JsonSender(Protocol):
+    """Socket interface that takes JSON objects; used only when text frames are absent."""
+
+    async def send_json(self, data: dict[str, Any], /) -> None:
+        """Send one JSON object."""
         ...
 
 
@@ -179,6 +189,8 @@ class _ClientMailbox:
         "_maxsize",
         "_on_dead",
         "_on_drop",
+        "_send_json",
+        "_send_text",
         "_send_timeout_s",
         "_task",
         "_waiter",
@@ -186,7 +198,7 @@ class _ClientMailbox:
 
     def __init__(
         self,
-        ws: _TextSender,
+        ws: _TextSender | _JsonSender,
         *,
         maxsize: int = DEFAULT_SEND_QUEUE_MAXSIZE,
         send_timeout_s: float = DEFAULT_SEND_TIMEOUT_S,
@@ -199,6 +211,9 @@ class _ClientMailbox:
         caller can record the backpressure event (for example in the metrics registry).
         """
         self.ws = ws
+        # Chosen once: a socket with text frames writes them, any other sends JSON objects.
+        self._send_text = ws.send_text if isinstance(ws, _TextSender) else None
+        self._send_json = ws.send_json if isinstance(ws, _JsonSender) else None
         self._maxsize = maxsize
         self._send_timeout_s = send_timeout_s
         self._on_dead = on_dead
@@ -243,11 +258,12 @@ class _ClientMailbox:
         self._wake_writer()
 
     async def _send_raw(self, encoded: str) -> None:
-        send_text = getattr(self.ws, "send_text", None)
-        if callable(send_text):
-            await send_text(encoded)
+        if self._send_text is not None:
+            await self._send_text(encoded)
+        elif self._send_json is not None:
+            await self._send_json(json.loads(encoded))
         else:
-            await cast(Any, self.ws).send_json(json.loads(encoded))
+            raise TypeError("the socket has neither send_text nor send_json")
 
     async def _writer_loop(self) -> None:
         """Drain priority direct replies and queued room frames sequentially."""

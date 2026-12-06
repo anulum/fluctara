@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fluctara.contracts.edge_sync import (
@@ -263,10 +263,8 @@ def test_parser_accepts_mapping_and_fails_closed() -> None:
 
 
 def test_draft_2020_12_schema_validates_shared_suite_and_receipt() -> None:
-    jsonschema = importlib.import_module("jsonschema")
-    validator_type = cast(Any, jsonschema.Draft202012Validator)
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    validator_type.check_schema(schema)
-    validator = validator_type(schema)
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
     validator.validate(_payload())
     validator.validate(run_edge_sync_suite(_suite()).model_dump(mode="json", by_alias=True))

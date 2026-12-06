@@ -9,10 +9,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,7 +160,9 @@ def test_stochastic_bridge_dispatch() -> None:
 
 def test_unexpected_backend_returns_500() -> None:
     """An unknown bridge type trips the route dispatch guards cleanly."""
-    scpn_module.set_account_bridge("test", cast(Any, object()), "unknown")
+    # A plain object is not a bridge type on purpose, so the setter is called untyped.
+    set_bridge_untyped: Callable[..., object] = scpn_module.set_account_bridge
+    set_bridge_untyped("test", object(), "unknown")
     try:
         client = _fresh_client()
 

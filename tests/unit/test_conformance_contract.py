@@ -9,14 +9,15 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, cast
+from typing import Any
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
+from referencing import Registry, Resource
 
 from fluctara.contracts.conformance import (
     CONFORMANCE_SUITE_SCHEMA_V1,
@@ -154,11 +155,6 @@ def test_unknown_schema_fails_closed() -> None:
 
 
 def test_draft_2020_12_schema_validates_shared_suite_and_receipt() -> None:
-    jsonschema = importlib.import_module("jsonschema")
-    referencing = importlib.import_module("referencing")
-    validator_type = cast(Any, jsonschema.Draft202012Validator)
-    registry_type = cast(Any, referencing.Registry)
-    resource_type = cast(Any, referencing.Resource)
     schemas = [
         json.loads(path.read_text(encoding="utf-8"))
         for path in (
@@ -168,10 +164,10 @@ def test_draft_2020_12_schema_validates_shared_suite_and_receipt() -> None:
             ROOT / "schemas/fluctara.delivery.v1.schema.json",
         )
     ]
-    registry = registry_type().with_resources(
-        (schema["$id"], resource_type.from_contents(schema)) for schema in schemas
+    registry: Registry[Any] = Registry().with_resources(
+        (schema["$id"], Resource.from_contents(schema)) for schema in schemas
     )
-    validator_type.check_schema(schemas[0])
-    validator = validator_type(schemas[0], registry=registry)
+    Draft202012Validator.check_schema(schemas[0])
+    validator = Draft202012Validator(schemas[0], registry=registry)
     validator.validate(json.loads(FIXTURE.read_text(encoding="utf-8")))
     validator.validate(run_conformance_suite(_suite()).model_dump(mode="json", by_alias=True))

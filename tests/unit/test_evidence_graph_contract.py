@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from pydantic import ValidationError
 
 from fluctara.contracts.evidence_graph import (
@@ -30,11 +31,6 @@ from fluctara.contracts.evidence_graph import (
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_PATH = ROOT / "tests/fixtures/evidence_graph_v1_examples.json"
 SCHEMA_PATH = ROOT / "schemas/fluctara.evidence-graph.v1.schema.json"
-Draft202012Validator = cast(Any, importlib.import_module("jsonschema")).Draft202012Validator
-JsonSchemaValidationError = cast(
-    Any,
-    importlib.import_module("jsonschema").exceptions.ValidationError,
-)
 
 
 def _fixture() -> dict[str, Any]:

@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 from brainflow.board_shim import BoardIds, BoardShim
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1 import devices as api_devices
 from fluctara.api.v1.privacy import biometric_choice_given, reset_rights_store
@@ -358,8 +359,10 @@ def test_pur_biometric_refuses_ingestion_and_withdrawal_forgets_frames(
         api_devices._manager = None
         ws_devices._manager = None
         try:
-            assert api_devices.forget_device_biometrics(user_id, cast(Any, None)) == 0
-            assert ws_devices.forget_ws_device_biometrics(user_id, cast(Any, None)) == 0
+            # The forgetters take the request's database session and do not use it.
+            with Session() as unused_db:
+                assert api_devices.forget_device_biometrics(user_id, unused_db) == 0
+                assert ws_devices.forget_ws_device_biometrics(user_id, unused_db) == 0
             api_devices._manager = orchestrator
             ws_devices._manager = DeviceOrchestrator(
                 catalog={DeviceType.OPENBCI_CYTON: _synthetic_multimodal_device()},

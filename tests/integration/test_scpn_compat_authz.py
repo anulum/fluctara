@@ -20,7 +20,6 @@ in both the deterministic fallback and the live-engine path.
 
 from __future__ import annotations
 
-from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -164,10 +163,13 @@ class TestLiveEngineIsolation:
         app_client.post(f"{_E}/evolve", json={"n_steps": 3}, headers=_auth("bob"))
         app_client.post(f"{_E}/step", json={"n_steps": 2}, headers=_auth("bob"))
         assert app_client.get(f"{_E}/state", headers=_auth("bob")).status_code == 200
-        bob_engine = cast(Any, scpn_module._live_engines["bob"])
+        bob_engine = scpn_module._live_engines["bob"]
+        alice_engine = scpn_module._live_engines["alice"]
+        assert isinstance(bob_engine, MagicMock)
+        assert isinstance(alice_engine, MagicMock)
         assert bob_engine.evolve.call_count == 2
         assert bob_engine.get_state.called
-        cast(Any, scpn_module._live_engines["alice"]).evolve.assert_not_called()
+        alice_engine.evolve.assert_not_called()
 
     def test_live_engine_load_failure_returns_503(
         self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch

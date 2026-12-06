@@ -13,7 +13,6 @@ import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 from sqlalchemy import create_engine
@@ -77,7 +76,7 @@ from fluctara.privacy.adapters import (
     SQLiteBillingRightsAdapter,
     build_default_adapters,
 )
-from fluctara.privacy.rights import ComponentStatus, RightsJobStore, RightsOperation
+from fluctara.privacy.rights import AdapterResult, ComponentStatus, RightsJobStore, RightsOperation
 from tests.unit.test_experiment_assignment import NOW as STUDY_NOW
 from tests.unit.test_experiment_assignment import _request as _study_request
 
@@ -617,22 +616,25 @@ def test_resumed_erasure_with_fresh_coordinator_retains_email_keyed_billing_gran
             adapters1 = build_default_adapters(db1, rights_store)
             for idx, ad in enumerate(adapters1):
                 if ad.component_id == "CMP-BILLING":
-                    orig = ad
+                    assert isinstance(ad, SQLiteBillingRightsAdapter)
 
                     class _FailingOnceBilling:
-                        component_id = orig.component_id
-                        manifest_version = orig.manifest_version
+                        """The real billing adapter, except that processing fails once."""
 
-                        def __init__(self, wrapped: Any) -> None:
+                        def __init__(self, wrapped: SQLiteBillingRightsAdapter) -> None:
+                            self.component_id = wrapped.component_id
+                            self.manifest_version = wrapped.manifest_version
                             self._wrapped = wrapped
 
                         def prepare_erasure(self, sid: str, jid: str) -> None:
                             self._wrapped.prepare_erasure(sid, jid)
 
-                        def process(self, op: RightsOperation, sid: str, jid: str) -> Any:
+                        def process(
+                            self, operation: RightsOperation, subject_id: str, job_id: str
+                        ) -> AdapterResult:
                             raise RuntimeError("transient billing store unavailable")
 
-                    adapters1[idx] = cast(Any, _FailingOnceBilling(orig))
+                    adapters1[idx] = _FailingOnceBilling(ad)
             coord1 = RightsCoordinator(rights_store, adapters1)
             run1 = coord1.run_job(user.id, job["job_id"])
             assert run1 is not None

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, cast
+from typing import Any, Literal
 
 import pytest
 
@@ -54,7 +54,7 @@ def _frame(
     uncertainty_ns: int = 500_000,
     layout: SampleLayout = SampleLayout.CHANNEL_MAJOR,
     channels: list[ChannelDescriptor] | None = None,
-    encoding: str = "float64",
+    encoding: Literal["float32", "float64", "int16", "int32"] = "float64",
     values: list[int | float] | None = None,
     missing: list[MissingSpan] | None = None,
     quality: list[QualityAnnotation] | None = None,
@@ -97,7 +97,7 @@ def _frame(
         sample_count=sample_count,
         layout=layout,
         channels=ch_list,
-        samples=SamplePayload(encoding=cast(Any, encoding), values=vals),
+        samples=SamplePayload(encoding=encoding, values=vals),
         missing=missing or [],
     )
 
@@ -114,16 +114,16 @@ def test_config_validation_and_mode_aliases() -> None:
         sp_mod._parse_mode("fft_magic")
     for bad_hz in (True, 0.0, -5.0, 2001.0, math.nan):
         with pytest.raises(SensorProjectorRefusalError, match="center_hz"):
-            ChannelProjectionConfig(center_hz=cast(Any, bad_hz)).validate()
+            ChannelProjectionConfig(center_hz=bad_hz).validate()
     for bad_lat in (True, -0.1, 10.1, math.inf):
         with pytest.raises(SensorProjectorRefusalError, match="transport_latency_s"):
-            ChannelProjectionConfig(transport_latency_s=cast(Any, bad_lat)).validate()
+            ChannelProjectionConfig(transport_latency_s=bad_lat).validate()
     for bad_jit in (False, -0.1, 10.1, math.nan):
         with pytest.raises(SensorProjectorRefusalError, match="transport_jitter_s"):
-            ChannelProjectionConfig(transport_jitter_s=cast(Any, bad_jit)).validate()
+            ChannelProjectionConfig(transport_jitter_s=bad_jit).validate()
     for bad_obs in (True, -1, 64):
         with pytest.raises(SensorProjectorRefusalError, match="kuramoto_obs_idx"):
-            ChannelProjectionConfig(kuramoto_obs_idx=cast(Any, bad_obs)).validate()
+            ChannelProjectionConfig(kuramoto_obs_idx=bad_obs).validate()
 
 
 def test_nominal_center_inference_across_all_modalities() -> None:

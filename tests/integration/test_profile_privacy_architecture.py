@@ -10,14 +10,14 @@
 from __future__ import annotations
 
 import copy
-import importlib
 import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import pytest
+from jsonschema import Draft202012Validator
 from tools import profile_privacy_architecture as architecture
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -68,9 +68,8 @@ def test_tracked_registry_schema_live_inventory_and_joined_report() -> None:
 
     value = registry()
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    validator_type = cast(Any, importlib.import_module("jsonschema")).Draft202012Validator
-    validator_type.check_schema(schema)
-    validator_type(schema).validate(value)
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(value)
 
     summary = architecture.validate(REGISTRY_PATH)
     assert summary == architecture.ValidationSummary(

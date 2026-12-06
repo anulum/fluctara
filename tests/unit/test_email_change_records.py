@@ -10,8 +10,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 
@@ -244,13 +244,15 @@ def test_email_change_validation_unsuspended_noop_and_approval_rollback(tmp_path
         conn.row_factory = sqlite3.Row
         with pytest.raises(ValueError, match="lifetime must be positive"):
             issue_email_change(conn, user_id=owner.id, new_email="x@example.test", ttl_seconds=0)
+        # An unknown authority breaks the typed signature on purpose, so it is called untyped.
+        approve_untyped: Callable[..., object] = approve_email_change_authority
         with pytest.raises(ValueError, match="Unknown email-change authority"):
-            approve_email_change_authority(
+            approve_untyped(
                 conn,
                 user_id=owner.id,
                 approver_user_id=approver.id,
                 change_id=transition.id,
-                authority=cast(Any, "unknown"),
+                authority="unknown",
             )
         conn.execute("UPDATE users SET grant_suspended = 0 WHERE id = ?", (owner.id,))
         conn.commit()

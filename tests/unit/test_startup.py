@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -23,6 +23,12 @@ from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
 from tests.unit._perf_budget import perf_budget
+
+
+def _same(registered: object, middleware: object) -> bool:
+    """Return whether the registered middleware factory is exactly ``middleware``."""
+    return registered is middleware
+
 
 MIN_REST_ROUTER_REGISTRATIONS = 170
 # /ws/sessions was retired. This floor catches an accidental further loss.
@@ -303,8 +309,7 @@ def test_purchase_rate_limits_cover_initiation_and_delivery(monkeypatch: MonkeyP
     app = create_app()
     policies = _rate_policies(app)
     assert (
-        len([item for item in app.user_middleware if item.cls is cast(Any, RateLimiterMiddleware)])
-        == 1
+        len([item for item in app.user_middleware if _same(item.cls, RateLimiterMiddleware)]) == 1
     )
     initiation = next(
         policy for policy in policies if policy.exact_paths == _PURCHASE_INITIATION_PATHS
@@ -1456,7 +1461,7 @@ def test_create_app_wires_sentry_and_otel_tracing_to_loopback_collector(
         assert sentry_client.is_active()
         assert sentry_client.options["send_default_pii"] is False
         assert sentry_client.options["environment"] == "development"
-        assert any(m.cls is cast(Any, TracingMiddleware) for m in app.user_middleware)
+        assert any(_same(m.cls, TracingMiddleware) for m in app.user_middleware)
 
         client = TestClient(app)
         assert client.get("/health").status_code == 200

@@ -9,8 +9,9 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -273,12 +274,14 @@ def test_session_epoch_and_snapshot_fail_closed_on_corrupt_epoch_and_unknown_aut
         assert users.session_identity_snapshot("missing-user") is None
         owner = users.create_user("corrupt@example.test", "Owner", "valid-password")
         approver = users.create_user("approver@example.test", "Approver", "valid-password")
+        # An invalid authority breaks the typed signature on purpose, so it is called untyped.
+        approve_untyped: Callable[..., object] = users.approve_email_change_authority
         with pytest.raises(ValueError, match="Unknown email-change authority"):
-            users.approve_email_change_authority(
+            approve_untyped(
                 user_id=owner.id,
                 approver_user_id=approver.id,
                 change_id="chg-1",
-                authority=cast(Any, "invalid"),
+                authority="invalid",
             )
         with sqlite3.connect(db_path) as conn:
             conn.execute("UPDATE users SET security_epoch = -1 WHERE id = ?", (owner.id,))

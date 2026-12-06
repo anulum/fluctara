@@ -13,12 +13,12 @@ import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, cast
 
 import pytest
 
 from fluctara.platform.auth_audit_store import (
     AuthAuditConfigurationError,
+    AuthAuditEvent,
     AuthAuditStore,
     derive_auth_audit_key,
 )
@@ -172,18 +172,20 @@ def test_positive_sequence_shift_is_detected(tmp_path: Path) -> None:
 
 def test_login_record_atomically_marks_only_first_seen_clients(tmp_path: Path) -> None:
     store = _store(tmp_path / "auth.db")
-    context = {
-        "user_id": "user-1",
-        "subject": "user@example.test",
-        "source_ip": "192.0.2.4",
-        "request_id": "request-login",
-        "mfa_satisfied": False,
-    }
 
-    record_login_success = cast(Any, store.record_login_success)
-    first = record_login_success(user_agent="Browser/A", **context)
-    repeat = record_login_success(user_agent="Browser/A", **context)
-    changed = record_login_success(user_agent="Browser/B", **context)
+    def record_login_success(user_agent: str) -> tuple[AuthAuditEvent, ...]:
+        return store.record_login_success(
+            user_id="user-1",
+            subject="user@example.test",
+            source_ip="192.0.2.4",
+            user_agent=user_agent,
+            request_id="request-login",
+            mfa_satisfied=False,
+        )
+
+    first = record_login_success("Browser/A")
+    repeat = record_login_success("Browser/A")
+    changed = record_login_success("Browser/B")
 
     assert [event.event_type for event in first] == [
         "new_client_fingerprint",

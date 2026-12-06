@@ -14,11 +14,12 @@ lifespan startup so a bound socket means "ready to serve".
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 import anyio
 import pytest
 from fastapi import APIRouter, FastAPI
+from fastapi.routing import _IncludedRouter
 
 from fluctara.platform.route_warmup import materialise_included_routers
 from fluctara.server import _compose_lifespan
@@ -91,7 +92,8 @@ class TestComposedLifespan:
         # reports the same count instantly (version-cached, no rebuild).
         for route in app.routes:
             if hasattr(route, "effective_candidates"):
-                assert cast(Any, route)._effective_candidates_version is not None
+                assert isinstance(route, _IncludedRouter)
+                assert route._effective_candidates_version is not None
 
     def test_with_redis_runs_backplane_lifespan(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import fluctara.ws.backplane as backplane
@@ -121,4 +123,5 @@ class TestComposedLifespan:
         assert events == ["start:redis://example.invalid:6379/0", "body", "stop"]
         for route in app.routes:
             if hasattr(route, "effective_candidates"):
-                assert cast(Any, route)._effective_candidates_version is not None
+                assert isinstance(route, _IncludedRouter)
+                assert route._effective_candidates_version is not None

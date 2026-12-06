@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import importlib
 import json
 import struct
 from pathlib import Path
@@ -26,6 +25,8 @@ from typing import Any, cast
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from pydantic import ValidationError
 
 from fluctara.contracts.device_bench import (
@@ -263,17 +264,15 @@ def test_parser_rejects_non_objects_and_unknown_schemas() -> None:
 
 def test_draft_2020_12_schema_validates_both_fixtures() -> None:
     """Draft 2020-12 schema validates both fixtures."""
-    jsonschema = importlib.import_module("jsonschema")
-    validator_type = cast(Any, jsonschema.Draft202012Validator)
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
-    validator_type.check_schema(schema)
-    validator = validator_type(schema)
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
     validator.validate(_payload(CAPTURE_FIXTURE))
     validator.validate(_payload(RECORD_FIXTURE))
     validator.validate(_passing_live_record())
     broken = _payload(RECORD_FIXTURE)
     broken["verdict"] = "qualified"
-    with pytest.raises(jsonschema.ValidationError):
+    with pytest.raises(JsonSchemaValidationError):
         validator.validate(broken)
 
 
@@ -372,8 +371,5 @@ def test_inventory_digest_detects_tampering() -> None:
 
 def test_schema_validates_the_inventory_fixture() -> None:
     """Schema validates the inventory fixture."""
-    jsonschema = importlib.import_module("jsonschema")
-    validator = cast(Any, jsonschema.Draft202012Validator)(
-        json.loads(SCHEMA.read_text(encoding="utf-8"))
-    )
+    validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
     validator.validate(_payload(INVENTORY_FIXTURE))
