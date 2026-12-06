@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Unit tests for the C1 account-lifecycle disposable runtime
+"""Verify fail-closed leftover-state refusal, seeding and clean teardown."""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from tests.e2e.serve_account_lifecycle_runtime import validate_app_origin
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_SCRIPT = _REPO_ROOT / "tests" / "e2e" / "serve_account_lifecycle_runtime.py"
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    src_path = str(_REPO_ROOT / "src")
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = f"{src_path}:{existing}" if existing else src_path
+    return env
+
+
+def test_validate_app_origin_accepts_localhost_and_adds_loopback_cors() -> None:
+    """Accept canonical localhost origins and add loopback IP CORS entries."""
+    origin, cors = validate_app_origin("http://localhost:3118/")
+    assert origin == "http://localhost:3118"
+    assert cors == "http://localhost:3118,http://127.0.0.1:3118"
+
+    origin_no_port, cors_no_port = validate_app_origin("https://localhost")
+    assert origin_no_port == "https://localhost"
+    assert cors_no_port == "https://localhost,https://127.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "bad_origin",
+    [
+        "http://127.0.0.1:3118",
+        "http://example.com:3118",
+        "http://localhost:3118/login",
+        "http://localhost:3118?next=/",
+        "http://user:pass@localhost:3118",
+        "ftp://localhost:3118",
+        "http://localhost:notaport",
+    ],
+)
+def test_validate_app_origin_refuses_non_localhost_or_malformed(bad_origin: str) -> None:
+    """Refuse malformed, non-localhost, path-bearing or credentialed origins."""
+    with pytest.raises(ValueError):
+        validate_app_origin(bad_origin)
+
+
+def test_leftover_state_file_is_refused_without_overwriting(tmp_path: Path) -> None:
+    """Fail closed with exit code 2 without modifying a pre-existing state file."""
+    state_path = tmp_path / "account-lifecycle-state.json"
+    sentinel = '{"leftover": true}\n'
+    state_path.write_text(sentinel, encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(_SCRIPT), "--state", str(state_path), "--port", "0"],
+        cwd=str(_REPO_ROOT),
+        env=_subprocess_env(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "state file already exists" in result.stderr
+    assert str(state_path) in result.stderr
+    assert state_path.read_text(encoding="utf-8") == sentinel
+
+
+def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
+    """Exit with code 2 and leave no state file when --app-origin is invalid."""
+    state_path = tmp_path / "unused-state.json"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--state",
+            str(state_path),
+            "--port",
+            "0",
+            "--app-origin",
+            "http://127.0.0.1:3118",
+        ],
+        cwd=str(_REPO_ROOT),
+        env=_subprocess_env(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "localhost origin" in result.stderr
+    assert not state_path.exists()
+
+
+def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Path) -> None:
+    """Verify real multi-store seeding, /health readiness and SIGTERM cleanup."""
+    state_path = tmp_path / "account-lifecycle-state.json"
+    proc = subprocess.Popen(
+        [sys.executable, str(_SCRIPT), "--state", str(state_path), "--port", "0"],
+        cwd=str(_REPO_ROOT),
+        env=_subprocess_env(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 30.0
+        payload: dict[str, object] | None = None
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                stdout, stderr = proc.communicate(timeout=5)
+                raise AssertionError(
+                    f"Runtime exited prematurely ({proc.returncode}): {stdout} {stderr}"
+                )
+            if state_path.is_file() and state_path.stat().st_size > 0:
+                try:
+                    payload = json.loads(state_path.read_text(encoding="utf-8"))
+                    break
+                except json.JSONDecodeError:
+                    pass
+            time.sleep(0.05)
+        assert payload is not None, "Timed out waiting for runtime state file"
+        assert (state_path.stat().st_mode & 0o777) == 0o600
+
+        api_url = str(payload["api_url"])
+        health_deadline = time.monotonic() + 30.0
+        healthy = False
+        while time.monotonic() < health_deadline:
+            try:
+                response = httpx.get(f"{api_url}/health", timeout=2.0)
+                if response.status_code == 200:
+                    healthy = True
+                    break
+            except httpx.HTTPError:
+                time.sleep(0.05)
+        assert healthy, "Runtime /health did not respond 200"
+
+        stores = payload["stores"]
+        assert isinstance(stores, dict)
+        auth_db = Path(str(stores["auth_db"]))
+        runtime_db = Path(str(stores["runtime_db"]))
+        rights_db = Path(str(stores["rights_db"]))
+        mail_db = Path(str(stores["mail_db"]))
+        temp_dir = auth_db.parent
+        assert auth_db.is_file()
+        assert runtime_db.is_file()
+        assert rights_db.is_file()
+        assert mail_db.is_file()
+
+        operator = payload["operator"]
+        bystander = payload["bystander"]
+        assert isinstance(operator, dict)
+        assert isinstance(bystander, dict)
+        bystander_user = bystander["user"]
+        operator_user = operator["user"]
+        assert isinstance(bystander_user, dict)
+        assert isinstance(operator_user, dict)
+        assert operator_user["id"] != bystander_user["id"]
+
+        with sqlite3.connect(auth_db) as conn:
+            emails = {row[0] for row in conn.execute("SELECT email FROM users").fetchall()}
+            assert emails == {"c1-operator@fluctara.test", "c1-bystander@fluctara.test"}
+        with sqlite3.connect(runtime_db) as conn:
+            profiles = conn.execute(
+                "SELECT current_revision FROM body_profiles WHERE owner_id = ?",
+                (str(bystander_user["id"]),),
+            ).fetchall()
+            assert profiles == [(1,)]
+        with sqlite3.connect(mail_db) as conn:
+            prefs = conn.execute(
+                "SELECT digest_enabled, preferred_locale FROM mail_preferences WHERE user_id = ?",
+                (str(bystander_user["id"]),),
+            ).fetchall()
+            assert prefs == [(1, "en")]
+        with sqlite3.connect(rights_db) as conn:
+            grants = conn.execute(
+                "SELECT purpose_id, granted FROM rights_grants WHERE subject_id = ?",
+                (str(bystander_user["id"]),),
+            ).fetchall()
+            assert grants == [("PUR-PERSONALISE", 1)]
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            proc.communicate(timeout=20)
+
+    assert proc.returncode == 0
+    assert not state_path.exists()
+    assert not temp_dir.exists()
