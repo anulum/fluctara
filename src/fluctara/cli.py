@@ -364,7 +364,9 @@ def main(argv: list[str] | None = None) -> int:
 
     cal = sub.add_parser("calibrate", help="Run baseline calibration")
     cal.add_argument("--duration", type=float, default=10.0, help="Calibration duration in seconds")
-    cal.add_argument("--sample-rate", type=float, default=256.0, help="EEG sample rate Hz")
+    cal.add_argument(
+        "--sample-rate", type=float, default=256.0, help="EEG sample rate in Hz (64-4096)"
+    )
 
     conformance = sub.add_parser(
         "conformance",
@@ -995,26 +997,50 @@ def _generate(args: argparse.Namespace) -> int:
 
 
 def _calibrate(args: argparse.Namespace) -> int:
+    import math
+
     import numpy as np
 
-    from fluctara.biometrics.processing import BiometricsAnalyzer
+    from fluctara.biometrics.processing import (
+        EEG_SAMPLE_RATE_RANGE_HZ,
+        BiometricsAnalyzer,
+        band_power_window,
+    )
 
     duration = args.duration
     sample_rate = args.sample_rate
-    n_samples = int(duration * sample_rate)
+    low, high = EEG_SAMPLE_RATE_RANGE_HZ
+    if not math.isfinite(sample_rate) or not low <= sample_rate <= high:
+        print(
+            f"Error: EEG sample rate must be a finite number from {low:g} to {high:g} Hz",
+            file=sys.stderr,
+        )
+        return 1
+    if not math.isfinite(duration) or duration <= 0.0:
+        print("Error: calibration duration must be a finite positive number", file=sys.stderr)
+        return 1
 
-    engine = BiometricsAnalyzer(eeg_sample_rate=sample_rate)
+    window = band_power_window(sample_rate)
+    n_samples = int(duration * sample_rate)
+    full_windows = n_samples // window
+    if full_windows < 1:
+        print(
+            f"Error: duration {duration:g}s at {sample_rate:g} Hz yields {n_samples} samples, "
+            f"fewer than one {window}-sample window (minimum {window / sample_rate:.3f}s)",
+            file=sys.stderr,
+        )
+        return 1
+
+    engine = BiometricsAnalyzer(eeg_sample_rate=sample_rate, eeg_window=window)
 
     rng = np.random.default_rng(seed=0)
-    window = int(sample_rate)
     band_readings = []
 
-    print(f"Calibrating ({duration:.0f}s at {sample_rate:.0f} Hz)...")
+    print(f"Calibrating ({duration:g}s at {sample_rate:g} Hz, {window}-sample windows)...")
     t0 = time.monotonic()
 
-    for start in range(0, n_samples, window):
-        end = min(start + window, n_samples)
-        chunk = rng.normal(0, 50, size=end - start).tolist()
+    for _ in range(full_windows):
+        chunk = rng.normal(0, 50, size=window).tolist()
         powers = engine.eeg_band_powers(chunk)
         band_readings.append(powers)
 

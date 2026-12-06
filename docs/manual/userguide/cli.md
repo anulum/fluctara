@@ -61,12 +61,12 @@ Run EEG baseline calibration:
 fluctara calibrate [options]
 ```
 
-| Flag            | Default | Description                     |
-|-----------------|---------|---------------------------------|
-| `--duration`    | 10      | Calibration duration in seconds |
-| `--sample-rate` | 256     | EEG sample rate in Hz           |
+| Flag            | Default | Description                            |
+|-----------------|---------|----------------------------------------|
+| `--duration`    | 10      | Calibration duration in seconds (> 0)  |
+| `--sample-rate` | 256     | EEG sample rate in Hz (64–4 096)       |
 
-The calibration records resting-state EEG and computes per-band power baselines used by the EVS scoring engine.
+The calibration records resting-state EEG and computes per-band power baselines used by the EVS scoring engine. It sizes the FFT analyser and chunks to the per-rate power-of-two window (`band_power_window`, such as 256 samples at 250–256 Hz, 512 at 500 Hz, and 1 024 at 1 000 Hz), drops any trailing partial window, and exits non-zero if `--sample-rate` is outside 64–4 096 Hz or `--duration` yields fewer than one full window.
 
 ### conformance
 
