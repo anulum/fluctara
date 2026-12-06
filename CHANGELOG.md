@@ -74,6 +74,11 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
   - A test fails if the installed BrainFlow, or any lock that pins it, differs. The locks are found by content: the three CI locks, the browser and Sphinx CI locks, and the runtime SBOM lock.
 - **Tests.** `tests/integration/test_brainflow_catalogued_unit_audit.py` checks the table against BrainFlow's real descriptors and replays every preset of every catalogued board through the playback board. It also shows that a withdrawn citation keeps its rows out of a real replay.
 
+### Changed (2026-12-05 — Refuse unknown fields on `MixRequest`)
+
+- **`MixRequest` now forbids unknown top-level fields** (`extra="forbid"`), matching `BinauralMixCarrier`, `IsochronicMixCarrier` and `EnvironmentalMixRequest`. Misspelt or unrecognised top-level keys (such as `normalization_mode`) now return HTTP `422` (`extra_forbidden`) on `/api/v1/audio/mix` and `/api/v1/audio/multichannel` instead of being silently ignored.
+- **API and tutorial documentation** (`docs/manual/api/audio.md`, `docs/sphinx/api/audio.rst`, `docs/manual/tutorials/binaural-session.md`, `docs/sphinx/tutorials/binaural-session.rst`) updated to document strict top-level rejection and replace the stale `/api/v1/audio/mix` tutorial example with a valid `MixRequest` body, required `Authorization` and `Idempotency-Key` headers, and `200` WAV versus `202` queued operation-receipt recovery.
+
 ### Fixed (2026-12-05 — The seven public facade methods the typed stub changed are documented)
 
 - The native documentation gate failed on main after the stub typed these methods' returns. `BiometricsAnalyzer.analyze_hrv` and `eeg_band_powers`, `ClosedLoopController.evaluate_rules`, `ProtocolRunner.current_target` and `snapshot`, and the module functions `list_protocols` and `brainwave_bands` now carry docstrings. Each states its `None` cases and input requirements as the Rust implementation documents them. No code changed.

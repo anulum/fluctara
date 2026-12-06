@@ -752,10 +752,10 @@ opt-in ``edge_ms`` (``0–100 ms``, finite; when supplied it overrides
 frames so rise/fall duration stays constant in milliseconds across
 ``44.1–192 kHz``). Standalone ``/isochronic`` and ``/isochronic/chaos`` accept
 the same opt-in ``edge_ms`` (``0–100 ms``) alongside default
-``edge_samples = 220``. Other fields, non-finite numbers and a carrier whose
-highest tone (``carrier_hz + beat_hz`` for binaural, ``carrier_hz`` for
-isochronic) is above 20,000 Hz or not strictly below 0.45 × the sample rate are
-refused with 422 before admission. By default (``normalisation_mode: "rms"``),
+``edge_samples = 220``. Other top-level or carrier fields (such as a misspelt ``normalization_mode``),
+non-finite numbers and a carrier whose highest tone (``carrier_hz + beat_hz``
+for binaural, ``carrier_hz`` for isochronic) is above 20,000 Hz or not strictly
+below 0.45 × the sample rate are refused with 422 before admission. By default (``normalisation_mode: "rms"``),
 ``/mix`` scales carrier ``i`` of ``n`` by
 ``amplitude × master_amplitude / √n`` and by its ISO 226 equal-loudness gain
 relative to the carrier that needs the most boost, starts it at the

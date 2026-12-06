@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import math
+import re
 import wave
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,7 +22,9 @@ from typing import Any
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
+from fluctara.api.v1.audio import MixRequest
 from fluctara.audio import generator_streams, synthesizer
 from fluctara.audio.carrier_mix import MAX_EDGE_MS, edge_samples_from_ms
 from fluctara.audio.lut_mixer import mixer_carriers, mixer_stereo
@@ -423,3 +427,153 @@ def test_http_opt_in_peak_safe_and_edge_ms_and_422_validation(audio_client: Test
             },
         )
         assert r_mix.status_code == 422
+
+
+def test_mix_request_forbids_unknown_top_level_fields() -> None:
+    """MixRequest refuses misspelt and unknown top-level fields with extra_forbidden."""
+    for extra in (
+        {"normalization_mode": "peak_safe"},
+        {"unknown_option": True},
+        {"carrier_hz": 300.0},
+    ):
+        with pytest.raises(ValidationError) as exc_info:
+            MixRequest.model_validate({"carriers": _MIX_CARRIERS, "duration_s": 0.25, **extra})
+        assert any(err["type"] == "extra_forbidden" for err in exc_info.value.errors())
+
+
+def test_mix_and_multichannel_routes_refuse_unknown_fields_and_accept_web_payload(
+    audio_client: TestClient,
+) -> None:
+    """Misspelt top-level fields return 422 on /mix and /multichannel; valid FE shape passes."""
+    misspelt_mix = audio_client.post(
+        "/api/v1/audio/mix",
+        headers={"Idempotency-Key": "mix-misspelt-normalisation"},
+        json={
+            "carriers": _MIX_CARRIERS,
+            "duration_s": 0.25,
+            "normalization_mode": "peak_safe",
+        },
+    )
+    assert misspelt_mix.status_code == 422
+    assert any(err.get("type") == "extra_forbidden" for err in misspelt_mix.json()["detail"])
+
+    unknown_multi = audio_client.post(
+        "/api/v1/audio/multichannel",
+        headers={"Idempotency-Key": "multichannel-unknown-field"},
+        json={
+            "carriers": _MIX_CARRIERS,
+            "duration_s": 0.25,
+            "unexpected_flag": 1,
+        },
+    )
+    assert unknown_multi.status_code == 422
+    assert any(err.get("type") == "extra_forbidden" for err in unknown_multi.json()["detail"])
+
+    # Exact payload shape produced by the web mixer's mixBody() helper.
+    web_payload: dict[str, Any] = {
+        "carriers": [
+            {"type": "binaural", "carrier_hz": 400.0, "beat_hz": 10.0, "amplitude": 0.8},
+            {
+                "type": "isochronic",
+                "carrier_hz": 340.0,
+                "beat_hz": 40.0,
+                "amplitude": 0.6,
+                "duty_cycle": 0.5,
+                "edge_samples": 220,
+            },
+        ],
+        "master_amplitude": 0.85,
+        "ramp_seconds": 0.05,
+        "duration_s": 0.25,
+        "sample_rate": 44100,
+        "bit_depth": 16,
+    }
+    ok_mix = audio_client.post(
+        "/api/v1/audio/mix",
+        headers={"Idempotency-Key": "mix-web-payload-ok"},
+        json=web_payload,
+    )
+    assert ok_mix.status_code == 200, ok_mix.text
+
+    ok_multi = audio_client.post(
+        "/api/v1/audio/multichannel",
+        headers={"Idempotency-Key": "multichannel-web-payload-ok"},
+        json=web_payload,
+    )
+    assert ok_multi.status_code == 200, ok_multi.text
+
+
+def _extract_tutorial_mix_example(doc_path: Path) -> tuple[str, str, dict[str, Any]]:
+    """Extract Part 3 text, its curl code block, and its JSON body from a tutorial doc."""
+    text = doc_path.read_text(encoding="utf-8")
+    part3_start = text.index("Part 3")
+    part4_start = text.index("Part 4", part3_start)
+    part3 = text[part3_start:part4_start]
+    curl_start = part3.index("export FLUCTARA_TOKEN=")
+    end_match = re.search(r"^\s*fi\b", part3[curl_start:], flags=re.MULTILINE)
+    assert end_match is not None, f"Missing fi terminator in {doc_path}"
+    code_block = part3[curl_start : curl_start + end_match.end()]
+    match = re.search(r"-d '(\{.*?\})'", code_block, flags=re.DOTALL)
+    assert match is not None, f"Missing -d JSON payload in {doc_path}"
+    return part3, code_block, json.loads(match.group(1))
+
+
+def test_tutorial_mix_example_transport_headers_and_bounded_render(
+    audio_client: TestClient,
+) -> None:
+    """Both tutorial docs match, document auth/key/200-vs-202 recovery, and pass real HTTP."""
+    repo_root = Path(__file__).resolve().parents[2]
+    md_part3, md_code, md_payload = _extract_tutorial_mix_example(
+        repo_root / "docs/manual/tutorials/binaural-session.md"
+    )
+    rst_part3, rst_code, rst_payload = _extract_tutorial_mix_example(
+        repo_root / "docs/sphinx/tutorials/binaural-session.rst"
+    )
+    assert md_payload == rst_payload
+    for code_block in (md_code, rst_code):
+        assert '-H "Authorization: Bearer ${FLUCTARA_TOKEN}"' in code_block
+        assert '-H "Idempotency-Key: ${MIX_KEY}"' in code_block
+        assert 'STATUS" = "200"' in code_block
+        assert 'STATUS" = "202"' in code_block
+    for section in (md_part3, rst_part3):
+        assert "/api/v1/audio/operations/{operation_id}" in section
+        assert "/api/v1/audio/operations/{operation_id}/result" in section
+
+    # Full 1800 s tutorial payload validates cleanly against MixRequest without rendering 30 min.
+    validated = MixRequest.model_validate(md_payload)
+    assert validated.duration_s == 1800
+
+    # Real HTTP missing-header controls using the exact unchanged tutorial payload.
+    auth_header = audio_client.headers.pop("Authorization")
+    try:
+        no_auth = audio_client.post(
+            "/api/v1/audio/mix",
+            headers={"Idempotency-Key": "tutorial-no-auth"},
+            json=md_payload,
+        )
+        assert no_auth.status_code == 401
+    finally:
+        audio_client.headers["Authorization"] = auth_header
+
+    no_key = audio_client.post("/api/v1/audio/mix", json=md_payload)
+    assert no_key.status_code == 428
+    assert no_key.json() == {"detail": "A stable Idempotency-Key is required for audio generation"}
+
+    # Bounded valid render using the tutorial carriers & peak_safe settings + operation recovery.
+    bounded_payload = {**md_payload, "duration_s": 0.25}
+    ok = audio_client.post(
+        "/api/v1/audio/mix",
+        headers={"Idempotency-Key": "deep-meditation-theta-bounded-001"},
+        json=bounded_payload,
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.content[:4] == b"RIFF" and ok.content[8:12] == b"WAVE"
+    op_id = ok.headers["X-Fluctara-Operation-ID"]
+
+    receipt = audio_client.get(f"/api/v1/audio/operations/{op_id}")
+    assert receipt.status_code == 200
+    assert receipt.json()["state"] == "completed"
+
+    recovered = audio_client.get(f"/api/v1/audio/operations/{op_id}/result")
+    assert recovered.status_code == 200
+    assert recovered.content == ok.content

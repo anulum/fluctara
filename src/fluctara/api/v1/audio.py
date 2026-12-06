@@ -345,7 +345,7 @@ MixCarrier = Annotated[BinauralMixCarrier | IsochronicMixCarrier, Field(discrimi
 class MixRequest(BaseModel):
     """Carriers and output format of a stereo mix or a multichannel stem archive."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     carriers: list[MixCarrier] = Field(default_factory=list, max_length=MAX_MIX_CARRIERS)
     master_amplitude: float = Field(0.85, ge=0.0, le=1.0)
     ramp_seconds: float = Field(2.0, ge=0.0, le=30.0)

@@ -115,24 +115,58 @@ The noise masks environmental sounds and reduces auditory fatigue.
 Part 3 — Mixed Audio via API
 ------------------------------
 
-The ``/audio/mix`` endpoint combines carrier, noise, and spatial
-positioning in one request:
+The ``/audio/mix`` endpoint combines up to 32 binaural and isochronic carriers
+in one request (unknown fields are refused with HTTP 422). Like every ``POST``
+audio generator, it requires a bearer token from your sign-in session
+(``Authorization: Bearer ...``, otherwise HTTP 401) and a stable
+``Idempotency-Key`` header of 1–128 letters, digits, dots, underscores, colons
+or hyphens (otherwise HTTP 428; reusing the same key for changed parameters
+returns HTTP 409). Keep tokens outside scripts and version control:
 
 .. code-block:: bash
 
-   curl -X POST http://localhost:8000/api/v1/audio/mix \
+   export FLUCTARA_TOKEN="<your-api-bearer-token>"
+   export MIX_KEY="deep-meditation-theta-001"
+
+   STATUS=$(curl -sS -D mix_headers.txt -o mix_response.bin -w "%{http_code}" \
+     -X POST http://localhost:8000/api/v1/audio/mix \
+     -H "Authorization: Bearer ${FLUCTARA_TOKEN}" \
+     -H "Idempotency-Key: ${MIX_KEY}" \
      -H "Content-Type: application/json" \
      -d '{
-       "carrier_hz": 300.0,
-       "beat_hz": 6.0,
-       "noise_type": "brown",
-       "noise_amp": 0.2,
-       "duration_s": 1800,
-       "amplitude": 0.7
-     }' --output deep_meditation.wav
+       "carriers": [
+         {"type": "binaural", "carrier_hz": 300.0, "beat_hz": 6.0, "amplitude": 0.7},
+         {"type": "isochronic", "carrier_hz": 180.0, "beat_hz": 6.0, "amplitude": 0.35, "edge_ms": 5.0}
+       ],
+       "master_amplitude": 0.85,
+       "normalisation_mode": "peak_safe",
+       "duration_s": 1800
+     }')
 
-This produces a 30-minute theta session (6 Hz) with brown noise — ideal
-for deep meditation.
+   if [ "$STATUS" = "200" ]; then
+     mv mix_response.bin deep_meditation.wav
+   elif [ "$STATUS" = "202" ]; then
+     # Queued render: mix_response.bin is a JSON receipt (not WAV audio).
+     cat mix_response.bin
+   fi
+
+This requests a 30-minute theta mix (6 Hz) combining a binaural carrier and a
+soft-edged isochronic pulse with peak-safe headroom.
+
+- **HTTP 200 OK:** the render completed within the wait window
+  (``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS``, default 20 s) and
+  ``mix_response.bin`` holds the WAV bytes (with ``X-Fluctara-Operation-ID``
+  in ``mix_headers.txt``).
+- **HTTP 202 Accepted:** longer renders return a JSON operation receipt
+  (``operation_id``, ``status``, ``state``, ``queued_ahead``) together with
+  ``Location``, ``Retry-After`` and ``X-Fluctara-Operation-ID`` — do not
+  rename a ``202`` JSON receipt to ``.wav``. Poll
+  ``GET /api/v1/audio/operations/{operation_id}?wait=20`` with the same
+  ``Authorization: Bearer ${FLUCTARA_TOKEN}`` header until ``state`` is
+  ``completed``, then download the WAV from
+  ``GET /api/v1/audio/operations/{operation_id}/result`` (or retry the
+  ``POST`` with the same ``Idempotency-Key``, which reconnects without
+  consuming another generation unit). See :doc:`../api/audio`.
 
 Part 4 — Isochronic Alternative
 ---------------------------------
