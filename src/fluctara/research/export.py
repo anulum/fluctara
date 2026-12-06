@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import csv
+import importlib
 import io
 import json
 from dataclasses import dataclass
@@ -123,10 +124,17 @@ class ResearchExporter:
         )
 
     def available_formats(self) -> list[str]:
-        """Return CSV, JSON and ``hdf5`` (or ``hdf5_fallback`` without ``h5py``)."""
+        """List formats supported by the installed optional HDF5 runtime.
+
+        Returns
+        -------
+        list of str
+            CSV and JSON, followed by HDF5 when ``h5py`` imports successfully
+            or the labelled JSON fallback when its import raises ``ImportError``.
+        """
         fmts = ["csv", "json"]
         try:
-            import h5py  # noqa: F401 — optional-dependency availability probe
+            importlib.import_module("h5py")
 
             fmts.append("hdf5")
         except ImportError:
