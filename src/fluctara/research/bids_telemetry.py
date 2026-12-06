@@ -119,7 +119,10 @@ def _write_parquet(
 
 
 def _write_hdf5(
-    deriv_dir: Path, subject_recordings: Sequence[tuple[str, BidsEegRecording]]
+    deriv_dir: Path,
+    subject_recordings: Sequence[tuple[str, BidsEegRecording]],
+    *,
+    bids_version: str = BIDS_SPEC_VERSION,
 ) -> Path:
     """Write one HDF5 group per recording to ``telemetry.h5``.
 
@@ -149,7 +152,7 @@ def _write_hdf5(
         ) from exc
     out = deriv_dir / "telemetry.h5"
     with h5py.File(out, "w") as handle:
-        handle.attrs["bids_version"] = BIDS_SPEC_VERSION
+        handle.attrs["bids_version"] = bids_version
         for idx, (sub_id, rec) in enumerate(subject_recordings):
             grp = handle.create_group(f"{sub_id}_{rec.task_name}_{idx}")
             grp.attrs["participant_id"] = sub_id
@@ -203,6 +206,8 @@ def write_telemetry_companion(
     root: Path,
     subject_recordings: Sequence[tuple[str, BidsEegRecording]],
     telemetry_format: str,
+    *,
+    bids_version: str = BIDS_SPEC_VERSION,
 ) -> tuple[str, list[str]]:
     """Write the telemetry derivative under ``derivatives/fluctara-telemetry/``.
 
@@ -214,6 +219,8 @@ def write_telemetry_companion(
         Each exported recording with its BIDS subject identifier.
     telemetry_format : str
         ``"jsonl"``, ``"parquet"`` or ``"hdf5"``.
+    bids_version : str
+        BIDS specification version recorded in the derivative metadata.
 
     Returns
     -------
@@ -238,16 +245,20 @@ def write_telemetry_companion(
         json.dumps(
             {
                 "Name": "Fluctara Telemetry Companion",
-                "BIDSVersion": BIDS_SPEC_VERSION,
+                "BIDSVersion": bids_version,
                 "DatasetType": "derivative",
-                "GeneratedBy": [{"Name": "Fluctara", "Version": "bids-eeg-exporter-1.9.0"}],
+                "GeneratedBy": [{"Name": "Fluctara", "Version": f"bids-exporter-{bids_version}"}],
             },
             indent=2,
         )
         + "\n",
         encoding="utf-8",
     )
-    out = writer(deriv_dir, subject_recordings)
+    out = (
+        _write_hdf5(deriv_dir, subject_recordings, bids_version=bids_version)
+        if telemetry_format == "hdf5"
+        else writer(deriv_dir, subject_recordings)
+    )
     return telemetry_format, [
         deriv_desc.relative_to(root).as_posix(),
         out.relative_to(root).as_posix(),

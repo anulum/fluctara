@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.config import require_privacy_hmac_key
+from fluctara.research.bids_hed import DEFAULT_HED_VERSION, build_events_sidecar
 from fluctara.research.bids_model import (
+    BIDS_MULTIMODAL_SPEC_VERSION,
     BIDS_SPEC_VERSION,
     BidsEegRecording,
     BidsExportManifest,
@@ -36,6 +38,12 @@ from fluctara.research.bids_model import (
     BidsValidationError,
     ExportPrivacyClassification,
     ResearchConsentError,
+)
+from fluctara.research.bids_multimodal import (
+    BidsEyetrackRecording,
+    BidsPhysioRecording,
+    write_bids_eyetrack,
+    write_bids_physio,
 )
 from fluctara.research.bids_telemetry import write_telemetry_companion
 from fluctara.research.bids_validation import validate_bids_eeg_dataset
@@ -102,13 +110,13 @@ def identified_bids_subject_id(raw_participant_id: str) -> str:
     return f"sub-{cleaned}"
 
 
-def _subject_ids(recordings: Sequence[BidsEegRecording], *, pseudonymise: bool) -> dict[str, str]:
+def _subject_ids(participant_ids: Sequence[str], *, pseudonymise: bool) -> dict[str, str]:
     """Map every participant to its subject identifier, refusing two participants on one.
 
     Parameters
     ----------
-    recordings : Sequence[BidsEegRecording]
-        The consented recordings.
+    participant_ids : Sequence[str]
+        The consented raw participant identifiers across all modalities.
     pseudonymise : bool
         Whether the identifiers are HMAC pseudonyms or the participants' own ids.
 
@@ -125,17 +133,17 @@ def _subject_ids(recordings: Sequence[BidsEegRecording], *, pseudonymise: bool) 
     label = pseudonymise_bids_subject_id if pseudonymise else identified_bids_subject_id
     by_participant: dict[str, str] = {}
     owner: dict[str, str] = {}
-    for rec in recordings:
-        if rec.participant_id in by_participant:
+    for raw_id in participant_ids:
+        if raw_id in by_participant:
             continue
-        sub_id = label(rec.participant_id)
+        sub_id = label(raw_id)
         if sub_id in owner:
             raise ValueError(
-                f"Participants {owner[sub_id]!r} and {rec.participant_id!r} would both be "
+                f"Participants {owner[sub_id]!r} and {raw_id!r} would both be "
                 f"exported as {sub_id}; refusing to merge their recordings."
             )
-        owner[sub_id] = rec.participant_id
-        by_participant[rec.participant_id] = sub_id
+        owner[sub_id] = raw_id
+        by_participant[raw_id] = sub_id
     return by_participant
 
 
@@ -226,7 +234,12 @@ def _check_destination(output_dir: Path, *, allow_replace: bool) -> None:
 
 
 def _write_dataset_header(
-    staging_dir: Path, policy: BidsExportPolicy, extra_bidsignore: Sequence[str]
+    staging_dir: Path,
+    policy: BidsExportPolicy,
+    extra_bidsignore: Sequence[str],
+    *,
+    bids_version: str = BIDS_SPEC_VERSION,
+    hed_version: str | None = None,
 ) -> list[str]:
     """Write ``dataset_description.json``, ``README`` and, when asked, ``.bidsignore``.
 
@@ -238,31 +251,37 @@ def _write_dataset_header(
         The export policy.
     extra_bidsignore : Sequence[str]
         Patterns for ``.bidsignore``; none means no file.
+    bids_version : str
+        BIDS specification version string written to ``dataset_description.json``.
+    hed_version : str | None
+        Optional HED schema version recorded as ``HEDVersion`` in
+        ``dataset_description.json``.
 
     Returns
     -------
     list[str]
         The created paths relative to the root.
     """
-    _write_json(
-        staging_dir / "dataset_description.json",
-        {
-            "Name": policy.study_name,
-            "BIDSVersion": BIDS_SPEC_VERSION,
-            "DatasetType": "raw",
-            "License": policy.license_id,
-            "Authors": list(policy.authors),
-            "GeneratedBy": [{"Name": "Fluctara", "Version": "bids-eeg-exporter-1.9.0"}],
-        },
-    )
+    description: dict[str, Any] = {
+        "Name": policy.study_name,
+        "BIDSVersion": bids_version,
+        "DatasetType": "raw",
+        "License": policy.license_id,
+        "Authors": list(policy.authors),
+        "GeneratedBy": [{"Name": "Fluctara", "Version": f"bids-exporter-{bids_version}"}],
+    }
+    if hed_version is not None:
+        description["HEDVersion"] = hed_version
+    _write_json(staging_dir / "dataset_description.json", description)
     (staging_dir / "README").write_text(
         f"{policy.study_name}\n"
         f"{'=' * len(policy.study_name)}\n\n"
-        f"Exported in Brain Imaging Data Structure (BIDS) Specification v{BIDS_SPEC_VERSION} "
+        f"Exported in Brain Imaging Data Structure (BIDS) Specification v{bids_version} "
         "format by Fluctara. Primary electroencephalography recordings are stored in "
-        "BrainVision Core Data Format 1.0 (IEEE_FLOAT_32 microvolts) alongside JSON sidecars "
-        "and TSV channel/event annotations. Strongly-typed companion telemetry resides in "
-        "derivatives/fluctara-telemetry/.\n\n"
+        "BrainVision Core Data Format 1.0 (IEEE_FLOAT_32 microvolts), continuous "
+        "physiological and eye-tracking recordings are stored as deterministic gzipped "
+        "physio TSV tables with JSON sidecars, and strongly-typed companion telemetry "
+        "resides in derivatives/fluctara-telemetry/.\n\n"
         f"Privacy classification (GDPR/nDSG): {policy.classification.value}. "
         "Participants without active research export consent are excluded prior to staging.\n",
         encoding="utf-8",
@@ -341,20 +360,37 @@ def _write_recording(staging_dir: Path, sub_id: str, rec: BidsEegRecording) -> l
     )
     written.append(channels_tsv)
 
-    events_tsv = eeg_dir / f"{stem}_events.tsv"
-    _write_tsv(
-        events_tsv,
-        ("onset", "duration", "trial_type", "value"),
-        [
-            (f"{e.onset_s:.6f}", f"{e.duration_s:.6f}", e.trial_type, e.value)
-            for e in sorted(rec.events, key=lambda e: e.onset_s)
-        ],
+    has_hed_column = any(e.hed is not None for e in rec.events)
+    events_header: tuple[str, ...] = (
+        ("onset", "duration", "trial_type", "value", "HED")
+        if has_hed_column
+        else ("onset", "duration", "trial_type", "value")
     )
+    events_rows = [
+        (
+            (
+                f"{e.onset_s:.6f}",
+                f"{e.duration_s:.6f}",
+                e.trial_type,
+                e.value,
+                e.hed if e.hed is not None else "n/a",
+            )
+            if has_hed_column
+            else (f"{e.onset_s:.6f}", f"{e.duration_s:.6f}", e.trial_type, e.value)
+        )
+        for e in sorted(rec.events, key=lambda e: e.onset_s)
+    ]
+    events_tsv = eeg_dir / f"{stem}_events.tsv"
+    _write_tsv(events_tsv, events_header, events_rows)
     written.append(events_tsv)
 
     events_json = eeg_dir / f"{stem}_events.json"
     _write_json(
-        events_json, {"value": {"Description": "Optional event parameter or stimulus tag."}}
+        events_json,
+        build_events_sidecar(
+            trial_type_hed=rec.trial_type_hed,
+            has_hed_column=has_hed_column,
+        ),
     )
     written.append(events_json)
     return [path.relative_to(staging_dir).as_posix() for path in written]
@@ -433,12 +469,179 @@ def _publish(staging_dir: Path, output_dir: Path) -> None:
         shutil.rmtree(backup_dir, ignore_errors=True)
 
 
+def export_bids_multimodal_dataset(
+    output_dir: Path,
+    *,
+    policy: BidsExportPolicy,
+    consent_checker: Callable[[str], bool],
+    eeg_recordings: Sequence[BidsEegRecording] = (),
+    physio_recordings: Sequence[BidsPhysioRecording] = (),
+    eyetrack_recordings: Sequence[BidsEyetrackRecording] = (),
+    telemetry_format: str = "jsonl",
+    allow_replace: bool = True,
+    pseudonymise_subjects: bool = True,
+    participant_ages: Mapping[str, str] | None = None,
+    extra_bidsignore: Sequence[str] = (),
+    require_official_validator: bool = False,
+    official_validator_bin: str | None = None,
+    _default_bids_version: str = BIDS_MULTIMODAL_SPEC_VERSION,
+) -> BidsExportManifest:
+    """Export consented EEG, physiological, and eye-tracking recordings as BIDS v1.11.1.
+
+    Supports any non-empty combination of BrainVision EEG, continuous generic
+    ``*_physio.tsv.gz``, and BIDS v1.11.1 eye-tracking (``PhysioType: "eyetrack"``,
+    ``*_recording-<label>_physio.tsv.gz``) recordings with HED v8.3.0 event
+    annotations. Every file is staged in a sibling directory, validated fail
+    closed across all modalities and personal-data scans (including gzipped TSVs),
+    and published atomically.
+
+    Parameters
+    ----------
+    output_dir : Path
+        Destination directory.
+    policy : BidsExportPolicy
+        Dataset name, licence, authors, HED version, and privacy classification.
+    consent_checker : Callable[[str], bool]
+        True when a raw participant id holds active research export consent.
+    eeg_recordings : Sequence[BidsEegRecording]
+        Candidate EEG recordings.
+    physio_recordings : Sequence[BidsPhysioRecording]
+        Candidate continuous physiological recordings (``*_physio.tsv.gz``).
+    eyetrack_recordings : Sequence[BidsEyetrackRecording]
+        Candidate BEP020 eye-tracking recordings (``*_eyetrack.tsv.gz``).
+    telemetry_format : str
+        ``"jsonl"``, ``"parquet"`` or ``"hdf5"`` companion telemetry.
+    allow_replace : bool
+        Whether an existing BIDS dataset at the destination may be replaced.
+    pseudonymise_subjects : bool
+        Pseudonymous subject labels; False exports identified labels and requires
+        :attr:`ExportPrivacyClassification.PERSONAL_DATA_IDENTIFIED`.
+    participant_ages : Mapping[str, str] | None
+        Age by raw participant id, written as a column when given.
+    extra_bidsignore : Sequence[str]
+        Patterns written to ``.bidsignore``.
+    require_official_validator : bool
+        Fail closed when no official ``bids-validator`` is available.
+    official_validator_bin : str | None
+        Explicit ``bids-validator`` executable.
+
+    Returns
+    -------
+    BidsExportManifest
+        Exported subjects, exclusion count, files, telemetry path, and validation report.
+
+    Raises
+    ------
+    ResearchConsentError
+        When no recording across any modality holds consent.
+    ValueError
+        When the classification contradicts subject labelling or two participants collide.
+    FileExistsError
+        When the destination cannot be replaced.
+    BidsValidationError
+        When the staged dataset fails validation; nothing is published.
+    """
+    _check_classification(policy, pseudonymise=pseudonymise_subjects)
+    consented_eeg = [rec for rec in eeg_recordings if consent_checker(rec.participant_id)]
+    consented_physio = [rec for rec in physio_recordings if consent_checker(rec.participant_id)]
+    consented_eye = [rec for rec in eyetrack_recordings if consent_checker(rec.participant_id)]
+    total_input = len(eeg_recordings) + len(physio_recordings) + len(eyetrack_recordings)
+    total_consented = len(consented_eeg) + len(consented_physio) + len(consented_eye)
+    excluded_count = total_input - total_consented
+    if total_consented == 0:
+        raise ResearchConsentError("No recordings hold active research export consent.")
+
+    consented_participant_ids = [
+        *(rec.participant_id for rec in consented_eeg),
+        *(rec.participant_id for rec in consented_physio),
+        *(rec.participant_id for rec in consented_eye),
+    ]
+    all_raw_ids = (
+        *(rec.participant_id for rec in eeg_recordings),
+        *(rec.participant_id for rec in physio_recordings),
+        *(rec.participant_id for rec in eyetrack_recordings),
+    )
+    subjects = _subject_ids(consented_participant_ids, pseudonymise=pseudonymise_subjects)
+
+    uses_hed = any(
+        bool(rec.trial_type_hed) or any(ev.hed is not None for ev in rec.events)
+        for rec in consented_eeg
+    ) or any(
+        bool(rec.trial_type_hed) or any(ev.hed is not None for ev in rec.events)
+        for rec in consented_eye
+    )
+    hed_version = policy.hed_version or (DEFAULT_HED_VERSION if uses_hed else None)
+    effective_bids_version = policy.bids_version or _default_bids_version
+    if consented_eye and effective_bids_version == "1.9.0":
+        raise ValueError(
+            "Eye-tracking recordings (PhysioType 'eyetrack') require BIDSVersion "
+            "'1.11.0' or newer; '1.9.0' predates BIDS eye-tracking support."
+        )
+
+    output_dir = output_dir.resolve()
+    _check_destination(output_dir, allow_replace=allow_replace)
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(tempfile.mkdtemp(prefix=".bids-staging-", dir=output_dir.parent))
+    try:
+        created = _write_dataset_header(
+            staging_dir,
+            policy,
+            extra_bidsignore,
+            bids_version=effective_bids_version,
+            hed_version=hed_version,
+        )
+        for rec in consented_eeg:
+            created.extend(_write_recording(staging_dir, subjects[rec.participant_id], rec))
+        for phys in consented_physio:
+            created.extend(write_bids_physio(staging_dir, subjects[phys.participant_id], phys))
+        for eye in consented_eye:
+            created.extend(write_bids_eyetrack(staging_dir, subjects[eye.participant_id], eye))
+        created.extend(_write_participants(staging_dir, subjects, policy, participant_ages))
+        telemetry_fmt, telemetry_files = write_telemetry_companion(
+            staging_dir,
+            [(subjects[rec.participant_id], rec) for rec in consented_eeg],
+            telemetry_format,
+            bids_version=effective_bids_version,
+        )
+        created.extend(telemetry_files)
+
+        validation = validate_bids_eeg_dataset(
+            staging_dir,
+            forbidden_raw_ids=all_raw_ids if pseudonymise_subjects else (),
+            require_official_validator=require_official_validator,
+            official_validator_bin=official_validator_bin,
+            allow_non_eeg_modalities=bool(consented_physio or consented_eye),
+        )
+        if not validation.valid:
+            issues = "; ".join((*validation.errors, *validation.pii_findings))
+            raise BidsValidationError(
+                f"Staged BIDS-EEG export failed validation: {issues}", report=validation
+            )
+        _publish(staging_dir, output_dir)
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
+
+    return BidsExportManifest(
+        bids_version=effective_bids_version,
+        classification=policy.classification,
+        exported_subjects=tuple(sorted(set(subjects.values()))),
+        excluded_without_consent=excluded_count,
+        files=tuple(sorted(set(created))),
+        telemetry_format=telemetry_fmt,
+        telemetry_path=telemetry_files[-1],
+        validation=validation,
+    )
+
+
 def export_bids_eeg_dataset(
     recordings: Sequence[BidsEegRecording],
     output_dir: Path,
     *,
     policy: BidsExportPolicy,
     consent_checker: Callable[[str], bool],
+    physio_recordings: Sequence[BidsPhysioRecording] = (),
+    eyetrack_recordings: Sequence[BidsEyetrackRecording] = (),
     telemetry_format: str = "jsonl",
     allow_replace: bool = True,
     pseudonymise_subjects: bool = True,
@@ -447,7 +650,7 @@ def export_bids_eeg_dataset(
     require_official_validator: bool = False,
     official_validator_bin: str | None = None,
 ) -> BidsExportManifest:
-    """Export consented EEG recordings as a validated BIDS-EEG v1.9.0 dataset.
+    """Export consented EEG recordings (plus optional physio and eye-tracking) as BIDS v1.9.0.
 
     Every file is staged in a fresh sibling directory, validated fail-closed (BIDS rules,
     personal-data scan, and the official ``bids-validator`` when installed or required),
@@ -457,13 +660,17 @@ def export_bids_eeg_dataset(
     Parameters
     ----------
     recordings : Sequence[BidsEegRecording]
-        Candidate recordings.
+        Candidate EEG recordings.
     output_dir : Path
         Destination directory.
     policy : BidsExportPolicy
         Dataset name, licence, authors and privacy classification.
     consent_checker : Callable[[str], bool]
         True when a raw participant id holds active research export consent.
+    physio_recordings : Sequence[BidsPhysioRecording]
+        Optional companion continuous physiological recordings.
+    eyetrack_recordings : Sequence[BidsEyetrackRecording]
+        Optional companion BEP020 eye-tracking recordings.
     telemetry_format : str
         ``"jsonl"``, ``"parquet"`` or ``"hdf5"`` companion telemetry.
     allow_replace : bool
@@ -498,54 +705,24 @@ def export_bids_eeg_dataset(
     BidsValidationError
         When the staged dataset fails validation; nothing is published.
     """
-    _check_classification(policy, pseudonymise=pseudonymise_subjects)
-    consented = [rec for rec in recordings if consent_checker(rec.participant_id)]
-    excluded_count = len(recordings) - len(consented)
-    if not consented:
-        raise ResearchConsentError("No recordings hold active research export consent.")
-    subjects = _subject_ids(consented, pseudonymise=pseudonymise_subjects)
-
-    output_dir = output_dir.resolve()
-    _check_destination(output_dir, allow_replace=allow_replace)
-    output_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging_dir = Path(tempfile.mkdtemp(prefix=".bids-staging-", dir=output_dir.parent))
-    try:
-        created = _write_dataset_header(staging_dir, policy, extra_bidsignore)
-        for rec in consented:
-            created.extend(_write_recording(staging_dir, subjects[rec.participant_id], rec))
-        created.extend(_write_participants(staging_dir, subjects, policy, participant_ages))
-        telemetry_fmt, telemetry_files = write_telemetry_companion(
-            staging_dir,
-            [(subjects[rec.participant_id], rec) for rec in consented],
-            telemetry_format,
-        )
-        created.extend(telemetry_files)
-
-        validation = validate_bids_eeg_dataset(
-            staging_dir,
-            forbidden_raw_ids=(
-                tuple(rec.participant_id for rec in recordings) if pseudonymise_subjects else ()
-            ),
-            require_official_validator=require_official_validator,
-            official_validator_bin=official_validator_bin,
-        )
-        if not validation.valid:
-            issues = "; ".join((*validation.errors, *validation.pii_findings))
-            raise BidsValidationError(
-                f"Staged BIDS-EEG export failed validation: {issues}", report=validation
-            )
-        _publish(staging_dir, output_dir)
-    except Exception:
-        shutil.rmtree(staging_dir, ignore_errors=True)
-        raise
-
-    return BidsExportManifest(
-        bids_version=BIDS_SPEC_VERSION,
-        classification=policy.classification,
-        exported_subjects=tuple(sorted(set(subjects.values()))),
-        excluded_without_consent=excluded_count,
-        files=tuple(sorted(set(created))),
-        telemetry_format=telemetry_fmt,
-        telemetry_path=telemetry_files[-1],
-        validation=validation,
+    default_ver = (
+        BIDS_SPEC_VERSION
+        if not physio_recordings and not eyetrack_recordings
+        else BIDS_MULTIMODAL_SPEC_VERSION
+    )
+    return export_bids_multimodal_dataset(
+        output_dir,
+        policy=policy,
+        consent_checker=consent_checker,
+        eeg_recordings=recordings,
+        physio_recordings=physio_recordings,
+        eyetrack_recordings=eyetrack_recordings,
+        telemetry_format=telemetry_format,
+        allow_replace=allow_replace,
+        pseudonymise_subjects=pseudonymise_subjects,
+        participant_ages=participant_ages,
+        extra_bidsignore=extra_bidsignore,
+        require_official_validator=require_official_validator,
+        official_validator_bin=official_validator_bin,
+        _default_bids_version=default_ver,
     )

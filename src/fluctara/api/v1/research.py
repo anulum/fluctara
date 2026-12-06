@@ -40,11 +40,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.research_bids import router as bids_router
 from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 from fluctara.research.orm_store import ORMResearchStore
 
 router = APIRouter(prefix="/api/v1/research", tags=["research"])
+router.include_router(bids_router)
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMResearchStore:

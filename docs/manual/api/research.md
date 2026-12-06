@@ -44,6 +44,7 @@ All endpoints are ORM-backed via `ORMResearchStore`.
 | GET    | `/studies/{study_id}/data`       | ---                | Retrieve collected data for a study. Accepts optional `metric` query parameter to filter by metric name.                                 |
 | GET    | `/studies/{study_id}/statistics` | ---                | Count the study's participants (enrolled, withdrawn), adverse events and data points, and summarise each metric: count, distinct participants, mean, sample standard deviation (`null` for one value), minimum, maximum. Every recorded data point counts. |
 | GET    | `/studies/{study_id}/export`     | ---                | Download every data point of the study, oldest first, as a file named after the study. `format` is `json` (default) or `csv`; any other value is refused with 422. CSV columns: `datapoint_id, study_id, participant_id, metric, value, recorded_at`. |
+| POST   | `/bids-export`                   | `MultimodalBidsExportRequest` | Export consented BrainVision EEG, continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`), and BIDS v1.11.1 eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`) recordings with HED v8.3.0 event annotations as a validated BIDS v1.11.1 ZIP archive. Requires bearer authentication and `PUR-BIOMETRIC`, charges one durable export unit on delivery, and retains zero server residue. |
 
 ### Publications & Templates
 
@@ -433,17 +434,23 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 }
 ```
 
-## BIDS-EEG v1.9.0 export and validation
+## BIDS multimodal export and validation (v1.9.0 EEG / v1.11.1 multimodal)
 
-`POST /api/v2/research-export/export` with `format="bids"` exports EEG rows as a BIDS Specification v1.9.0 dataset. The code is split by responsibility:
+`POST /api/v2/research-export/export` with `format="bids"` exports pure EEG rows as a BIDS Specification v1.9.0 dataset, and `POST /api/v1/research/bids-export` exports structured multimodal BIDS v1.11.1 EEG, continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`), and eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`) datasets with Hierarchical Event Descriptors (HED v8.3.0) annotations as a deterministic ZIP archive. The code is split by responsibility:
 
 | Module | Responsibility |
 |---|---|
-| `src/fluctara/research/bids_model.py` | Recordings, channels, events, export policy, privacy classification, validation report, manifest, errors |
+| `src/fluctara/research/bids_model.py` | Recordings, channels, events (including optional HED strings), export policy (`BIDSVersion` v1.9.0 / v1.11.0 / v1.11.1), privacy classification, validation report, manifest, errors |
+| `src/fluctara/research/bids_hed.py` | HED v8.3.0 syntax validation, `HED8.3.0.xml`-verified Fluctara trial-type HED map, and `*_events.json` sidecar builder/validator (including `StimulusPresentation`) |
+| `src/fluctara/research/bids_multimodal_io.py` | Canonical BIDS v1.11.1 entity stem builder (`run` before `recording`), deterministic `mtime=0` gzip writer, and bounded decompression |
+| `src/fluctara/research/bids_multimodal.py` | Continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`) records and codec (re-exporting eye-tracking symbols) |
+| `src/fluctara/research/bids_eyetrack.py` | BIDS v1.11.1 eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`, `RecordedEye`, `SampleCoordinateSystem`, `BidsStimulusPresentation`, required `timestamp`/`x_coordinate`/`y_coordinate` initial columns) |
 | `src/fluctara/research/brainvision.py` | BrainVision Core Data Format 1.0 writer and reader (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) |
 | `src/fluctara/research/bids_telemetry.py` | Typed telemetry companion under `derivatives/fluctara-telemetry/` (JSON Lines, Parquet, or HDF5) |
-| `src/fluctara/research/bids_validation.py` | BIDS rule checks, personal-data scan, optional official `bids-validator` |
-| `src/fluctara/research/bids_export.py` | Consent filter, subject labels, staging, fail-closed validation, publication |
+| `src/fluctara/research/bids_multimodal_validation.py` | Canonical BIDS v1.11.1 filename entity-order checks, `PhysioType` (`generic`/`eyetrack`) and `StimulusPresentation` checks, and legacy v1 / Deno v2–v3 validator JSON error parsing |
+| `src/fluctara/research/bids_validation.py` | BIDS rule checks across EEG, physio, eye-tracking, and HED; personal-data scan including compressed `.tsv.gz` streams; optional official `bids-validator` |
+| `src/fluctara/research/bids_export.py` | Consent filter, subject labels, multimodal staging (`export_bids_multimodal_dataset`), fail-closed validation, atomic publication |
+| `src/fluctara/api/v1/research_bids.py` | Authenticated `POST /api/v1/research/bids-export` endpoint with durable export-unit accounting, ephemeral staging, deterministic ZIP streaming, and caller-safe refusals |
 | `src/fluctara/clinicalvalidation/research_export_bids.py` | Research-export EEG rows to recordings |
 
 **From rows to recordings.**
@@ -473,8 +480,10 @@ An identified export that would give two participants one label is refused. A pa
 
 **Validation before publication.** The staged dataset is published only when it passes:
 
-- the BIDS rules;
-- a scan of every text and Parquet file for e-mail addresses, phone numbers and raw participant ids. A Parquet file that cannot be read is itself a finding;
-- when installed or required, the official `bids-validator`. A validator that cannot start, times out or prints no report counts as an error.
+- the BIDS rules across EEG (`*_eeg.json`/BrainVision), continuous physiological (`*_physio.tsv.gz`/`*_physio.json`, `run` before `recording`), BIDS v1.11.1 eye-tracking (`PhysioType: "eyetrack"` inside `beh` or `eeg` with `recording-<label>`, `timestamp`/`x_coordinate`/`y_coordinate` initial columns, and `BIDSVersion` ≥ `1.11.0`), and HED v8.3.0 event annotations (`HEDVersion` required in `dataset_description.json` whenever HED annotations are present);
+- a scan of every text, gzipped TSV (bounded to 64 MiB decompressed), and Parquet file for e-mail addresses, phone numbers and raw participant ids. A gzipped TSV or Parquet file that cannot be read is itself a finding;
+- when installed or required, the official `bids-validator` (supporting both legacy v1 and Deno v2/v3 schema-validator `--json` reports). A validator that cannot start, times out or prints no report counts as an error.
+
+**Multimodal physiological and eye-tracking details.** Continuous physiological and BIDS v1.11.1 eye-tracking streams are written as headerless deterministic `mtime=0` gzipped `*_physio.tsv.gz` files paired with `*_physio.json` sidecars inside `beh/` or `eeg/` (`run` preceding `recording`). Eye-tracking exports declare `PhysioType: "eyetrack"`, lowercase `RecordedEye` (`left`, `right`, or `cyclopean`), required initial columns `timestamp`, `x_coordinate`, and `y_coordinate` (plus optional `pupil_size`), and task-level `StimulusPresentation` in `*_events.json` whenever `SampleCoordinateSystem` is `gaze-on-screen`. Blink-occluded gaze or pupil cells use `"n/a"` and raw ocular video is never persisted.
 
 **BrainVision details.** The marker file carries no acquisition date. The reader refuses a `DataFile` or `MarkerFile` that is not a file beside the header.

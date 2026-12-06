@@ -186,6 +186,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/fnirs/session/start"),
         ("POST", "/api/v1/fnirs/training/start"),
         ("POST", "/api/v1/fnirs/training/{training_id}/feedback"),
+        ("POST", "/api/v1/research/bids-export"),
         ("POST", "/api/v1/intelligence/optimize/adapt"),
         ("POST", "/api/v1/intelligence/optimize/outcome"),
         ("POST", "/api/v1/intelligence/monitor/start"),

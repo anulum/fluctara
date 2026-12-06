@@ -27,8 +27,21 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from fluctara.research.bids_hed import validate_hed_string
+
 BIDS_SPEC_VERSION = "1.9.0"
-"""Validated Brain Imaging Data Structure specification version."""
+"""Validated Brain Imaging Data Structure specification version for pure-EEG exports."""
+
+BIDS_MULTIMODAL_SPEC_VERSION = "1.11.1"
+"""Validated BIDS specification version for multimodal physio and eye-tracking exports.
+
+BIDS Extension Proposal 020 (Eye Tracking, ``PhysioType: "eyetrack"``) was merged
+into BIDS v1.11.0; Fluctara validates multimodal exports against BIDS v1.11.1
+(``bids-standard/bids-specification`` tag ``v1.11.1``, commit ``f7a04bc2``).
+"""
+
+SUPPORTED_BIDS_SPEC_VERSIONS: tuple[str, ...] = ("1.9.0", "1.11.0", "1.11.1")
+"""Accepted ``BIDSVersion`` strings in ``dataset_description.json``."""
 
 LABEL_PATTERN = re.compile(r"^[a-zA-Z0-9]+$")
 """A BIDS entity label: ASCII letters and digits only."""
@@ -120,15 +133,18 @@ class BidsEventRecord:
         Event class label (for example ``stimulus_onset`` or ``phase_lock``).
     value : str
         Optional event value string (BIDS missing value ``"n/a"`` by default).
+    hed : str | None
+        Optional Hierarchical Event Descriptors (HED v8.3.0) tag string.
     """
 
     onset_s: float
     duration_s: float
     trial_type: str
     value: str = "n/a"
+    hed: str | None = None
 
     def __post_init__(self) -> None:
-        """Refuse negative or non-finite timing and an empty trial type.
+        """Refuse negative or non-finite timing, empty trial type, or invalid HED.
 
         Raises
         ------
@@ -141,6 +157,8 @@ class BidsEventRecord:
             raise ValueError("Event duration_s must be non-negative and finite.")
         if not self.trial_type.strip():
             raise ValueError("Event trial_type must be non-empty.")
+        if self.hed is not None:
+            validate_hed_string(self.hed, allow_placeholder=False)
 
 
 @dataclass(frozen=True)
@@ -175,6 +193,8 @@ class BidsEegRecording:
         Optional alphanumeric BIDS run label (without ``run-`` prefix).
     extra_sidecar_metadata : dict[str, Any]
         Optional extra JSON sidecar keys merged into ``*_eeg.json`` (scanned for PII).
+    trial_type_hed : dict[str, str]
+        Optional HED v8.3.0 definitions by ``trial_type`` written to ``*_events.json``.
     """
 
     participant_id: str
@@ -190,6 +210,7 @@ class BidsEegRecording:
     session_label: str | None = None
     run_label: str | None = None
     extra_sidecar_metadata: dict[str, Any] = field(default_factory=dict)
+    trial_type_hed: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Refuse labels, rates, filters or samples that BIDS-EEG v1.9.0 cannot carry.
@@ -228,6 +249,10 @@ class BidsEegRecording:
             for val in row:
                 if not math.isfinite(val):
                     raise ValueError("All EEG samples must be finite numbers.")
+        for key, hed_value in self.trial_type_hed.items():
+            if not key.strip():
+                raise ValueError("trial_type_hed keys must be non-empty.")
+            validate_hed_string(hed_value, allow_placeholder=False)
 
 
 @dataclass(frozen=True)
@@ -244,6 +269,15 @@ class BidsExportPolicy:
         SPDX licence identifier recorded in ``dataset_description.json``.
     authors : tuple[str, ...]
         Author entries written into ``dataset_description.json``.
+    hed_version : str | None
+        Optional explicit HED schema version for ``dataset_description.json``;
+        when ``None``, :data:`fluctara.research.bids_hed.DEFAULT_HED_VERSION` is
+        added automatically whenever HED annotations are exported.
+    bids_version : str | None
+        Optional explicit ``BIDSVersion`` for ``dataset_description.json`` from
+        :data:`SUPPORTED_BIDS_SPEC_VERSIONS`. When ``None``, pure-EEG exports
+        default to :data:`BIDS_SPEC_VERSION` (``"1.9.0"``) and multimodal exports
+        default to :data:`BIDS_MULTIMODAL_SPEC_VERSION` (``"1.11.1"``).
     """
 
     study_name: str
@@ -252,17 +286,27 @@ class BidsExportPolicy:
     )
     license_id: str = "AGPL-3.0-or-later"
     authors: tuple[str, ...] = ("Fluctara Research Export", "Fluctara Study Investigators")
+    hed_version: str | None = None
+    bids_version: str | None = None
 
     def __post_init__(self) -> None:
-        """Refuse an empty study name.
+        """Refuse an empty study name, blank HED version, or unsupported BIDS version.
 
         Raises
         ------
         ValueError
-            When ``study_name`` is blank.
+            When ``study_name`` is blank, ``hed_version`` is blank, or
+            ``bids_version`` is outside :data:`SUPPORTED_BIDS_SPEC_VERSIONS`.
         """
         if not self.study_name.strip():
             raise ValueError("study_name must be non-empty.")
+        if self.hed_version is not None and not self.hed_version.strip():
+            raise ValueError("hed_version must be non-empty when specified.")
+        if self.bids_version is not None and self.bids_version not in SUPPORTED_BIDS_SPEC_VERSIONS:
+            raise ValueError(
+                f"bids_version must be one of {SUPPORTED_BIDS_SPEC_VERSIONS}, "
+                f"got {self.bids_version!r}."
+            )
 
 
 @dataclass(frozen=True)

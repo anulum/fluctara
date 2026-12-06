@@ -26,7 +26,19 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from fluctara.research.bids_model import BIDS_SPEC_VERSION, SUBJECT_PATTERN, BidsValidationReport
+from fluctara.research.bids_hed import validate_events_hed_files
+from fluctara.research.bids_model import (
+    BIDS_SPEC_VERSION,
+    SUBJECT_PATTERN,
+    SUPPORTED_BIDS_SPEC_VERSIONS,
+    BidsValidationReport,
+)
+from fluctara.research.bids_multimodal_io import read_bounded_gzip_text
+from fluctara.research.bids_multimodal_validation import (
+    check_physio_and_eyetrack_files,
+    extract_official_validator_errors,
+    validate_bids_filename_entities,
+)
 from fluctara.research.bids_telemetry import read_telemetry_parquet
 from fluctara.research.brainvision import read_brainvision_eeg
 
@@ -141,20 +153,11 @@ def run_official_bids_validator(
     except ValueError as exc:
         return True, (f"Official bids-validator failed (rc={proc.returncode}): {exc}",), version
 
-    issues = payload.get("issues", {})
-    raw_errors = issues.get("errors", []) if isinstance(issues, dict) else []
-    formatted: list[str] = []
-    for err in raw_errors:
-        if isinstance(err, dict):
-            key = err.get("key", "BIDS_ERROR")
-            reason = err.get("reason", "Official BIDS validation error.")
-            formatted.append(f"Official bids-validator [{key}]: {reason}")
-        else:
-            formatted.append(f"Official bids-validator: {err}")
+    formatted = extract_official_validator_errors(payload)
     return True, tuple(formatted), version
 
 
-def _check_description(root: Path, errors: list[str], checked: list[str]) -> None:
+def _check_description(root: Path, errors: list[str], checked: list[str]) -> dict[str, Any] | None:
     """Check ``dataset_description.json`` for the version, name and dataset type.
 
     Parameters
@@ -165,26 +168,35 @@ def _check_description(root: Path, errors: list[str], checked: list[str]) -> Non
         Receives every violation.
     checked : list[str]
         Receives the inspected path.
+
+    Returns
+    -------
+    dict[str, Any] | None
+        The parsed JSON document when valid JSON and a mapping, else ``None``.
     """
     desc_path = root / "dataset_description.json"
     if not desc_path.is_file():
         errors.append("Missing required top-level dataset_description.json.")
-        return
+        return None
     checked.append("dataset_description.json")
     try:
         desc = json.loads(desc_path.read_text(encoding="utf-8"))
     except ValueError:
         errors.append("dataset_description.json is not valid JSON.")
-        return
-    if desc.get("BIDSVersion") != BIDS_SPEC_VERSION:
+        return None
+    if not isinstance(desc, dict):
+        errors.append("dataset_description.json must contain a JSON object.")
+        return None
+    if desc.get("BIDSVersion") not in SUPPORTED_BIDS_SPEC_VERSIONS:
         errors.append(
-            f"dataset_description.json BIDSVersion must be {BIDS_SPEC_VERSION!r}, "
-            f"got {desc.get('BIDSVersion')!r}."
+            f"dataset_description.json BIDSVersion must be one of "
+            f"{SUPPORTED_BIDS_SPEC_VERSIONS}, got {desc.get('BIDSVersion')!r}."
         )
     if not desc.get("Name"):
         errors.append("dataset_description.json missing required 'Name'.")
     if desc.get("DatasetType") not in {"raw", "derivative"}:
         errors.append("dataset_description.json DatasetType must be 'raw' or 'derivative'.")
+    return desc
 
 
 def _check_participants(root: Path, errors: list[str], checked: list[str]) -> set[str]:
@@ -395,7 +407,7 @@ def _check_events(root: Path, events_path: Path, errors: list[str], checked: lis
 
 
 def _scan_for_personal_data(root: Path, forbidden_raw_ids: Sequence[str]) -> list[str]:
-    """Scan every text and Parquet file for e-mail, phone and forbidden identifiers.
+    """Scan every text, gzipped TSV and Parquet file for e-mail, phone and forbidden identifiers.
 
     Parameters
     ----------
@@ -421,6 +433,12 @@ def _scan_for_personal_data(root: Path, forbidden_raw_ids: Sequence[str]) -> lis
         rel = file_path.relative_to(root).as_posix()
         if file_path.suffix in _SCAN_TEXT_SUFFIXES or file_path.name == "README":
             content = file_path.read_text(encoding="utf-8")
+        elif file_path.name.endswith(".tsv.gz"):
+            try:
+                content = read_bounded_gzip_text(file_path)
+            except ValueError as exc:
+                findings.append(f"Gzipped TSV file {rel} could not be scanned: {exc}")
+                continue
         elif file_path.suffix == ".parquet":
             try:
                 _schema, rows = read_telemetry_parquet(file_path)
@@ -445,8 +463,9 @@ def validate_bids_eeg_dataset(
     forbidden_raw_ids: Sequence[str] = (),
     require_official_validator: bool = False,
     official_validator_bin: str | None = None,
+    allow_non_eeg_modalities: bool = False,
 ) -> BidsValidationReport:
-    """Validate a directory against BIDS-EEG v1.9.0 rules and scan it for personal data.
+    """Validate a directory against BIDS v1.9.0 rules (EEG, physio, eye-tracking, HED) and PII.
 
     Parameters
     ----------
@@ -454,12 +473,15 @@ def validate_bids_eeg_dataset(
         Root directory of the BIDS dataset.
     forbidden_raw_ids : Sequence[str]
         Raw internal participant identifiers that must never appear in any exported text,
-        TSV, JSON, BrainVision header or Parquet telemetry file.
+        TSV, gzipped TSV, JSON, BrainVision header or Parquet telemetry file.
     require_official_validator : bool
         When True (or when ``FLUCTARA_BIDS_REQUIRE_OFFICIAL_VALIDATOR=1``), fail closed if
         no official ``bids-validator`` executable is available.
     official_validator_bin : str | None
         Optional explicit path to the ``bids-validator`` executable.
+    allow_non_eeg_modalities : bool
+        When True, datasets containing ``*_physio.json`` or ``*_eyetrack.json``
+        without ``*_eeg.json`` are accepted.
 
     Returns
     -------
@@ -477,12 +499,11 @@ def validate_bids_eeg_dataset(
         )
     errors: list[str] = []
     checked: list[str] = []
-    _check_description(root, errors, checked)
+    desc = _check_description(root, errors, checked)
     listed_subjects = _check_participants(root, errors, checked)
 
+    uses_hed = False
     eeg_json_files = sorted(root.glob("sub-*/**/eeg/*_eeg.json"))
-    if not eeg_json_files:
-        errors.append("Dataset contains no BIDS-EEG '*_eeg.json' sidecar files.")
     for eeg_json_path in eeg_json_files:
         rel_json = eeg_json_path.relative_to(root).as_posix()
         checked.append(rel_json)
@@ -500,7 +521,43 @@ def validate_bids_eeg_dataset(
         _check_channels(
             root, eeg_json_path.with_name(f"{prefix}_channels.tsv"), bv_channels, errors, checked
         )
-        _check_events(root, eeg_json_path.with_name(f"{prefix}_events.tsv"), errors, checked)
+        events_path = eeg_json_path.with_name(f"{prefix}_events.tsv")
+        _check_events(root, events_path, errors, checked)
+        if events_path.is_file():
+            ev_uses_hed, hed_errors = validate_events_hed_files(
+                events_path, eeg_json_path.with_name(f"{prefix}_events.json")
+            )
+            uses_hed = uses_hed or ev_uses_hed
+            errors.extend(hed_errors)
+
+    validate_bids_filename_entities(root, errors)
+    physio_count, eyetrack_count, beh_uses_hed = check_physio_and_eyetrack_files(
+        root,
+        listed_subjects,
+        errors,
+        checked,
+        check_events_fn=_check_events,
+    )
+    uses_hed = uses_hed or beh_uses_hed
+
+    if eyetrack_count > 0 and desc is not None and desc.get("BIDSVersion") == "1.9.0":
+        errors.append(
+            "dataset_description.json BIDSVersion must be '1.11.0' or newer when "
+            "eye-tracking recordings are present, got '1.9.0'."
+        )
+
+    if not eeg_json_files:
+        if not allow_non_eeg_modalities:
+            errors.append("Dataset contains no BIDS-EEG '*_eeg.json' sidecar files.")
+        elif physio_count == 0 and eyetrack_count == 0:
+            errors.append("Dataset contains no BIDS EEG, physio, or eye-tracking recordings.")
+
+    if uses_hed and desc is not None:
+        hed_ver = desc.get("HEDVersion")
+        if not isinstance(hed_ver, str) or not hed_ver.strip():
+            errors.append(
+                "dataset_description.json missing required 'HEDVersion' for HED annotations."
+            )
 
     pii_findings = _scan_for_personal_data(root, forbidden_raw_ids)
 
@@ -518,12 +575,48 @@ def validate_bids_eeg_dataset(
             "or in FLUCTARA_BIDS_VALIDATOR_BIN."
         )
 
+    raw_version = desc.get("BIDSVersion") if desc is not None else None
+    declared_version = raw_version if isinstance(raw_version, str) else BIDS_SPEC_VERSION
     return BidsValidationReport(
         valid=(not errors and not pii_findings),
-        bids_version=BIDS_SPEC_VERSION,
+        bids_version=declared_version,
         checked_files=tuple(sorted(set(checked))),
         errors=tuple(errors),
         pii_findings=tuple(pii_findings),
         official_validator_ran=official_ran,
         official_validator_version=official_version,
+    )
+
+
+def validate_bids_multimodal_dataset(
+    root: Path,
+    *,
+    forbidden_raw_ids: Sequence[str] = (),
+    require_official_validator: bool = False,
+    official_validator_bin: str | None = None,
+) -> BidsValidationReport:
+    """Validate a multimodal BIDS v1.11.1 dataset containing EEG, physio, and/or eye-tracking.
+
+    Parameters
+    ----------
+    root : Path
+        Root directory of the BIDS dataset.
+    forbidden_raw_ids : Sequence[str]
+        Raw internal participant identifiers forbidden across all exported files.
+    require_official_validator : bool
+        Fail closed when no official ``bids-validator`` executable is available.
+    official_validator_bin : str | None
+        Explicit path to ``bids-validator``.
+
+    Returns
+    -------
+    BidsValidationReport
+        Validation report across all detected modalities and personal-data scans.
+    """
+    return validate_bids_eeg_dataset(
+        root,
+        forbidden_raw_ids=forbidden_raw_ids,
+        require_official_validator=require_official_validator,
+        official_validator_bin=official_validator_bin,
+        allow_non_eeg_modalities=True,
     )

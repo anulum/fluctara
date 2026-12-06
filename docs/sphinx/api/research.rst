@@ -147,6 +147,14 @@ Data Collection & Analysis
        named after the study. ``format`` is ``json`` (default) or ``csv``;
        any other value is refused with 422. CSV columns: ``datapoint_id,
        study_id, participant_id, metric, value, recorded_at``.
+   * - POST
+     - ``/bids-export``
+     - ``MultimodalBidsExportRequest``
+     - Export consented EEG, physiological (``*_physio.tsv.gz``), and BIDS v1.11.1
+       eye-tracking (``*_recording-<label>_physio.tsv.gz``, ``PhysioType: "eyetrack"``)
+       recordings with HED v8.3.0 event annotations as a validated BIDS v1.11.1 ZIP
+       archive. Requires bearer authentication and ``PUR-BIOMETRIC``, charges one
+       export unit on delivery, and retains no server-side staging files.
 
 Publications & Templates
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -801,18 +809,27 @@ Federated Request Models
      "mechanism": "laplace"
    }
 
-BIDS-EEG v1.9.0 export and validation
--------------------------------------
+BIDS multimodal export and validation (v1.9.0 EEG / v1.11.1 multimodal)
+-----------------------------------------------------------------------
 
-``POST /api/v2/research-export/export`` with ``format="bids"`` exports EEG rows as a BIDS
-Specification v1.9.0 dataset with BrainVision 1.0 primary recordings. The responsibilities live
-in separate modules:
+``POST /api/v2/research-export/export`` with ``format="bids"`` exports pure EEG rows as a
+BIDS Specification v1.9.0 dataset with BrainVision 1.0 primary recordings, and
+``POST /api/v1/research/bids-export`` exports structured multimodal BIDS v1.11.1 EEG,
+continuous physiological (``*_physio.tsv.gz``, ``PhysioType: "generic"``), and
+eye-tracking (``*_recording-<label>_physio.tsv.gz``, ``PhysioType: "eyetrack"``)
+datasets with HED v8.3.0 event annotations. The responsibilities live in separate modules:
 
 - ``fluctara.research.bids_model``: records, policy, classification, report, errors;
+- ``fluctara.research.bids_hed``: HED v8.3.0 validation, ``HED8.3.0.xml``-verified event mappings, and ``*_events.json`` sidecars;
+- ``fluctara.research.bids_multimodal_io``: canonical BIDS v1.11.1 entity stem builder (``run`` before ``recording``) and deterministic bounded gzip I/O;
+- ``fluctara.research.bids_multimodal``: continuous physiological gzip codec;
+- ``fluctara.research.bids_eyetrack``: BIDS v1.11.1 eye-tracking (``PhysioType: "eyetrack"``) codec and ``StimulusPresentation`` metadata;
 - ``fluctara.research.brainvision``: the BrainVision writer and reader;
 - ``fluctara.research.bids_telemetry``: the telemetry companion;
-- ``fluctara.research.bids_validation``: rule checks, personal-data scan, official validator;
-- ``fluctara.research.bids_export``: consent filter, subject labels, staging, publication;
+- ``fluctara.research.bids_multimodal_validation``: entity-order, physio/eyetrack, and legacy/Deno validator JSON checks;
+- ``fluctara.research.bids_validation``: multimodal rule checks, personal-data scan (including ``.tsv.gz``), official validator;
+- ``fluctara.research.bids_export``: consent filter, subject labels, multimodal staging, publication;
+- ``fluctara.api.v1.research_bids``: authenticated ZIP export endpoint with durable export-unit accounting;
 - ``fluctara.clinicalvalidation.research_export_bids``: research-export rows to recordings.
 
 **Grouping and content.**
@@ -820,21 +837,38 @@ in separate modules:
 - Rows are grouped per participant and session after withdrawn participants are removed.
 - Content comes only from de-identified rows. Participant ids serve the consent check and the
   subject label, and sample times serve ordering and the sample interval.
+- Physiological and eye-tracking streams are written as deterministic ``mtime=0`` headerless
+  ``.tsv.gz`` files; blink-occluded eye-tracking cells use ``n/a`` and raw ocular video is
+  never stored.
 
 **Refusals and labels.**
 
-- Incomplete or irregular samples, and a missing sampling rate, refuse the export.
+- Incomplete or irregular samples, invalid HED syntax, and a missing sampling rate refuse the
+  export.
 - ``none`` exports identified labels classified ``personal_data_identified`` and refuses two
   participants on one label; the other levels use HMAC-SHA256 pseudonyms classified
   ``personal_data_pseudonymised``.
 
 **Validation and BrainVision files.**
 
-- A Parquet file that cannot be scanned for personal data is a finding.
+- A gzipped TSV or Parquet file that cannot be scanned for personal data is a finding.
+- Datasets containing HED annotations require ``HEDVersion`` in ``dataset_description.json``.
 - An official validator that times out is an error.
 - The marker file carries no acquisition date.
 
 .. automodule:: fluctara.research.bids_model
+   :members:
+
+.. automodule:: fluctara.research.bids_hed
+   :members:
+
+.. automodule:: fluctara.research.bids_multimodal_io
+   :members:
+
+.. automodule:: fluctara.research.bids_multimodal
+   :members: BidsPhysioChannelSpec, BidsPhysioRecording, write_bids_physio, read_bids_physio
+
+.. automodule:: fluctara.research.bids_eyetrack
    :members:
 
 .. automodule:: fluctara.research.brainvision
@@ -843,10 +877,16 @@ in separate modules:
 .. automodule:: fluctara.research.bids_telemetry
    :members:
 
+.. automodule:: fluctara.research.bids_multimodal_validation
+   :members:
+
 .. automodule:: fluctara.research.bids_validation
    :members:
 
 .. automodule:: fluctara.research.bids_export
+   :members:
+
+.. automodule:: fluctara.api.v1.research_bids
    :members:
 
 .. automodule:: fluctara.clinicalvalidation.research_export_bids
