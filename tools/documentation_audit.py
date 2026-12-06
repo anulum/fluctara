@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -234,8 +235,6 @@ def _environment() -> dict[str, str]:
     dict
         A copy of `os.environ`, so a subprocess override cannot leak back.
     """
-    import os  # noqa: PLC0415 — kept local so the module imports nothing it need not
-
     return dict(os.environ)
 
 
