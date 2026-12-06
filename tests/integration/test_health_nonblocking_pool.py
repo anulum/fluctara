@@ -231,18 +231,24 @@ def test_unreachable_queue_pool_database_degrades_health_fast(
     assert checks["api"] == "ok"
 
 
+# Not an integer, and not a hexadecimal substring: request and trace ids in the
+# captured log are random hexadecimal, so a value such as "abc" can occur in them.
+_MALFORMED_POOL_SIZE = "pool-size-not-an-integer"
+
+
 def test_malformed_pool_size_starts_and_degrades_health(
     restore_engine: None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A postgres URL with ``FLUCTARA_DB_POOL_SIZE=abc`` must not abort startup.
+    """A postgres URL with a non-integer ``FLUCTARA_DB_POOL_SIZE`` must not abort startup.
 
     ``/health`` reports the database degraded. The log names the exception
-    class and not the setting or the URL.
+    class and not the setting or the URL. The malformed value contains letters
+    outside hexadecimal, so a random request or trace id cannot contain it.
     """
     monkeypatch.setenv("FLUCTARA_DB_URL", "postgresql://fluctara.example/fluctara")
-    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "abc")
+    monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", _MALFORMED_POOL_SIZE)
     engine_mod._engine = None
     engine_mod._SessionLocal = None
     with TestClient(create_app()) as client:
@@ -254,7 +260,7 @@ def test_malformed_pool_size_starts_and_degrades_health(
     assert body["status"] == "degraded"
     assert body["api"] == "ok"
     assert "process database open failed: ValueError" in captured
-    assert "abc" not in captured
+    assert _MALFORMED_POOL_SIZE not in captured
     assert "postgresql://fluctara.example/fluctara" not in captured
 
 

@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Deterministic leak check in the malformed pool-size health test)
+
+- **`test_malformed_pool_size_starts_and_degrades_health` no longer fails at random.** It set `FLUCTARA_DB_POOL_SIZE=abc` and asserted that `abc` is absent from the captured log, but the log also carries random hexadecimal request and trace ids, which contain `abc` by chance (main CI, coverage shard 7: request id `5eabc695…`). The malformed value is now `pool-size-not-an-integer`, which no hexadecimal id or timestamp can contain; the leak assertion itself is unchanged.
+
 ### Fixed (2026-12-06 — Compiled-runtime coverage of the REST EEG refusal paths)
 
 - **The compiled-runtime coverage step now runs the REST EEG sample-rate and short-signal route tests.** The step enforces 100 % coverage of `src/fluctara/api/v1/biometrics.py`, but its test list did not include `tests/integration/test_biometrics_eeg_sample_rate.py` and `tests/integration/test_biometrics_eeg_short_input.py`, so the HTTP 422 refusals of `/eeg/band_powers` and `/eeg/peak_frequency` counted as missed and the step failed on main. Both modules are now in the list; no threshold changed.
