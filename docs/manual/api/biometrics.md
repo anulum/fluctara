@@ -16,8 +16,8 @@ Every signed-in account has its own HRV buffer and closed-loop controller, held 
 |--------|-----------------------|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/hrv/add`            | `RRIntervalRequest` | Append a single R-R interval (in milliseconds) to the internal HRV buffer. Returns the current buffer length.                                                                                 |
 | GET    | `/hrv/analyze`        | —                   | Run HRV analysis on the accumulated R-R buffer. Returns time-and frequency-domain metrics (RMSSD, SDNN, LF/HF ratio, etc.), sample entropy, DFA α and RSA, or `{"status": "insufficient_data"}` when the buffer is too short. |
-| POST   | `/eeg/band_powers`    | `EEGSignalRequest`  | Compute absolute band powers of delta, theta, alpha, beta and gamma, the overlapping SMR sub-band, and the dominant band, from a raw EEG signal array.                                        |
-| POST   | `/eeg/peak_frequency` | `EEGSignalRequest`  | Detect the dominant spectral peak in the EEG signal. Returns `{"peak_hz": <float>}`.                                                                                                          |
+| POST   | `/eeg/band_powers`    | `EEGSpectralRequest` | Compute absolute band powers of delta, theta, alpha, beta and gamma, the overlapping SMR sub-band, and the dominant band, from a raw EEG signal array at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). |
+| POST   | `/eeg/peak_frequency` | `EEGSpectralRequest` | Detect the dominant spectral peak in the EEG signal at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). Returns `{"peak_hz": <float>}`. |
 | POST   | `/eeg/artifact_check` | `EEGSignalRequest`  | Run artifact detection on the EEG signal. Returns `{"has_artifact": true|false}`.                                                                                                             |
 | POST   | `/coherence`          | `CoherenceRequest`  | Compute a cross-modality coherence index between an HRV signal and an EEG signal. Returns `{"coherence_index": <float>}`.                                                                     |
 | GET    | `/loop/state`         | —                   | Return the current state of the closed-loop controller (e.g. `idle`, `running`, `stopped`).                                                                                                   |
@@ -56,6 +56,17 @@ Rollback disables this one read-only replay route and UI panel. No new sample da
 ```
 
 The `signal` array must contain between 64 and 65 536 floating-point voltage samples.
+
+**EEGSpectralRequest:**
+
+``` json
+{
+  "signal": [0.12, -0.05, 0.33, "... 64–65 536 floats ..."],
+  "sample_rate": 250.0
+}
+```
+
+Extends `EEGSignalRequest` with an optional finite `sample_rate` in hertz (64–4 096 Hz; defaults to 256 Hz when omitted or `null`). The `signal` length must cover at least one spectral window for the chosen rate (256 samples when omitted, or the next power of two at or above `sample_rate`, such as 64 at 64 Hz, 256 at 200–256 Hz, 512 at 500 Hz, and 1 024 at 1 000 Hz); shorter inputs return HTTP 422.
 
 **CoherenceRequest:**
 

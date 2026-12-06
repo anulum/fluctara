@@ -24,7 +24,11 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg
 from fluctara.biometrics.observation_replay import ObservationReplay, replay_observation_fixture
-from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
+from fluctara.biometrics.processing import (
+    EEG_SAMPLE_RATE_RANGE_HZ,
+    BiometricsAnalyzer,
+    ClosedLoopController,
+)
 from fluctara.platform.account_state import AccountState
 
 if TYPE_CHECKING:
@@ -105,6 +109,17 @@ class EEGSignalRequest(BaseModel):
     signal: list[float] = Field(..., min_length=64, max_length=MAX_SIGNAL_SAMPLES)
 
 
+class EEGSpectralRequest(EEGSignalRequest):
+    """A single-channel EEG segment and optional sample rate for spectral analysis."""
+
+    sample_rate: float | None = Field(
+        None,
+        ge=EEG_SAMPLE_RATE_RANGE_HZ[0],
+        le=EEG_SAMPLE_RATE_RANGE_HZ[1],
+        description="Stream sample rate in hertz (64–4096); defaults to 256 Hz when omitted.",
+    )
+
+
 class CoherenceRequest(BaseModel):
     """An HRV series and an EEG series, 4 to 65 536 finite values each."""
 
@@ -183,22 +198,34 @@ def demo_step(req: DemoStepRequest, user_id: str = Depends(get_current_user_id))
 
 
 @router.post("/eeg/band_powers", summary="EEG band powers")
-def eeg_band_powers(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+def eeg_band_powers(req: EEGSpectralRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the five band powers, the SMR sub-band and the dominant band of an EEG signal.
 
-    The signal is a reading, so the biometric choice is needed.
+    The signal is a reading, so the biometric choice is needed. When ``sample_rate`` is
+    omitted, the analyser's configured 256 Hz applies. Signals shorter than the required
+    spectral window are refused with HTTP 422.
     """
     require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
-    return analyzer.eeg_band_powers(req.signal)
+    try:
+        return analyzer.eeg_band_powers(req.signal, sample_rate=req.sample_rate)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @router.post("/eeg/peak_frequency", summary="EEG peak frequency")
-def eeg_peak_frequency(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
-    """Return the dominant frequency of an EEG signal; it needs the biometric choice."""
+def eeg_peak_frequency(req: EEGSpectralRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the dominant frequency of an EEG signal; it needs the biometric choice.
+
+    When ``sample_rate`` is omitted, the analyser's configured 256 Hz applies. Signals shorter
+    than the required spectral window are refused with HTTP 422.
+    """
     require_biometric_choice(user_id)
     analyzer = _analyzer(user_id)
-    return {"peak_hz": analyzer.eeg_peak_frequency(req.signal)}
+    try:
+        return {"peak_hz": analyzer.eeg_peak_frequency(req.signal, sample_rate=req.sample_rate)}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @router.post("/eeg/artifact_check", summary="Check EEG for artifacts")

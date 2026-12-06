@@ -37,6 +37,11 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 `mypy --strict` over the CI scope, run with the CI and typing locks exactly as CI installs them, reports no issues before or after.
 
+### Added (2026-12-06 — Optional `sample_rate` on REST EEG spectral routes and fail-closed short-signal refusal)
+
+- **`POST /api/v1/biometrics/eeg/band_powers` and `POST /api/v1/biometrics/eeg/peak_frequency` accept an optional `sample_rate` (64–4 096 Hz) and fail closed with HTTP 422 on short signals.** Both routes now use `EEGSpectralRequest` (backward-compatible default `None`, preserving 256 Hz when omitted), forward `sample_rate` to `BiometricsAnalyzer.eeg_band_powers` and `BiometricsAnalyzer.eeg_peak_frequency`, and map `ValueError` refusals from the analyser directly to HTTP 422 with the analyser's message instead of returning HTTP 500.
+- **`BiometricsAnalyzer.eeg_band_powers` and `BiometricsAnalyzer.eeg_peak_frequency` share per-rate validation and fail closed with `ValueError` on short input.** `eeg_peak_frequency` now accepts an optional `sample_rate` (64–4 096 Hz) matching `eeg_band_powers`, and both methods validate the rate and signal length against the selected processor's window (configured `eeg_window` for the default rate, or `band_power_window(sample_rate)` for an explicit override) before dispatching to the compiled FFT engine or allocating/evicting cached rate processors, raising a `ValueError` instead of PyO3's `PanicException`.
+
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.

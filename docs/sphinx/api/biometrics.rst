@@ -66,14 +66,16 @@ Endpoints
        short.
    * - POST
      - ``/eeg/band_powers``
-     - ``EEGSignalRequest``
+     - ``EEGSpectralRequest``
      - Compute absolute band powers of delta, theta, alpha, beta and gamma,
        the overlapping SMR sub-band, and the dominant band, from a raw EEG
-       signal array.
+       signal array at an optional ``sample_rate`` (64–4 096 Hz; defaults to
+       256 Hz).
    * - POST
      - ``/eeg/peak_frequency``
-     - ``EEGSignalRequest``
-     - Detect the dominant spectral peak in the EEG signal. Returns
+     - ``EEGSpectralRequest``
+     - Detect the dominant spectral peak in the EEG signal at an optional
+       ``sample_rate`` (64–4 096 Hz; defaults to 256 Hz). Returns
        ``{"peak_hz": <float>}``.
    * - POST
      - ``/eeg/artifact_check``
@@ -143,6 +145,21 @@ Request Models
 
 The ``signal`` array must contain between 64 and 65 536 floating-point
 voltage samples.
+
+**EEGSpectralRequest:**
+
+.. code-block:: json
+
+   {
+     "signal": [0.12, -0.05, 0.33, "... 64–65 536 floats ..."],
+     "sample_rate": 250.0
+   }
+
+Extends ``EEGSignalRequest`` with an optional finite ``sample_rate`` in hertz
+(64–4 096 Hz; defaults to 256 Hz when omitted or ``null``). The ``signal``
+length must cover at least one spectral window for the chosen rate (256 samples
+when omitted, or the next power of two at or above ``sample_rate``); shorter
+inputs return HTTP 422.
 
 **CoherenceRequest:**
 

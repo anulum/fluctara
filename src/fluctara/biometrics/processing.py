@@ -151,39 +151,75 @@ class BiometricsAnalyzer:
         FFT bin power of the first window of ``signal``, summed over the measured bands, with
         no automatic artifact rejection. The window is the configured one when ``sample_rate``
         is omitted or equals the configured rate, and :func:`band_power_window` of the rate
-        otherwise; the tail beyond it is ignored. A shorter signal raises the engine's
-        ``PanicException``, which does not derive from ``Exception``.
+        otherwise; the tail beyond it is ignored.
 
         Raises
         ------
         ValueError
-            If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`.
+            If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`,
+            or if ``signal`` holds fewer samples than the selected window requires.
         """
-        return self._processor_for(sample_rate).band_powers(signal)
+        rate = self._validate_sample_rate(sample_rate)
+        window = self._eeg_window if rate is None else band_power_window(rate)
+        if len(signal) < window:
+            effective_rate = self._eeg_rate if rate is None else rate
+            raise ValueError(
+                f"EEG signal length ({len(signal)}) is shorter than the required "
+                f"{window}-sample window at {effective_rate:g} Hz"
+            )
+        return self._processor_for(rate, window).band_powers(signal)
 
-    def _processor_for(self, sample_rate: float | SupportsIndex | None) -> RustEEGProcessor:
-        """Return the processor for ``sample_rate``, building and caching it when needed."""
+    def _validate_sample_rate(self, sample_rate: float | SupportsIndex | None) -> float | None:
+        """Validate ``sample_rate`` and return ``None`` when the configured processor applies."""
         if sample_rate is None:
-            return self._eeg
+            return None
         low, high = EEG_SAMPLE_RATE_RANGE_HZ
         rate = float(sample_rate) if _is_rate_number(sample_rate) else math.nan
         if not math.isfinite(rate) or not low <= rate <= high:
             raise ValueError(f"EEG sample rate must be a finite number from {low:g} to {high:g} Hz")
         if rate == self._eeg_rate:
+            return None
+        return rate
+
+    def _processor_for(self, rate: float | None, window: int) -> RustEEGProcessor:
+        """Return the processor for a validated ``rate``, building and caching it when needed."""
+        if rate is None:
             return self._eeg
         with self._rate_lock:
             processor = self._rate_processors.get(rate)
             if processor is not None:
                 self._rate_processors.move_to_end(rate)
                 return processor
-            processor = RustEEGProcessor(sample_rate=rate, window_size=band_power_window(rate))
+            processor = RustEEGProcessor(sample_rate=rate, window_size=window)
             self._rate_processors[rate] = processor
             if len(self._rate_processors) > MAX_RATE_PROCESSORS:
                 self._rate_processors.popitem(last=False)
             return processor
 
-    def eeg_peak_frequency(self, signal: list[float]) -> float | None:
-        return self._eeg.peak_frequency(signal)
+    def eeg_peak_frequency(
+        self, signal: list[float], sample_rate: float | SupportsIndex | None = None
+    ) -> float | None:
+        """Return the dominant spectral peak frequency of ``signal`` in hertz, or ``None``.
+
+        Reads the first window at ``sample_rate`` (hertz) when given, or at the configured
+        ``eeg_sample_rate`` otherwise; the window is chosen as for :meth:`eeg_band_powers`, and
+        the tail beyond it is ignored.
+
+        Raises
+        ------
+        ValueError
+            If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`,
+            or if ``signal`` holds fewer samples than the selected window requires.
+        """
+        rate = self._validate_sample_rate(sample_rate)
+        window = self._eeg_window if rate is None else band_power_window(rate)
+        if len(signal) < window:
+            effective_rate = self._eeg_rate if rate is None else rate
+            raise ValueError(
+                f"EEG signal length ({len(signal)}) is shorter than the required "
+                f"{window}-sample window at {effective_rate:g} Hz"
+            )
+        return self._processor_for(rate, window).peak_frequency(signal)
 
     def eeg_has_artifact(self, signal: list[float]) -> bool:
         return self._eeg.has_artifact(signal)
