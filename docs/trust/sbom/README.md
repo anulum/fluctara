@@ -83,18 +83,30 @@ window. The locks are therefore maintained on a fixed cadence:
 
 Each lock's command is recorded in its header (`#    uv pip compile …`), run from
 the checkout root with the pinned `uv` (`.venv/bin/uv`, 0.12.23).
-`requirements-ci-hdf5-py3.12.txt` has no generated header; it is the `--no-deps`
-lock of the single `h5py` pin, reproduced exactly by:
+`requirements-ci-hdf5-py3.{11,12,13}.txt` and
+`requirements-ci-parquet-py3.{11,12,13}.txt` have no generated header; they are
+the `--no-deps` locks for the optional `hdf5` (`h5py`) and `parquet` (`pyarrow`)
+extras installed in every planned CI test lane, reproduced exactly by:
 
 ```bash
 scratch="$(mktemp -d)"
 printf 'h5py==3.16.0\n' > "$scratch/hdf5.in"
-.venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
-  --python-version 3.12 --no-header -o requirements-ci-hdf5-py3.12.txt
+printf 'pyarrow==26.0.1\n' > "$scratch/parquet.in"
+for py in 3.11 3.12 3.13; do
+  .venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
+    --python-version "$py" --no-header --no-annotate \
+    -o "requirements-ci-hdf5-py${py}.txt"
+  .venv/bin/uv pip compile "$scratch/parquet.in" --no-deps --generate-hashes \
+    --python-version "$py" --no-header --no-annotate \
+    -o "requirements-ci-parquet-py${py}.txt"
+done
 ```
 
-Keep its three-line description at the top of the file after regenerating. The
-local audit is the CI loop, with the auditor installed from its lock:
+Keep each file's three-line description at the top after regenerating. The
+production runtime lock (`docs/trust/sbom/requirements-runtime-py3.12.txt`)
+deliberately excludes `h5py` and `pyarrow`, so application code must keep
+importing both lazily. The local audit is the CI loop, with the auditor
+installed from its lock:
 
 ```bash
 .venv/bin/python -m pip install --require-hashes -r requirements-ci-audit-py3.12.txt

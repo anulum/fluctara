@@ -77,8 +77,13 @@ def build_replica(version: str) -> None:
     """
     interpreter = f"python{version}"
     lockfile = ROOT / f"requirements-ci-py{version}.txt"
-    if not lockfile.is_file():
-        raise SystemExit(f"no lockfile for {version}: {lockfile.name} is absent")
+    extra_locks = (
+        ROOT / f"requirements-ci-hdf5-py{version}.txt",
+        ROOT / f"requirements-ci-parquet-py{version}.txt",
+    )
+    for required in (lockfile, *extra_locks):
+        if not required.is_file():
+            raise SystemExit(f"no lockfile for {version}: {required.name} is absent")
     destination = replica_path(version)
     steps: list[list[str]] = [
         [interpreter, "-m", "venv", str(destination)],
@@ -89,6 +94,17 @@ def build_replica(version: str) -> None:
             "--require-hashes",
             "-r",
             str(lockfile),
+        ],
+        *[
+            [
+                str(destination / "bin" / "pip"),
+                "install",
+                "--require-hashes",
+                "--no-deps",
+                "-r",
+                str(extra_lock),
+            ]
+            for extra_lock in extra_locks
         ],
         [str(destination / "bin" / "pip"), "install", "-e", ".", "--no-deps"],
     ]

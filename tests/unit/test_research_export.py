@@ -11,9 +11,10 @@ from __future__ import annotations
 import io
 import json
 import math
-from importlib.util import find_spec
+import sys
 from typing import Any
 
+import h5py
 import pytest
 
 from fluctara.research.export import ResearchExporter
@@ -87,8 +88,10 @@ def test_export_metric_filter() -> None:
     assert result.record_count == 2
 
 
-@pytest.mark.skipif(find_spec("h5py") is not None, reason="requires the real Python-only runtime")
-def test_hdf5_export_falls_back_to_json_when_dependency_is_absent() -> None:
+def test_hdf5_export_falls_back_to_json_when_dependency_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "h5py", None)
     exporter = ResearchExporter()
     result = exporter.export(_sample_records(), fmt="hdf5", study_id="study-003")
 
@@ -100,8 +103,10 @@ def test_hdf5_export_falls_back_to_json_when_dependency_is_absent() -> None:
     assert payload["record_count"] == 3
 
 
-@pytest.mark.skipif(find_spec("h5py") is not None, reason="requires the real Python-only runtime")
-def test_available_formats_reports_hdf5_fallback_when_dependency_is_absent() -> None:
+def test_available_formats_reports_hdf5_fallback_when_dependency_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "h5py", None)
     exporter = ResearchExporter()
     fmts = exporter.available_formats()
 
@@ -123,8 +128,7 @@ def _hdf5_records() -> list[dict[str, Any]]:
 
 
 def test_export_hdf5_with_h5py() -> None:
-    """Real HDF5 write when h5py is installed — numeric + string datasets."""
-    h5py = pytest.importorskip("h5py")
+    """Real HDF5 write — numeric + string datasets."""
     exporter = ResearchExporter()
     result = exporter.export(_hdf5_records(), fmt="hdf5", study_id="study_h5")
 
@@ -141,7 +145,6 @@ def test_export_hdf5_with_h5py() -> None:
 
 def test_export_hdf5_empty_with_h5py() -> None:
     """An empty export remains a valid HDF5 file with an empty study group."""
-    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     result = exporter.export([], fmt="hdf5", study_id="empty_h5")
 
@@ -155,7 +158,6 @@ def test_export_hdf5_empty_with_h5py() -> None:
 
 def test_export_hdf5_string_columns_with_h5py() -> None:
     """All-string columns exercise the h5py string-dtype dataset branch."""
-    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     records = [{"name": "Alice", "group": "A"}, {"name": "Bob", "group": "B"}]
     result = exporter.export(records, fmt="hdf5", study_id="strings")
@@ -169,7 +171,6 @@ def test_export_hdf5_string_columns_with_h5py() -> None:
 
 def test_export_hdf5_none_values_numeric_with_h5py() -> None:
     """None entries in a numeric column are substituted with NaN."""
-    h5py = pytest.importorskip("h5py")
     exporter = ResearchExporter()
     records = [{"x": 1.0, "y": None}, {"x": None, "y": 3.0}]
     result = exporter.export(records, fmt="hdf5", study_id="nulls")
@@ -185,7 +186,6 @@ def test_export_hdf5_none_values_numeric_with_h5py() -> None:
 
 def test_available_formats_reports_real_hdf5_when_dependency_is_installed() -> None:
     """The real optional runtime advertises the binary HDF5 format."""
-    pytest.importorskip("h5py")
     exporter = ResearchExporter()
 
     assert exporter.available_formats() == ["csv", "json", "hdf5"]

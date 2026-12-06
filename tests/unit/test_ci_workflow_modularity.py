@@ -39,7 +39,9 @@ def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> N
     )
     assert locks
     assert "docs/trust/sbom/requirements-runtime-py3.12.txt" in locks
-    assert "requirements-ci-hdf5-py3.12.txt" in locks
+    for extra in ("hdf5", "parquet"):
+        for python_minor in ("3.11", "3.12", "3.13"):
+            assert f"requirements-ci-{extra}-py{python_minor}.txt" in locks
     workflow = yaml.load(
         inventory.workflow_path_for_job("security-python").read_text(), Loader=yaml.BaseLoader
     )

@@ -143,6 +143,9 @@ rust = [
 hdf5 = [
     "h5py>=3.16.0",
 ]
+parquet = [
+    "pyarrow>=26.0.0",
+]
 validation = [
     # Honest coherence auditor for tools/offline_coherence_audit.py + validate_coherence
     # (order parameter + surrogate-rank null). Optional dev/validation extra — NOT a

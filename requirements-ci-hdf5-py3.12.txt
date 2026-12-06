@@ -1,4 +1,4 @@
-# Hash-locked optional HDF5 runtime for the Python-with-Rust coverage producer.
+# Hash-locked optional HDF5 runtime for every planned CI test lane (Python 3.12).
 # h5py is declared by the pyproject.toml `hdf5` extra; NumPy and all other
 # dependencies are supplied by requirements-ci-py3.12.txt.
 h5py==3.16.0 \

@@ -580,123 +580,40 @@ def test_validator_structural_matrix_and_optional_companion_paths(
         "Name"
     ] == ("Initial Study")
 
-    # Exercise Parquet and HDF5 companion code paths + Parquet PII scan even when optional
-    # packages are absent in Python-only CI runs
-    try:
-        importlib.import_module("pyarrow")
-        has_pa = True
-    except ImportError:
-        has_pa = False
-    try:
-        importlib.import_module("h5py")
-        has_h5 = True
-    except ImportError:
-        has_h5 = False
+    # Exercise real Parquet and HDF5 companion code paths + Parquet PII scan and
+    # fail-closed unscannable refusal when pyarrow is blocked.
+    pq_out = tmp_path / "real_pq"
+    m_pq = export_bids_eeg_dataset(
+        [rec],
+        pq_out,
+        policy=BidsExportPolicy(study_name="Real Parquet"),
+        consent_checker=lambda _pid: True,
+        telemetry_format="parquet",
+    )
+    assert m_pq.validation.valid
+    schema_types, pq_rows = read_telemetry_parquet(pq_out / m_pq.telemetry_path)
+    assert schema_types["sample_index"] == "int64"
+    assert len(pq_rows) == 6
 
-    if not has_pa or not has_h5:
-        from types import SimpleNamespace
+    real_import = importlib.import_module
 
-        real_import = importlib.import_module
+    def _block_pyarrow(name: str, package: str | None = None) -> Any:
+        if name in {"pyarrow", "pyarrow.parquet"}:
+            raise ImportError(f"blocked {name}")
+        return real_import(name, package)
 
-        class _FakeField:
-            def __init__(self, name: str, ftype: str) -> None:
-                self.name = name
-                self.type = ftype
+    monkeypatch.setattr(importlib, "import_module", _block_pyarrow)
+    unscanned = validate_bids_eeg_dataset(pq_out)
+    monkeypatch.setattr(importlib, "import_module", real_import)
+    assert not unscanned.valid
+    assert any("could not be scanned" in finding for finding in unscanned.pii_findings)
 
-        class _FakeTable:
-            def __init__(self, rows: list[dict[str, Any]], schema: list[_FakeField]) -> None:
-                self._rows = rows
-                self.schema = schema
-
-            def to_pylist(self) -> list[dict[str, Any]]:
-                return list(self._rows)
-
-        fake_pa = SimpleNamespace(
-            string=lambda: "string",
-            int64=lambda: "int64",
-            float64=lambda: "double",
-            schema=lambda spec: [_FakeField(n, t) for n, t in spec],
-            Table=SimpleNamespace(from_pylist=lambda rows, schema: _FakeTable(rows, schema)),
-        )
-
-        def _fake_write_table(tbl: _FakeTable, path: Path) -> None:
-            payload = {
-                "schema": [[f.name, f.type] for f in tbl.schema],
-                "rows": tbl.to_pylist(),
-            }
-            path.write_text(json.dumps(payload), encoding="utf-8")
-
-        def _fake_read_table(path: Path) -> _FakeTable:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            schema = [_FakeField(n, t) for n, t in payload["schema"]]
-            return _FakeTable(payload["rows"], schema)
-
-        fake_pq = SimpleNamespace(write_table=_fake_write_table, read_table=_fake_read_table)
-
-        class _FakeGroup:
-            def __init__(self) -> None:
-                self.attrs: dict[str, Any] = {}
-                self.datasets: dict[str, Any] = {}
-
-            def create_dataset(self, name: str, data: Any) -> None:
-                self.datasets[name] = data
-
-        class _FakeH5File:
-            def __init__(self, path: Path, _mode: str) -> None:
-                self.path = path
-                self.attrs: dict[str, Any] = {}
-                self.groups: dict[str, _FakeGroup] = {}
-
-            def create_group(self, name: str) -> _FakeGroup:
-                grp = _FakeGroup()
-                self.groups[name] = grp
-                return grp
-
-            def __enter__(self) -> _FakeH5File:
-                return self
-
-            def __exit__(self, *_exc: object) -> None:
-                self.path.write_bytes(b"HDF5")
-
-        fake_h5 = SimpleNamespace(File=_FakeH5File)
-
-        def _stub_import(name: str, package: str | None = None) -> Any:
-            if name == "pyarrow" and not has_pa:
-                return fake_pa
-            if name == "pyarrow.parquet" and not has_pa:
-                return fake_pq
-            if name == "h5py" and not has_h5:
-                return fake_h5
-            return real_import(name, package)
-
-        monkeypatch.setattr(importlib, "import_module", _stub_import)
-        if not has_pa:
-            pq_out = tmp_path / "stub_pq"
-            m_pq = export_bids_eeg_dataset(
-                [rec],
-                pq_out,
-                policy=BidsExportPolicy(study_name="Stub Parquet"),
-                consent_checker=lambda _pid: True,
-                telemetry_format="parquet",
-            )
-            assert m_pq.validation.valid
-            schema_types, pq_rows = read_telemetry_parquet(pq_out / m_pq.telemetry_path)
-            assert schema_types["sample_index"] == "int64"
-            assert len(pq_rows) == 6
-            # Without pyarrow the Parquet telemetry cannot be scanned, so the dataset fails closed.
-            monkeypatch.setattr(importlib, "import_module", real_import)
-            unscanned = validate_bids_eeg_dataset(pq_out)
-            assert not unscanned.valid
-            assert any("could not be scanned" in finding for finding in unscanned.pii_findings)
-            monkeypatch.setattr(importlib, "import_module", _stub_import)
-        if not has_h5:
-            h5_out = tmp_path / "stub_h5"
-            m_h5 = export_bids_eeg_dataset(
-                [rec],
-                h5_out,
-                policy=BidsExportPolicy(study_name="Stub HDF5"),
-                consent_checker=lambda _pid: True,
-                telemetry_format="hdf5",
-            )
-            assert m_h5.validation.valid
-        monkeypatch.setattr(importlib, "import_module", real_import)
+    h5_out = tmp_path / "real_h5"
+    m_h5 = export_bids_eeg_dataset(
+        [rec],
+        h5_out,
+        policy=BidsExportPolicy(study_name="Real HDF5"),
+        consent_checker=lambda _pid: True,
+        telemetry_format="hdf5",
+    )
+    assert m_h5.validation.valid
