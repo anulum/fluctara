@@ -417,10 +417,21 @@ def _tidy(path: str) -> str:
 
 
 def _compact_path(path: str) -> str:
-    """Round path coordinates to integers for a lean static inline HTML fallback."""
+    """Encode a closed cubic path with integer relative deltas for a lean static HTML fallback."""
 
-    rounded = re.sub(r"-?\d+\.\d+", lambda m: str(round(float(m.group(0)))), path)
-    return re.sub(r" -", "-", rounded)
+    nums = [round(float(tok)) for tok in re.findall(r"-?\d+(?:\.\d+)?", path)]
+    cx, cy = nums[0], nums[1]
+    parts: list[str] = [f"M{cx} {cy}c"]
+    first = True
+    for idx in range(2, len(nums), 6):
+        x1, y1, x2, y2, x, y = nums[idx : idx + 6]
+        for val in (x1 - cx, y1 - cy, x2 - cx, y2 - cy, x - cx, y - cy):
+            sep = "" if (first or val < 0) else " "
+            parts.append(f"{sep}{val}")
+            first = False
+        cx, cy = x, y
+    parts.append("Z")
+    return "".join(parts)
 
 
 def _mirror_pair(fmt: Callable[[int], str]) -> str:

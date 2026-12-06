@@ -18,7 +18,7 @@ from fluctara.devices.catalog import (
 
 
 def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
-    """Polar H10, Movesense HR2/Flash, Muse 2/S, and Generic BLE HR advertise Web BLE honestly."""
+    """Polar H10, Movesense, Muse 2/S, and generic Bluetooth SIG drivers advertise Web BLE."""
     expected = {
         DeviceType.POLAR_H10: (130, False),
         DeviceType.MOVESENSE_HR2: (250, False),
@@ -26,6 +26,8 @@ def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
         DeviceType.MUSE_2: (256, True),
         DeviceType.MUSE_S: (256, True),
         DeviceType.GENERIC_BLE_HR: (1, False),
+        DeviceType.GENERIC_BLE_PLX: (1, False),
+        DeviceType.GENERIC_BLE_THERMOMETER: (1, False),
     }
     for device_type, (sample_rate, server_connectable) in expected.items():
         info = DEVICE_CATALOG[device_type]

@@ -104,7 +104,7 @@ def test_every_implemented_catalogue_path_resolves_to_a_procedure() -> None:
         for path in info.paths
         if path.status is IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED
     ]
-    assert len(paths) == 19
+    assert len(paths) == 21
     for device_type, transport in paths:
         resolved = procedure_for(device_type, transport, EvidenceTier.SIGNAL_PATH)
         assert device_type in resolved.device_types

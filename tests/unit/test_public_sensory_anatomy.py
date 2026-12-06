@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -248,6 +249,19 @@ def test_deterministic_body_figure_generator_and_layout_solver() -> None:
     assert neutral.relief_front and neutral.relief_back
     assert neutral.strap_y == 261 and female.strap_y == 268 and male.strap_y == 256
     assert len(neutral.silhouette_compact) < len(neutral.silhouette_front)
+    # Relative cubic encoding must reconstruct the exact rounded integer control points.
+    expected_abs = [
+        round(float(tok)) for tok in re.findall(r"-?\d+(?:\.\d+)?", neutral.silhouette_front)
+    ]
+    rel_nums = [int(tok) for tok in re.findall(r"-?\d+", neutral.silhouette_compact)]
+    rx, ry = rel_nums[0], rel_nums[1]
+    reconstructed = [rx, ry]
+    for idx in range(2, len(rel_nums), 6):
+        dx1, dy1, dx2, dy2, dx, dy = rel_nums[idx : idx + 6]
+        reconstructed.extend([rx + dx1, ry + dy1, rx + dx2, ry + dy2, rx + dx, ry + dy])
+        rx += dx
+        ry += dy
+    assert reconstructed == expected_abs
     assert neutral.spine_back and neutral.internal_front and neutral.internal_back
     assert len(neutral.placements["front"]) == 19
     assert len(neutral.placements["back"]) == 10

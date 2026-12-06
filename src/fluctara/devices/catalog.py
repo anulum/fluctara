@@ -40,6 +40,8 @@ class DeviceType(Enum):
     OURA_RING = "oura_ring"
     WHOOP_BAND = "whoop_band"
     GENERIC_BLE_HR = "generic_ble_hr"
+    GENERIC_BLE_PLX = "generic_ble_plx"
+    GENERIC_BLE_THERMOMETER = "generic_ble_thermometer"
     POLAR_H10 = "polar_h10"
     POLAR_VERITY = "polar_verity"
     MOVESENSE_HR2 = "movesense_hr2"
@@ -407,6 +409,42 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); "
                 "Safari, iOS WebKit, and Firefox require a native host.",
+            ),
+        ),
+    ),
+    DeviceType.GENERIC_BLE_PLX: DeviceInfo(
+        device_type=DeviceType.GENERIC_BLE_PLX,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=1,
+        display_name="Generic BLE Pulse Oximeter (0x1822)",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check "
+                "0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus "
+                "0x180F Battery and 0x180A Device Info; hardware timing qualification open); "
+                "Safari, iOS WebKit, and Firefox require a native host.",
+            ),
+        ),
+    ),
+    DeviceType.GENERIC_BLE_THERMOMETER: DeviceInfo(
+        device_type=DeviceType.GENERIC_BLE_THERMOMETER,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=1,
+        display_name="Generic BLE Health Thermometer (0x1809)",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer "
+                "0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F "
+                "Battery and 0x180A Device Info; hardware timing qualification open); Safari, "
+                "iOS WebKit, and Firefox require a native host.",
             ),
         ),
     ),

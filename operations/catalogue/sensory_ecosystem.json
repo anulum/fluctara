@@ -3531,8 +3531,8 @@
       "name": "Pulse Oximetry (SpO2 & Perfusion Index)",
       "site_id": "hand-palmar-eda",
       "rate_and_unit": "1–100 Hz · % / PI",
-      "status": "planned",
-      "boundary_note": "Planned via standard Bluetooth SIG GATT 0x1822 Pulse Oximeter Service."
+      "status": "works_today",
+      "boundary_note": "Standard Bluetooth SIG GATT 0x1822 Pulse Oximeter Service (PLX Spot-Check & Continuous) implemented; bench qualification pending."
     },
     {
       "id": "ptt-mod",
@@ -3742,7 +3742,7 @@
       "site_id": "core-temp",
       "rate_and_unit": "0.01–1 Hz · °C / mmol/L",
       "status": "works_today",
-      "boundary_note": "Skin temp implemented via EmotiBit; heat-flux CORE, non-clinical CGM, and sweat queued."
+      "boundary_note": "Skin and body temp implemented via EmotiBit and standard Bluetooth SIG GATT 0x1809 Health Thermometer; heat-flux CORE, non-clinical CGM, and sweat queued."
     }
   ],
   "actuation_modalities": [

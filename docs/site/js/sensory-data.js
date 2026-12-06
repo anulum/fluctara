@@ -307,6 +307,38 @@
         }
       ]
     },
+    "generic_ble_plx": {
+      "device_type": "generic_ble_plx",
+      "display_name": "Generic BLE Pulse Oximeter (0x1822)",
+      "category": "biofeedback",
+      "sample_rate": 1,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "web_bluetooth",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+        }
+      ]
+    },
+    "generic_ble_thermometer": {
+      "device_type": "generic_ble_thermometer",
+      "display_name": "Generic BLE Health Thermometer (0x1809)",
+      "category": "biofeedback",
+      "sample_rate": 1,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "web_bluetooth",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+        }
+      ]
+    },
     "emotiv_epoc_x": {
       "device_type": "emotiv_epoc_x",
       "display_name": "Emotiv EPOC X",
@@ -2227,7 +2259,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 3,
         "simulated": 0,
         "planned": 0
       },
@@ -2276,6 +2308,34 @@
             "url": "https://www.emotibit.com/",
             "hint": "opens the manufacturer's site"
           }
+        },
+        {
+          "name": "Generic BLE Pulse Oximeter (0x1822) (1 Hz)",
+          "display_name": "Generic BLE Pulse Oximeter (0x1822)",
+          "source": "catalog",
+          "device_type": "generic_ble_plx",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=generic_ble_plx · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
+        },
+        {
+          "name": "Generic BLE Health Thermometer (0x1809) (1 Hz)",
+          "display_name": "Generic BLE Health Thermometer (0x1809)",
+          "source": "catalog",
+          "device_type": "generic_ble_thermometer",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         }
       ],
       "note": "Requires local installation on the same LAN as EmotiBit; hardware qualification open.",
@@ -10846,8 +10906,8 @@
         "chrome_android": "Yes",
         "safari_ios": "No",
         "firefox": "No",
-        "catalog_devices": 10,
-        "implemented_devices": 7,
+        "catalog_devices": 12,
+        "implemented_devices": 9,
         "note": "BLE straps, Muse 2/S, Ganglion"
       },
       {
@@ -11675,6 +11735,90 @@
         },
         "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x180D Heart Rate & RR); Safari, iOS WebKit, and Firefox require a native host.",
         "technical_detail": "device_type=generic_ble_hr · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
+      },
+      {
+        "device_type": "generic_ble_plx",
+        "anchor_id": "generic_ble_plx",
+        "display_name": "Generic BLE Pulse Oximeter (0x1822)",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "wrist-emotibit"
+        ],
+        "body_sites": [
+          "Wrist / Arm"
+        ],
+        "primary_site_id": "wrist-emotibit",
+        "manufacturer_name": "Open protocol (vendor-neutral)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1822 PLX Spot-Check 0x2A5E and Continuous 0x2A5F IEEE-11073 SFLOAT SpO2, pulse rate, PAI, plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=generic_ble_plx · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
+      },
+      {
+        "device_type": "generic_ble_thermometer",
+        "anchor_id": "generic_ble_thermometer",
+        "display_name": "Generic BLE Health Thermometer (0x1809)",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "wrist-emotibit"
+        ],
+        "body_sites": [
+          "Wrist / Arm"
+        ],
+        "primary_site_id": "wrist-emotibit",
+        "manufacturer_name": "Open protocol (vendor-neutral)",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "software",
+        "price_label": "Software / open protocol",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Bluetooth SIG 0x1809 Health Thermometer 0x2A1C / 0x2A1E IEEE-11073 FLOAT Celsius/Fahrenheit temperature plus 0x180F Battery and 0x180A Device Info; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
       },
       {
         "device_type": "emotiv_epoc_x",
@@ -18869,8 +19013,8 @@
         "name": "Pulse Oximetry (SpO2 & Perfusion Index)",
         "site_id": "hand-palmar-eda",
         "rate_and_unit": "1–100 Hz · % / PI",
-        "status": "planned",
-        "boundary_note": "Planned via standard Bluetooth SIG GATT 0x1822 Pulse Oximeter Service."
+        "status": "works_today",
+        "boundary_note": "Standard Bluetooth SIG GATT 0x1822 Pulse Oximeter Service (PLX Spot-Check & Continuous) implemented; bench qualification pending."
       },
       {
         "id": "ptt-mod",
@@ -19080,7 +19224,7 @@
         "site_id": "core-temp",
         "rate_and_unit": "0.01–1 Hz · °C / mmol/L",
         "status": "works_today",
-        "boundary_note": "Skin temp implemented via EmotiBit; heat-flux CORE, non-clinical CGM, and sweat queued."
+        "boundary_note": "Skin and body temp implemented via EmotiBit and standard Bluetooth SIG GATT 0x1809 Health Thermometer; heat-flux CORE, non-clinical CGM, and sweat queued."
       }
     ],
     "actuation_modalities": [
@@ -19671,6 +19815,46 @@
           "packet_loss_max_pct": 1.0,
           "sample_rate_drift_max_ppm": 1000,
           "target_tier": "Tier 2 recovery & session context"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "generic_ble_plx": {
+        "device_type": "generic_ble_plx",
+        "display_name": "Generic BLE Pulse Oximeter (0x1822)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "generic_ble_thermometer": {
+        "device_type": "generic_ble_thermometer",
+        "display_name": "Generic BLE Health Thermometer (0x1809)",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
         },
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."

@@ -156,6 +156,8 @@ SYNTHETIC_CATALOG_DEVICES: frozenset[DeviceType] = frozenset(
 NON_PRODUCT_CATALOG_DEVICES: frozenset[DeviceType] = SYNTHETIC_CATALOG_DEVICES | frozenset(
     {
         DeviceType.GENERIC_BLE_HR,
+        DeviceType.GENERIC_BLE_PLX,
+        DeviceType.GENERIC_BLE_THERMOMETER,
         DeviceType.LSL_STREAM,
     }
 )
@@ -855,7 +857,11 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         views=("front", "back"),
         front=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
         back=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
-        catalog_devices=(DeviceType.EMOTIBIT,),
+        catalog_devices=(
+            DeviceType.EMOTIBIT,
+            DeviceType.GENERIC_BLE_PLX,
+            DeviceType.GENERIC_BLE_THERMOMETER,
+        ),
     ),
     InterfaceSpec(
         id="wrist-wearables",

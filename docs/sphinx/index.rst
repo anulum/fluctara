@@ -239,8 +239,8 @@ Indices and tables
 .. |metric:ws_endpoints| replace:: 24
 .. |metric:python_packages| replace:: 110+
 .. |metric:persistent_stores| replace:: 66
-.. |metric:device_types| replace:: 35
-.. |metric:device_adapters_unqualified| replace:: 12
+.. |metric:device_types| replace:: 37
+.. |metric:device_adapters_unqualified| replace:: 14
 .. |metric:total_tests| replace:: 17,000+
 .. |metric:python_tests| replace:: 16,000+
 .. |metric:coverage_floor| replace:: 99.40 %
