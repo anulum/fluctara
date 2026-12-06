@@ -22,6 +22,18 @@ A transport failure while streaming (a USB or radio drop, or a board session rel
 underneath the adapter) ends the stream instead of leaving it frozen: the adapter marks
 itself disconnected, records the reason and reports the loss once, so a closed loop never
 keeps running on the last samples it received.
+
+Electrode impedance and battery rows mean different things on different boards, so each
+streams only where a primary source (the board's driver or firmware) states its unit; any
+other such row is refused and listed on the layout. Where the driver writes a placeholder
+before the device first reports (``0``), every frame marks those samples ``not_reported`` at
+``warning`` severity: the mark is scoped to its channel, while the acquisition monitor reads
+any ``invalid`` mark as making the whole frame untrusted, which would hold the board's measured
+channels (EEG beside Ganglion's impedance rows) and latch the closed loop off.
+
+A recording of a catalogued board can be replayed through BrainFlow's playback board
+(:class:`BrainFlowPlayback`). The replay uses the recorded board's own descriptor, and every
+frame it delivers is marked simulated, so a recording is never taken for live device data.
 """
 
 from __future__ import annotations
@@ -32,10 +44,12 @@ import math
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files as resource_files
 from importlib.resources.abc import Traversable
+from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from uuid import uuid4
 
@@ -44,6 +58,7 @@ from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, Signal
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
+    DeviceHasNoStreamError,
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
 )
@@ -51,7 +66,7 @@ from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
 try:
     import brainflow.board_shim as board_shim
-    from brainflow.board_shim import BoardShim, BrainFlowError, BrainFlowInputParams
+    from brainflow.board_shim import BoardIds, BoardShim, BrainFlowError, BrainFlowInputParams
 
     HAS_BRAINFLOW = True
 except ImportError:
@@ -75,9 +90,19 @@ HIGH_RATE_DEFAULT_POLL_S = 0.006
 #: Default poll interval when no positive sample rate is declared.
 FALLBACK_POLL_INTERVAL_S = 0.050
 
-#: BrainFlow board-descriptor keys mapped to canonical channel metadata.
+#: BrainFlow board-descriptor keys mapped to canonical channel metadata, in precedence order.
+#:
+#: BrainFlow lists one physical row under several ExG keys when the electrode's use depends on
+#: where it is placed: Cyton, Explore, FreeEEG and the synthetic board list every ExG row as
+#: EEG, EMG, ECG and EOG at once. Such a row is read as the first key that names it, EEG. A
+#: row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG
+#: rows). "For EXG channels BrainFlow returns uV wherever possible" (BrainFlow 5.24.0, tag
+#: commit 915009af, docs/DataFormatDesc.rst:9).
 _BRAINFLOW_MODALITIES: tuple[tuple[str, str, str, str], ...] = (
     ("eeg_channels", "eeg", "eeg.potential", "uV"),
+    ("emg_channels", "emg", "emg.potential", "uV"),
+    ("ecg_channels", "ecg", "ecg.potential", "uV"),
+    ("eog_channels", "eog", "eog.potential", "uV"),
     ("ppg_channels", "ppg", "ppg.optical", "1"),
     ("eda_channels", "eda", "eda.conductance", "uS"),
     ("temperature_channels", "temperature", "skin.temperature", "Cel"),
@@ -85,6 +110,146 @@ _BRAINFLOW_MODALITIES: tuple[tuple[str, str, str, str], ...] = (
     ("gyro_channels", "gyro", "imu.angular_velocity", "deg/s"),
     ("marker_channel", "marker", "event.marker", "1"),
 )
+
+#: Refusal reason for an impedance or battery row whose unit no primary source states.
+UNIT_NOT_CITED = "unit_not_cited"
+
+#: Quality code for samples that hold the driver's placeholder, not a measurement.
+NOT_REPORTED = "not_reported"
+
+#: Descriptor keys whose unit and meaning differ by board; each streams only with a cited unit.
+_BOARD_SPECIFIC_KEYS: tuple[str, ...] = ("resistance_channels", "battery_channel")
+
+
+@dataclass(frozen=True)
+class SourcedRowUnit:
+    """The cited unit of one board's impedance or battery rows.
+
+    Attributes
+    ----------
+    modality : str
+        Modality tag the rows stream under (``"impedance"`` or ``"battery"``).
+    measure_id : str
+        Canonical measure identifier of the rows.
+    unit_ucum : str
+        UCUM unit the primary source states.
+    not_reported : float
+        Value the driver writes before the device first reports.
+    source : str
+        The primary sources, as file and lines, for the unit and the starting value.
+    """
+
+    modality: str
+    measure_id: str
+    unit_ucum: str
+    not_reported: float
+    source: str
+
+
+_GANGLION_FIRMWARE = (
+    "OpenBCI_Ganglion_Library b6058e62 (firmware 3.0.2): OpenBCI_Ganglion_Library.cpp:440-441 "
+    "divides the measured ohms by 1000 and applies the kilohm correction of :496-506, and "
+    ":446-460 sends the result as a whole number"
+)
+
+
+def _ganglion_impedance(driver: str) -> SourcedRowUnit:
+    return SourcedRowUnit(
+        "impedance", "electrode.impedance", "kOhm", 0.0, f"{_GANGLION_FIRMWARE}; {driver}"
+    )
+
+
+def _battery_percent(source: str) -> SourcedRowUnit:
+    return SourcedRowUnit("battery", "device.battery_charge", "%", 0.0, source)
+
+
+#: Impedance and battery rows with a cited unit, keyed by BrainFlow board id and descriptor key.
+_SOURCED_ROWS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
+    {
+        # GANGLION_BOARD
+        (1, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/ganglion.cpp:256-260 starts the rows at 0.0, "
+            ":350-358 fills them"
+        ),
+        # GANGLION_WIFI_BOARD
+        (4, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/ganglion_wifi.cpp:240-243 starts the rows at "
+            "0.0, :300 fills them"
+        ),
+        # GANGLION_NATIVE_BOARD
+        (46, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/inc/ganglion_native.h:30-34 starts the rows at "
+            "0.0, openbci/ganglion_native.cpp:587-596 fills them"
+        ),
+        # EMOTIBIT_BOARD
+        (47, "battery_channel"): _battery_percent(
+            "BrainFlow 5.24.0 (915009af) emotibit/emotibit.cpp:364-366 fills the row from the "
+            "battery-percent tag B% (emotibit/inc/emotibit_defines.h:24); :210-213 starts it at 0.0"
+        ),
+        # MUSE_S_ATHENA_BOARD
+        (67, "battery_channel"): _battery_percent(
+            "BrainFlow 5.24.0 (915009af) muse/muse_athena.cpp:752-754 scales the battery by "
+            "MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR (muse/inc/muse_athena_constants.h:17); "
+            ":162 and :408 start it at 0.0"
+        ),
+    }
+)
+
+
+@dataclass(frozen=True)
+class RefusedRows:
+    """Rows a board declares that the adapter does not stream, and why.
+
+    Attributes
+    ----------
+    preset : int
+        BrainFlow preset the rows belong to.
+    descriptor_key : str
+        BrainFlow descriptor key that lists them.
+    rows : tuple[int, ...]
+        The refused row indices (rows another key already streams are not listed).
+    reason : str
+        Machine-readable reason, such as :data:`UNIT_NOT_CITED`.
+    """
+
+    preset: int
+    descriptor_key: str
+    rows: tuple[int, ...]
+    reason: str
+
+
+#: BrainFlow input parameter that names each preset's recording for the playback board.
+_PLAYBACK_FILE_PARAMS: Mapping[int, str] = MappingProxyType(
+    {0: "file", 1: "file_aux", 2: "file_anc"}
+)
+
+
+@dataclass(frozen=True)
+class BrainFlowPlayback:
+    """A recording of a catalogued board, replayed through BrainFlow's playback board.
+
+    ``files`` maps a BrainFlow preset (``0`` default, ``1`` auxiliary, ``2`` ancillary) to a
+    file ``DataFilter.write_file`` wrote in that preset's row layout of the recorded board.
+    BrainFlow replays the default preset from its ``file`` parameter, so preset ``0`` is
+    required. Only the presets given are streamed.
+
+    Raises
+    ------
+    ValueError
+        If a preset other than ``0``, ``1`` or ``2`` is given, or preset ``0`` is missing.
+    """
+
+    files: Mapping[int, Path]
+
+    def __post_init__(self) -> None:
+        """Validate the presets and freeze the mapping."""
+        unknown = sorted(set(self.files) - set(_PLAYBACK_FILE_PARAMS))
+        if unknown:
+            raise ValueError(f"a BrainFlow playback replays presets 0, 1 and 2, not {unknown}")
+        if 0 not in self.files:
+            raise ValueError("a BrainFlow playback needs a default preset (0) recording")
+        object.__setattr__(self, "files", MappingProxyType(dict(self.files)))
+
 
 _PRESET_LABELS: dict[int, str] = {
     0: "default",
@@ -134,6 +299,11 @@ class BrainFlowPresetLayout:
         Unique modality tags carried by this preset (e.g. ``"eeg"``, ``"ppg"``, ``"accel"``).
     timestamp_channel : int | None
         Row index of BrainFlow's hardware/driver timestamp channel, if declared.
+    refused : tuple[RefusedRows, ...]
+        Rows of this preset the adapter does not stream, with the reason.
+    not_reported : tuple[float | None, ...]
+        Per channel, the driver's placeholder value before the device first reports, or
+        ``None``; empty when no channel has one.
     """
 
     preset: int
@@ -143,6 +313,8 @@ class BrainFlowPresetLayout:
     channels: tuple[SignalChannel, ...]
     modalities: tuple[str, ...]
     timestamp_channel: int | None
+    refused: tuple[RefusedRows, ...] = ()
+    not_reported: tuple[float | None, ...] = ()
 
 
 @dataclass
@@ -186,8 +358,14 @@ def parse_brainflow_descriptor(
     preset: int,
     descr: Mapping[str, Any],
     fallback_rate_hz: float = 0.0,
+    *,
+    board_id: int | None = None,
 ) -> BrainFlowPresetLayout | None:
-    """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`."""
+    """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
+
+    Impedance and battery rows stream only when ``board_id`` has a cited unit for them;
+    otherwise they are listed in :attr:`BrainFlowPresetLayout.refused`.
+    """
     raw_rate = descr.get("sampling_rate", fallback_rate_hz)
     rate_hz = (
         float(raw_rate)
@@ -203,13 +381,14 @@ def parse_brainflow_descriptor(
     row_indices: list[int] = []
     channels: list[SignalChannel] = []
     modalities: list[str] = []
+    placeholders: list[float | None] = []
+    refused: list[RefusedRows] = []
     seen_rows: set[int] = set()
-    for descr_key, modality, measure_id, unit_ucum in _BRAINFLOW_MODALITIES:
-        rows = _extract_channel_rows(descr.get(descr_key))
-        added_any = False
+
+    def take(
+        rows: list[int], modality: str, measure_id: str, unit_ucum: str, placeholder: float | None
+    ) -> None:
         for row in rows:
-            if row in seen_rows:
-                continue
             seen_rows.add(row)
             row_indices.append(row)
             channels.append(
@@ -219,9 +398,25 @@ def parse_brainflow_descriptor(
                     unit_ucum=unit_ucum,
                 )
             )
-            added_any = True
-        if added_any:
+            placeholders.append(placeholder)
+        if rows and modality not in modalities:
             modalities.append(modality)
+
+    def unseen(descr_key: str) -> list[int]:
+        rows = [row for row in _extract_channel_rows(descr.get(descr_key)) if row not in seen_rows]
+        return list(dict.fromkeys(rows))
+
+    for descr_key, modality, measure_id, unit_ucum in _BRAINFLOW_MODALITIES:
+        take(unseen(descr_key), modality, measure_id, unit_ucum, None)
+    for descr_key in _BOARD_SPECIFIC_KEYS:
+        rows = unseen(descr_key)
+        if not rows:
+            continue
+        sourced = _SOURCED_ROWS.get((board_id, descr_key)) if board_id is not None else None
+        if sourced is None:
+            refused.append(RefusedRows(preset, descr_key, tuple(rows), UNIT_NOT_CITED))
+            continue
+        take(rows, sourced.modality, sourced.measure_id, sourced.unit_ucum, sourced.not_reported)
 
     if not row_indices:
         return None
@@ -236,13 +431,47 @@ def parse_brainflow_descriptor(
         channels=tuple(channels),
         modalities=tuple(modalities),
         timestamp_channel=timestamp_channel,
+        refused=tuple(refused),
+        not_reported=(tuple(placeholders) if any(p is not None for p in placeholders) else ()),
     )
+
+
+def not_reported_quality(
+    layout: BrainFlowPresetLayout, channels: Sequence[Sequence[float]]
+) -> list[QualityAnnotation]:
+    """Mark each channel whose samples hold the driver's not-yet-reported placeholder.
+
+    The values stay as the board sent them; the annotation says they are not measurements. It is
+    a ``warning``, not ``invalid``: :class:`~fluctara.devices.acquisition.AcquisitionMonitor`
+    treats any ``invalid`` item as frame-wide, and these rows share a preset (and so a frame)
+    with measured channels.
+    """
+    quality: list[QualityAnnotation] = []
+    for index, placeholder in enumerate(layout.not_reported):
+        if placeholder is None:
+            continue
+        values = channels[index]
+        count = sum(1 for value in values if value == placeholder)
+        if count:
+            quality.append(
+                QualityAnnotation(
+                    code=NOT_REPORTED,
+                    severity=QualitySeverity.WARNING,
+                    channel_index=index,
+                    detail=(
+                        f"{count} of {len(values)} samples hold {placeholder:g}, the value this "
+                        "board's driver writes before the device first reports"
+                    ),
+                )
+            )
+    return quality
 
 
 def describe_brainflow_presets(
     board_id: int,
     *,
     fallback_rate_hz: float = 0.0,
+    presets: Collection[int] | None = None,
 ) -> list[BrainFlowPresetLayout]:
     """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
 
@@ -251,6 +480,8 @@ def describe_brainflow_presets(
     modality not already covered by an earlier preset, so boards such as Muse 2/S
     and EmotiBit stream all native modalities while boards whose default preset is
     already complete (such as ``SYNTHETIC_BOARD``) do not emit duplicate streams.
+    ``presets``, when given, keeps only those presets (a replay streams the presets it has
+    recordings for).
     """
     if not HAS_BRAINFLOW:
         return []
@@ -262,6 +493,8 @@ def describe_brainflow_presets(
             raw_presets = sorted(set(ints or [0]), key=lambda p: (0 if p == 0 else 1, p))
     except Exception as exc:
         logger.warning("BrainFlow preset discovery failed for board_id=%s: %s", board_id, exc)
+    if presets is not None:
+        raw_presets = [preset for preset in raw_presets if preset in presets]
 
     layouts: list[BrainFlowPresetLayout] = []
     covered_modalities: set[str] = set()
@@ -278,7 +511,7 @@ def describe_brainflow_presets(
             continue
         if not isinstance(descr, Mapping):
             continue
-        layout = parse_brainflow_descriptor(preset, descr, fallback_rate_hz)
+        layout = parse_brainflow_descriptor(preset, descr, fallback_rate_hz, board_id=board_id)
         if layout is None:
             continue
         new_modalities = set(layout.modalities) - covered_modalities
@@ -291,7 +524,13 @@ def describe_brainflow_presets(
 class BrainFlowAdapter:
     """A catalogued BrainFlow board delivered as multi-modal canonical frames."""
 
-    def __init__(self, device_info: DeviceInfo, *, poll_interval_s: float | None = None) -> None:
+    def __init__(
+        self,
+        device_info: DeviceInfo,
+        *,
+        poll_interval_s: float | None = None,
+        playback: BrainFlowPlayback | None = None,
+    ) -> None:
         """Prepare an unconnected, non-streaming adapter for ``device_info``.
 
         Parameters
@@ -303,6 +542,9 @@ class BrainFlowAdapter:
             ``[MIN_POLL_INTERVAL_S, MAX_POLL_INTERVAL_S]`` (``4–250 ms``). When
             omitted, the interval adapts to the board's sampling rate (``6 ms`` at
             ``>= 250 Hz``).
+        playback
+            Optional recording of this board to replay through BrainFlow's playback board
+            instead of opening the board. Its frames are marked simulated.
 
         Raises
         ------
@@ -319,6 +561,7 @@ class BrainFlowAdapter:
                 f"[{MIN_POLL_INTERVAL_S}, {MAX_POLL_INTERVAL_S}] seconds"
             )
         self._info = device_info
+        self._playback = playback
         self._configured_poll_interval_s = poll_interval_s
         self._active_poll_interval_s = (
             poll_interval_s
@@ -363,6 +606,16 @@ class BrainFlowAdapter:
         return self._lost_reason
 
     @property
+    def is_playback(self) -> bool:
+        """Whether this adapter replays a recording instead of opening the board."""
+        return self._playback is not None
+
+    @property
+    def refused_rows(self) -> tuple[RefusedRows, ...]:
+        """Rows the streamed presets declare that this adapter does not stream."""
+        return tuple(refused for state in self._preset_streams for refused in state.layout.refused)
+
+    @property
     def poll_interval_s(self) -> float:
         """Return the active polling interval in seconds."""
         return self._active_poll_interval_s
@@ -388,12 +641,17 @@ class BrainFlowAdapter:
     def connect(self, serial_port: str | None = None, mac_address: str | None = None) -> None:
         """Open the catalogued BrainFlow board for this device on a user-local runtime.
 
+        A replay (``playback``) opens BrainFlow's playback board with this board as its
+        ``master_board`` instead, under the same guards.
+
         Raises
         ------
         DeviceNotIntegratedError
             If the catalogue records no local BrainFlow path for the device. BrainFlow reads
             board ``-1`` as its synthetic board, so opening one here would answer with
             generated samples under the device's name.
+        DeviceHasNoStreamError
+            If the board declares no row this adapter can stream; it is not opened.
         LocalHardwareRuntimeRequiredError
             If the process runs under the hosted production profile where local hardware
             transports are disabled.
@@ -408,14 +666,23 @@ class BrainFlowAdapter:
             raise RuntimeError(
                 "brainflow not installed. Install with: pip install 'fluctara[devices]'"
             )
+        layouts = self._resolve_layouts()
+        if not layouts:
+            raise DeviceHasNoStreamError(self._info)
         self._params = BrainFlowInputParams()
         if serial_port:
             self._params.serial_port = serial_port
         if mac_address:
             self._params.mac_address = mac_address
+        board_id = self._info.board_id
+        if self._playback is not None:
+            for preset, path in self._playback.files.items():
+                setattr(self._params, _PLAYBACK_FILE_PARAMS[preset], str(path))
+            self._params.master_board = board_id
+            board_id = BoardIds.PLAYBACK_FILE_BOARD.value
 
         try:
-            self._board = BoardShim(self._info.board_id, self._params)
+            self._board = BoardShim(board_id, self._params)
             self._board.prepare_session()
         except ImportError as exc:
             # An importable BrainFlow can still fail while loading native
@@ -424,7 +691,16 @@ class BrainFlowAdapter:
             self._board = None
             raise RuntimeError(f"brainflow unusable in this environment: {exc}") from exc
         self._session += 1
-        self._preset_streams = self._build_preset_streams()
+        self._preset_streams = [self._make_preset_state(layout) for layout in layouts]
+        for refused in self.refused_rows:
+            logger.info(
+                "BrainFlow board_id=%s preset=%s does not stream %s rows %s: %s",
+                self._info.board_id,
+                refused.preset,
+                refused.descriptor_key,
+                refused.rows,
+                refused.reason,
+            )
         max_rate = max(
             (state.layout.sample_rate_hz for state in self._preset_streams),
             default=float(self._info.sample_rate),
@@ -602,6 +878,9 @@ class BrainFlowAdapter:
         """
         channels = [data[ch].tolist() for ch in state.layout.row_indices]
         extensions, quality = self._build_timestamp_extensions(state, data, arrival_ns)
+        # Every path that builds frames (the live stream, its chunk consumers and the bench
+        # recorder, and recorded-session replay) marks the driver's placeholders the same way.
+        quality.extend(not_reported_quality(state.layout, channels))
         state.sequence += 1
         return state.factory.build(
             channels,
@@ -622,7 +901,7 @@ class BrainFlowAdapter:
         list
             One stream per preset, each with its frame sequence at zero.
         """
-        return self._build_preset_streams()
+        return [self._make_preset_state(layout) for layout in self._resolve_layouts()]
 
     def _poll_loop(
         self,
@@ -666,10 +945,15 @@ class BrainFlowAdapter:
             self._stop_event.wait(poll_s)
 
     def _fallback_preset_streams(self) -> list[_PresetStreamState]:
-        """Build a default EEG-only preset layout from catalogue metadata before connect()."""
+        """Build a default EEG-only preset stream from catalogue metadata before connect()."""
+        layout = self._fallback_layout()
+        return [] if layout is None else [self._make_preset_state(layout)]
+
+    def _fallback_layout(self) -> BrainFlowPresetLayout | None:
+        """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
-            return []
-        layout = BrainFlowPresetLayout(
+            return None
+        return BrainFlowPresetLayout(
             preset=0,
             preset_label="default",
             sample_rate_hz=float(self._info.sample_rate),
@@ -685,23 +969,30 @@ class BrainFlowAdapter:
             modalities=("eeg",),
             timestamp_channel=None,
         )
-        return [self._make_preset_state(layout)]
 
-    def _build_preset_streams(self) -> list[_PresetStreamState]:
-        """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows."""
+    def _resolve_layouts(self) -> list[BrainFlowPresetLayout]:
+        """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
+
+        A replay keeps only the presets it has recordings for.
+        """
         layouts = describe_brainflow_presets(
             self._info.board_id,
             fallback_rate_hz=float(self._info.sample_rate),
+            presets=None if self._playback is None else set(self._playback.files),
         )
-        if not layouts:
-            return self._fallback_preset_streams()
-        return [self._make_preset_state(layout) for layout in layouts]
+        if layouts:
+            return layouts
+        fallback = self._fallback_layout()
+        return [] if fallback is None else [fallback]
 
     def _make_preset_state(self, layout: BrainFlowPresetLayout) -> _PresetStreamState:
         stream_id = (
             self.stream_id if layout.preset == 0 else f"{self.stream_id}:{layout.preset_label}"
         )
-        source_kind = "brainflow.eeg" if layout.modalities == ("eeg",) else "brainflow.multimodal"
+        content = "eeg" if layout.modalities == ("eeg",) else "multimodal"
+        replay = self._playback is not None
+        # A replay is simulated on every path: its source kind, its flag and its clock.
+        source_kind = f"brainflow.playback.{content}" if replay else f"brainflow.{content}"
         factory = SignalFrameFactory(
             stream_id=stream_id,
             source_id=f"brainflow:{self._info.device_type.value}",
@@ -709,7 +1000,7 @@ class BrainFlowAdapter:
             channels=layout.channels,
             sample_rate_hz=layout.sample_rate_hz,
             epoch_id=f"brainflow-session-{self._session}-{layout.preset_label}-{uuid4().hex}",
-            simulated=False,
+            simulated=replay,
             model=self._info.display_name,
         )
         return _PresetStreamState(layout=layout, stream_id=stream_id, factory=factory)

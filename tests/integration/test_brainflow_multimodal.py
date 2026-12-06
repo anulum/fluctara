@@ -216,12 +216,14 @@ def test_dynamic_preset_discovery_and_adaptive_poll_intervals() -> None:
 
     emotibit_presets = describe_brainflow_presets(BoardIds.EMOTIBIT_BOARD.value)
     assert len(emotibit_presets) == 3
+    # The ancillary battery row carries EmotiBit's B% battery-percent tag (a cited unit).
     assert {m for p in emotibit_presets for m in p.modalities} == {
         "accel",
         "gyro",
         "ppg",
         "eda",
         "temperature",
+        "battery",
         "marker",
     }
     assert describe_brainflow_presets(999_999) == []

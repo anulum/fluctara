@@ -136,6 +136,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `/sensory/` layers script stops its organ animation either when the page sets `data-motion="reduced"` or, when nothing has set that attribute, when the operating system asks for reduced motion. With `sensory-map.js` loaded, the map always sets the attribute first, so no test reached the second path.
 - `test_atlas_motion_follows_the_os_preference_without_the_sensory_map` blocks `sensory-map.js` and checks that nothing sets `data-motion`. The layers script must then stay still under a reduced-motion preference, with the diaphragm at rest, and animate without one. There must be no page error.
 - With the media-query fallback removed from `sensory-layers.js`, the reduced-motion case fails, while the existing atlas test still passes.
+### Fixed (2026-12-05 — EMG, ECG and EOG rows can no longer reach EEG consumers)
+
+- `signal_frame_to_device_data` read every microvolt or "potential" channel as EEG. An EMG, ECG or EOG row in a frame would therefore have joined `eeg_channels`, the EVS samples and the closed loop's band powers. Such rows now project to `emg_channels`, `ecg_channels` and `eog_channels`; impedance and battery rows project to `impedance_channels` and `battery_channels`.
+- No adapter produced these rows before the BrainFlow change below, so no recorded data was affected.
+- A test feeds the same 6 Hz theta packets to the real closed loop on one row of each kind. Only the EEG row fires the focus rule; with the old predicate, every row fires it.
+
+### Added (2026-12-05 — BrainFlow ExG, impedance and battery rows with cited units, and recording replay)
+
+- **ExG rows.** The BrainFlow adapter streams EMG, ECG and EOG rows, in microvolts as BrainFlow documents.
+  - BrainFlow lists one physical row under several ExG keys when the electrode's use depends on placement (Cyton, Explore, FreeEEG, the synthetic board). Such a row is EEG.
+  - A row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG rows).
+- **Impedance and battery rows** stream only where the board's driver or firmware states the unit:
+  - Ganglion impedance (dongle, native and WiFi) in kΩ.
+  - EmotiBit battery in percent.
+  - Muse S Athena battery in percent.
+  - Every other such row is refused and listed on the layout. This includes the synthetic board's generated values and ANT Neuro's impedance.
+  - Each unit names its source file and lines in the adapter.
+- **Unmeasured values.** The driver writes 0 before the device first reports. Those samples now carry a `not_reported` quality mark naming the channel and the count, so an unmeasured electrode is never read as perfect contact.
+  - The mark is added where every frame is built (`BrainFlowAdapter.build_frame`), so the live stream, the bench recorder and a replayed bench capture all carry it.
+  - The mark is a `warning`. The acquisition monitor reads any `invalid` mark as making the whole frame untrusted, and these rows share a frame with measured channels. An `invalid` mark would have held a live Ganglion's EEG whenever no impedance check runs and latched the closed loop off; tests prove the EEG and EmotiBit's EDA stay admitted.
+- **Boards with nothing to stream.** A board that declares no streamable row is refused at connect (`DeviceHasNoStreamError`, a `DeviceNotIntegratedError`). It is never opened as an empty stream.
+- **Recording replay.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, in-process only; `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it.
+  - A replay is subject to the same production-profile refusal as hardware, and needs the `PUR-BIOMETRIC` choice.
+  - Every frame of a replay is simulated: its source flag, its clock and its source kind (`brainflow.playback.*`). The connection reports `qualification: simulated` and `simulated: true`.
+  - The closed loop's trust receipts now record each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
+- **Changed expectation.** EmotiBit's ancillary preset now carries its battery row, so its modalities include `battery`.
 
 ### Changed (2026-12-04 — Shorter CI critical path: fourteen coverage shards and a parallel figure-sweep gate)
 

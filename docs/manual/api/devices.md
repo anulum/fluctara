@@ -49,7 +49,7 @@ These profiles make calibrated browser execution possible; they do not qualify a
 | POST   | `/connect`    | `ConnectRequest`    | Connect a synthetic source (`eeg_frequency_hz` or `hr_bpm`) or a server-connectable physical device. A physical device needs `discovery_device_id` of a present or degraded descriptor with the same `catalogue_type`, a `PUR-DEVICE` grant, and `allow_unqualified_device` for an unrecognised device; optional `serial_port` and `mac_address` reach the adapter. 409 for a device without an adapter or without a usable descriptor, 404 for an unknown descriptor, 400 when the adapter cannot open the device. |
 | POST   | `/disconnect` | `DisconnectRequest` | Disconnect a device by `device_id`. Returns `{"status": "disconnected"}`. 404 if the device is not found.                                                                                                                   |
 | GET    | `/status`     | ---                 | Summary of all active connections: device IDs, types, connection timestamps, and streaming state.                                                                                                                           |
-| GET    | `/data`       | ---                 | Return the latest data frame from all connected devices. Fields include canonical `frame` plus compatibility `eeg_channels`, `sample_rate`, `hr_rr_ms`, and `timestamp` values. Returns nulls when no device is streaming.  |
+| GET    | `/data`       | ---                 | Return the latest data frame from all connected devices. Fields include canonical `frame` plus compatibility `eeg_channels`, `sample_rate`, `hr_rr_ms`, and `timestamp` values, and one key per further modality (see [BrainFlow rows](#brainflow-rows)). Returns nulls when no device is streaming.  |
 
 ### Request Models
 
@@ -185,6 +185,43 @@ The routes above refuse operations on devices the catalogue records as unreachab
 - A stream that dies ends instead of freezing (since 2026-11-25). When a BrainFlow board's transport fails while streaming (a USB or radio drop, or its session released), the adapter marks itself disconnected and reports the loss once. The orchestrator then drops the connection and its latest sample, so neither the device status nor the latest reading shows it and `/ws/devices` stops sending its frames; it unplugs the stream from the closed-loop coordinator, which zeroes any Kuramoto slots bound to it; and it records the loss for the device's owner. This holds from the stream's first poll, and a board whose stream fails to start is released and its connect fails. Reconnecting is an explicit connect. The LSL adapter, not yet behind a route, opens its inlet without automatic recovery and ends the same way when its source vanishes or the stream stays silent past its stall bound (2 s by default); a stream without a positive, finite nominal sample rate is refused at connect, since canonical frames need one.
 - `ApolloNeuroAdapter` publishes the band's modes and refuses to connect or to deliver one: the band takes vibration patterns over a protocol it does not publish.
 - The EmotiBit, Spire, Mendi and Emotiv classes are payload normalisers, not transports: they turn a payload somebody else received into the field names the pipeline uses. They open a *session*, which says the normaliser is ready, and never a connection.
+
+## BrainFlow rows
+
+The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, preset by preset (since 2026-12-05 for the rows below the first table row).
+
+| Descriptor key | Measure | Unit | Compatibility key |
+|---|---|---|---|
+| `eeg_channels` | `eeg.potential` | µV | `eeg_channels` |
+| `emg_channels` | `emg.potential` | µV | `emg_channels` |
+| `ecg_channels` | `ecg.potential` | µV | `ecg_channels` |
+| `eog_channels` | `eog.potential` | µV | `eog_channels` |
+| `resistance_channels` (cited boards only) | `electrode.impedance` | kΩ | `impedance_channels` |
+| `battery_channel` (cited boards only) | `device.battery_charge` | % | `battery_channels` |
+
+- **ExG units.** BrainFlow returns ExG rows in microvolts "wherever possible" (BrainFlow 5.24.0, `docs/DataFormatDesc.rst:9`).
+- **Shared ExG rows.** BrainFlow lists one physical row under several ExG keys when the electrode's use depends on where it is placed (Cyton, Explore, FreeEEG, the synthetic board). Such a row is EEG, the first key that names it. A row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG rows).
+- **Impedance and battery units** differ by board, so a row streams only where a primary source states its unit:
+
+  | Board | Row | Unit | Source |
+  |---|---|---|---|
+  | Ganglion (dongle, native, WiFi) | impedance | kΩ | Ganglion firmware 3.0.2 (`OpenBCI_Ganglion_Library.cpp:440-441`, `:446-460`, `:496-506`) and BrainFlow's Ganglion drivers |
+  | EmotiBit | battery | % | BrainFlow `emotibit/emotibit.cpp:364-366`, the `B%` battery-percent tag |
+  | Muse S Athena | battery | % | BrainFlow `muse/muse_athena.cpp:752-754`, `MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR` |
+
+  - Every other impedance or battery row is refused and listed in the adapter's `refused_rows` with the reason `unit_not_cited`. This covers the synthetic board's generated values and ANT Neuro's impedance.
+  - The adapter module records the exact driver lines for each unit.
+- **Unmeasured values.** These drivers write 0 until the device first reports (Ganglion until an impedance check measures the electrode). The samples keep the value the board sent, and the frame marks the channel `not_reported`, severity `warning`, with the count of such samples. An unmeasured electrode never reads as perfect contact.
+  - The mark is a `warning` because the acquisition monitor reads any `invalid` mark as making the whole frame untrusted. These rows share a frame with measured channels (a Ganglion's EEG, an EmotiBit's EDA), which must stay usable for the closed loop.
+- **Boards with nothing to stream.** A board whose descriptor maps no row the adapter can stream is refused at connect with `DeviceHasNoStreamError`, a `DeviceNotIntegratedError`. It is never opened as an empty stream.
+
+### Replaying a recording
+
+- **What it does.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, with the recorded board as `master_board`.
+  - It maps each preset (0 default, 1 auxiliary, 2 ancillary) to a file `DataFilter.write_file` wrote; preset 0 is required.
+  - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
+- **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
+- **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The connection reports `qualification: simulated` and `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 
 ## Standalone device compatibility routes
 

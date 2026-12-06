@@ -45,7 +45,7 @@ from fluctara.devices.errors import (
     LocalHardwareRuntimeRequiredError,
 )
 from fluctara.devices.frames import signal_frame_to_device_data
-from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
 from fluctara.devices.neuro.lsl_adapter import (
     DEFAULT_TIME_CORRECTION_INTERVAL_S,
     LslAdapter,
@@ -73,6 +73,7 @@ class DeviceConnection:
     last_sample_time: float | None = None
     owner: str | None = None
     capability_device_id: str | None = None
+    simulated: bool = False
 
 
 class DeviceOrchestrator:
@@ -170,6 +171,7 @@ class DeviceOrchestrator:
         lsl_resolve_timeout_s: float = 5.0,
         lsl_stall_timeout_s: float = 2.0,
         lsl_time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
+        brainflow_playback: BrainFlowPlayback | None = None,
     ) -> dict[str, Any]:
         """Connect a device and route its stream into the pipelines.
 
@@ -180,18 +182,26 @@ class DeviceOrchestrator:
         connection — the multi-user REST/WebSocket surfaces always pass the
         authenticated user, so one account can neither read nor disconnect
         another's device.
+
+        ``brainflow_playback`` replays a recording of the catalogued BrainFlow board instead
+        of opening it, under the same production-profile and ``PUR-BIOMETRIC`` rules. The
+        connection then reports itself simulated, as does every frame it delivers.
         """
         info = self._catalog.get(device_type)
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
+        if brainflow_playback is not None and not info.brainflow_connectable:
+            raise ValueError(f"{info.display_name} has no BrainFlow path to replay a recording")
 
+        synthetic_type = device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
         conn = DeviceConnection(
             device_info=info,
             owner=owner,
             capability_device_id=capability_device_id,
+            simulated=synthetic_type or brainflow_playback is not None,
         )
 
-        if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR):
+        if synthetic_type:
             if device_type == DeviceType.SYNTHETIC_EEG:
                 eeg_config = eeg_config or SyntheticEEGConfig()
             else:  # SYNTHETIC_HR (the outer guard admits only these two)
@@ -221,11 +231,12 @@ class DeviceOrchestrator:
                 )
                 adapter.connect()
             else:
-                adapter = (
-                    BrainFlowAdapter(info, poll_interval_s=poll_interval_s)
-                    if poll_interval_s is not None
-                    else BrainFlowAdapter(info)
-                )
+                options: dict[str, Any] = {}
+                if poll_interval_s is not None:
+                    options["poll_interval_s"] = poll_interval_s
+                if brainflow_playback is not None:
+                    options["playback"] = brainflow_playback
+                adapter = BrainFlowAdapter(info, **options)
                 adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
             stream_did: str = conn.device_id
@@ -253,7 +264,7 @@ class DeviceOrchestrator:
             # No catalogue device is hardware-qualified; a reached adapter is not a qualification.
             "qualification": (
                 IntegrationStatus.SIMULATED.value
-                if device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
+                if conn.simulated
                 else IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED.value
             ),
         }
@@ -399,6 +410,7 @@ class DeviceOrchestrator:
                     "last_sample_time": conn.last_sample_time,
                     "connected_at": conn.connected_at,
                     "capability_device_id": conn.capability_device_id,
+                    "simulated": conn.simulated,
                 }
         return {"connections": connections}
 

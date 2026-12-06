@@ -225,6 +225,16 @@ def _is_ibi_channel(measure_id: str, unit_ucum: str) -> bool:
     return any(tok in m for tok in ("rr", "ibi", "interbeat")) and u in {"ms", "s"}
 
 
+#: Projected keys of the ExG rows that are not EEG. They carry microvolt potentials too, so they
+#: are matched before :func:`_is_eeg_channel`, which reads any potential or microvolt channel as
+#: EEG; otherwise EMG, ECG and EOG rows would feed EEG band powers.
+_NON_EEG_EXG_KEYS: dict[str, str] = {
+    "emg.potential": "emg_channels",
+    "ecg.potential": "ecg_channels",
+    "eog.potential": "eog_channels",
+}
+
+
 def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
     m = measure_id.lower()
     u = unit_ucum.lower()
@@ -234,6 +244,9 @@ def _is_eeg_channel(measure_id: str, unit_ucum: str) -> bool:
 def _auxiliary_modality_key(measure_id: str) -> str | None:
     """Map an auxiliary canonical measure identifier to its projected payload key."""
     m = measure_id.lower()
+    # Before the EDA test: "impedance" contains "eda".
+    if "impedance" in m:
+        return "impedance_channels"
     if "ppg" in m:
         return "ppg_channels"
     if "eda" in m or "conductance" in m:
@@ -246,6 +259,8 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
         return "gyro_channels"
     if "marker" in m:
         return "marker_channels"
+    if "battery" in m:
+        return "battery_channels"
     return None
 
 
@@ -264,6 +279,8 @@ def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
                 ibi_ms = float(raw) * scale
                 if 200.0 <= ibi_ms <= 3000.0:
                     rr_intervals_ms.append(ibi_ms)
+        elif (exg_key := _NON_EEG_EXG_KEYS.get(descriptor.measure_id.lower())) is not None:
+            auxiliary.setdefault(exg_key, []).append(values)
         elif _is_eeg_channel(descriptor.measure_id, descriptor.unit_ucum):
             eeg_channels.append(values)
         else:

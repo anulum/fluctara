@@ -63,3 +63,19 @@ class DeviceNotIntegratedError(RuntimeError):
             f"({info.integration.value}). {requirements}".strip()
         )
         self.info = info
+
+
+class DeviceHasNoStreamError(DeviceNotIntegratedError):
+    """The board declares no row the adapter can stream, so it is never opened.
+
+    Opening it would only deliver an empty stream. It is a :class:`DeviceNotIntegratedError`,
+    so every surface that refuses an unreachable device refuses this one the same way.
+    """
+
+    def __init__(self, info: DeviceInfo) -> None:
+        """Name the device and say why it stays closed."""
+        RuntimeError.__init__(
+            self,
+            f"{info.display_name} declares no row this adapter can stream, so it was not opened.",
+        )
+        self.info = info

@@ -25,7 +25,7 @@ from fluctara.closedloop.state_metrics import (
 )
 from fluctara.closedloop.trust import ControlTrustGate, TrustDecision
 from fluctara.contracts.frames import SignalFrame
-from fluctara.devices.acquisition import AcquisitionMonitor
+from fluctara.devices.acquisition import AcquisitionMonitor, AcquisitionObservation
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.sensor_projector import (
     ChannelProjectionConfig,
@@ -793,11 +793,18 @@ class ClosedLoopCoordinator:
             retention_policy_ref=None,
         )
         decision = self._trust.evaluate(observation)
-        self._record_trust(decision)
+        self._record_trust(decision, observation)
         return decision.admits_command, decision
 
-    def _record_trust(self, decision: TrustDecision) -> None:
-        """Append one trust receipt, bounded like the adaptation history."""
+    def _record_trust(
+        self, decision: TrustDecision, observation: AcquisitionObservation | None = None
+    ) -> None:
+        """Append one trust receipt, bounded like the adaptation history.
+
+        A receipt for a frame keeps the frame's source kind and simulated flag, so a replayed
+        or generated frame is never recorded as live device data; a hold without a frame
+        records ``None`` for both.
+        """
         receipt = {
             "timestamp": time.time(),
             "admission": decision.admission.value,
@@ -805,6 +812,8 @@ class ClosedLoopCoordinator:
             "state": None if decision.state is None else decision.state.value,
             "consecutive_untrusted": decision.consecutive_untrusted,
             "stale_ns": decision.stale_ns,
+            "source_kind": None if observation is None else observation.source_kind,
+            "source_simulated": None if observation is None else observation.source_simulated,
         }
         with self._lock:
             self._trust_events.append(receipt)

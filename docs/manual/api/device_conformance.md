@@ -49,9 +49,9 @@ Canonical delivery evidence for actuators; sensor-only adapters may yield none.
 
 ## Canonical Adapter Frames
 
-`ReplayDevice`, `SignalReplay.frames()`, `BrainFlowAdapter` and `LslAdapter` emit canonical signal frames. Replay is explicitly simulated. BrainFlow and LSL use host-monotonic receipt time unless a separate clock authority exists; LSL source timestamps are therefore not promoted to device time.
+`ReplayDevice`, `SignalReplay.frames()`, `BrainFlowAdapter` and `LslAdapter` emit canonical signal frames. Replay is explicitly simulated, including a BrainFlow recording replayed through `BrainFlowPlayback` (source kind `brainflow.playback.*`). BrainFlow and LSL use host-monotonic receipt time unless a separate clock authority exists; LSL source timestamps are therefore not promoted to device time.
 
-The device orchestrator and closed-loop coordinator accept canonical frames. The orchestrator exposes a compatibility projection for existing clients with `frame` containing the complete canonical record plus legacy `eeg_channels`, `sample_rate` and `timestamp` fields. New consumers should use `frame`.
+The device orchestrator and closed-loop coordinator accept canonical frames. The orchestrator exposes a compatibility projection for existing clients with `frame` containing the complete canonical record plus legacy `eeg_channels`, `sample_rate` and `timestamp` fields. EMG, ECG and EOG rows project to `emg_channels`, `ecg_channels` and `eog_channels`, never to `eeg_channels`. New consumers should use `frame`.
 
 ## CLI
 
