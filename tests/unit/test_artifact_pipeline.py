@@ -202,8 +202,11 @@ def test_coordinator_artifact_pipeline_cleans_eeg_vetoes_blinks_and_resets() -> 
         def add_rr_interval(self, ms: float) -> None:
             self.rr.append(ms)
 
-        def eeg_band_powers(self, _window: list[float]) -> dict[str, float]:
-            return {"alpha": 0.1, "theta": 0.9}
+        def eeg_band_powers(
+            self, _window: list[float], sample_rate: float | None = None
+        ) -> dict[str, float]:
+            del sample_rate
+            return {"delta": 0.0, "theta": 0.9, "alpha": 0.1, "beta": 0.0, "smr": 0.0}
 
         def analyze_hrv(self) -> None:
             return None
@@ -310,8 +313,11 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
         def add_rr_interval(self, ms: float) -> None:
             self.rr.append(ms)
 
-        def eeg_band_powers(self, _window: list[float]) -> dict[str, float]:
-            return {"alpha": 0.1, "theta": 0.9}
+        def eeg_band_powers(
+            self, _window: list[float], sample_rate: float | None = None
+        ) -> dict[str, float]:
+            del sample_rate
+            return {"delta": 0.0, "theta": 0.9, "alpha": 0.1, "beta": 0.0, "smr": 0.0}
 
         def analyze_hrv(self) -> None:
             return None
@@ -368,10 +374,14 @@ def test_session_orchestrator_honours_attached_artifact_pipeline_and_preserves_r
     assert tel_adapt_ok["state"] == SessionState.ENTRAINING.value
     assert len(evs.samples) == 128
 
-    tel_ok = orch._tick_entraining({"eeg_channels": clean_eeg, "hr_rr_ms": 810.0})
+    # The rules run once per second of EEG (the adaptation tick): the first 0.5 s block
+    # falls short of the tick, the second completes it and fires the adaptation.
+    tel_short = orch._tick_entraining({"eeg_channels": clean_eeg, "hr_rr_ms": 810.0})
+    assert tel_short.get("adaptation") is None
+    tel_ok = orch._tick_entraining({"eeg_channels": clean_eeg, "hr_rr_ms": 808.0})
     assert tel_ok.get("adaptation") is not None
-    assert len(evs.samples) == 256
-    assert bio.rr == [815.0, 820.0, 812.0, 810.0]
+    assert len(evs.samples) == 384
+    assert bio.rr == [815.0, 820.0, 812.0, 810.0, 808.0]
 
 
 def test_auto_mains_25_sample_packets_and_gravity_dc_tilt_via_pyo3() -> None:

@@ -81,6 +81,65 @@ Callers may opt in to attaching a real-time multi-channel artifact conditioning 
 
 The Rust `ClosedLoopController` evaluates four rules, each against one 0–1 estimate:
 
+
+### Concurrent headsets: one combined estimate per adaptation tick (since 2026-12-06)
+
+**Behaviour change, also for one headset.** The rules now run once per tick, and focus is computed from relative
+band powers pooled over every usable channel of every contributing headset:
+
+- **Before:** the rules ran on every packet, and focus was alpha / (theta + 0.1) on the *absolute* powers of the
+  first channel with a full window.
+- **Why the old focus was wrong.** It depended on gain and amplitude. At 0.5 µV, a window with an alpha/theta ratio
+  of 0.93 read 0.19, below the `focus_low_smr` threshold.
+- **The same window now reads 0.91.** At 2 µV it is 0.74 (0.61 before), and at 0.5 µV 0.91 (0.19 before). Theta- and
+  alpha-dominant windows are unchanged (0.23 and 1.0).
+- **The 0.4 threshold was re-validated on real EEG.** PhysioNet EEGMMIDB S001, eyes-open and eyes-closed baselines,
+  frontal and parieto-occipital channels pooled: eyes open, 12% of windows below 0.4 (11% on the posterior channel
+  before); eyes closed, 0%. A frontal first channel, as before, fired on 35% of eyes-open windows.
+
+- **The adaptation tick.** A tick falls every 1.0 s of *session time*. Each stream's clock is its sample count
+  divided by its rate, anchored so that its first packet ends at the session clock; the session clock is the latest
+  of them. The number of evaluations therefore never grows with the number of headsets (two headsets at 10 packets
+  a second for 10 s: 10 evaluations). Without EEG, every packet is evaluated, as cardiac input always was.
+- **Live sessions** (any non-simulated EEG stream, or a legacy dictionary) also need 0.9 s of wall time since the
+  last evaluated tick. A burst of buffered data, for example after a reconnect, is evaluated once on its latest
+  windows, and the skipped ticks are logged as `eeg_ticks_coalesced`. A replay keeps the pure data-time tick, so an
+  offline shadow qualification sees every tick.
+- **The combination** (`pooled_channel_relative_v1`, `fluctara.closedloop.combination`). Each full channel's band
+  powers become relative powers over 0.5–30 Hz (delta, theta, alpha, beta). Every accepted rate (64 Hz and up)
+  observes that range in full, so headsets at different rates and gains are comparable. The usable channels of all
+  contributing headsets are pooled with equal weight, so a headset's weight is its share of usable channels. Gamma
+  joins only when every contributor samples at 200 Hz or more. Alpha and theta follow Klimesch (1999),
+  doi:10.1016/S0165-0173(98)00056-3; reporting the channels and how they were pooled follows Keil et al. (2014),
+  doi:10.1111/psyp.12147.
+- **Usable channels.** A channel is usable when its window is full, finite (no dropout) and not flat. A channel that
+  has not filled is passed over. Amplitude artefacts are not judged here: real EEG routinely exceeds the analyser's
+  150 µV peak-to-peak heuristic (eyes-closed alpha does). An attached artefact pipeline rejects blinks and movement,
+  and its vetoed blocks never reach the windows.
+- **Who contributes.** With two or more headsets, a headset contributes when its window:
+    - ended within 1.5 s of the tick (otherwise `stale`);
+    - overlaps the newest window by half the shorter one (otherwise `unaligned`);
+    - was anchored to within a quarter of its window (otherwise `clock_uncertain`).
+
+  A lone headset defines the clock. A headset with no usable channel is excluded as `quality_no_usable_channels`.
+  An excluded headset contributes again after two good ticks.
+- **Restarts.** A headset that still delivers but lags by more than 1.5 s (drift, lost samples, or a resume after a
+  drop) is `realigned`: its windows restart. A rate change (`rate_changed`), an unusable rate (`rate_unusable`), an
+  unplug (`unplugged`) and eviction (`evicted`) are logged as exclusions too.
+- **No usable headset.** Focus is unavailable (NaN to the rules), so the focus rule cannot fire, and
+  `eeg_combination_unavailable` is logged. The cardiac rules keep running.
+- **Provenance.** Every adaptation event carries `eeg_combination`, the same object `eeg_combination()` returns:
+    - the rule and the denominator band;
+    - each contributor's stream, source kind, rate, channels, weight, window end, timing uncertainty and relative
+      profile;
+    - the combined profile and focus;
+    - each excluded stream with its reason. A replayed session seen beside live headsets is listed as
+      `replay_not_commandable` and never combined.
+
+  `evs_score` is the contributors' latest EVS scores weighted by channel share. The status reports `eeg_session_s`,
+  `eeg_streams` (each stream's membership) and `eeg_membership_log` (the last 50 joins, exclusions, rejoins,
+  coalesced ticks and unavailable ticks). `start()` and an erasure clear them.
+
 | Rule | Reads | Fires when | Adjustment |
 |------|-------|------------|------------|
 | `stress_high_reduce_freq` | stress | above 0.7 | −2 Hz |
@@ -88,13 +147,13 @@ The Rust `ClosedLoopController` evaluates four rules, each against one 0–1 est
 | `focus_low_smr` | focus | below 0.4 | +4 Hz |
 | `arousal_high_alpha` | arousal | above 0.8 | −4 Hz |
 
-The coordinator builds the estimates from each packet, with the same definitions as the standalone-compatible loop
-(`fluctara.closedloop.state_metrics`):
+The coordinator builds the estimates once per adaptation tick (below), with the definitions of the
+standalone-compatible loop (`fluctara.closedloop.state_metrics`) for stress, coherence and arousal:
 
 - **stress** — 1 − RMSSD / 50 ms, clamped to 0–1, from the HRV analyzer;
 - **coherence** — the spectral HRV coherence (as the breath pacer measures it) of the RR intervals the packets
   carried in the last 64 s, available once they span 25 s;
-- **focus** — alpha / (theta + 0.1), capped at 1, from the latest EEG window's band powers;
+- **focus** — alpha / (theta + 0.01), capped at 1, from the tick's combined *relative* band powers (below);
 - **arousal** — 0.3 below 60 bpm, 0.5 below 80, 0.7 below 100, else 0.9, from the mean heart rate.
 
 An estimate whose inputs are missing is unavailable: the rules receive NaN, which never fires a rule, and the

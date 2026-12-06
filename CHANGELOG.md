@@ -14,6 +14,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-06 — Concurrent EEG headsets give one combined estimate per adaptation tick)
+
+- **Behaviour change, also for one headset.**
+  - **The tick.** The closed-loop rules now run once per adaptation tick (1.0 s of session time), not on every packet.
+  - **The focus estimate.** Focus is alpha / (theta + 0.01) on *relative* band powers (0.5–30 Hz), pooled over every usable channel of every contributing headset. Before, it was alpha / (theta + 0.1) on the absolute powers of the first full channel.
+  - **Why.** The old focus depended on gain: a 0.5 µV window with an alpha/theta ratio of 0.93 read 0.19 and fired `focus_low_smr`; it now reads 0.91. At 2 µV it is 0.74 (0.61 before). Theta- and alpha-dominant windows are unchanged.
+  - **The 0.4 threshold was re-validated** on real EEG (PhysioNet EEGMMIDB S001 baselines): eyes open, 12% of windows below 0.4 (a posterior first channel: 11% before); eyes closed, 0%.
+- **Session clock.** A stream's clock is its sample count over its rate, anchored so that its first packet ends at the session clock. Two headsets at 10 packets a second for 10 s give 10 evaluations, not 200. Without EEG, every packet is still evaluated.
+- **Live wall guard.** A live session also needs 0.9 s of wall time between evaluated ticks, so a buffered burst is evaluated once (`eeg_ticks_coalesced`). A replay keeps every data-time tick.
+- **The combination.** `fluctara.closedloop.combination` (`pooled_channel_relative_v1`) has a 0.5–30 Hz denominator that every accepted rate observes, so rates and gains are comparable. Usable channels are full, finite and not flat (amplitude artefacts are left to an attached artefact pipeline, because real EEG exceeds the analyser's 150 µV heuristic). Gamma is pooled only when every contributor is at 200 Hz or above.
+- **Who contributes.** A headset that is `stale`, `unaligned`, `clock_uncertain` or without usable channels is excluded and rejoins after two good ticks. A lagging one is `realigned`. A lone headset defines the clock. With no usable headset, focus is unavailable and only the cardiac rules can fire.
+- **Provenance.** Events carry `eeg_combination`, with contributors, channels, weights, windows, profiles and exclusions. `ClosedLoopCoordinator.eeg_combination()` returns it. The status adds `eeg_session_s`, `eeg_streams` and `eeg_membership_log`. `evs_score` is the contributors' channel-weighted latest EVS. A replay beside live headsets is listed as `replay_not_commandable`.
+- **For tests.** `ClosedLoopCoordinator(monotonic=...)` accepts the wall clock. `tests/closedloop_clock_support.PacedClock` stands for real-time delivery in tests that send live data faster than real time. Tests that pinned per-packet evaluation or first-channel focus now pin the tick and the pooled relative focus.
+
 ### Fixed (2026-12-06 — Concurrent EEG streams never share one EVS window)
 
 - The closed-loop coordinator fed channel 0 of every EEG packet into its one EVS scorer, so two headsets filled one EVS window with two devices' samples, possibly at two rates. Now the first EEG stream of a session is scored by the scorer the coordinator was given, exactly as one headset always was, and every other stream by its own scorer: same window, interval, artefact threshold and target, at its own rate, without the first stream's baseline, in a least-recently-used table of at most 16 streams. A first stream that changes rate or is unplugged moves on to its own scorer instead of continuing the attached scorer's window. `EVSScorer.sibling(rate)` builds the per-stream scorers, `ClosedLoopCoordinator.evs_streams()` lists them, the status reports `evs_streams` and `evs_primary_retired`, and `eeg_stream_key` is now public.

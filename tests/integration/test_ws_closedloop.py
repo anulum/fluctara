@@ -19,6 +19,7 @@ from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from tests.closedloop_clock_support import PacedClock
 
 _HAS_RUST = find_spec("fluctara_engine") is not None
 
@@ -41,7 +42,8 @@ def _ws_url(path: str) -> str:
 def _fresh_client() -> TestClient:
     global _token
     reset_coordinators()
-    set_coordinator("test", ClosedLoopCoordinator())
+    # Tests send live data faster than real time; the paced clock stands for real delivery.
+    set_coordinator("test", ClosedLoopCoordinator(monotonic=PacedClock()))
     c = TestClient(create_app())
     if _token is None:
         _token = create_token("test", _AUTH_SECRET)

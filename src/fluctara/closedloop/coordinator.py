@@ -17,7 +17,12 @@ from collections import OrderedDict, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from fluctara.biometrics.processing import band_power_window, declared_eeg_rate
+from fluctara.biometrics.processing import (
+    LEGACY_EEG_SAMPLE_RATE_HZ,
+    band_power_window,
+    declared_eeg_rate,
+)
+from fluctara.closedloop import combination as combo
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.state_metrics import (
     RULE_METRICS,
@@ -37,6 +42,8 @@ from fluctara.devices.sensor_projector import (
 from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fluctara.closedloop.state_mirror import (
         ClosedLoopBarrier,
         ClosedLoopStateMirror,
@@ -87,6 +94,17 @@ class _EegStreamRings:
 
     rate: float | None
     rings: list[deque[float]]
+    #: Session-clock time (s) of the stream's first sample since it was (re)anchored.
+    anchor_s: float = 0.0
+    #: Samples per channel received since the anchor; with the rate, the stream's data clock.
+    samples: int = 0
+    #: Timing uncertainty of the anchor (s): the duration of the packet it was anchored on.
+    uncertainty_s: float = 0.0
+    channel_ids: tuple[str, ...] = ()
+    #: Whether the stream's frames are simulated (a replay never commands, so it keeps a
+    #: pure data-time tick).
+    simulated: bool = False
+    source_kind: str | None = None
 
 
 def eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
@@ -150,11 +168,37 @@ class ClosedLoopCoordinator:
     #: Maximum concurrent EEG streams retaining sliding windows (least recently used evicted).
     MAX_EEG_RING_STREAMS = 16
 
+    #: Session (data) time between adaptation ticks, in seconds.
+    EEG_TICK_S = combo.TICK_S
+
+    #: Membership events kept in the status (joins, exclusions, rejoins, coalesced ticks).
+    EEG_LOG_LENGTH = 50
+
+    #: Minimum wall time (s) between evaluated ticks of a live session, so a burst of buffered
+    #: data (for example after a reconnect) is evaluated once, not tick by tick.
+    LIVE_TICK_WALL_S = 0.9
+
     #: Entrainment beat band the adapted frequency is clamped to (Hz).
     MIN_HZ = FrequencyController.MIN_BEAT_HZ
     MAX_HZ = FrequencyController.MAX_BEAT_HZ
 
-    def __init__(self, base_frequency: float = 10.0) -> None:
+    def __init__(
+        self,
+        base_frequency: float = 10.0,
+        *,
+        monotonic: Callable[[], float] | None = None,
+    ) -> None:
+        """Create an idle coordinator adapting outward from ``base_frequency``.
+
+        Parameters
+        ----------
+        base_frequency:
+            The beat frequency, in hertz, a session starts from.
+        monotonic:
+            The wall clock (seconds) that paces live adaptation ticks; ``time.monotonic``
+            unless a caller drives time itself.
+        """
+        self._monotonic: Callable[[], float] = monotonic or time.monotonic
         self._evs: Any = None
         self._bio: Any = None
         self._loop: Any = None
@@ -174,6 +218,16 @@ class ClosedLoopCoordinator:
         # stream by its own scorer, so no EVS window ever holds two streams' samples.
         self._evs_primary: Any = _PRIMARY_UNSET
         self._evs_streams: OrderedDict[_EegStreamKey, Any] = OrderedDict()
+        # One combined EEG estimate per adaptation tick: the session (data) clock, the last
+        # evaluated tick on it and on the wall clock, each stream's membership, and the log.
+        self._session_clock_s = 0.0
+        self._last_tick_s: float | None = None
+        self._last_eval_wall: float | None = None
+        self._eeg_membership: dict[str, str] = {}
+        self._eeg_rejoin: dict[str, int] = {}
+        self._eeg_membership_log: deque[dict[str, Any]] = deque(maxlen=self.EEG_LOG_LENGTH)
+        self._replay_streams: set[str] = set()
+        self._last_combination: dict[str, Any] | None = None
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
@@ -209,6 +263,9 @@ class ClosedLoopCoordinator:
             "evs_streams": len(self._evs_streams)
             + (1 if self._evs is not None and self._evs_primary_active_unlocked() else 0),
             "evs_primary_retired": self._evs_primary is _PRIMARY_RETIRED,
+            "eeg_session_s": round(self._session_clock_s, 3),
+            "eeg_streams": dict(sorted(self._eeg_membership.items())),
+            "eeg_membership_log": list(self._eeg_membership_log),
             "has_bio": self._bio is not None,
             "has_loop": self._loop is not None,
             "has_entrainment": self._entrainment is not None,
@@ -240,6 +297,7 @@ class ClosedLoopCoordinator:
             self._eeg_rings.clear()
             self._evs_streams.clear()
             self._evs_primary = _PRIMARY_UNSET
+            self._reset_eeg_ticks_unlocked()
             self._rr_window.clear()
             self._last_published_revision = revision
             self._mirror_generation = command_generation
@@ -393,7 +451,10 @@ class ClosedLoopCoordinator:
         """Hot-unplug ``stream_id`` mid-session and zero any bound Kuramoto observation slots."""
         with self._lock:
             detached = self._bus().unplug_stream(stream_id)
-            self._eeg_rings.pop(("stream", stream_id), None)
+            if self._eeg_rings.pop(("stream", stream_id), None) is not None:
+                self._log_eeg_unlocked(f"stream:{stream_id}", "excluded", "unplugged")
+            self._eeg_membership.pop(f"stream:{stream_id}", None)
+            self._eeg_rejoin.pop(f"stream:{stream_id}", None)
             self._evs_streams.pop(("stream", stream_id), None)
             if self._evs_primary == ("stream", stream_id):
                 # The attached scorer's window belongs to the departed stream; no later
@@ -526,6 +587,7 @@ class ClosedLoopCoordinator:
             self._eeg_rings.clear()
             self._evs_streams.clear()
             self._evs_primary = _PRIMARY_UNSET
+            self._reset_eeg_ticks_unlocked()
             self._rr_window.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
@@ -701,6 +763,7 @@ class ClosedLoopCoordinator:
             running = self._running
             if replay:
                 self._replay_command_refusals += 1
+                self._replay_streams.add(f"stream:{frame.stream_id}")
         event: dict[str, Any] | None = None
         if running and not replay:
             projected_data = signal_frame_to_device_data(frame)
@@ -853,28 +916,33 @@ class ClosedLoopCoordinator:
             evs_score = snapshot.get("evs_score", snapshot.get("score"))
         eeg = device_data.get("eeg_channels")
 
-        bands = {}
-        hrv = None
-        if bio is not None:
+        # Every packet's RR intervals and EEG samples are kept; the rules run once per tick.
+        self._extend_rr(device_data.get("rr_intervals_ms", device_data.get("hr_rr_ms")))
+        if bio is not None and eeg:
             usable, rate = declared_eeg_rate(device_data)
-            stream_key = _eeg_stream_key(device_data)
-            if eeg and not usable:
+            stream_key = eeg_stream_key(device_data)
+            if usable:
+                self._ingest_eeg(eeg, rate, stream_key, device_data)
+            else:
                 # No window spans a packet that could not be read: samples on either side of
                 # it never join one window, without clearing unrelated concurrent streams.
                 with self._lock:
-                    self._eeg_rings.pop(stream_key, None)
-            window = self._eeg_window(eeg, rate, stream_key) if eeg and usable else None
-            if window is not None:
-                # Each window is read at the rate it was sampled at, never at a guessed 256 Hz.
-                bands = (
-                    bio.eeg_band_powers(window)
-                    if rate is None
-                    else bio.eeg_band_powers(window, sample_rate=rate)
-                )
-            hrv = bio.analyze_hrv()
+                    if self._eeg_rings.pop(stream_key, None) is not None:
+                        self._log_eeg_unlocked(
+                            _evs_stream_label(stream_key), "excluded", "rate_unusable"
+                        )
+        if not self._tick_due():
+            return None
 
-        rr_arg = device_data.get("rr_intervals_ms", device_data.get("hr_rr_ms"))
-        metrics = self._rule_metrics(rr_arg, bands, hrv)
+        combination = self._combine_eeg(bio) if bio is not None else None
+        keys = {} if combination is None else combination.pop("_keys", {})
+        with self._lock:
+            self._last_combination = combination
+        hrv = bio.analyze_hrv() if bio is not None else None
+        focus = None if combination is None else combination.get("focus")
+        metrics = self._rule_metrics(None, {}, hrv, focus=focus)
+        if combination is not None and combination.get("contributors"):
+            evs_score = self._combined_evs_score(combination, keys, evs_score)
         outcomes = []
         if loop is not None:
             # An unavailable estimate is NaN, which no threshold comparison passes.
@@ -895,6 +963,8 @@ class ClosedLoopCoordinator:
                 "outcomes": outcomes,
                 "action": action,
             }
+            if combination is not None:
+                event["eeg_combination"] = combination
             mirror = self._state_mirror
             account_id = self._mirror_account_id
             expected_rev = self._last_published_revision
@@ -960,55 +1030,308 @@ class ClosedLoopCoordinator:
 
         return event
 
-    def _eeg_window(
+    def _ingest_eeg(
         self,
         eeg: list[list[float]],
         rate: float | None,
-        stream_key: _EegStreamKey = None,
-    ) -> list[float] | None:
-        """Add a packet's EEG to that stream's per-channel rings and return a full window.
+        stream_key: _EegStreamKey,
+        device_data: dict[str, Any],
+    ) -> None:
+        """Add a packet's EEG to its stream's per-channel rings and advance the data clocks.
 
-        Live adapters deliver EEG in small chunks (an LSL inlet polled every 0.1 s at
-        256 Hz yields about 25 samples), so a single packet never holds a whole window;
-        band powers come from the latest window of samples each channel has received on
-        its own stream. Each stream keeps independent bounded rings so concurrent EEG
-        streams at the same or different rates never interleave or clear each other.
-        Within a single stream, samples at one rate never share a window with samples at
-        another: a packet at a new rate clears that stream's rings first.
-
-        Parameters
-        ----------
-        eeg:
-            One list of samples per channel.
-        rate:
-            The packet's declared sample rate in hertz, or ``None`` when it declares none.
-        stream_key:
-            Stream identity key from :func:`_eeg_stream_key`, or ``None`` for legacy packets.
-
-        Returns
-        -------
-        list of float or None
-            The latest window of the first channel that has filled one, else ``None``.
+        Live adapters deliver EEG in small chunks (an LSL inlet polled every 0.1 s at 256 Hz
+        yields about 25 samples). Each stream keeps independent bounded rings, so concurrent
+        streams at the same or different rates never interleave or clear each other; samples
+        at one rate never share a window with samples at another (a new rate restarts the
+        stream). A stream's data clock is its sample count over its rate, anchored so that the
+        packet it starts with ends at the session clock; the session clock is the latest of
+        them. A stream that
+        still delivers but lags the session clock by more than :data:`combo.STALE_S` (drift
+        or lost samples) is realigned: its rings restart at the session clock.
         """
-        # About one second of samples at the packet's rate (the analyser's window for it);
-        # a reading without a rate keeps the 256-sample window it always had.
         size = self.EEG_WINDOW if rate is None else band_power_window(rate)
+        clock_rate = float(LEGACY_EEG_SAMPLE_RATE_HZ) if rate is None else rate
+        n = max((len(channel) for channel in eeg), default=0)
+        frame = device_data.get("frame")
+        source = frame.get("source") if isinstance(frame, dict) else None
+        simulated = isinstance(source, dict) and source.get("simulated") is True
+        source_kind = source.get("source_kind") if isinstance(source, dict) else None
+        channels = frame.get("channels") if isinstance(frame, dict) else None
+        channel_ids = tuple(
+            str(c.get("channel_id")) if isinstance(c, dict) and c.get("channel_id") else f"ch{i}"
+            for i, c in enumerate(channels if isinstance(channels, list) else [None] * len(eeg))
+        )[: len(eeg)] or tuple(f"ch{i}" for i in range(len(eeg)))
+        label = _evs_stream_label(stream_key)
         with self._lock:
             entry = self._eeg_rings.get(stream_key)
-            if entry is None or entry.rate != rate:
-                entry = _EegStreamRings(rate=rate, rings=[])
+            restart_reason: str | None = None
+            if entry is not None and entry.rate != rate:
+                restart_reason = "rate_changed"
+            elif entry is not None:
+                lag = self._session_clock_s - (entry.anchor_s + entry.samples / clock_rate)
+                if lag > combo.STALE_S:
+                    restart_reason = "realigned"
+            if entry is None or restart_reason is not None:
+                entry = _EegStreamRings(
+                    rate=rate,
+                    rings=[],
+                    # The packet arriving now ends now: its first sample sits one packet back.
+                    anchor_s=max(0.0, self._session_clock_s - n / clock_rate),
+                    uncertainty_s=n / clock_rate,
+                    channel_ids=channel_ids,
+                    simulated=simulated,
+                    source_kind=source_kind if isinstance(source_kind, str) else None,
+                )
                 self._eeg_rings[stream_key] = entry
+                if restart_reason is not None:
+                    self._log_eeg_unlocked(label, "excluded", restart_reason)
+                    self._eeg_membership[label] = f"excluded:{restart_reason}"
+                    self._eeg_rejoin[label] = 0
             self._eeg_rings.move_to_end(stream_key)
             if len(self._eeg_rings) > self.MAX_EEG_RING_STREAMS:
-                self._eeg_rings.popitem(last=False)
+                evicted, _ = self._eeg_rings.popitem(last=False)
+                self._log_eeg_unlocked(_evs_stream_label(evicted), "excluded", "evicted")
+                self._eeg_membership.pop(_evs_stream_label(evicted), None)
             while len(entry.rings) < len(eeg):
                 entry.rings.append(deque(maxlen=size))
             for ring, samples in zip(entry.rings, eeg, strict=False):
                 ring.extend(samples)
-            for ring in entry.rings[: len(eeg)]:
-                if len(ring) == size:
-                    return list(ring)
-        return None
+            entry.samples += n
+            if len(channel_ids) >= len(entry.rings):
+                entry.channel_ids = channel_ids[: len(entry.rings)]
+            self._session_clock_s = max(
+                self._session_clock_s, entry.anchor_s + entry.samples / clock_rate
+            )
+
+    def eeg_combination(self) -> dict[str, Any] | None:
+        """Return the latest tick's combined EEG estimate and its provenance, or ``None``.
+
+        The same object an adaptation event carries as ``eeg_combination``: the rule, the
+        denominator band, each contributing stream (channels, weight, window end, timing
+        uncertainty and relative profile), the combined profile, the focus, and each
+        excluded stream with its reason.
+        """
+        with self._lock:
+            return None if self._last_combination is None else dict(self._last_combination)
+
+    def _extend_rr(self, rr_ms: Any) -> None:
+        """Add a packet's valid RR intervals to the coherence window."""
+        if isinstance(rr_ms, list):
+            chunk = valid_rr_chunk(rr_ms) if rr_ms else None
+        else:
+            chunk = valid_rr_chunk([rr_ms]) if rr_ms is not None else None
+        if chunk:
+            with self._lock:
+                extend_rr_window(self._rr_window, chunk)
+
+    def _reset_eeg_ticks_unlocked(self) -> None:
+        """Forget the session clock, ticks, memberships and log; caller holds the lock."""
+        self._session_clock_s = 0.0
+        self._last_tick_s = None
+        self._last_eval_wall = None
+        self._eeg_membership.clear()
+        self._eeg_rejoin.clear()
+        self._eeg_membership_log.clear()
+        self._replay_streams.clear()
+        self._last_combination = None
+
+    def _log_eeg_unlocked(self, stream: str, event: str, reason: str | None = None) -> None:
+        """Record one membership event on the session clock; caller holds the lock."""
+        entry: dict[str, Any] = {"session_s": round(self._session_clock_s, 3), "stream": stream}
+        entry["event"] = event
+        if reason is not None:
+            entry["reason"] = reason
+        self._eeg_membership_log.append(entry)
+
+    def _tick_due(self) -> bool:
+        """Say whether this packet completes an adaptation tick, and record the tick if so.
+
+        Without an EEG stream the rules run on every packet, as cardiac input always did.
+        With EEG, a tick falls every :data:`combo.TICK_S` of the session (data) clock, so the
+        number of evaluations never grows with the number of headsets. A live session also
+        needs :attr:`LIVE_TICK_WALL_S` of wall time since the last evaluated tick: a burst of
+        buffered data is evaluated once on its latest windows, and the ticks it skipped are
+        logged as ``eeg_ticks_coalesced``. A replay keeps the pure data-time tick.
+        """
+        with self._lock:
+            if not self._eeg_rings:
+                return True
+            clock = self._session_clock_s
+            boundary = self.EEG_TICK_S if self._last_tick_s is None else self._last_tick_s
+            if self._last_tick_s is not None:
+                boundary += self.EEG_TICK_S
+            if clock < boundary:
+                return False
+            live = any(not entry.simulated for entry in self._eeg_rings.values())
+            wall = self._monotonic()
+            if (
+                live
+                and self._last_eval_wall is not None
+                and wall - self._last_eval_wall < self.LIVE_TICK_WALL_S
+            ):
+                return False
+            grid = math.floor(clock / self.EEG_TICK_S) * self.EEG_TICK_S
+            skipped = round((grid - boundary) / self.EEG_TICK_S)
+            if skipped > 0:
+                entry: dict[str, Any] = {
+                    "session_s": round(clock, 3),
+                    "event": "eeg_ticks_coalesced",
+                    "skipped": skipped,
+                }
+                self._eeg_membership_log.append(entry)
+            self._last_tick_s = grid
+            self._last_eval_wall = wall
+            return True
+
+    def _combine_eeg(self, bio: Any) -> dict[str, Any] | None:
+        """Combine every stream's latest full window into one relative band estimate.
+
+        Returns the provenance of the tick (rule, contributors with their channels, weights,
+        windows and profiles, the combined profile, focus, and excluded streams with their
+        reasons), or ``None`` when the session has no EEG stream. Membership changes are
+        logged; an excluded stream needs :data:`combo.REJOIN_WINDOWS` good ticks to rejoin.
+        """
+        with self._lock:
+            if not self._eeg_rings:
+                return None
+            clock = self._session_clock_s
+            labelled = any(key is not None for key in self._eeg_rings)
+            windows: list[combo.StreamWindows] = []
+            reasons: dict[str, str] = {}
+            keys: dict[str, _EegStreamKey] = {}
+            for key, entry in self._eeg_rings.items():
+                label = _evs_stream_label(key)
+                keys[label] = key
+                if key is None and labelled:
+                    reasons[label] = "stream_unidentified"
+                    continue
+                size = self.EEG_WINDOW if entry.rate is None else band_power_window(entry.rate)
+                # A channel that has not filled its window yet (or never will) is passed over.
+                full = [i for i, ring in enumerate(entry.rings) if len(ring) == size]
+                if not full:
+                    reasons[label] = "filling"
+                    continue
+                rate = float(LEGACY_EEG_SAMPLE_RATE_HZ) if entry.rate is None else entry.rate
+                ids = entry.channel_ids or tuple(f"ch{i}" for i in range(len(entry.rings)))
+                ids = ids + tuple(f"ch{i}" for i in range(len(ids), len(entry.rings)))
+                windows.append(
+                    combo.StreamWindows(
+                        stream=label,
+                        source_kind=entry.source_kind,
+                        rate_hz=rate,
+                        channel_ids=tuple(ids[i] for i in full),
+                        windows=tuple(tuple(entry.rings[i]) for i in full),
+                        window_end_s=entry.anchor_s + entry.samples / rate,
+                        uncertainty_s=entry.uncertainty_s,
+                    )
+                )
+            replay = sorted(self._replay_streams)
+        newest = max((w.window_end_s for w in windows), default=clock)
+        profiles: dict[str, combo.StreamProfile] = {}
+        for w in windows:
+            # Alignment only matters between streams: a lone stream defines the clock.
+            reason = combo.timing_exclusion(w, clock, newest) if len(windows) > 1 else None
+            profile = None if reason is not None else combo.stream_profile(bio, w)
+            if reason is None and profile is None:
+                reason = "quality_no_usable_channels"
+            if reason is not None:
+                reasons[w.stream] = reason
+            elif profile is not None:
+                profiles[w.stream] = profile
+        with self._lock:
+            contributing = self._update_membership_unlocked(profiles, reasons)
+        chosen = [profiles[label] for label in contributing]
+        by_label = {w.stream: w for w in windows}
+        result: dict[str, Any] = {
+            "session_s": round(clock, 3),
+            "rule": combo.RULE_ID,
+            "denominator_hz": list(combo.DENOMINATOR_HZ),
+            "contributors": [],
+            "combined": None,
+            "focus": None,
+            "excluded": [
+                {"stream": label, "reason": reason} for label, reason in sorted(reasons.items())
+            ]
+            + [{"stream": label, "reason": REPLAY_NOT_COMMANDABLE} for label in replay],
+        }
+        if not chosen:
+            with self._lock:
+                self._log_eeg_unlocked("*", "eeg_combination_unavailable")
+            return result
+        combined, weights = combo.pool(chosen)
+        result["combined"] = {band: round(value, 6) for band, value in combined.items()}
+        result["focus"] = combo.focus_from_relative(combined["alpha"], combined["theta"])
+        result["contributors"] = [
+            {
+                "stream": profile.stream,
+                "source_kind": by_label[profile.stream].source_kind,
+                "rate_hz": profile.rate_hz,
+                "channels": list(profile.usable_channels[:64]),
+                "n_channels": profile.n_usable,
+                "weight": round(weights[profile.stream], 6),
+                "window_end_s": round(by_label[profile.stream].window_end_s, 3),
+                "uncertainty_s": round(by_label[profile.stream].uncertainty_s, 4),
+                "profile": {band: round(v, 6) for band, v in profile.mean().items()},
+            }
+            for profile in chosen
+        ]
+        result["_keys"] = {profile.stream: keys[profile.stream] for profile in chosen}
+        return result
+
+    def _update_membership_unlocked(
+        self, profiles: dict[str, combo.StreamProfile], reasons: dict[str, str]
+    ) -> list[str]:
+        """Apply this tick's verdicts with rejoin hysteresis; return the contributing streams."""
+        contributing: list[str] = []
+        for label in sorted({*profiles, *reasons}):
+            previous = self._eeg_membership.get(label)
+            reason = reasons.get(label)
+            if reason is None:
+                if previous is None:
+                    self._eeg_membership[label] = "joined"
+                    self._log_eeg_unlocked(label, "joined")
+                elif previous != "joined":
+                    count = self._eeg_rejoin.get(label, 0) + 1
+                    if count >= combo.REJOIN_WINDOWS:
+                        self._eeg_membership[label] = "joined"
+                        self._eeg_rejoin.pop(label, None)
+                        self._log_eeg_unlocked(label, "rejoined")
+                    else:
+                        self._eeg_rejoin[label] = count
+                        continue
+                contributing.append(label)
+                continue
+            if reason == "filling" and (previous is None or previous.startswith("excluded:")):
+                # A new stream, or one restarted after an exclusion, refilling its window.
+                continue
+            if previous != f"excluded:{reason}":
+                self._eeg_membership[label] = f"excluded:{reason}"
+                self._eeg_rejoin[label] = 0
+                self._log_eeg_unlocked(label, "excluded", reason)
+        return contributing
+
+    def _combined_evs_score(
+        self, combination: dict[str, Any], keys: dict[str, _EegStreamKey], fallback: Any
+    ) -> Any:
+        """Return the contributors' latest EVS scores weighted by channel share, or ``fallback``."""
+        total = 0.0
+        weight_sum = 0.0
+        for contributor in combination["contributors"]:
+            key = keys.get(contributor["stream"])
+            with self._lock:
+                if self._evs is not None and key == self._evs_primary:
+                    scorer = self._evs if self._evs_primary_active_unlocked() else None
+                else:
+                    scorer = self._evs_streams.get(key)
+            latest = getattr(scorer, "latest_snapshot", None)
+            snapshot = latest() if callable(latest) else None
+            score = None
+            if isinstance(snapshot, dict):
+                score = _known_number(snapshot.get("evs_score", snapshot.get("score")))
+            if score is not None:
+                total += contributor["weight"] * score
+                weight_sum += contributor["weight"]
+        return fallback if weight_sum == 0.0 else total / weight_sum
 
     def _judge_frame(self, frame: SignalFrame) -> tuple[bool, TrustDecision]:
         """Judge one canonical frame and record the decision as a trust receipt."""
@@ -1103,7 +1426,12 @@ class ClosedLoopCoordinator:
             return list(self._history[-n:])
 
     def _rule_metrics(
-        self, rr_ms: Any, bands: dict[str, Any], hrv: dict[str, Any] | None
+        self,
+        rr_ms: Any,
+        bands: dict[str, Any],
+        hrv: dict[str, Any] | None,
+        *,
+        focus: float | None = None,
     ) -> dict[str, float | None]:
         """Return the state estimates the adaptation rules read, in their units (0–1).
 
@@ -1121,6 +1449,9 @@ class ClosedLoopCoordinator:
             EEG band powers of the latest full window, or an empty mapping.
         hrv:
             The biometrics analyzer's HRV metrics, or ``None`` before it has enough beats.
+        focus:
+            The tick's combined focus (relative powers pooled over every contributing
+            channel); when given it replaces the focus computed from ``bands``.
         """
 
         def finite(value: Any) -> float | None:
@@ -1142,7 +1473,9 @@ class ClosedLoopCoordinator:
         return {
             "stress": None if rmssd is None else stress_from_rmssd(rmssd),
             "coherence": coherence,
-            "focus": None if alpha is None or theta is None else focus_from_bands(alpha, theta),
+            "focus": focus
+            if focus is not None
+            else (None if alpha is None or theta is None else focus_from_bands(alpha, theta)),
             "arousal": None if heart_rate is None else arousal_from_heart_rate(heart_rate),
         }
 

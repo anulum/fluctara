@@ -34,6 +34,7 @@ from fluctara.biometrics.processing import (
 )
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from tests.closedloop_clock_support import PacedClock
 
 BOARDS = [
     BoardIds.GANGLION_BOARD,
@@ -141,8 +142,11 @@ def test_a_thousand_distinct_rates_keep_only_a_bounded_set_of_processors() -> No
 
 
 def _running_loop() -> ClosedLoopCoordinator:
-    """Return a started coordinator with the engines /ws/closedloop attaches."""
-    coordinator = ClosedLoopCoordinator()
+    """Return a started coordinator with the engines /ws/closedloop attaches.
+
+    The data is sent faster than real time, so a paced wall clock stands for live delivery.
+    """
+    coordinator = ClosedLoopCoordinator(monotonic=PacedClock())
     coordinator.configure(loop_engine=ClosedLoopController(), bio=BiometricsAnalyzer())
     coordinator.start()
     return coordinator
@@ -226,8 +230,11 @@ def test_a_change_of_rate_starts_a_new_window() -> None:
     try:
         # 250 samples at 200 Hz: short of its 256-sample window.
         assert _fired(coordinator, _single_channel_frames(200.0, THETA_HZ, 10, 25)) == []
-        # Then 25-sample packets at 500 Hz: the new 512-sample window fills on the 21st packet.
-        assert _fired(coordinator, _single_channel_frames(500.0, THETA_HZ, 25, 24))[:1] == [21]
+        # Then 25-sample packets at 500 Hz restart the stream at 1.25 s of session time. The
+        # new 512-sample window fills on the 21st packet (2.3 s); the rules next run at the
+        # 3.0 s tick (the restarted stream's first packet ends at 1.25 s, so its anchor is
+        # 1.2 s), the 36th packet, and the full window fires the focus rule there.
+        assert _fired(coordinator, _single_channel_frames(500.0, THETA_HZ, 25, 50))[:1] == [36]
     finally:
         coordinator.stop()
 
@@ -306,6 +313,8 @@ def test_a_reading_with_an_unusable_rate_starts_new_windows() -> None:
             if event and any(o.get("rule_name") == "focus_low_smr" for o in event["outcomes"])
         ]
         assert before == [None] * 10
-        assert fired[:1] == [11]
+        # The restarted stream's first packet ends at 0.977 s (anchor 0.879 s); its window
+        # fills on the 11th packet and the 2.0 s tick falls on the 12th.
+        assert fired[:1] == [12]
     finally:
         coordinator.stop()

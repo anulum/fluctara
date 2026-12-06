@@ -20,6 +20,7 @@ from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, SignalFrame
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from tests.closedloop_clock_support import PacedClock
 from tests.unit._optional import must
 from tests.unit._rr_series import rhythm
 
@@ -89,14 +90,17 @@ def test_on_data_accepts_canonical_signal_frame() -> None:
 
 
 def test_on_data_routes_to_biometrics() -> None:
+    """A full window is read once at the adaptation tick; RR intervals are still recorded."""
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
-    mock_bio.eeg_band_powers = MagicMock(return_value={"alpha": 0.5})
+    mock_bio.eeg_band_powers = MagicMock(
+        return_value={"delta": 0.1, "theta": 0.2, "alpha": 0.5, "beta": 0.2, "smr": 0.1}
+    )
     mock_bio.analyze_hrv = MagicMock(return_value=None)
     mock_bio.add_rr_interval = MagicMock()
     c.configure(bio=mock_bio)
     c.start()
-    c.on_data({"eeg_channels": [[0.1] * 256], "hr_rr_ms": 800.0})
+    c.on_data({"eeg_channels": [[float(i % 13) - 6.0 for i in range(256)]], "hr_rr_ms": 800.0})
     mock_bio.eeg_band_powers.assert_called_once()
     mock_bio.add_rr_interval.assert_called_once_with(800.0)
 
@@ -167,25 +171,29 @@ def test_hrv_metrics_are_passed_to_loop_engine() -> None:
     mock_bio.add_rr_interval.assert_called_once_with(810.0)
 
 
-def test_biometrics_uses_first_full_eeg_channel_without_rr_interval() -> None:
+def test_biometrics_reads_full_channels_as_relative_powers_without_rr_interval() -> None:
+    """Focus is computed from relative powers of the full channels; a short one is skipped."""
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
-    mock_bio.eeg_band_powers = MagicMock(return_value={"alpha": 0.07, "theta": 0.25})
+    mock_bio.eeg_band_powers = MagicMock(
+        return_value={"delta": 0.0, "theta": 0.25, "alpha": 0.07, "beta": 0.0, "smr": 0.0}
+    )
     mock_bio.analyze_hrv = MagicMock(return_value=None)
     mock_loop = MagicMock()
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
     c.configure(bio=mock_bio, loop_engine=mock_loop)
     c.start()
-
-    event = c.on_data({"eeg_channels": [[0.1] * 4, [0.2] * 256]})
-
+    full = [float(i % 13) - 6.0 for i in range(256)]
+    event = c.on_data({"eeg_channels": [[0.1] * 4, full]})
     assert event is not None
-    assert event["metrics"]["focus"] == pytest.approx(0.2)
-    mock_bio.eeg_band_powers.assert_called_once_with([0.2] * 256)
+    # Relative powers over delta..beta: alpha 0.07/0.32, theta 0.25/0.32; focus a/(t + 0.01).
+    assert event["metrics"]["focus"] == pytest.approx((0.07 / 0.32) / (0.25 / 0.32 + 0.01))
+    mock_bio.eeg_band_powers.assert_called_once_with(full, sample_rate=256.0)
     mock_bio.add_rr_interval.assert_not_called()
 
 
 def test_short_eeg_channels_skip_band_power_extraction() -> None:
+    """A packet shorter than the adaptation tick computes no bands and runs no rules yet."""
     c = ClosedLoopCoordinator()
     mock_bio = MagicMock()
     mock_bio.eeg_band_powers = MagicMock(return_value={"theta": 0.25})
@@ -194,12 +202,10 @@ def test_short_eeg_channels_skip_band_power_extraction() -> None:
     mock_loop.evaluate_rules = MagicMock(return_value=[{"action": "log"}])
     c.configure(bio=mock_bio, loop_engine=mock_loop)
     c.start()
-
     event = c.on_data({"eeg_channels": [[0.1] * 4, [0.2] * 16]})
-
-    assert event is not None
-    assert event["metrics"]["focus"] is None
+    assert event is None
     mock_bio.eeg_band_powers.assert_not_called()
+    mock_loop.evaluate_rules.assert_not_called()
 
 
 def test_thread_safety() -> None:
@@ -509,13 +515,16 @@ class _WindowRecordingBio(_RecordingBio):
         super().__init__()
         self.windows: list[list[float]] = []
 
-    def eeg_band_powers(self, signal: list[float]) -> dict[str, float]:
+    def eeg_band_powers(
+        self, signal: list[float], sample_rate: float | None = None
+    ) -> dict[str, float]:
+        del sample_rate
         self.windows.append(list(signal))
-        return {"alpha": 1.0}
+        return {"delta": 0.1, "theta": 0.1, "alpha": 1.0, "beta": 0.1, "smr": 0.1}
 
 
 def _started_with(bio: _WindowRecordingBio) -> ClosedLoopCoordinator:
-    coordinator = ClosedLoopCoordinator()
+    coordinator = ClosedLoopCoordinator(monotonic=PacedClock())
     coordinator.configure(bio=bio)
     coordinator.start()
     return coordinator
@@ -543,12 +552,13 @@ def test_start_discards_the_previous_sessions_samples() -> None:
     assert bio.windows == []
 
 
-def test_the_first_channel_with_a_full_window_is_used() -> None:
-    """A channel that has not filled its window is passed over."""
+def test_a_channel_that_has_not_filled_its_window_is_passed_over() -> None:
+    """Every full channel is read at the tick; a channel that has not filled is passed over."""
     bio = _WindowRecordingBio()
     coordinator = _started_with(bio)
-    coordinator.evaluate_ingested({"eeg_channels": [[], [2.0] * 256]}, None)
-    assert bio.windows == [[2.0] * 256]
+    full = [float(i % 13) - 6.0 for i in range(256)]
+    coordinator.evaluate_ingested({"eeg_channels": [[], full, list(reversed(full))]}, None)
+    assert bio.windows == [full, list(reversed(full))]
 
 
 def _real_loop(bio: Any = None) -> ClosedLoopCoordinator:

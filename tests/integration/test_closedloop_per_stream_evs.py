@@ -28,6 +28,7 @@ from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.evs.scorer import EVSScorer
 from fluctara.sessions.models import StartSessionRequest
 from fluctara.sessions.orchestrator import SessionOrchestrator
+from tests.closedloop_clock_support import PacedClock
 
 THETA_HZ = 7.0
 ALPHA_HZ = 9.5
@@ -53,7 +54,7 @@ def _factory(stream_id: str, rate: float) -> SignalFrameFactory:
 
 def _running(evs: Any) -> ClosedLoopCoordinator:
     """A running coordinator with real biometrics, zero-cooldown rules and ``evs`` attached."""
-    coordinator = ClosedLoopCoordinator()
+    coordinator = ClosedLoopCoordinator(monotonic=PacedClock())
     loop = ClosedLoopController(calibration_s=0.0, cooldown_s=0.0)
     loop.start()
     coordinator.configure(evs=evs, bio=BiometricsAnalyzer(), loop_engine=loop)
@@ -142,15 +143,16 @@ def test_every_scorer_follows_the_played_frequency() -> None:
     attached = EVSScorer(sample_rate=256.0)
     coordinator = _running(attached)
     try:
-        fa, fb = _factory("eeg:theta", 256.0), _factory("eeg:alpha", 256.0)
+        # Two theta headsets: their pooled focus is low, so the focus rule moves the beat.
+        fa, fb = _factory("eeg:theta", 256.0), _factory("eeg:theta-2", 256.0)
         moved = False
         for k in range(15):
             event_a = _send(coordinator, fa, THETA_HZ, 256.0, k)
-            _send(coordinator, fb, ALPHA_HZ, 256.0, k)
-            moved = moved or bool(event_a and event_a.get("action"))
+            event_b = _send(coordinator, fb, THETA_HZ, 256.0, k)
+            moved = moved or any(e and e.get("action") for e in (event_a, event_b))
         target = coordinator.status()["target_frequency"]
         assert moved and target != 10.0, "the focus rule moved the played beat"
-        secondary = _by_stream(coordinator)["stream:eeg:alpha"]
+        secondary = _by_stream(coordinator)["stream:eeg:theta-2"]
         assert secondary["target_hz"] == pytest.approx(target)
         assert attached.target_hz == pytest.approx(target)
     finally:
