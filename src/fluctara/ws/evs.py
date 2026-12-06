@@ -14,6 +14,7 @@ account, so withdrawing ``PUR-BIOMETRIC`` clears the voltages of every open sock
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.biometrics.processing import EEG_SAMPLE_RATE_RANGE_HZ
 from fluctara.evs.scorer import EVSScorer
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
 
@@ -29,6 +31,33 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 router = APIRouter()
+
+SAMPLE_RATE_REQUIRED: dict[str, str] = {
+    "type": "error",
+    "code": "sample_rate_required",
+    "msg": "sample_rate is required (64–4096 Hz); call configure with an explicit sample_rate",
+}
+
+
+def _parse_sample_rate(raw: object) -> float | dict[str, str]:
+    """Validate an explicit ``sample_rate`` from ``configure``, returning float or error frame."""
+    if raw is None:
+        return SAMPLE_RATE_REQUIRED
+    low, high = EEG_SAMPLE_RATE_RANGE_HZ
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return {
+            "type": "error",
+            "code": "invalid_sample_rate",
+            "msg": f"sample_rate must be a finite number from {low:g} to {high:g} Hz",
+        }
+    rate = float(raw)
+    if not math.isfinite(rate) or not low <= rate <= high:
+        return {
+            "type": "error",
+            "code": "invalid_sample_rate",
+            "msg": f"sample_rate must be a finite number from {low:g} to {high:g} Hz",
+        }
+    return rate
 
 
 @dataclass(eq=False)
@@ -99,8 +128,12 @@ async def evs_stream(ws: WebSocket) -> None:
             action = msg.get("action")
 
             if action == "configure":
+                parsed_rate = _parse_sample_rate(msg.get("sample_rate"))
+                if isinstance(parsed_rate, dict):
+                    await ws.send_json(parsed_rate)
+                    continue
                 state.scorer = EVSScorer(
-                    sample_rate=msg.get("sample_rate", 256.0),
+                    sample_rate=parsed_rate,
                     window_seconds=msg.get("window_seconds", 5.0),
                     update_interval_ms=msg.get("update_interval_ms", 500),
                     artifact_threshold_uv=msg.get("artifact_threshold_uv", 150.0),
@@ -108,11 +141,14 @@ async def evs_stream(ws: WebSocket) -> None:
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
                     state.scorer.set_target(target_hz)
-                await ws.send_json({"type": "configured", "target_hz": target_hz})
+                await ws.send_json(
+                    {"type": "configured", "target_hz": target_hz, "sample_rate": parsed_rate}
+                )
 
             elif action == "baseline_start":
                 if state.scorer is None:
-                    state.scorer = EVSScorer()
+                    await ws.send_json(SAMPLE_RATE_REQUIRED)
+                    continue
                 state.scorer.start_baseline()
                 await ws.send_json({"type": "baseline_started"})
 
@@ -145,7 +181,8 @@ async def evs_stream(ws: WebSocket) -> None:
 
             elif action == "start":
                 if state.scorer is None:
-                    state.scorer = EVSScorer()
+                    await ws.send_json(SAMPLE_RATE_REQUIRED)
+                    continue
                 target_hz = msg.get("target_hz")
                 if target_hz is not None:
                     state.scorer.set_target(target_hz)

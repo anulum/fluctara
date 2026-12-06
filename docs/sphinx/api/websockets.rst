@@ -335,7 +335,11 @@ Actions
             "update_interval_ms": 500,
             "target_hz": 10.0
           }
-     - ``{"type": "configured", "target_hz": 10.0}``
+     - ``{"type": "configured", "target_hz": 10.0, "sample_rate": 256.0}``
+       (``sample_rate`` in 64–4 096 Hz is required; omitting it or calling
+       ``baseline_start``/``start`` before ``configure`` returns
+       ``code: "sample_rate_required"``; unusable values return
+       ``code: "invalid_sample_rate"``)
    * - ``baseline_start``
      - ``{"action": "baseline_start"}``
      - ``{"type": "baseline_started"}``

@@ -153,7 +153,12 @@ if scorer._HAS_RUST:
         _grant("evs-socket-withdraw")
         client = _as("evs-socket-withdraw")
         with client.websocket_connect(_socket_url("/ws/evs", "evs-socket-withdraw")) as ws:
-            assert _exchange(ws, {"action": "configure", "target_hz": 10.0})["type"] == "configured"
+            assert (
+                _exchange(ws, {"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})[
+                    "type"
+                ]
+                == "configured"
+            )
             assert _exchange(ws, {"action": "baseline_start"}) == {"type": "baseline_started"}
             received = _exchange(ws, {"action": "baseline_data", "voltages": _alpha(512)})
             assert received == {"type": "baseline_data_received", "count": 512}

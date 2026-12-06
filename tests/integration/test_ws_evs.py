@@ -54,15 +54,16 @@ def _alpha_voltages(n: int, sr: float = 256.0, amplitude: float = 30.0) -> list[
 
 def test_ws_evs_configure() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
-        ws.send_json({"action": "configure", "target_hz": 10.0})
+        ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         resp = ws.receive_json()
         assert resp["type"] == "configured"
         assert resp["target_hz"] == 10.0
+        assert resp["sample_rate"] == 256.0
 
 
 def test_ws_evs_baseline_flow() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
-        ws.send_json({"action": "configure", "target_hz": 10.0})
+        ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
 
         ws.send_json({"action": "baseline_start"})
@@ -87,6 +88,7 @@ def test_ws_evs_sample_streaming() -> None:
         ws.send_json(
             {
                 "action": "configure",
+                "sample_rate": 256.0,
                 "target_hz": 10.0,
                 "window_seconds": 1.0,
                 "update_interval_ms": 100,
@@ -122,7 +124,7 @@ def test_ws_evs_sample_streaming() -> None:
 
 def test_ws_evs_session_stop() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
-        ws.send_json({"action": "configure", "target_hz": 10.0})
+        ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "start"})
         ws.receive_json()
@@ -134,7 +136,7 @@ def test_ws_evs_session_stop() -> None:
 
 def test_ws_evs_reset() -> None:
     with _fresh_client().websocket_connect(_ws_url("/ws/evs")) as ws:
-        ws.send_json({"action": "configure", "target_hz": 10.0})
+        ws.send_json({"action": "configure", "sample_rate": 256.0, "target_hz": 10.0})
         ws.receive_json()
         ws.send_json({"action": "reset"})
         resp = ws.receive_json()

@@ -215,8 +215,11 @@ back to the client as they are produced.
      - Description
    * - ``configure``
      - ``{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}``
-     - Create and configure the EVS engine with custom parameters.
-       All fields are optional and have sensible defaults.
+     - Create and configure the EVS engine. ``sample_rate`` is required
+       (finite 64–4 096 Hz); omitting it or calling ``baseline_start`` or
+       ``start`` before ``configure`` returns ``code: "sample_rate_required"``,
+       and an unusable value returns ``code: "invalid_sample_rate"``. Other
+       fields are optional.
    * - ``baseline_start``
      - —
      - Begin baseline collection.
@@ -252,7 +255,8 @@ back to the client as they are produced.
    * - Type
      - Description
    * - ``configured``
-     - Confirms engine configuration. Includes ``target_hz``.
+     - Confirms engine configuration. Includes ``target_hz`` and
+       ``sample_rate``.
    * - ``baseline_started``
      - Confirms baseline collection has begun.
    * - ``baseline_data_received``
@@ -284,7 +288,7 @@ back to the client as they are produced.
 
 .. code-block:: json
 
-   {"type": "configured", "target_hz": 10.0}
+   {"type": "configured", "target_hz": 10.0, "sample_rate": 256.0}
 
 .. code-block:: json
 

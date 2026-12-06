@@ -29,7 +29,7 @@ window.evsPanel = {
 
     configure() {
         const hz = parseFloat(document.getElementById('evs-target-hz').value) || 10;
-        this._ws.send({ action: 'configure', target_hz: hz });
+        this._ws.send({ action: 'configure', sample_rate: 256.0, target_hz: hz });
     },
 
     startBaseline() { this._ws.send({ action: 'baseline_start' }); },

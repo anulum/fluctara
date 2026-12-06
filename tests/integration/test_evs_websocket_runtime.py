@@ -80,7 +80,7 @@ def test_evs_websocket_configures_default_target_as_unset(client: TestClient) ->
     with client.websocket_connect(_url()) as ws:
         response = _configure(ws, target_hz=None)
 
-    assert response == {"type": "configured", "target_hz": None}
+    assert response == {"type": "configured", "target_hz": None, "sample_rate": 256.0}
 
 
 def test_evs_websocket_rejects_baseline_data_before_configuration(
@@ -138,18 +138,25 @@ def test_evs_websocket_finalizes_a_real_signal_baseline(client: TestClient) -> N
     assert response["baseline"]["alpha"] > response["baseline"]["delta"]
 
 
-def test_evs_websocket_baseline_start_initializes_the_default_engine(
+def test_evs_websocket_baseline_start_requires_explicit_sample_rate(
     client: TestClient,
 ) -> None:
     with client.websocket_connect(_url()) as ws:
         ws.send_json({"action": "baseline_start"})
         response = ws.receive_json()
 
-    assert response == {"type": "baseline_started"}
+    assert response["type"] == "error"
+    assert response["code"] == "sample_rate_required"
 
 
 def test_evs_websocket_started_session_reports_elapsed_summary(client: TestClient) -> None:
     with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "start", "target_hz": 10.0})
+        refused = ws.receive_json()
+        assert refused["type"] == "error"
+        assert refused["code"] == "sample_rate_required"
+
+        assert _configure(ws)["type"] == "configured"
         ws.send_json({"action": "start", "target_hz": 10.0})
         assert ws.receive_json() == {"type": "session_started"}
         ws.send_json({"action": "stop"})

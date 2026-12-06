@@ -126,7 +126,7 @@ The voltages of `baseline_data` and `samples` are EEG readings, so both need the
 
 | Action | Client sends | Server responds |
 |---|---|---|
-| `configure` | <div id="cb1" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "configure",<br>  "sample_rate": 256.0,<br>  "window_seconds": 5.0,<br>  "update_interval_ms": 500,<br>  "target_hz": 10.0<br>}<br></div> | `{"type": "configured", "target_hz": 10.0}` |
+| `configure` | <div id="cb1" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "configure",<br>  "sample_rate": 256.0,<br>  "window_seconds": 5.0,<br>  "update_interval_ms": 500,<br>  "target_hz": 10.0<br>}<br></div> | `{"type": "configured", "target_hz": 10.0, "sample_rate": 256.0}` (`sample_rate` in 64–4 096 Hz is required; omitted rate or `baseline_start`/`start` before `configure` returns `code: "sample_rate_required"`, invalid rate returns `code: "invalid_sample_rate"`) |
 | `baseline_start` | `{"action": "baseline_start"}` | `{"type": "baseline_started"}` |
 | `baseline_data` | `{"action": "baseline_data", "voltages": [0.1, -0.2, ...]}` | `{"type": "baseline_data_received", "count": 256}` |
 | `baseline_finalize` | `{"action": "baseline_finalize"}` | `{"type": "baseline_finalized", "baseline": {...}}` with the computed baseline power spectrum. |

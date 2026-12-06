@@ -78,7 +78,7 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 
 | Action              | Payload                                                                                       | Description                                                                                                                                       |
 |---------------------|-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| `configure`         | `{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}` | Create and configure the EVS engine with custom parameters. All fields are optional and have sensible defaults.                                   |
+| `configure`         | `{"sample_rate": 256.0, "window_seconds": 5.0, "update_interval_ms": 500, "artifact_threshold_uv": 150.0, "target_hz": 10.0}` | Create and configure the EVS engine. `sample_rate` is **required** (finite 64–4 096 Hz); omitting it or calling `baseline_start`/`start` before `configure` returns `{"type": "error", "code": "sample_rate_required", ...}`, and an out-of-range or non-numeric value returns `{"type": "error", "code": "invalid_sample_rate", ...}`. Other fields are optional. |
 | `baseline_start`    | —                                                                                             | Begin baseline collection.                                                                                                                        |
 | `baseline_data`     | `{"voltages": [...]}`                                                                         | Feed voltage samples into the baseline accumulator.                                                                                               |
 | `baseline_finalize` | —                                                                                             | Finalize baseline with window-level artefact rejection, returning `baseline` (or `null` if refused) and `baseline_report`.                       |
@@ -91,7 +91,7 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 
 | Type                     | Description                                                                                                                  |
 |--------------------------|------------------------------------------------------------------------------------------------------------------------------|
-| `configured`             | Confirms engine configuration. Includes `target_hz`.                                                                         |
+| `configured`             | Confirms engine configuration. Includes `target_hz` and `sample_rate`.                                                       |
 | `baseline_started`       | Confirms baseline collection has begun.                                                                                      |
 | `baseline_data_received` | Confirms receipt of baseline samples. Includes `count`.                                                                      |
 | `baseline_finalized`     | Confirms baseline is locked. Includes `baseline` band powers.                                                                |
@@ -109,7 +109,7 @@ The WebSocket interface is designed for high-throughput, low-latency EVS scoring
 ```
 
 ``` json
-{"type": "configured", "target_hz": 10.0}
+{"type": "configured", "target_hz": 10.0, "sample_rate": 256.0}
 ```
 
 ``` json

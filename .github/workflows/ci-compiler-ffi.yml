@@ -210,6 +210,7 @@ jobs:
             tests/integration/test_track_analyser_cli.py \
             tests/unit/test_evs_scorer.py \
             tests/integration/test_evs_websocket_runtime.py \
+            tests/integration/test_ws_evs_sample_rate.py \
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
             tests/integration/test_l16_closure_and_topology.py \
