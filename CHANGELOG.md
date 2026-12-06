@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Analytics alias registration)
+
+- The analytics compatibility package explicitly loads its alias module to register the existing routes on the shared router, replacing the unused import and its lint allowance. Core routes, alias handlers, exported state and account checks remain unchanged.
+
 ### Fixed (2026-12-06 — BLE transport lint allowance)
 
 - Removed the stale unused-import allowance from the BLE transport. Its imported client and scanner are both used, so retaining the allowance could hide a future unused import on that line. Executable transport behavior is unchanged.
