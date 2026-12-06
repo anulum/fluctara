@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Federated native API availability probe)
+
+- The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.
+
 ### Fixed (2026-12-06 — Analytics alias registration)
 
 - The analytics compatibility package explicitly loads its alias module to register the existing routes on the shared router, replacing the unused import and its lint allowance. Core routes, alias handlers, exported state and account checks remain unchanged.

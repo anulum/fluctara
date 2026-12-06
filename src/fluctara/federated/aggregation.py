@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import math
 import random
+from importlib import import_module
 from typing import Any
 
 from fluctara import dp
@@ -39,11 +40,7 @@ try:
 
     # API-version sentinel: the DP-calibrated aggregator ships together with
     # this symbol; a wheel lacking it predates the four-argument constructor.
-    from fluctara_engine import (
-        py_analytic_gaussian_sigma as _engine_dp_api_sentinel,  # noqa: F401
-    )
-
-    _HAS_RUST = True
+    _HAS_RUST = hasattr(import_module("fluctara_engine"), "py_analytic_gaussian_sigma")
 except ImportError:
     _HAS_RUST = False
 
