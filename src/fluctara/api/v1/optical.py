@@ -31,7 +31,7 @@ import tempfile
 import zipfile
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,22 +39,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.export_accounting import charges_export_unit
 from fluctara.api.v1.privacy import require_biometric_choice
-from fluctara.devices.optical.fnirs_lsl import list_optical_device_profiles
-from fluctara.devices.optical.mbll import compute_mbll, regress_short_separation
-from fluctara.devices.optical.snirf_reader import (
-    SnirfHdf5UnavailableError,
-    SnirfMeasurementChannel,
-    SnirfRecording,
-    SnirfStimulus,
-)
-from fluctara.research.bids_model import (
-    BidsEventRecord,
-    BidsExportPolicy,
-    BidsValidationError,
-    ExportPrivacyClassification,
-    ResearchConsentError,
-)
-from fluctara.research.bids_nirs import BidsNirsRecording, export_bids_nirs_dataset
+from fluctara.research.bids_model import ExportPrivacyClassification
+
+if TYPE_CHECKING:
+    from fluctara.research.bids_nirs import BidsNirsRecording
 
 router = APIRouter(prefix="/api/v1/optical", tags=["optical"])
 
@@ -183,6 +171,14 @@ def _zip_directory(dataset_dir: Path) -> bytes:
 
 def _build_nirs_recordings(req: BidsNirsExportRequest) -> tuple[BidsNirsRecording, ...]:
     """Convert request payloads into validated :class:`BidsNirsRecording` records."""
+    from fluctara.devices.optical.snirf_reader import (
+        SnirfMeasurementChannel,
+        SnirfRecording,
+        SnirfStimulus,
+    )
+    from fluctara.research.bids_model import BidsEventRecord
+    from fluctara.research.bids_nirs import BidsNirsRecording
+
     records: list[BidsNirsRecording] = []
     try:
         for item in req.recordings:
@@ -241,6 +237,8 @@ def _build_nirs_recordings(req: BidsNirsExportRequest) -> tuple[BidsNirsRecordin
 @router.get("/profiles")
 def get_optical_profiles() -> dict[str, Any]:
     """Return the static reference catalogue of non-invasive optical fNIRS / HD-DOT profiles."""
+    from fluctara.devices.optical.fnirs_lsl import list_optical_device_profiles
+
     return {
         "authority": "catalogue_only",
         "profiles": [asdict(profile) for profile in list_optical_device_profiles()],
@@ -254,6 +252,8 @@ def compute_optical_mbll(
 ) -> dict[str, Any]:
     """Compute Modified Beer–Lambert Law haemoglobin series with optional scalp regression."""
     require_biometric_choice(user_id)
+    from fluctara.devices.optical.mbll import compute_mbll, regress_short_separation
+
     try:
         result = compute_mbll(
             wavelengths_nm=req.wavelengths_nm,
@@ -306,6 +306,14 @@ def export_bids_nirs_archive(
 ) -> Response:
     """Export consented optical fNIRS recordings as a validated BIDS-NIRS v1.9.0 ZIP archive."""
     require_biometric_choice(user_id)
+    from fluctara.devices.optical.snirf_reader import SnirfHdf5UnavailableError
+    from fluctara.research.bids_model import (
+        BidsExportPolicy,
+        BidsValidationError,
+        ResearchConsentError,
+    )
+    from fluctara.research.bids_nirs import export_bids_nirs_dataset
+
     try:
         try:
             policy = BidsExportPolicy(

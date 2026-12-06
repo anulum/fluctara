@@ -24,23 +24,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
-from fluctara.devices.ocular.eog_extractor import (
-    DEFAULT_BLINK_MASK_HALF_WINDOW_S,
-    DEFAULT_BLINK_THRESHOLD_UV,
-    DEFAULT_SACCADE_VELOCITY_UV_S,
-    extract_eog_events,
-)
-from fluctara.devices.ocular.pupil_lsl import (
-    DEFAULT_MAX_BLINK_INTERP_MS,
-    DEFAULT_MIN_CONFIDENCE,
-    MAX_PHYSIOLOGICAL_PUPIL_MM,
-    MIN_PHYSIOLOGICAL_PUPIL_MM,
-    OCULAR_DEVICE_PROFILES,
-    PupilGazeSample,
-    analyse_pupillometry,
-)
 
 router = APIRouter(prefix="/ocular")
+
+# Pure-Python request schema defaults kept in lock-step with
+# fluctara.devices.ocular.{pupil_lsl,eog_extractor} (pinned by unit tests) so
+# importing this router never triggers the heavy device/SciPy stack.
+_MIN_PHYSIOLOGICAL_PUPIL_MM = 0.8
+_MAX_PHYSIOLOGICAL_PUPIL_MM = 10.0
+_DEFAULT_MIN_CONFIDENCE = 0.6
+_DEFAULT_MAX_BLINK_INTERP_MS = 250.0
+_DEFAULT_BLINK_THRESHOLD_UV = 100.0
+_DEFAULT_SACCADE_VELOCITY_UV_S = 600.0
+_DEFAULT_BLINK_MASK_HALF_WINDOW_S = 0.20
 
 
 class PupilSampleInput(BaseModel):
@@ -62,10 +58,10 @@ class PupillometryRequest(BaseModel):
 
     samples: list[PupilSampleInput] = Field(..., min_length=4, max_length=65_536)
     baseline_pupil_mm: float = Field(
-        4.0, ge=MIN_PHYSIOLOGICAL_PUPIL_MM, le=MAX_PHYSIOLOGICAL_PUPIL_MM
+        4.0, ge=_MIN_PHYSIOLOGICAL_PUPIL_MM, le=_MAX_PHYSIOLOGICAL_PUPIL_MM
     )
-    min_confidence: float = Field(DEFAULT_MIN_CONFIDENCE, gt=0.0, le=1.0)
-    max_blink_interp_ms: float = Field(DEFAULT_MAX_BLINK_INTERP_MS, ge=0.0, le=2000.0)
+    min_confidence: float = Field(_DEFAULT_MIN_CONFIDENCE, gt=0.0, le=1.0)
+    max_blink_interp_ms: float = Field(_DEFAULT_MAX_BLINK_INTERP_MS, ge=0.0, le=2000.0)
 
 
 class EogRequest(BaseModel):
@@ -76,14 +72,16 @@ class EogRequest(BaseModel):
     veog_uv: list[float] = Field(..., min_length=8, max_length=65_536)
     heog_uv: list[float] | None = Field(default=None, min_length=8, max_length=65_536)
     sampling_rate_hz: float = Field(..., gt=0.0, le=10_000.0)
-    blink_threshold_uv: float = Field(DEFAULT_BLINK_THRESHOLD_UV, gt=0.0, le=5000.0)
-    saccade_velocity_uv_s: float = Field(DEFAULT_SACCADE_VELOCITY_UV_S, gt=0.0, le=50_000.0)
-    blink_mask_half_window_s: float = Field(DEFAULT_BLINK_MASK_HALF_WINDOW_S, gt=0.0, le=2.0)
+    blink_threshold_uv: float = Field(_DEFAULT_BLINK_THRESHOLD_UV, gt=0.0, le=5000.0)
+    saccade_velocity_uv_s: float = Field(_DEFAULT_SACCADE_VELOCITY_UV_S, gt=0.0, le=50_000.0)
+    blink_mask_half_window_s: float = Field(_DEFAULT_BLINK_MASK_HALF_WINDOW_S, gt=0.0, le=2.0)
 
 
 @router.get("/profiles")
 def ocular_profiles() -> dict[str, Any]:
     """Return open ocular/pupillometry hardware reference profiles (numerical only)."""
+    from fluctara.devices.ocular.pupil_lsl import OCULAR_DEVICE_PROFILES
+
     return {
         "profiles": [asdict(profile) for profile in OCULAR_DEVICE_PROFILES],
     }
@@ -96,6 +94,8 @@ def analyse_pupillometry_route(
 ) -> dict[str, Any]:
     """Condition pupillometry samples against blink drops and compute tonic dilation index."""
     require_biometric_choice(user_id)
+    from fluctara.devices.ocular.pupil_lsl import PupilGazeSample, analyse_pupillometry
+
     parsed = [
         PupilGazeSample(
             timestamp_s=item.timestamp_s,
@@ -128,6 +128,8 @@ def extract_eog_route(
 ) -> dict[str, Any]:
     """Extract blink rate, blink-masked saccade rate, and 1-second activity fraction from EOG."""
     require_biometric_choice(user_id)
+    from fluctara.devices.ocular.eog_extractor import extract_eog_events
+
     try:
         summary = extract_eog_events(
             req.veog_uv,

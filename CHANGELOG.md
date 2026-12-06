@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Defer heavy device and SciPy imports inside sensor API route handlers)
+
+- **Lazy handler-level device imports across sensor API routers (`src/fluctara/api/v1/ans_cardiorespiratory.py`, `src/fluctara/api/v1/closedloop_ocular.py`, `src/fluctara/api/v1/optical.py`).** Moved module-top `fluctara.devices.*` and `fluctara.research.bids_nirs` imports inside route handlers and helpers while keeping Pydantic request schemas pure Python (with defaults pinned to canonical device constants by unit tests). Cold import of `fluctara.api.v1.ans` drops from `1,577` modules (pulling `scipy`, `brainflow`, and `pylsl`) back to `875` modules, cold import of `fluctara.api.v1.closedloop` drops `scipy` and `fluctara.devices.ocular`, and cold import of `fluctara.api.v1.optical` drops `fluctara.devices`, `brainflow`, and `pylsl`.
+- **Subprocess import-budget regression tests (`tests/unit/test_sensor_router_lazy_imports.py`).** Added fresh-interpreter tests enforcing `len(sys.modules) <= 950` on `fluctara.api.v1.ans`, verifying zero eager `fluctara.devices`, `scipy`, `brainflow`, or `pylsl` imports on direct sensor router import, verifying first-use loading when handlers execute, and asserting schema-default parity against device module constants.
+
 ## [0.3.1] — 2026-12-06
 
 A safety and multi-device release. The closed-loop runtime gains a physiological safety supervisor with latched faults, a manual stop that really stops, and flight records that can be exported, verified and erased. Several EEG headsets can run at once: each stream keeps its own sample rate, sliding window and EVS scorer, and concurrent headsets give one combined estimate per adaptation tick. The REST EEG and EVS routes and `/ws/evs` take explicit sample rates and refuse unusable rates and short signals. Physical units are qualified on the bench; BrainFlow, LSL and Movesense inputs carry cited units and richer metadata; research exports follow BIDS v1.11.1 with physiological, eye-tracking and HED data; error tracking moves to `sentry-sdk` 3 with zero-PII data collection.

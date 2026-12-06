@@ -17,37 +17,26 @@ Time (``PAT``), and joint true vascular Pulse Transit Time (``PTT = t_PPG_foot â
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
-from fluctara.devices.cardiorespiratory.capnography import (
-    CAPNOGRAPHY_DEVICE_PROFILES,
-    DEFAULT_HYPOCAPNIA_MAX_BPM,
-    HYPOCAPNIA_ETCO2_THRESHOLD_MMHG,
-    MIN_SAFE_PACING_BPM,
-    CapnographySummary,
-    analyse_capnogram,
-    evaluate_hypocapnia_guard,
-)
-from fluctara.devices.cardiorespiratory.dual_rip import (
-    RIP_DEVICE_PROFILES,
-    analyse_dual_rip,
-)
-from fluctara.devices.cardiorespiratory.local_bcg import BCG_DEVICE_PROFILES
-from fluctara.devices.cardiorespiratory.scg_ptt import (
-    PatResult,
-    ScgRAoResult,
-    TruePttResult,
-    extract_pulse_arrival_time,
-    extract_scg_ppg_pulse_transit_time,
-    extract_scg_r_ao_interval,
-)
+
+if TYPE_CHECKING:
+    from fluctara.devices.cardiorespiratory.capnography import CapnographySummary
+    from fluctara.devices.cardiorespiratory.scg_ptt import PatResult, ScgRAoResult, TruePttResult
 
 router = APIRouter(prefix="/cardiorespiratory")
+
+# Pure-Python request schema defaults kept in lock-step with
+# fluctara.devices.cardiorespiratory.capnography (pinned by unit tests) so
+# importing this router never triggers the heavy device/SciPy stack.
+_DEFAULT_HYPOCAPNIA_ETCO2_THRESHOLD_MMHG = 30.0
+_DEFAULT_HYPOCAPNIA_MAX_BPM = 6.0
+_MIN_SAFE_PACING_BPM = 4.0
 
 
 class DualRipRequest(BaseModel):
@@ -71,9 +60,11 @@ class CapnographyGuardRequest(BaseModel):
     etco2_mmhg: float | None = Field(default=None, ge=0.0, le=120.0)
     co2_mmhg: list[float] | None = Field(default=None, min_length=8, max_length=65_536)
     sampling_rate_hz: float | None = Field(default=None, gt=0.0, le=10_000.0)
-    threshold_mmhg: float = Field(default=HYPOCAPNIA_ETCO2_THRESHOLD_MMHG, gt=0.0, le=120.0)
+    threshold_mmhg: float = Field(
+        default=_DEFAULT_HYPOCAPNIA_ETCO2_THRESHOLD_MMHG, gt=0.0, le=120.0
+    )
     slowdown_cap_bpm: float = Field(
-        default=DEFAULT_HYPOCAPNIA_MAX_BPM, ge=MIN_SAFE_PACING_BPM, le=30.0
+        default=_DEFAULT_HYPOCAPNIA_MAX_BPM, ge=_MIN_SAFE_PACING_BPM, le=30.0
     )
     slowdown_factor: float = Field(default=0.75, gt=0.0, lt=1.0)
 
@@ -92,6 +83,10 @@ class ScgPttRequest(BaseModel):
 @router.get("/profiles")
 def cardiorespiratory_profiles() -> dict[str, Any]:
     """Return cardiorespiratory hardware reference profiles with honest transport status."""
+    from fluctara.devices.cardiorespiratory.capnography import CAPNOGRAPHY_DEVICE_PROFILES
+    from fluctara.devices.cardiorespiratory.dual_rip import RIP_DEVICE_PROFILES
+    from fluctara.devices.cardiorespiratory.local_bcg import BCG_DEVICE_PROFILES
+
     return {
         "rip_profiles": [asdict(profile) for profile in RIP_DEVICE_PROFILES],
         "capnography_profiles": [asdict(profile) for profile in CAPNOGRAPHY_DEVICE_PROFILES],
@@ -106,6 +101,8 @@ def analyse_rip_route(
 ) -> dict[str, Any]:
     """Analyse dual-band thoracic and abdominal RIP thoracoabdominal phase synchrony."""
     require_biometric_choice(user_id)
+    from fluctara.devices.cardiorespiratory.dual_rip import analyse_dual_rip
+
     try:
         result = analyse_dual_rip(
             req.thoracic,
@@ -129,6 +126,11 @@ def capnography_guard_route(
 ) -> dict[str, Any]:
     """Evaluate nasal capnography EtCO2 and return the advisory hypocapnia cadence ceiling."""
     require_biometric_choice(user_id)
+    from fluctara.devices.cardiorespiratory.capnography import (
+        analyse_capnogram,
+        evaluate_hypocapnia_guard,
+    )
+
     summary: CapnographySummary | None = None
     if req.co2_mmhg is not None:
         if req.sampling_rate_hz is None:
@@ -177,6 +179,12 @@ def scg_ptt_route(
             status_code=400,
             detail="Supply at least one of scg_z_g or ppg_signal.",
         )
+    from fluctara.devices.cardiorespiratory.scg_ptt import (
+        extract_pulse_arrival_time,
+        extract_scg_ppg_pulse_transit_time,
+        extract_scg_r_ao_interval,
+    )
+
     r_ao_result: ScgRAoResult | None = None
     pat_result: PatResult | None = None
     ptt_result: TruePttResult | None = None
