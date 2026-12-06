@@ -664,6 +664,13 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/closedloop/safety-flight",
+      "sources": [
+        "src/lib/closedloop-session-store.ts"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/context-profile/readiness-inputs",
       "sources": [
         "src/lib/api.ts"
@@ -2377,6 +2384,13 @@
       "path": "/ws/closedloop",
       "sources": [
         "src/lib/closedloop.ts"
+      ]
+    },
+    {
+      "method": "WS",
+      "path": "/ws/cymatics",
+      "sources": [
+        "src/lib/cymatics/ws-client.ts"
       ]
     },
     {

@@ -184,6 +184,9 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - The closed-loop engine cuts optical output on the trip frame and grounds audio and haptic over 3 seconds. Confirmation before that ramp finishes does not resume. A present non-finite sample trips. One missing sample does not. Every safety input missing for 3 seconds does. The native flight ring keeps 60 seconds at a 40 ms cadence and chains each entry with the same SHA-256 layout the worklet ring and the sealed export use. Account erasure deletes that export. The person erases the live worklet ring from the session that recorded it. The actuator scales stay.
 
+### Changed (2026-12-06 — The cymatics spectrum socket is in the app)
+
+- `fluctara.ws.cymatics` is recorded `in_app` in the surface ledger: AudioFollow now asks `/ws/cymatics` for the live spectrum peak and falls back to `POST /api/v1/cymatics/spectrum` when the socket does not answer. The app API consumption snapshot lists `WS /ws/cymatics` and stays byte-identical to the app's `config/api-consumption.json`.
 
 ### Fixed (2026-12-06 — Federated native API availability probe)
 

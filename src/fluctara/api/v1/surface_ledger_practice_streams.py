@@ -46,16 +46,7 @@ PRACTICE_STREAM_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.ws.cymatics",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Cymatic pattern generation WebSocket; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.ws.cymatics", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.ws.breath_pacer",
         "router",

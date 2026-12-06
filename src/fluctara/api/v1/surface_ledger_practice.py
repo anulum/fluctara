@@ -48,16 +48,7 @@ PRACTICE_REGISTRATION_RECORDS: tuple[_R, ...] = (
             "finish app workflow and qualification before retiring routes."
         ),
     ),
-    _R(
-        "fluctara.api.v1.closedloop",
-        "router",
-        _A.PRACTICE,
-        _D.FINISH_THEN_PORT,
-        reason=(
-            "Closed-loop REST controls; "
-            "finish app workflow and qualification before retiring routes."
-        ),
-    ),
+    _R("fluctara.api.v1.closedloop", "router", _A.PRACTICE, _D.IN_APP),
     _R(
         "fluctara.api.v1.entrainment",
         "router",
