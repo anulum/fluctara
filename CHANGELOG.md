@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — The server's copy of the app's consumption snapshot follows the sensor-bus split)
+
+- `src/fluctara/api/v1/app_api_consumption.json` is copied again from the app's `config/api-consumption.json` at app commit `b57e68e0e8df8dc6d6bc93efd55c638ce86b177d`, which `surface_ledger.APP_CONSUMPTION_SOURCE_COMMIT` records. The app moved its `/ws/devices` URL helper from `src/lib/sensor-bus.ts` to `src/lib/sensor-bus-plugins.ts`, so one source path changed; the set of routes the app uses did not.
+
 ### Fixed (2026-12-06 — Defer heavy device and SciPy imports inside sensor API route handlers)
 
 - **Lazy handler-level device imports across sensor API routers (`src/fluctara/api/v1/ans_cardiorespiratory.py`, `src/fluctara/api/v1/closedloop_ocular.py`, `src/fluctara/api/v1/optical.py`).** Moved module-top `fluctara.devices.*` and `fluctara.research.bids_nirs` imports inside route handlers and helpers while keeping Pydantic request schemas pure Python (with defaults pinned to canonical device constants by unit tests). Cold import of `fluctara.api.v1.ans` drops from `1,577` modules (pulling `scipy`, `brainflow`, and `pylsl`) back to `875` modules, cold import of `fluctara.api.v1.closedloop` drops `scipy` and `fluctara.devices.ocular`, and cold import of `fluctara.api.v1.optical` drops `fluctara.devices`, `brainflow`, and `pylsl`.

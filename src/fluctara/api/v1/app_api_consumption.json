@@ -2397,7 +2397,7 @@
       "method": "WS",
       "path": "/ws/devices",
       "sources": [
-        "src/lib/sensor-bus.ts"
+        "src/lib/sensor-bus-plugins.ts"
       ]
     },
     {
