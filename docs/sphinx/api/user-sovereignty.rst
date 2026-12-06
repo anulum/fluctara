@@ -150,11 +150,16 @@ gated (its endpoint checks ``PUR-BIOMETRIC``), pending with the reason it is
 not gated yet (for example, its only inputs are values the user types, which
 waits on the owner's and DPO's decision on typed self-reports), or explained
 as carrying no reading; a test scans
-every route's body and query fields for biometric names, and for generic
-reading names (``signal``, ``samples``, ``voltages``, ``readings``,
-``audio_samples``, …) on fields that hold numbers or lists, and fails on an
-operation that is in none of the lists or on a gated endpoint that does not
-check the choice.
+every route's body and query fields for biometric names; for generic reading
+names (``signal``, ``samples``, ``voltages``, ``readings``, ``audio_samples``,
+…), body quantities (``ecg``, ``veog``, ``thoracic``, ``etco2``, ``pupil``, …)
+and units only body readings carry (``uv``, ``mmhg``, ``µV`` in a description,
+…) on fields that hold numbers or lists; and for unlabelled series of numbers,
+which count as readings until their operation is classified. It fails on an
+operation that is in none of the lists, on a gated endpoint that does not check
+the choice, and on a gated operation the scan cannot see that is not listed by
+hand with the reason (``SEEN_BY_HAND``), so taking any operation off the gated
+list fails.
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

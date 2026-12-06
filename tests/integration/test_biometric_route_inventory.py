@@ -8,13 +8,22 @@
 """Every REST operation whose request carries a biometric field is gated, pending or explained.
 
 The scan walks every registered router, every query parameter and every field of the request
-body models, nested models included, and matches the names against
-:data:`fluctara.privacy.biometric_routes.BIOMETRIC_FIELD`, and generic reading names
-(:data:`~fluctara.privacy.biometric_routes.READING_NAME`) on fields that hold a number or a list
-of numbers or models. A gated endpoint must reference one of
-:data:`~fluctara.privacy.biometric_routes.GATE_NAMES`, or call ``require_processing_allowed``
-with ``"PUR-BIOMETRIC"``, and a pending one must not, so moving an operation between the lists
-is forced by the code.
+body models, nested models included. A field is a reading when:
+
+* its name matches :data:`fluctara.privacy.biometric_routes.BIOMETRIC_FIELD`;
+* it holds a number, or a list of numbers or models, and its name is a generic reading name
+  (:data:`~fluctara.privacy.biometric_routes.READING_NAME`), or declares a body quantity
+  (:data:`~fluctara.privacy.biometric_routes.PHYSIOLOGICAL_QUANTITIES`) or a unit only body
+  readings carry (:data:`~fluctara.privacy.biometric_routes.PHYSIOLOGICAL_UNITS`, or a unit
+  symbol in the field's description); or
+* it is a series of numbers that declares neither. Such a series is treated as a reading until
+  its operation is classified, so a new signal field fails closed.
+
+A gated endpoint must reference one of :data:`~fluctara.privacy.biometric_routes.GATE_NAMES`, or
+call ``require_processing_allowed`` with ``"PUR-BIOMETRIC"``, and a pending one must not, so
+moving an operation between the lists is forced by the code. Every gated operation is either seen
+by the scan or listed in :data:`~fluctara.privacy.biometric_routes.SEEN_BY_HAND`, so dropping any
+operation from :data:`~fluctara.privacy.biometric_routes.GATED` fails the inventory.
 """
 
 from __future__ import annotations
@@ -28,7 +37,8 @@ from typing import Any
 
 import pytest
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from pydantic.fields import FieldInfo
 
 from fluctara.api.v1.registry import ROUTERS
 from fluctara.privacy.biometric_routes import (
@@ -37,7 +47,11 @@ from fluctara.privacy.biometric_routes import (
     GATED,
     NOT_READINGS,
     PENDING,
+    PHYSIOLOGICAL_QUANTITIES,
+    PHYSIOLOGICAL_UNIT_SYMBOL,
+    PHYSIOLOGICAL_UNITS,
     READING_NAME,
+    SEEN_BY_HAND,
     Operation,
 )
 
@@ -82,11 +96,40 @@ def _holds_numbers_or_models(annotation: Any) -> bool:
     return any(_holds_numbers_or_models(arg) for arg in arguments)
 
 
-def _reads(name: str, annotation: Any) -> bool:
-    """A biometric name, or a generic reading name on a numeric or list field."""
+def _is_numeric_series(annotation: Any) -> bool:
+    """Say whether a field holds a list or tuple of numbers, at any depth or inside an option."""
+    origin = typing.get_origin(annotation)
+    if origin is None or origin is dict:
+        return False
+    arguments = [arg for arg in typing.get_args(annotation) if arg not in (Ellipsis, type(None))]
+    if origin in (list, tuple) and any(arg in (int, float) for arg in arguments):
+        return True
+    return any(_is_numeric_series(arg) for arg in arguments)
+
+
+def _declares_a_body_quantity(name: str, info: FieldInfo) -> bool:
+    """A name token naming a body quantity or a body unit, or a body unit in the description."""
+    tokens = {token for token in name.casefold().split("_") if token}
+    if tokens & (PHYSIOLOGICAL_QUANTITIES | PHYSIOLOGICAL_UNITS):
+        return True
+    return PHYSIOLOGICAL_UNIT_SYMBOL.search(info.description or "") is not None
+
+
+def _reads(name: str, info: FieldInfo) -> bool:
+    """Say whether a request field carries a reading, failing closed on unlabelled series.
+
+    A biometric name always counts. A number, or a list of numbers or models, counts when its
+    name is a generic reading name or declares a body quantity or unit. A series of numbers
+    that declares neither counts too, until its operation is classified.
+    """
+    annotation = info.annotation
     if BIOMETRIC_FIELD.match(name):
         return True
-    return READING_NAME.match(name) is not None and _holds_numbers_or_models(annotation)
+    if _holds_numbers_or_models(annotation) and (
+        READING_NAME.match(name) is not None or _declares_a_body_quantity(name, info)
+    ):
+        return True
+    return _is_numeric_series(annotation)
 
 
 def _model_hits(annotation: Any, seen: frozenset[type]) -> list[str]:
@@ -99,16 +142,16 @@ def _model_hits(annotation: Any, seen: frozenset[type]) -> list[str]:
         return []
     hits: list[str] = []
     for name, field in annotation.model_fields.items():
-        if _reads(name, field.annotation):
+        if _reads(name, field):
             hits.append(name)
         hits += _model_hits(field.annotation, seen | {annotation})
     return hits
 
 
 def _biometric_fields(route: APIRoute) -> list[str]:
-    hits = [p.name for p in route.dependant.query_params if _reads(p.name, p.field_info.annotation)]
+    hits = [p.name for p in route.dependant.query_params if _reads(p.name, p.field_info)]
     for param in route.dependant.body_params:
-        if _reads(param.name, param.field_info.annotation):
+        if _reads(param.name, param.field_info):
             hits.append(param.name)
         hits += _model_hits(param.field_info.annotation, frozenset())
     return hits
@@ -138,15 +181,49 @@ def _references_gate(endpoint: Callable[..., Any]) -> bool:
     )
 
 
+SCANNED: dict[Operation, list[str]] = {
+    operation: fields for operation, route in ROUTES.items() if (fields := _biometric_fields(route))
+}
+"""The reading fields of every operation the scan sees, computed once."""
+
+
+def _inventory_failures(gated: frozenset[Operation]) -> list[tuple[Operation, str]]:
+    """Return what the inventory refuses for a given gated list, the other lists as they are.
+
+    An operation the scan sees must be in a list; an operation seen only by hand must be gated.
+    """
+    listed = gated | PENDING.keys() | NOT_READINGS.keys()
+    failures = [
+        (operation, "unlisted: " + ", ".join(fields))
+        for operation, fields in SCANNED.items()
+        if operation not in listed
+    ]
+    failures += [
+        (operation, "seen by hand but not gated")
+        for operation in SEEN_BY_HAND
+        if operation not in gated
+    ]
+    return sorted(failures)
+
+
 def test_every_operation_with_biometric_fields_is_listed() -> None:
     """A new route that takes readings must be gated, pending with a reason, or explained."""
-    listed = GATED | PENDING.keys() | NOT_READINGS.keys()
-    unlisted = sorted(
-        (operation, fields)
-        for operation, route in ROUTES.items()
-        if (fields := _biometric_fields(route)) and operation not in listed
-    )
-    assert unlisted == []
+    assert _inventory_failures(GATED) == []
+
+
+def test_every_gated_operation_is_seen_by_the_scan_or_by_hand() -> None:
+    """A gated operation the scan cannot see is listed by hand, with the reason it cannot."""
+    unseen = sorted(GATED - SCANNED.keys() - SEEN_BY_HAND.keys())
+    assert unseen == []
+    assert sorted(SEEN_BY_HAND.keys() & SCANNED.keys()) == []
+    assert all(reason.strip() for reason in SEEN_BY_HAND.values())
+
+
+@pytest.mark.parametrize("operation", sorted(GATED))
+def test_dropping_any_gated_operation_fails_the_inventory(operation: Operation) -> None:
+    """Taking any one operation off the gated list is refused by the inventory."""
+    failures = _inventory_failures(GATED - {operation})
+    assert [failure for failure in failures if failure[0] == operation]
 
 
 def test_the_lists_are_disjoint_and_name_real_routes() -> None:
@@ -210,7 +287,7 @@ def test_the_purpose_check_is_recognised_in_every_call_form(call: str, checks: b
 
 
 def _query_readings(route: APIRoute) -> list[str]:
-    return [p.name for p in route.dependant.query_params if BIOMETRIC_FIELD.match(p.name)]
+    return [p.name for p in route.dependant.query_params if _reads(p.name, p.field_info)]
 
 
 def test_no_operation_takes_readings_in_the_query_string() -> None:
@@ -221,3 +298,49 @@ def test_no_operation_takes_readings_in_the_query_string() -> None:
         if (names := _query_readings(route))
     )
     assert in_query == []
+
+
+class _SignalShapes(BaseModel):
+    """Request fields of sensor units the name list alone did not see."""
+
+    veog_uv: list[float]
+    heog_uv: list[float] | None = None
+    thoracic: list[float]
+    abdominal: list[float]
+    etco2_mmhg: float
+    co2_mmhg: list[float]
+    ecg_r_peak_times_s: list[float]
+    scg_z_g: list[float]
+    ppg_signal: list[float]
+    pupil_diameter_mm: float
+    pat_ms: float
+    band_a: float = Field(description="Raw band potential in µV")
+    channel_a: list[list[float]]
+
+
+class _NotReadings(BaseModel):
+    """Fields that look numeric but name no body quantity, no body unit and no series."""
+
+    pulse_hz: float
+    has_heart_condition: bool
+    duration_hr: float
+    threshold_ms: float
+    tempo: float = Field(description="Tempo in beats per minute")
+    label: str
+    weights_by_name: dict[str, float]
+
+
+def test_the_scan_sees_body_quantities_units_and_unlabelled_series() -> None:
+    """Fields named for a body quantity or unit, or holding an unlabelled series, are readings."""
+    assert sorted(_model_hits(_SignalShapes, frozenset())) == sorted(_SignalShapes.model_fields)
+
+
+def test_the_scan_leaves_settings_and_free_form_fields_alone() -> None:
+    """An audio pulse rate, a flag, an hour, a timeout, a tempo, text and a dictionary are not."""
+    assert _model_hits(_NotReadings, frozenset()) == []
+
+
+def test_the_vocabulary_is_lower_case_single_tokens() -> None:
+    """Quantity and unit tokens are matched against lower-case, underscore-split names."""
+    for token in PHYSIOLOGICAL_QUANTITIES | PHYSIOLOGICAL_UNITS:
+        assert token == token.casefold().strip("_") and "_" not in token, token
