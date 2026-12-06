@@ -101,6 +101,9 @@ class _EegStreamRings:
     #: Timing uncertainty of the anchor (s): the duration of the packet it was anchored on.
     uncertainty_s: float = 0.0
     channel_ids: tuple[str, ...] = ()
+    #: Each channel's electrode label: the frame's ``body_site`` when the hardware fixes it, else
+    #: a 10-10 label the channel name carries (EDF and LSL labels), else ``None``.
+    channel_sites: tuple[str | None, ...] = ()
     #: Whether the stream's frames are simulated (a replay never commands, so it keeps a
     #: pure data-time tick).
     simulated: bool = False
@@ -130,6 +133,17 @@ def eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
 
 #: The name the per-stream EEG windows were introduced under; kept for existing callers.
 _eeg_stream_key = eeg_stream_key
+
+
+def _channel_site(channel: Any, channel_id: str) -> str | None:
+    """Return a channel's electrode label from its ``body_site`` or its name, else ``None``."""
+    if isinstance(channel, dict):
+        body_site = channel.get("body_site")
+        if isinstance(body_site, dict):
+            site = combo.electrode_label(str(body_site.get("site_id") or ""))
+            if site is not None:
+                return site
+    return combo.electrode_label(channel_id)
 
 
 def _evs_stream_label(key: _EegStreamKey) -> str:
@@ -1061,6 +1075,14 @@ class ClosedLoopCoordinator:
             str(c.get("channel_id")) if isinstance(c, dict) and c.get("channel_id") else f"ch{i}"
             for i, c in enumerate(channels if isinstance(channels, list) else [None] * len(eeg))
         )[: len(eeg)] or tuple(f"ch{i}" for i in range(len(eeg)))
+        channel_sites = tuple(
+            _channel_site(c, channel_id)
+            for c, channel_id in zip(
+                channels if isinstance(channels, list) else [None] * len(channel_ids),
+                channel_ids,
+                strict=False,
+            )
+        )
         label = _evs_stream_label(stream_key)
         with self._lock:
             entry = self._eeg_rings.get(stream_key)
@@ -1099,6 +1121,7 @@ class ClosedLoopCoordinator:
             entry.samples += n
             if len(channel_ids) >= len(entry.rings):
                 entry.channel_ids = channel_ids[: len(entry.rings)]
+                entry.channel_sites = channel_sites[: len(entry.rings)]
             self._session_clock_s = max(
                 self._session_clock_s, entry.anchor_s + entry.samples / clock_rate
             )
@@ -1221,6 +1244,10 @@ class ClosedLoopCoordinator:
                         rate_hz=rate,
                         channel_ids=tuple(ids[i] for i in full),
                         windows=tuple(tuple(entry.rings[i]) for i in full),
+                        channel_sites=tuple(
+                            entry.channel_sites[i] if i < len(entry.channel_sites) else None
+                            for i in full
+                        ),
                         window_end_s=entry.anchor_s + entry.samples / rate,
                         uncertainty_s=entry.uncertainty_s,
                     )
@@ -1260,6 +1287,8 @@ class ClosedLoopCoordinator:
             return result
         combined, weights = combo.pool(chosen)
         result["combined"] = {band: round(value, 6) for band, value in combined.items()}
+        # Telemetry only: no rule reads the regions.
+        result["regions"] = combo.pool_regions(chosen)
         result["focus"] = combo.focus_from_relative(combined["alpha"], combined["theta"])
         result["contributors"] = [
             {
@@ -1267,6 +1296,7 @@ class ClosedLoopCoordinator:
                 "source_kind": by_label[profile.stream].source_kind,
                 "rate_hz": profile.rate_hz,
                 "channels": list(profile.usable_channels[:64]),
+                "sites": list(profile.usable_sites[:64]),
                 "n_channels": profile.n_usable,
                 "weight": round(weights[profile.stream], 6),
                 "window_end_s": round(by_label[profile.stream].window_end_s, 3),

@@ -283,6 +283,36 @@ _MUSE = {
 #: descriptor key. Such a row streams in its cited unit; a row of an audited board without an
 #: entry here is refused as :data:`RAW_COUNTS_UNCALIBRATED` rather than labelled with a unit
 #: nobody proved. Impedance and battery rows are cited in ``_SOURCED_ROWS``.
+#: Electrode sites of the BrainFlow boards whose EEG montage the hardware fixes (a headset or a
+#: cap), in the order of each board's ``eeg_channels``. From the board descriptions of BrainFlow
+#: 5.24.0 (commit 915009af, ``src/board_controller/brainflow_boards.cpp``, line of each board's
+#: ``eeg_names`` below), pinned to :data:`AUDITED_BRAINFLOW_VERSION` by a test. Boards whose
+#: electrodes the user places (Cyton, Cyton Daisy) list only OpenBCI's default montage and are
+#: deliberately absent: their channels carry no site until the user declares one.
+FIXED_MONTAGE_EEG_SITES: Mapping[int, tuple[str, ...]] = MappingProxyType(
+    {
+        8: ("Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"),  # Unicorn, :289
+        21: ("TP9", "AF7", "AF8", "TP10"),  # Muse S over BLED, :402
+        22: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2 over BLED, :436
+        23: ("CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4"),  # Crown, :470
+        38: ("TP9", "AF7", "AF8", "TP10"),  # Muse 2, :665
+        39: ("TP9", "AF7", "AF8", "TP10"),  # Muse S, :699
+    }
+)
+
+
+def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[int, str]:
+    """Return each EEG row's electrode site for a fixed-montage board, else an empty mapping.
+
+    Sites are given only when the board's EEG row count equals its cited montage, so a
+    descriptor that differs from the audited one never mislabels an electrode.
+    """
+    sites = FIXED_MONTAGE_EEG_SITES.get(board_id) if board_id is not None else None
+    if sites is None or len(sites) != len(eeg_rows):
+        return {}
+    return dict(zip(eeg_rows, sites, strict=True))
+
+
 CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProxyType(
     {
         # CYTON_BOARD
@@ -571,6 +601,8 @@ def parse_brainflow_descriptor(
     refused: list[RefusedRows] = []
     seen_rows: set[int] = set()
 
+    sites = fixed_montage_sites(board_id, _extract_channel_rows(descr.get("eeg_channels")))
+
     def take(
         rows: list[int], modality: str, measure_id: str, unit_ucum: str, placeholder: float | None
     ) -> None:
@@ -582,6 +614,7 @@ def parse_brainflow_descriptor(
                     channel_id=f"{modality}.channel.{row}",
                     measure_id=measure_id,
                     unit_ucum=unit_ucum,
+                    body_site=sites.get(row) if modality == "eeg" else None,
                 )
             )
             placeholders.append(placeholder)
@@ -1162,6 +1195,7 @@ class BrainFlowAdapter:
         """Return the catalogue's EEG rows as a default-preset layout, if it records any."""
         if not self._info.eeg_channels or self._info.sample_rate <= 0:
             return None
+        sites = fixed_montage_sites(self._info.board_id, list(self._info.eeg_channels))
         return BrainFlowPresetLayout(
             preset=0,
             preset_label="default",
@@ -1172,6 +1206,7 @@ class BrainFlowAdapter:
                     channel_id=f"eeg.channel.{ch}",
                     measure_id="eeg.potential",
                     unit_ucum="uV",
+                    body_site=sites.get(ch),
                 )
                 for ch in self._info.eeg_channels
             ),

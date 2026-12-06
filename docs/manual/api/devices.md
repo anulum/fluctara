@@ -188,6 +188,20 @@ The routes above refuse operations on devices the catalogue records as unreachab
 
 ## BrainFlow rows
 
+**Electrode sites of fixed-montage boards** (since 2026-12-06). The EEG channels of the boards whose montage the hardware
+fixes carry their electrode site as the frame's `body_site` (`placement: device_fixed_montage`), in row order:
+
+- Muse 2 and Muse S, also over BLED: `TP9, AF7, AF8, TP10`;
+- Crown: `CP3, C3, F5, PO3, PO4, F6, C4, CP4`;
+- Unicorn: `Fz, C3, Cz, C4, Pz, PO7, Oz, PO8`.
+
+The sites are cited from BrainFlow 5.24.0's board descriptions (`brainflow_boards.cpp`, commit 915009af) as
+`FIXED_MONTAGE_EEG_SITES`, and a test pins them to the installed audited release.
+
+- **A mismatched descriptor.** A descriptor whose EEG row count differs from the cited montage gets no sites.
+- **User-wired boards.** Cyton and Cyton Daisy list only OpenBCI's default montage, because the user places the
+  electrodes; their channels carry no site until the user declares a montage.
+
 The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, preset by preset (since 2026-12-05 for the rows below the first table row).
 
 | Descriptor key | Measure | Unit | Compatibility key |

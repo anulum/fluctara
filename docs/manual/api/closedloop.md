@@ -134,6 +134,22 @@ band powers pooled over every usable channel of every contributing headset:
   unplug (`unplugged`) and eviction (`evicted`) are logged as exclusions too.
 - **No usable headset.** Focus is unavailable (NaN to the rules), so the focus rule cannot fire, and
   `eeg_combination_unavailable` is logged. The cardiac rules keep running.
+- **Regional telemetry** (since 2026-12-06). The tick's `eeg_combination` also carries `regions`. Each contributing
+  channel whose electrode site is known joins its scalp region, using the 10-10 labels of Oostenveld & Praamstra
+  (2001), doi:10.1016/S1388-2457(00)00527-7:
+    - frontal: Fp, AF and F;
+    - central: FC and C;
+    - temporal: FT, T and TP;
+    - parietal: CP and P;
+    - occipital: PO, O and I.
+
+  Each region reports its channel count, its streams and its pooled relative profile, and only when it has at least
+  one usable channel. Channels without a known site stay in the global estimate and are counted under `unknown`.
+  **No rule reads the regions**: they are telemetry.
+    - **Where sites come from.** A frame's `body_site`, which BrainFlow frames carry for the fixed-montage boards (see
+      the devices page), or a 10-10 label in the channel name, as EDF and LSL labels are.
+    - **What real EEG shows** (PhysioNet EEGMMIDB S001): the occipital alpha share is 0.11 with eyes open and 0.60
+      with eyes closed.
 - **Provenance.** Every adaptation event carries `eeg_combination`, the same object `eeg_combination()` returns:
     - the rule and the denominator band;
     - each contributor's stream, source kind, rate, channels, weight, window end, timing uncertainty and relative

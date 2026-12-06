@@ -70,6 +70,7 @@ class _Stream:
         gain: float = 1.0,
         source_kind: str = "brainflow.eeg",
         simulated: bool = False,
+        sites: tuple[str | None, ...] = (),
     ) -> None:
         self.rate = rate
         self.hz = hz
@@ -84,7 +85,13 @@ class _Stream:
             source_id=stream_id,
             source_kind=source_kind,
             channels=[
-                SignalChannel(f"eeg.channel.{i}", "eeg.potential", "uV") for i in range(channels)
+                SignalChannel(
+                    f"eeg.channel.{i}",
+                    "eeg.potential",
+                    "uV",
+                    body_site=sites[i] if i < len(sites) else None,
+                )
+                for i in range(channels)
             ],
             sample_rate_hz=rate,
             epoch_id=f"epoch-{stream_id}",
@@ -391,3 +398,58 @@ def test_without_eeg_cardiac_packets_are_evaluated_as_before() -> None:
         coordinator.on_data({"hr_rr_ms": rr})
     coordinator.stop()
     assert loop.evaluations == 5
+
+
+MUSE = ("TP9", "AF7", "AF8", "TP10")
+CROWN = ("CP3", "C3", "F5", "PO3", "PO4", "F6", "C4", "CP4")
+
+
+def test_p2_two_fixed_montage_headsets_report_every_region_they_cover() -> None:
+    """A Muse and a Crown together cover all five regions; each reports its channels."""
+    coordinator, _ = _coordinator()
+    muse = _Stream("eeg:muse", 256.0, channels=4, sites=MUSE)
+    crown = _Stream("eeg:crown", 256.0, channels=8, sites=CROWN)
+    _run(coordinator, [muse, crown], 2.0)
+    combination = coordinator.eeg_combination()
+    coordinator.stop()
+    assert combination is not None
+    regions = combination["regions"]
+    assert {region: regions[region]["n_channels"] for region in regions} == {
+        "frontal": 4,
+        "central": 2,
+        "temporal": 2,
+        "parietal": 2,
+        "occipital": 2,
+    }
+    assert regions["frontal"]["streams"] == ["stream:eeg:crown", "stream:eeg:muse"]
+    by_stream = {c["stream"]: c for c in combination["contributors"]}
+    assert by_stream["stream:eeg:muse"]["sites"] == list(MUSE)
+
+
+def test_p2_a_headset_without_sites_is_counted_unknown_and_stays_in_the_global_estimate() -> None:
+    """A user-wired headset has no sites: its channels count under unknown, not in any region."""
+    coordinator, _ = _coordinator()
+    muse = _Stream("eeg:muse", 256.0, channels=4, sites=MUSE)
+    cyton = _Stream("eeg:cyton", 256.0, channels=8)
+    _run(coordinator, [muse, cyton], 2.0)
+    combination = coordinator.eeg_combination()
+    coordinator.stop()
+    assert combination is not None
+    assert combination["regions"]["unknown"] == {"n_channels": 8, "streams": ["stream:eeg:cyton"]}
+    assert {c["stream"]: c["weight"] for c in combination["contributors"]} == {
+        "stream:eeg:muse": pytest.approx(4 / 12),
+        "stream:eeg:cyton": pytest.approx(8 / 12),
+    }
+
+
+def test_p2_regions_are_telemetry_only_and_never_change_the_estimate() -> None:
+    """The same headsets with and without sites give the same combined profile and focus."""
+    results = []
+    for sites in (MUSE, ()):
+        coordinator, _ = _coordinator()
+        _run(coordinator, [_Stream("eeg:muse", 256.0, channels=4, sites=sites)], 2.0)
+        combination = coordinator.eeg_combination()
+        coordinator.stop()
+        assert combination is not None
+        results.append((combination["combined"], combination["focus"]))
+    assert results[0] == results[1]

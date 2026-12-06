@@ -29,6 +29,17 @@ A safety and multi-device release. The closed-loop runtime gains a physiological
 - **Optical LSL profiles and intake (`src/fluctara/devices/optical/fnirs_lsl.py`).** Added six non-invasive optical device profiles (Artinis Brite/Portalite/OctaMon, NIRx NIRSport2, Cortivision Photon Cap, Gowerlabs LUMO, Kernel Flow2, Optohive — marked `ADAPTER_IMPLEMENTED_UNQUALIFIED`), hosted-production local-hardware refusal, and clock-corrected `pylsl` chunk capture bridging into CW MBLL.
 - **BIDS-NIRS v1.9.0 export and `/api/v1/optical` routes (`src/fluctara/research/bids_nirs.py`, `src/fluctara/research/bids_nirs_validation.py`, `src/fluctara/api/v1/optical.py`, `src/fluctara/privacy/biometric_routes.py`).** Added standalone consent-gated BIDS-NIRS v1.9.0 export and validation emitting probe-scoped `*_optodes.tsv` and `*_coordsystem.json` (`sub`/`ses`/`acq` only, without `task-` or `run-`), enforcing SNIRF-to-BIDS coordinate unit agreement, scanning text and SNIRF HDF5 metadata for personal data, registering both `POST /api/v1/optical/mbll` and `POST /api/v1/optical/bids-nirs-export` in `GATED` (`PUR-BIOMETRIC`), and returning HTTP `503` (releasing the export unit) when `h5py` is absent.
 
+### Added (2026-12-06 — Electrode sites for fixed-montage BrainFlow boards and regional EEG telemetry)
+
+- **Electrode sites.** BrainFlow frames of the boards whose EEG montage the hardware fixes carry each channel's electrode site as `body_site` (`placement: device_fixed_montage`). The boards are Muse 2 and Muse S (also over BLED), Crown and Unicorn.
+  - **Source.** The sites are cited from BrainFlow 5.24.0's board descriptions (`FIXED_MONTAGE_EEG_SITES`) and pinned by a test to the audited release.
+  - **Mismatches.** A descriptor with another EEG row count gets no sites.
+  - **User-wired boards.** Cyton and Cyton Daisy, whose electrodes the user places, carry none. `SignalChannel` gains an optional `body_site`.
+- **Regional telemetry.** The closed loop's tick provenance (`eeg_combination`) now carries `regions`: frontal, central, temporal, parietal and occipital, by 10-10 label prefix (Oostenveld & Praamstra 2001).
+  - **Contents.** Each region gives its channel count, streams and pooled relative profile, and is reported only with a usable channel. Unknown sites are counted, and contributors list their `sites`.
+  - **Telemetry only.** No rule reads the regions, and the combined estimate and focus are unchanged.
+  - **On real EEG** (PhysioNet EEGMMIDB S001), the occipital alpha share is 0.11 with eyes open and 0.60 with eyes closed.
+
 ### Fixed (2026-12-06 — Deterministic leak check in the malformed pool-size health test)
 
 - **`test_malformed_pool_size_starts_and_degrades_health` no longer fails at random.** It set `FLUCTARA_DB_POOL_SIZE=abc` and asserted that `abc` is absent from the captured log, but the log also carries random hexadecimal request and trace ids, which contain `abc` by chance (main CI, coverage shard 7: request id `5eabc695…`). The malformed value is now `pool-size-not-an-integer`, which no hexadecimal id or timestamp can contain; the leak assertion itself is unchanged.

@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Electrode sites of BrainFlow boards whose montage the hardware fixes
+"""Fixed-montage boards label their EEG channels; boards the user wires do not.
+
+The cited sites are pinned to the audited BrainFlow release: the installed BrainFlow must be
+:data:`AUDITED_BRAINFLOW_VERSION`, and its own board descriptions must name the same sites in
+the same order.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+from brainflow.board_shim import BoardIds, BoardShim
+
+from fluctara.devices.frames import FIXED_MONTAGE_PLACEMENT, SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.brainflow_adapter import (
+    AUDITED_BRAINFLOW_VERSION,
+    FIXED_MONTAGE_EEG_SITES,
+    INSTALLED_BRAINFLOW_VERSION,
+    fixed_montage_sites,
+    parse_brainflow_descriptor,
+)
+
+FIXED = (
+    BoardIds.UNICORN_BOARD,
+    BoardIds.MUSE_S_BLED_BOARD,
+    BoardIds.MUSE_2_BLED_BOARD,
+    BoardIds.CROWN_BOARD,
+    BoardIds.MUSE_2_BOARD,
+    BoardIds.MUSE_S_BOARD,
+)
+
+
+def test_the_cited_sites_are_the_audited_brainflow_board_descriptions() -> None:
+    """Every cited board's sites equal BrainFlow 5.24.0's own ``eeg_names``, in order."""
+    assert INSTALLED_BRAINFLOW_VERSION == AUDITED_BRAINFLOW_VERSION
+    assert set(FIXED_MONTAGE_EEG_SITES) == {board.value for board in FIXED}
+    for board in FIXED:
+        assert list(FIXED_MONTAGE_EEG_SITES[board.value]) == BoardShim.get_eeg_names(board.value)
+        assert len(FIXED_MONTAGE_EEG_SITES[board.value]) == len(
+            BoardShim.get_eeg_channels(board.value)
+        )
+
+
+@pytest.mark.parametrize(
+    "board", [BoardIds.CYTON_BOARD, BoardIds.CYTON_DAISY_BOARD, BoardIds.GANGLION_BOARD]
+)
+def test_boards_the_user_wires_carry_no_site(board: BoardIds) -> None:
+    """Cyton and Daisy list only OpenBCI's default montage; Ganglion lists none."""
+    assert board.value not in FIXED_MONTAGE_EEG_SITES
+    layout = parse_brainflow_descriptor(
+        0, BoardShim.get_board_descr(board.value), board_id=board.value
+    )
+    assert layout is not None
+    assert all(channel.body_site is None for channel in layout.channels)
+
+
+@pytest.mark.parametrize("board", FIXED, ids=lambda b: b.name)
+def test_a_fixed_montage_board_labels_its_eeg_rows_in_order(board: BoardIds) -> None:
+    """EEG rows take the cited sites in row order; other rows carry none."""
+    layout = parse_brainflow_descriptor(
+        0, BoardShim.get_board_descr(board.value), board_id=board.value
+    )
+    assert layout is not None
+    eeg = [c for c in layout.channels if c.measure_id == "eeg.potential"]
+    assert tuple(c.body_site for c in eeg) == FIXED_MONTAGE_EEG_SITES[board.value]
+    assert all(c.body_site is None for c in layout.channels if c.measure_id != "eeg.potential")
+
+
+def test_a_descriptor_with_another_row_count_gets_no_site() -> None:
+    """A descriptor that differs from the audited montage never mislabels an electrode."""
+    assert fixed_montage_sites(BoardIds.MUSE_2_BOARD.value, [1, 2, 3]) == {}
+    assert fixed_montage_sites(None, [1, 2, 3, 4]) == {}
+    assert fixed_montage_sites(BoardIds.MUSE_2_BOARD.value, [1, 2, 3, 4]) == {
+        1: "TP9",
+        2: "AF7",
+        3: "AF8",
+        4: "TP10",
+    }
+
+
+def test_a_frame_carries_the_site_as_a_fixed_montage_body_site() -> None:
+    """The site reaches the canonical frame's channel descriptor, with its placement."""
+    factory = SignalFrameFactory(
+        stream_id="eeg:muse",
+        source_id="eeg:muse",
+        source_kind="brainflow.eeg",
+        channels=[
+            SignalChannel("eeg.channel.1", "eeg.potential", "uV", body_site="TP9"),
+            SignalChannel("eeg.channel.2", "eeg.potential", "uV"),
+        ],
+        sample_rate_hz=256.0,
+        epoch_id="epoch-muse",
+        simulated=False,
+    )
+    frame = factory.build([[1.0, 2.0], [3.0, 4.0]], ticks=time.monotonic_ns(), sequence=1)
+    first, second = frame.channels
+    assert first.body_site is not None
+    assert (first.body_site.site_id, first.body_site.placement) == ("TP9", FIXED_MONTAGE_PLACEMENT)
+    assert second.body_site is None

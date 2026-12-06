@@ -123,3 +123,73 @@ def test_focus_is_the_relative_alpha_over_theta_ratio_capped_at_one() -> None:
     assert combo.focus_from_relative(0.2, 0.39) == pytest.approx(0.5)
     assert combo.focus_from_relative(0.9, 0.1) == 1.0
     assert combo.focus_from_relative(0.0, 0.5) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("TP9", "TP9"),
+        ("Fp1.", "Fp1"),
+        ("eeg.Fz", "Fz"),
+        ("FCz", "FCz"),
+        ("eeg.channel.3", None),
+        ("", None),
+        (None, None),
+        ("FFC1h", None),
+    ],
+)
+def test_an_electrode_label_is_read_from_a_site_or_a_channel_name(
+    name: str | None, label: str | None
+) -> None:
+    """EDF padding and dotted prefixes are removed; a row number is not a label."""
+    assert combo.electrode_label(name) == label
+
+
+@pytest.mark.parametrize(
+    ("label", "region"),
+    [
+        ("Fp1", "frontal"),
+        ("AF7", "frontal"),
+        ("Fz", "frontal"),
+        ("FC3", "central"),
+        ("Cz", "central"),
+        ("FT7", "temporal"),
+        ("T7", "temporal"),
+        ("TP9", "temporal"),
+        ("CP3", "parietal"),
+        ("Pz", "parietal"),
+        ("PO7", "occipital"),
+        ("Oz", "occipital"),
+        ("Iz", "occipital"),
+        ("A1", None),
+        ("M2", None),
+        (None, None),
+    ],
+)
+def test_two_letter_prefixes_decide_the_region_before_one_letter_ones(
+    label: str | None, region: str | None
+) -> None:
+    """FC is central and FT temporal, not frontal; ear and mastoid sites have no region."""
+    assert combo.region_of(label) == region
+
+
+def test_regions_pool_their_usable_channels_and_unknown_channels_are_only_counted() -> None:
+    """A region's profile is the mean of its channels; a channel without a site has no region."""
+    windows = combo.StreamWindows(
+        stream="cap",
+        source_kind="brainflow.eeg",
+        rate_hz=256.0,
+        channel_ids=("c0", "c1", "c2", "c3"),
+        windows=(WINDOW, WINDOW, WINDOW, WINDOW),
+        window_end_s=1.0,
+        uncertainty_s=0.0,
+        channel_sites=("O1", "O2", "Cz", None),
+    )
+    profile = combo.stream_profile(_FixedAnalyzer(POWERS), windows)
+    assert profile is not None
+    regions = combo.pool_regions([profile])
+    assert set(regions) == {"occipital", "central", "unknown"}
+    assert regions["occipital"]["n_channels"] == 2
+    assert regions["occipital"]["profile"]["alpha"] == pytest.approx(4.0 / 10.0)
+    assert regions["unknown"] == {"n_channels": 1, "streams": ["cap"]}
+    assert "profile" not in regions["unknown"]

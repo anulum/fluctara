@@ -23,6 +23,7 @@ from typing import Any
 
 from fluctara.contracts.frames import (
     AuthorizationReference,
+    BodySite,
     ChannelDescriptor,
     MissingSpan,
     PrivacyClass,
@@ -37,6 +38,9 @@ from fluctara.contracts.frames import (
     TimeRole,
 )
 
+#: ``BodySite.placement`` of an electrode whose site the device's hardware fixes (headset or cap).
+FIXED_MONTAGE_PLACEMENT = "device_fixed_montage"
+
 
 @dataclass(frozen=True)
 class SignalChannel:
@@ -45,6 +49,8 @@ class SignalChannel:
     channel_id: str
     measure_id: str
     unit_ucum: str
+    #: Electrode site (a 10-10 label such as ``"TP9"``) when the hardware fixes it, else ``None``.
+    body_site: str | None = None
 
 
 class SignalFrameFactory:
@@ -93,7 +99,11 @@ class SignalFrameFactory:
                 measure_id=channel.measure_id,
                 unit_ucum=channel.unit_ucum,
                 axes=[],
-                body_site=None,
+                body_site=(
+                    None
+                    if channel.body_site is None
+                    else BodySite(site_id=channel.body_site, placement=FIXED_MONTAGE_PLACEMENT)
+                ),
             )
             for index, channel in enumerate(channels)
         ]
