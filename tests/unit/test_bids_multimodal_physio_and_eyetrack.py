@@ -389,7 +389,7 @@ def test_physio_and_eyetrack_codec_roundtrip_reproducibility_and_refusals(
         stimulus_presentation=BidsStimulusPresentation(),
         events=(
             BidsEventRecord(0.1, 0.05, "blink", "1", hed="Action, Blink"),
-            BidsEventRecord(0.5, 0.1, "fixation", "2", hed=None),
+            BidsEventRecord(0.5, 0.1, "fixation", "2", hed="Visual-presentation"),
         ),
         trial_type_hed={"fixation": "Action, Fixate"},
         pupil_desc="Pupil area in mm^2",
@@ -412,13 +412,16 @@ def test_physio_and_eyetrack_codec_roundtrip_reproducibility_and_refusals(
     ev_lines = (dir_a / eye_right_rel[2]).read_text(encoding="utf-8").splitlines()
     assert ev_lines[0] == "onset\tduration\ttrial_type\tvalue\tHED"
     assert len(ev_lines) == 4
-    assert ev_lines[1].endswith("\tAction, Blink")
-    assert ev_lines[2].endswith("\tn/a")
+    # Canonical blink HED moves to sidecar trial_type.HED and is deduplicated from row HED;
+    # distinct row-level modifiers such as Visual-presentation remain on the row.
+    assert ev_lines[1].endswith("\tn/a")
+    assert ev_lines[3].endswith("\tVisual-presentation")
     merged_ev_json = json.loads(ev_json_path.read_text(encoding="utf-8"))
     assert "HED" not in merged_ev_json
     assert merged_ev_json["CustomNote"] == "preserved"
     assert merged_ev_json["trial_type"]["HED"]["saccade"] == "Action, Saccade"
     assert merged_ev_json["trial_type"]["HED"]["fixation"] == "Action, Fixate"
+    assert merged_ev_json["trial_type"]["HED"]["blink"] == "Action, Blink"
     assert merged_ev_json["StimulusPresentation"]["ScreenOrigin"] == ["top", "left"]
 
     # Non-dict existing events.json falls back cleanly during merge
@@ -599,8 +602,8 @@ def test_multimodal_bids_export_eeg_physio_eyetrack_hed_and_version_rules(
     assert not list(out_dir.glob("**/eyetrack/**"))
     assert validate_bids_multimodal_dataset(out_dir).valid is True
 
-    # Explicit BIDSVersion 1.9.0 with eye-tracking MUST fail closed
-    with pytest.raises(ValueError, match="1.11.0"):
+    # Explicit BIDSVersion 1.9.0 with eye-tracking MUST fail closed before staging
+    with pytest.raises(ValueError, match="predates BIDS eye-tracking support"):
         export_bids_multimodal_dataset(
             tmp_path / "bad_ver_eye",
             policy=BidsExportPolicy(study_name="Legacy Version", bids_version=BIDS_SPEC_VERSION),
@@ -656,3 +659,151 @@ def test_multimodal_bids_export_eeg_physio_eyetrack_hed_and_version_rules(
                 _sample_physio("p1", extra_sidecar_metadata={"Note": "leak@example.org"})
             ],
         )
+
+
+def test_eyetrack_under_bids_1_9_0_refused_early_before_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Eye tracking under BIDSVersion 1.9.0 raises ValueError before staging begins."""
+    import fluctara.research.bids_export as bids_export_mod
+
+    monkeypatch.setenv("FLUCTARA_ENV", "development")
+
+    def _forbid_staging(*_args: object, **_kwargs: object) -> list[str]:
+        raise AssertionError("staging must not start when eye-tracking is refused under 1.9.0")
+
+    monkeypatch.setattr(bids_export_mod, "_write_dataset_header", _forbid_staging)
+    policy_190 = BidsExportPolicy(study_name="Legacy 1.9.0", bids_version=BIDS_SPEC_VERSION)
+
+    out_multi = tmp_path / "early_refusal_multi"
+    with pytest.raises(ValueError, match="predates BIDS eye-tracking support") as exc_multi:
+        export_bids_multimodal_dataset(
+            out_multi,
+            policy=policy_190,
+            consent_checker=lambda _pid: True,
+            eyetrack_recordings=[_sample_eyetrack("p1")],
+        )
+    assert type(exc_multi.value) is ValueError
+    assert not out_multi.exists()
+    assert not list(tmp_path.glob(".bids-staging-*"))
+
+    out_eeg = tmp_path / "early_refusal_eeg"
+    with pytest.raises(ValueError, match="predates BIDS eye-tracking support") as exc_eeg:
+        export_bids_eeg_dataset(
+            [_sample_eeg("p1")],
+            out_eeg,
+            policy=policy_190,
+            consent_checker=lambda _pid: True,
+            eyetrack_recordings=[_sample_eyetrack("p1")],
+        )
+    assert type(exc_eeg.value) is ValueError
+    assert not out_eeg.exists()
+    assert not list(tmp_path.glob(".bids-staging-*"))
+
+
+def test_multimodal_blink_sidecar_hed_and_zero_hed_warnings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Co-recorded blink events populate trial_type.HED without row repetition or HED warnings."""
+    import os
+    import subprocess
+
+    from fluctara.research.bids_hed import validate_events_hed_files
+    from fluctara.research.bids_multimodal_validation import (
+        extract_official_validator_errors,
+        extract_official_validator_hed_warnings,
+    )
+
+    monkeypatch.setenv("FLUCTARA_ENV", "development")
+    out_dir = tmp_path / "multimodal_blink_hed"
+    out_dir.mkdir()
+    export_bids_multimodal_dataset(
+        out_dir,
+        policy=BidsExportPolicy(study_name="Multimodal Blink HED"),
+        consent_checker=lambda _pid: True,
+        eeg_recordings=(
+            _sample_eeg(
+                "alice-consented",
+                session_label="01",
+                run_label="02",
+                events=(
+                    BidsEventRecord(0.0, 0.2, "stimulus_onset", "40Hz", hed="Visual-presentation"),
+                    BidsEventRecord(1.0, 0.1, "phase_lock", "0.9", hed=None),
+                ),
+                trial_type_hed={
+                    "stimulus_onset": FLUCTARA_TRIAL_TYPE_HED["stimulus_onset"],
+                    "phase_lock": FLUCTARA_TRIAL_TYPE_HED["phase_lock"],
+                },
+                extra_sidecar_metadata={"InstitutionName": "Anulum"},
+            ),
+        ),
+        physio_recordings=(
+            _sample_physio(
+                "alice-consented", session_label="01", run_label="02", modality_dir="beh"
+            ),
+        ),
+        eyetrack_recordings=(
+            _sample_eyetrack(
+                "alice-consented",
+                session_label="01",
+                run_label="02",
+                modality_dir="eeg",
+                sample_coordinate_system=SampleCoordinateSystem.GAZE_ON_SCREEN,
+                stimulus_presentation=BidsStimulusPresentation(),
+                events=(BidsEventRecord(0.25, 0.05, "blink", "1", hed="Action, Blink"),),
+            ),
+        ),
+        extra_bidsignore=("*.tmp",),
+    )
+
+    ev_json = next(out_dir.glob("sub-*/ses-01/eeg/*_run-02_events.json"))
+    ev_tsv = next(out_dir.glob("sub-*/ses-01/eeg/*_run-02_events.tsv"))
+    sidecar = json.loads(ev_json.read_text(encoding="utf-8"))
+    assert sidecar["trial_type"]["HED"]["blink"] == "Action, Blink"
+    assert (
+        sidecar["trial_type"]["HED"]["stimulus_onset"] == FLUCTARA_TRIAL_TYPE_HED["stimulus_onset"]
+    )
+    assert sidecar["trial_type"]["HED"]["phase_lock"] == FLUCTARA_TRIAL_TYPE_HED["phase_lock"]
+
+    tsv_lines = ev_tsv.read_text(encoding="utf-8").splitlines()
+    blink_lines = [line for line in tsv_lines[1:] if "\tblink\t" in line]
+    assert len(blink_lines) == 1
+    assert blink_lines[0].endswith("\tn/a")
+
+    uses_hed, hed_errors = validate_events_hed_files(ev_tsv, ev_json)
+    assert uses_hed is True
+    assert hed_errors == []
+
+    # When official Deno bids-validator is configured, verify 0 errors and 0 HED_WARNING issues.
+    validator_bin = os.environ.get("FLUCTARA_BIDS_VALIDATOR_BIN")
+    if validator_bin:
+        proc = subprocess.run(
+            [validator_bin, "--json", str(out_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        raw = proc.stdout if proc.stdout.strip() else proc.stderr
+        payload = json.loads(raw[raw.index("{") :])
+        assert extract_official_validator_errors(payload) == []
+        assert extract_official_validator_hed_warnings(payload) == []
+
+    # Negative controls on exported dataset: removing blink from sidecar -> SIDECAR_KEY_MISSING
+    orig_json = ev_json.read_text(encoding="utf-8")
+    broken_sidecar = json.loads(orig_json)
+    del broken_sidecar["trial_type"]["HED"]["blink"]
+    ev_json.write_text(json.dumps(broken_sidecar), encoding="utf-8")
+    _, missing_errs = validate_events_hed_files(ev_tsv, ev_json)
+    assert any("SIDECAR_KEY_MISSING" in err and "'blink'" in err for err in missing_errs)
+    ev_json.write_text(orig_json, encoding="utf-8")
+
+    # Duplicating Action, Blink into row HED alongside sidecar -> TAG_EXPRESSION_REPEATED
+    orig_tsv = ev_tsv.read_text(encoding="utf-8")
+    ev_tsv.write_text(
+        orig_tsv.replace("\tblink\t1\tn/a", "\tblink\t1\tAction, Blink"),
+        encoding="utf-8",
+    )
+    _, repeat_errs = validate_events_hed_files(ev_tsv, ev_json)
+    assert any("TAG_EXPRESSION_REPEATED" in err and "'blink'" in err for err in repeat_errs)
+    ev_tsv.write_text(orig_tsv, encoding="utf-8")

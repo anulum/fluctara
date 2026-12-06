@@ -31,7 +31,9 @@ from fluctara.research import (
     BidsStimulusPresentation,
     SampleCoordinateSystem,
     build_events_sidecar,
+    deduplicate_row_hed,
     export_bids_multimodal_dataset,
+    resolve_trial_type_hed,
     run_official_bids_validator,
     validate_bids_multimodal_dataset,
     validate_events_hed_files,
@@ -39,6 +41,7 @@ from fluctara.research import (
 )
 from fluctara.research.bids_multimodal_validation import (
     extract_official_validator_errors,
+    extract_official_validator_hed_warnings,
     validate_bids_filename_entities,
 )
 
@@ -192,6 +195,72 @@ def test_build_events_sidecar_and_validate_events_hed_files(tmp_path: Path) -> N
     uses_hed_mixed, errors_mixed = validate_events_hed_files(plain_tsv, bad_jsn)
     assert uses_hed_mixed is True
     assert len(errors_mixed) == 5
+
+    # Resolve canonical trial_type HED and deduplicate row-level HED helpers
+    assert FLUCTARA_TRIAL_TYPE_HED["blink"] == "Action, Blink"
+    assert resolve_trial_type_hed(["blink", "stimulus_onset"], None) == {}
+    resolved = resolve_trial_type_hed(
+        ["n/a", "", "stimulus_onset", "blink", "custom_unmapped"],
+        {"stimulus_onset": FLUCTARA_TRIAL_TYPE_HED["stimulus_onset"]},
+    )
+    assert resolved == {
+        "stimulus_onset": FLUCTARA_TRIAL_TYPE_HED["stimulus_onset"],
+        "blink": "Action, Blink",
+    }
+    assert deduplicate_row_hed("blink", None, resolved) is None
+    assert deduplicate_row_hed("blink", "Action, Blink", resolved) is None
+    assert deduplicate_row_hed("blink", "Visual-presentation", resolved) == "Visual-presentation"
+    assert deduplicate_row_hed("other", "Action, Blink", resolved) == "Action, Blink"
+
+    # Categorical sidecar validation handles n/a rows, non-HED TSVs, SIDECAR_KEY_MISSING,
+    # and TAG_EXPRESSION_REPEATED across all branch combinations.
+    no_hed_col_tsv = tmp_path / "sub-01_task-cat_events.tsv"
+    no_hed_col_tsv.write_text(
+        "onset\tduration\ttrial_type\n0.0\t0.1\tn/a\n1.0\t0.1\tstimulus_onset\n",
+        encoding="utf-8",
+    )
+    cat_jsn = tmp_path / "sub-01_task-cat_events.json"
+    cat_jsn.write_text(
+        json.dumps(
+            build_events_sidecar(
+                trial_type_hed={"stimulus_onset": FLUCTARA_TRIAL_TYPE_HED["stimulus_onset"]}
+            )
+        ),
+        encoding="utf-8",
+    )
+    assert validate_events_hed_files(no_hed_col_tsv, cat_jsn) == (True, [])
+
+    # Official validator HED warning extractor covers non-dict, non-list, and mixed entries.
+    assert extract_official_validator_hed_warnings({"issues": "invalid"}) == []
+    assert extract_official_validator_hed_warnings({"issues": {"issues": "invalid"}}) == []
+    hed_warnings = extract_official_validator_hed_warnings(
+        {
+            "issues": {
+                "issues": [
+                    "not-a-dict",
+                    {"severity": "error", "code": "HED_WARNING"},
+                    {"severity": "warning", "code": "JSON_KEY_RECOMMENDED"},
+                    {
+                        "severity": "warning",
+                        "code": "HED_WARNING",
+                        "subCode": "SIDECAR_KEY_MISSING",
+                        "location": "/sub-01/eeg/sub-01_task-t_events.tsv",
+                        "issueMessage": "Missing blink key",
+                    },
+                    {
+                        "severity": "warning",
+                        "code": "HED_WARNING",
+                        "issueMessage": "",
+                    },
+                ]
+            }
+        }
+    )
+    assert hed_warnings == [
+        "Official bids-validator [HED_WARNING/SIDECAR_KEY_MISSING]: "
+        "/sub-01/eeg/sub-01_task-t_events.tsv: Missing blink key",
+        "Official bids-validator [HED_WARNING]: Official BIDS HED warning.",
+    ]
 
 
 def test_bids_model_hed_and_policy_refusals() -> None:

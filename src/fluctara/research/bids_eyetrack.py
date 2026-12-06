@@ -39,7 +39,12 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
-from fluctara.research.bids_hed import build_events_sidecar, validate_hed_string
+from fluctara.research.bids_hed import (
+    build_events_sidecar,
+    deduplicate_row_hed,
+    resolve_trial_type_hed,
+    validate_hed_string,
+)
 from fluctara.research.bids_model import LABEL_PATTERN, BidsEventRecord
 from fluctara.research.bids_multimodal_io import (
     MAX_DECOMPRESSED_TSV_BYTES,
@@ -285,26 +290,6 @@ def _merge_task_events(
                     )
                 )
 
-    combined_rows = list(existing_rows)
-    for ev in recording.events:
-        combined_rows.append((ev.onset_s, ev.duration_s, ev.trial_type, ev.value, ev.hed))
-    combined_rows.sort(key=lambda item: item[0])
-
-    has_hed_col = existing_has_hed or any(item[4] is not None for item in combined_rows)
-    header = (
-        ("onset", "duration", "trial_type", "value", "HED")
-        if has_hed_col
-        else ("onset", "duration", "trial_type", "value")
-    )
-    with events_tsv.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
-        writer.writerow(header)
-        for onset_s, duration_s, trial_type, value, hed in combined_rows:
-            row_cells = [f"{onset_s:.6f}", f"{duration_s:.6f}", trial_type, value]
-            if has_hed_col:
-                row_cells.append(hed if hed is not None else "n/a")
-            writer.writerow(row_cells)
-
     existing_sidecar: dict[str, Any] = {}
     if events_json.is_file():
         loaded = json.loads(events_json.read_text(encoding="utf-8"))
@@ -319,13 +304,47 @@ def _merge_task_events(
                 merged_trial_type_hed[k] = v
     merged_trial_type_hed.update(recording.trial_type_hed)
 
+    combined_rows = list(existing_rows)
+    for ev in recording.events:
+        combined_rows.append((ev.onset_s, ev.duration_s, ev.trial_type, ev.value, ev.hed))
+    combined_rows.sort(key=lambda item: item[0])
+
+    resolved_trial_type_hed = resolve_trial_type_hed(
+        (item[2] for item in combined_rows), merged_trial_type_hed
+    )
+    deduped_rows = [
+        (
+            onset_s,
+            duration_s,
+            trial_type,
+            value,
+            deduplicate_row_hed(trial_type, hed, resolved_trial_type_hed),
+        )
+        for onset_s, duration_s, trial_type, value, hed in combined_rows
+    ]
+
+    has_hed_col = any(item[4] is not None for item in deduped_rows)
+    header = (
+        ("onset", "duration", "trial_type", "value", "HED")
+        if has_hed_col
+        else ("onset", "duration", "trial_type", "value")
+    )
+    with events_tsv.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(header)
+        for onset_s, duration_s, trial_type, value, hed in deduped_rows:
+            row_cells = [f"{onset_s:.6f}", f"{duration_s:.6f}", trial_type, value]
+            if has_hed_col:
+                row_cells.append(hed if hed is not None else "n/a")
+            writer.writerow(row_cells)
+
     stim_pres: dict[str, Any] | None = (
         recording.stimulus_presentation.to_bids_dict()
         if recording.stimulus_presentation is not None
         else existing_sidecar.get("StimulusPresentation")
     )
     sidecar = build_events_sidecar(
-        trial_type_hed=merged_trial_type_hed or None,
+        trial_type_hed=resolved_trial_type_hed or None,
         has_hed_column=has_hed_col,
         stimulus_presentation=stim_pres,
     )

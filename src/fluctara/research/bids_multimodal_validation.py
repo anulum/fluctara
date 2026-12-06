@@ -104,6 +104,41 @@ def extract_official_validator_errors(payload: dict[str, Any]) -> list[str]:
     return formatted
 
 
+def extract_official_validator_hed_warnings(payload: dict[str, Any]) -> list[str]:
+    """Extract formatted HED warnings from Deno v2/v3 validator JSON output.
+
+    Parameters
+    ----------
+    payload : dict[str, Any]
+        Parsed JSON object returned by ``bids-validator --json``.
+
+    Returns
+    -------
+    list[str]
+        One formatted string per reported ``HED_WARNING`` entry.
+    """
+    issues = payload.get("issues", {})
+    if not isinstance(issues, dict):
+        return []
+    schema_issues = issues.get("issues")
+    if not isinstance(schema_issues, list):
+        return []
+    formatted: list[str] = []
+    for entry in schema_issues:
+        if not isinstance(entry, dict) or entry.get("severity") != "warning":
+            continue
+        code = str(entry.get("code") or "")
+        if code != "HED_WARNING":
+            continue
+        sub_code = str(entry.get("subCode") or "").strip()
+        location = str(entry.get("location") or "").strip()
+        detail = str(entry.get("issueMessage") or "Official BIDS HED warning.").strip()
+        tag = f"{code}/{sub_code}" if sub_code else code
+        loc_prefix = f"{location}: " if location else ""
+        formatted.append(f"Official bids-validator [{tag}]: {loc_prefix}{detail}")
+    return formatted
+
+
 def validate_bids_filename_entities(root: Path, errors: list[str]) -> None:
     """Verify canonical BIDS v1.11.1 datatype directories, suffixes, and entity order.
 

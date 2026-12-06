@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import csv
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -33,9 +33,73 @@ FLUCTARA_TRIAL_TYPE_HED: Mapping[str, str] = MappingProxyType(
         "lsl_marker": "Experiment-control, Label/lsl-marker",
         "breath_cue": "Sensory-event, Cue",
         "artefact_veto": "Data-feature, Data-artifact",
+        "blink": "Action, Blink",
     }
 )
 """Canonical HED v8.3.0 annotations (verified against ``HED8.3.0.xml``) for trial types."""
+
+
+def resolve_trial_type_hed(
+    trial_types: Iterable[str],
+    explicit_trial_type_hed: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Resolve sidecar ``trial_type`` HED mappings without leaving canonical events unmapped.
+
+    Parameters
+    ----------
+    trial_types : Iterable[str]
+        ``trial_type`` values appearing in the companion ``*_events.tsv``.
+    explicit_trial_type_hed : Mapping[str, str] | None
+        Caller-provided ``trial_type`` to HED v8.3.0 mapping. When empty or
+        ``None``, no categorical ``trial_type`` sidecar block is introduced so
+        non-HED or row-only exports remain unchanged.
+
+    Returns
+    -------
+    dict[str, str]
+        Merged ``trial_type`` HED mapping with explicit entries preserved and
+        any known canonical Fluctara ``trial_type`` values present in
+        ``trial_types`` populated from :data:`FLUCTARA_TRIAL_TYPE_HED`.
+    """
+    if not explicit_trial_type_hed:
+        return {}
+    resolved = dict(explicit_trial_type_hed)
+    for raw_tt in trial_types:
+        tt = raw_tt.strip()
+        if tt and tt != "n/a" and tt not in resolved and tt in FLUCTARA_TRIAL_TYPE_HED:
+            resolved[tt] = FLUCTARA_TRIAL_TYPE_HED[tt]
+    return resolved
+
+
+def deduplicate_row_hed(
+    trial_type: str,
+    row_hed: str | None,
+    trial_type_hed: Mapping[str, str],
+) -> str | None:
+    """Drop a row-level HED expression when it duplicates the ``trial_type`` sidecar mapping.
+
+    Parameters
+    ----------
+    trial_type : str
+        Row ``trial_type`` label.
+    row_hed : str | None
+        Optional row-level HED string.
+    trial_type_hed : Mapping[str, str]
+        Active sidecar ``trial_type`` HED mapping.
+
+    Returns
+    -------
+    str | None
+        ``None`` when ``row_hed`` repeats ``trial_type_hed[trial_type]`` exactly
+        (preventing ``@hed/validator`` ``TAG_EXPRESSION_REPEATED``), otherwise
+        ``row_hed``.
+    """
+    if row_hed is None:
+        return None
+    sidecar_tag = trial_type_hed.get(trial_type.strip())
+    if sidecar_tag is not None and sidecar_tag.strip() == row_hed.strip():
+        return None
+    return row_hed
 
 
 def _validate_hed_token(token: str, *, allow_placeholder: bool) -> None:
@@ -214,9 +278,10 @@ def validate_events_hed_files(
     with events_tsv_path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         fields = set(reader.fieldnames or ())
+        tsv_rows = list(reader)
         if "HED" in fields:
             uses_hed = True
-            for row_idx, row in enumerate(reader, start=2):
+            for row_idx, row in enumerate(tsv_rows, start=2):
                 raw_hed = (row.get("HED") or "").strip()
                 if not raw_hed or raw_hed == "n/a":
                     continue
@@ -240,6 +305,7 @@ def validate_events_hed_files(
                     f"{events_json_path.name} must not use reserved key {reserved_key!r} "
                     "at top level (HED-BIDS SIDECAR_INVALID)."
                 )
+        categorical_maps: dict[str, dict[str, str]] = {}
         for col_name, col_meta in sidecar.items():
             if not isinstance(col_meta, dict) or "HED" not in col_meta:
                 continue
@@ -251,6 +317,7 @@ def validate_events_hed_files(
                 except ValueError as exc:
                     errors.append(f"{events_json_path.name} column '{col_name}' invalid HED: {exc}")
             elif isinstance(hed_spec, dict) and hed_spec:
+                valid_levels: dict[str, str] = {}
                 for level, tag_value in hed_spec.items():
                     if not level.strip():
                         errors.append(
@@ -264,16 +331,42 @@ def validate_events_hed_files(
                         )
                         continue
                     try:
-                        validate_hed_string(tag_value, allow_placeholder=False)
+                        valid_levels[level] = validate_hed_string(
+                            tag_value, allow_placeholder=False
+                        )
                     except ValueError as exc:
                         errors.append(
                             f"{events_json_path.name} column '{col_name}' HED level "
                             f"{level!r} invalid: {exc}"
                         )
+                if col_name in fields:
+                    categorical_maps[col_name] = valid_levels
             else:
                 errors.append(
                     f"{events_json_path.name} column '{col_name}' HED entry must be a string "
                     "or a non-empty mapping."
                 )
+
+        for col_name, level_map in categorical_maps.items():
+            for row_idx, row in enumerate(tsv_rows, start=2):
+                cell = (row.get(col_name) or "").strip()
+                if not cell or cell == "n/a":
+                    continue
+                mapped_tag = level_map.get(cell)
+                if mapped_tag is None:
+                    errors.append(
+                        f"{events_tsv_path.name} row {row_idx} column '{col_name}' value "
+                        f"{cell!r} missing from {events_json_path.name} HED sidecar "
+                        "(SIDECAR_KEY_MISSING)."
+                    )
+                    continue
+                if "HED" in fields:
+                    raw_hed = (row.get("HED") or "").strip()
+                    if raw_hed and raw_hed != "n/a" and raw_hed == mapped_tag:
+                        errors.append(
+                            f"{events_tsv_path.name} row {row_idx} repeats sidecar HED tag "
+                            f"{raw_hed!r} for column '{col_name}' value {cell!r} "
+                            "(TAG_EXPRESSION_REPEATED)."
+                        )
 
     return uses_hed, errors

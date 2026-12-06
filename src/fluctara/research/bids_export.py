@@ -28,7 +28,12 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.config import require_privacy_hmac_key
-from fluctara.research.bids_hed import DEFAULT_HED_VERSION, build_events_sidecar
+from fluctara.research.bids_hed import (
+    DEFAULT_HED_VERSION,
+    build_events_sidecar,
+    deduplicate_row_hed,
+    resolve_trial_type_hed,
+)
 from fluctara.research.bids_model import (
     BIDS_MULTIMODAL_SPEC_VERSION,
     BIDS_SPEC_VERSION,
@@ -360,7 +365,14 @@ def _write_recording(staging_dir: Path, sub_id: str, rec: BidsEegRecording) -> l
     )
     written.append(channels_tsv)
 
-    has_hed_column = any(e.hed is not None for e in rec.events)
+    sorted_events = sorted(rec.events, key=lambda e: e.onset_s)
+    resolved_trial_type_hed = resolve_trial_type_hed(
+        (e.trial_type for e in sorted_events), rec.trial_type_hed
+    )
+    resolved_row_heds = [
+        deduplicate_row_hed(e.trial_type, e.hed, resolved_trial_type_hed) for e in sorted_events
+    ]
+    has_hed_column = any(hed is not None for hed in resolved_row_heds)
     events_header: tuple[str, ...] = (
         ("onset", "duration", "trial_type", "value", "HED")
         if has_hed_column
@@ -373,12 +385,12 @@ def _write_recording(staging_dir: Path, sub_id: str, rec: BidsEegRecording) -> l
                 f"{e.duration_s:.6f}",
                 e.trial_type,
                 e.value,
-                e.hed if e.hed is not None else "n/a",
+                row_hed if row_hed is not None else "n/a",
             )
             if has_hed_column
             else (f"{e.onset_s:.6f}", f"{e.duration_s:.6f}", e.trial_type, e.value)
         )
-        for e in sorted(rec.events, key=lambda e: e.onset_s)
+        for e, row_hed in zip(sorted_events, resolved_row_heds, strict=True)
     ]
     events_tsv = eeg_dir / f"{stem}_events.tsv"
     _write_tsv(events_tsv, events_header, events_rows)
@@ -388,7 +400,7 @@ def _write_recording(staging_dir: Path, sub_id: str, rec: BidsEegRecording) -> l
     _write_json(
         events_json,
         build_events_sidecar(
-            trial_type_hed=rec.trial_type_hed,
+            trial_type_hed=resolved_trial_type_hed,
             has_hed_column=has_hed_column,
         ),
     )
