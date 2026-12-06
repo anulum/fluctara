@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Iterator
+from importlib import import_module
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,7 +24,7 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 try:
-    import fluctara_engine  # noqa: F401 — Rust availability probe
+    import_module("fluctara_engine")
 
     _HAS_RUST = True
 except ImportError:
