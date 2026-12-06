@@ -11,6 +11,7 @@ cross-endpoint consistency, boundary conditions, state mutations."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from importlib import import_module
 from typing import Any
 
 import pytest
@@ -32,7 +33,7 @@ def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 try:
-    import fluctara_engine  # noqa: F401 — Rust availability probe
+    import_module("fluctara_engine")
 
     _HAS_RUST = True
 except ImportError:
