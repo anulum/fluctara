@@ -58,7 +58,8 @@ BIOMETRIC_FIELD = re.compile(
 """Request field names that mark a body reading, matched on every nested model field."""
 
 READING_NAME = re.compile(
-    r"^(signal|samples|raw_data|raw_intensities|voltage|voltages|readings|audio_samples|metrics)$"
+    r"^(signal|samples|raw_data|raw_intensities|intensities|data_time_series|"
+    r"voltage|voltages|readings|audio_samples|metrics)$"
 )
 """Generic names that carry a reading when the field holds a number or a list of numbers or models.
 
@@ -188,6 +189,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/fnirs/training/start"),
         ("POST", "/api/v1/fnirs/training/{training_id}/feedback"),
         ("POST", "/api/v1/research/bids-export"),
+        ("POST", "/api/v1/optical/mbll"),
+        ("POST", "/api/v1/optical/bids-nirs-export"),
         ("POST", "/api/v1/intelligence/optimize/adapt"),
         ("POST", "/api/v1/intelligence/optimize/outcome"),
         ("POST", "/api/v1/intelligence/monitor/start"),

@@ -137,6 +137,7 @@ nav:
     - "Adapter Replay Conformance": api/device_conformance.md
     - "Device Bench Qualification": api/device_bench.md
     - "Acquisition Provenance and Quality": api/acquisition.md
+    - "Optical fNIRS and HD-DOT": api/optical.md
     - "Closed-Loop Admission and Shadow Qualification": api/closed-loop-shadow.md
     - "Embeddable Regulation SDK": api/embed.md
     - "Privacy-Sovereign Edge Runtime": api/edge_runtime.md

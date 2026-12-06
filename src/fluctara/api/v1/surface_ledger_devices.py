@@ -269,6 +269,19 @@ DEVICES_REGISTRATION_RECORDS: tuple[_R, ...] = (
         ),
     ),
     _R(
+        "fluctara.api.v1.optical",
+        "router",
+        _A.DEVICES,
+        _D.FINISH_THEN_PORT,
+        frozenset(),
+        (
+            "Bring non-invasive optical CW/TD-fNIRS and HD-DOT MBLL, SNIRF "
+            "v1.1, and BIDS-NIRS v1.9.0 export workflows into qualified "
+            "Devices/Research views. Keep hardware profiles marked unqualified "
+            "until real bench qualification passes."
+        ),
+    ),
+    _R(
         "fluctara.api.v1.sync",
         "router",
         _A.DEVICES,

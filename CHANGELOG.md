@@ -22,6 +22,13 @@ A safety and multi-device release. The closed-loop runtime gains a physiological
 
 - **`EVSScorer.sibling` on a scorer with no target is now tested.** The per-stream scorer added for concurrent EEG streams copies its parent's target only when one is set; the case without a target was never exercised, so the full-suite coverage gate read `src/fluctara/evs/scorer.py` at 99.30 % (branch 134->136) on main. A test now builds a sibling before any target is chosen and checks that it has none, and that a later target on the parent does not reach it.
 
+### Added (2026-12-06 — Optical CW/TD-fNIRS, HD-DOT, SNIRF v1.1, and BIDS-NIRS v1.9.0)
+
+- **Modified Beer–Lambert Law and short-separation scalp regression (`src/fluctara/devices/optical/prahl_hemoglobin_1999.py`, `src/fluctara/devices/optical/mbll.py`).** Added Prahl's (1999) exact 151-row 2 nm (`650–950 nm`) OMLC base-10 haemoglobin molar extinction tabulation with linear interpolation strictly between adjacent tabulated rows, Scholkmann & Wolf (2013) age/wavelength Differential Pathlength Factor calculation, exact multi-wavelength MBLL inversion (`Δ[HbO2]`, `Δ[HbR]`, `Δ[HbT]` in `µmol/L`), and OLS short-separation (`<= 15 mm`) superficial haemodynamic regression.
+- **Lazy-`h5py` SNIRF v1.1 HDF5 codec (`src/fluctara/devices/optical/snirf_reader.py`).** Added deterministic HDF5 writer, fail-closed reader, and metadata tag extractor loading optional `h5py` lazily (raising `SnirfHdf5UnavailableError` when absent so server startup never depends on `h5py`), enforcing all six mandatory SNIRF v1.1 `/nirs/metaDataTags` (`SubjectID`, `MeasurementDate`, `MeasurementTime`, `LengthUnit`, `TimeUnit`, `FrequencyUnit`), ISO date/time syntax, and case-sensitive SI/UCUM units.
+- **Optical LSL profiles and intake (`src/fluctara/devices/optical/fnirs_lsl.py`).** Added six non-invasive optical device profiles (Artinis Brite/Portalite/OctaMon, NIRx NIRSport2, Cortivision Photon Cap, Gowerlabs LUMO, Kernel Flow2, Optohive — marked `ADAPTER_IMPLEMENTED_UNQUALIFIED`), hosted-production local-hardware refusal, and clock-corrected `pylsl` chunk capture bridging into CW MBLL.
+- **BIDS-NIRS v1.9.0 export and `/api/v1/optical` routes (`src/fluctara/research/bids_nirs.py`, `src/fluctara/research/bids_nirs_validation.py`, `src/fluctara/api/v1/optical.py`, `src/fluctara/privacy/biometric_routes.py`).** Added standalone consent-gated BIDS-NIRS v1.9.0 export and validation emitting probe-scoped `*_optodes.tsv` and `*_coordsystem.json` (`sub`/`ses`/`acq` only, without `task-` or `run-`), enforcing SNIRF-to-BIDS coordinate unit agreement, scanning text and SNIRF HDF5 metadata for personal data, registering both `POST /api/v1/optical/mbll` and `POST /api/v1/optical/bids-nirs-export` in `GATED` (`PUR-BIOMETRIC`), and returning HTTP `503` (releasing the export unit) when `h5py` is absent.
+
 ### Fixed (2026-12-06 — Deterministic leak check in the malformed pool-size health test)
 
 - **`test_malformed_pool_size_starts_and_degrades_health` no longer fails at random.** It set `FLUCTARA_DB_POOL_SIZE=abc` and asserted that `abc` is absent from the captured log, but the log also carries random hexadecimal request and trace ids, which contain `abc` by chance (main CI, coverage shard 7: request id `5eabc695…`). The malformed value is now `pool-size-not-an-integer`, which no hexadecimal id or timestamp can contain; the leak assertion itself is unchanged.
@@ -157,6 +164,8 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 ### Added (2026-12-04 — Physiological safety supervisor on the closed-loop runtime)
 
 - The closed-loop engine cuts optical output on the trip frame and grounds audio and haptic over 3 seconds. Confirmation before that ramp finishes does not resume. A present non-finite sample trips. One missing sample does not. Every safety input missing for 3 seconds does. The native flight ring keeps 60 seconds at a 40 ms cadence and chains each entry with the same SHA-256 layout the worklet ring and the sealed export use. Account erasure deletes that export. The person erases the live worklet ring from the session that recorded it. The actuator scales stay.
+
+
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.

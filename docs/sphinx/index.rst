@@ -113,6 +113,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    api/device_conformance
    api/device_bench
    api/acquisition
+   api/optical
    api/closed-loop-shadow
    api/embed
    api/edge_runtime
