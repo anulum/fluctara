@@ -39,6 +39,8 @@ class _RecordingScorer:
         self.snapshot_every = 1
         self.summary_durations: list[float] = []
         self.resets = 0
+        # The rate a real EVSScorer starts at; the sample routes read it before scoring.
+        self.sample_rate = 256.0
 
     def set_target(self, hz: float) -> None:
         """Record the target."""

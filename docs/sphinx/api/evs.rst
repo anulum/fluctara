@@ -58,7 +58,10 @@ REST Endpoints
    * - POST
      - ``/baseline/sample``
      - ``SamplesRequest``
-     - Feed voltage samples into the baseline accumulator.
+     - Feed voltage samples into the baseline accumulator at an optional
+       ``sample_rate`` (64–4 096 Hz; defaults to 256 Hz). The first sample
+       request locks the account's scorer rate until ``/reset``; mismatched
+       rates return HTTP 409.
    * - POST
      - ``/baseline/finalize``
      - —
@@ -96,13 +99,17 @@ REST Endpoints
    * - POST
      - ``/sample``
      - ``SampleRequest``
-     - Feed a single voltage sample into the live scoring pipeline.
-       Returns the latest snapshot if an update interval has elapsed.
+     - Feed a single voltage sample into the live scoring pipeline at an
+       optional ``sample_rate`` (64–4 096 Hz; defaults to 256 Hz). Returns
+       the latest snapshot if an update interval has elapsed; mismatched
+       rates return HTTP 409.
    * - POST
      - ``/samples``
      - ``SamplesRequest``
-     - Feed a batch of voltage samples. Returns the last snapshot
-       produced and the total number of samples processed.
+     - Feed a batch of voltage samples at an optional ``sample_rate``
+       (64–4 096 Hz; defaults to 256 Hz). Returns the last snapshot
+       produced and the total number of samples processed; mismatched rates
+       return HTTP 409.
    * - GET
      - ``/snapshot``
      - —
@@ -163,18 +170,29 @@ Request Models
 .. code-block:: json
 
    {
-     "voltage": 0.42
+     "voltage": 0.42,
+     "sample_rate": 250.0
    }
+
+``sample_rate`` is an optional finite stream rate in hertz (64–4 096 Hz;
+defaults to 256 Hz when omitted or ``null``). The first sample request locks
+the account's scorer to that rate (retuning the empty scorer while keeping its
+target and baseline collection state); subsequent requests at any other
+rate—including omitting ``sample_rate`` after locking a non-256 Hz rate—return
+HTTP 409 until ``POST /api/v1/evs/reset`` clears the scorer.
 
 **SamplesRequest:**
 
 .. code-block:: json
 
    {
-     "voltages": [0.12, -0.05, 0.33, 0.21, -0.11]
+     "voltages": [0.12, -0.05, 0.33, 0.21, -0.11],
+     "sample_rate": 250.0
    }
 
-``voltages`` holds at most 65 536 finite values per request.
+``voltages`` holds at most 65 536 finite values per request, and optional
+``sample_rate`` follows the same 64–4 096 Hz lock-until-reset rule as
+``SampleRequest``.
 
 WebSocket
 ---------

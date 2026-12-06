@@ -15,7 +15,8 @@ generator settings with a scorer of their own, so they take no reading and need 
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +26,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.biometrics.demo_signals import synthetic_eeg
+from fluctara.biometrics.processing import (
+    EEG_SAMPLE_RATE_RANGE_HZ,
+    LEGACY_EEG_SAMPLE_RATE_HZ,
+)
 from fluctara.evs.scorer import EVSScorer
 from fluctara.platform.account_state import AccountState
 
@@ -39,10 +44,12 @@ MAX_HISTORY = 10000
 
 @dataclass
 class EvsAccount:
-    """One account's scorer and the monotonic start time of its running session."""
+    """One account's scorer, locked sample rate (if any), and monotonic session start time."""
 
     scorer: EVSScorer
     session_start: float | None = None
+    sample_rate_locked: float | None = None
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 def _new_account() -> EvsAccount:
@@ -109,6 +116,34 @@ def _elapsed(account: EvsAccount) -> float:
     return monotonic() - account.session_start
 
 
+def _ensure_sample_rate(account: EvsAccount, sample_rate: float | None) -> None:
+    """Lock the account's scorer to the first sample request's rate; refuse rate changes.
+
+    Omitted ``sample_rate`` resolves to :data:`LEGACY_EEG_SAMPLE_RATE_HZ` (256 Hz). Once any
+    sample request locks a rate, later requests at a different rate (including omitting
+    ``sample_rate`` after locking a non-256 Hz rate) fail closed with HTTP 409 until
+    ``POST /api/v1/evs/reset`` clears the scorer.
+    """
+    rate = LEGACY_EEG_SAMPLE_RATE_HZ if sample_rate is None else sample_rate
+    with account.lock:
+        locked = account.sample_rate_locked
+        if locked is not None:
+            if rate != locked:
+                raise HTTPException(
+                    409,
+                    f"EVS scorer is locked to {locked:g} Hz; cannot score {rate:g} Hz samples "
+                    "without calling POST /api/v1/evs/reset",
+                )
+            return
+        current_rate = account.scorer.sample_rate
+        if rate != current_rate:
+            try:
+                account.scorer.retune(rate)
+            except RuntimeError as exc:
+                raise HTTPException(409, str(exc)) from None
+        account.sample_rate_locked = rate
+
+
 class TargetRequest(BaseModel):
     """A target entrainment frequency above 0 and at most 200 Hz."""
 
@@ -116,17 +151,29 @@ class TargetRequest(BaseModel):
 
 
 class SampleRequest(BaseModel):
-    """One finite EEG voltage."""
+    """One finite EEG voltage and optional stream sample rate in hertz (64–4 096)."""
 
     model_config = ConfigDict(allow_inf_nan=False)
     voltage: float
+    sample_rate: float | None = Field(
+        None,
+        ge=EEG_SAMPLE_RATE_RANGE_HZ[0],
+        le=EEG_SAMPLE_RATE_RANGE_HZ[1],
+        description="Stream sample rate in hertz (64–4096); defaults to 256 Hz when omitted.",
+    )
 
 
 class SamplesRequest(BaseModel):
-    """Up to 65 536 finite EEG voltages in arrival order."""
+    """Up to 65 536 finite EEG voltages in arrival order and optional sample rate (64–4 096 Hz)."""
 
     model_config = ConfigDict(allow_inf_nan=False)
     voltages: list[float] = Field(..., max_length=MAX_VOLTAGES_PER_REQUEST)
+    sample_rate: float | None = Field(
+        None,
+        ge=EEG_SAMPLE_RATE_RANGE_HZ[0],
+        le=EEG_SAMPLE_RATE_RANGE_HZ[1],
+        description="Stream sample rate in hertz (64–4096); defaults to 256 Hz when omitted.",
+    )
 
 
 class DemoStartRequest(BaseModel):
@@ -223,6 +270,7 @@ def add_baseline_samples(req: SamplesRequest, user_id: str = Depends(get_current
     """Add voltages to the baseline being collected; EEG voltages need the biometric choice."""
     require_biometric_choice(user_id)
     account = _account(user_id)
+    _ensure_sample_rate(account, req.sample_rate)
     for voltage in req.voltages:
         account.scorer.add_baseline_sample(voltage)
     return {"samples_added": len(req.voltages)}
@@ -286,6 +334,7 @@ def add_sample(req: SampleRequest, user_id: str = Depends(get_current_user_id)) 
     """
     require_biometric_choice(user_id)
     account = _account(user_id)
+    _ensure_sample_rate(account, req.sample_rate)
     return {"snapshot": account.scorer.add_sample(req.voltage)}
 
 
@@ -294,6 +343,7 @@ def add_samples(req: SamplesRequest, user_id: str = Depends(get_current_user_id)
     """Score voltages in order and return the last snapshot; they need the biometric choice."""
     require_biometric_choice(user_id)
     account = _account(user_id)
+    _ensure_sample_rate(account, req.sample_rate)
     last = None
     for voltage in req.voltages:
         result = account.scorer.add_sample(voltage)
@@ -329,8 +379,10 @@ def get_history(
 
 @router.post("/reset")
 def reset_engine(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Clear the account's target, baseline, snapshots and session clock."""
+    """Clear the account's target, baseline, snapshots, locked sample rate and session clock."""
     account = _account(user_id)
-    account.scorer.reset()
-    account.session_start = None
+    with account.lock:
+        account.scorer.reset()
+        account.session_start = None
+        account.sample_rate_locked = None
     return {"status": "reset"}

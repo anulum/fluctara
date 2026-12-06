@@ -18,14 +18,14 @@ Every signed-in account has its own scorer and session clock, created on the acc
 |--------|----------------------|------------------|------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/target`            | `TargetRequest`  | Set the target entrainment frequency (Hz) for subsequent scoring. Must be called before starting a session.                  |
 | POST   | `/baseline/start`    | —                | Begin baseline collection. The engine accumulates voltage samples to establish resting-state spectral power.                 |
-| POST   | `/baseline/sample`   | `SamplesRequest` | Feed voltage samples into the baseline accumulator.                                                                          |
+| POST   | `/baseline/sample`   | `SamplesRequest` | Feed voltage samples into the baseline accumulator at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). The first sample request locks the account's scorer rate until `/reset`; mismatched rates return HTTP 409. |
 | POST   | `/baseline/finalize` | —                | Finalize the baseline with window-level artefact rejection (non-finite samples, peak-to-peak amplitude > `artifact_threshold_uv`, absolute single-channel excess kurtosis > `5.0`, calibrated for 8 s windows: 0 false rejections on synthetic 1/f + alpha resting EEG and 80–100% detection of 80–120 µV 250 ms blinks; small blinks <= 60 µV mostly pass). Averages clean windows only, refuses baselines with `< 50%` clean windows (leaving any prior baseline intact), and returns `baseline` plus `baseline_report` (`evaluated_windows`, `accepted_windows`, `rejected_windows`, `accepted`, `refusal_reason`). |
 | POST   | `/baseline/stop`     | —                | Alias of `/baseline/finalize` returning `{"status": "ok", "baseline_powers": …, "baseline_report": …}`, or `{"status": "error", "error": …, "baseline_report": …}` with a caller-safe refusal reason when too short or too artefactual. |
 | POST   | `/session/start`     | `TargetRequest`  | Start a scored EVS session at the given target frequency. Begins the session timer.                                          |
 | POST   | `/session/stop`      | —                | Stop the current session. Returns a summary including duration, average EVS, peak EVS, grade, and sample count.              |
 | GET    | `/session/summary`   | —                | Return the current session summary without stopping the session.                                                            |
-| POST   | `/sample`            | `SampleRequest`  | Feed a single voltage sample into the live scoring pipeline. Returns the latest snapshot if an update interval has elapsed.  |
-| POST   | `/samples`           | `SamplesRequest` | Feed a batch of voltage samples. Returns the last snapshot produced and the total number of samples processed.               |
+| POST   | `/sample`            | `SampleRequest`  | Feed a single voltage sample into the live scoring pipeline at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). Returns the latest snapshot if an update interval has elapsed; mismatched rates return HTTP 409. |
+| POST   | `/samples`           | `SamplesRequest` | Feed a batch of voltage samples at an optional `sample_rate` (64–4 096 Hz; defaults to 256 Hz). Returns the last snapshot produced and the total number of samples processed; mismatched rates return HTTP 409. |
 | GET    | `/snapshot`          | —                | Retrieve the most recent EVS snapshot without submitting new data.                                                           |
 | GET    | `/samples`           | —                | The same snapshots as `/history`, under the key `samples`. Accepts `n` (1–10 000, default 50).                                |
 | GET    | `/history`           | —                | Retrieve historical EVS snapshots. Accepts optional `n` query parameter (1–10 000, default 50). Also returns the total snapshot count. |
@@ -50,19 +50,23 @@ Every signed-in account has its own scorer and session clock, created on the acc
 
 ``` json
 {
-  "voltage": 0.42
+  "voltage": 0.42,
+  "sample_rate": 250.0
 }
 ```
+
+`sample_rate` is an optional finite stream rate in hertz (64–4 096 Hz; defaults to 256 Hz when omitted or `null`). The first sample request locks the account's scorer to that rate (retuning the empty scorer while keeping its target and baseline collection state); subsequent requests at any other rate—including omitting `sample_rate` after locking a non-256 Hz rate—return HTTP 409 until `POST /api/v1/evs/reset` clears the scorer.
 
 **SamplesRequest:**
 
 ``` json
 {
-  "voltages": [0.12, -0.05, 0.33, 0.21, -0.11]
+  "voltages": [0.12, -0.05, 0.33, 0.21, -0.11],
+  "sample_rate": 250.0
 }
 ```
 
-`voltages` holds at most 65 536 finite values per request.
+`voltages` holds at most 65 536 finite values per request, and optional `sample_rate` follows the same 64–4 096 Hz lock-until-reset rule as `SampleRequest`.
 
 ## WebSocket
 

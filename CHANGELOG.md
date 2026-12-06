@@ -46,6 +46,10 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - **`fluctara calibrate` sizes the analyser and chunks with `band_power_window(sample_rate)` and drops trailing partial chunks.** Previously the command constructed `BiometricsAnalyzer(eeg_sample_rate=sample_rate)` with the fixed 256-sample default window and fed chunks of `int(sample_rate)` samples, crashing with a Rust `PanicException` below 256 Hz (such as 250 Hz) or on non-integer durations, and losing spectral resolution (including zero SMR bins at 1 000 Hz) above 256 Hz. The command now validates finite `--sample-rate` (`64–4 096 Hz`) and positive `--duration`, sizes both the analyser and chunks to `band_power_window(sample_rate)`, skips any trailing partial window, and exits non-zero with a clear message when fewer than one full window fits in `--duration`.
 
+### Added (2026-12-06 — Optional `sample_rate` with lock-until-reset on REST EVS routes)
+
+- **`POST /api/v1/evs/sample`, `/api/v1/evs/samples`, and `/api/v1/evs/baseline/sample` accept an optional `sample_rate` (64–4 096 Hz).** Omitted or `null` rates continue to default to 256 Hz for full backward compatibility. The first sample request retunes the account's empty `EVSScorer` to the declared rate (preserving target frequency and active baseline collection) and locks that rate until `POST /api/v1/evs/reset`; later requests declaring a different rate (or omitting `sample_rate` after locking a non-256 Hz rate) fail closed with HTTP 409 without mutating the scorer or baseline.
+
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.
