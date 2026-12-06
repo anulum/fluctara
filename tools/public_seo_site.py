@@ -563,7 +563,9 @@ def validate_seznam_token(site: Path) -> str:
         the body byte-for-byte, so a trailing newline is a failure too.
     """
     candidates = sorted(
-        path for path in site.glob("seznam-wmt-*.txt") if SEZNAM_TOKEN_FILE.fullmatch(path.name)
+        (path, match.group(1))
+        for path in site.glob("seznam-wmt-*.txt")
+        if (match := SEZNAM_TOKEN_FILE.fullmatch(path.name)) is not None
     )
     stray = sorted(
         path.name
@@ -574,10 +576,7 @@ def validate_seznam_token(site: Path) -> str:
         raise SEOError(f"malformed Seznam token files: {stray}")
     if len(candidates) != 1:
         raise SEOError(f"expected exactly one Seznam ownership token file, found {len(candidates)}")
-    path = candidates[0]
-    match = SEZNAM_TOKEN_FILE.fullmatch(path.name)
-    assert match is not None  # noqa: S101 - guarded by the filter above
-    token = match.group(1)
+    path, token = candidates[0]
     if path.read_text(encoding="utf-8") != token:
         raise SEOError(f"{path.name} must serve exactly the token its name declares")
     return token
@@ -658,7 +657,26 @@ def write_fixture(path: Path, content: str) -> None:
 
 
 def self_test(site: Path) -> int:
-    """Exercise deterministic positive and fail-closed negative controls."""
+    """Exercise the committed site and real refusal controls on private copies.
+
+    Parameters
+    ----------
+    site : Path
+        Complete public deploy tree to validate and copy for each control.
+
+    Returns
+    -------
+    int
+        Number of deliberately damaged site copies the validator refused.
+
+    Raises
+    ------
+    SEOError
+        If the original site is invalid, a fixture has drifted, or a damaged
+        copy is accepted instead of being refused.
+    OSError
+        If a site fixture cannot be copied, read or written.
+    """
 
     validate(site)
     controls: list[tuple[str, Callable[[Path], None]]] = [
@@ -748,6 +766,16 @@ def self_test(site: Path) -> int:
         (
             "superseded indexnow key retained",
             lambda root: write_fixture(root / "deadbeefdeadbeef.txt", "deadbeefdeadbeef\n"),
+        ),
+        (
+            "seznam ownership token missing",
+            lambda root: next(root.glob("seznam-wmt-*.txt")).unlink(),
+        ),
+        (
+            "multiple valid seznam ownership token files",
+            lambda root: write_fixture(
+                root / "seznam-wmt-SeznamControl0001.txt", "SeznamControl0001"
+            ),
         ),
         (
             "seznam token drift",

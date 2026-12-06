@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Seznam ownership file validation)
+
+- The public-site validator retains the token from each successful filename match instead of matching again behind a lint-suppressed assertion. It keeps the existing refusals for malformed, missing or ambiguous ownership files and mismatched file contents. Its real self-test also checks missing ownership files and multiple well-formed ownership files.
+
 ### Fixed (2026-12-06 — Research export optional-runtime probe)
 
 - Research export format discovery now probes the real optional HDF5 import without an unused import binding or lint suppression. Installed HDF5 support and the labelled JSON fallback retain their existing behaviour.

@@ -98,7 +98,7 @@ def test_every_page_kind_needs_the_meta(site: Path, page: str) -> None:
 def test_self_test_includes_the_reservation_controls() -> None:
     """The tool's own negative controls, including TDM and Atom feed drift, all fire."""
 
-    assert self_test(SITE) == 19
+    assert self_test(SITE) == 21
 
 
 def test_atom_feed_emits_published_evidence_and_rejects_drift(site: Path) -> None:
