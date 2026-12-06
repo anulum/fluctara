@@ -30,7 +30,15 @@ from enum import StrEnum
 from itertools import pairwise
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from fluctara.contracts.qualification import DetachedSignature
 from fluctara.contracts.timing_qualification import MAX_WIRE_INTEGER
@@ -45,6 +53,7 @@ MAX_LIFECYCLE_EVENTS = 1_024
 MAX_DECODED_FRAMES = 2_000_000
 MAX_CHECKS = 128
 MAX_LIMITATIONS = 32
+MAX_LSL_CHANNELS = 1_024
 MAX_SCALE_EXPONENT = 18
 
 Identifier = Annotated[
@@ -192,6 +201,70 @@ class LifecycleEvent(FrozenModel):
     host_receive_ns: WireCount
 
 
+LslUnitWarningCode = Literal["lsl_unit_not_declared", "lsl_unit_unrecognised"]
+
+
+class LslCapturedChannel(FrozenModel):
+    """One recorded LSL channel descriptor carried inside a capture's stream identity."""
+
+    channel_id: Identifier
+    label: Label
+    measure_id: Identifier
+    unit_ucum: UcumCode
+    scale_exponent: ScaleExponent = 0
+    unit_warning_code: LslUnitWarningCode | None = None
+
+    @model_validator(mode="after")
+    def validate_unit_warning(self) -> LslCapturedChannel:
+        """Refuse scaled or physically relabelled channels that carry a unit warning."""
+        if self.unit_warning_code == "lsl_unit_unrecognised" and (
+            self.unit_ucum != "1" or self.scale_exponent != 0
+        ):
+            raise ValueError("lsl_unit_unrecognised requires unit_ucum '1' and scale_exponent 0")
+        if self.unit_warning_code == "lsl_unit_not_declared" and self.scale_exponent != 0:
+            raise ValueError("lsl_unit_not_declared requires scale_exponent 0")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _serialise(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Omit absent ``unit_warning_code`` to match Rust serde."""
+        data = dict(handler(self))
+        if self.unit_warning_code is None:
+            data.pop("unit_warning_code", None)
+        return data
+
+
+class LslStreamCapture(FrozenModel):
+    """Stream identity and exact rational nominal rate of a recorded LSL capture."""
+
+    name: Label
+    source_id: Label
+    stream_type: Label
+    rate_numerator_hz: Revision
+    rate_denominator: Revision = 1
+    manufacturer: Label | None = None
+    model: Label | None = None
+    channels: tuple[LslCapturedChannel, ...] = Field(min_length=1, max_length=MAX_LSL_CHANNELS)
+
+    @model_validator(mode="after")
+    def validate_channels(self) -> LslStreamCapture:
+        """Require unique channel identifiers within the captured LSL stream."""
+        channel_ids = [channel.channel_id for channel in self.channels]
+        if len(channel_ids) != len(set(channel_ids)):
+            raise ValueError("lsl_stream channel_ids must be unique")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _serialise(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Omit absent optional manufacturer/model fields to match Rust serde."""
+        data = dict(handler(self))
+        if self.manufacturer is None:
+            data.pop("manufacturer", None)
+        if self.model is None:
+            data.pop("model", None)
+        return data
+
+
 class DeviceSessionCapture(FrozenModel):
     """The recorded session of one unit, sealed by its canonical digest."""
 
@@ -206,6 +279,7 @@ class DeviceSessionCapture(FrozenModel):
     started_at_utc_us: WireCount
     host_clock_domain: Identifier
     payload_encoding: PayloadEncoding
+    lsl_stream: LslStreamCapture | None = None
     packets: tuple[CapturedPacket, ...] = Field(max_length=MAX_PACKETS)
     lifecycle: tuple[LifecycleEvent, ...] = Field(default=(), max_length=MAX_LIFECYCLE_EVENTS)
     decoded_frame_sha256: tuple[Digest, ...] = Field(default=(), max_length=MAX_DECODED_FRAMES)
@@ -213,11 +287,17 @@ class DeviceSessionCapture(FrozenModel):
 
     @model_validator(mode="after")
     def validate_capture(self) -> DeviceSessionCapture:
-        """Check custody, packet order and lifecycle order, then the seal."""
+        """Check custody, LSL stream identity, packet and lifecycle order, then the seal."""
         if self.tier is EvidenceTier.ON_BODY and self.raw_custody_ref is None:
             raise ValueError("on_body evidence requires raw_custody_ref")
         if self.tier is EvidenceTier.SIGNAL_PATH and self.raw_custody_ref is not None:
             raise ValueError("raw_custody_ref is only valid for on_body evidence")
+        if self.payload_encoding is PayloadEncoding.LSL_CHUNK_F64LE and self.lsl_stream is None:
+            raise ValueError("lsl_chunk_f64le captures require lsl_stream")
+        if self.payload_encoding is not PayloadEncoding.LSL_CHUNK_F64LE and (
+            self.lsl_stream is not None
+        ):
+            raise ValueError("lsl_stream is only valid for lsl_chunk_f64le captures")
         if not self.packets:
             raise ValueError("capture requires at least one packet")
         if any(packet.index != position for position, packet in enumerate(self.packets)):
@@ -231,6 +311,14 @@ class DeviceSessionCapture(FrozenModel):
         if self.capture_sha256 != device_session_capture_digest(self):
             raise ValueError("capture digest is invalid")
         return self
+
+    @model_serializer(mode="wrap")
+    def _serialise(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Omit ``lsl_stream`` when absent to match Rust serde and v1 digests."""
+        data = dict(handler(self))
+        if self.lsl_stream is None:
+            data.pop("lsl_stream", None)
+        return data
 
 
 class MeasuredValue(FrozenModel):

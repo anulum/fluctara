@@ -18,6 +18,7 @@ therefore can never pass or be published.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import math
 import platform
@@ -25,7 +26,9 @@ import re
 import threading
 import time
 from collections.abc import Mapping
+from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
+from uuid import uuid4
 
 from fluctara import __version__
 from fluctara.contracts.device_bench import (
@@ -36,7 +39,8 @@ from fluctara.contracts.device_bench import (
     LifecycleKind,
     PayloadEncoding,
 )
-from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink
+from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink, lsl_chunk_sink
+from fluctara.devices.bench.lsl_codec import LSL_CHANNEL_PREFIX, lsl_stream_capture_from_metadata
 from fluctara.devices.bench.procedures import procedure_for
 from fluctara.devices.catalog import (
     DEVICE_CATALOG,
@@ -47,6 +51,7 @@ from fluctara.devices.catalog import (
     IntegrationStatus,
 )
 from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+from fluctara.devices.neuro.lsl_adapter import HAS_PYLSL, LslAdapter
 
 #: Adapter identifier recorded for captures made through :class:`BrainFlowAdapter`.
 BRAINFLOW_ADAPTER_ID = "fluctara.brainflow"
@@ -54,6 +59,12 @@ BRAINFLOW_ADAPTER_ID = "fluctara.brainflow"
 BRAINFLOW_RUNTIME_ID = "brainflow"
 #: Runtime identifier of a session on BrainFlow's synthetic board.
 SYNTHETIC_RUNTIME_ID = "brainflow.synthetic_board"
+#: Adapter identifier recorded for captures made through :class:`LslAdapter`.
+LSL_ADAPTER_ID = "fluctara.lsl"
+#: Runtime identifier of a session on a real local LSL stream.
+LSL_RUNTIME_ID = "pylsl"
+#: Runtime identifier of a session rehearsed on an in-process synthetic LSL outlet.
+LSL_SYNTHETIC_RUNTIME_ID = "pylsl.synthetic_outlet"
 #: BrainFlow's board identifier for its in-process synthetic board.
 SYNTHETIC_BOARD_ID = -1
 #: Longest session one capture may record, in seconds.
@@ -283,3 +294,153 @@ def _version_label(value: str) -> str:
 def _require_brainflow() -> None:
     if not HAS_BRAINFLOW:
         raise RuntimeError("brainflow is required for bench sessions; install fluctara[devices]")
+
+
+def _pylsl_version() -> str:
+    """Return the installed ``pylsl`` package version string."""
+    try:
+        return _version_label(package_version("pylsl"))
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def _run_synthetic_lsl_outlet(
+    *,
+    stream_name: str,
+    stream_type: str,
+    stop: threading.Event,
+    ready: threading.Event,
+) -> None:
+    """Publish a deterministic 2-channel 256 Hz LSL outlet for bench rehearsal."""
+    import pylsl
+
+    info = pylsl.StreamInfo(stream_name, stream_type, 2, 256.0, "float32", f"{stream_name}-src")
+    desc = info.desc()
+    desc.append_child_value("manufacturer", "FluctaraBenchSynthetic")
+    desc.append_child_value("model", stream_name)
+    channels = desc.append_child("channels")
+    for label in ("Fp1", "Fp2"):
+        ch = channels.append_child("channel")
+        ch.append_child_value("label", label)
+        ch.append_child_value("type", "EEG")
+        ch.append_child_value("unit", "V")
+    outlet = pylsl.StreamOutlet(info)
+    ready.set()
+    phase = 0
+    while not stop.is_set():
+        chunk = [[(phase + i) * 1e-6, -(phase + i) * 1e-6] for i in range(8)]
+        outlet.push_chunk(chunk)
+        phase += 8
+        stop.wait(0.03125)
+
+
+def record_lsl_session(
+    device_type: DeviceType,
+    *,
+    synthetic: bool,
+    tier: EvidenceTier,
+    capture_id: str,
+    duration_s: float,
+    unit_serial_sha256: str,
+    firmware_version: str,
+    site_id: str,
+    stream_type: str = "EEG",
+    stream_name: str | None = None,
+    hardware_revision: str | None = None,
+    resolve_timeout_s: float = 5.0,
+) -> DeviceSessionCapture:
+    """Record one bench session from an LSL stream into a sealed ``lsl_chunk_f64le`` capture.
+
+    When ``synthetic=True``, spins up an in-process synthetic ``pylsl.StreamOutlet``
+    and seals the capture with :attr:`CaptureAuthority.SYNTHETIC_FIXTURE` under
+    ``pylsl.synthetic_outlet`` so it can never earn a passing verdict.
+    """
+    if not (math.isfinite(duration_s) and 0 < duration_s <= MAX_SESSION_S):
+        raise ValueError(f"duration must be within (0, {MAX_SESSION_S:g}] seconds")
+    bench = procedure_for(device_type, DeviceTransport.LSL_LOCAL, tier)
+    if not HAS_PYLSL:
+        raise RuntimeError("pylsl is required for LSL bench sessions; install fluctara[devices]")
+
+    synth_stop = threading.Event()
+    synth_thread: threading.Thread | None = None
+    effective_name = stream_name
+    if synthetic:
+        effective_name = stream_name or f"fluctara-bench-lsl-{uuid4().hex[:8]}"
+        ready = threading.Event()
+        synth_thread = threading.Thread(
+            target=_run_synthetic_lsl_outlet,
+            kwargs={
+                "stream_name": effective_name,
+                "stream_type": stream_type,
+                "stop": synth_stop,
+                "ready": ready,
+            },
+            daemon=True,
+        )
+        synth_thread.start()
+        ready.wait(2.0)
+
+    target = BenchTarget(
+        device_type=device_type.value,
+        transport=DeviceTransport.LSL_LOCAL.value,
+        adapter_id=LSL_ADAPTER_ID,
+        adapter_version=__version__,
+        unit_serial_sha256=unit_serial_sha256,
+        firmware_version=firmware_version,
+        hardware_revision=hardware_revision,
+        host_os=platform.system().lower() or "unknown",
+        host_os_version=_version_label(platform.release()),
+        runtime_id=LSL_SYNTHETIC_RUNTIME_ID if synthetic else LSL_RUNTIME_ID,
+        runtime_version=_pylsl_version(),
+        application_version=__version__,
+        site_id=site_id,
+    )
+    start_ns = time.monotonic_ns()
+    recorder = CaptureRecorder(payload_encoding=PayloadEncoding.LSL_CHUNK_F64LE, start_ns=start_ns)
+    started_at_utc_us = time.time_ns() // 1_000
+    ended = threading.Event()
+    closing = threading.Lock()
+
+    def close_once(_reason: str = "closed") -> None:
+        with closing:
+            if not ended.is_set():
+                recorder.add_lifecycle(LifecycleKind.DISCONNECTED, arrival_ns=time.monotonic_ns())
+                ended.set()
+
+    adapter = LslAdapter(
+        stream_type=stream_type,
+        name=effective_name,
+        resolve_timeout=resolve_timeout_s,
+    )
+    try:
+        adapter.connect()
+        metadata = adapter.metadata
+        assert metadata is not None
+        lsl_stream = lsl_stream_capture_from_metadata(metadata)
+        recorder.add_lifecycle(LifecycleKind.CONNECTED, arrival_ns=time.monotonic_ns())
+        channel_id = f"{LSL_CHANNEL_PREFIX}{stream_type.strip().lower() or 'sample'}"
+        adapter.start_stream(
+            recorder.add_frame,
+            close_once,
+            on_chunk=lsl_chunk_sink(recorder, channel=channel_id, start_ns=start_ns),
+        )
+        ended.wait(duration_s)
+    finally:
+        with contextlib.suppress(Exception):
+            adapter.disconnect()
+        close_once()
+        synth_stop.set()
+        if synth_thread is not None:
+            synth_thread.join(timeout=2.0)
+    return recorder.seal(
+        capture_id=capture_id,
+        target=target,
+        tier=tier,
+        authority=(
+            CaptureAuthority.SYNTHETIC_FIXTURE if synthetic else CaptureAuthority.LIVE_HARDWARE
+        ),
+        procedure_id=bench.procedure_id,
+        procedure_version=bench.version,
+        started_at_utc_us=started_at_utc_us,
+        lsl_stream=lsl_stream,
+    )

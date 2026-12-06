@@ -260,36 +260,37 @@ def test_the_bench_workflow_runs_end_to_end_on_the_synthetic_board(
     assert "synthetic records cannot be published" in capsys.readouterr().err
 
 
-def test_an_lsl_capture_is_evaluated_without_replay_and_stays_incomplete(
+def test_a_transport_bytes_capture_is_evaluated_without_replay_and_stays_incomplete(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # PM condition (feed i=71096): no LSL path can be qualified before D3 adds replay.
-    """An LSL capture is evaluated without replay and stays incomplete."""
+    """A browser transport_bytes capture evaluates without Python replay and stays incomplete."""
     payload = json.loads((FIXTURES / "device_session_capture_v1.json").read_text("utf-8"))
-    payload["target"].update(device_type="lsl_stream", transport="lsl_local")
+    payload["target"].update(device_type="polar_h10", transport="web_bluetooth")
     payload.update(
-        payload_encoding="lsl_chunk_f64le",
+        payload_encoding="transport_bytes",
         procedure_id="bench.signal_path.unreferenced",
         capture_sha256=ZERO_DIGEST,
     )
     for packet in payload["packets"]:
-        packet["channel"] = "lsl:eeg"
+        packet["channel"] = "ble:0x2a37"
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     payload["capture_sha256"] = "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
-    capture_path = tmp_path / "lsl-capture.json"
+    capture_path = tmp_path / "ble-capture.json"
     capture_path.write_text(json.dumps(payload), encoding="utf-8")
     record_path = tmp_path / "record.json"
+    assert _bench("replay", "--capture", str(capture_path)) == 1
+    assert "do not replay in Python" in capsys.readouterr().err
     assert (
         _bench(
             "evaluate",
             "--capture",
             str(capture_path),
             "--record-id",
-            "bench.record.lsl.0001",
+            "bench.record.ble.0001",
             "--operator-id",
             "bench.operator",
             "--limitation",
-            "Hand-built LSL capture.",
+            "Hand-built browser transport_bytes capture.",
             "--output",
             str(record_path),
         )
@@ -300,7 +301,7 @@ def test_an_lsl_capture_is_evaluated_without_replay_and_stays_incomplete(
     assert record.replay_passed is None
     checks = {check.check_id: check.outcome for check in record.checks}
     assert checks["signal_path_reference"] is CheckOutcome.NOT_MEASURED
-    assert "replay is unavailable for lsl_chunk_f64le" in capsys.readouterr().out
+    assert "replay is unavailable for transport_bytes" in capsys.readouterr().out
 
 
 def test_the_committed_evidence_directory_loads(capsys: pytest.CaptureFixture[str]) -> None:

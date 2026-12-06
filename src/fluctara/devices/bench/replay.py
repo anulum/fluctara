@@ -35,9 +35,17 @@ from fluctara.contracts.conformance import (
 )
 from fluctara.contracts.device_bench import DeviceSessionCapture, PayloadEncoding
 from fluctara.contracts.frames import SignalFrame, TimeOrigin, TimeRole
+from fluctara.devices.bench.lsl_codec import (
+    LSL_CHANNEL_PREFIX,
+    REPLAY_HOST_BASE_NS,
+    channel_specs_from_capture,
+    decode_lsl_chunk_payload,
+)
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.conformance import run_conformance_suite
+from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+from fluctara.devices.neuro.lsl_frames import build_lsl_chunk_frame
 
 BRAINFLOW_CHANNEL_PREFIX = "brainflow:"
 _HOST_SESSION_EXTENSIONS = ("arrival_monotonic_ns",)
@@ -117,6 +125,16 @@ def decoded_content_digest(frame: SignalFrame) -> str:
     payload["time"] = {
         key: value for key, value in payload["time"].items() if key not in _HOST_SESSION_TIME_FIELDS
     }
+    arrival_ns = payload.get("arrival_monotonic_ns")
+    if (
+        "lsl_remote_timestamp_s" in payload
+        and isinstance(arrival_ns, int)
+        and not isinstance(arrival_ns, bool)
+    ):
+        for ts_key in ("source_timestamp_ns", "source_timestamp_first_ns"):
+            raw_ts = payload.get(ts_key)
+            if isinstance(raw_ts, int) and not isinstance(raw_ts, bool):
+                payload[ts_key] = raw_ts - arrival_ns
     for key in _HOST_SESSION_EXTENSIONS:
         payload.pop(key, None)
     canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
@@ -170,6 +188,90 @@ def replay_brainflow_capture(capture: DeviceSessionCapture, info: DeviceInfo) ->
         if values.size == 0 or values.size % rows:
             raise ValueError(f"packet {packet.index} payload is not a whole number of board rows")
         frames.append(adapter.build_frame(state, values.reshape(rows, -1), packet.host_receive_ns))
+    digests = tuple(decoded_content_digest(frame) for frame in frames)
+    recorded = capture.decoded_frame_sha256
+    mismatched = tuple(
+        index
+        for index in range(max(len(digests), len(recorded)))
+        if index >= len(digests) or index >= len(recorded) or digests[index] != recorded[index]
+    )
+    return ReplayResult(frames=tuple(frames), digests=digests, mismatched_indices=mismatched)
+
+
+def replay_lsl_capture(capture: DeviceSessionCapture, info: DeviceInfo) -> ReplayResult:
+    """Rebuild an LSL capture's frames through shared :func:`build_lsl_chunk_frame`.
+
+    Parameters
+    ----------
+    capture : DeviceSessionCapture
+        A sealed capture of ``lsl_chunk_f64le`` chunks carrying ``lsl_stream``.
+    info : DeviceInfo
+        The catalogue entry the capture was recorded with.
+
+    Returns
+    -------
+    ReplayResult
+        Rebuilt frames, their digests, and any indices disagreeing with live digests.
+
+    Raises
+    ------
+    ValueError
+        When the capture encoding is not ``lsl_chunk_f64le``, names another device,
+        has malformed packet channels or payloads, or disagrees with channel count.
+    """
+    if capture.payload_encoding is not PayloadEncoding.LSL_CHUNK_F64LE:
+        raise ValueError(
+            f"{capture.payload_encoding.value} captures do not replay through LSL; "
+            "pass an lsl_chunk_f64le capture"
+        )
+    if capture.target.device_type != info.device_type.value:
+        raise ValueError("capture device does not match the catalogue entry")
+    stream = capture.lsl_stream
+    assert stream is not None
+    specs = channel_specs_from_capture(stream)
+    rate_hz = stream.rate_numerator_hz / stream.rate_denominator
+    seal = capture.capture_sha256.removeprefix("sha256:")[:16]
+    factory = SignalFrameFactory(
+        stream_id=f"lsl:{stream.name}",
+        source_id=stream.source_id,
+        source_kind=f"lsl.{stream.stream_type.lower()}",
+        channels=[
+            SignalChannel(
+                channel_id=spec.channel_id,
+                measure_id=spec.measure_id,
+                unit_ucum=spec.unit_ucum,
+            )
+            for spec in specs
+        ],
+        sample_rate_hz=rate_hz,
+        epoch_id=f"lsl-replay-{seal}",
+        simulated=False,
+        manufacturer=stream.manufacturer,
+        model=stream.model or stream.name,
+    )
+    frames: list[SignalFrame] = []
+    for sequence, packet in enumerate(capture.packets, start=1):
+        if not packet.channel.startswith(LSL_CHANNEL_PREFIX):
+            raise ValueError(
+                f"packet {packet.index}: expected an lsl: channel, got {packet.channel}"
+            )
+        decoded = decode_lsl_chunk_payload(packet.payload())
+        if len(decoded.raw_channel_major) != len(specs):
+            raise ValueError(
+                f"packet {packet.index}: chunk carries {len(decoded.raw_channel_major)} "
+                f"channels but lsl_stream declares {len(specs)}"
+            )
+        frames.append(
+            build_lsl_chunk_frame(
+                factory,
+                decoded.raw_channel_major,
+                specs,
+                decoded.timestamps,
+                sequence=sequence,
+                arrival_mono_ns=REPLAY_HOST_BASE_NS + packet.host_receive_ns,
+                clock_state=decoded.replay_clock_state(),
+            )
+        )
     digests = tuple(decoded_content_digest(frame) for frame in frames)
     recorded = capture.decoded_frame_sha256
     mismatched = tuple(
@@ -250,9 +352,14 @@ def _as_replay_frame(frame: SignalFrame, *, epoch_id: str) -> SignalFrame:
 def _capability_id(value: str) -> str:
     """Map a catalogue or stream identifier into the capability identifier alphabet.
 
-    Capability identifiers admit no underscore, so underscores become hyphens.
+    Capability identifiers are lowercase and admit no underscore or whitespace,
+    so disallowed characters become hyphens.
     """
-    return value.replace("_", "-")[:96]
+    folded = "".join(
+        ch if (ch.islower() or ch.isdigit() or ch in ".:/+-") else "-"
+        for ch in value.strip().lower()
+    ).strip("-")
+    return (folded or "stream")[:96]
 
 
 def _replay_descriptor(

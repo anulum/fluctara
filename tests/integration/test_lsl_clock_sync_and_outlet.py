@@ -51,6 +51,7 @@ from fluctara.devices.neuro.lsl_adapter import (
     _measure_id_for_stream_type,
     _sample_time_correction,
 )
+from fluctara.devices.neuro.lsl_xml import LSL_UNIT_NOT_DECLARED_QUALITY_CODE
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
@@ -238,7 +239,9 @@ def test_lsl_adapter_and_orchestrator_clock_sync_round_trip_and_loss() -> None:
         assert first.time.domain_id == "host.monotonic"
         assert first.time.uncertainty_ns is not None
         assert first.time.uncertainty_ns >= MIN_CLOCK_UNCERTAINTY_NS
-        assert first.quality == []
+        # Bare EEG outlet omits <unit>, so clock sync succeeds while unit warnings are explicit.
+        assert [q.code for q in first.quality] == [LSL_UNIT_NOT_DECLARED_QUALITY_CODE] * 4
+        assert [q.channel_index for q in first.quality] == [0, 1, 2, 3]
 
         assert first.source_timestamp_ns is not None
         assert push_mono_before - 250_000_000 <= first.source_timestamp_ns
@@ -330,7 +333,8 @@ def test_lsl_stream_types_and_biometric_consent_and_withdrawal(
     assert _measure_id_for_stream_type("EEG") == ("eeg.potential", "uV")
     assert _measure_id_for_stream_type("PPG") == ("ppg.optical", "1")
     assert _measure_id_for_stream_type("EDA") == ("eda.conductance", "uS")
-    assert _measure_id_for_stream_type("Markers") == ("markers.sample", "1")
+    assert _measure_id_for_stream_type("Markers") == ("event.marker", "1")
+    assert _measure_id_for_stream_type("CustomBio") == ("custombio.sample", "1")
 
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()

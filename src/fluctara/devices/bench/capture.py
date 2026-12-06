@@ -32,12 +32,15 @@ from fluctara.contracts.device_bench import (
     EvidenceTier,
     LifecycleEvent,
     LifecycleKind,
+    LslStreamCapture,
     PayloadEncoding,
     device_session_capture_digest,
 )
 from fluctara.contracts.frames import SignalFrame
+from fluctara.devices.bench.lsl_codec import encode_lsl_chunk_payload
 from fluctara.devices.bench.replay import BRAINFLOW_CHANNEL_PREFIX, decoded_content_digest
 from fluctara.devices.neuro.brainflow_adapter import ChunkSink
+from fluctara.devices.neuro.lsl_frames import LslChunkClockState, LslChunkSink
 
 
 class CaptureRecorder:
@@ -142,6 +145,7 @@ class CaptureRecorder:
         started_at_utc_us: int,
         host_clock_domain: str = "host.monotonic",
         raw_custody_ref: str | None = None,
+        lsl_stream: LslStreamCapture | None = None,
     ) -> DeviceSessionCapture:
         """Return the recording as a validated capture sealed by its digest.
 
@@ -155,6 +159,9 @@ class CaptureRecorder:
             Host clock domain identifier.
         raw_custody_ref : str or None
             Private custody reference, required for on-body evidence.
+        lsl_stream : LslStreamCapture or None
+            Recorded LSL stream identity; required when ``payload_encoding`` is
+            ``lsl_chunk_f64le`` and refused otherwise.
 
         Returns
         -------
@@ -180,6 +187,7 @@ class CaptureRecorder:
                 "started_at_utc_us": started_at_utc_us,
                 "host_clock_domain": host_clock_domain,
                 "payload_encoding": self._encoding,
+                "lsl_stream": lsl_stream,
                 "packets": tuple(self._packets),
                 "lifecycle": tuple(self._lifecycle),
                 "decoded_frame_sha256": tuple(self._frame_digests),
@@ -227,6 +235,52 @@ def brainflow_chunk_sink(recorder: CaptureRecorder, *, counter_row: int | None) 
             payload=block.tobytes(order="C"),
             arrival_ns=arrival_ns,
             device_counter=counter,
+        )
+
+    return sink
+
+
+def lsl_chunk_sink(
+    recorder: CaptureRecorder,
+    *,
+    channel: str,
+    start_ns: int,
+) -> LslChunkSink:
+    """Return an LSL ``on_chunk`` hook that encodes each chunk as ``lsl_chunk_f64le``.
+
+    Parameters
+    ----------
+    recorder : CaptureRecorder
+        A recorder for ``lsl_chunk_f64le`` payloads.
+    channel : str
+        Packet channel identifier (e.g. ``"lsl:eeg"``).
+    start_ns : int
+        Capture start timestamp on ``time.monotonic_ns()`` used to express each
+        chunk's clock-correction anchor relative to capture start.
+
+    Returns
+    -------
+    LslChunkSink
+        A callable suitable for :meth:`LslAdapter.start_stream`'s ``on_chunk``.
+    """
+
+    def sink(
+        raw_channel_major: list[list[float]],
+        timestamps: list[float],
+        clock_state: LslChunkClockState | None,
+        arrival_ns: int,
+    ) -> None:
+        payload = encode_lsl_chunk_payload(
+            raw_channel_major,
+            timestamps,
+            clock_state,
+            start_ns=start_ns,
+        )
+        recorder.add_packet(
+            channel=channel,
+            payload=payload,
+            arrival_ns=arrival_ns,
+            device_counter=None,
         )
 
     return sink

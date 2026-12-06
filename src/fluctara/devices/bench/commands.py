@@ -54,10 +54,19 @@ from fluctara.devices.bench.procedures import (
     BenchProcedure,
     CheckSpec,
 )
-from fluctara.devices.bench.replay import replay_brainflow_capture, replay_conformance_receipt
-from fluctara.devices.bench.session import bench_device_info, record_brainflow_session
+from fluctara.devices.bench.replay import (
+    ReplayResult,
+    replay_brainflow_capture,
+    replay_conformance_receipt,
+    replay_lsl_capture,
+)
+from fluctara.devices.bench.session import (
+    bench_device_info,
+    record_brainflow_session,
+    record_lsl_session,
+)
 from fluctara.devices.bench.sources import SOURCES
-from fluctara.devices.catalog import DeviceType
+from fluctara.devices.catalog import DEVICE_CATALOG, DeviceTransport, DeviceType
 
 _CAPTURE_MODE = 0o600
 _EVIDENCE_MODE = 0o644
@@ -172,19 +181,38 @@ def _inventory(args: argparse.Namespace) -> int:
 
 def _capture(args: argparse.Namespace) -> int:
     output = _new_path(args.output)
-    capture = record_brainflow_session(
-        _device(args.device),
-        synthetic=args.synthetic_board,
-        tier=EvidenceTier.SIGNAL_PATH,
-        capture_id=args.capture_id,
-        duration_s=args.duration_s,
-        unit_serial_sha256=unit_serial_digest(args.unit_serial),
-        firmware_version=args.firmware_version,
-        site_id=args.site_id,
-        hardware_revision=args.hardware_revision,
-        serial_port=args.serial_port,
-        mac_address=args.mac_address,
-    )
+    device_type = _device(args.device)
+    info = DEVICE_CATALOG[device_type]
+    if any(path.transport is DeviceTransport.LSL_LOCAL for path in info.paths) and not any(
+        path.transport is DeviceTransport.BRAINFLOW_LOCAL for path in info.paths
+    ):
+        capture = record_lsl_session(
+            device_type,
+            synthetic=args.synthetic_board,
+            tier=EvidenceTier.SIGNAL_PATH,
+            capture_id=args.capture_id,
+            duration_s=args.duration_s,
+            unit_serial_sha256=unit_serial_digest(args.unit_serial),
+            firmware_version=args.firmware_version,
+            site_id=args.site_id,
+            stream_type=getattr(args, "lsl_stream_type", "EEG"),
+            stream_name=getattr(args, "lsl_stream_name", None),
+            hardware_revision=args.hardware_revision,
+        )
+    else:
+        capture = record_brainflow_session(
+            device_type,
+            synthetic=args.synthetic_board,
+            tier=EvidenceTier.SIGNAL_PATH,
+            capture_id=args.capture_id,
+            duration_s=args.duration_s,
+            unit_serial_sha256=unit_serial_digest(args.unit_serial),
+            firmware_version=args.firmware_version,
+            site_id=args.site_id,
+            hardware_revision=args.hardware_revision,
+            serial_port=args.serial_port,
+            mac_address=args.mac_address,
+        )
     _write(output, capture, _CAPTURE_MODE)
     print(
         f"Capture {capture.capture_id} ({capture.authority.value}): {len(capture.packets)} "
@@ -195,10 +223,25 @@ def _capture(args: argparse.Namespace) -> int:
     return 0
 
 
+def _replay_capture(capture: DeviceSessionCapture) -> ReplayResult | None:
+    """Replay a capture through its transport adapter, or ``None`` for browser bytes."""
+    info = bench_device_info(capture)
+    if capture.payload_encoding is PayloadEncoding.BRAINFLOW_ROWS_F64LE:
+        return replay_brainflow_capture(capture, info)
+    if capture.payload_encoding is PayloadEncoding.LSL_CHUNK_F64LE:
+        return replay_lsl_capture(capture, info)
+    return None
+
+
 def _replay(args: argparse.Namespace) -> int:
     output = None if args.output is None else _new_path(args.output)
     capture = _load_capture(args.capture)
-    result = replay_brainflow_capture(capture, bench_device_info(capture))
+    result = _replay_capture(capture)
+    if result is None:
+        raise ValueError(
+            f"{capture.payload_encoding.value} captures do not replay in Python; "
+            "transport_bytes captures replay in the browser harness"
+        )
     receipt = replay_conformance_receipt(capture, result)
     rendered = canonical_conformance_json(receipt)
     if output is not None:
@@ -223,10 +266,8 @@ def _evaluate(args: argparse.Namespace) -> int:
     output = None if args.output is None else _new_path(args.output)
     capture = _load_capture(args.capture)
     info = bench_device_info(capture)
-    replay = receipt = None
-    if capture.payload_encoding is PayloadEncoding.BRAINFLOW_ROWS_F64LE:
-        replay = replay_brainflow_capture(capture, info)
-        receipt = replay_conformance_receipt(capture, replay)
+    replay = _replay_capture(capture)
+    receipt = None if replay is None else replay_conformance_receipt(capture, replay)
     record = evaluate_capture(
         capture,
         info=info,

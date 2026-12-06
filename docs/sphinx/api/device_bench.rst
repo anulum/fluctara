@@ -181,16 +181,21 @@ ADS1299 test signal, so its Cyton records fail the test-signal frequency check.
 Replay
 ------
 
-BrainFlow captures replay through the same ``BrainFlowAdapter.build_frame`` the
-live session used. Each rebuilt frame's decoded-content digest, which excludes
-session identity and host clock offset, must equal the recorded one, and the
-rebuilt frames run through the adapter replay conformance pathologies
-(corruption, rate drift, gaps, reordering and clock reset; see
-:doc:`device_conformance`).
+BrainFlow captures replay through ``BrainFlowAdapter.build_frame``, and Lab
+Streaming Layer (``lsl_chunk_f64le``) captures replay through the shared
+``build_lsl_chunk_frame`` path using the recorded ``lsl_stream`` identity
+(including per-channel ``unit_warning_code`` values for undeclared
+``lsl_unit_not_declared`` or unrecognised ``lsl_unit_unrecognised`` units
+retained unscaled as UCUM ``1``) and per-chunk clock-correction state. Each
+rebuilt frame's decoded-content digest, which excludes session identity and
+host clock offset, must equal the recorded one, and the rebuilt frames run
+through the adapter replay conformance pathologies (corruption, rate drift,
+gaps, reordering and clock reset; see :doc:`device_conformance`).
 
-Lab Streaming Layer captures and browser transport-byte captures are evaluated
-without replay until their replay exists, so their records stay
-``incomplete``.
+Browser ``transport_bytes`` captures are evaluated without Python replay until
+their browser harness supplies one, so their records stay ``incomplete``.
+Unreferenced LSL paths still stay ``incomplete`` even with a passing replay
+receipt until a cited signal-path reference procedure exists.
 
 Qualification Ladder
 --------------------
@@ -225,10 +230,10 @@ Python API
 
 - ``fluctara.contracts.device_bench``: parse, canonicalise, digest and validate
   the three records.
-- ``fluctara.devices.bench.session.record_brainflow_session``: record one live
-  session.
-- ``fluctara.devices.bench.replay``: ``replay_brainflow_capture`` and
-  ``replay_conformance_receipt``.
+- ``fluctara.devices.bench.session``: ``record_brainflow_session`` and
+  ``record_lsl_session`` record live or synthetic rehearsal sessions.
+- ``fluctara.devices.bench.replay``: ``replay_brainflow_capture``,
+  ``replay_lsl_capture``, and ``replay_conformance_receipt``.
 - ``fluctara.devices.bench.evaluate.evaluate_capture``: capture to sealed
   record.
 - ``fluctara.devices.bench.procedures`` and ``fluctara.devices.bench.sources``:

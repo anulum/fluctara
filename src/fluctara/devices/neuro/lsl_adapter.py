@@ -51,13 +51,7 @@ except (ImportError, RuntimeError, OSError):
     HAS_PYLSL = False
 
 from fluctara.config import local_hardware_transports_enabled
-from fluctara.contracts.frames import (
-    QualityAnnotation,
-    QualitySeverity,
-    SignalFrame,
-    TimeOrigin,
-    TimeRole,
-)
+from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.errors import (
     STREAM_LOST_STALLED,
     STREAM_LOST_TRANSPORT_ERROR,
@@ -65,6 +59,18 @@ from fluctara.devices.errors import (
     LocalHardwareRuntimeRequiredError,
 )
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+from fluctara.devices.neuro.lsl_frames import (
+    LslChunkClockState,
+    LslChunkSink,
+    build_lsl_chunk_frame,
+)
+from fluctara.devices.neuro.lsl_xml import (
+    LslChannelSpec,
+    LslStreamMetadata,
+    default_lsl_channels,
+    extract_lsl_stream_metadata,
+    resolve_lsl_modality_and_unit,
+)
 
 DeviceSink = Callable[[SignalFrame], None]
 LossSink = Callable[[str], None]
@@ -113,14 +119,8 @@ METRICS_OUTLET_CHANNELS: tuple[tuple[str, str], ...] = (
 
 def _measure_id_for_stream_type(stream_type: str) -> tuple[str, str]:
     """Return a canonical ``(measure_id, unit_ucum)`` pair for an LSL stream type."""
-    kind = stream_type.strip().lower()
-    if kind == "eeg":
-        return ("eeg.potential", "uV")
-    if kind == "ppg":
-        return ("ppg.optical", "1")
-    if kind == "eda":
-        return ("eda.conductance", "uS")
-    return (f"{kind}.sample", "1")
+    measure_id, unit_ucum, _scale = resolve_lsl_modality_and_unit(stream_type)
+    return (measure_id, unit_ucum)
 
 
 def _finite_float(value: float, name: str) -> float:
@@ -239,6 +239,8 @@ class LslAdapter:
         self._frame_factory: SignalFrameFactory | None = None
         self._resolved_name = name or stream_type
         self._resolved_source_id = f"lsl:{self._resolved_name}"
+        self._metadata: LslStreamMetadata | None = None
+        self._channel_specs: tuple[LslChannelSpec, ...] = ()
         self._lost_reason: str | None = None
         self._clock_offset_s: float | None = None
         self._anchor_lsl_s: float | None = None
@@ -291,6 +293,27 @@ class LslAdapter:
         """Return the residual clock-sync uncertainty bound in nanoseconds."""
         return self._clock_uncertainty_ns
 
+    @property
+    def metadata(self) -> LslStreamMetadata | None:
+        """Return parsed ``<desc>`` XML metadata from the last :meth:`connect`."""
+        return self._metadata
+
+    def _current_clock_state(self) -> LslChunkClockState | None:
+        """Return the active clock-correction anchor, or ``None`` if unsynchronised."""
+        if (
+            self._clock_offset_s is None
+            or self._anchor_lsl_s is None
+            or self._anchor_mono_ns is None
+            or self._clock_uncertainty_ns is None
+        ):
+            return None
+        return LslChunkClockState(
+            offset_s=self._clock_offset_s,
+            anchor_lsl_s=self._anchor_lsl_s,
+            anchor_mono_ns=self._anchor_mono_ns,
+            uncertainty_ns=self._clock_uncertainty_ns,
+        )
+
     def _refresh_time_correction(self, inlet: Any, *, timeout_s: float) -> None:
         """Sample ``inlet.time_correction()`` and update the local monotonic anchor."""
         self._last_clock_sync_mono = time.monotonic()
@@ -336,7 +359,8 @@ class LslAdapter:
         # No automatic recovery: a vanished source must surface as a loss, not as a
         # silently empty inlet that a closed loop would read as a quiet signal.
         inlet = pylsl.StreamInlet(matched, recover=False)
-        rate = float(inlet.info().nominal_srate())
+        info = inlet.info()
+        rate = float(info.nominal_srate())
         if not (math.isfinite(rate) and rate > 0):
             inlet.close_stream()
             raise RuntimeError(
@@ -351,6 +375,19 @@ class LslAdapter:
             "source_id",
             f"lsl:{self._resolved_name}",
         )
+        raw_ch_count = getattr(info, "channel_count", lambda: 0)()
+        declared_channels = (
+            raw_ch_count if isinstance(raw_ch_count, int) and raw_ch_count > 0 else 0
+        )
+        self._metadata = extract_lsl_stream_metadata(
+            info,
+            fallback_name=self._resolved_name,
+            fallback_type=self._stream_type,
+            fallback_source_id=self._resolved_source_id,
+            nominal_srate=rate,
+            channel_count=declared_channels,
+        )
+        self._channel_specs = self._metadata.channels
         self._session += 1
         self._sequence = 0
         self._frame_factory = None
@@ -362,7 +399,7 @@ class LslAdapter:
         with contextlib.suppress(*_TRANSPORT_ERRORS):
             self._refresh_time_correction(
                 inlet,
-                timeout_s=min(DEFAULT_TIME_CORRECTION_TIMEOUT_S, max(0.0, self._resolve_timeout)),
+                timeout_s=DEFAULT_TIME_CORRECTION_TIMEOUT_S,
             )
         self._connected = True
 
@@ -378,7 +415,13 @@ class LslAdapter:
         self._connected = False
         self._inlet = None
 
-    def start_stream(self, callback: DeviceSink, on_lost: LossSink | None = None) -> None:
+    def start_stream(
+        self,
+        callback: DeviceSink,
+        on_lost: LossSink | None = None,
+        *,
+        on_chunk: LslChunkSink | None = None,
+    ) -> None:
         """Begin pulling chunks on a background daemon thread.
 
         Parameters
@@ -390,6 +433,10 @@ class LslAdapter:
             stream stalls. It runs on the polling thread after the adapter has marked
             itself disconnected. A failure that races a deliberate stop is still
             reported, because the transport did fail.
+        on_chunk:
+            Optional bench capture hook invoked with each raw channel-major chunk,
+            its LSL remote timestamps, active :class:`LslChunkClockState`, and host
+            monotonic arrival time in nanoseconds.
 
         Raises
         ------
@@ -401,7 +448,7 @@ class LslAdapter:
         self._streaming = True
         self._stop_event.clear()
         self._thread = threading.Thread(
-            target=self._poll_loop, args=(callback, on_lost), daemon=True
+            target=self._poll_loop, args=(callback, on_lost, on_chunk), daemon=True
         )
         self._thread.start()
 
@@ -431,62 +478,32 @@ class LslAdapter:
         factory: SignalFrameFactory,
         channels: list[list[float]],
         timestamps: list[float],
+        *,
+        arrival_mono_ns: int | None = None,
+        clock_state: LslChunkClockState | None = None,
     ) -> SignalFrame:
-        """Construct one canonical frame with clock-corrected LSL provenance when available."""
-        arrival_mono_ns = time.monotonic_ns()
+        """Construct one canonical frame via shared :func:`build_lsl_chunk_frame`."""
+        arrival_ns = time.monotonic_ns() if arrival_mono_ns is None else arrival_mono_ns
+        resolved_clock = self._current_clock_state() if clock_state is None else clock_state
         self._sequence += 1
-        if (
-            timestamps
-            and self._clock_offset_s is not None
-            and self._anchor_lsl_s is not None
-            and self._anchor_mono_ns is not None
-            and self._clock_uncertainty_ns is not None
-        ):
-            remote_last_s = float(timestamps[-1])
-            remote_first_s = float(timestamps[0])
-            if math.isfinite(remote_last_s) and math.isfinite(remote_first_s):
-                local_last_s = remote_last_s + self._clock_offset_s
-                local_first_s = remote_first_s + self._clock_offset_s
-                corrected_last_ns = max(
-                    0,
-                    int(round(self._anchor_mono_ns + (local_last_s - self._anchor_lsl_s) * 1e9)),
-                )
-                corrected_first_ns = max(
-                    0,
-                    int(round(self._anchor_mono_ns + (local_first_s - self._anchor_lsl_s) * 1e9)),
-                )
-                return factory.build(
-                    channels,
-                    ticks=corrected_last_ns,
-                    sequence=self._sequence,
-                    time_role=TimeRole.EXPERIMENT_CORRECTED,
-                    time_origin=TimeOrigin.CORRECTED_ESTIMATE,
-                    uncertainty_ns=self._clock_uncertainty_ns,
-                    extensions={
-                        "source_timestamp_ns": corrected_last_ns,
-                        "source_timestamp_first_ns": corrected_first_ns,
-                        "arrival_monotonic_ns": arrival_mono_ns,
-                        "clock_drift_ns": corrected_last_ns - arrival_mono_ns,
-                        "lsl_remote_timestamp_s": remote_last_s,
-                        "lsl_time_correction_s": self._clock_offset_s,
-                        "lsl_clock_uncertainty_ns": self._clock_uncertainty_ns,
-                    },
-                )
-        return factory.build(
+        warning = self._metadata.metadata_warning if self._metadata is not None else None
+        return build_lsl_chunk_frame(
+            factory,
             channels,
-            ticks=arrival_mono_ns,
+            self._channel_specs,
+            timestamps,
             sequence=self._sequence,
-            quality=[
-                QualityAnnotation(
-                    code="lsl_source_clock_unverified",
-                    severity=QualitySeverity.WARNING,
-                    channel_index=None,
-                    detail="LSL timestamps retained outside device-time authority",
-                )
-            ],
+            arrival_mono_ns=arrival_ns,
+            clock_state=resolved_clock,
+            metadata_warning=warning,
         )
 
-    def _poll_loop(self, callback: DeviceSink, on_lost: LossSink | None) -> None:
+    def _poll_loop(
+        self,
+        callback: DeviceSink,
+        on_lost: LossSink | None,
+        on_chunk: LslChunkSink | None = None,
+    ) -> None:
         """Pull chunks, refresh clock correction periodically, and emit frames."""
         inlet = self._inlet
         assert inlet is not None
@@ -509,30 +526,52 @@ class LslAdapter:
                 return
             if chunk:
                 last_sample = now
+                arrival_mono_ns = time.monotonic_ns()
                 self._samples_received += len(chunk)
                 channels = _to_channel_major(chunk)
                 factory = self._frame_factory
                 if factory is None:
-                    measure_id, unit_ucum = _measure_id_for_stream_type(self._stream_type)
+                    specs = self._channel_specs
+                    if len(specs) != len(channels):
+                        specs = default_lsl_channels(self._stream_type, len(channels))
+                        self._channel_specs = specs
                     factory = SignalFrameFactory(
                         stream_id=self.stream_id,
                         source_id=self._resolved_source_id,
                         source_kind=f"lsl.{self._stream_type.lower()}",
                         channels=[
                             SignalChannel(
-                                channel_id=f"lsl.channel.{index}",
-                                measure_id=measure_id,
-                                unit_ucum=unit_ucum,
+                                channel_id=spec.channel_id,
+                                measure_id=spec.measure_id,
+                                unit_ucum=spec.unit_ucum,
                             )
-                            for index in range(len(channels))
+                            for spec in specs
                         ],
                         sample_rate_hz=self._sample_rate,
                         epoch_id=f"lsl-session-{self._session}-{uuid4().hex}",
                         simulated=False,
-                        model=self._resolved_name,
+                        manufacturer=(
+                            self._metadata.manufacturer if self._metadata is not None else None
+                        ),
+                        model=(
+                            self._metadata.model
+                            if self._metadata is not None
+                            else self._resolved_name
+                        ),
                     )
                     self._frame_factory = factory
-                callback(self._build_frame(factory, channels, timestamps))
+                clock_state = self._current_clock_state()
+                if on_chunk is not None:
+                    on_chunk(channels, list(timestamps), clock_state, arrival_mono_ns)
+                callback(
+                    self._build_frame(
+                        factory,
+                        channels,
+                        timestamps,
+                        arrival_mono_ns=arrival_mono_ns,
+                        clock_state=clock_state,
+                    )
+                )
             self._stop_event.wait(_POLL_INTERVAL_S)
 
 

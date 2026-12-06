@@ -32,17 +32,20 @@ from fluctara.contracts.device_bench import (
     DeviceSessionCapture,
     EvidenceTier,
     LifecycleKind,
+    LslCapturedChannel,
+    LslStreamCapture,
     PayloadEncoding,
     canonical_device_bench_json,
     parse_device_bench_contract,
 )
 from fluctara.contracts.frames import SignalFrame
-from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink
+from fluctara.devices.bench.capture import CaptureRecorder, brainflow_chunk_sink, lsl_chunk_sink
 from fluctara.devices.bench.evaluate import evaluate_capture
 from fluctara.devices.bench.replay import (
     ReplayResult,
     replay_brainflow_capture,
     replay_conformance_receipt,
+    replay_lsl_capture,
 )
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceInfo, DeviceType
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory, signal_frame_channels
@@ -197,13 +200,55 @@ def test_without_a_replay_the_frame_checks_are_not_measured() -> None:
     assert record.verdict is BenchVerdict.INCOMPLETE
 
 
-def test_an_lsl_record_stays_incomplete_until_lsl_replay_exists() -> None:
-    # PM condition (feed i=71096): no LSL path can be qualified before D3 adds replay.
-    """An LSL record stays incomplete until LSL replay exists."""
+def test_an_unreferenced_lsl_record_replays_and_stays_incomplete() -> None:
+    """An LSL capture replays cleanly, yet stays incomplete without a cited reference."""
+    stream = LslStreamCapture(
+        name="LabEEG",
+        source_id="lab-eeg-1",
+        stream_type="EEG",
+        rate_numerator_hz=250,
+        rate_denominator=1,
+        channels=(
+            LslCapturedChannel(
+                channel_id="fp1",
+                label="Fp1",
+                measure_id="eeg.potential",
+                unit_ucum="uV",
+                scale_exponent=0,
+            ),
+        ),
+    )
     recorder = CaptureRecorder(payload_encoding=PayloadEncoding.LSL_CHUNK_F64LE, start_ns=0)
-    recorder.add_packet(channel="lsl:eeg", payload=b"\x00" * 16, arrival_ns=4_000_000)
-    capture = _seal(recorder, "bench.signal_path.unreferenced", _target("lsl_stream", "lsl_local"))
-    record = _evaluate(capture, None)
+    sink = lsl_chunk_sink(recorder, channel="lsl:eeg", start_ns=0)
+    for idx in range(3):
+        sink([[1.0 + idx, 2.0 + idx]], [], None, (idx + 1) * 8_000_000)
+    draft = recorder.seal(
+        capture_id="unit.evaluation.lsl",
+        target=_target("lsl_stream", "lsl_local"),
+        tier=EvidenceTier.SIGNAL_PATH,
+        authority=CaptureAuthority.SYNTHETIC_FIXTURE,
+        procedure_id="bench.signal_path.unreferenced",
+        procedure_version=1,
+        started_at_utc_us=1_796_334_000_000_000,
+        lsl_stream=stream,
+    )
+    info = DEVICE_CATALOG[DeviceType.LSL_STREAM]
+    for frame in replay_lsl_capture(draft, info).frames:
+        recorder.add_frame(frame)
+    capture = recorder.seal(
+        capture_id="unit.evaluation.lsl",
+        target=_target("lsl_stream", "lsl_local"),
+        tier=EvidenceTier.SIGNAL_PATH,
+        authority=CaptureAuthority.SYNTHETIC_FIXTURE,
+        procedure_id="bench.signal_path.unreferenced",
+        procedure_version=1,
+        started_at_utc_us=1_796_334_000_000_000,
+        lsl_stream=stream,
+    )
+    replay = replay_lsl_capture(capture, info)
+    assert replay.matches is True
+    record = _evaluate(capture, replay)
+    assert record.replay_passed is True
     assert _checks(record)["signal_path_reference"] == (CheckOutcome.NOT_MEASURED, None)
     assert record.verdict is BenchVerdict.INCOMPLETE
 
