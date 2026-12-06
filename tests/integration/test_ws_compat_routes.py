@@ -298,40 +298,50 @@ def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
 
 
 def test_connections_count_only_the_callers_own_sessions() -> None:
-    """The connection status reports the caller's sessions, never other accounts' numbers."""
+    """The connection status reports the caller's sessions, never other accounts' numbers.
+
+    One application serves all five socket exchanges, as it does for concurrent
+    users in production; rebuilding it for each exchange exhausted CI's budget.
+    """
+    client = TestClient(create_app())
     for path, subject in (
         ("/ws/biometrics/one", "ws-count-a"),
         ("/ws/audio/one", "ws-count-a"),
         ("/ws/biometrics/one", "ws-count-b"),
         ("/ws/biometrics/two", "ws-count-b"),
     ):
-        _exchange(path, subject, {"action": "ping"})
-    with TestClient(create_app()).websocket_connect(
-        _socket_url("/ws/connections", "ws-count-a")
-    ) as ws:
+        _exchange(path, subject, {"action": "ping"}, client)
+    with client.websocket_connect(_socket_url("/ws/connections", "ws-count-a")) as ws:
         assert ws.receive_json()["connections"] == {"biometrics": 1, "adaptation": 0, "audio": 1}
         ws.send_json({"action": "list"})
         assert ws.receive_json()["connections"] == {"biometrics": 1, "adaptation": 0, "audio": 1}
 
 
 def test_odd_payloads_are_ignored_and_a_chakra_must_be_a_number() -> None:
-    """Non-object readings and parameters change nothing; a chakra id must parse as a number."""
+    """Non-object readings and parameters change nothing; a chakra id must parse as a number.
+
+    Reuse one real application for the five malformed and valid exchanges so
+    route construction does not consume the per-test coverage timeout.
+    """
     user = "ws-odd"
     _grant(user)
-    reading = _exchange("/ws/biometrics", user, {"action": "update", "data": [1, 2]})
+    client = TestClient(create_app())
+    reading = _exchange("/ws/biometrics", user, {"action": "update", "data": [1, 2]}, client)
     assert reading["biometrics"]["heart_rate"] == 70
-    sample = _exchange("/ws/adaptation", user, {"action": "sample", "data": "high"})
+    sample = _exchange("/ws/adaptation", user, {"action": "sample", "data": "high"}, client)
     assert sample["biometrics"]["stress_index"] == 0.3
-    params = _exchange("/ws/audio", user, {"action": "set_params", "params": ["loud"]})
+    params = _exchange("/ws/audio", user, {"action": "set_params", "params": ["loud"]}, client)
     assert params["session"]["params"]["carrier"] == 432
-    assert _exchange("/ws/audio", user, {"action": "play_chakra", "chakra_id": "crown"}) == {
+    assert _exchange(
+        "/ws/audio", user, {"action": "play_chakra", "chakra_id": "crown"}, client
+    ) == {
         "type": "error",
         "msg": "chakra_id must be an integer",
     }
     assert (
-        _exchange("/ws/audio", user, {"action": "play_chakra", "chakra_id": "5"})["session"][
-            "scpn_target"
-        ]
+        _exchange("/ws/audio", user, {"action": "play_chakra", "chakra_id": "5"}, client)[
+            "session"
+        ]["scpn_target"]
         == "chakra_5"
     )
 

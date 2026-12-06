@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-05 — Socket compatibility tests reuse one application per test)
+
+- The caller-session count and malformed-payload tests now create one real application per test and reuse its client for all five socket exchanges. Every request, refusal and expected response stays the same.
+
 ### Changed (2026-12-05 — The catalogued BrainFlow boards stream only audited units)
 
 - **Every streamed row is cited.** Each row a catalogued BrainFlow board streams (Cyton, Cyton Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit) now has a citation that proves its unit. The citations are in `CATALOGUED_ROW_CITATIONS` in the BrainFlow adapter.
