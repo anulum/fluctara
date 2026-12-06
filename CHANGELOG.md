@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Concurrent EEG streams never share one EVS window)
+
+- The closed-loop coordinator fed channel 0 of every EEG packet into its one EVS scorer, so two headsets filled one EVS window with two devices' samples, possibly at two rates. Now the first EEG stream of a session is scored by the scorer the coordinator was given, exactly as one headset always was, and every other stream by its own scorer: same window, interval, artefact threshold and target, at its own rate, without the first stream's baseline, in a least-recently-used table of at most 16 streams. A first stream that changes rate or is unplugged moves on to its own scorer instead of continuing the attached scorer's window. `EVSScorer.sibling(rate)` builds the per-stream scorers, `ClosedLoopCoordinator.evs_streams()` lists them, the status reports `evs_streams` and `evs_primary_retired`, and `eeg_stream_key` is now public.
+- A session's EVS scorer is locked to the first reading's EEG stream as well as its rate. Readings from another stream are not scored and are counted in `evs_stream_mismatch` (status and telemetry). Readings that name no stream are scored as before.
+
 ### Changed (2026-12-05 — No `cast(Any, ...)` hides a type from mypy any more)
 
 All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three lines. Each now has a real type:

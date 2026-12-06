@@ -92,6 +92,49 @@ class EVSScorer:
         with self._lock:
             return self._samples_added
 
+    @property
+    def window_seconds(self) -> float:
+        """Return the scored window length in seconds."""
+        return self._window_seconds
+
+    @property
+    def update_interval_ms(self) -> int:
+        """Return the minimum interval between snapshots in milliseconds."""
+        return self._update_interval_ms
+
+    @property
+    def artifact_threshold_uv(self) -> float:
+        """Return the peak amplitude, in microvolts, above which a window is an artifact."""
+        return self._artifact_threshold_uv
+
+    def sibling(self, sample_rate: float) -> EVSScorer:
+        """Build an independent scorer with these settings and target at ``sample_rate``.
+
+        The new scorer holds no sample and no baseline: a baseline belongs to the stream it
+        was measured on, so another stream must not be scored against it.
+
+        Parameters
+        ----------
+        sample_rate : float
+            The rate, in hertz, of the stream the new scorer reads.
+
+        Returns
+        -------
+        EVSScorer
+            A fresh scorer; feeding it never touches this one.
+        """
+        with self._lock:
+            target = self._engine.target_hz
+        scorer = EVSScorer(
+            sample_rate=sample_rate,
+            window_seconds=self._window_seconds,
+            update_interval_ms=self._update_interval_ms,
+            artifact_threshold_uv=self._artifact_threshold_uv,
+        )
+        if target is not None:
+            scorer.set_target(target)
+        return scorer
+
     def retune(self, sample_rate: float) -> None:
         """Rebuild the scorer for ``sample_rate``, keeping its target and baseline collection.
 

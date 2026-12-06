@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from fluctara.biometrics.processing import LEGACY_EEG_SAMPLE_RATE_HZ, declared_eeg_rate
+from fluctara.closedloop.coordinator import eeg_stream_key
 from fluctara.db.field_seal import PHISealError
 from fluctara.logging import get_logger
 from fluctara.sessions.models import SessionGoal, SessionState, StartSessionRequest
@@ -141,6 +142,10 @@ class SessionOrchestrator:
         # many readings at another or an unusable rate were therefore not scored.
         self._evs_rate: float | None = None
         self._evs_rate_mismatch = 0
+        # The EEG stream the session's EVS is locked to (the first reading's, set with the
+        # rate), and how many readings from another stream were therefore not scored.
+        self._evs_stream: tuple[str, str] | None = None
+        self._evs_stream_mismatch = 0
         self._lock = threading.Lock()
 
         self._evs = None
@@ -240,6 +245,8 @@ class SessionOrchestrator:
             self._baseline_powers = None
             self._evs_rate = None
             self._evs_rate_mismatch = 0
+            self._evs_stream = None
+            self._evs_stream_mismatch = 0
             self._protocol_id = None
             self._signal_source = CLIENT_SUPPLIED
             self._device_integration = device_integration
@@ -327,6 +334,7 @@ class SessionOrchestrator:
                 "unavailable_subsystems": list(self._optional_unavailable),
                 "evs_sample_rate": self._evs_rate,
                 "evs_rate_mismatch": self._evs_rate_mismatch,
+                "evs_stream_mismatch": self._evs_stream_mismatch,
             }
 
     def telemetry(self, n: int = 50) -> list[dict[str, Any]]:
@@ -361,15 +369,19 @@ class SessionOrchestrator:
             self._baseline_start = time.monotonic()
 
     def _evs_accepts(self, evs: Any, device_data: dict[str, Any]) -> bool:
-        """Lock the session's EVS to the first EEG reading's rate; refuse any other rate.
+        """Lock the session's EVS to the first EEG reading's stream and rate; refuse others.
 
         The scorer is still empty at the first reading, so it is rebuilt at that rate with
         its target and baseline collection kept. A later reading at another rate, or at a
         rate the analyser cannot use, is not scored and is counted in ``evs_rate_mismatch``;
-        the baseline is never reset to follow it.
+        the baseline is never reset to follow it. A reading from another EEG stream (see
+        :func:`fluctara.closedloop.coordinator.eeg_stream_key`) is not scored either and is
+        counted in ``evs_stream_mismatch``, so two headsets never share one EVS window.
+        Readings that name no stream are one stream, as they always were.
         """
         usable, declared = declared_eeg_rate(device_data)
         rate = LEGACY_EEG_SAMPLE_RATE_HZ if declared is None else declared
+        stream = eeg_stream_key(device_data)
         with self._lock:
             locked = self._evs_rate
             if usable and locked is None:
@@ -379,7 +391,11 @@ class SessionOrchestrator:
                     usable = False
                 else:
                     self._evs_rate = rate
+                    self._evs_stream = stream
                     return True
+            if usable and locked is not None and stream != self._evs_stream:
+                self._evs_stream_mismatch += 1
+                return False
             if usable and rate == locked:
                 return True
             self._evs_rate_mismatch += 1
@@ -770,6 +786,7 @@ class SessionOrchestrator:
             "signal_source": self._signal_source,
             "device_integration": self._device_integration,
             "evs_rate_mismatch": self._evs_rate_mismatch,
+            "evs_stream_mismatch": self._evs_stream_mismatch,
         }
         if evs_snapshot:
             event["evs_score"] = evs_snapshot.get("evs_score")

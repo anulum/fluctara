@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import threading
 import time
@@ -88,8 +89,13 @@ class _EegStreamRings:
     rings: list[deque[float]]
 
 
-def _eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
-    """Return the stream identity key for EEG windowing, or ``None`` for unlabelled packets."""
+def eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
+    """Return the stream identity key for EEG windowing, or ``None`` for unlabelled packets.
+
+    The frame's ``stream_id`` wins, then a top-level ``stream_id``, then ``device_id``. The
+    coordinator keys its EEG windows and its EVS scorers by it, and a session locks its EVS
+    scorer to the first key it sees.
+    """
     frame = device_data.get("frame")
     if isinstance(frame, dict):
         frame_stream_id = frame.get("stream_id")
@@ -102,6 +108,35 @@ def _eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
     if isinstance(device_id, str) and device_id:
         return ("device", device_id)
     return None
+
+
+#: The name the per-stream EEG windows were introduced under; kept for existing callers.
+_eeg_stream_key = eeg_stream_key
+
+
+def _evs_stream_label(key: _EegStreamKey) -> str:
+    """Return a stream key's label: ``stream:<id>``, ``device:<id>`` or ``unlabelled``."""
+    return "unlabelled" if key is None else f"{key[0]}:{key[1]}"
+
+
+def _known_number(value: Any) -> float | None:
+    """Return ``value`` as a float when it is a real number, else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _known_count(scorer: Any) -> int | None:
+    """Return a scorer's ``samples_added`` as an integer when it reports one, else ``None``."""
+    count = _known_number(getattr(scorer, "samples_added", None))
+    return None if count is None else int(count)
+
+
+#: The primary EVS stream before the first EEG reading of a session.
+_PRIMARY_UNSET: Any = object()
+
+#: The primary EVS stream after it left the session or changed rate.
+_PRIMARY_RETIRED: Any = object()
 
 
 class ClosedLoopCoordinator:
@@ -135,6 +170,10 @@ class ClosedLoopCoordinator:
         self._replay_command_refusals = 0
         # Per-stream EEG sliding windows (bounded LRU so concurrent streams never mix or clear).
         self._eeg_rings: OrderedDict[_EegStreamKey, _EegStreamRings] = OrderedDict()
+        # The first EEG stream of a session is scored by the attached EVS scorer; every other
+        # stream by its own scorer, so no EVS window ever holds two streams' samples.
+        self._evs_primary: Any = _PRIMARY_UNSET
+        self._evs_streams: OrderedDict[_EegStreamKey, Any] = OrderedDict()
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
@@ -167,6 +206,9 @@ class ClosedLoopCoordinator:
         return {
             "running": self._running,
             "has_evs": self._evs is not None,
+            "evs_streams": len(self._evs_streams)
+            + (1 if self._evs is not None and self._evs_primary_active_unlocked() else 0),
+            "evs_primary_retired": self._evs_primary is _PRIMARY_RETIRED,
             "has_bio": self._bio is not None,
             "has_loop": self._loop is not None,
             "has_entrainment": self._entrainment is not None,
@@ -196,6 +238,8 @@ class ClosedLoopCoordinator:
             self._history.clear()
             self._trust_events.clear()
             self._eeg_rings.clear()
+            self._evs_streams.clear()
+            self._evs_primary = _PRIMARY_UNSET
             self._rr_window.clear()
             self._last_published_revision = revision
             self._mirror_generation = command_generation
@@ -350,6 +394,11 @@ class ClosedLoopCoordinator:
         with self._lock:
             detached = self._bus().unplug_stream(stream_id)
             self._eeg_rings.pop(("stream", stream_id), None)
+            self._evs_streams.pop(("stream", stream_id), None)
+            if self._evs_primary == ("stream", stream_id):
+                # The attached scorer's window belongs to the departed stream; no later
+                # stream may continue it.
+                self._evs_primary = _PRIMARY_RETIRED
         self._publish_mirror_snapshot()
         return detached
 
@@ -358,6 +407,85 @@ class ClosedLoopCoordinator:
         """Return the number of EEG streams currently retaining sliding windows."""
         with self._lock:
             return len(self._eeg_rings)
+
+    def _evs_primary_active_unlocked(self) -> bool:
+        """Say whether a stream is still scored by the attached scorer; caller holds the lock."""
+        return self._evs_primary is not _PRIMARY_UNSET and self._evs_primary is not _PRIMARY_RETIRED
+
+    def evs_streams(self) -> list[dict[str, Any]]:
+        """Return the EEG streams being scored for EVS, the primary first.
+
+        Each entry has ``stream`` (``stream:<id>``, ``device:<id>`` or ``unlabelled``),
+        ``role`` (``primary`` for the stream the attached scorer reads, ``secondary`` for a
+        stream with its own scorer), ``sample_rate``, ``samples_added`` and ``target_hz``.
+        """
+        with self._lock:
+            scored: list[tuple[str, _EegStreamKey, Any]] = []
+            if self._evs is not None and self._evs_primary_active_unlocked():
+                scored.append(("primary", self._evs_primary, self._evs))
+            scored += [("secondary", key, scorer) for key, scorer in self._evs_streams.items()]
+        return [
+            {
+                "stream": _evs_stream_label(key),
+                "role": role,
+                "sample_rate": _known_number(getattr(scorer, "sample_rate", None)),
+                "samples_added": _known_count(scorer),
+                "target_hz": scorer.target_hz,
+            }
+            for role, key, scorer in scored
+        ]
+
+    def _evs_scorer_for(self, attached: Any, device_data: dict[str, Any]) -> Any | None:
+        """Return the EVS scorer for this packet's stream, or ``None`` when it is not scored.
+
+        The first EEG stream of a session is read by ``attached``, the scorer the caller
+        configured, as one headset always was; while it is still empty it is rebuilt at that
+        stream's declared rate. Every other stream, and the first stream after it changes
+        rate, is read by its own scorer from :meth:`EVSScorer.sibling` at its rate, kept like
+        the EEG windows (least recently used beyond :attr:`MAX_EEG_RING_STREAMS`). A packet
+        whose rate cannot be used is not scored, and a stream is not scored at all when
+        ``attached`` cannot build siblings, so two streams never share a window.
+        """
+        usable, declared = declared_eeg_rate(device_data)
+        if not usable:
+            return None
+        key = eeg_stream_key(device_data)
+        with self._lock:
+            # A scorer that reports no numeric rate is fed as it always was, unchecked.
+            attached_rate = _known_number(getattr(attached, "sample_rate", None))
+            if self._evs_primary is _PRIMARY_UNSET:
+                self._evs_primary = key
+                if (
+                    declared is not None
+                    and attached_rate is not None
+                    and declared != attached_rate
+                    and _known_number(getattr(attached, "samples_added", None)) == 0
+                    and hasattr(attached, "retune")
+                ):
+                    with contextlib.suppress(RuntimeError, ValueError):
+                        attached.retune(declared)
+                    attached_rate = _known_number(attached.sample_rate)
+            if key == self._evs_primary and self._evs_primary_active_unlocked():
+                if declared is None or attached_rate is None or declared == attached_rate:
+                    return attached
+                # The primary stream changed rate: its new samples cannot join the window.
+                self._evs_primary = _PRIMARY_RETIRED
+            rate = attached_rate if declared is None else declared
+            if rate is None:
+                return None
+            scorer = self._evs_streams.get(key)
+            if scorer is None or _known_number(scorer.sample_rate) != rate:
+                make = getattr(attached, "sibling", None)
+                if make is None:
+                    self._evs_streams.pop(key, None)
+                    return None
+                scorer = make(rate)
+                scorer.set_target(self._frequency_controller.current_beat_hz)
+                self._evs_streams[key] = scorer
+            self._evs_streams.move_to_end(key)
+            if len(self._evs_streams) > self.MAX_EEG_RING_STREAMS:
+                self._evs_streams.popitem(last=False)
+            return scorer
 
     def sensor_bus_summary(self) -> dict[str, Any]:
         """Return active sensor-bus streams, Tier 1/2 projections, and Tier-3 shrinkage pairs."""
@@ -396,6 +524,8 @@ class ClosedLoopCoordinator:
             self._sync_evs_target()
             # A new session never computes bands from the previous session's samples.
             self._eeg_rings.clear()
+            self._evs_streams.clear()
+            self._evs_primary = _PRIMARY_UNSET
             self._rr_window.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
@@ -678,9 +808,10 @@ class ClosedLoopCoordinator:
 
         snapshot = None
         eeg = effective_data.get("eeg_channels")
-        if eeg and evs is not None:
+        scorer = self._evs_scorer_for(evs, effective_data) if eeg and evs is not None else None
+        if eeg and scorer is not None:
             for voltage in eeg[0]:
-                result = evs.add_sample(voltage)
+                result = scorer.add_sample(voltage)
                 if result is not None:
                     snapshot = result
         return self.evaluate_ingested(effective_data, snapshot)
@@ -1033,14 +1164,17 @@ class ClosedLoopCoordinator:
             return self._apply_frequency_delta_unlocked(delta)
 
     def _sync_evs_target(self) -> None:
-        """Point the attached EVS scorer at the frequency currently played.
+        """Point the attached EVS scorer, and every per-stream scorer, at the frequency played.
 
         The scorer returns no snapshot until it has a target, so without this a session
         never scores entrainment. Changing the target clears its windows but keeps the
         baseline. Callers hold ``self._lock``.
         """
+        target = self._frequency_controller.current_beat_hz
         if self._evs is not None:
-            self._evs.set_target(self._frequency_controller.current_beat_hz)
+            self._evs.set_target(target)
+        for scorer in self._evs_streams.values():
+            scorer.set_target(target)
 
     def _plan_outcomes_unlocked(
         self, outcomes: list[dict[str, Any]]
