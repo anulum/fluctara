@@ -566,7 +566,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert "0.1 Hz RSA" in (polar_card.text_content() or "")
 
         page.locator("#facet-status").select_option("works_today")
-        assert page.locator("#device-cards .dev-card").count() == 10
+        assert page.locator("#device-cards .dev-card").count() == 12
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")

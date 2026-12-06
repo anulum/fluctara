@@ -18,9 +18,11 @@ from fluctara.devices.catalog import (
 
 
 def test_polar_h10_and_muse_web_bluetooth_paths_match_browser_drivers() -> None:
-    """Polar H10, Muse 2/S, and Generic BLE HR advertise Web Bluetooth honestly."""
+    """Polar H10, Movesense HR2/Flash, Muse 2/S, and Generic BLE HR advertise Web BLE honestly."""
     expected = {
         DeviceType.POLAR_H10: (130, False),
+        DeviceType.MOVESENSE_HR2: (250, False),
+        DeviceType.MOVESENSE_FLASH: (250, False),
         DeviceType.MUSE_2: (256, True),
         DeviceType.MUSE_S: (256, True),
         DeviceType.GENERIC_BLE_HR: (1, False),

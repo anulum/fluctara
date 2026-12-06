@@ -459,6 +459,48 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "movesense_hr2": {
+      "device_type": "movesense_hr2",
+      "display_name": "Movesense HR2",
+      "category": "hr",
+      "sample_rate": 250,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "web_bluetooth",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Movesense",
+        "url": "https://www.movesense.com/",
+        "hint": "opens the manufacturer's site"
+      }
+    },
+    "movesense_flash": {
+      "device_type": "movesense_flash",
+      "display_name": "Movesense Flash",
+      "category": "hr",
+      "sample_rate": 250,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "web_bluetooth",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Movesense",
+        "url": "https://www.movesense.com/",
+        "hint": "opens the manufacturer's site"
+      }
+    },
     "fitbit": {
       "device_type": "fitbit",
       "display_name": "Fitbit",
@@ -1698,7 +1740,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 3,
         "simulated": 0,
         "planned": 0
       },
@@ -1719,7 +1761,7 @@
       },
       "short_label": "Chest Accel",
       "wave_kind": "motion",
-      "summary": "3-axis chest-strap accelerometry for posture, breathing chest-wall excursion, and motion artefact gating.",
+      "summary": "3-axis and 9-axis chest-strap inertial sensing for posture, breathing chest-wall excursion, and motion artefact gating.",
       "devices": [
         {
           "name": "Polar H10 (130 Hz)",
@@ -1733,7 +1775,7 @@
             "web_bluetooth",
             "cloud_oauth"
           ],
-          "detail": "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (Polar H10 PMD 130 Hz signed 24-bit ECG with control-point acknowledgement, 25/50/100/200 Hz 3-axis accelerometer, and Pan-Tompkins host-timed RR extraction; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host. Cloud OAuth (planned · not integrated yet): Needs a Polar AccessLink client registered by the operator.",
           "technical_detail": "device_type=polar_h10 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified], cloud_oauth [not_integrated]",
           "manufacturer": {
             "manufacturer": "Polar",
@@ -1741,9 +1783,49 @@
             "hint": "opens the manufacturer's site"
           },
           "secondary_modality": true
+        },
+        {
+          "name": "Movesense HR2 (250 Hz)",
+          "display_name": "Movesense HR2",
+          "source": "catalog",
+          "device_type": "movesense_hr2",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Movesense",
+            "url": "https://www.movesense.com/",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
+        },
+        {
+          "name": "Movesense Flash (250 Hz)",
+          "display_name": "Movesense Flash",
+          "source": "catalog",
+          "device_type": "movesense_flash",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU over Web Bluetooth. Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Movesense",
+            "url": "https://www.movesense.com/",
+            "hint": "opens the manufacturer's site"
+          },
+          "secondary_modality": true
         }
       ],
-      "note": "Pairs alongside ECG over the same Polar H10 PMD link.",
+      "note": "Pairs alongside ECG over Polar H10 PMD or open Movesense GATT SensorData Protocol.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -1782,12 +1864,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 1,
+        "works_today": 3,
         "simulated": 1,
         "planned": 1
       },
-      "status_breakdown": "✓ 1 works today · ◈ 1 simulated · ○ 1 planned",
-      "callout_status": "✓1 · ◈1 · ○1",
+      "status_breakdown": "✓ 3 works today · ◈ 1 simulated · ○ 1 planned",
+      "callout_status": "✓3 · ◈1 · ○1",
       "has_simulated": true,
       "views": [
         "front"
@@ -1803,7 +1885,7 @@
       },
       "short_label": "ECG & IBI",
       "wave_kind": "ecg",
-      "summary": "Signed 24-bit single-lead ECG with host-timed Pan-Tompkins RR extraction driving 0.1 Hz RSA baroreflex (Worklet Slot 2) and Server Macro adaptation.",
+      "summary": "Single-lead ECG and beat-to-beat RR intervals over Polar H10 PMD and open Movesense GATT SensorData Protocol driving 0.1 Hz RSA baroreflex and Server Macro.",
       "devices": [
         {
           "name": "Polar H10 (130 Hz)",
@@ -1822,6 +1904,44 @@
           "manufacturer": {
             "manufacturer": "Polar",
             "url": "https://www.polar.com/en/sensors/h10-heart-rate-sensor",
+            "hint": "opens the manufacturer's site"
+          }
+        },
+        {
+          "name": "Movesense HR2 (250 Hz)",
+          "display_name": "Movesense HR2",
+          "source": "catalog",
+          "device_type": "movesense_hr2",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Movesense",
+            "url": "https://www.movesense.com/",
+            "hint": "opens the manufacturer's site"
+          }
+        },
+        {
+          "name": "Movesense Flash (250 Hz)",
+          "display_name": "Movesense Flash",
+          "source": "catalog",
+          "device_type": "movesense_flash",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "web_bluetooth"
+          ],
+          "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+          "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Movesense",
+            "url": "https://www.movesense.com/",
             "hint": "opens the manufacturer's site"
           }
         },
@@ -1859,7 +1979,7 @@
           }
         }
       ],
-      "note": "Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE.",
+      "note": "Live capture uses direct local BLE; Polar AccessLink OAuth and Movesense MD medical firmware are not integrated.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -10726,8 +10846,8 @@
         "chrome_android": "Yes",
         "safari_ios": "No",
         "firefox": "No",
-        "catalog_devices": 8,
-        "implemented_devices": 5,
+        "catalog_devices": 10,
+        "implemented_devices": 7,
         "note": "BLE straps, Muse 2/S, Ganglion"
       },
       {
@@ -10794,7 +10914,9 @@
         "summary": "Beat-to-beat cardiac intervals and breath-paced HRV resonance loops (0.1 Hz RSA and Server Macro).",
         "recommended": [
           "generic_ble_hr",
-          "polar_h10"
+          "polar_h10",
+          "movesense_hr2",
+          "movesense_flash"
         ],
         "planned": [
           "oura_ring",
@@ -11968,6 +12090,138 @@
         "manufacturer": {
           "manufacturer": "Polar",
           "url": "https://www.polar.com/en/products/accessories/polar-verity-sense",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "movesense_hr2",
+        "anchor_id": "movesense_hr2",
+        "display_name": "Movesense HR2",
+        "category": "hr",
+        "modality_label": "Heart & ECG",
+        "site_ids": [
+          "chest-ecg",
+          "chest-motion"
+        ],
+        "body_sites": [
+          "Chest (Precordium)",
+          "Chest (Upper)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "Movesense",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "low",
+        "price_label": "Under €250",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [
+          {
+            "id": "server-macro",
+            "anchor_id": "loop-server-macro",
+            "name": "Server Macro",
+            "role": "Measures input",
+            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
+          },
+          {
+            "id": "rsa-01hz",
+            "anchor_id": "loop-rsa-01hz",
+            "name": "0.1 Hz RSA",
+            "role": "Measures input",
+            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=movesense_hr2 · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Movesense",
+          "url": "https://www.movesense.com/",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "movesense_flash",
+        "anchor_id": "movesense_flash",
+        "display_name": "Movesense Flash",
+        "category": "hr",
+        "modality_label": "Heart & ECG",
+        "site_ids": [
+          "chest-ecg",
+          "chest-motion"
+        ],
+        "body_sites": [
+          "Chest (Precordium)",
+          "Chest (Upper)"
+        ],
+        "primary_site_id": "chest-ecg",
+        "manufacturer_name": "Movesense",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "web_bluetooth"
+        ],
+        "transport_labels": [
+          "Web Bluetooth"
+        ],
+        "platforms": [
+          "Chromium desktop",
+          "Chrome Android"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [
+          "hrv-breath"
+        ],
+        "loops": [
+          {
+            "id": "server-macro",
+            "anchor_id": "loop-server-macro",
+            "name": "Server Macro",
+            "role": "Measures input",
+            "requirement": "Routing: tier2_macro_control · Heart-rhythm beat adaptation"
+          },
+          {
+            "id": "rsa-01hz",
+            "anchor_id": "loop-rsa-01hz",
+            "name": "0.1 Hz RSA",
+            "role": "Measures input",
+            "requirement": "Gate: Cardiac IBI quality check + somatic screen for Ch 3–4 tactile"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Web Bluetooth (adapter implemented · not yet hardware-qualified): Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol 125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and temperature on non-medical Flash firmware; Movesense MD medical firmware is not integrated; hardware timing qualification open); Safari, iOS WebKit, and Firefox require a native host.",
+        "technical_detail": "device_type=movesense_flash · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Movesense",
+          "url": "https://www.movesense.com/",
           "hint": "opens the manufacturer's site"
         }
       },
@@ -15078,8 +15332,8 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 9,
-        "open_bridge": 69,
+        "works_today": 10,
+        "open_bridge": 68,
         "planned_sdk_oauth": 41,
         "excluded_boundary": 35
       }
@@ -16841,7 +17095,7 @@
         "name": "Movesense Oy",
         "region": "Finland, EU",
         "segment": "cardiorespiratory-wearables",
-        "models": "Movesense HR2, Flash, MD",
+        "models": "Movesense HR2, Flash (MD not integrated)",
         "modalities": [
           "Open BLE ECG",
           "9-DoF IMU",
@@ -16852,12 +17106,15 @@
           "chest-motion",
           "chest-scg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
           "Open BLE GATT SensorData"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Rung 1/4 · Open BLE GATT SensorData Protocol (ECG, HR/RR, 9-axis IMU, Temp) implemented for HR2 & Flash; Movesense MD medical firmware not integrated; bench qualification pending.",
+        "catalog_device_types": [
+          "movesense_hr2",
+          "movesense_flash"
+        ]
       },
       {
         "id": "garmin",
@@ -18543,7 +18800,7 @@
         "site_id": "chest-ecg",
         "rate_and_unit": "130–1000 Hz · mV / ms RR",
         "status": "works_today",
-        "boundary_note": "Polar H10 PMD ECG implemented (bench qualification pending); LSL/Movesense queued."
+        "boundary_note": "Polar H10 PMD and Movesense HR2/Flash GSP ECG implemented (bench qualification pending); LSL queued."
       },
       {
         "id": "egg-mod",
@@ -19548,6 +19805,46 @@
         "bench_state": "adapter_not_built",
         "bench_status_label": "Adapter not built yet (Rung 0/4 — planned)",
         "v3_stage": "Not evaluated (adapter precedes bench harness)",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 5.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 1 RSA / Tier 2 macro control"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "movesense_hr2": {
+        "device_type": "movesense_hr2",
+        "display_name": "Movesense HR2",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 5.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 1 RSA / Tier 2 macro control"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "movesense_flash": {
+        "device_type": "movesense_flash",
+        "display_name": "Movesense Flash",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
         "acceptance_gates": {
           "latency_p99_max_ms": 150.0,
           "jitter_max_ms": 5.0,

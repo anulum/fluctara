@@ -1,20 +1,20 @@
 # Device Integration
 
-`GET /api/v1/devices/catalog` lists 30 device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
+`GET /api/v1/devices/catalog` lists 35 device types. For each it names every path by which the device's data could reach FLUCTARA, the status of that path and what it still needs. No device is hardware-qualified, and a device that cannot be connected is refused with its requirement instead of being replaced by generated data. [Devices & Hardware Integration](../api/devices.md) describes the statuses.
 
 ## Device status
 
 | Status | Devices | How |
 |--------|---------|-----|
-| Adapter implemented, unqualified | OpenBCI Cyton, Muse 2, Muse S, Neurosity Crown | A local installation with the device attached, through BrainFlow: Cyton by USB dongle, Muse over the computer's Bluetooth, Crown on the same network. |
+| Adapter implemented, unqualified | OpenBCI Cyton, Cyton+Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit, Lab Streaming Layer streams | A local installation with the device attached (BrainFlow USB dongle, Bluetooth or LAN; or local-network LSL outlet). |
+| Adapter implemented, unqualified | Polar H10, Movesense HR2, Movesense Flash, generic Bluetooth heart rate, OpenBCI Cyton/Daisy/Ganglion, Muse 2/S | Browser Chromium Web Bluetooth (including Polar PMD, Movesense open GATT SensorData Protocol for 125–500 Hz ECG, HR/RR, 9-axis IMU and temperature, and 0x180D HR), WebSerial or WebUSB; Movesense MD medical firmware is not integrated; Safari, iOS WebKit and Firefox need a local host. |
 | Simulated | Synthetic EEG, Synthetic Heart Rate | Generated in the server for testing; never a physical signal. |
 | Not integrated | Emotiv EPOC X and Insight | Need the Emotiv Cortex app on the user's computer and an Emotiv client ID and licence. |
-| Not integrated | Polar H10 and Verity Sense, generic Bluetooth heart rate | A browser Bluetooth adapter is not built yet. |
+| Not integrated | Polar Verity Sense | Model-specific PMD optical PPG/PPI route is not implemented yet; standard heart rate can pair via generic Bluetooth heart rate (0x180D). |
 | Not integrated | HeartMath | Its Bluetooth profile has not been verified. |
 | Not integrated | Mendi | The vendor's Bluetooth protocol is not published. |
 | Not integrated | Oura, WHOOP, Fitbit, Garmin, Huawei Health, Withings, Polar (AccessLink), Dexcom, Terra | Vendor cloud access needs a developer application, partner approval or plan held by the operator. |
 | Not integrated | Apple Watch, Samsung Health | Need an iOS or approved Android companion app; none exists. |
-| Not integrated | EmotiBit | BrainFlow streams its motion, PPG, EDA and temperature, but the adapter maps only EEG channels. |
 | Not integrated | FocusCalm, Eight Sleep, Spire, Lief, Apollo Neuro, FreeStyle Libre | No published device protocol or public data API was found. |
 
 The catalogue response is the authority: its `paths` carry the exact requirement for every device.

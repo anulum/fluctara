@@ -80,6 +80,8 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.WHOOP_BAND: "mid",
     DeviceType.POLAR_H10: "low",
     DeviceType.POLAR_VERITY: "low",
+    DeviceType.MOVESENSE_HR2: "low",
+    DeviceType.MOVESENSE_FLASH: "mid",
     DeviceType.FITBIT: "low",
     DeviceType.GARMIN: "mid",
     DeviceType.SAMSUNG_HEALTH: "mid",
@@ -286,6 +288,20 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="www.polar.com",
         checked_date="2026-12-03",
         page_kind="product",
+    ),
+    DeviceType.MOVESENSE_HR2: ManufacturerLink(
+        manufacturer="Movesense",
+        url="https://www.movesense.com/",
+        allowed_host="www.movesense.com",
+        checked_date="2026-12-06",
+        page_kind="home",
+    ),
+    DeviceType.MOVESENSE_FLASH: ManufacturerLink(
+        manufacturer="Movesense",
+        url="https://www.movesense.com/",
+        allowed_host="www.movesense.com",
+        checked_date="2026-12-06",
+        page_kind="home",
     ),
     DeviceType.FITBIT: ManufacturerLink(
         manufacturer="Google Fitbit",
@@ -732,15 +748,20 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         short_label="Chest Accel",
         wave_kind="motion",
         summary=(
-            "3-axis chest-strap accelerometry for posture, breathing chest-wall excursion, "
-            "and motion artefact gating."
+            "3-axis and 9-axis chest-strap inertial sensing for posture, breathing chest-wall "
+            "excursion, and motion artefact gating."
         ),
-        note="Pairs alongside ECG over the same Polar H10 PMD link.",
+        note=("Pairs alongside ECG over Polar H10 PMD or open Movesense GATT SensorData Protocol."),
         views=("front",),
         front=MarkerPlacement(x=230, y=226, lx=32, ly=244, align="end"),
-        catalog_devices=(DeviceType.POLAR_H10,),
+        catalog_devices=(
+            DeviceType.POLAR_H10,
+            DeviceType.MOVESENSE_HR2,
+            DeviceType.MOVESENSE_FLASH,
+        ),
         catalog_modality_filter=(
-            "25/50/100/200 Hz 3-axis accelerometer over Polar PMD Web Bluetooth."
+            "Polar PMD 25–200 Hz 3-axis accelerometer and Movesense GSP 13–208 Hz 9-axis IMU "
+            "over Web Bluetooth."
         ),
     ),
     InterfaceSpec(
@@ -751,14 +772,19 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         short_label="ECG & IBI",
         wave_kind="ecg",
         summary=(
-            "Signed 24-bit single-lead ECG with host-timed Pan-Tompkins RR extraction "
-            "driving 0.1 Hz RSA baroreflex (Worklet Slot 2) and Server Macro adaptation."
+            "Single-lead ECG and beat-to-beat RR intervals over Polar H10 PMD and open "
+            "Movesense GATT SensorData Protocol driving 0.1 Hz RSA baroreflex and Server Macro."
         ),
-        note="Polar AccessLink cloud OAuth is not integrated; live capture uses direct local BLE.",
+        note=(
+            "Live capture uses direct local BLE; Polar AccessLink OAuth and Movesense MD "
+            "medical firmware are not integrated."
+        ),
         views=("front",),
         front=MarkerPlacement(x=252, y=268, lx=428, ly=294, align="start"),
         catalog_devices=(
             DeviceType.POLAR_H10,
+            DeviceType.MOVESENSE_HR2,
+            DeviceType.MOVESENSE_FLASH,
             DeviceType.SYNTHETIC_HR,
             DeviceType.LIEF,
         ),

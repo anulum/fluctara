@@ -160,6 +160,7 @@ SENSORY_MANUFACTURER_HOSTS = frozenset(
         "www.garmin.com",
         "www.heartmath.com",
         "www.mendi.io",
+        "www.movesense.com",
         "www.polar.com",
         "www.samsung.com",
         "www.wellinks.com",

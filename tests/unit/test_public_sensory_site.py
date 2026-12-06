@@ -357,7 +357,7 @@ def test_manufacturer_links_contract_and_refusals() -> None:
 
     expected_real = set(DEVICE_CATALOG) - NON_PRODUCT_CATALOG_DEVICES
     assert set(MANUFACTURER_LINKS) == expected_real
-    assert len(expected_real) == 29
+    assert len(expected_real) == 31
     assert SYNTHETIC_CATALOG_DEVICES <= NON_PRODUCT_CATALOG_DEVICES
     assert set(link.allowed_host for link in MANUFACTURER_LINKS.values()) == (
         SENSORY_MANUFACTURER_HOSTS
@@ -457,7 +457,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     counts_by_integration = {status: 0 for status in IntegrationStatus}
     for info in DEVICE_CATALOG.values():
         counts_by_integration[info.integration] += 1
-    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 10
+    assert counts_by_integration[IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED] == 12
     assert counts_by_integration[IntegrationStatus.SIMULATED] == 2
     assert counts_by_integration[IntegrationStatus.NOT_INTEGRATED] == 21
 
@@ -513,7 +513,7 @@ def test_no_device_is_ever_rendered_under_a_status_other_than_its_catalogue_inte
     assert isinstance(interfaces, Sequence)
     by_id = {str(item["id"]): item for item in interfaces if isinstance(item, Mapping)}
     assert by_id["scalp-eeg"]["status_breakdown"] == "✓ 7 works today · ◈ 1 simulated · ○ 3 planned"
-    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 1 works today · ◈ 1 simulated · ○ 1 planned"
+    assert by_id["chest-ecg"]["status_breakdown"] == "✓ 3 works today · ◈ 1 simulated · ○ 1 planned"
     assert by_id["chest-hr"]["status_breakdown"] == "✓ 1 works today · ○ 2 planned"
     assert by_id["chest-breath"]["status_breakdown"] == "✓ 1 works today · ○ 1 planned"
 

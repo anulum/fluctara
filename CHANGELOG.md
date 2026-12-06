@@ -70,6 +70,16 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - **Concurrent EEG streams keep isolated, bounded sliding windows.** `ClosedLoopCoordinator` previously stored one shared channel-ring list and rate across all arriving packets, so two EEG streams at different rates repeatedly cleared each other's rings (producing no band powers) and two streams at the same rate interleaved samples into one corrupted window. Rings are now keyed per stream (`frame.stream_id`, `stream_id`, or `device_id`, with a single fallback bucket for unlabelled legacy packets) in a bounded LRU map (`MAX_EEG_RING_STREAMS = 16`), so rate changes, unusable-rate packets, and `unplug_sensor_stream` clear only the affected stream while concurrent streams continue uninterrupted.
 
+### Added (2026-12-06 — Movesense HR2 and Flash open BLE GATT SensorData Protocol support)
+
+- **Movesense GSP binary codec and canonical frame builders.** Added `fluctara.devices.wearables.movesense_gsp` and `fluctara.devices.wearables.movesense_frames` implementing the open Movesense GATT SensorData Protocol (`34802252-7185-4d5d-b431-630e7050e8f0`, write `34800001-...`, notify `34800002-...`):
+  - Client command builders (`HELLO`, `SUBSCRIBE`, `UNSUBSCRIBE`) and command-response decoding.
+  - Stateful multi-packet `DATA` (`0x02`) + `DATA_PART2` (`0x03`) BLE MTU reassembly that refuses orphan continuation fragments and oversized buffers fail closed.
+  - Little-endian binary parsers for `/Meas/ECG/{125|128|200|250|256|500}` (raw signed 32-bit MAX30003 ADC ticks scaled by `0.3814697265625 uV/LSB`) and `/Meas/ECG/{rate}/mV`, `/Meas/HR` (`float32` average BPM plus `uint16` beat-to-beat RR intervals in `ms`), `/Meas/IMU9/{13|26|52|104|208}` (`m/s2`, `deg/s`, `uT` in Whiteboard array order), and `/Meas/Temp` (kelvin converted via `Cel = K − 273.15`).
+  - Canonical `fluctara.frame.v1` `SignalFrame` emitters (`cardiac.ecg`, `cardiac.rr` auto-routing to `interval_beat_to_phase`, 9-channel `motion.*`, and `thermal.skin_temp`) with `PrivacyClass.HEALTH` and honest timing provenance.
+- **Device catalogue and public sensory map.** Registered `movesense_hr2` and `movesense_flash` in the device catalogue (`DEVICE_CATALOG`) as `adapter_implemented_unqualified` over `web_bluetooth` (hardware bench qualification open; Movesense MD medical firmware explicitly not integrated), updated `operations/catalogue/sensory_ecosystem.json`, manufacturer allow-lists, repository metrics markers (`35` catalogued device types, `12` with unqualified adapters), and regenerated `docs/site/sensory/` and `docs/site/explore/`.
+- **Tests.** Added `tests/unit/test_movesense_gsp.py` exercising 100 % line and branch coverage of both new modules, multi-packet reassembly, fail-closed refusals, shared cross-runtime golden vectors, and real `ReferenceSensorProjector` routing.
+
 ### Changed (2026-12-05 — The catalogued BrainFlow boards stream only audited units)
 
 - **Every streamed row is cited.** Each row a catalogued BrainFlow board streams (Cyton, Cyton Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit) now has a citation that proves its unit. The citations are in `CATALOGUED_ROW_CITATIONS` in the BrainFlow adapter.

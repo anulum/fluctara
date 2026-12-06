@@ -1757,7 +1757,7 @@
       "name": "Movesense Oy",
       "region": "Finland, EU",
       "segment": "cardiorespiratory-wearables",
-      "models": "Movesense HR2, Flash, MD",
+      "models": "Movesense HR2, Flash (MD not integrated)",
       "modalities": [
         "Open BLE ECG",
         "9-DoF IMU",
@@ -1768,12 +1768,15 @@
         "chest-motion",
         "chest-scg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
         "Open BLE GATT SensorData"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Rung 1/4 · Open BLE GATT SensorData Protocol (ECG, HR/RR, 9-axis IMU, Temp) implemented for HR2 & Flash; Movesense MD medical firmware not integrated; bench qualification pending.",
+      "catalog_device_types": [
+        "movesense_hr2",
+        "movesense_flash"
+      ]
     },
     {
       "id": "garmin",
@@ -3459,7 +3462,7 @@
       "site_id": "chest-ecg",
       "rate_and_unit": "130–1000 Hz · mV / ms RR",
       "status": "works_today",
-      "boundary_note": "Polar H10 PMD ECG implemented (bench qualification pending); LSL/Movesense queued."
+      "boundary_note": "Polar H10 PMD and Movesense HR2/Flash GSP ECG implemented (bench qualification pending); LSL queued."
     },
     {
       "id": "egg-mod",

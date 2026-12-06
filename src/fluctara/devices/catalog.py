@@ -42,6 +42,8 @@ class DeviceType(Enum):
     GENERIC_BLE_HR = "generic_ble_hr"
     POLAR_H10 = "polar_h10"
     POLAR_VERITY = "polar_verity"
+    MOVESENSE_HR2 = "movesense_hr2"
+    MOVESENSE_FLASH = "movesense_flash"
     FITBIT = "fitbit"
     GARMIN = "garmin"
     SAMSUNG_HEALTH = "samsung_health"
@@ -528,6 +530,43 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.CLOUD_OAUTH,
                 IntegrationStatus.NOT_INTEGRATED,
                 "Needs a Polar AccessLink client registered by the operator.",
+            ),
+        ),
+    ),
+    DeviceType.MOVESENSE_HR2: DeviceInfo(
+        device_type=DeviceType.MOVESENSE_HR2,
+        category=DeviceCategory.HR,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=250,
+        display_name="Movesense HR2",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol "
+                "125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and "
+                "temperature; hardware timing qualification open); Safari, iOS WebKit, and "
+                "Firefox require a native host.",
+            ),
+        ),
+    ),
+    DeviceType.MOVESENSE_FLASH: DeviceInfo(
+        device_type=DeviceType.MOVESENSE_FLASH,
+        category=DeviceCategory.HR,
+        board_id=-1,
+        eeg_channels=(),
+        sample_rate=250,
+        display_name="Movesense Flash",
+        paths=(
+            DevicePath(
+                DeviceTransport.WEB_BLUETOOTH,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Chromium desktop/Android Web Bluetooth (open Movesense GATT SensorData Protocol "
+                "125–500 Hz single-lead ECG, beat-to-beat HR/RR, 13–208 Hz 9-axis IMU, and "
+                "temperature on non-medical Flash firmware; Movesense MD medical firmware is not "
+                "integrated; hardware timing qualification open); Safari, iOS WebKit, and "
+                "Firefox require a native host.",
             ),
         ),
     ),
