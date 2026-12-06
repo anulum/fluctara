@@ -222,6 +222,9 @@ The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, p
   - `DeviceOrchestrator.connect(..., brainflow_playback=...)` uses it in-process; no route exposes it.
 - **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
 - **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The connection reports `qualification: simulated` and `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
+- **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.
+  - Each outcome names `replay_not_commandable`, and `status()` counts refusals as `replay_command_refusals`.
+  - Offline shadow qualification of a replayed EDF recording (`replay.edf`) still commands its own coordinator, because the rule reads the source kind.
 
 ## Standalone device compatibility routes
 

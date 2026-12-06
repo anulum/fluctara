@@ -69,6 +69,14 @@ class AdaptationEvent:
     action: str
 
 
+#: Source-kind prefix of a recorded device session replayed through the device stack
+#: (:class:`~fluctara.devices.neuro.brainflow_adapter.BrainFlowPlayback`).
+REPLAY_SOURCE_KIND_PREFIX = "brainflow.playback."
+
+#: Why a replayed device session's frame never reaches the command path.
+REPLAY_NOT_COMMANDABLE = "replay_not_commandable"
+
+
 class ClosedLoopCoordinator:
     """Polls EVS + biometrics on each data arrival, applies adaptation rules."""
 
@@ -94,6 +102,7 @@ class ClosedLoopCoordinator:
         self._acquisition = AcquisitionMonitor()
         self._trust = ControlTrustGate()
         self._trust_events: list[dict[str, Any]] = []
+        self._replay_command_refusals = 0
         self._eeg_rings: list[deque[float]] = []
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
@@ -139,6 +148,7 @@ class ClosedLoopCoordinator:
                 0 if self._sensor_bus is None else self._sensor_bus.projector.active_stream_count()
             ),
             "has_kuramoto": False if self._sensor_bus is None else self._sensor_bus.has_kuramoto,
+            "replay_command_refusals": self._replay_command_refusals,
         }
 
     def _reset_erased_local(
@@ -353,6 +363,7 @@ class ClosedLoopCoordinator:
             # survive into a session the operator has deliberately started.
             self._trust.reset()
             self._trust_events.clear()
+            self._replay_command_refusals = 0
             if self._sensor_bus is not None:
                 self._sensor_bus.reset()
             if self._artifact_pipeline is not None:
@@ -493,6 +504,13 @@ class ClosedLoopCoordinator:
         causal sensor projector and any attached Kuramoto $H_{ik}$ slots so connected
         devices expose live phase, quality, and routing tiers without starting audio
         adaptation.
+
+        A replayed device session (source kind :data:`REPLAY_SOURCE_KIND_PREFIX`) may be
+        viewed, recorded and qualified, but never commanded: commands reflect measured
+        state. Its admitted frames are projected and never reach the adaptation rules; the
+        outcome names :data:`REPLAY_NOT_COMMANDABLE`. The rule reads the source kind, not the
+        simulated flag, so offline shadow qualification of a replayed EDF recording
+        (``replay.edf``) on its own coordinator still sees what the loop would command.
         """
         self._sync_mirror_before_ingest()
         admitted, decision = self._judge_frame(frame)
@@ -507,12 +525,16 @@ class ClosedLoopCoordinator:
                 "reason": decision.reason,
                 "projection": None,
                 "event": None,
+                "command_refusal": None,
             }
+        replay = frame.source.source_kind.startswith(REPLAY_SOURCE_KIND_PREFIX)
         with self._lock:
             projection = self._bus().project_admitted_frame(frame)
             running = self._running
+            if replay:
+                self._replay_command_refusals += 1
         event: dict[str, Any] | None = None
-        if running:
+        if running and not replay:
             projected_data = signal_frame_to_device_data(frame)
             projected_data["sensor_projection"] = projection
             event = self._feed_and_evaluate(projected_data)
@@ -527,6 +549,7 @@ class ClosedLoopCoordinator:
             "reason": decision.reason,
             "projection": projection,
             "event": event,
+            "command_refusal": REPLAY_NOT_COMMANDABLE if replay else None,
         }
 
     def on_data(self, device_data: dict[str, Any] | SignalFrame) -> dict[str, Any] | None:

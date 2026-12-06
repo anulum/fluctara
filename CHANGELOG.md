@@ -136,6 +136,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `/sensory/` layers script stops its organ animation either when the page sets `data-motion="reduced"` or, when nothing has set that attribute, when the operating system asks for reduced motion. With `sensory-map.js` loaded, the map always sets the attribute first, so no test reached the second path.
 - `test_atlas_motion_follows_the_os_preference_without_the_sensory_map` blocks `sensory-map.js` and checks that nothing sets `data-motion`. The layers script must then stay still under a reduced-motion preference, with the diaphragm at rest, and animate without one. There must be no page error.
 - With the media-query fallback removed from `sensory-layers.js`, the reduced-motion case fails, while the existing atlas test still passes.
+### Fixed (2026-12-05 — A replayed device session never drives closed-loop commands)
+
+- A recording replayed through `BrainFlowPlayback` (source kind `brainflow.playback.*`) may be viewed, recorded and qualified, but never commanded. Commands must reflect measured state.
+  - The closed loop admits and projects such frames, but they never reach the adaptation rules.
+  - Each frame's outcome names the refusal `replay_not_commandable`, and `status()` counts refusals per session as `replay_command_refusals`.
+- The rule reads the source kind, not the simulated flag:
+  - Offline shadow qualification still drives its own coordinator with replayed EDF frames (`replay.edf`) to see what they would command.
+  - The demonstration loop feeds plain readings, not frames, and is unaffected.
+
 ### Fixed (2026-12-05 — EMG, ECG and EOG rows can no longer reach EEG consumers)
 
 - `signal_frame_to_device_data` read every microvolt or "potential" channel as EEG. An EMG, ECG or EOG row in a frame would therefore have joined `eeg_channels`, the EVS samples and the closed loop's band powers. Such rows now project to `emg_channels`, `ecg_channels` and `eog_channels`; impedance and battery rows project to `impedance_channels` and `battery_channels`.
