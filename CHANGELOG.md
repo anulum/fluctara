@@ -117,6 +117,31 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 - **Merged BIDS v1.11.1 eye-tracking export (`PhysioType: "eyetrack"`).** Added `RecordedEye` (`left`, `right`, `cyclopean`), `SampleCoordinateSystem`, `BidsStimulusPresentation`, `BidsEyetrackColumnSpec`, `BidsEyetrackRecording`, `write_bids_eyetrack`, and `read_bids_eyetrack` in `src/fluctara/research/bids_eyetrack.py` emitting `*_recording-<label>_physio.tsv.gz` + `*_physio.json` inside `beh/` or `eeg/` with required initial columns `timestamp`, `x_coordinate`, and `y_coordinate` (plus optional `pupil_size`), `StimulusPresentation` metadata for `gaze-on-screen` recordings, blink-occluded `"n/a"` cells, and zero raw ocular video persistence.
 - **Hierarchical Event Descriptors (HED v8.3.0).** Added `src/fluctara/research/bids_hed.py` (`DEFAULT_HED_VERSION`, `FLUCTARA_TRIAL_TYPE_HED` verified against `HED8.3.0.xml`, `validate_hed_string`, `build_events_sidecar`, `validate_events_hed_files`) and extended `BidsEventRecord`, `BidsEegRecording`, and `BidsExportPolicy` to emit and validate row-level `HED` columns, sidecar categorical `trial_type` HED maps, and `HEDVersion` in `dataset_description.json`.
 - **Multimodal exporter, validator, and HTTP endpoint.** Added `export_bids_multimodal_dataset`, `validate_bids_multimodal_dataset`, `src/fluctara/research/bids_multimodal_validation.py` (canonical entity ordering, `PhysioType` checks, legacy v1 and Deno v2/v3 `bids-validator --json` error parsing), compressed `.tsv.gz` personal-data scanning in `bids_validation.py`, and the authenticated, export-unit-accounted `POST /api/v1/research/bids-export` endpoint (`src/fluctara/api/v1/research_bids.py`, mounted under `/api/v1/research`) delivering deterministic BIDS v1.11.1 ZIP archives with ephemeral staging and caller-safe refusals.
+
+### Fixed (2026-12-06 — Safety supervisor clippy argument boundaries, formatting and provenance)
+
+- Refactored `SafetyFlightRing::record` to take a typed `SafetyFlightSample` struct and moved `closedloop_worklet_evaluate_safety` inputs onto the worklet's existing linear-memory staging buffer so workspace-wide `cargo clippy --all-targets -- -D warnings` passes without any lint allowance, formatted the safety Rust and Python test files cleanly, and refreshed the bundled WebAssembly provenance.
+
+### Fixed (2026-12-05 — A refused safety confirmation is distinct from an early one)
+
+- `closedloop_worklet_confirm_safety_resume` returns 2 when the clock or the handle is refused. An accepted confirmation that does not resume still returns 0. The worklet treats 2 as a fault and does not keep the previous scales.
+
+### Fixed (2026-12-04 — Server-macro dose stays inactive, and optics rise after resume)
+
+- A `server_macro` run has no worklet supervisor, so its safety dose is inactive and the optical scale stays 1. After a confirmed resume, optical output rises on the same 3-second half-cosine as the first positive decision and is 0 at the start of that rise.
+- Safety-flight erasure tests pass a real SQLAlchemy session. They do not pass `None`.
+
+### Fixed (2026-12-04 — Safety dose tri-state and shared flight bundles)
+
+- A compiled route with no closed-loop supervisor run stays at optical scale 1. A running supervisor with no decision yet holds scale 0 and shows "waiting for sensor signal". The first finite decision ramps in on the 3-second supervisor cosine and does not jump. A null flight-record field returns HTTP 400. Sealed flight exports live in the shared cross-worker counter store, bounded to eight copies of the 60-second window (`RET-BIOMETRIC` has no numeric period), and erasure deletes them there.
+
+### Fixed (2026-12-04 — Physiological safety supervisor clock, erasure, and haptics)
+
+- The worklet stamps every safety decision on the audio-frame clock, and a render that refuses that clock writes silence. A stop with no later sensor ticks ramps audio and haptic output to 0 in 3 seconds. Erasing the flight ring keeps the actuator scales. Breath cues, DualSense and Joy-Con scale down with the haptic scale and do not add a vibration on a stop. A steady-state flight window may open on a non-zero predecessor, and `POST /api/v1/closedloop/safety-flight` stores that verified export. Every safety input missing for 3 seconds trips. Production observations carry RMSSD, its baseline and signal quality when the frame has them.
+
+### Added (2026-12-04 — Physiological safety supervisor on the closed-loop runtime)
+
+- The closed-loop engine cuts optical output on the trip frame and grounds audio and haptic over 3 seconds. Confirmation before that ramp finishes does not resume. A present non-finite sample trips. One missing sample does not. Every safety input missing for 3 seconds does. The native flight ring keeps 60 seconds at a 40 ms cadence and chains each entry with the same SHA-256 layout the worklet ring and the sealed export use. Account erasure deletes that export. The person erases the live worklet ring from the session that recorded it. The actuator scales stay.
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.

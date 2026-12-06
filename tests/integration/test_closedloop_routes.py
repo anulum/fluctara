@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -95,6 +97,94 @@ def test_get_history_empty() -> None:
     r = client.get("/api/v1/closedloop/history")
     assert r.status_code == 200
     assert r.json()["events"] == []
+
+
+def test_safety_flight_export_is_stored_for_the_caller_only() -> None:
+    """A sealed flight export is stored for the caller and hidden from another account."""
+    from fluctara.safety.flight_recorder import canonical_flight_entry_hash
+
+    prev = bytes(32)
+    digest = canonical_flight_entry_hash(40.0, 1, 6, 0.0, 1.0, 1.0, prev)
+    entry = {
+        "ts_ms": 40.0,
+        "state": 1,
+        "reason": 6,
+        "optical_scale": 0.0,
+        "audio_scale": 1.0,
+        "haptic_scale": 1.0,
+        "prev_hash": prev.hex(),
+        "entry_hash": digest.hex(),
+    }
+    bundle = {
+        "schema": "fluctara.safety-flight-record.v1",
+        "entries": [entry],
+        "window_anchor_hash": digest.hex(),
+        "head_hash": digest.hex(),
+        "chain_anchor_hash": prev.hex(),
+    }
+    client = _fresh_client("flight-owner")
+    other = TestClient(create_app())
+    other.headers["Authorization"] = f"Bearer {create_token('someone-else', _AUTH_SECRET)}"
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
+    stored = client.post("/api/v1/closedloop/safety-flight", json=bundle)
+    assert stored.status_code == 200
+    assert stored.json() == {"stored": 1}
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 1}
+    assert other.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
+    refused = client.post(
+        "/api/v1/closedloop/safety-flight", json={"schema": "nope", "entries": []}
+    )
+    assert refused.status_code == 422
+    null_stamp = {
+        "schema": bundle["schema"],
+        "entries": [{**entry, "ts_ms": None}],
+        "window_anchor_hash": bundle["window_anchor_hash"],
+        "head_hash": bundle["head_hash"],
+        "chain_anchor_hash": bundle["chain_anchor_hash"],
+    }
+    typed = client.post("/api/v1/closedloop/safety-flight", json=null_stamp)
+    assert typed.status_code == 400
+
+
+def test_two_workers_share_a_flight_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two apps on one counter database see one flight export."""
+    from fluctara.safety.flight_recorder import (
+        canonical_flight_entry_hash,
+        forget_safety_flight_records,
+    )
+
+    monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
+    prev = bytes(32)
+    digest = canonical_flight_entry_hash(40.0, 1, 6, 0.0, 1.0, 1.0, prev)
+    entry = {
+        "ts_ms": 40.0,
+        "state": 1,
+        "reason": 6,
+        "optical_scale": 0.0,
+        "audio_scale": 1.0,
+        "haptic_scale": 1.0,
+        "prev_hash": prev.hex(),
+        "entry_hash": digest.hex(),
+    }
+    bundle = {
+        "schema": "fluctara.safety-flight-record.v1",
+        "entries": [entry],
+        "window_anchor_hash": digest.hex(),
+        "head_hash": digest.hex(),
+        "chain_anchor_hash": prev.hex(),
+    }
+    first = _fresh_client("flight-owner")
+    second = _fresh_client("flight-owner")
+    stored = first.post("/api/v1/closedloop/safety-flight", json=bundle)
+    assert stored.status_code == 200
+    assert second.get("/api/v1/closedloop/safety-flight").json() == {"stored": 1}
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    retention = Session(create_engine("sqlite://"))
+    assert forget_safety_flight_records("flight-owner", retention) == 1
+    assert first.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
+    assert second.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
 
 
 def test_post_stop() -> None:

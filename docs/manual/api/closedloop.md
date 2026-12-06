@@ -12,6 +12,12 @@ Each account has its own closed-loop coordinator, created on first use and bound
 | POST   | `/stop`    | —             | Stop the closed-loop coordinator and freeze the control loop.                                                                                                                             |
 | GET    | `/status`  | —             | Return the coordinator's current status: running state, attached engine flags, adaptation count, current target beat frequency, and frequency adjustment count.                           |
 | GET    | `/history` | —             | Return recent adaptation events. Accepts optional `n` query parameter (1–200, default 20) to limit the number of events returned.                                                                |
+| POST   | `/safety-flight` | flight bundle | Verify the worklet ring and keep that sealed export for the caller. A window may open on a non-zero predecessor. A null field returns 400. A chain that does not verify returns 422. |
+| GET    | `/safety-flight` | —             | Return how many sealed flight exports the caller has. The live ring stays on the worklet. |
+
+## Physiological safety dose
+
+The browser worklet supervisor governs optical, audio, and haptic scales. A `server_macro` run has no worklet supervisor, so its safety dose is inactive and the optical scale stays 1. `/session` with no closed-loop supervisor is inactive in the same way. A running supervisor that has not yet produced a finite decision holds optical scale 0 and shows "waiting for sensor signal". A trip sets optical scale to 0 on that frame. After a confirmed resume, optical output rises on the same 3-second half-cosine as the first positive decision, `0.5 * (1 - cos(pi * elapsed / 3000))`, and is 0 at the start of that rise. Audio and haptic return to 1 when confirmation is accepted.
 
 ## WebSocket
 

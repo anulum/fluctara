@@ -103,6 +103,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "entrainment",
             "evs",
             "closedloop",
+            "safety",
             "personalization",
             "scheduling",
             "sleep",

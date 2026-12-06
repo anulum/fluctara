@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.closedloop.provider import get_coordinator
+from fluctara.safety.flight_recorder import flight_bundle_count, remember_flight_bundle
 
 router = APIRouter(prefix="/api/v1/closedloop", tags=["closedloop"])
 
@@ -57,3 +58,27 @@ def get_status(user_id: str = Depends(get_current_user_id)) -> Any:
 def get_history(n: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the last ``n`` adaptation events of the caller's closed loop."""
     return {"events": get_coordinator(user_id).history(n)}
+
+
+@router.post("/safety-flight")
+def remember_safety_flight(
+    bundle: dict[str, Any], user_id: str = Depends(get_current_user_id)
+) -> Any:
+    """Verify the worklet's flight ring and keep that sealed export for the caller."""
+    try:
+        remember_flight_bundle(user_id, bundle)
+    except TypeError:
+        # A null timestamp or scale is a bad record, not an unhandled crash.
+        raise HTTPException(status_code=400, detail="flight record was refused") from None
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail="flight record was refused") from exc
+    return {"stored": flight_bundle_count(user_id)}
+
+
+@router.get("/safety-flight")
+def read_safety_flight(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return how many sealed flight exports the caller has.
+
+    The live ring stays on the worklet.
+    """
+    return {"stored": flight_bundle_count(user_id)}

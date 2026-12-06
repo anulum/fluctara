@@ -811,6 +811,7 @@ pub struct ClosedLoopAudioEngine {
     left_buf: Vec<f32>,
     right_buf: Vec<f32>,
     noise_buf: Vec<f32>,
+    safety: crate::safety_supervisor::PhysiologicalSafetySupervisor,
     stim_drive_scratch: Vec<f64>,
     telemetry: [f64; CLOSEDLOOP_TELEMETRY_LEN],
 }
@@ -951,6 +952,7 @@ impl ClosedLoopAudioEngine {
             left_buf: vec![0.0_f32; MAX_WORKLET_QUANTUM_FRAMES],
             right_buf: vec![0.0_f32; MAX_WORKLET_QUANTUM_FRAMES],
             noise_buf: vec![0.0_f32; MAX_WORKLET_QUANTUM_FRAMES],
+            safety: crate::safety_supervisor::PhysiologicalSafetySupervisor::default(),
             stim_drive_scratch: vec![0.0_f64; stim_len.max(1)],
             telemetry: [0.0; CLOSEDLOOP_TELEMETRY_LEN],
         };
@@ -1819,6 +1821,21 @@ impl ClosedLoopAudioEngine {
             }
         }
 
+        // A refused clock is not ignored: this quantum plays at scale 0.
+        let audio_scale = self
+            .safety
+            .advance(host_now_ms)
+            .map(|scales| scales.audio as f32)
+            .unwrap_or(0.0);
+        if audio_scale < 1.0 {
+            for sample in &mut self.left_buf[..frames] {
+                *sample *= audio_scale;
+            }
+            for sample in &mut self.right_buf[..frames] {
+                *sample *= audio_scale;
+            }
+        }
+
         self.rendered_frames = self.rendered_frames.saturating_add(frames as u64);
         let eff_hz = if self.mode == ClosedLoopActuationMode::RsaBaroreflex
             && (omega_rad_s == 0.0 || omega_rad_s > TAU * 0.35)
@@ -1839,6 +1856,84 @@ impl ClosedLoopAudioEngine {
         self.telemetry[7] = delta_phi_rad;
         self.telemetry[13] = eff_hz;
         Ok(())
+    }
+
+    /// Evaluate one sensor tick. `None` fields are missing. A present non-finite value trips.
+    pub fn evaluate_safety(
+        &mut self,
+        ts_ms: f64,
+        observation: crate::safety_supervisor::SafetyObservation,
+    ) -> Result<crate::safety_supervisor::SafetyActuatorScales, &'static str> {
+        self.safety.evaluate(ts_ms, observation)
+    }
+
+    /// Immediate optical cutoff. Audio and haptic start the grounding ramp.
+    pub fn manual_safety_stop(
+        &mut self,
+        ts_ms: f64,
+    ) -> Result<crate::safety_supervisor::SafetyActuatorScales, &'static str> {
+        self.safety.manual_stop(ts_ms)
+    }
+
+    /// Resume only after the grounding ramp has finished.
+    pub fn confirm_safety_resume(
+        &mut self,
+        confirmed: bool,
+        ts_ms: f64,
+    ) -> Result<crate::safety_supervisor::SafetyResumeDecision, &'static str> {
+        self.safety.confirm_resume(confirmed, ts_ms)
+    }
+
+    /// Replace the heart-rate comfort floor and ceiling.
+    pub fn set_safety_hr_bounds(
+        &mut self,
+        hr_min_bpm: f64,
+        hr_max_bpm: f64,
+    ) -> Result<(), &'static str> {
+        self.safety.set_hr_bounds(hr_min_bpm, hr_max_bpm)
+    }
+
+    /// Replace comfort bounds used by the next evaluation.
+    pub fn set_safety_config(
+        &mut self,
+        config: crate::safety_supervisor::SafetySupervisorConfig,
+    ) -> Result<(), &'static str> {
+        self.safety.set_config(config)
+    }
+
+    /// Optical, audio, and haptic scales.
+    #[must_use]
+    pub fn safety_scales(&self) -> crate::safety_supervisor::SafetyActuatorScales {
+        self.safety.scales()
+    }
+
+    /// Supervisor state.
+    #[must_use]
+    pub fn safety_state(&self) -> crate::safety_supervisor::SafetySupervisorState {
+        self.safety.state()
+    }
+
+    /// State in the low byte and trigger reason in the next byte.
+    ///
+    /// The worklet flight ring hashes these with the scales. The layout matches
+    /// `canonical_flight_entry_hash`.
+    #[must_use]
+    pub fn safety_record_code(&self) -> u32 {
+        (self.safety.state() as u32) | ((self.safety.reason() as u32) << 8)
+    }
+
+    /// Flight entries the running engine recorded.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[must_use]
+    pub fn safety_flight_records(
+        &self,
+    ) -> &std::collections::VecDeque<crate::safety_supervisor::SafetyFlightRecordEntry> {
+        self.safety.flight_records()
+    }
+
+    /// Erase the flight ring this engine wrote.
+    pub fn erase_safety_flight_records(&mut self) {
+        self.safety.erase_flight_records();
     }
 
     /// Borrow the left-channel PCM slice produced by the most recent [`Self::render_quantum`] call.
@@ -3677,6 +3772,97 @@ mod tests {
         assert!(
             aged_theta_var > fresh_theta_var * 2.0,
             "aged slot-1 SSPE variance ({aged_theta_var}) must reflect 1.0 s elapsed vs fresh ({fresh_theta_var})"
+        );
+    }
+
+    fn admitted_pac_peak(stop_at_ms: Option<f64>) -> (f32, f32) {
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("engine");
+        let theta: Vec<f64> = (0..250)
+            .map(|n| 35.0 * libm::cos(TAU * 6.0 * (n as f64) / 250.0))
+            .collect();
+        engine
+            .ingest_samples(
+                1,
+                &theta,
+                250.0,
+                500_000,
+                RealtimeQualityFlag::Normal,
+                100.0,
+            )
+            .expect("theta");
+        engine
+            .set_route_profile(AudioRouteLatencyProfile::measured(8.0, false))
+            .expect("route");
+        for step in 0..6 {
+            engine
+                .render_quantum(128, 105.0 + (step as f64) * 2.66)
+                .expect("warmup");
+        }
+        if let Some(ts) = stop_at_ms {
+            engine.manual_safety_stop(ts).expect("stop");
+        }
+        engine.render_quantum(128, 10_500.0).expect("probe");
+        let peak = engine
+            .left_output(128)
+            .iter()
+            .map(|sample| sample.abs())
+            .fold(0.0_f32, f32::max);
+        (peak, engine.safety_scales().audio as f32)
+    }
+
+    #[test]
+    fn safety_stop_scales_rendered_audio_and_erases_the_same_ring() {
+        let (full, full_scale) = admitted_pac_peak(None);
+        let (ramped, ramp_scale) = admitted_pac_peak(Some(9_000.0));
+        assert!(full > 0.01);
+        assert_eq!(full_scale, 1.0);
+        assert!((ramp_scale - 0.5).abs() < 1.0e-9);
+        assert!((ramped / full - 0.5).abs() < 1.0e-3);
+
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine.manual_safety_stop(7_000.0).expect("stop");
+        assert_eq!(engine.safety_scales().optical, 0.0);
+        assert!(!engine.safety_flight_records().is_empty());
+        engine.erase_safety_flight_records();
+        assert!(engine.safety_flight_records().is_empty());
+        let early = engine.confirm_safety_resume(true, 7_100.0).expect("early");
+        assert!(!early.resumed);
+        assert_eq!(early.scales.optical, 0.0);
+        assert!(early.scales.haptic < 1.0);
+    }
+
+    #[test]
+    fn render_advances_a_stop_without_later_sensor_ticks() {
+        let mut engine = ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::ThetaGammaPac)
+            .expect("engine");
+        engine.manual_safety_stop(0.0).expect("stop");
+        engine.render_quantum(128, 0.0).expect("ramp start");
+        assert!((engine.safety_scales().audio - 1.0).abs() < 1.0e-12);
+        assert!((engine.safety_scales().haptic - 1.0).abs() < 1.0e-12);
+        engine.render_quantum(128, 1_500.0).expect("ramp middle");
+        assert!((engine.safety_scales().audio - 0.5).abs() < 1.0e-12);
+        assert!((engine.safety_scales().haptic - 0.5).abs() < 1.0e-12);
+        engine.render_quantum(128, 3_000.0).expect("ramp end");
+        assert_eq!(engine.safety_scales().audio, 0.0);
+        assert_eq!(engine.safety_scales().haptic, 0.0);
+        assert_eq!(engine.safety_scales().optical, 0.0);
+    }
+
+    #[test]
+    fn a_backwards_render_clock_fails_closed_to_silence() {
+        let mut engine =
+            ClosedLoopAudioEngine::new(48_000, ClosedLoopActuationMode::SwsPlas).expect("engine");
+        engine.manual_safety_stop(5_000.0).expect("stop");
+        engine
+            .render_quantum(128, 1_000.0)
+            .expect("refused clock writes silence");
+        assert!(engine.left_output(128).iter().all(|sample| *sample == 0.0));
+        assert!(engine.right_output(128).iter().all(|sample| *sample == 0.0));
+        assert_eq!(
+            engine.safety_state(),
+            crate::SafetySupervisorState::GroundingRamp
         );
     }
 }

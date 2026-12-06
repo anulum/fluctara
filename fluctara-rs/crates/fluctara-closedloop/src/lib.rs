@@ -24,6 +24,9 @@ pub mod artifact_bridge;
 pub mod mapper;
 pub mod pid;
 /// Unified causal N2/N3 sleep authenticity and micro-arousal veto gate.
+/// Comfort and signal-rail supervisor. Optical cutoff is immediate. Audio and haptic
+/// grounding takes 3 seconds, and the flight recorder keeps 60 seconds at a 40 ms cadence.
+pub mod safety_supervisor;
 pub mod sleep_gate;
 pub mod state;
 /// Allocation-free real-time closed-loop acoustic actuation engine (`SWS PLAS`, `θ–γ PAC`, `0.1 Hz RSA`).
@@ -33,6 +36,15 @@ pub use adaptation::{AdaptationRule, AdaptationRuleEvaluator, Condition, RuleOut
 pub use artifact_bridge::{ClosedLoopArtifactError, ClosedLoopArtifactGate};
 pub use mapper::{AudioParams, BiometricSnapshot, BiometricToAudioMapper};
 pub use pid::PidController;
+#[cfg(not(target_arch = "wasm32"))]
+pub use safety_supervisor::canonical_flight_entry_hash;
+pub use safety_supervisor::{
+    DEFAULT_FLIGHT_WINDOW_SECONDS, DEFAULT_GROUNDING_RAMP_SECONDS, MAX_FLIGHT_RECORD_ENTRIES,
+    PhysiologicalSafetySupervisor, SAFETY_FLIGHT_RECORD_SCHEMA, SAFETY_RECORDER_CADENCE_MS,
+    SAFETY_SUPERVISOR_NON_DIAGNOSTIC_NOTICE, SafetyActuatorScales, SafetyFlightRecordEntry,
+    SafetyObservation, SafetyResumeDecision, SafetySupervisorConfig, SafetySupervisorState,
+    SafetyTriggerReason,
+};
 pub use sleep_gate::{
     DEFAULT_ALPHA_AROUSAL_RATIO, DEFAULT_AROUSAL_COOLDOWN_SECONDS, DEFAULT_HIGH_BETA_AROUSAL_RATIO,
     DEFAULT_IMU_MOVEMENT_THRESHOLD_G, DEFAULT_MIN_DELTA_TOTAL_RATIO, DEFAULT_MIN_SLOW_WAVE_RMS_UV,

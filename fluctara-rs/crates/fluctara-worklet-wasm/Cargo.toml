@@ -17,6 +17,7 @@ fluctara-signal = { path = "../fluctara-signal" }
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = [
     "-Oz",
+    "--converge",
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
     "--enable-sign-ext",

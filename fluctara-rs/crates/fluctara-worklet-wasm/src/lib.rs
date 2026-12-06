@@ -587,9 +587,175 @@ pub fn closedloop_worklet_max_quantum_frames() -> usize {
     MAX_WORKLET_QUANTUM_FRAMES
 }
 
+fn present_sample(present: u32, value: f64) -> Option<f64> {
+    if present == 0 { None } else { Some(value) }
+}
+
+/// Evaluate comfort and signal-rail bounds on `handle` from `7` `f64` values staged at
+/// [`closedloop_worklet_ingest_staging_ptr`].
+///
+/// Staging layout: `[hr_bpm, rmssd_ms, eeg_peak_uv, signal_quality, hr_min_bpm, hr_max_bpm,
+/// rmssd_baseline_ms]`. Bit flags in `present_mask` mark which optional observations are present:
+/// bit 0 = `hr_bpm`, bit 1 = `rmssd_ms`, bit 2 = `eeg_peak_uv`, bit 3 = `signal_quality`,
+/// bit 4 = `rmssd_baseline_ms`. A `0` bit is a missing sample; a `1` bit with NaN or infinite
+/// value trips `non_finite_input` on this call. `now_ms` is the monotonic clock in milliseconds.
+/// Returns `1` when the handle and clock are accepted.
+#[wasm_bindgen]
+pub fn closedloop_worklet_evaluate_safety(handle: u32, now_ms: f64, present_mask: u32) -> u32 {
+    use fluctara_closedloop::SafetyObservation;
+    with_slot_mut(handle, |slot| {
+        let hr_bpm = slot.ingest_staging[0];
+        let rmssd_ms = slot.ingest_staging[1];
+        let eeg_peak_uv = slot.ingest_staging[2];
+        let signal_quality = slot.ingest_staging[3];
+        let hr_min_bpm = slot.ingest_staging[4];
+        let hr_max_bpm = slot.ingest_staging[5];
+        let rmssd_baseline_ms = slot.ingest_staging[6];
+        if hr_min_bpm.is_finite() && hr_max_bpm.is_finite() {
+            let _ = slot.engine.set_safety_hr_bounds(hr_min_bpm, hr_max_bpm);
+        }
+        let observation = SafetyObservation {
+            hr_bpm: present_sample(present_mask & 1, hr_bpm),
+            rmssd_ms: present_sample(present_mask & 2, rmssd_ms),
+            rmssd_baseline_ms: present_sample(present_mask & 16, rmssd_baseline_ms),
+            eeg_peak_uv: present_sample(present_mask & 4, eeg_peak_uv),
+            signal_quality: present_sample(present_mask & 8, signal_quality),
+        };
+        u32::from(slot.engine.evaluate_safety(now_ms, observation).is_ok())
+    })
+}
+
+/// Immediate optical cutoff. Audio and haptic start the 3 second grounding ramp.
+///
+/// Returns `1` when the handle and clock are accepted.
+#[wasm_bindgen]
+pub fn closedloop_worklet_manual_safety_stop(handle: u32, now_ms: f64) -> u32 {
+    with_slot_mut(handle, |slot| {
+        u32::from(slot.engine.manual_safety_stop(now_ms).is_ok())
+    })
+}
+
+/// Accept confirmation only after the grounding ramp has finished.
+///
+/// Returns `1` when playback may resume. An accepted confirmation that does not
+/// resume returns `0` and leaves the ramp in place. A refused clock, a refused
+/// handle, or a borrow failure returns `2` and leaves the supervisor unchanged.
+#[wasm_bindgen]
+pub fn closedloop_worklet_confirm_safety_resume(handle: u32, confirmed: u32, now_ms: f64) -> u32 {
+    if handle == 0 {
+        return 2;
+    }
+    WORKLET_SLOTS.with(|cell| {
+        let Ok(mut table) = cell.try_borrow_mut() else {
+            return 2;
+        };
+        let Some(Some(slot)) = table.get_mut((handle - 1) as usize) else {
+            return 2;
+        };
+        match slot.engine.confirm_safety_resume(confirmed != 0, now_ms) {
+            Ok(decision) if decision.resumed => 1,
+            Ok(_) => 0,
+            Err(_) => 2,
+        }
+    })
+}
+
+/// `which == 0` is the optical scale. `which == 1` is the audio scale.
+/// `which == 2` is the flight-record code: state in the low byte and reason in the next.
+#[wasm_bindgen]
+pub fn closedloop_worklet_safety_scale(handle: u32, which: u32) -> f64 {
+    with_slot_f64(handle, |slot| {
+        if which == 2 {
+            return slot.engine.safety_record_code() as f64;
+        }
+        let scales = slot.engine.safety_scales();
+        if which == 0 {
+            scales.optical
+        } else {
+            scales.audio
+        }
+    })
+}
+
+fn with_slot_f64<F>(handle: u32, f: F) -> f64
+where
+    F: FnOnce(&WorkletEngineSlot) -> f64,
+{
+    if handle == 0 {
+        return f64::NAN;
+    }
+    WORKLET_SLOTS.with(|cell| {
+        let Ok(table) = cell.try_borrow() else {
+            return f64::NAN;
+        };
+        let Some(Some(slot)) = table.get((handle - 1) as usize) else {
+            return f64::NAN;
+        };
+        f(slot)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_confirm_is_distinct_from_an_early_confirm() {
+        assert_eq!(closedloop_worklet_confirm_safety_resume(0, 1, 0.0), 2);
+        let handle = closedloop_worklet_create(48_000, 0);
+        assert!(handle > 0);
+        assert_eq!(closedloop_worklet_manual_safety_stop(handle, 1_000.0), 1);
+        assert_eq!(
+            closedloop_worklet_confirm_safety_resume(handle, 1, 1_000.0),
+            0
+        );
+        assert_eq!(
+            closedloop_worklet_confirm_safety_resume(handle, 1, 1_100.0),
+            0
+        );
+        assert_eq!(
+            closedloop_worklet_confirm_safety_resume(handle, 1, 500.0),
+            2
+        );
+        assert_eq!(closedloop_worklet_manual_safety_stop(handle, 500.0), 0);
+        assert_eq!(closedloop_worklet_destroy(handle), 1);
+    }
+
+    #[test]
+    fn staged_evaluate_safety_monitors_and_trips_on_nonfinite() {
+        assert_eq!(closedloop_worklet_evaluate_safety(0, 0.0, 0), 0);
+        let handle = closedloop_worklet_create(48_000, 0);
+        assert!(handle > 0);
+        assert!(!closedloop_worklet_ingest_staging_ptr(handle).is_null());
+        assert_eq!(
+            with_slot_mut(handle, |slot| {
+                slot.ingest_staging[..7]
+                    .copy_from_slice(&[72.0, 45.0, 10.0, 0.95, 42.0, 115.0, 50.0]);
+                1
+            }),
+            1
+        );
+        assert_eq!(
+            closedloop_worklet_evaluate_safety(handle, 100.0, 0b11111),
+            1
+        );
+        assert_eq!(closedloop_worklet_safety_scale(handle, 0), 1.0);
+        assert_eq!(closedloop_worklet_safety_scale(handle, 1), 1.0);
+
+        assert_eq!(
+            with_slot_mut(handle, |slot| {
+                slot.ingest_staging[0] = f64::NAN;
+                1
+            }),
+            1
+        );
+        assert_eq!(
+            closedloop_worklet_evaluate_safety(handle, 200.0, 0b00001),
+            1
+        );
+        assert_eq!(closedloop_worklet_safety_scale(handle, 0), 0.0);
+        assert_eq!(closedloop_worklet_destroy(handle), 1);
+    }
 
     #[test]
     fn worklet_handle_lifecycle_and_controls() {
