@@ -228,7 +228,7 @@ Indices and tables
 * :ref:`modindex`
 * :ref:`search`
 
-.. |metric:version| replace:: 0.3.0
+.. |metric:version| replace:: 0.3.1
 .. |metric:rust_crates| replace:: 20
 .. |metric:rust_modules| replace:: 200+
 .. |metric:rust_tests| replace:: 1,100+

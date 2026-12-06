@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-11-18. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-06. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -65,6 +65,19 @@ Carried forward from v0.2.0:
 - Auth hardening — browser passkey controls shipped in v0.3.0; OpenBao key storage
   is planned for v0.8.0
 - ONNX local LLM integration (beyond stub) and NLI hallucination scoring — not yet scheduled
+
+## v0.3.1 — Released 2026-12-06
+
+A safety and multi-device release:
+
+- A physiological safety supervisor on the closed-loop runtime: latched faults, a manual stop that really stops, a flight recorder with exportable, erasable flight records
+- Several EEG headsets at once: each stream keeps its own sample rate, sliding window and EVS scorer, and concurrent headsets give one combined estimate per adaptation tick
+- Explicit sample rates on the REST EEG and EVS routes and on `/ws/evs`; short or unusable signals are refused instead of mis-scored
+- Device qualification on the bench: record, replay, evaluate and rank physical units; BrainFlow rows with cited units; LSL rich metadata and markers; Movesense HR2 and Flash
+- Research exports in BIDS v1.11.1 with physiological, eye-tracking and HED annotations
+- Error tracking on `sentry-sdk` 3 with explicit zero-PII data collection; webhook replay guards and passkey fixes
+- The backend type-checks under mypy --strict with no suppressions, and the compiled engine ships a complete type stub; the combined coverage floor is 99.40 %
+- fluctara.com: the `/sensory/` laboratory, atlas and device guide, and a public `/statistics/` page
 
 ## Next
 

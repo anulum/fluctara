@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-06
+
+A safety and multi-device release. The closed-loop runtime gains a physiological safety supervisor with latched faults, a manual stop that really stops, and flight records that can be exported, verified and erased. Several EEG headsets can run at once: each stream keeps its own sample rate, sliding window and EVS scorer, and concurrent headsets give one combined estimate per adaptation tick. The REST EEG and EVS routes and `/ws/evs` take explicit sample rates and refuse unusable rates and short signals. Physical units are qualified on the bench; BrainFlow, LSL and Movesense inputs carry cited units and richer metadata; research exports follow BIDS v1.11.1 with physiological, eye-tracking and HED data; error tracking moves to `sentry-sdk` 3 with zero-PII data collection.
+
 ### Fixed (2026-12-06 — Per-stream EVS sibling without a target is tested)
 
 - **`EVSScorer.sibling` on a scorer with no target is now tested.** The per-stream scorer added for concurrent EEG streams copies its parent's target only when one is set; the case without a target was never exercised, so the full-suite coverage gate read `src/fluctara/evs/scorer.py` at 99.30 % (branch 134->136) on main. A test now builds a sibling before any target is chosen and checks that it has none, and that a later target on the parent does not reach it.
