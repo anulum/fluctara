@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from importlib import import_module
 
 
 def check(label: str, fn: Callable[[], None]) -> bool:
@@ -36,7 +37,7 @@ def test_python_import() -> None:
 
 
 def test_rust_engine() -> None:
-    import fluctara_engine  # noqa: F401 — Rust availability probe
+    import_module("fluctara_engine")
 
 
 def test_audio_generation() -> None:
