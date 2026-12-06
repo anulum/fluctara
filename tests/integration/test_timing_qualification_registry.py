@@ -67,7 +67,10 @@ def _json(path: Path) -> dict[str, Any]:
 
 
 def _pipeline(db: Session) -> tuple[MeasureQualificationPipeline, Any]:
-    clock = lambda: NOW  # noqa: E731
+    def clock() -> datetime:
+        """Return the recorded UTC instant shared by both registries."""
+        return NOW
+
     claim = QualificationRegistry(db, now=clock).create_claim(
         "owner.research",
         "operator.alpha",
