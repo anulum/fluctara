@@ -239,6 +239,15 @@ query_groups = ["fluctara system directory", "fluctara all pages", "structured a
 last_reviewed = 2026-12-03
 review_interval_days = 90
 
+[[pages]]
+id = "statistics"
+path = "/statistics/"
+indexable = true
+content_owner = "FLUCTARA editorial owner"
+query_groups = ["fluctara statistics", "registered users", "aggregate account count"]
+last_reviewed = 2026-12-05
+review_interval_days = 90
+
 [[events]]
 id = "explore-programmes"
 state = "ephemeral_seam"

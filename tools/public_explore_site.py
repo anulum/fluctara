@@ -298,7 +298,7 @@ def build_categories(counts: LiveCounts) -> tuple[DirectoryCategory, ...]:
                     title="Data and privacy",
                     description=(
                         "Sealed profile fields, what a session records, local-only "
-                        "preferences, and why this static site enforces connect-src 'none'."
+                        "preferences, and browser-enforced CSP boundaries across this site."
                     ),
                 ),
                 DirectoryCard(
@@ -394,6 +394,15 @@ def build_categories(counts: LiveCounts) -> tuple[DirectoryCategory, ...]:
                     description=(
                         "Authorship, founder ORCID, licensing, language status, Atom "
                         "updates feed, and how corrections are submitted and logged."
+                    ),
+                ),
+                DirectoryCard(
+                    href="/statistics/",
+                    kicker="Aggregate",
+                    title="Public statistics",
+                    description=(
+                        "Daily aggregate count of registered external accounts as of "
+                        "the stated UTC date, excluding team accounts."
                     ),
                 ),
             ),

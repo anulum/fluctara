@@ -81,6 +81,7 @@ TOPIC_ROUTES = tuple(
         "safety",
         "sensory",
         "sessions",
+        "statistics",
         "statutory-rights",
         "technology",
         "terms-of-sale",

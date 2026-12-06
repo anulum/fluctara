@@ -39,6 +39,9 @@ from tools.public_topic_content import (
 MARKER = "<!-- generated-by: fluctara-public-topic-v1 -->"
 BASE_URL = "https://fluctara.com"
 MINIMUM_SECTIONS = 2
+#: Assembled so licence scanners read this module's own header rather than a
+#: template string emitted into newly generated HTML pages.
+_HTML_SPDX_TAG = "SPDX-" + "License-Identifier"
 
 
 class TopicError(RuntimeError):
@@ -129,6 +132,51 @@ def _evidence_switcher(slug: str) -> str:
     )
 
 
+def _statistics_spdx_header(slug: str) -> str:
+    """Return the canonical HTML comment licence header for ``/statistics/``."""
+
+    if slug != "statistics":
+        return ""
+    return (
+        "<!--\n"
+        f"{_HTML_SPDX_TAG}: AGPL-3.0-or-later\n"
+        "Commercial license available\n"
+        "© Concepts 1996–2026 Miroslav Šotek. All rights reserved.\n"
+        "© Code 2020–2026 Miroslav Šotek. All rights reserved.\n"
+        "ORCID: 0009-0009-3560-0851\n"
+        "Contact: www.anulum.li | protoscience@anulum.li\n"
+        "Fluctara — Public aggregate user statistics page\n"
+        "-->\n"
+    )
+
+
+def _statistics_readout(slug: str) -> str:
+    """Return the fixed-height live aggregate readout card for ``/statistics/``."""
+
+    if slug != "statistics":
+        return ""
+    return (
+        '    <section id="public-statistics-card" class="statistics-card" '
+        'data-statistics-state="unavailable" aria-labelledby="public-statistics-heading">\n'
+        '      <div class="statistics-card-header">\n'
+        '        <h2 id="public-statistics-heading">Latest published snapshot</h2>\n'
+        '        <p id="public-statistics-status" class="statistics-status" '
+        'role="status" aria-live="polite">Statistics unavailable</p>\n'
+        "      </div>\n"
+        '      <dl class="statistics-metrics">\n'
+        '        <div class="statistics-metric">\n'
+        "          <dt>Registered users</dt>\n"
+        '          <dd id="public-statistics-users">&mdash;</dd>\n'
+        "        </div>\n"
+        '        <div class="statistics-metric">\n'
+        "          <dt>As of (UTC)</dt>\n"
+        '          <dd id="public-statistics-date">&mdash;</dd>\n'
+        "        </div>\n"
+        "      </dl>\n"
+        "    </section>\n"
+    )
+
+
 def render(page: TopicPage) -> str:
     """Render one complete topic page."""
 
@@ -145,14 +193,18 @@ def render(page: TopicPage) -> str:
         f'<li><a href="{escape(href, quote=True)}">{escape(label)}</a></li>'
         for href, label in page.related
     )
+    is_statistics = page.slug == "statistics"
     return (
-        page_head(
+        _statistics_spdx_header(page.slug)
+        + page_head(
             page.title,
             page.description,
             canonical,
             1,
             marker=MARKER,
+            public_statistics_api=is_statistics,
             extra_stylesheet="topic.css",
+            extra_scripts=("statistics.js",) if is_statistics else (),
         )
         + navigation(f"/{page.slug}/")
         + f"""
@@ -167,7 +219,7 @@ def render(page: TopicPage) -> str:
   </div>
   <div class="container">
    <div class="topic-container">
-{sections}
+{_statistics_readout(page.slug)}{sections}
     <aside class="topic-boundary" aria-label="Stated limits">
       <h2>What this page does not claim</h2>
       <p>{escape(page.boundary)}</p>

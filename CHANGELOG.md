@@ -50,6 +50,16 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - **`POST /api/v1/evs/sample`, `/api/v1/evs/samples`, and `/api/v1/evs/baseline/sample` accept an optional `sample_rate` (64–4 096 Hz).** Omitted or `null` rates continue to default to 256 Hz for full backward compatibility. The first sample request retunes the account's empty `EVSScorer` to the declared rate (preserving target frequency and active baseline collection) and locks that rate until `POST /api/v1/evs/reset`; later requests declaring a different rate (or omitting `sample_rate` after locking a non-256 Hz rate) fail closed with HTTP 409 without mutating the scorer or baseline.
 
+
+
+### Changed (2026-12-06 — `/ws/evs` requires an explicit `sample_rate`)
+
+- **`/ws/evs` refuses missing or invalid `sample_rate` instead of silently defaulting to 256 Hz.** `configure` now requires a finite `sample_rate` within `64–4 096 Hz` and echoes `sample_rate` in its `configured` reply; omitting `sample_rate`—or sending `baseline_start` or `start` before `configure`—returns `{"type": "error", "code": "sample_rate_required", ...}` without creating a scorer, and out-of-range, boolean, or non-numeric values return `{"type": "error", "code": "invalid_sample_rate", ...}`. The built-in EVS panel (`static/js/panels/evs.js`) now sends `sample_rate: 256.0` explicitly in `configure`.
+
+### Added (2026-12-06 — Public `/statistics/` aggregate account count page)
+
+- Added a subtle `Statistics` footer link under `Help and legal` across the public site and a generated `/statistics/` page (`docs/site/statistics/index.html`, registered in `/explore/`, `sitemap.xml`, and `operations/search/registry.toml`) with a fixed-geometry zero-CLS card reading `GET https://app.fluctara.com/api/v1/public/statistics` via a deferred, cookie-free client script (`docs/site/js/statistics.js`, `credentials: "omit"`, `referrerPolicy: "no-referrer"`, 5 s abort timeout, failing closed to `Statistics unavailable`).
+- Widened Content Security Policy `connect-src` from `'none'` to `https://app.fluctara.com` solely on `/statistics/` while keeping `connect-src 'none'` on every other public page (`tools/public_site_shell.py`, `tools/public_site_gate.py`), and updated `/data-and-privacy/`, `/about/`, and `/faq/` copy (`tools/public_topic_content.py`) to describe the implemented cookie-free aggregate request and per-page `connect-src` boundary accurately without overbroad claims.
 ### Fixed (2026-12-06 — Federated native API availability probe)
 
 - The federated aggregation adapter checks the native calibration export directly instead of importing an unused version sentinel under a lint allowance. Native eligibility and the Python aggregation fallback retain the same feature-presence condition; aggregation algorithms and public contracts are unchanged.

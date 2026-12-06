@@ -365,12 +365,89 @@
   border-bottom-color: var(--accent-cyan);
 }
 
+/* ── /statistics/ fixed-geometry aggregate readout ── */
+.statistics-card {
+  margin-top: 32px;
+  padding: 22px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+}
+
+.statistics-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.statistics-card-header h2 {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.topic-main .statistics-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  min-height: 1.5em;
+  white-space: nowrap;
+}
+
+.statistics-metrics {
+  margin: 18px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.statistics-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+}
+
+.statistics-metric dt {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  min-height: 1.4em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.statistics-metric dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: 1.35em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 @media (max-width: 640px) {
   .topic-rows > div {
     grid-template-columns: 1fr;
   }
 
   .topic-explore-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .statistics-metrics {
     grid-template-columns: 1fr;
   }
 

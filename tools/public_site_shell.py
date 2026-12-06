@@ -42,6 +42,10 @@ SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal si
 # submission, so without the checkout origin the buyer's click on "Continue to
 # secure checkout" silently stays on the page (seen in Chrome, 2026-11-16).
 CATALOGUE_FORM_ACTION = " https://api.fluctara.com https://polar.sh"
+# `connect-src 'none'` is the site-wide rule. Only `/statistics/` reads the
+# public unauthenticated aggregate count from the application host, so only it
+# opens `connect-src` to that single origin without credentials or cookies.
+PUBLIC_STATISTICS_CONNECT_SRC = "https://app.fluctara.com"
 
 #: Route -> visible label for the pages the primary navigation exposes. The
 #: remaining public routes are reachable from the footer map; a navigation that
@@ -101,6 +105,7 @@ def page_head(
     *,
     marker: str,
     catalogue_forms: bool = False,
+    public_statistics_api: bool = False,
     extra_stylesheet: str = "",
     preview_player: bool = False,
     extra_scripts: tuple[str, ...] = (),
@@ -109,11 +114,18 @@ def page_head(
 
     `marker` is the generating tool's own provenance comment: the shell is
     shared, but each page still records which generator produced it.
+    `public_statistics_api` widens `connect-src` from `'none'` to the single
+    application origin solely for `/statistics/`.
     `extra_scripts` appends local deferred modules after `main.js` (and after
     `preview.js` when enabled), preserving the pre-paint script contract.
     """
 
     prefix = "../" * depth
+    connect_src = (
+        f"connect-src {PUBLIC_STATISTICS_CONNECT_SRC}"
+        if public_statistics_api
+        else "connect-src 'none'"
+    )
     form_action = f"form-action 'self'{CATALOGUE_FORM_ACTION if catalogue_forms else ''}"
     extra = (
         f'\n  <link rel="stylesheet" href="{prefix}css/{extra_stylesheet}">'
@@ -145,7 +157,7 @@ def page_head(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; {form_action}; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; {connect_src}; object-src 'none'; base-uri 'self'; {form_action}; upgrade-insecure-requests">
   <script src="{prefix}js/boot.js"></script>
   <title>{escape(title)}</title>
   <meta name="description" content="{escape(description, quote=True)}">
@@ -322,7 +334,7 @@ def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
   <div class="container">
     <div class="footer-grid footer-grid-expanded">
       <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>{columns}
-      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/statistics/">Statistics</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
     </div>
     <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
     <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>

@@ -578,16 +578,17 @@ DATA = TopicPage(
             ),
         ),
         Section(
-            heading="This website cannot talk to a server",
+            heading="Network requests on this website",
             paragraphs=(
-                "The public site you are reading declares a Content Security Policy with "
-                "connect-src set to none. That is not a preference — it is enforced by your "
-                "browser. No script on this site can open a network connection, so the pages "
-                "you read here cannot be reported anywhere, and the site cannot be turned "
-                "into a tracker even by someone who modifies it.",
+                "Every content page on this public site declares a Content Security Policy "
+                "with connect-src set to none, enforced by your browser so scripts on those "
+                "pages cannot open outbound fetch or WebSocket connections. The sole "
+                "exception is /statistics/, whose policy permits connect-src "
+                "https://app.fluctara.com: its script performs one cookie-free aggregate "
+                "request to GET /api/v1/public/statistics with credentials omitted and "
+                "no-referrer set, sending no account credentials or referrer header.",
                 "The site loads no third-party scripts, no third-party stylesheets, and no "
-                "third-party fonts. There is no analytics bundle, because there is no "
-                "mechanism by which one could send anything.",
+                "third-party fonts, and includes no analytics bundle or tracking cookies.",
             ),
         ),
         Section(
@@ -1001,10 +1002,13 @@ ABOUT = TopicPage(
         Section(
             heading="Staying informed",
             paragraphs=(
-                "This site enforces connect-src 'none' and carries no newsletter scripts, "
-                "cookies, or third-party trackers. Published Evidence Lens entries and "
-                "approved Reliability records are syndicated through a deterministic Atom 1.0 "
-                "feed at https://fluctara.com/feed.xml that any standard feed reader can "
+                "This site enforces connect-src 'none' across its content pages (while "
+                "/statistics/ opens connect-src to https://app.fluctara.com, where its "
+                "script performs a cookie-free aggregate request with credentials omitted "
+                "and no referrer) and carries no newsletter scripts, cookies, or "
+                "third-party trackers. Published Evidence Lens entries and approved "
+                "Reliability records are syndicated through a deterministic Atom 1.0 feed "
+                "at https://fluctara.com/feed.xml that any standard feed reader can "
                 "subscribe to without creating an account.",
             ),
         ),
@@ -1079,8 +1083,10 @@ FAQ = TopicPage(
                 "figures, and an opt-in flashing visual-entrainment view strictly distinct; an "
                 "experimental (Lab, Premium) biofeedback pipeline starting with Bluetooth LE "
                 "heart-rate (0x2A37) alongside paced breathing available to every tier; "
-                "browser-enforced zero tracking on this site (CSP connect-src 'none') alongside "
-                "sealed profile fields in the app; "
+                "no third-party scripts or tracking cookies on this site (CSP connect-src "
+                "'none' across content pages, with /statistics/ making a cookie-free "
+                "aggregate request that sends no account credentials or referrer) "
+                "alongside sealed profile fields in the app; "
                 "and strict separation of technical measurement, research findings, cultural "
                 "traditions, and personal outcomes enforced in the publishing gate rather than "
                 "left to marketing copy.",
@@ -1890,6 +1896,79 @@ STATUTORY_RIGHTS = TopicPage(
     ),
 )
 
+STATISTICS = TopicPage(
+    slug="statistics",
+    title="Public Statistics — Daily Aggregate Account Count — Fluctara",
+    description=(
+        "Daily aggregate count of registered Fluctara accounts, excluding team accounts, "
+        "published from a read-only UTC snapshot with no tracking or cookies."
+    ),
+    heading="Public statistics",
+    lede=(
+        "Published from a once-daily read-only aggregate snapshot on app.fluctara.com. "
+        "The figure counts registered accounts, excluding team accounts, as of the "
+        "stated UTC date."
+    ),
+    sections=(
+        Section(
+            heading="What is counted",
+            paragraphs=(
+                "The figure on this page is the number of registered Fluctara accounts, "
+                "excluding team accounts, recorded in the latest daily UTC aggregate "
+                "snapshot. Accounts holding permanent owner, admin, author, or team grants "
+                "are excluded so internal operator accounts are never counted as external "
+                "users.",
+                "The endpoint never counts live on request and never estimates a number. "
+                "Before the first daily snapshot is recorded, or when JavaScript is "
+                "disabled or the endpoint cannot be reached, this page reads Statistics "
+                "unavailable.",
+            ),
+            rows=(
+                Row(
+                    "Registered users",
+                    "Registered Fluctara accounts, excluding team accounts (accounts "
+                    "holding a permanent owner, admin, author, or team grant).",
+                ),
+                Row(
+                    "As of (UTC)",
+                    "The UTC calendar date (YYYY-MM-DD) on which the daily snapshot was recorded.",
+                ),
+                Row(
+                    "Unavailable state",
+                    "Shown as Statistics unavailable before the first snapshot, without "
+                    "JavaScript, or on any network or schema failure.",
+                ),
+            ),
+        ),
+        Section(
+            heading="Privacy and network boundary",
+            paragraphs=(
+                "The underlying snapshot stores aggregate integers only: never email "
+                "addresses, account identifiers, IP addresses, or session records. The "
+                "public response carries only the external registered-account count, the "
+                "UTC snapshot date, and the schema version.",
+                "This page is the only route on fluctara.com whose Content Security "
+                "Policy permits connect-src https://app.fluctara.com. Its script requests "
+                "GET /api/v1/public/statistics with credentials omitted and no-referrer "
+                "set, sending no account credentials, cookies, or referrer header, and "
+                "writes nothing to browser storage. Every other page on fluctara.com "
+                "retains connect-src 'none'.",
+            ),
+        ),
+    ),
+    boundary=(
+        "An account count is an operational aggregate only. It does not measure active "
+        "listening, personal benefit, clinical validation, or product efficacy, and "
+        "Fluctara makes no marketing claim from this figure. Fluctara is not a medical "
+        "device and does not diagnose, treat, or replace professional care."
+    ),
+    related=(
+        ("/data-and-privacy/", "How data and browser boundaries are enforced"),
+        ("/reliability/", "Reviewed public reliability notices"),
+        ("/about/", "Authorship, licensing, and project background"),
+    ),
+)
+
 TOPIC_PAGES: tuple[TopicPage, ...] = (
     TECHNOLOGY,
     SESSIONS,
@@ -1904,4 +1983,5 @@ TOPIC_PAGES: tuple[TopicPage, ...] = (
     LICENCE,
     TERMS,
     STATUTORY_RIGHTS,
+    STATISTICS,
 )

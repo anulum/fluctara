@@ -56,6 +56,7 @@ TOPIC_SLUGS = frozenset(
         "pricing",
         "safety",
         "sessions",
+        "statistics",
         "technology",
         "visual",
     }
@@ -109,6 +110,10 @@ REQUIRED_CSP = {
     "object-src 'none'",
     "base-uri 'self'",
 }
+#: Sole public route permitted to widen ``connect-src`` from ``'none'`` to the
+#: application host for the unauthenticated daily aggregate account count.
+STATISTICS_CONNECT_PAGES = frozenset({"statistics/index.html"})
+STATISTICS_CONNECT_SRC = ("https://app.fluctara.com",)
 #: A page still carrying one of these was never finished. The generator already
 #: refuses to write one, so this is the backstop for a page written by hand or
 #: pasted in: a published seller name, registered address or governing law that
@@ -126,6 +131,10 @@ STALE_OR_UNSAFE_COPY = {
     "9,800+ tests",
     "2,100+ api operations",
     "560 python modules",
+    "this website cannot talk to a server",
+    "cannot be turned into a tracker",
+    "cannot be reported anywhere",
+    "browser-enforced zero tracking",
 }
 ALLOWED_EXTERNAL_HOSTS = {
     "api.fluctara.com",
@@ -191,6 +200,7 @@ BYTE_BUDGETS = {
     # Both keep the browser and the renderer drawing the same picture, which is
     # what the budget exists to protect; it is not there to force them apart.
     "js/preview.js": 34_000,
+    "js/statistics.js": 4_000,
 }
 
 
@@ -524,11 +534,16 @@ def validate_csp_declarations(relative: str, parser: SiteParser) -> list[str]:
     for issue in parse_issues:
         errors.append(f"{relative}: {issue}")
     for name, expected in sorted(_REQUIRED_CSP_MAP.items()):
+        target_expected = (
+            STATISTICS_CONNECT_SRC
+            if name == "connect-src" and relative in STATISTICS_CONNECT_PAGES
+            else expected
+        )
         actual = effective.get(name)
-        if actual != expected:
+        if actual != target_expected:
             errors.append(
                 f"{relative}: missing or mismatched CSP directive {name} "
-                f"(expected {' '.join(expected)!r}, found {actual!r})"
+                f"(expected {' '.join(target_expected)!r}, found {actual!r})"
             )
     form_action = effective.get("form-action")
     if form_action is None or form_action.count("'self'") != 1:
@@ -1044,6 +1059,29 @@ def validate_topic_page(site_root: Path, path: Path, parser: SiteParser, html: s
     for phrase in sorted(STALE_OR_UNSAFE_COPY):
         if phrase in lowered:
             errors.append(f"{relative}: stale or unsafe copy remains: {phrase}")
+    if relative == "statistics/index.html":
+        visible_text = " ".join(parser.text)
+        visible_lower = visible_text.lower()
+        if "Statistics unavailable" not in visible_text:
+            errors.append(f"{relative}: no-JS Statistics unavailable fallback is missing")
+        required_ids = {
+            "public-statistics-card",
+            "public-statistics-status",
+            "public-statistics-users",
+            "public-statistics-date",
+        }
+        missing_ids = sorted(required_ids - set(parser.ids))
+        if missing_ids:
+            errors.append(f"{relative}: statistics readout ids missing: {', '.join(missing_ids)}")
+        if "../js/statistics.js" not in parser.resources:
+            errors.append(f"{relative}: deferred statistics.js script is missing")
+        for required_phrase in (
+            "registered accounts",
+            "excluding team accounts",
+            "no marketing claim",
+        ):
+            if required_phrase not in visible_lower:
+                errors.append(f"{relative}: required statistics wording missing: {required_phrase}")
     return errors
 
 
@@ -1085,6 +1123,7 @@ def validate(site_root: Path) -> list[str]:
     landing_css_path = site_root / "css/landing.css"
     boot_js_path = site_root / "js/boot.js"
     js_path = site_root / "js/main.js"
+    statistics_js_path = site_root / "js/statistics.js"
     required_routes = (
         site_root / "accessibility.html",
         site_root / "explore/index.html",
@@ -1095,7 +1134,15 @@ def validate(site_root: Path) -> list[str]:
         site_root / "sensory/index.html",
         *(site_root / slug / "index.html" for slug in sorted(TOPIC_SLUGS)),
     )
-    for path in (index, css_path, landing_css_path, boot_js_path, js_path, *required_routes):
+    for path in (
+        index,
+        css_path,
+        landing_css_path,
+        boot_js_path,
+        js_path,
+        statistics_js_path,
+        *required_routes,
+    ):
         if not path.is_file():
             errors.append(f"missing required file: {path}")
     if errors:

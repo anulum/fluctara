@@ -20,7 +20,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page, Route
+    from collections.abc import Callable
+
+    from playwright.sync_api import Error, Page, Route
 
 SITE = Path(__file__).resolve().parents[2] / "docs/site"
 EVIDENCE = (
@@ -355,3 +357,291 @@ def test_landing_display_typography_height_and_explore_hub_layout(
     )
     eco_top = public_page.locator("#eco-heading").evaluate("el => el.getBoundingClientRect().top")
     assert eco_top >= jump_bottom, f"#eco-heading top {eco_top} overlaps jump bar {jump_bottom}"
+
+
+def test_public_statistics_page_states_zero_cls_and_csp_boundary(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify ``/statistics/`` footer entry, stubbed/null/error/no-JS states, zero CLS, and CSP."""
+    browser = public_page.context.browser
+    assert browser is not None
+    endpoint = "https://app.fluctara.com/api/v1/public/statistics"
+
+    def measure_geometry(page: Page) -> dict[str, float]:
+        result: dict[str, float] = page.evaluate(
+            """() => {
+                const card = document.getElementById('public-statistics-card');
+                const next = card.nextElementSibling;
+                const cardRect = card.getBoundingClientRect();
+                const nextRect = next.getBoundingClientRect();
+                return {
+                    cardTop: cardRect.top,
+                    cardHeight: cardRect.height,
+                    nextTop: nextRect.top,
+                    nextOffset: nextRect.top - cardRect.top,
+                    scrollWidth: document.documentElement.scrollWidth,
+                };
+            }"""
+        )
+        return result
+
+    cls_init_script = """() => {
+        window.__fluctaraCls = 0;
+        window.__fluctaraCardCls = 0;
+        window.__fluctaraCspViolations = [];
+        document.addEventListener('securitypolicyviolation', (event) => {
+            window.__fluctaraCspViolations.push({
+                directive: event.violatedDirective,
+                blockedURI: event.blockedURI,
+            });
+        });
+        if (typeof PerformanceObserver === 'function') {
+            try {
+                new PerformanceObserver((list) => {
+                    const card = document.getElementById('public-statistics-card');
+                    for (const entry of list.getEntries()) {
+                        if (entry.hadRecentInput) continue;
+                        window.__fluctaraCls += entry.value;
+                        const touchesCard = (entry.sources || []).some((source) => {
+                            const node = source && source.node;
+                            return Boolean(card && node && (node === card || card.contains(node)));
+                        });
+                        if (touchesCard) {
+                            window.__fluctaraCardCls += entry.value;
+                        }
+                    }
+                }).observe({ type: 'layout-shift', buffered: true });
+            } catch (_err) {
+                /* Engines without layout-shift entries still verify exact bounding-box equality. */
+            }
+        }
+    }"""
+
+    # 1. Measure baseline no-JS geometry across 320, 390, and 1280 px viewports.
+    no_js_geometry: dict[int, dict[str, float]] = {}
+    for width in (320, 390, 1280):
+        ctx = browser.new_context(
+            java_script_enabled=False, viewport={"width": width, "height": 900}
+        )
+        try:
+            page = ctx.new_page()
+            response = page.goto(public_site_url + "/statistics/", wait_until="load")
+            assert response is not None and response.status == 200
+            assert page.evaluate("document.compatMode") == "CSS1Compat"
+            status_text = page.locator("#public-statistics-status").inner_text()
+            assert status_text == "Statistics unavailable"
+            assert page.locator("#public-statistics-users").inner_text() == "\u2014"
+            assert page.locator("#public-statistics-date").inner_text() == "\u2014"
+            page.evaluate("() => document.fonts.ready")
+            geom = measure_geometry(page)
+            assert geom["scrollWidth"] <= width
+            no_js_geometry[width] = geom
+        finally:
+            ctx.close()
+
+    # 2. Verify footer navigation from "/" plus loaded (0 and 42), null, 503, and abort states.
+    scenarios: list[tuple[str, str, int | None, dict[str, object] | None, str, str, str]] = [
+        (
+            "zero-users",
+            "loaded",
+            200,
+            {
+                "as_of": "2026-12-04",
+                "registered_users": 0,
+                "schema": "fluctara.public-statistics.v1",
+            },
+            "Daily UTC snapshot",
+            "0",
+            "2026-12-04",
+        ),
+        (
+            "positive-users",
+            "loaded",
+            200,
+            {
+                "as_of": "2026-12-05",
+                "registered_users": 42,
+                "schema": "fluctara.public-statistics.v1",
+            },
+            "Daily UTC snapshot",
+            "42",
+            "2026-12-05",
+        ),
+        (
+            "pre-snapshot-null",
+            "unavailable",
+            200,
+            {
+                "as_of": None,
+                "registered_users": None,
+                "schema": "fluctara.public-statistics.v1",
+            },
+            "Statistics unavailable",
+            "\u2014",
+            "\u2014",
+        ),
+        (
+            "server-503",
+            "unavailable",
+            503,
+            {"detail": "temporarily unavailable"},
+            "Statistics unavailable",
+            "\u2014",
+            "\u2014",
+        ),
+        (
+            "network-abort",
+            "unavailable",
+            None,
+            None,
+            "Statistics unavailable",
+            "\u2014",
+            "\u2014",
+        ),
+    ]
+
+    def make_error_recorder(bucket: list[str]) -> Callable[[Error], None]:
+        def _record(err: Error) -> None:
+            bucket.append(str(err))
+
+        return _record
+
+    def make_stats_handler(
+        _status: int | None,
+        _body: dict[str, object] | None,
+        _headers: list[dict[str, str]],
+    ) -> Callable[[Route], None]:
+        def _handle(route: Route) -> None:
+            _headers.append(dict(route.request.headers))
+            if _status is None:
+                route.abort("failed")
+                return
+            route.fulfill(
+                status=_status,
+                headers={
+                    "Content-Type": "application/json",
+                    "Access-Control-Allow-Origin": "*",
+                },
+                body=json.dumps(_body),
+            )
+
+        return _handle
+
+    js_baseline_geometry: dict[int, dict[str, float]] = {}
+    for width in (320, 390, 1280):
+        for label, expected_state, status_code, body, exp_status, exp_users, exp_date in scenarios:
+            ctx = browser.new_context(
+                viewport={"width": width, "height": 900}, reduced_motion="reduce"
+            )
+            try:
+                page = ctx.new_page()
+                page.add_init_script(f"({cls_init_script})();")
+                page_errors: list[str] = []
+                page.on("pageerror", make_error_recorder(page_errors))
+                seen_headers: list[dict[str, str]] = []
+                page.route(endpoint, make_stats_handler(status_code, body, seen_headers))
+                if width == 1280 and label == "zero-users":
+                    page.goto(public_site_url + "/", wait_until="load")
+                    stats_link = page.locator('footer a[href="/statistics/"]')
+                    assert stats_link.count() == 1
+                    stats_link.click()
+                    page.wait_for_url("**/statistics/")
+                else:
+                    page.goto(public_site_url + "/statistics/", wait_until="load")
+
+                page.wait_for_function(
+                    """([state, statusText, usersText, dateText]) => {
+                        const card = document.getElementById('public-statistics-card');
+                        const status = document.getElementById('public-statistics-status');
+                        const users = document.getElementById('public-statistics-users');
+                        const date = document.getElementById('public-statistics-date');
+                        return (
+                            card.getAttribute('data-statistics-state') === state &&
+                            status.textContent === statusText &&
+                            users.textContent === usersText &&
+                            date.textContent === dateText
+                        );
+                    }""",
+                    arg=[expected_state, exp_status, exp_users, exp_date],
+                    timeout=5000,
+                )
+                assert len(seen_headers) == 1, f"{label} @{width}px did not fetch endpoint"
+                assert "cookie" not in seen_headers[0]
+                assert page_errors == [], f"{label} @{width}px pageerrors: {page_errors}"
+                assert ctx.cookies() == []
+                assert page.evaluate("localStorage.length + sessionStorage.length") == 0
+                page.evaluate("() => document.fonts.ready")
+                assert page.evaluate("window.__fluctaraCardCls") == 0
+                assert page.evaluate("window.__fluctaraCls") < 0.002
+                assert page.evaluate("window.__fluctaraCspViolations") == []
+                geom = measure_geometry(page)
+                assert geom["scrollWidth"] <= width
+                baseline = no_js_geometry[width]
+                assert abs(geom["cardHeight"] - baseline["cardHeight"]) <= 0.1, (
+                    f"{label} @{width}px card height shifted: "
+                    f"{baseline['cardHeight']} -> {geom['cardHeight']}"
+                )
+                assert abs(geom["nextOffset"] - baseline["nextOffset"]) <= 0.1, (
+                    f"{label} @{width}px next section offset from card shifted: "
+                    f"{baseline['nextOffset']} -> {geom['nextOffset']}"
+                )
+                js_base = js_baseline_geometry.setdefault(width, geom)
+                assert abs(geom["cardHeight"] - js_base["cardHeight"]) <= 0.1, (
+                    f"{label} @{width}px JS card height shifted: "
+                    f"{js_base['cardHeight']} -> {geom['cardHeight']}"
+                )
+                assert abs(geom["cardTop"] - js_base["cardTop"]) <= 0.1, (
+                    f"{label} @{width}px JS card top shifted: "
+                    f"{js_base['cardTop']} -> {geom['cardTop']}"
+                )
+                assert abs(geom["nextTop"] - js_base["nextTop"]) <= 0.1, (
+                    f"{label} @{width}px JS next section top shifted: "
+                    f"{js_base['nextTop']} -> {geom['nextTop']}"
+                )
+                if width in (390, 1280) and label == "zero-users":
+                    crumb_left = page.locator(".breadcrumbs ol").evaluate(
+                        "el => el.getBoundingClientRect().left"
+                    )
+                    h1_left = page.locator("main h1").evaluate(
+                        "el => el.getBoundingClientRect().left"
+                    )
+                    assert abs(crumb_left - h1_left) <= 1.0
+            finally:
+                ctx.close()
+
+    # 3. Negative control: narrowing /statistics/ CSP to connect-src 'none' blocks the fetch.
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+    try:
+        page = ctx.new_page()
+        page.add_init_script(f"({cls_init_script})();")
+        csp_page_errors: list[str] = []
+        page.on("pageerror", lambda err: csp_page_errors.append(str(err)))
+        original_html = (SITE / "statistics/index.html").read_text(encoding="utf-8")
+        tightened_html = original_html.replace(
+            "connect-src https://app.fluctara.com", "connect-src 'none'", 1
+        )
+        assert tightened_html != original_html
+
+        def serve_tightened(route: Route) -> None:
+            route.fulfill(
+                status=200,
+                content_type="text/html; charset=utf-8",
+                body=tightened_html,
+            )
+
+        page.route(public_site_url + "/statistics/", serve_tightened)
+        page.goto(public_site_url + "/statistics/", wait_until="load")
+        page.wait_for_function("() => window.__fluctaraCspViolations.length > 0", timeout=5000)
+        violations = page.evaluate("window.__fluctaraCspViolations")
+        assert any(
+            "connect-src" in v["directive"] and "app.fluctara.com" in v["blockedURI"]
+            for v in violations
+        ), f"unexpected CSP violations: {violations}"
+        assert page.locator("#public-statistics-status").inner_text() == "Statistics unavailable"
+        assert (
+            page.locator("#public-statistics-card").get_attribute("data-statistics-state")
+            == "unavailable"
+        )
+        assert csp_page_errors == []
+    finally:
+        ctx.close()
