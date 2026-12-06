@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -77,6 +77,32 @@ REPLAY_SOURCE_KIND_PREFIX = "brainflow.playback."
 #: Why a replayed device session's frame never reaches the command path.
 REPLAY_NOT_COMMANDABLE = "replay_not_commandable"
 
+_EegStreamKey = tuple[str, str] | None
+
+
+@dataclass
+class _EegStreamRings:
+    """Per-stream EEG sliding windows and the sample rate their samples were recorded at."""
+
+    rate: float | None
+    rings: list[deque[float]]
+
+
+def _eeg_stream_key(device_data: dict[str, Any]) -> _EegStreamKey:
+    """Return the stream identity key for EEG windowing, or ``None`` for unlabelled packets."""
+    frame = device_data.get("frame")
+    if isinstance(frame, dict):
+        frame_stream_id = frame.get("stream_id")
+        if isinstance(frame_stream_id, str) and frame_stream_id:
+            return ("stream", frame_stream_id)
+    stream_id = device_data.get("stream_id")
+    if isinstance(stream_id, str) and stream_id:
+        return ("stream", stream_id)
+    device_id = device_data.get("device_id")
+    if isinstance(device_id, str) and device_id:
+        return ("device", device_id)
+    return None
+
 
 class ClosedLoopCoordinator:
     """Polls EVS + biometrics on each data arrival, applies adaptation rules."""
@@ -85,6 +111,9 @@ class ClosedLoopCoordinator:
 
     #: EEG samples per channel the band powers are computed over (the biometrics window).
     EEG_WINDOW = 256
+
+    #: Maximum concurrent EEG streams retaining sliding windows (least recently used evicted).
+    MAX_EEG_RING_STREAMS = 16
 
     #: Entrainment beat band the adapted frequency is clamped to (Hz).
     MIN_HZ = FrequencyController.MIN_BEAT_HZ
@@ -104,9 +133,8 @@ class ClosedLoopCoordinator:
         self._trust = ControlTrustGate()
         self._trust_events: list[dict[str, Any]] = []
         self._replay_command_refusals = 0
-        self._eeg_rings: list[deque[float]] = []
-        # The sample rate of the samples the EEG rings hold; a new rate starts new windows.
-        self._eeg_ring_rate: float | None = None
+        # Per-stream EEG sliding windows (bounded LRU so concurrent streams never mix or clear).
+        self._eeg_rings: OrderedDict[_EegStreamKey, _EegStreamRings] = OrderedDict()
         # Recent RR intervals, scored for spectral HRV coherence like the breath pacer.
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
@@ -168,7 +196,6 @@ class ClosedLoopCoordinator:
             self._history.clear()
             self._trust_events.clear()
             self._eeg_rings.clear()
-            self._eeg_ring_rate = None
             self._rr_window.clear()
             self._last_published_revision = revision
             self._mirror_generation = command_generation
@@ -322,8 +349,15 @@ class ClosedLoopCoordinator:
         """Hot-unplug ``stream_id`` mid-session and zero any bound Kuramoto observation slots."""
         with self._lock:
             detached = self._bus().unplug_stream(stream_id)
+            self._eeg_rings.pop(("stream", stream_id), None)
         self._publish_mirror_snapshot()
         return detached
+
+    @property
+    def eeg_ring_stream_count(self) -> int:
+        """Return the number of EEG streams currently retaining sliding windows."""
+        with self._lock:
+            return len(self._eeg_rings)
 
     def sensor_bus_summary(self) -> dict[str, Any]:
         """Return active sensor-bus streams, Tier 1/2 projections, and Tier-3 shrinkage pairs."""
@@ -362,7 +396,6 @@ class ClosedLoopCoordinator:
             self._sync_evs_target()
             # A new session never computes bands from the previous session's samples.
             self._eeg_rings.clear()
-            self._eeg_ring_rate = None
             self._rr_window.clear()
             # A new session re-establishes trust; a latched refusal must not
             # survive into a session the operator has deliberately started.
@@ -693,13 +726,13 @@ class ClosedLoopCoordinator:
         hrv = None
         if bio is not None:
             usable, rate = declared_eeg_rate(device_data)
+            stream_key = _eeg_stream_key(device_data)
             if eeg and not usable:
                 # No window spans a packet that could not be read: samples on either side of
-                # it never join one window.
+                # it never join one window, without clearing unrelated concurrent streams.
                 with self._lock:
-                    self._eeg_rings.clear()
-                    self._eeg_ring_rate = None
-            window = self._eeg_window(eeg, rate) if eeg and usable else None
+                    self._eeg_rings.pop(stream_key, None)
+            window = self._eeg_window(eeg, rate, stream_key) if eeg and usable else None
             if window is not None:
                 # Each window is read at the rate it was sampled at, never at a guessed 256 Hz.
                 bands = (
@@ -796,14 +829,21 @@ class ClosedLoopCoordinator:
 
         return event
 
-    def _eeg_window(self, eeg: list[list[float]], rate: float | None) -> list[float] | None:
-        """Add a packet's EEG to the per-channel rings and return a full window, if any.
+    def _eeg_window(
+        self,
+        eeg: list[list[float]],
+        rate: float | None,
+        stream_key: _EegStreamKey = None,
+    ) -> list[float] | None:
+        """Add a packet's EEG to that stream's per-channel rings and return a full window.
 
         Live adapters deliver EEG in small chunks (an LSL inlet polled every 0.1 s at
         256 Hz yields about 25 samples), so a single packet never holds a whole window;
-        band powers come from the latest ``EEG_WINDOW`` samples each channel has received.
-        Samples at one rate never share a window with samples at another: a packet at a new
-        rate clears the rings first.
+        band powers come from the latest window of samples each channel has received on
+        its own stream. Each stream keeps independent bounded rings so concurrent EEG
+        streams at the same or different rates never interleave or clear each other.
+        Within a single stream, samples at one rate never share a window with samples at
+        another: a packet at a new rate clears that stream's rings first.
 
         Parameters
         ----------
@@ -811,6 +851,8 @@ class ClosedLoopCoordinator:
             One list of samples per channel.
         rate:
             The packet's declared sample rate in hertz, or ``None`` when it declares none.
+        stream_key:
+            Stream identity key from :func:`_eeg_stream_key`, or ``None`` for legacy packets.
 
         Returns
         -------
@@ -821,14 +863,18 @@ class ClosedLoopCoordinator:
         # a reading without a rate keeps the 256-sample window it always had.
         size = self.EEG_WINDOW if rate is None else band_power_window(rate)
         with self._lock:
-            if rate != self._eeg_ring_rate:
-                self._eeg_rings.clear()
-                self._eeg_ring_rate = rate
-            while len(self._eeg_rings) < len(eeg):
-                self._eeg_rings.append(deque(maxlen=size))
-            for ring, samples in zip(self._eeg_rings, eeg, strict=False):
+            entry = self._eeg_rings.get(stream_key)
+            if entry is None or entry.rate != rate:
+                entry = _EegStreamRings(rate=rate, rings=[])
+                self._eeg_rings[stream_key] = entry
+            self._eeg_rings.move_to_end(stream_key)
+            if len(self._eeg_rings) > self.MAX_EEG_RING_STREAMS:
+                self._eeg_rings.popitem(last=False)
+            while len(entry.rings) < len(eeg):
+                entry.rings.append(deque(maxlen=size))
+            for ring, samples in zip(entry.rings, eeg, strict=False):
                 ring.extend(samples)
-            for ring in self._eeg_rings[: len(eeg)]:
+            for ring in entry.rings[: len(eeg)]:
                 if len(ring) == size:
                     return list(ring)
         return None

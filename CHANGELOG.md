@@ -61,6 +61,10 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - The caller-session count and malformed-payload tests now create one real application per test and reuse its client for all five socket exchanges. Every request, refusal and expected response stays the same.
 
+### Fixed (2026-12-06 — Closed-loop coordinator keeps per-stream EEG sliding windows)
+
+- **Concurrent EEG streams keep isolated, bounded sliding windows.** `ClosedLoopCoordinator` previously stored one shared channel-ring list and rate across all arriving packets, so two EEG streams at different rates repeatedly cleared each other's rings (producing no band powers) and two streams at the same rate interleaved samples into one corrupted window. Rings are now keyed per stream (`frame.stream_id`, `stream_id`, or `device_id`, with a single fallback bucket for unlabelled legacy packets) in a bounded LRU map (`MAX_EEG_RING_STREAMS = 16`), so rate changes, unusable-rate packets, and `unplug_sensor_stream` clear only the affected stream while concurrent streams continue uninterrupted.
+
 ### Changed (2026-12-05 — The catalogued BrainFlow boards stream only audited units)
 
 - **Every streamed row is cited.** Each row a catalogued BrainFlow board streams (Cyton, Cyton Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit) now has a citation that proves its unit. The citations are in `CATALOGUED_ROW_CITATIONS` in the BrainFlow adapter.
