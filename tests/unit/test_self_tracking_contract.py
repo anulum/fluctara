@@ -16,9 +16,13 @@ import pytest
 from pydantic import ValidationError
 
 from fluctara.contracts.self_tracking_results import (
+    ConditionSummary,
     PeriodObservationCreate,
+    StudyAnalysis,
     StudyEventCreate,
     StudyExport,
+    StudySnapshot,
+    study_export_digest,
 )
 from fluctara.contracts.self_tracking_study import (
     AdverseSeverity,
@@ -256,12 +260,6 @@ def test_event_contract_reserves_system_and_adverse_semantics(payload: dict[str,
 
 def test_export_digest_detects_tampering() -> None:
     protocol = _protocol()
-    from fluctara.contracts.self_tracking_results import (  # noqa: PLC0415
-        ConditionSummary,
-        StudyAnalysis,
-        StudySnapshot,
-        study_export_digest,
-    )
 
     snapshot = StudySnapshot(
         protocol=protocol,
