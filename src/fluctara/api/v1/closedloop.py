@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from fluctara.api.v1.closedloop_ocular import router as ocular_router
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.closedloop.provider import get_coordinator
 from fluctara.safety.flight_recorder import flight_bundle_count, remember_flight_bundle
@@ -82,3 +83,6 @@ def read_safety_flight(user_id: str = Depends(get_current_user_id)) -> Any:
     The live ring stays on the worklet.
     """
     return {"stored": flight_bundle_count(user_id)}
+
+
+router.include_router(ocular_router)

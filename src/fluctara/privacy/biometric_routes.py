@@ -49,10 +49,11 @@ Operation = tuple[str, str]
 """An HTTP method and a route path template, as registered."""
 
 BIOMETRIC_FIELD = re.compile(
-    r"^(heart_rate.*|hr_bpm|hr_rr_ms|hrv.*|.*rmssd.*|.*sdnn.*|eeg.*|spo2|rr_intervals?|rr_ms|"
-    r".*biometric.*|gaze_.*|fixations|band_powers|lf_hf_ratio|lf_power|hf_power|eda|gsr|"
-    r"blood_glucose|glucose.*|hemodynamic.*|hbo.*|hbr.*|ppg|respiratory_rate|breath_rate|"
-    r"stress_index)$"
+    r"^(heart_rate.*|hr_bpm|hr_rr_ms|hrv.*|.*rmssd.*|.*sdnn.*|eeg.*|.*eog.*|ecg_.*|scg_.*|"
+    r"spo2|etco2.*|co2_.*|rr_intervals?|rr_ms|.*biometric.*|gaze_.*|pupil.*|fixations|"
+    r"band_powers|lf_hf_ratio|lf_power|hf_power|eda|gsr|blood_glucose|glucose.*|"
+    r"hemodynamic.*|hbo.*|hbr.*|ppg|ppg_.*|respiratory_rate|breath_rate|thoracic.*|"
+    r"abdominal.*|stress_index)$"
 )
 """Request field names that mark a body reading, matched on every nested model field."""
 
@@ -216,6 +217,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v3/xr/eye-tracking/record"),
         ("POST", "/api/v3/webxr/session/{session_id}/eye"),
         ("POST", "/api/v3/webxr/session/{session_id}/biometrics"),
+        ("POST", "/api/v1/closedloop/ocular/pupillometry"),
+        ("POST", "/api/v1/closedloop/ocular/eog"),
         ("POST", "/api/v2/adaptive/session/{session_id}/baseline"),
         ("POST", "/api/v2/adaptive/session/{session_id}/sample"),
         ("POST", "/api/v2/effectiveness/baseline"),

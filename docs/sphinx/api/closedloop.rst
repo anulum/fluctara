@@ -286,3 +286,47 @@ stable versioned C99 ABI (``include/fluctara_host.h``, ``FLUCTARA_HOST_ABI_VERSI
 ``tests/unit/test_host_core_wasm_parity.py`` verifies ``0``-ULP IEEE-754 bit-exact parity
 across the compiled C99 binary, live UniFFI bindings, and the shipped
 ``fluctara_wasm_bg.wasm`` engine on shared fixtures.
+
+Ocular pupillometry and periocular EOG: ``/api/v1/closedloop/ocular``
+---------------------------------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/closedloop_ocular.py``
+(library package ``fluctara.devices.ocular``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 34 20 36
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/api/v1/closedloop/ocular/profiles``
+     - —
+     - Return ocular hardware reference profiles (numerical only; honest
+       ``ADAPTER_IMPLEMENTED_UNQUALIFIED`` vs ``NOT_INTEGRATED`` status).
+   * - POST
+     - ``/api/v1/closedloop/ocular/pupillometry``
+     - ``PupillometryRequest``
+     - Blink-condition pupil diameter (mm) with short-gap linear interpolation
+       and compute bounded ``tonic_pupil_dilation_index`` in ``(0, 1)``
+       (luminance-confounded). Requires ``PUR-BIOMETRIC``.
+   * - POST
+     - ``/api/v1/closedloop/ocular/eog``
+     - ``EogRequest``
+     - Extract VEOG blink rate, blink-masked (``±200 ms`` default) saccade
+       rate, and 1-second ``saccade_active_bin_fraction`` from periocular EOG.
+       Requires ``PUR-BIOMETRIC``.
+
+.. automodule:: fluctara.devices.ocular.pupil_lsl
+   :members:
+
+.. automodule:: fluctara.devices.ocular.gazepoint_tcp
+   :members:
+
+.. automodule:: fluctara.devices.ocular.eog_extractor
+   :members:
+
+.. automodule:: fluctara.api.v1.closedloop_ocular
+   :members:
