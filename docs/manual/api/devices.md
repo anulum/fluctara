@@ -215,6 +215,31 @@ The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, p
   - The mark is a `warning` because the acquisition monitor reads any `invalid` mark as making the whole frame untrusted. These rows share a frame with measured channels (a Ganglion's EEG, an EmotiBit's EDA), which must stay usable for the closed loop.
 - **Boards with nothing to stream.** A board whose descriptor maps no row the adapter can stream is refused at connect with `DeviceHasNoStreamError`, a `DeviceNotIntegratedError`. It is never opened as an empty stream.
 
+### Audited units of the catalogued boards
+
+The catalogued BrainFlow boards stream a row only in a unit an audit proved (since 2026-12-05). The audit read each conversion in BrainFlow 5.24.0 (commit `915009af`) and, for EmotiBit, in its firmware (`EmotiBit_FeatherWing`, commit `2b5eeae4`). The adapter module records each citation (`CATALOGUED_ROW_CITATIONS`), with its kind, source and file lines.
+
+| Board | Row | Unit | Kind of source | Where the unit comes from |
+|---|---|---|---|---|
+| Cyton, Cyton Daisy | EEG | µV | library code | BrainFlow scales the ADS1299 counts by its 4.5 V reference and gain |
+| Cyton, Cyton Daisy | accelerometer | g | library code | BrainFlow scales by 0.002/16 g per count; the Daisy averages each pair of samples |
+| Ganglion | EEG, accelerometer | µV, g | library code | BrainFlow's Ganglion scale factors |
+| Muse 2, Muse S | EEG, accelerometer, gyroscope | µV, g, deg/s | library code | BrainFlow's Muse scale factors |
+| Muse 2, Muse S | PPG | 1 (raw optical counts) | library code | BrainFlow stores the raw 24-bit counts unscaled |
+| Neurosity Crown | EEG | µV | **vendor statement** | Neurosity's [developer guide](https://neurosity.co/guides/best-developer-use-cases-neurosity-sdk) (retrieved 2026-12-05) lists the raw EEG stream, `.brainwaves('raw')`, as "Microvolt readings from 8 channels"; BrainFlow passes the values on unscaled |
+| EmotiBit | accelerometer, gyroscope, EDA, temperature, PPG | g, deg/s, µS, °C, 1 (raw) | library code | EmotiBit's firmware labels each stream's unit; BrainFlow maps its tags to the rows unscaled |
+| every board | marker | 1 | library code | the value the caller inserts |
+
+- **The Crown's unit is Neurosity's statement.** No code we can read converts the Crown's values: the headset sends them, and BrainFlow copies them. The microvolt unit is therefore the vendor's published statement, not a conversion we verified.
+- **An uncited row is refused.** A row of a catalogued board with no citation does not stream. It is listed in the adapter's `refused_rows` with the reason `raw_counts_uncalibrated`. At this version no row of a catalogued board is refused, and every stream is unchanged.
+- **A new catalogued board needs its own audit.** The test suite fails if a catalogued board has no audited table.
+- **Version gate (intentional).** The audit holds for one BrainFlow release, `AUDITED_BRAINFLOW_VERSION` (5.24.0), because a driver can change its scaling between releases. Three things hold it there:
+  - **Install.** The `devices` extra pins `brainflow==5.24.0`, so a normal install gets the audited release.
+  - **Runtime.** If another release is installed, no catalogued board opens. Each one is refused with `BrainFlowVersionUnauditedError` (a `DeviceHasNoStreamError`; reason `brainflow_version_unaudited`), whose message names the installed and the audited release. Boards the catalogue does not list keep the generic table. The installed version is read once, when the adapter module is imported (`INSTALLED_BRAINFLOW_VERSION`); the checks take it as the default of an explicit `installed_version` argument.
+  - **Tests.** A test fails if the installed BrainFlow, or the pin in any lock file, differs from the audited release. The lock files are found by their content.
+
+  A BrainFlow upgrade is therefore a deliberate re-audit of the table.
+
 ### Replaying a recording
 
 - **What it does.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, with the recorded board as `master_board`.

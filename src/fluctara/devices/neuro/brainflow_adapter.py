@@ -39,6 +39,7 @@ frame it delivers is marked simulated, so a recording is never taken for live de
 from __future__ import annotations
 
 import contextlib
+import importlib.metadata
 import logging
 import math
 import sys
@@ -58,6 +59,7 @@ from fluctara.contracts.frames import QualityAnnotation, QualitySeverity, Signal
 from fluctara.devices.catalog import DeviceInfo
 from fluctara.devices.errors import (
     STREAM_LOST_TRANSPORT_ERROR,
+    BrainFlowVersionUnauditedError,
     DeviceHasNoStreamError,
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
@@ -196,6 +198,183 @@ _SOURCED_ROWS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
 )
 
 
+#: Refusal reason for a catalogued board's row whose stored unit no audited source proves.
+RAW_COUNTS_UNCALIBRATED = "raw_counts_uncalibrated"
+
+#: The BrainFlow release the catalogued boards' units were audited against. A different
+#: installed BrainFlow fails ``test_the_unit_audit_is_pinned_to_the_installed_brainflow``
+#: on purpose: a driver can change its scaling, so the table is re-audited first.
+AUDITED_BRAINFLOW_VERSION = "5.24.0"
+AUDITED_BRAINFLOW_COMMIT = "915009afb0a0ea41095dc9cf90e28a99bef8c38f"
+
+#: Refusal reason when the installed BrainFlow is not :data:`AUDITED_BRAINFLOW_VERSION`.
+BRAINFLOW_VERSION_UNAUDITED = BrainFlowVersionUnauditedError.reason
+
+
+def read_installed_brainflow_version() -> str | None:
+    """Return the installed BrainFlow distribution's version, or ``None`` if none is installed."""
+    try:
+        return importlib.metadata.version("brainflow")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+#: The installed BrainFlow's version, read once when this module is imported. The checks
+#: below take it as the default of an explicit ``installed_version`` argument.
+INSTALLED_BRAINFLOW_VERSION: str | None = read_installed_brainflow_version()
+
+
+#: Citation kind: the conversion is read in library or firmware code at a fixed commit.
+LIBRARY_CODE = "library code"
+#: Citation kind: the unit rests on the vendor's published statement, quoted with its URL.
+VENDOR_STATEMENT = "vendor statement"
+
+
+@dataclass(frozen=True)
+class UnitCitation:
+    """The audited proof of the unit one catalogued board stores in one row.
+
+    Attributes
+    ----------
+    unit_ucum : str
+        The unit the row is streamed in; it equals the generic unit for the row's key.
+    kind : str
+        :data:`LIBRARY_CODE` or :data:`VENDOR_STATEMENT`.
+    source : str
+        Repository, commit and file:line, or the vendor document's URL.
+    claim : str or None
+        The vendor's words for a :data:`VENDOR_STATEMENT`: only the cells needed, verbatim and
+        under 15 words, joined by ``" | "``.
+    """
+
+    unit_ucum: str
+    kind: str
+    source: str
+    claim: str | None = None
+
+
+_BF = (
+    f"BrainFlow {AUDITED_BRAINFLOW_VERSION} ({AUDITED_BRAINFLOW_COMMIT[:8]}) src/board_controller/"
+)
+_EBFW = "EmotiBit_FeatherWing (2b5eeae4f107e679df6b3986f031b2edf02a381b) "
+_MARKER = UnitCitation(
+    "1", LIBRARY_CODE, f"{_BF}board.cpp:170-178, :201 (the caller's insert_marker value)"
+)
+_OPENBCI_EEG = UnitCitation(
+    "uV", LIBRARY_CODE, f"{_BF}openbci/cyton.cpp:95-97 (4.5 V / (2^23 - 1) / gain * 1e6)"
+)
+_MUSE = {
+    "eeg_channels": UnitCitation(
+        "uV", LIBRARY_CODE, f"{_BF}muse/muse.cpp:670-671 ((v - 0x800) * 125 / 256)"
+    ),
+    "accel_channels": UnitCitation("g", LIBRARY_CODE, f"{_BF}muse/muse.cpp:741-746 (raw / 16384)"),
+    "gyro_channels": UnitCitation(
+        "deg/s",
+        LIBRARY_CODE,
+        f"{_BF}muse/muse.cpp:766-770, muse/inc/muse_constants.h:33 (0.007476)",
+    ),
+    "ppg_channels": UnitCitation(
+        "1", LIBRARY_CODE, f"{_BF}muse/muse.cpp:807-808 (raw 24-bit counts)"
+    ),
+    "marker_channel": _MARKER,
+}
+
+#: Audited units of every generic row a catalogued BrainFlow board streams, by board id and
+#: descriptor key. Such a row streams in its cited unit; a row of an audited board without an
+#: entry here is refused as :data:`RAW_COUNTS_UNCALIBRATED` rather than labelled with a unit
+#: nobody proved. Impedance and battery rows are cited in ``_SOURCED_ROWS``.
+CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProxyType(
+    {
+        # CYTON_BOARD
+        0: MappingProxyType(
+            {
+                "eeg_channels": _OPENBCI_EEG,
+                "accel_channels": UnitCitation(
+                    "g", LIBRARY_CODE, f"{_BF}openbci/cyton.cpp:55, :118-120 (0.002 / 16 g per LSB)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # GANGLION_BOARD
+        1: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion.h:25, openbci/ganglion.cpp:450-452",
+                ),
+                "accel_channels": UnitCitation(
+                    "g",
+                    LIBRARY_CODE,
+                    f"{_BF}openbci/inc/ganglion.h:24 (0.016), openbci/ganglion.cpp:417-423",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # CYTON_DAISY_BOARD
+        2: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy.cpp:103-105, :120-122"
+                ),
+                "accel_channels": UnitCitation(
+                    "g", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy.cpp:55, :154-169 (pairs averaged)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # CROWN_BOARD
+        23: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    VENDOR_STATEMENT,
+                    "https://neurosity.co/guides/best-developer-use-cases-neurosity-sdk (retrieved "
+                    "2026-12-05), the guide's table row for the raw EEG stream; BrainFlow copies "
+                    f"the values unscaled ({_BF}neurosity/notion_osc.cpp:218-219)",
+                    claim=".brainwaves('raw') | Microvolt readings from 8 channels",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # MUSE_2_BOARD, MUSE_S_BOARD
+        38: MappingProxyType(_MUSE),
+        39: MappingProxyType(_MUSE),
+        # EMOTIBIT_BOARD
+        47: MappingProxyType(
+            {
+                "accel_channels": UnitCitation(
+                    "g",
+                    LIBRARY_CODE,
+                    f"{_BF}emotibit/emotibit.cpp:238-248 (AX/AY/AZ); {_EBFW}EmotiBit.cpp:2654",
+                ),
+                "gyro_channels": UnitCitation(
+                    "deg/s",
+                    LIBRARY_CODE,
+                    f"{_BF}emotibit/emotibit.cpp:250 (GX/GY/GZ); {_EBFW}EmotiBit.cpp:2690",
+                ),
+                "ppg_channels": UnitCitation(
+                    "1",
+                    LIBRARY_CODE,
+                    f"{_BF}emotibit/emotibit.cpp:305-315 (PI/PR/PG); {_EBFW}EmotiBit.cpp:2914",
+                ),
+                "eda_channels": UnitCitation(
+                    "uS",
+                    LIBRARY_CODE,
+                    f"{_BF}emotibit/inc/emotibit_defines.h:3 (EA); {_EBFW}EmotiBitEda.cpp:549",
+                ),
+                "temperature_channels": UnitCitation(
+                    "Cel",
+                    LIBRARY_CODE,
+                    f"{_BF}emotibit/emotibit.cpp:352-354 (T1); {_EBFW}EmotiBit.cpp:2831",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+    }
+)
+
+
 @dataclass(frozen=True)
 class RefusedRows:
     """Rows a board declares that the adapter does not stream, and why.
@@ -209,7 +388,7 @@ class RefusedRows:
     rows : tuple[int, ...]
         The refused row indices (rows another key already streams are not listed).
     reason : str
-        Machine-readable reason, such as :data:`UNIT_NOT_CITED`.
+        Machine-readable reason: :data:`UNIT_NOT_CITED` or :data:`RAW_COUNTS_UNCALIBRATED`.
     """
 
     preset: int
@@ -360,12 +539,19 @@ def parse_brainflow_descriptor(
     fallback_rate_hz: float = 0.0,
     *,
     board_id: int | None = None,
+    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
 ) -> BrainFlowPresetLayout | None:
     """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
 
-    Impedance and battery rows stream only when ``board_id`` has a cited unit for them;
-    otherwise they are listed in :attr:`BrainFlowPresetLayout.refused`.
+    Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
+    catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
+    cited unit, and only with a citation. Rows that do not stream are listed in
+    :attr:`BrainFlowPresetLayout.refused`. If ``installed_version`` (by default the installed
+    BrainFlow) is not :data:`AUDITED_BRAINFLOW_VERSION`, a catalogued board has no layout at all.
     """
+    if board_id in CATALOGUED_ROW_CITATIONS and installed_version != AUDITED_BRAINFLOW_VERSION:
+        # Units proved for one release say nothing about another: no row streams.
+        return None
     raw_rate = descr.get("sampling_rate", fallback_rate_hz)
     rate_hz = (
         float(raw_rate)
@@ -406,8 +592,20 @@ def parse_brainflow_descriptor(
         rows = [row for row in _extract_channel_rows(descr.get(descr_key)) if row not in seen_rows]
         return list(dict.fromkeys(rows))
 
+    audited = CATALOGUED_ROW_CITATIONS.get(board_id) if board_id is not None else None
     for descr_key, modality, measure_id, unit_ucum in _BRAINFLOW_MODALITIES:
-        take(unseen(descr_key), modality, measure_id, unit_ucum, None)
+        rows = unseen(descr_key)
+        if audited is not None:
+            # An audited board streams a row only in the unit its citation proves.
+            cited = audited.get(descr_key)
+            if cited is None:
+                if rows:
+                    refused.append(
+                        RefusedRows(preset, descr_key, tuple(rows), RAW_COUNTS_UNCALIBRATED)
+                    )
+                continue
+            unit_ucum = cited.unit_ucum
+        take(rows, modality, measure_id, unit_ucum, None)
     for descr_key in _BOARD_SPECIFIC_KEYS:
         rows = unseen(descr_key)
         if not rows:
@@ -472,6 +670,7 @@ def describe_brainflow_presets(
     *,
     fallback_rate_hz: float = 0.0,
     presets: Collection[int] | None = None,
+    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
 ) -> list[BrainFlowPresetLayout]:
     """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
 
@@ -511,7 +710,9 @@ def describe_brainflow_presets(
             continue
         if not isinstance(descr, Mapping):
             continue
-        layout = parse_brainflow_descriptor(preset, descr, fallback_rate_hz, board_id=board_id)
+        layout = parse_brainflow_descriptor(
+            preset, descr, fallback_rate_hz, board_id=board_id, installed_version=installed_version
+        )
         if layout is None:
             continue
         new_modalities = set(layout.modalities) - covered_modalities
@@ -530,6 +731,7 @@ class BrainFlowAdapter:
         *,
         poll_interval_s: float | None = None,
         playback: BrainFlowPlayback | None = None,
+        installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
     ) -> None:
         """Prepare an unconnected, non-streaming adapter for ``device_info``.
 
@@ -545,6 +747,9 @@ class BrainFlowAdapter:
         playback
             Optional recording of this board to replay through BrainFlow's playback board
             instead of opening the board. Its frames are marked simulated.
+        installed_version
+            The BrainFlow release to check the audited units against; by default the
+            installed one (:data:`INSTALLED_BRAINFLOW_VERSION`).
 
         Raises
         ------
@@ -562,6 +767,7 @@ class BrainFlowAdapter:
             )
         self._info = device_info
         self._playback = playback
+        self._installed_version = installed_version
         self._configured_poll_interval_s = poll_interval_s
         self._active_poll_interval_s = (
             poll_interval_s
@@ -651,7 +857,10 @@ class BrainFlowAdapter:
             board ``-1`` as its synthetic board, so opening one here would answer with
             generated samples under the device's name.
         DeviceHasNoStreamError
-            If the board declares no row this adapter can stream; it is not opened.
+            If the board declares no row this adapter can stream; it is not opened. Its
+            subclass :class:`~fluctara.devices.errors.BrainFlowVersionUnauditedError` is raised
+            when the installed BrainFlow is not the release the board's units were audited
+            against.
         LocalHardwareRuntimeRequiredError
             If the process runs under the hosted production profile where local hardware
             transports are disabled.
@@ -974,11 +1183,24 @@ class BrainFlowAdapter:
         """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
 
         A replay keeps only the presets it has recordings for.
+
+        Raises
+        ------
+        BrainFlowVersionUnauditedError
+            If the board's units were audited against another BrainFlow release. This is
+            checked before the catalogue fallback, which would otherwise stream its EEG rows.
         """
+        if self._info.board_id in CATALOGUED_ROW_CITATIONS:
+            installed = self._installed_version
+            if installed != AUDITED_BRAINFLOW_VERSION:
+                raise BrainFlowVersionUnauditedError(
+                    self._info, installed, AUDITED_BRAINFLOW_VERSION
+                )
         layouts = describe_brainflow_presets(
             self._info.board_id,
             fallback_rate_hz=float(self._info.sample_rate),
             presets=None if self._playback is None else set(self._playback.files),
+            installed_version=self._installed_version,
         )
         if layouts:
             return layouts

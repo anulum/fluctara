@@ -14,6 +14,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-05 — The catalogued BrainFlow boards stream only audited units)
+
+- **Every streamed row is cited.** Each row a catalogued BrainFlow board streams (Cyton, Cyton Daisy, Ganglion, Muse 2, Muse S, Neurosity Crown, EmotiBit) now has a citation that proves its unit. The citations are in `CATALOGUED_ROW_CITATIONS` in the BrainFlow adapter.
+  - Each citation is either **library code** (a commit and file lines in BrainFlow 5.24.0 or the EmotiBit firmware) or a **vendor statement** (a URL and the quoted claim).
+  - Only the Crown's EEG rests on a vendor statement: Neurosity's developer guide (https://neurosity.co/guides/best-developer-use-cases-neurosity-sdk, retrieved 2026-12-05) lists its raw EEG stream as "Microvolt readings from 8 channels".
+- **An uncited row is refused.** A catalogued board's row with no citation is refused as `raw_counts_uncalibrated` and listed in the adapter's `refused_rows`.
+  - No current stream changes. The layouts of all 67 BrainFlow boards, every preset, are identical before and after.
+- **Version gate.** `AUDITED_BRAINFLOW_VERSION` pins the audit to BrainFlow 5.24.0.
+  - The `devices` extra now pins `brainflow==5.24.0` (it allowed `>=5.12.0`).
+  - At runtime, any other installed release refuses every catalogued board with `BrainFlowVersionUnauditedError` (reason `brainflow_version_unaudited`), which names both releases. The check runs before the catalogue's EEG fallback, which would otherwise stream.
+  - A test fails if the installed BrainFlow, or any lock that pins it, differs. The locks are found by content: the three CI locks, the browser and Sphinx CI locks, and the runtime SBOM lock.
+- **Tests.** `tests/integration/test_brainflow_catalogued_unit_audit.py` checks the table against BrainFlow's real descriptors and replays every preset of every catalogued board through the playback board. It also shows that a withdrawn citation keeps its rows out of a real replay.
+
 ### Fixed (2026-12-05 — The seven public facade methods the typed stub changed are documented)
 
 - The native documentation gate failed on main after the stub typed these methods' returns. `BiometricsAnalyzer.analyze_hrv` and `eeg_band_powers`, `ClosedLoopController.evaluate_rules`, `ProtocolRunner.current_target` and `snapshot`, and the module functions `list_protocols` and `brainwave_bands` now carry docstrings. Each states its `None` cases and input requirements as the Rust implementation documents them. No code changed.

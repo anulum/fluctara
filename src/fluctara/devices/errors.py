@@ -79,3 +79,26 @@ class DeviceHasNoStreamError(DeviceNotIntegratedError):
             f"{info.display_name} declares no row this adapter can stream, so it was not opened.",
         )
         self.info = info
+
+
+class BrainFlowVersionUnauditedError(DeviceHasNoStreamError):
+    """The installed BrainFlow is not the release this board's units were audited against.
+
+    A driver can change its scaling between releases, so units proved for one release say
+    nothing about another: no row of the board streams and it is never opened.
+    """
+
+    #: Machine-readable reason, the same for every board this refuses.
+    reason = "brainflow_version_unaudited"
+
+    def __init__(self, info: DeviceInfo, installed: str | None, audited: str) -> None:
+        """Name the device and both releases."""
+        found = f"BrainFlow {installed} is installed" if installed else "no BrainFlow is installed"
+        RuntimeError.__init__(
+            self,
+            f"{info.display_name} was not opened: its units were audited against BrainFlow "
+            f"{audited}, and {found}.",
+        )
+        self.info = info
+        self.installed = installed
+        self.audited = audited
