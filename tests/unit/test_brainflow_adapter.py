@@ -14,7 +14,13 @@ flag and BoardShim/BrainFlowInputParams symbols for mocks.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 import time
+from collections.abc import Callable
+from importlib.resources.abc import Traversable
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, Mock
 
@@ -28,6 +34,8 @@ from fluctara.devices.catalog import (
     DeviceType,
     IntegrationStatus,
 )
+from fluctara.devices.neuro import brainflow_adapter
+from tests.unit._module_copy import fresh_copy
 
 #: A local BrainFlow path, which is what the adapter requires before it opens a board.
 _LOCAL_PATH = DevicePath(
@@ -57,29 +65,84 @@ def _make_info(dtype: DeviceType = DeviceType.OPENBCI_CYTON, **kw: object) -> De
 
 
 class TestBrainFlowAdapter:
-    def test_connect_raises_without_brainflow(self) -> None:
-        from fluctara.devices.neuro import brainflow_adapter
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
+    """Lifecycle, import-fallback, and polling tests for BrainFlowAdapter."""
 
-        original = brainflow_adapter.HAS_BRAINFLOW
-        try:
-            brainflow_adapter.HAS_BRAINFLOW = False
-            adapter = BrainFlowAdapter(_make_info())
-            with pytest.raises(RuntimeError, match="brainflow not installed"):
-                adapter.connect()
-        finally:
-            brainflow_adapter.HAS_BRAINFLOW = original
+    def test_connect_raises_without_brainflow(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Absent brainflow degrades HAS_BRAINFLOW to False at import and refuses connect()."""
+        copy = fresh_copy(
+            brainflow_adapter,
+            monkeypatch,
+            modules={"brainflow": None, "brainflow.board_shim": None},
+        )
+        assert copy.HAS_BRAINFLOW is False
+        transport_errors = copy._TRANSPORT_ERRORS
+        assert transport_errors == (OSError,)
+        assert copy.describe_brainflow_presets(0) == []
+        with pytest.raises(RuntimeError, match="brainflow not installed"):
+            copy.BrainFlowAdapter(_make_info()).connect()
+
+        monkeypatch.setattr(brainflow_adapter, "HAS_BRAINFLOW", False)
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+        with pytest.raises(RuntimeError, match="brainflow not installed"):
+            adapter.connect()
 
     @pytest.mark.parametrize("crash_site", ["construction", "prepare_session"])
-    def test_connect_degrades_import_crash_inside_brainflow(self, crash_site: Any) -> None:
+    def test_connect_degrades_import_crash_inside_brainflow(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        crash_site: Any,
+    ) -> None:
+        """DLL loader import crashes degrade to RuntimeError and Python 3.11 patches files()."""
         # brainflow lazily imports pkg_resources in its DLL-loader singletons
         # (BoardShim.__init__ AND BoardControllerDLL.__init__ reached from
         # prepare_session) and setuptools >= 81 no longer ships it — an
         # importable brainflow can still blow up at either site. The adapter
         # must keep its contract (RuntimeError), not leak ModuleNotFoundError.
-        from fluctara.devices.neuro import brainflow_adapter
-
-        _brainflow_adapter_any: Any = brainflow_adapter
+        if crash_site == "construction":
+            pkg_dir = tmp_path / "brainflow"
+            pkg_dir.mkdir()
+            init_file = pkg_dir / "__init__.py"
+            init_file.write_text("", encoding="utf-8")
+            spec = importlib.util.spec_from_file_location(
+                "brainflow",
+                init_file,
+                submodule_search_locations=[str(pkg_dir)],
+            )
+            assert spec is not None
+            fake_pkg = importlib.util.module_from_spec(spec)
+            fake_shim = ModuleType("brainflow.board_shim")
+            fake_shim.__dict__.update(
+                {
+                    "BoardIds": MagicMock(),
+                    "BoardShim": MagicMock(),
+                    "BrainFlowError": RuntimeError,
+                    "BrainFlowInputParams": MagicMock(),
+                }
+            )
+            fake_filter = ModuleType("brainflow.data_filter")
+            fake_ml = ModuleType("brainflow.ml_model")
+            with monkeypatch.context() as py311_mp:
+                py311_mp.setattr(sys, "version_info", (3, 11, 9, "final", 0))
+                py311_copy = fresh_copy(
+                    brainflow_adapter,
+                    py311_mp,
+                    modules={
+                        "brainflow": fake_pkg,
+                        "brainflow.board_shim": fake_shim,
+                        "brainflow.data_filter": fake_filter,
+                        "brainflow.ml_model": fake_ml,
+                    },
+                )
+                assert py311_copy.HAS_BRAINFLOW is True
+                package_files: Callable[[str], Traversable] = py311_copy._brainflow_package_files
+                assert fake_shim.__dict__["files"] is package_files
+                assert fake_filter.__dict__["files"] is package_files
+                assert fake_ml.__dict__["files"] is package_files
+                py311_mp.setitem(sys.modules, "brainflow", fake_pkg)
+                resolved = package_files("brainflow.board_shim")
+                assert Path(str(resolved)) == pkg_dir
+                assert resolved.joinpath("__init__.py").is_file()
 
         crash = ModuleNotFoundError("No module named 'pkg_resources'")
         if crash_site == "construction":
@@ -88,47 +151,35 @@ class TestBrainFlowAdapter:
             mock_board_instance = MagicMock()
             mock_board_instance.prepare_session.side_effect = crash
             mock_board_cls = MagicMock(return_value=mock_board_instance)
-        original_has = brainflow_adapter.HAS_BRAINFLOW
-        original_params = getattr(brainflow_adapter, "BrainFlowInputParams", None)
-        original_board = getattr(brainflow_adapter, "BoardShim", None)
-        try:
-            brainflow_adapter.HAS_BRAINFLOW = True
-            _brainflow_adapter_any.BrainFlowInputParams = MagicMock()
-            _brainflow_adapter_any.BoardShim = mock_board_cls
 
-            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
-            with pytest.raises(RuntimeError, match="brainflow unusable"):
-                adapter.connect()
-            assert adapter.is_connected is False
-            assert adapter._board is None
-        finally:
-            brainflow_adapter.HAS_BRAINFLOW = original_has
-            if original_params is not None:
-                _brainflow_adapter_any.BrainFlowInputParams = original_params
-            if original_board is not None:
-                _brainflow_adapter_any.BoardShim = original_board
+        monkeypatch.setattr(brainflow_adapter, "HAS_BRAINFLOW", True)
+        monkeypatch.setattr(brainflow_adapter, "BrainFlowInputParams", MagicMock(), raising=False)
+        monkeypatch.setattr(brainflow_adapter, "BoardShim", mock_board_cls, raising=False)
+
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+        with pytest.raises(RuntimeError, match="brainflow unusable"):
+            adapter.connect()
+        assert adapter.is_connected is False
+        assert adapter._board is None
 
     def test_initial_properties(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Fresh BrainFlowAdapter starts disconnected, idle, and with zero received samples."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         assert adapter.is_connected is False
         assert adapter.is_streaming is False
         assert adapter.samples_received == 0
 
     def test_disconnect_when_not_connected(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Disconnecting an unconnected adapter is a safe no-op."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         # disconnect should not raise even when not connected
         adapter.disconnect()
         assert adapter.is_connected is False
         assert adapter._board is None
 
     def test_disconnect_stops_stream_and_releases(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Disconnecting an active session stops streaming and releases the board handle."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         mock_board = MagicMock()
         adapter._board = mock_board
         adapter._connected = True
@@ -141,17 +192,15 @@ class TestBrainFlowAdapter:
         mock_board.release_session.assert_called_once()
 
     def test_stop_stream_when_not_streaming(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Stopping an idle adapter succeeds without raising."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         # stop_stream should not raise
         adapter.stop_stream()
         assert adapter.is_streaming is False
 
     def test_stop_stream_with_board_and_thread(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Stopping an active stream joins the poll thread and stops the board stream."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         mock_board = MagicMock()
         adapter._board = mock_board
         adapter._streaming = True
@@ -165,17 +214,13 @@ class TestBrainFlowAdapter:
         assert adapter.is_streaming is False
 
     def test_start_stream_raises_when_not_connected(self) -> None:
-        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
-
-        adapter = BrainFlowAdapter(_make_info())
+        """Starting a stream prior to connect() raises RuntimeError."""
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
         with pytest.raises(RuntimeError, match="Not connected"):
             adapter.start_stream(lambda d: None)
 
-    def test_connect_with_mocked_brainflow(self) -> None:
-        from fluctara.devices.neuro import brainflow_adapter
-
-        _brainflow_adapter_any: Any = brainflow_adapter
-
+    def test_connect_with_mocked_brainflow(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Connecting forwards serial port and MAC address parameters and prepares the session."""
         mock_params_cls = MagicMock()
         mock_params_instance = MagicMock()
         mock_params_cls.return_value = mock_params_instance
@@ -184,27 +229,18 @@ class TestBrainFlowAdapter:
         mock_board_instance = MagicMock()
         mock_board_cls.return_value = mock_board_instance
 
-        original_has = brainflow_adapter.HAS_BRAINFLOW
-        original_params = getattr(brainflow_adapter, "BrainFlowInputParams", None)
-        original_board = getattr(brainflow_adapter, "BoardShim", None)
+        monkeypatch.setattr(brainflow_adapter, "HAS_BRAINFLOW", True)
+        monkeypatch.setattr(
+            brainflow_adapter, "BrainFlowInputParams", mock_params_cls, raising=False
+        )
+        monkeypatch.setattr(brainflow_adapter, "BoardShim", mock_board_cls, raising=False)
 
-        try:
-            brainflow_adapter.HAS_BRAINFLOW = True
-            _brainflow_adapter_any.BrainFlowInputParams = mock_params_cls
-            _brainflow_adapter_any.BoardShim = mock_board_cls
+        adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
+        adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
 
-            adapter = brainflow_adapter.BrainFlowAdapter(_make_info())
-            adapter.connect(serial_port="/dev/ttyUSB0", mac_address="AA:BB:CC:DD:EE:FF")
-
-            assert adapter.is_connected is True
-            assert mock_params_instance.serial_port is not None
-            mock_board_instance.prepare_session.assert_called_once()
-        finally:
-            brainflow_adapter.HAS_BRAINFLOW = original_has
-            if original_params is not None:
-                _brainflow_adapter_any.BrainFlowInputParams = original_params
-            if original_board is not None:
-                _brainflow_adapter_any.BoardShim = original_board
+        assert adapter.is_connected is True
+        assert mock_params_instance.serial_port is not None
+        mock_board_instance.prepare_session.assert_called_once()
 
     def test_start_stream_and_poll_loop(self) -> None:
         """Test start_stream launches a thread that calls _poll_loop."""

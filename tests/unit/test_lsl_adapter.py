@@ -29,6 +29,7 @@ from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import lsl_adapter
 from fluctara.devices.neuro.lsl_adapter import LslAdapter, _to_channel_major
+from tests.unit._module_copy import fresh_copy
 
 
 def _fake_stream(*, stream_type: str = "EEG", name: str = "MuseEEG", srate: float = 256.0) -> Any:
@@ -55,13 +56,24 @@ def _install_fake_pylsl(monkeypatch: Any, *, streams: Any, chunk: Any = None) ->
 
 
 class TestConnect:
+    """Stream discovery, filtering, and missing-dependency refusal tests for LslAdapter."""
+
     def test_not_installed_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Absent pylsl degrades HAS_PYLSL to False at import and refuses connect()."""
+        copy = fresh_copy(lsl_adapter, monkeypatch, modules={"pylsl": None})
+        assert copy.HAS_PYLSL is False
+        transport_errors = copy._TRANSPORT_ERRORS
+        assert transport_errors == (OSError,)
+        with pytest.raises(RuntimeError, match="pylsl not installed"):
+            copy.LslAdapter().connect()
+
         monkeypatch.setattr(lsl_adapter, "HAS_PYLSL", False)
         adapter = LslAdapter()
         with pytest.raises(RuntimeError, match="pylsl not installed"):
             adapter.connect()
 
     def test_resolves_and_opens_inlet(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Connecting to a matching stream opens the inlet and records nominal sample rate."""
         _install_fake_pylsl(monkeypatch, streams=[_fake_stream(srate=256.0)])
         adapter = LslAdapter(stream_type="EEG")
         adapter.connect()
@@ -69,6 +81,7 @@ class TestConnect:
         assert adapter.sample_rate == 256.0
 
     def test_filters_by_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Connecting with a name filter selects the matching stream from candidates."""
         streams = [_fake_stream(name="Other"), _fake_stream(name="Muse")]
         _install_fake_pylsl(monkeypatch, streams=streams)
         adapter = LslAdapter(name="Muse")
@@ -76,12 +89,14 @@ class TestConnect:
         assert adapter.is_connected is True
 
     def test_no_matching_type_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Connecting raises RuntimeError when no resolved stream matches the requested type."""
         _install_fake_pylsl(monkeypatch, streams=[_fake_stream(stream_type="ECG")])
         adapter = LslAdapter(stream_type="EEG")
         with pytest.raises(RuntimeError, match="no LSL stream found"):
             adapter.connect()
 
     def test_no_matching_name_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Connecting raises RuntimeError when no resolved stream matches the requested name."""
         _install_fake_pylsl(monkeypatch, streams=[_fake_stream(name="Other")])
         adapter = LslAdapter(name="Muse")
         with pytest.raises(RuntimeError, match="no LSL stream found"):
@@ -89,7 +104,10 @@ class TestConnect:
 
 
 class TestLifecycle:
+    """Connection teardown and pre-connect guard tests for LslAdapter."""
+
     def test_disconnect_closes_inlet(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Disconnecting an active adapter closes its inlet and marks it disconnected."""
         _, inlet = _install_fake_pylsl(monkeypatch, streams=[_fake_stream()])
         adapter = LslAdapter()
         adapter.connect()
@@ -98,12 +116,14 @@ class TestLifecycle:
         inlet.close_stream.assert_called_once()
 
     def test_disconnect_without_connect_is_safe(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Disconnecting before any connection leaves the adapter disconnected without raising."""
         monkeypatch.setattr(lsl_adapter, "HAS_PYLSL", False)
         adapter = LslAdapter()
         adapter.disconnect()
         assert adapter.is_connected is False
 
     def test_start_stream_requires_connect(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Starting a stream before connect() raises RuntimeError."""
         monkeypatch.setattr(lsl_adapter, "HAS_PYLSL", False)
         adapter = LslAdapter()
         with pytest.raises(RuntimeError, match="Not connected"):
@@ -111,7 +131,10 @@ class TestLifecycle:
 
 
 class TestStreaming:
+    """Polling thread emission and empty-chunk handling tests for LslAdapter."""
+
     def test_emits_channel_major_packets(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Non-empty LSL chunks emit channel-major canonical frames and count samples."""
         # Two samples of two channels each -> transposed to two channels.
         chunk = [[1.0, 2.0], [3.0, 4.0]]
         _install_fake_pylsl(monkeypatch, streams=[_fake_stream(srate=128.0)], chunk=chunk)
@@ -141,6 +164,7 @@ class TestStreaming:
         assert adapter.samples_received >= 2
 
     def test_skips_empty_chunks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Empty LSL poll responses deliver no frames and keep sample count at zero."""
         _install_fake_pylsl(monkeypatch, streams=[_fake_stream()], chunk=[])
         adapter = LslAdapter()
         adapter.connect()
@@ -155,7 +179,10 @@ class TestStreaming:
 
 
 class TestTranspose:
+    """Sample-major to channel-major matrix transposition tests."""
+
     def test_channel_major(self) -> None:
+        """Multi-sample chunks transpose into one list per channel."""
         assert _to_channel_major([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]) == [
             [1.0, 4.0],
             [2.0, 5.0],
@@ -163,4 +190,5 @@ class TestTranspose:
         ]
 
     def test_single_sample(self) -> None:
+        """Single-sample chunks transpose into single-element channel lists."""
         assert _to_channel_major([[7.0, 8.0]]) == [[7.0], [8.0]]
