@@ -307,8 +307,6 @@ class AdaptiveProtocolTuner:
             ResponsePattern.NEUROFEEDBACK: _cat_avg("neuro"),
         }
         vals = list(cats.values())
-        if not vals:
-            return ResponsePattern.MULTIMODAL
         mean = sum(vals) / len(vals)
         variance = sum((v - mean) ** 2 for v in vals) / len(vals)
         if variance < 0.05:

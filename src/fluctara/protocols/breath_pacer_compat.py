@@ -803,28 +803,36 @@ class BreathPacerCompatibilityService:
                 "duration": round(dur, 3),
                 "cycle_count": int(cycles),
             }
-        phases: list[tuple[str, float]] = [(BreathPhase.INHALE.value, float(pattern["inhale"]))]
-        if pattern.get("has_double_inhale"):
-            phases.append(
-                (
-                    BreathPhase.INHALE2.value,
-                    float(pattern.get("inhale2", pattern["inhale"])),
-                )
+        candidates: list[tuple[str, float]] = [
+            (BreathPhase.INHALE.value, float(pattern.get("inhale", 0.0))),
+            (
+                BreathPhase.INHALE2.value,
+                float(pattern.get("inhale2", pattern.get("inhale", 0.0))),
             )
-        elif float(pattern.get("hold_in", 0.0)) > 0:
-            phases.append((BreathPhase.HOLD_IN.value, float(pattern["hold_in"])))
-        phases.append((BreathPhase.EXHALE.value, float(pattern["exhale"])))
-        if float(pattern.get("hold_out", 0.0)) > 0:
-            phases.append((BreathPhase.HOLD_OUT.value, float(pattern["hold_out"])))
+            if pattern.get("has_double_inhale")
+            else (BreathPhase.HOLD_IN.value, float(pattern.get("hold_in", 0.0))),
+            (BreathPhase.EXHALE.value, float(pattern.get("exhale", 0.0))),
+            (BreathPhase.HOLD_OUT.value, float(pattern.get("hold_out", 0.0))),
+        ]
+        phases = [(phase, duration) for phase, duration in candidates if duration > 0.0]
+        cycle_duration = 0.0
+        for _, duration in phases:
+            cycle_duration += duration
+        if not phases or cycle_duration < 1e-12:
+            return {
+                "phase": BreathPhase.INHALE.value,
+                "progress": 0.0,
+                "duration": 0.0,
+                "cycle_count": 0,
+            }
 
-        cycle_duration = sum(duration for _, duration in phases)
-        cycle_position = elapsed % cycle_duration if cycle_duration else 0.0
-        session_cycles = int(elapsed / cycle_duration) if cycle_duration else 0
+        cycle_position = elapsed % cycle_duration
+        session_cycles = int(elapsed / cycle_duration)
 
         accumulated = 0.0
-        for phase, duration in phases:
+        for phase, duration in phases[:-1]:
             if cycle_position < accumulated + duration:
-                progress = 0.0 if duration == 0 else (cycle_position - accumulated) / duration
+                progress = (cycle_position - accumulated) / duration
                 return {
                     "phase": phase,
                     "progress": round(progress, 3),
@@ -833,9 +841,10 @@ class BreathPacerCompatibilityService:
                 }
             accumulated += duration
         final_phase, final_duration = phases[-1]
+        final_progress = min(1.0, max(0.0, (cycle_position - accumulated) / final_duration))
         return {
             "phase": final_phase,
-            "progress": 1.0,
+            "progress": round(final_progress, 3),
             "duration": round(final_duration, 3),
             "cycle_count": session_cycles,
         }

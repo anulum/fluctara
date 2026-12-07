@@ -38,32 +38,40 @@ from fluctara.protocols.cross_modal import (
     SyncMode,
     golden_ratio_set,
 )
+from tests.unit._module_copy import fresh_copy
 from tests.unit._perf_budget import perf_budget
 
 
 class TestPhaseLockLoop:
+    """Digital PI phase-locked loop update, clamping, wrapping, and reset."""
+
     def test_update(self) -> None:
+        """A single PI step returns a finite floating-point correction."""
         pll = PhaseLockLoop(kp=0.3, ki=0.05, bandwidth=1.0)
         correction = pll.update(1.0, 0.5, 0.02)
         assert isinstance(correction, float)
 
     def test_update_clamps_bandwidth(self) -> None:
+        """Large phase errors clamp corrections to the configured bandwidth."""
         pll = PhaseLockLoop(kp=10.0, ki=0.0, bandwidth=0.5)
         correction = pll.update(math.pi, 0, 0.1)
         assert abs(correction) <= 0.5
 
     def test_reset(self) -> None:
+        """Resetting clears the accumulated integral term."""
         pll = PhaseLockLoop()
         pll.update(1.0, 0.0, 0.1)
         pll.reset()
         assert pll._integral == 0.0
 
     def test_phase_wrapping(self) -> None:
+        """Phase differences across the 0/2π seam wrap to the shortest arc."""
         pll = PhaseLockLoop()
         correction = pll.update(0.1, 2 * math.pi - 0.1, 0.02)
         assert isinstance(correction, float)
 
     def test_integral_clamp(self) -> None:
+        """Repeated large errors saturate the integrator within ±π."""
         pll = PhaseLockLoop(kp=0.1, ki=1.0, bandwidth=10.0)
         for _ in range(100):
             pll.update(math.pi, 0, 0.1)
@@ -71,7 +79,10 @@ class TestPhaseLockLoop:
 
 
 class TestFrequencyTracker:
+    """Phase-unwrapped frequency estimation and window retention."""
+
     def test_estimate_insufficient_data(self) -> None:
+        """Fewer than three phase samples return ``None``."""
         ft = FrequencyTracker()
         assert ft.estimate() is None
         ft.add(0, 0)
@@ -80,6 +91,7 @@ class TestFrequencyTracker:
         assert ft.estimate() is None
 
     def test_estimate_with_data(self) -> None:
+        """Wrapped phase samples at 10 Hz recover the frequency within 2 Hz."""
         ft = FrequencyTracker()
         freq = 10.0
         for i in range(20):
@@ -91,6 +103,7 @@ class TestFrequencyTracker:
         assert abs(est - freq) < 2.0
 
     def test_estimate_zero_dt(self) -> None:
+        """Identical timestamps avoid division by zero and return ``None``."""
         ft = FrequencyTracker()
         ft.add(0, 1.0)
         ft.add(0.5, 1.0)
@@ -98,6 +111,7 @@ class TestFrequencyTracker:
         assert ft.estimate() is None
 
     def test_window_limit(self) -> None:
+        """The sliding phase deque retains at most ``window`` entries."""
         ft = FrequencyTracker(window=5)
         for i in range(10):
             ft.add(float(i), float(i))
@@ -105,10 +119,14 @@ class TestFrequencyTracker:
 
 
 class TestCrossModalSynchronizer:
+    """Master clock, modality registration, sync modes, and status reporting."""
+
     def setup_method(self) -> Any:
+        """Create a fresh synchroniser before each test."""
         self.engine = CrossModalSynchronizer()
 
     def test_register(self) -> None:
+        """Registering a modality records its frequency, offset, and harmonic ratio."""
         state = self.engine.register("audio", frequency=10.0, phase_offset=0.1, harmonic_ratio=2.0)
         assert state.modality_id == "audio"
         assert state.target_frequency == 10.0
@@ -116,15 +134,18 @@ class TestCrossModalSynchronizer:
         assert state.harmonic_ratio == 2.0
 
     def test_unregister(self) -> None:
+        """Unregistering removes the modality from status snapshots."""
         self.engine.register("audio")
         self.engine.unregister("audio")
         status = self.engine.get_status()
         assert "audio" not in status["modalities"]
 
     def test_unregister_nonexistent(self) -> None:
+        """Unregistering an unknown identifier is a silent no-op."""
         self.engine.unregister("nonexistent")
 
     def test_set_master_frequency(self) -> None:
+        """Master frequency updates are reflected on properties and status."""
         self.engine.set_master_frequency(20.0)
         assert self.engine.master_frequency == 20.0
         assert self.engine.master_phase == 0.0
@@ -133,17 +154,20 @@ class TestCrossModalSynchronizer:
         assert status["master_frequency"] == 20.0
 
     def test_set_master_frequency_clamps(self) -> None:
+        """Master frequency clamps strictly to 0.1–100.0 Hz."""
         self.engine.set_master_frequency(0.01)
         assert self.engine._master_freq == 0.1
         self.engine.set_master_frequency(200.0)
         assert self.engine._master_freq == 100.0
 
     def test_set_sync_mode(self) -> None:
+        """Switching sync mode updates the active mode attribute."""
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.HARMONIC)
         assert self.engine._sync_mode == SyncMode.HARMONIC
 
     def test_set_sync_mode_resets_plls(self) -> None:
+        """Switching sync mode zeroes every modality's PLL integrator."""
         self.engine.register("audio")
         pll = self.engine._plls["audio"]
         pll.update(1.0, 0.0, 0.1)
@@ -151,21 +175,25 @@ class TestCrossModalSynchronizer:
         assert pll._integral == 0.0
 
     def test_update_phase(self) -> None:
+        """Measured phase updates store ``actual_phase`` on the modality state."""
         self.engine.register("audio")
         self.engine.update_phase("audio", 1.5)
         state = self.engine._modalities["audio"]
         assert state.actual_phase == 1.5
 
     def test_update_phase_nonexistent(self) -> None:
+        """Phase updates for unregistered modalities are ignored."""
         self.engine.update_phase("nonexistent", 1.0)
 
     def test_update_phase_with_frequency_estimation(self) -> None:
+        """Repeated phase updates feed the modality frequency tracker."""
         self.engine.register("audio")
         for i in range(25):
             phase = (i * 0.5) % (2 * math.pi)
             self.engine.update_phase("audio", phase)
 
     def test_tick_phase_locked(self) -> None:
+        """Phase-locked ticking emits master frequency, corrections, and quality."""
         self.engine.register("audio", frequency=10.0)
         result = self.engine.tick()
         assert "master_frequency" in result
@@ -174,6 +202,7 @@ class TestCrossModalSynchronizer:
         assert result["sync_mode"] == "phase_locked"
 
     def test_tick_harmonic_mode(self) -> None:
+        """Harmonic mode tracks the scaled master phase and reports corrections."""
         self.engine.register("audio", harmonic_ratio=2.0)
         self.engine.set_sync_mode(SyncMode.HARMONIC)
         result = self.engine.tick()
@@ -181,6 +210,7 @@ class TestCrossModalSynchronizer:
         assert "audio" in result["corrections"]
 
     def test_tick_frequency_locked(self) -> None:
+        """Frequency-locked mode reports zero phase correction."""
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
         result = self.engine.tick()
@@ -188,16 +218,19 @@ class TestCrossModalSynchronizer:
         assert result["corrections"]["audio"]["phase_correction"] == 0.0
 
     def test_tick_adaptive_mode(self) -> None:
+        """Adaptive mode ticks cleanly and labels the mode as adaptive."""
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.ADAPTIVE)
         result = self.engine.tick()
         assert result["sync_mode"] == "adaptive"
 
     def test_tick_no_modalities(self) -> None:
+        """Ticking without registered modalities returns an empty corrections map."""
         result = self.engine.tick()
         assert result["corrections"] == {}
 
     def test_get_status(self) -> None:
+        """Status lists every registered modality."""
         self.engine.register("audio", frequency=10.0)
         self.engine.register("visual", frequency=20.0)
         status = self.engine.get_status()
@@ -205,11 +238,13 @@ class TestCrossModalSynchronizer:
         assert "visual" in status["modalities"]
 
     def test_quality_levels(self) -> None:
+        """Tick quality belongs to the four graded quality labels."""
         self.engine.register("audio")
         result = self.engine.tick()
         assert result["quality"] in ("excellent", "good", "fair", "poor")
 
     def test_phase_error_reflects_true_misalignment_not_correction(self) -> None:
+        """Phase error degrees measure the wrapped gap rather than the PI output."""
         # phase_error_deg is the wrapped target-vs-actual phase gap, not the PI
         # correction magnitude: a modality sitting on the master phase reads ~0°,
         # one held half a cycle away reads ~180°.
@@ -223,6 +258,7 @@ class TestCrossModalSynchronizer:
         assert result["corrections"]["opposed"]["phase_error_deg"] == pytest.approx(180.0, abs=1.0)
 
     def test_frequency_locked_reports_zero_phase_error(self) -> None:
+        """Frequency lock reports 0° phase error even when phase is antiphase."""
         self.engine.register("audio")
         self.engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
         self.engine.update_phase("audio", math.pi)  # would be a big error if phase-tracked
@@ -232,7 +268,10 @@ class TestCrossModalSynchronizer:
 
 
 class TestCrossModalStandalone:
+    """Golden-ratio ladders, built-in patterns, Schumann harmonics, and Solfeggio constants."""
+
     def test_golden_ratio_set(self) -> None:
+        """Golden-ratio progression starts at base and increases monotonically."""
         result = golden_ratio_set(10.0, levels=4)
         assert len(result) == 4
         assert result[0] == 10.0
@@ -240,6 +279,7 @@ class TestCrossModalStandalone:
             assert result[i] > result[i - 1]
 
     def test_golden_ratio_set_single(self) -> None:
+        """Single-level progressions return ``[base]`` and reject invalid bounds."""
         result = golden_ratio_set(5.0, levels=1)
         assert result == [5.0]
         for bad_base in (0.0, -5.0, float("nan"), float("inf")):
@@ -250,6 +290,7 @@ class TestCrossModalStandalone:
                 golden_ratio_set(8.0, levels=bad_levels)
 
     def test_patterns_exist(self) -> None:
+        """Core cross-modal preset patterns are defined in ``PATTERNS``."""
         assert "deep_theta" in PATTERNS
         assert "alpha_flow" in PATTERNS
         assert "gamma_40_sync" in PATTERNS
@@ -269,6 +310,7 @@ class TestCrossModalStandalone:
         assert SCHUMANN_HARMONICS == [7.83, 14.3, 20.8, 27.3, 33.8]
 
     def test_solfeggio(self) -> None:
+        """Solfeggio table maps expected reference frequencies."""
         assert SOLFEGGIO["ut"] == 396
         assert SOLFEGGIO["mi"] == 528
 
@@ -277,6 +319,9 @@ class TestPythonFallbacks:
     """Force the Python PLL/tracker (Rust disabled) so the fallback maths runs."""
 
     def test_pll_python_pi_correction(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Absent compiled engine selects Python PLL and clamps PI corrections."""
+        without = fresh_copy(cross_modal, monkeypatch, modules={"fluctara_engine": None})
+        assert without._HAS_RUST is False
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         pll = PhaseLockLoop(kp=0.3, ki=0.05, bandwidth=1.0)
         assert pll._rust is None
@@ -286,11 +331,13 @@ class TestPythonFallbacks:
         assert pll._integral == 0.0
 
     def test_pll_python_bandwidth_clamp(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Python PLL clamps large proportional steps to bandwidth."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         pll = PhaseLockLoop(kp=10.0, ki=0.0, bandwidth=0.5)
         assert abs(pll.update(math.pi, 0.0, 0.1)) <= 0.5
 
     def test_tracker_python_estimate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Python frequency tracker recovers 10 Hz from wrapped phase samples."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         assert ft._rust is None
@@ -302,6 +349,7 @@ class TestPythonFallbacks:
         assert abs(est - 10.0) < 2.0
 
     def test_tracker_python_insufficient(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Python frequency tracker returns ``None`` with fewer than three samples."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         assert ft.estimate() is None
@@ -310,6 +358,7 @@ class TestPythonFallbacks:
         assert ft.estimate() is None
 
     def test_tracker_python_zero_dt(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Python frequency tracker returns ``None`` when total elapsed time is zero."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         ft = FrequencyTracker()
         ft.add(0.0, 1.0)
@@ -328,15 +377,18 @@ class TestPhaseLockingValue:
 
     @pytest.mark.skipif(not cross_modal._HAS_RUST, reason="requires the Rust extension")
     def test_plv_rust_bounded(self) -> None:
+        """Compiled engine PLV lies inside the unit interval."""
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert 0.0 <= plv <= 1.0
 
     def test_plv_identical_phases_lock(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Identical phase sequences lock to 1.0 on the NumPy floor."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0, 3.0])
         assert plv == pytest.approx(1.0)
 
     def test_plv_constant_offset_still_locks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A constant phase offset still produces a PLV of 1.0."""
         # A fixed phase lag is still perfect locking — the magnitude ignores the offset.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         stim = [0.0, 1.0, 2.0, 3.0]
@@ -344,24 +396,28 @@ class TestPhaseLockingValue:
         assert CrossModalSynchronizer.phase_locking_value(stim, resp) == pytest.approx(1.0)
 
     def test_plv_alternating_diff_cancels(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Alternating 0 and π phase differences cancel to 0.0."""
         # diffs [0, π] → mean cos = 0, mean sin = 0 → PLV = 0.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi], [0.0, 0.0])
         assert plv == pytest.approx(0.0, abs=1e-12)
 
     def test_plv_partial_locking_hand_value(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Orthogonal differences [0, π/2] match the analytical value sqrt(0.5)."""
         # diffs [0, π/2] → mean cos = 0.5, mean sin = 0.5 → PLV = sqrt(0.5).
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, math.pi / 2], [0.0, 0.0])
         assert plv == pytest.approx(math.sqrt(0.5))
 
     def test_plv_truncates_to_shared_length(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Mismatched phase lists truncate to their common prefix length."""
         # Extra samples on one side are ignored; the shared prefix locks perfectly.
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         plv = CrossModalSynchronizer.phase_locking_value([0.0, 1.0, 2.0], [0.0, 1.0])
         assert plv == pytest.approx(1.0)
 
     def test_plv_empty_is_zero(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Empty phase arrays yield a PLV of 0.0."""
         monkeypatch.setattr(cross_modal, "_HAS_RUST", False)
         assert CrossModalSynchronizer.phase_locking_value([], []) == 0.0
         assert CrossModalSynchronizer.phase_locking_value([1.0], []) == 0.0
@@ -371,6 +427,7 @@ class TestCrossModalPerformance:
     """tick() runs the PLL across modalities at 50 Hz; keep it cheap."""
 
     def test_tick_budget(self) -> None:
+        """5,000 three-modality ticks finish within the wall-clock budget."""
         engine = CrossModalSynchronizer()
         for mid in ("audio", "visual", "haptic"):
             engine.register(mid, frequency=10.0)
@@ -384,6 +441,8 @@ class TestCrossModalPerformance:
 
 
 class TestSchumannModes:
+    """Published Schumann resonance table invariants and cross-module reuse."""
+
     def test_every_mode_quotes_a_value_inside_its_published_range(self) -> None:
         """Each mode's quoted frequency lies inside the spread reported for it."""
         from fluctara.protocols.schumann import SCHUMANN_MODES

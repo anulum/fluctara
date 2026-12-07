@@ -237,12 +237,11 @@ class CrossModalSynchronizer:
         if not state:
             return
         state.actual_phase = actual_phase
-        tracker = self._trackers.get(modality_id)
-        if tracker:
-            tracker.add(actual_phase, time.monotonic())
-            est = tracker.estimate()
-            if est is not None:
-                state.actual_frequency = est
+        tracker = self._trackers[modality_id]
+        tracker.add(actual_phase, time.monotonic())
+        est = tracker.estimate()
+        if est is not None:
+            state.actual_frequency = est
 
     def tick(self) -> dict[str, Any]:
         """Advance master clock and compute corrections for all modalities."""

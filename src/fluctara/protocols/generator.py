@@ -189,20 +189,17 @@ class ClinicalProtocolGenerator:
             result["channels"] = 2
             result["peak_l"] = float(peak_l)
             result["peak_r"] = float(peak_r)
-        elif self._rust_binaural is not None:
+        elif self._rust_isochronic is not None:
             # Rust isochronic path for mono
-            if self._rust_isochronic is not None:
-                samples = self._rust_isochronic.generate(
-                    cfg.carrier_frequency,
-                    frequency,
-                    0.8,
-                    0.5,
-                    64,
-                    n_samples,
-                )
-                result["peak"] = float(max(abs(v) for v in samples)) if samples else 0.0
-            else:
-                result["peak"] = 0.8
+            samples = self._rust_isochronic.generate(
+                cfg.carrier_frequency,
+                frequency,
+                0.8,
+                0.5,
+                64,
+                n_samples,
+            )
+            result["peak"] = float(max(abs(v) for v in samples)) if samples else 0.0
         else:
             # NumPy fallback
             t = np.linspace(0, duration_s, n_samples)
