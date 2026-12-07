@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.db.engine import get_session
 from fluctara.notifications.center import NotificationCenter
 from fluctara.notifications.metadata_keys import nested_keys
@@ -25,7 +25,7 @@ from fluctara.notifications.orm_store import ORMNotificationStore
 from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.ws import backplane
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -111,7 +111,9 @@ async def notifications_stream(ws: WebSocket) -> None:
     open (since 2026-11-24; before, they ended the socket, and ``limit: -1`` read every row).
     ``send`` (``context``) and ``evaluate_rules`` (``metrics``) inspect keys at any depth via
     :func:`fluctara.privacy.biometric_routes.is_biometric_name` and require the explicit
-    ``PUR-BIOMETRIC`` choice; without it they answer :data:`BIOMETRIC_CHOICE_REQUIRED`, store
+    ``PUR-BIOMETRIC`` choice; without it they answer
+    :func:`~fluctara.ws.auth.biometric_choice_required_frame` with the gate's coded denial
+    reason, store
     nothing, and keep the socket open (since 2026-11-24).
     """
     auth_user_id = await authenticate_ws(ws)
@@ -177,11 +179,11 @@ async def notifications_stream(ws: WebSocket) -> None:
                 template_id = msg.get("template_id", "system_alert")
                 context = msg.get("context", {})
                 context_dict = context if isinstance(context, dict) else {}
-                if any(
-                    is_biometric_name(key) for key in nested_keys(context_dict)
-                ) and not biometric_choice_given(auth_user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
-                    continue
+                if any(is_biometric_name(key) for key in nested_keys(context_dict)):
+                    send_refusal = biometric_choice_refusal_reason(auth_user_id)
+                    if send_refusal is not None:
+                        await ws.send_json(biometric_choice_required_frame(send_refusal))
+                        continue
                 notif = _send_notification(target, str(template_id), context_dict)
                 payload = {"type": "notification", "data": notif}
                 await broadcast_to_user(target, payload)
@@ -214,11 +216,11 @@ async def notifications_stream(ws: WebSocket) -> None:
             elif action == "evaluate_rules":
                 metrics = msg.get("metrics", {})
                 metrics_dict = metrics if isinstance(metrics, dict) else {}
-                if any(
-                    is_biometric_name(key) for key in nested_keys(metrics_dict)
-                ) and not biometric_choice_given(auth_user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
-                    continue
+                if any(is_biometric_name(key) for key in nested_keys(metrics_dict)):
+                    eval_refusal = biometric_choice_refusal_reason(auth_user_id)
+                    if eval_refusal is not None:
+                        await ws.send_json(biometric_choice_required_frame(eval_refusal))
+                        continue
                 fired = _evaluate_rules(user_id, metrics_dict)
                 for notif in fired:
                     await broadcast_to_user(

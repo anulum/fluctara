@@ -25,7 +25,7 @@ from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.closedloop.provider import reset_coordinators
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
 _EEG = [float((i % 16) - 8) for i in range(256)]
 READING_ROUTES: tuple[tuple[str, dict[str, Any]], ...] = (
@@ -119,3 +119,23 @@ def test_the_own_loop_refuses_readings_without_the_choice_and_takes_them_with_it
         assert ws.receive_json() == {"type": "started"}
         ws.send_json({"action": "ingest", "data": {"hr_rr_ms": 812.0}})
         assert ws.receive_json()["type"] in ("ingested", "adaptation")
+
+        withdrawn = granted.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawn.status_code == 200
+        assert withdrawn.json() == {"withdrawn": True}
+
+        ws.send_json({"action": "ingest", "data": {"hr_rr_ms": 812.0}})
+        refused_data = ws.receive_json()
+        assert refused_data == biometric_choice_required_frame("withdrawn")
+        assert refused_data["reason"] == "withdrawn"
+        ws.send_json({"action": "ingest", "frame": {"stream_id": "ble.hr"}})
+        refused_frame = ws.receive_json()
+        assert refused_frame == biometric_choice_required_frame("withdrawn")
+        assert refused_frame["reason"] == "withdrawn"
+        # Empty data carries no reading and continues to be accepted after withdrawal.
+        ws.send_json({"action": "ingest", "data": {}})
+        assert ws.receive_json()["type"] in ("ingested", "adaptation")
+
+        rest_refused = granted.post(READING_ROUTES[0][0], json=READING_ROUTES[0][1])
+        assert rest_refused.status_code == 403
+        assert rest_refused.json()["detail"]["reason"] == "withdrawn"

@@ -29,7 +29,9 @@ _token = None
 @pytest.fixture(autouse=True)
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the loop; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.ws.closedloop.biometric_choice_given", lambda user_id: True)
+    monkeypatch.setattr(
+        "fluctara.ws.closedloop.biometric_choice_refusal_reason", lambda user_id: None
+    )
 
 
 def _ws_url(path: str) -> str:

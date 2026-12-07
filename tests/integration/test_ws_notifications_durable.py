@@ -26,7 +26,7 @@ from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import notifications as ws_notifications
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -377,6 +377,12 @@ def test_ws_send_with_biometric_context_needs_choice_and_leaves_with_it(
     assert [item["metadata"] for item in kept] == [plain_context]
     assert _socket_engine_metadata(user_id) == [plain_context]
 
+    with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
+        ws.send_json({"action": "send", "template_id": "system_alert", "context": nested_context})
+        refused_send = ws.receive_json()
+        assert refused_send == biometric_choice_required_frame("withdrawn")
+        assert refused_send["reason"] == "withdrawn"
+
 
 def test_forgetting_socket_notifications_before_any_socket_rendered_one_removes_nothing(
     monkeypatch: pytest.MonkeyPatch,
@@ -436,6 +442,12 @@ def test_ws_evaluate_rules_with_biometric_metric_needs_choice_and_leaves_with_it
     kept = durable_ws_client.get("/api/v1/notifications", headers=headers).json()["notifications"]
     assert [item["metadata"] for item in kept] == [{"streak_days": 3.0}]
     assert _socket_engine_metadata(user_id) == [{"streak_days": 3.0}]
+
+    with durable_ws_client.websocket_connect(_ws_url(user_id)) as ws:
+        ws.send_json({"action": "evaluate_rules", "metrics": {metric: 20}})
+        refused_eval = ws.receive_json()
+        assert refused_eval == biometric_choice_required_frame("withdrawn")
+        assert refused_eval["reason"] == "withdrawn"
 
 
 def test_ws_evaluate_rules_ignores_boolean_and_non_finite_metric_values(

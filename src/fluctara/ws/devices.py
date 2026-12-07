@@ -19,8 +19,16 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from fluctara.api.v1.privacy import biometric_choice_given, device_choice_given
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, DEVICE_CHOICE_REQUIRED, authenticate_ws
+from fluctara.api.v1.privacy import (
+    biometric_choice_given,
+    biometric_choice_refusal_reason,
+    device_choice_refusal_reason,
+)
+from fluctara.ws.auth import (
+    authenticate_ws,
+    biometric_choice_required_frame,
+    device_choice_required_frame,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -113,8 +121,9 @@ def _handle_sensor_bus_action(
             parsed = SignalFrame.model_validate(raw_frame)
         except (ValidationError, ValueError, TypeError):
             return [{"type": "error", "msg": "invalid signal frame"}], False
-        if not biometric_choice_given(user_id):
-            return [BIOMETRIC_CHOICE_REQUIRED], False
+        refusal = biometric_choice_refusal_reason(user_id)
+        if refusal is not None:
+            return [biometric_choice_required_frame(refusal)], False
         try:
             outcome = get_coordinator(user_id).ingest_sensor_frame(parsed)
         except SensorProjectorRefusalError as exc:
@@ -264,8 +273,9 @@ def _handle_action(
             info = DEVICE_CATALOG[dt]
             if not info.server_connectable:
                 return [{"type": "error", "msg": str(DeviceNotIntegratedError(info))}], False
-            if not device_choice_given(user_id):
-                return [DEVICE_CHOICE_REQUIRED], False
+            device_refusal = device_choice_refusal_reason(user_id)
+            if device_refusal is not None:
+                return [device_choice_required_frame(device_refusal)], False
             from fluctara.devices.capability import (
                 CapabilityDiscoveryService,
                 CapabilityNotFoundError,
@@ -341,13 +351,15 @@ async def devices_stream(ws: WebSocket) -> None:
     """Serve owner-scoped device actions and forward the owner's samples.
 
     Physical device ``connect`` actions require the explicit ``PUR-DEVICE``
-    choice (otherwise answering :data:`DEVICE_CHOICE_REQUIRED`, matching REST
+    choice (otherwise answering :func:`~fluctara.ws.auth.device_choice_required_frame`
+    with the gate's coded denial reason, matching REST
     ``POST /api/v1/devices/connect``), and withdrawing ``PUR-DEVICE`` stops
     physical connections on this socket manager via
     :func:`disconnect_physical_devices`. Every ``ingest_frame`` payload targets
     the account's own closed-loop coordinator and therefore requires
     ``PUR-BIOMETRIC`` regardless of client-supplied ``frame.source.simulated``
-    (otherwise answering :data:`BIOMETRIC_CHOICE_REQUIRED` without touching the
+    (otherwise answering :func:`~fluctara.ws.auth.biometric_choice_required_frame`
+    with the gate's coded denial reason without touching the
     coordinator, matching ``/ws/closedloop``). Server-generated synthetic
     devices (``synthetic_eeg``, ``synthetic_hr``) need no ``PUR-DEVICE`` choice.
     """

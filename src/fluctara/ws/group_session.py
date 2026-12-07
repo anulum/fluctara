@@ -18,7 +18,8 @@ stays in process memory by design: a socket cannot survive a restart.
 
 An ``evs_update`` carries a score computed from EEG, so it needs the
 ``PUR-BIOMETRIC`` choice: without it the socket answers
-:data:`~fluctara.ws.auth.BIOMETRIC_CHOICE_REQUIRED` and stores and sends
+:func:`~fluctara.ws.auth.biometric_choice_required_frame` with the gate's coded
+denial reason and stores and sends
 nothing. The score then goes only to whom its sender shares it with (``share``
 action: ``none`` by default, ``aggregate``, ``host``, ``room``; anything but
 ``none`` also needs the choice). A score is a number from 0 to 100; anything
@@ -97,7 +98,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnected
 
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.sessions.group import (
     DEFAULT_LEAD_SECONDS,
     MAX_LEAD_SECONDS,
@@ -117,7 +118,7 @@ from fluctara.sessions.group import (
     valid_evs_score,
 )
 from fluctara.ws import backplane
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 router = APIRouter()
 
@@ -1015,8 +1016,9 @@ async def group_session_stream(ws: WebSocket) -> None:
                 if not room_id or not user_id:
                     mailbox.send_direct({"type": "error", "msg": "not in a room"})
                     continue
-                if not await _run_db(biometric_choice_given, user_id):
-                    mailbox.send_direct(BIOMETRIC_CHOICE_REQUIRED)
+                evs_refusal = await _run_db(biometric_choice_refusal_reason, user_id)
+                if evs_refusal is not None:
+                    mailbox.send_direct(biometric_choice_required_frame(evs_refusal))
                     continue
                 raw_score = msg.get("evs_score")
                 if raw_score is None:
@@ -1052,11 +1054,11 @@ async def group_session_stream(ws: WebSocket) -> None:
                         {"type": "error", "msg": f"share must be one of: {allowed}"}
                     )
                     continue
-                if scope != ShareScope.NONE.value and not await _run_db(
-                    biometric_choice_given, user_id
-                ):
-                    mailbox.send_direct(BIOMETRIC_CHOICE_REQUIRED)
-                    continue
+                if scope != ShareScope.NONE.value:
+                    share_refusal = await _run_db(biometric_choice_refusal_reason, user_id)
+                    if share_refusal is not None:
+                        mailbox.send_direct(biometric_choice_required_frame(share_refusal))
+                        continue
                 sh_rid, sh_uid, sh_scope = room_id, user_id, scope
                 if not await _run_mgr(GroupRoomManager.set_share, sh_rid, sh_uid, sh_scope):
                     mailbox.send_direct({"type": "error", "msg": "not in a room"})

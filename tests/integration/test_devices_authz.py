@@ -498,7 +498,7 @@ class TestPhysicalConnectThroughDescriptor:
     ) -> None:
         """WebSocket physical connect requires PUR-DEVICE and stops on withdrawal."""
         from fluctara.api.v1.privacy import reset_rights_store
-        from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED
+        from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED, device_choice_required_frame
 
         monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
         reset_rights_store()
@@ -591,7 +591,7 @@ class TestPhysicalConnectThroughDescriptor:
                 assert physical_id not in status_reply["connections"]
                 assert synthetic_id in status_reply["connections"]
 
-                # Re-connecting a physical device after withdrawal is refused again.
+                # Re-connecting a physical device after withdrawal reports the withdrawn reason.
                 ws.send_json(
                     {
                         "action": "connect",
@@ -602,6 +602,7 @@ class TestPhysicalConnectThroughDescriptor:
                 refused_after = ws.receive_json()
                 while refused_after["type"] == "eeg_data":
                     refused_after = ws.receive_json()
-                assert refused_after == DEVICE_CHOICE_REQUIRED
+                assert refused_after == device_choice_required_frame("withdrawn")
+                assert refused_after["reason"] == "withdrawn"
         finally:
             reset_rights_store()

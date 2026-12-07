@@ -41,7 +41,7 @@ from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
 from fluctara.ws import backplane
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 from tests.group_clock_support import install_group_clock
 
 _BASE = "/api/v1/sessions/group"
@@ -568,6 +568,17 @@ class TestResponseSharing:
         }
         member.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
         assert member.get(f"{_BASE}/rooms/{rid}").json()["participants"][0]["share"] == "none"
+        with member.websocket_connect(_ws_url("rs_member")) as ws:
+            ws.send_json({"action": "join", "room_id": rid, "display_name": "Solo"})
+            assert ws.receive_json()["type"] == "joined"
+            ws.send_json({"action": "share", "share": "room"})
+            refused_share = ws.receive_json()
+            assert refused_share == biometric_choice_required_frame("withdrawn")
+            assert refused_share["reason"] == "withdrawn"
+            ws.send_json({"action": "evs_update", "evs_score": 55.0})
+            refused_evs = ws.receive_json()
+            assert refused_evs == biometric_choice_required_frame("withdrawn")
+            assert refused_evs["reason"] == "withdrawn"
 
 
 class TestEndAndLeave:

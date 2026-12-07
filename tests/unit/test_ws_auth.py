@@ -305,3 +305,157 @@ class TestWebSocketEpochGuard:
             assert events == ["recv_closed:1008", "send_after_recv:1008", "send_closed:1008"]
         finally:
             reset_user_store()
+
+
+class TestWSChoiceRefusalFrames:
+    """WebSocket choice refusal frames carry truthful ProcessingGate denial reasons."""
+
+    def test_frame_builders_return_fresh_dicts_with_supplied_reason(self) -> None:
+        """Frame builders default to ``missing_grant``, keep explicit reasons, and isolate dicts."""
+        from fluctara.ws.auth import (
+            BIOMETRIC_CHOICE_REQUIRED,
+            DEVICE_CHOICE_REQUIRED,
+            biometric_choice_required_frame,
+            device_choice_required_frame,
+        )
+
+        bio_default = biometric_choice_required_frame()
+        dev_default = device_choice_required_frame()
+        assert bio_default == BIOMETRIC_CHOICE_REQUIRED
+        assert dev_default == DEVICE_CHOICE_REQUIRED
+        assert bio_default is not BIOMETRIC_CHOICE_REQUIRED
+        assert dev_default is not DEVICE_CHOICE_REQUIRED
+
+        bio_default["reason"] = "mutated"
+        dev_default["reason"] = "mutated"
+        assert BIOMETRIC_CHOICE_REQUIRED["reason"] == "missing_grant"
+        assert DEVICE_CHOICE_REQUIRED["reason"] == "missing_grant"
+
+        for reason in ("missing_grant", "withdrawn", "expired", "restricted", "objected"):
+            assert biometric_choice_required_frame(reason) == {
+                "type": "error",
+                "code": "privacy_choice_required",
+                "purpose": "PUR-BIOMETRIC",
+                "reason": reason,
+            }
+            assert device_choice_required_frame(reason) == {
+                "type": "error",
+                "code": "privacy_choice_required",
+                "purpose": "PUR-DEVICE",
+                "reason": reason,
+            }
+
+    def test_refusal_reason_helpers_reflect_missing_granted_withdrawn_expired_and_restricted(
+        self,
+        tmp_path: Any,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Privacy refusal-reason helpers expose exact ProcessingGate states for both purposes."""
+        from datetime import UTC, datetime, timedelta
+
+        from fluctara.api.v1.privacy import (
+            biometric_choice_given,
+            biometric_choice_refusal_reason,
+            device_choice_given,
+            device_choice_refusal_reason,
+            get_rights_store,
+            reset_rights_store,
+        )
+        from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+
+        monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "ws_choice_rights.db"))
+        reset_rights_store()
+        try:
+            store = get_rights_store()
+            for purpose, reason_fn, given_fn, uid in (
+                (
+                    "PUR-BIOMETRIC",
+                    biometric_choice_refusal_reason,
+                    biometric_choice_given,
+                    "ws-refusal-bio",
+                ),
+                (
+                    "PUR-DEVICE",
+                    device_choice_refusal_reason,
+                    device_choice_given,
+                    "ws-refusal-dev",
+                ),
+            ):
+                assert reason_fn(uid) == "missing_grant"
+                assert given_fn(uid) is False
+
+                store.record_grant(
+                    uid,
+                    purpose,
+                    PURPOSE_REGISTRY_VERSION,
+                    granted=True,
+                    decision_code="user.choice",
+                    policy_region="ch",
+                    decision_source="user.explicit_choice",
+                    expires_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                )
+                assert reason_fn(uid) is None
+                assert given_fn(uid) is True
+
+                store.set_restriction(
+                    uid,
+                    purpose,
+                    "restriction",
+                    active=True,
+                    decision_code="user.restriction",
+                )
+                assert reason_fn(uid) == "restricted"
+                assert given_fn(uid) is False
+                store.set_restriction(
+                    uid,
+                    purpose,
+                    "restriction",
+                    active=False,
+                    decision_code="user.restriction.cleared",
+                )
+                assert reason_fn(uid) is None
+
+                store.set_restriction(
+                    uid,
+                    purpose,
+                    "objection",
+                    active=True,
+                    decision_code="user.objection",
+                )
+                assert reason_fn(uid) == "objected"
+                store.set_restriction(
+                    uid,
+                    purpose,
+                    "objection",
+                    active=False,
+                    decision_code="user.objection.cleared",
+                )
+                assert reason_fn(uid) is None
+
+                store.record_grant(
+                    uid,
+                    purpose,
+                    PURPOSE_REGISTRY_VERSION,
+                    granted=False,
+                    decision_code="user.withdrawal",
+                    policy_region="ch",
+                    decision_source="user.explicit_choice",
+                    expires_at=None,
+                )
+                assert reason_fn(uid) == "withdrawn"
+                assert given_fn(uid) is False
+
+                store.record_grant(
+                    uid,
+                    purpose,
+                    PURPOSE_REGISTRY_VERSION,
+                    granted=True,
+                    decision_code="user.choice",
+                    policy_region="ch",
+                    decision_source="user.explicit_choice",
+                    expires_at=(datetime.now(UTC) - timedelta(seconds=5)).isoformat(),
+                )
+                assert reason_fn(uid) == "expired"
+                assert given_fn(uid) is False
+        finally:
+            reset_rights_store()

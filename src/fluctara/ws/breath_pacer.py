@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED as BIOMETRIC_CHOICE_REQUIRED
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -90,8 +90,9 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 await ws.send_json({"type": "phase", **phase})
 
             elif action == "hrv":
-                if not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 rr_intervals = msg.get("rr_intervals_ms", [])
                 coherence = engine.add_hrv(session_id, rr_intervals, owner=user_id)
@@ -124,8 +125,9 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 )
 
             elif action == "resonance_hrv":
-                if not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 test_id = msg.get("test_id", "")
                 rr_intervals = msg.get("rr_intervals_ms", [])

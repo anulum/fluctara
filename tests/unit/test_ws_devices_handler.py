@@ -154,6 +154,90 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         assert responses[0]["type"] == "error"
         assert "discovered capability descriptor" in responses[0]["msg"]
         assert start_drain is False
+
+        # Withdrawing PUR-DEVICE surfaces the coded ``withdrawn`` reason.
+        get_rights_store().record_grant(
+            uid,
+            "PUR-DEVICE",
+            PURPOSE_REGISTRY_VERSION,
+            granted=False,
+            decision_code="user.withdrawal",
+            policy_region="CH",
+            decision_source="test",
+            expires_at=None,
+        )
+        from fluctara.ws.auth import (
+            biometric_choice_required_frame,
+            device_choice_required_frame,
+        )
+
+        responses, start_drain = _handle_action(
+            mgr,
+            uid,
+            {"action": "connect", "device_type": "muse_2"},
+            set(),
+        )
+        assert responses == [device_choice_required_frame("withdrawn")]
+        assert responses[0]["reason"] == "withdrawn"
+        assert start_drain is False
+
+        # An expired PUR-DEVICE grant surfaces ``expired``.
+        get_rights_store().record_grant(
+            uid,
+            "PUR-DEVICE",
+            PURPOSE_REGISTRY_VERSION,
+            granted=True,
+            decision_code="user.choice",
+            policy_region="CH",
+            decision_source="test",
+            expires_at=(datetime.now(UTC) - timedelta(seconds=10)).isoformat(),
+        )
+        responses, start_drain = _handle_action(
+            mgr,
+            uid,
+            {"action": "connect", "device_type": "muse_2"},
+            set(),
+        )
+        assert responses == [device_choice_required_frame("expired")]
+        assert responses[0]["reason"] == "expired"
+        assert start_drain is False
+
+        # Withdrawing PUR-BIOMETRIC surfaces ``withdrawn`` on ``ingest_frame``.
+        from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+
+        frame = (
+            SignalFrameFactory(
+                stream_id="ble.hr",
+                source_id="strap-1",
+                source_kind="ble.hr",
+                channels=[SignalChannel("rr", "cardiac.rr_interval", "ms")],
+                sample_rate_hz=1.0,
+                epoch_id="epoch-1",
+                simulated=False,
+                uncertainty_ns=0,
+            )
+            .build([[812.0]], ticks=0, sequence=1)
+            .model_dump(mode="json")
+        )
+        get_rights_store().record_grant(
+            uid,
+            "PUR-BIOMETRIC",
+            PURPOSE_REGISTRY_VERSION,
+            granted=False,
+            decision_code="user.withdrawal",
+            policy_region="CH",
+            decision_source="test",
+            expires_at=None,
+        )
+        responses, start_drain = _handle_action(
+            mgr,
+            uid,
+            {"action": "ingest_frame", "frame": frame},
+            set(),
+        )
+        assert responses == [biometric_choice_required_frame("withdrawn")]
+        assert responses[0]["reason"] == "withdrawn"
+        assert start_drain is False
     finally:
         reset_rights_store()
 

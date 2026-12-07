@@ -190,11 +190,37 @@ def require_biometric_choice(user_id: str) -> None:
 
     ``PUR-BIOMETRIC`` is an explicit grant in the purpose registry, so every route that takes
     heart, brain or other body readings calls this first; the refusal is the shared 403
-    ``privacy_choice_required`` answer with reason ``missing_grant``.
+    ``privacy_choice_required`` answer carrying the gate's coded reason (for example
+    ``missing_grant``, ``withdrawn``, ``expired``, ``restricted``, or ``objected``).
     """
     require_processing_allowed(
         user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, get_rights_store()
     )
+
+
+def biometric_choice_refusal_reason(user_id: str) -> str | None:
+    """Return the ``ProcessingGate`` denial reason for ``PUR-BIOMETRIC``, or ``None`` when allowed.
+
+    Parameters
+    ----------
+    user_id : str
+        Authenticated account identifier requesting biometric collection.
+
+    Returns
+    -------
+    str | None
+        ``None`` when ``PUR-BIOMETRIC`` allows ``ProcessingAction.COLLECT``; otherwise the
+        coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate` (for example
+        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``).
+    """
+    decision = ProcessingGate(get_rights_store()).check(
+        user_id,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        ProcessingAction.COLLECT,
+        requested_subject_id=user_id,
+    )
+    return None if decision.allowed else decision.reason
 
 
 def biometric_choice_given(user_id: str) -> bool:
@@ -204,14 +230,32 @@ def biometric_choice_given(user_id: str) -> bool:
     have no request to refuse, such as a signed provider webhook deciding whether it may keep
     the readings it delivered for an account.
     """
+    return biometric_choice_refusal_reason(user_id) is None
+
+
+def device_choice_refusal_reason(user_id: str) -> str | None:
+    """Return the ``ProcessingGate`` denial reason for ``PUR-DEVICE``, or ``None`` when allowed.
+
+    Parameters
+    ----------
+    user_id : str
+        Authenticated account identifier requesting physical-device collection.
+
+    Returns
+    -------
+    str | None
+        ``None`` when ``PUR-DEVICE`` allows ``ProcessingAction.COLLECT``; otherwise the
+        coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate` (for example
+        ``"missing_grant"``, ``"withdrawn"``, ``"expired"``, ``"restricted"``, or ``"objected"``).
+    """
     decision = ProcessingGate(get_rights_store()).check(
         user_id,
-        "PUR-BIOMETRIC",
+        "PUR-DEVICE",
         PURPOSE_REGISTRY_VERSION,
         ProcessingAction.COLLECT,
         requested_subject_id=user_id,
     )
-    return decision.allowed
+    return None if decision.allowed else decision.reason
 
 
 def device_choice_given(user_id: str) -> bool:
@@ -228,14 +272,7 @@ def device_choice_given(user_id: str) -> bool:
         ``True`` when ``PUR-DEVICE`` is actively granted and unrestricted for
         ``ProcessingAction.COLLECT``.
     """
-    decision = ProcessingGate(get_rights_store()).check(
-        user_id,
-        "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
-        ProcessingAction.COLLECT,
-        requested_subject_id=user_id,
-    )
-    return decision.allowed
+    return device_choice_refusal_reason(user_id) is None
 
 
 def _consent_expiry(duration_days: int) -> str:

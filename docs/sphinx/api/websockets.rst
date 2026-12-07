@@ -677,7 +677,9 @@ Actions
        key named like a body reading at any depth (``heart_rate``,
        ``HRV``, a ``pulse`` inside a list …) needs the explicit
        ``PUR-BIOMETRIC`` choice; without it the socket answers
-       ``{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}``,
+       ``{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}``
+       (carrying the ``ProcessingGate`` denial code such as ``missing_grant``,
+       ``withdrawn``, ``expired``, ``restricted``, or ``objected``),
        stores nothing, and stays open (since 2026-11-24).
    * - ``mark_read``
      - ``{"action": "mark_read", "notification_id": "abc123"}``

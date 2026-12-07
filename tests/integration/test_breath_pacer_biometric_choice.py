@@ -120,6 +120,18 @@ def test_withdrawal_clears_session_beats_and_coherence() -> None:
     assert scored.json()["coherence"] > 0
     socket_session = _socket(user, "seed", "start", pattern_id="coherence")["session_id"]
     assert _socket(user, socket_session, "hrv", rr_intervals_ms=_RHYTHM)["type"] == "coherence"
+    resonance = _socket(user, socket_session, "resonance_start")
+    assert resonance["type"] == "resonance_started"
+    assert (
+        _socket(
+            user,
+            socket_session,
+            "resonance_hrv",
+            test_id=resonance["test_id"],
+            rr_intervals_ms=_RHYTHM,
+        )["type"]
+        == "resonance_hrv"
+    )
 
     assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
         "withdrawn": True
@@ -136,6 +148,16 @@ def test_withdrawal_clears_session_beats_and_coherence() -> None:
     assert engine is not None
     assert engine._sessions[socket_session].coherence_scores == []
     assert socket_session not in engine._session_rr
+
+    from fluctara.ws.auth import biometric_choice_required_frame
+
+    for action, extra in (
+        ("hrv", {"rr_intervals_ms": _RHYTHM}),
+        ("resonance_hrv", {"test_id": "any", "rr_intervals_ms": _RHYTHM}),
+    ):
+        answer = _socket(user, socket_session, action, **extra)
+        assert answer == biometric_choice_required_frame("withdrawn")
+        assert answer["reason"] == "withdrawn"
 
 
 def test_forgetters_count_and_create_nothing() -> None:

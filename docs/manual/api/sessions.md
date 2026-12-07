@@ -108,7 +108,7 @@ wss://host/ws/orchestrator?token=<access token>
 | `abort` | --- | `{"type": "session_aborted", ...}` with the summary described for REST `/abort`. |
 | `status` | --- | `{"type": "status", ...}` with the REST `/status` fields. |
 | `telemetry` | `n` (integer 1–200, default 50; anything else answers an error frame) | `{"type": "telemetry", "events": [...]}` |
-| `tick` | `data`: `eeg_channels` (list of channels, each a list of voltages; the first channel is scored), `hr_rr_ms` (one R-R interval), `cgm_readings` (list of `{value_mg_dl, timestamp, device}`); a `data` that is not an object answers an error frame | `{"type": "tick_result", ...}` with the telemetry event for the tick, the summary when cooldown ends, or `{"type": "tick_result", "state": "idle"}` without a session. A tick with data needs the `PUR-BIOMETRIC` choice; without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}` and stays open. |
+| `tick` | `data`: `eeg_channels` (list of channels, each a list of voltages; the first channel is scored), `hr_rr_ms` (one R-R interval), `cgm_readings` (list of `{value_mg_dl, timestamp, device}`); a `data` that is not an object answers an error frame | `{"type": "tick_result", ...}` with the telemetry event for the tick, the summary when cooldown ends, or `{"type": "tick_result", "state": "idle"}` without a session. A tick with data needs the `PUR-BIOMETRIC` choice; without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` (carrying the `ProcessingGate` denial code such as `missing_grant`, `withdrawn`, `expired`, `restricted`, or `objected`) and stays open. |
 
 ### Example Session
 

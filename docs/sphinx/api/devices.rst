@@ -627,7 +627,9 @@ Actions
        ``allow_unqualified_device``, ``serial_port``, ``mac_address``
      - ``{"type": "connected", "device_id": "...", "qualification": "...",
        ...}``, or ``{"type": "error", "code": "privacy_choice_required",
-       "purpose": "PUR-DEVICE", "reason": "missing_grant"}`` when a physical
+       "purpose": "PUR-DEVICE", "reason": "<reason>"}`` (carrying the
+       ``ProcessingGate`` denial code: ``missing_grant``, ``withdrawn``,
+       ``expired``, ``restricted``, or ``objected``) when a physical
        device lacks ``PUR-DEVICE``, or ``{"type": "error", "msg": "..."}`` for
        the same refusals as REST. Withdrawing ``PUR-DEVICE`` disconnects
        physical devices on this socket manager as well as REST. After
@@ -645,7 +647,9 @@ Actions
        payload targets the account's own closed-loop coordinator and requires
        ``PUR-BIOMETRIC`` regardless of ``frame.source.simulated``, otherwise
        answering ``{"type": "error", "code": "privacy_choice_required",
-       "purpose": "PUR-BIOMETRIC", "reason": "missing_grant"}`` without
+       "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}`` with the
+       ``ProcessingGate`` denial code (``missing_grant``, ``withdrawn``,
+       ``expired``, ``restricted``, or ``objected``) without
        updating the coordinator (matching ``/ws/closedloop``).
 
 Data Stream

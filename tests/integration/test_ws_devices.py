@@ -316,7 +316,7 @@ def test_ws_devices_ingest_frame_requires_biometric_choice_even_when_marked_simu
     """Every ``ingest_frame`` into the account coordinator requires ``PUR-BIOMETRIC``."""
     from fluctara.api.v1.privacy import reset_rights_store
     from fluctara.closedloop.provider import reset_coordinators
-    from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+    from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
@@ -392,7 +392,9 @@ def test_ws_devices_ingest_frame_requires_biometric_choice_even_when_marked_simu
                         "frame": _live_ble_rr_frame_payload(sequence=3, simulated=simulated),
                     }
                 )
-                assert ws.receive_json() == BIOMETRIC_CHOICE_REQUIRED
+                refused_after = ws.receive_json()
+                assert refused_after == biometric_choice_required_frame("withdrawn")
+                assert refused_after["reason"] == "withdrawn"
     finally:
         reset_rights_store()
         reset_coordinators()

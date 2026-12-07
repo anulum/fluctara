@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.api.v1.privacy import biometric_choice_given
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -182,8 +182,9 @@ async def _ws_biometrics(ws: WebSocket, client_id: str | None = None) -> None:
             if action in {"status", "get_state"}:
                 await ws.send_json({"type": "status", **_biometrics_payload(key, display)})
             elif action in {"update", "biometric_update"}:
-                if not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 payload = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(payload, dict):
@@ -231,8 +232,9 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
             elif action in {"status", "get_state"}:
                 await ws.send_json({"type": "status", **_adaptation_payload(key, display)})
             elif action in {"biometric_update", "sample"}:
-                if not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 biometrics = msg.get("data") or msg.get("biometrics") or {}
                 if isinstance(biometrics, dict):
@@ -315,8 +317,9 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
             elif action in {"status", "get_state"}:
                 await ws.send_json({"type": "state", **_audio_payload(key, display)})
             elif action == "biofeedback_update":
-                if not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 biofeedback = msg.get("biofeedback", {})
                 session["last_biofeedback"] = biofeedback

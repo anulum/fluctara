@@ -18,15 +18,15 @@ import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
     shared_engine,
 )
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -122,10 +122,9 @@ async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
                             }
                         )
                         continue
-                    try:
-                        require_biometric_choice(user_id)
-                    except HTTPException:
-                        await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    refusal = biometric_choice_refusal_reason(user_id)
+                    if refusal is not None:
+                        await ws.send_json(biometric_choice_required_frame(refusal))
                         continue
                     result = svc.update(float(dt), float(bio), user_id)
                     await ws.send_json({"type": "state", **result})

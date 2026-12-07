@@ -15,7 +15,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from fluctara.api.v1.deps import MAX_LIST_LIMIT
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.sessions.models import SessionGoal, StartSessionRequest
 from fluctara.sessions.orchestrator import (
@@ -26,7 +26,7 @@ from fluctara.sessions.orchestrator import (
     SessionStateConflict,
 )
 from fluctara.sessions.registry import orchestrator_for
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -126,9 +126,11 @@ async def orchestrator_stream(ws: WebSocket) -> None:
                 if not isinstance(data, dict):
                     await ws.send_json({"type": "error", "msg": "tick.data must be an object"})
                     continue
-                if data and not biometric_choice_given(user_id):
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
-                    continue
+                if data:
+                    refusal = biometric_choice_refusal_reason(user_id)
+                    if refusal is not None:
+                        await ws.send_json(biometric_choice_required_frame(refusal))
+                        continue
                 try:
                     event = orch.tick(data)
                 except CgmReadingRejected:

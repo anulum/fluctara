@@ -28,7 +28,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 from fluctara.ws.evs import forget_socket_scorers
 
 if TYPE_CHECKING:
@@ -90,6 +90,11 @@ def test_a_socket_tick_with_a_sample_needs_the_choice() -> None:
         _grant("tick-socket")
         ws.send_json({"action": "tick", "data": _SAMPLE})
         assert ws.receive_json() == {"type": "tick_result", "state": "idle"}
+        assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+        ws.send_json({"action": "tick", "data": _SAMPLE})
+        refused_tick = ws.receive_json()
+        assert refused_tick == biometric_choice_required_frame("withdrawn")
+        assert refused_tick["reason"] == "withdrawn"
 
 
 @pytest.mark.parametrize("action", ["baseline_data", "samples"])
@@ -129,7 +134,30 @@ def test_a_withdrawal_reaches_every_open_socket_of_the_account() -> None:
             assert _reset(inner) == {"type": "reset"}
             assert client.post(_WITHDRAW).json() == {"withdrawn": True}
             assert _reset(inner) == {"type": "reset"}
+            for action in ("baseline_data", "samples"):
+                inner.send_json({"action": action, "voltages": [1.0, 2.0]})
+                refused_evs = inner.receive_json()
+                assert refused_evs == biometric_choice_required_frame("withdrawn")
+                assert refused_evs["reason"] == "withdrawn"
         assert _reset(outer) == {"type": "reset"}
+
+
+def test_the_evs_socket_reports_restricted_reason_under_active_restriction() -> None:
+    """An active processing restriction on PUR-BIOMETRIC surfaces ``restricted`` over /ws/evs."""
+    user = "evs-socket-restricted"
+    _grant(user)
+    client = _as(user)
+    restricted = client.post(
+        "/api/v1/privacy/restrictions",
+        json={"purpose": "PUR-BIOMETRIC", "kind": "restriction", "active": True},
+    )
+    assert restricted.status_code == 200
+    with client.websocket_connect(_socket_url("/ws/evs", user)) as ws:
+        for action in ("baseline_data", "samples"):
+            ws.send_json({"action": action, "voltages": [1.0, 2.0]})
+            refused_restricted = ws.receive_json()
+            assert refused_restricted == biometric_choice_required_frame("restricted")
+            assert refused_restricted["reason"] == "restricted"
 
 
 def _reset(ws: Any) -> dict[str, Any]:

@@ -60,7 +60,9 @@ def _start_resonance(token: str) -> str:
 @pytest.fixture(autouse=True)
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the pacer; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.ws.breath_pacer.biometric_choice_given", lambda user_id: True)
+    monkeypatch.setattr(
+        "fluctara.ws.breath_pacer.biometric_choice_refusal_reason", lambda user_id: None
+    )
 
 
 class TestNativeSessionOwnership:

@@ -32,7 +32,7 @@ from fluctara.platform.user_store_provider import get_user_store, reset_user_sto
 from fluctara.privacy.biometric_retention import forget_biometric_data
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import create_app
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
 
 @pytest.fixture
@@ -120,6 +120,19 @@ def test_voice_analysis_and_lazarus_ws_enforce_biometric_consent_bounds_and_forg
             ws.send_json({"action": "update", "dt": 0.1, "biometric_coherence": 0.7})
             state = ws.receive_json()
             assert state["type"] == "state"
+
+        # 3b. Withdraw PUR-BIOMETRIC -> /ws/lazarus update reports ``withdrawn``.
+        withdrawn = client.post(
+            "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC",
+            headers=headers,
+        )
+        assert withdrawn.status_code == 200
+        assert withdrawn.json() == {"withdrawn": True}
+        with client.websocket_connect(f"/ws/lazarus/test?token={token}") as ws:
+            ws.send_json({"action": "update", "dt": 0.1, "biometric_coherence": 0.7})
+            refused_after = ws.receive_json()
+            assert refused_after == biometric_choice_required_frame("withdrawn")
+            assert refused_after["reason"] == "withdrawn"
 
         # 4. coherencehealing forgetter removes both persisted DB row and live in-memory session.
         svc = PersistedHealingSessions(shared_engine(), orm_db)

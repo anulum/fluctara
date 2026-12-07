@@ -27,21 +27,58 @@ from fluctara.config import load_config
 from fluctara.platform.auth import ACCESS_COOKIE, get_auth_secret, verify_token
 from fluctara.platform.user_store_provider import get_user_store
 
-BIOMETRIC_CHOICE_REQUIRED = {
-    "type": "error",
-    "code": "privacy_choice_required",
-    "purpose": "PUR-BIOMETRIC",
-    "reason": "missing_grant",
-}
-"""Socket answer to an action carrying biometric values without the ``PUR-BIOMETRIC`` choice."""
 
-DEVICE_CHOICE_REQUIRED = {
-    "type": "error",
-    "code": "privacy_choice_required",
-    "purpose": "PUR-DEVICE",
-    "reason": "missing_grant",
-}
-"""Socket answer to a physical-device action without the ``PUR-DEVICE`` choice."""
+def biometric_choice_required_frame(reason: str = "missing_grant") -> dict[str, str]:
+    """Build the ``PUR-BIOMETRIC`` socket refusal frame with its gate reason.
+
+    Parameters
+    ----------
+    reason : str, default="missing_grant"
+        Coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate`
+        (for example ``"missing_grant"``, ``"withdrawn"``, ``"expired"``,
+        ``"restricted"``, or ``"objected"``).
+
+    Returns
+    -------
+    dict[str, str]
+        Fresh WebSocket error frame matching REST ``403 privacy_choice_required``.
+    """
+    return {
+        "type": "error",
+        "code": "privacy_choice_required",
+        "purpose": "PUR-BIOMETRIC",
+        "reason": reason,
+    }
+
+
+def device_choice_required_frame(reason: str = "missing_grant") -> dict[str, str]:
+    """Build the ``PUR-DEVICE`` socket refusal frame with its gate reason.
+
+    Parameters
+    ----------
+    reason : str, default="missing_grant"
+        Coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate`
+        (for example ``"missing_grant"``, ``"withdrawn"``, ``"expired"``,
+        ``"restricted"``, or ``"objected"``).
+
+    Returns
+    -------
+    dict[str, str]
+        Fresh WebSocket error frame matching REST ``403 privacy_choice_required``.
+    """
+    return {
+        "type": "error",
+        "code": "privacy_choice_required",
+        "purpose": "PUR-DEVICE",
+        "reason": reason,
+    }
+
+
+BIOMETRIC_CHOICE_REQUIRED: dict[str, str] = biometric_choice_required_frame()
+"""Default ``PUR-BIOMETRIC`` refusal frame when no grant has been recorded."""
+
+DEVICE_CHOICE_REQUIRED: dict[str, str] = device_choice_required_frame()
+"""Default ``PUR-DEVICE`` refusal frame when no grant has been recorded."""
 
 
 def _ws_secret() -> str:

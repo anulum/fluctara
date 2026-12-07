@@ -168,7 +168,7 @@ def test_rest_and_websocket_routes_report_rejected_windows_and_refusals(
 ) -> None:
     """REST /baseline/finalize, /baseline/stop, and /ws/evs surface baseline_report and refusals."""
     monkeypatch.setattr("fluctara.api.v1.evs.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_given", lambda user_id: True)
+    monkeypatch.setattr("fluctara.ws.evs.biometric_choice_refusal_reason", lambda user_id: None)
 
     app = create_app()
     user_id = "evs-artefact-parity-user"

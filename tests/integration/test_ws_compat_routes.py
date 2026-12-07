@@ -21,7 +21,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED
+from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
 _TOKEN = None
 
@@ -295,6 +295,10 @@ def test_biometric_actions_need_the_choice_and_withdrawal_drops_them() -> None:
     assert adaptation["biometrics"]["stress_index"] == 0.3
     audio = _exchange("/ws/audio", user, {"action": "status"}, client)
     assert "last_biofeedback" not in audio["session"]
+    for path, message in sends:
+        refused_after = _exchange(path, user, message, client)
+        assert refused_after == biometric_choice_required_frame("withdrawn")
+        assert refused_after["reason"] == "withdrawn"
 
 
 def test_connections_count_only_the_callers_own_sessions() -> None:

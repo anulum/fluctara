@@ -22,10 +22,10 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.biometrics.processing import EEG_SAMPLE_RATE_RANGE_HZ
 from fluctara.evs.scorer import EVSScorer
-from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -153,9 +153,10 @@ async def evs_stream(ws: WebSocket) -> None:
                 await ws.send_json({"type": "baseline_started"})
 
             elif action == "baseline_data":
-                if not biometric_choice_given(user_id):
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
                     state.scorer, state.session_start = None, None
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
@@ -190,9 +191,10 @@ async def evs_stream(ws: WebSocket) -> None:
                 await ws.send_json({"type": "session_started"})
 
             elif action == "samples":
-                if not biometric_choice_given(user_id):
+                refusal = biometric_choice_refusal_reason(user_id)
+                if refusal is not None:
                     state.scorer, state.session_start = None, None
-                    await ws.send_json(BIOMETRIC_CHOICE_REQUIRED)
+                    await ws.send_json(biometric_choice_required_frame(refusal))
                     continue
                 if state.scorer is None:
                     await ws.send_json({"type": "error", "msg": "not configured"})
