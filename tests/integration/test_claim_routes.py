@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.claims import get_claim_lifecycle_store, reset_claim_lifecycle_store
 from fluctara.api.v1.evidence_graph import reset_evidence_graph_store
+from fluctara.claims.contracts import ClaimPromotion, ClaimSubmission
 from fluctara.claims.store import ClaimLifecycleStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -213,7 +214,11 @@ def test_real_routes_cover_submission_human_promotion_history_and_revocation(
     assert revoked.json()["disposition"] == "revoked"
 
 
-def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: Any) -> None:
+def test_routes_reject_automation_bad_evidence_origins_and_conflicts(
+    claim_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     """Automation, stale evidence, contradiction, Lab relabelling and BOLA fail closed."""
 
     owner = _client(claim_app, "owner")
@@ -379,6 +384,148 @@ def test_routes_reject_automation_bad_evidence_origins_and_conflicts(claim_app: 
         == 404
     )
 
+    promo_source = {
+        "source_id": "disclosure-promo-source",
+        "source_version": "1",
+        "source_sha256": DIGEST,
+    }
+    promo_created = owner.post(
+        API,
+        json=_submission(initial, idempotency_key="disclosure-promo-claim", source=promo_source),
+    )
+    assert promo_created.status_code == 201
+    promo_id = promo_created.json()["claim_id"]
+    promo_ev = _create_graph(owner, "disclosure-promo-ev", claim_id=promo_id)
+    promoted = reviewer.post(
+        f"{API}/{promo_id}/promotions",
+        json=_promotion(1, "exploratory", promo_ev),
+    )
+    assert promoted.status_code == 201
+
+    truncated_page = owner.get(f"{API}/disclosures", params={"limit": 1})
+    assert truncated_page.status_code == 200
+    assert len(truncated_page.json()["items"]) == 1
+    assert truncated_page.json()["truncated"] is True
+
+    by_source = owner.get(f"{API}/disclosures", params={"source_id": "disclosure-promo-source"})
+    assert by_source.status_code == 200
+    assert by_source.json()["truncated"] is False
+    assert [
+        (item["claim_id"], item["active_for_disclosure"]) for item in by_source.json()["items"]
+    ] == [(promo_id, True)]
+
+    by_graph = owner.get(
+        f"{API}/disclosures", params={"evidence_graph_id": str(promo_ev["graph_id"])}
+    )
+    assert by_graph.status_code == 200
+    assert [item["claim_id"] for item in by_graph.json()["items"]] == [promo_id]
+
+    by_multi_graph = owner.get(
+        f"{API}/disclosures", params=[("evidence_graph_ids", str(promo_ev["graph_id"]))]
+    )
+    assert by_multi_graph.status_code == 200
+    assert [item["claim_id"] for item in by_multi_graph.json()["items"]] == [promo_id]
+
+    by_initial_graph = owner.get(
+        f"{API}/disclosures", params={"evidence_graph_id": str(initial["graph_id"])}
+    )
+    assert by_initial_graph.status_code == 200
+    assert {
+        (item["claim_id"], item["active_for_disclosure"])
+        for item in by_initial_graph.json()["items"]
+    } == {(claim_id, True), (cultural_id, True)}
+
+    advanced = owner.post(
+        f"/api/v1/evidence-graphs/{initial['graph_id']}/revisions",
+        json={
+            "expected_revision": 1,
+            "correction_reason": "advance-initial-revision",
+            "objects": [
+                {
+                    "object_id": "source-valid-initial",
+                    "kind": "measure",
+                    "version": "2",
+                    "state": "present",
+                    "digest": DIGEST,
+                    "recorded_at": NOW.isoformat(),
+                    "metadata": {},
+                }
+            ],
+            "relations": [],
+        },
+    )
+    assert advanced.status_code == 201
+    stale_disclosures = owner.get(
+        f"{API}/disclosures", params={"evidence_graph_id": str(initial["graph_id"])}
+    )
+    assert stale_disclosures.status_code == 200
+    stale_by_id = {
+        item["claim_id"]: item["active_for_disclosure"]
+        for item in stale_disclosures.json()["items"]
+    }
+    assert stale_by_id[cultural_id] is False
+    assert stale_by_id[claim_id] is False
+
+    contradicted_correction = owner.post(
+        f"{API}/{claim_id}/corrections",
+        json={
+            "expected_revision": 1,
+            "statement": "Corrected with contradicting evidence graph.",
+            "intended_use": "evidence_statement",
+            "evidence": [contradicted],
+            "reason": "Attach contradicting graph",
+            "expires_at": (NOW + timedelta(days=365)).isoformat(),
+        },
+    )
+    assert contradicted_correction.status_code == 201
+    contradicted_disclosures = owner.get(
+        f"{API}/disclosures", params={"evidence_graph_id": str(contradicted["graph_id"])}
+    )
+    assert contradicted_disclosures.status_code == 200
+    assert [
+        (item["claim_id"], item["active_for_disclosure"])
+        for item in contradicted_disclosures.json()["items"]
+    ] == [(claim_id, False)]
+
+    missing_claim = get_claim_lifecycle_store().submit_claim(
+        "owner",
+        ClaimSubmission.model_validate(
+            _submission(missing, idempotency_key="direct-missing-disclosure")
+        ),
+    )
+    missing_disclosures = owner.get(
+        f"{API}/disclosures", params={"evidence_graph_id": str(missing["graph_id"])}
+    )
+    assert missing_disclosures.status_code == 200
+    assert [
+        (item["claim_id"], item["active_for_disclosure"])
+        for item in missing_disclosures.json()["items"]
+    ] == [(missing_claim.claim_id, False)]
+
+    get_claim_lifecycle_store().promote_claim(
+        "reviewer",
+        promo_id,
+        ClaimPromotion.model_validate(_promotion(2, "measured", unlinked)),
+        evidence_clear=True,
+    )
+    unlinked_disclosures = owner.get(
+        f"{API}/disclosures", params={"source_id": "disclosure-promo-source"}
+    )
+    assert unlinked_disclosures.status_code == 200
+    assert [
+        (item["claim_id"], item["revision"], item["active_for_disclosure"])
+        for item in unlinked_disclosures.json()["items"]
+    ] == [(promo_id, 3, False)]
+
+    monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", str(tmp_path / "empty-evidence.db"))
+    reset_evidence_graph_store()
+    detached_disclosures = owner.get(f"{API}/disclosures")
+    assert detached_disclosures.status_code == 200
+    assert detached_disclosures.json()["items"]
+    assert all(
+        item["active_for_disclosure"] is False for item in detached_disclosures.json()["items"]
+    )
+
 
 def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Path) -> None:
     """Authenticated route reads and writes translate persisted tamper to 503."""
@@ -394,6 +541,7 @@ def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Pa
     tampered = {"detail": "Claim integrity unavailable"}
     for response in (
         owner.get(API),
+        owner.get(f"{API}/disclosures"),
         _client(claim_app, "reviewer").get(f"{API}/review-queue"),
         owner.get(f"{API}/{claim['claim_id']}"),
         owner.get(f"{API}/{claim['claim_id']}/history"),
@@ -410,13 +558,26 @@ def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_fai
 
     owner = _client(claim_app, "owner")
     evidence = _create_graph(owner, "evidence-tamper")
+    disclosure_evidence = _create_graph(owner, "disclosure-evidence-tamper")
+    assert (
+        owner.post(
+            API,
+            json=_submission(disclosure_evidence, idempotency_key="disclosure-evidence-tamper"),
+        ).status_code
+        == 201
+    )
     with sqlite3.connect(tmp_path / "evidence.db") as connection:
         connection.execute(
-            "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
-            (evidence["graph_id"],),
+            "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id IN (?, ?)",
+            (evidence["graph_id"], disclosure_evidence["graph_id"]),
         )
     corrupted = owner.post(API, json=_submission(evidence))
     assert (corrupted.status_code, corrupted.json()) == (
+        503,
+        {"detail": "Claim or evidence integrity unavailable"},
+    )
+    corrupted_disclosures = owner.get(f"{API}/disclosures")
+    assert (corrupted_disclosures.status_code, corrupted_disclosures.json()) == (
         503,
         {"detail": "Claim or evidence integrity unavailable"},
     )

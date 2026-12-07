@@ -53,7 +53,6 @@ _claim_store_path: str | None = None
 
 def get_claim_lifecycle_store() -> ClaimLifecycleStore:
     """Return the lazy claim authority, rotating when its path changes."""
-
     global _claim_store, _claim_store_path
     path = claim_lifecycle_db_path()
     with _store_lock:
@@ -67,7 +66,6 @@ def get_claim_lifecycle_store() -> ClaimLifecycleStore:
 
 def reset_claim_lifecycle_store() -> None:
     """Close the lazy store for isolated application and test lifecycles."""
-
     global _claim_store, _claim_store_path
     with _store_lock:
         if _claim_store is not None:
@@ -77,7 +75,7 @@ def reset_claim_lifecycle_store() -> None:
 
 
 def existing_claim_lifecycle_store() -> ClaimLifecycleStore | None:
-    """The claim lifecycle store when claims can exist: the live one, or one over its file.
+    """Return the live or file-backed claim lifecycle store when claims can exist.
 
     ``None`` when no store is live for the configured path and ``claim-lifecycle.db`` does not
     exist there, so a rights job does not create an empty database (since 2026-11-24).
@@ -143,7 +141,6 @@ def _write_refusal(exc: Exception) -> HTTPException:
     Conflicts and policy refusals carry fixed sentences written in the claim producers, so
     their text is returned; integrity failures get a fixed sentence without stored detail.
     """
-
     if isinstance(exc, (ClaimIdempotencyConflict, ClaimRevisionConflict)):
         return HTTPException(409, str(exc))
     if isinstance(exc, ClaimPolicyViolation):
@@ -159,7 +156,6 @@ def submit_claim(
     evidence_store: EvidenceGraphStore = Depends(get_evidence_graph_store),
 ) -> ClaimLifecycleRevision:
     """Submit one owner claim after resolving every exact evidence revision."""
-
     try:
         if not _evidence_is_clear(owner_id, request.evidence, evidence_store, claim_id=None):
             raise ClaimPolicyViolation(
@@ -177,7 +173,6 @@ def list_owned_claims(
     store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
 ) -> ClaimPage:
     """List authenticated current claims owned by the caller."""
-
     try:
         return ClaimPage(items=store.list_claims(owner_id, limit=limit))
     except ClaimIntegrityError as exc:
@@ -190,7 +185,6 @@ def _disclosure_evidence_is_clear(
     evidence_store: EvidenceGraphStore,
 ) -> bool:
     """Re-verify attached evidence graphs at disclosure time without mutating claim history."""
-
     for reference in claim.evidence:
         envelope = evidence_store.get_graph(owner_id, reference.graph_id)
         if envelope is None:
@@ -232,7 +226,6 @@ def list_claim_disclosures(
     evidence_store: EvidenceGraphStore = Depends(get_evidence_graph_store),
 ) -> ClaimEvidenceDisclosurePage:
     """List authenticated claim disclosures filtered before limiting with live evidence checks."""
-
     try:
         claims = store.list_claims(owner_id, limit=None)
     except ClaimIntegrityError as exc:
@@ -274,7 +267,6 @@ def list_claim_review_queue(
     store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
 ) -> ClaimPage:
     """List current claims visible to an accountable operator reviewer."""
-
     try:
         return ClaimPage(items=store.list_for_review(limit=limit))
     except ClaimIntegrityError as exc:
@@ -288,7 +280,6 @@ def get_owned_claim(
     store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
 ) -> ClaimLifecycleRevision:
     """Return one current owner claim without leaking foreign identity."""
-
     try:
         claim = store.get_claim(owner_id, claim_id)
     except ClaimIntegrityError as exc:
@@ -305,7 +296,6 @@ def get_owned_claim_history(
     store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
 ) -> tuple[ClaimLifecycleRevision, ...]:
     """Return every immutable revision of one owner claim."""
-
     try:
         history = store.list_history(owner_id, claim_id)
     except ClaimIntegrityError as exc:
@@ -328,7 +318,6 @@ def promote_claim(
     evidence_store: EvidenceGraphStore = Depends(get_evidence_graph_store),
 ) -> ClaimLifecycleRevision:
     """Record one adjacent promotion after accountable human evidence review."""
-
     try:
         current = store.get_for_review(claim_id)
         if current is None:
@@ -362,7 +351,6 @@ def correct_claim(
     evidence_store: EvidenceGraphStore = Depends(get_evidence_graph_store),
 ) -> ClaimLifecycleRevision:
     """Append an owner correction after resolving replacement evidence."""
-
     try:
         if not _evidence_is_clear(owner_id, request.evidence, evidence_store, claim_id=None):
             raise ClaimPolicyViolation("correction evidence is missing, stale, or withdrawn")
@@ -386,7 +374,6 @@ def revoke_claim(
     store: ClaimLifecycleStore = Depends(get_claim_lifecycle_store),
 ) -> ClaimLifecycleRevision:
     """Append an owner revocation without deleting lifecycle history."""
-
     try:
         revoked = store.revoke_claim(owner_id, claim_id, request)
         if revoked is None:

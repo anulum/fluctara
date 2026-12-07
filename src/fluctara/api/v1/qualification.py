@@ -41,14 +41,14 @@ UserId = Annotated[str, Depends(get_current_user_id)]
 Registry = Annotated[QualificationRegistry, Depends(_registry)]
 
 
-def _raise_registry_error(exc: Exception) -> NoReturn:
+def _raise_registry_error(
+    exc: QualificationNotFoundError | QualificationConflictError | QualificationTransitionError,
+) -> NoReturn:
     if isinstance(exc, QualificationNotFoundError):
         raise HTTPException(status_code=404, detail=str(exc)) from None
     if isinstance(exc, QualificationConflictError):
         raise HTTPException(status_code=409, detail=str(exc)) from None
-    if isinstance(exc, QualificationTransitionError):
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    raise exc
+    raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
 @router.post("/claims", response_model=QualificationClaim, status_code=201)
@@ -58,7 +58,6 @@ def create_claim(
     registry: Registry,
 ) -> QualificationClaim:
     """Create a draft claim; connection never self-asserts qualification."""
-
     try:
         return registry.create_claim(user_id, user_id, request)
     except (QualificationConflictError, QualificationTransitionError) as exc:
@@ -77,7 +76,6 @@ def query_claims(
     site_id: Annotated[str | None, Query(max_length=128)] = None,
 ) -> list[QualificationClaim]:
     """Query latest claims by exact tuple dimensions and effective status."""
-
     return list(
         registry.list_claims(
             user_id,
@@ -98,7 +96,6 @@ def get_claim(
     registry: Registry,
 ) -> QualificationClaim:
     """Read one latest owner-scoped qualification claim."""
-
     try:
         return registry.get_claim(user_id, qualification_id)
     except QualificationNotFoundError as exc:
@@ -112,7 +109,6 @@ def list_versions(
     registry: Registry,
 ) -> list[QualificationClaim]:
     """Read immutable claim versions in ascending order."""
-
     try:
         return list(registry.list_versions(user_id, qualification_id))
     except QualificationNotFoundError as exc:
@@ -129,7 +125,6 @@ def list_audit(
     registry: Registry,
 ) -> list[QualificationAuditEvent]:
     """Read the hash-chained operator audit trail."""
-
     try:
         return list(registry.list_audit(user_id, qualification_id))
     except QualificationNotFoundError as exc:
@@ -147,7 +142,6 @@ def append_evidence(
     registry: Registry,
 ) -> QualificationClaim:
     """Retain evidence in a new version and quarantine harmful active claims."""
-
     try:
         return registry.append_evidence(user_id, user_id, qualification_id, request)
     except (
@@ -169,7 +163,6 @@ def transition(
     registry: Registry,
 ) -> QualificationClaim:
     """Apply one evidence-bound status transition."""
-
     try:
         return registry.transition(user_id, user_id, qualification_id, request)
     except (

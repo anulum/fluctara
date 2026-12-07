@@ -262,6 +262,63 @@ def test_inspection_and_comparison_routes_fail_closed_with_503_on_tamper(
     )
     assert corrected.status_code == 201
 
+    class _DriftedDigestStore(EvidenceGraphStore):
+        def get_graph(self, owner_id: str, gid: str) -> dict[str, Any] | None:
+            envelope = super().get_graph(owner_id, gid)
+            if envelope is not None:
+                envelope = {**envelope, "revision_digest": f"sha256:{'0' * 64}"}
+            return envelope
+
+        def comparison_sources(
+            self,
+            owner_id: str,
+            gid: str,
+            base_revision: int,
+            target_revision: int,
+            expected_current_revision: int,
+        ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]] | None:
+            sources = super().comparison_sources(
+                owner_id,
+                gid,
+                base_revision,
+                target_revision,
+                expected_current_revision,
+            )
+            if sources is not None:
+                base_src, target_src, current_src = sources
+                sources = (
+                    {**base_src, "revision_digest": f"sha256:{'0' * 64}"},
+                    target_src,
+                    current_src,
+                )
+            return sources
+
+    drifted_store = _DriftedDigestStore(str(tmp_path / "evidence.db"))
+    evidence_app.dependency_overrides[get_evidence_graph_store] = lambda: drifted_store
+    try:
+        drifted_inspection = client.get(
+            f"/api/v1/evidence-graphs/{graph_id}/inspection",
+            params={"expected_revision": 2},
+        )
+        assert (drifted_inspection.status_code, drifted_inspection.json()) == (
+            503,
+            {"detail": "Evidence graph inspection unavailable"},
+        )
+        assert "mismatch" not in drifted_inspection.text
+
+        drifted_comparison = client.get(
+            f"/api/v1/evidence-graphs/{graph_id}/comparison",
+            params={"base_revision": 1, "target_revision": 2, "expected_current_revision": 2},
+        )
+        assert (drifted_comparison.status_code, drifted_comparison.json()) == (
+            503,
+            {"detail": "Evidence graph comparison unavailable"},
+        )
+        assert "mismatch" not in drifted_comparison.text
+    finally:
+        evidence_app.dependency_overrides.clear()
+        drifted_store.close()
+
     with sqlite3.connect(tmp_path / "evidence.db") as conn:
         conn.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' "

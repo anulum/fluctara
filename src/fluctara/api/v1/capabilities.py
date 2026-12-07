@@ -62,20 +62,20 @@ ConsumerOutputService = Annotated[
 ]
 
 
-def _raise_capability_error(exc: Exception) -> NoReturn:
+def _raise_capability_error(
+    exc: CapabilityNotFoundError | CapabilityConflictError | CapabilityUnavailableError,
+) -> NoReturn:
     if isinstance(exc, CapabilityNotFoundError):
         raise HTTPException(status_code=404, detail=str(exc)) from None
-    if isinstance(exc, (CapabilityConflictError, CapabilityUnavailableError)):
-        raise HTTPException(status_code=409, detail=str(exc)) from None
-    raise exc
+    raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
-def _raise_consumer_output_error(exc: Exception) -> NoReturn:
+def _raise_consumer_output_error(
+    exc: ConsumerOutputNotFoundError | ConsumerOutputConflictError,
+) -> NoReturn:
     if isinstance(exc, ConsumerOutputNotFoundError):
         raise HTTPException(status_code=404, detail=str(exc)) from None
-    if isinstance(exc, ConsumerOutputConflictError):
-        raise HTTPException(status_code=409, detail=str(exc)) from None
-    raise exc
+    raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 @router.post("/consumer-output/profiles", response_model=ConsumerOutputProfile)
@@ -85,7 +85,6 @@ def record_consumer_output_profile(
     service: ConsumerOutputService,
 ) -> ConsumerOutputProfile:
     """Record runtime output facts and return a bounded adaptation profile."""
-
     try:
         return service.record_observation(user_id, observation)
     except ConsumerOutputConflictError as exc:
@@ -98,7 +97,6 @@ def list_consumer_output_profiles(
     service: ConsumerOutputService,
 ) -> list[ConsumerOutputProfile]:
     """List current output profiles owned by the authenticated account."""
-
     return list(service.list_profiles(user_id))
 
 
@@ -109,7 +107,6 @@ def get_consumer_output_profile(
     service: ConsumerOutputService,
 ) -> ConsumerOutputProfile:
     """Read one owner-scoped output profile."""
-
     try:
         return service.get_profile(user_id, profile_id)
     except ConsumerOutputNotFoundError as exc:
@@ -123,7 +120,6 @@ def create_consumer_output_feedback(
     service: ConsumerOutputService,
 ) -> ConsumerOutputFeedback:
     """Store one voluntary compatibility report against an exact profile."""
-
     try:
         return service.create_feedback(user_id, request)
     except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
@@ -136,7 +132,6 @@ def list_consumer_output_feedback(
     service: ConsumerOutputService,
 ) -> list[ConsumerOutputFeedback]:
     """List all retained reports, including negative and adverse reports."""
-
     return list(service.list_feedback(user_id))
 
 
@@ -147,7 +142,6 @@ def get_consumer_output_feedback(
     service: ConsumerOutputService,
 ) -> ConsumerOutputFeedback:
     """Read one owner-scoped report and its correction history."""
-
     try:
         return service.get_feedback(user_id, feedback_id)
     except ConsumerOutputNotFoundError as exc:
@@ -165,7 +159,6 @@ def correct_consumer_output_feedback(
     service: ConsumerOutputService,
 ) -> ConsumerOutputFeedback:
     """Append an optimistic correction without hiding the prior report."""
-
     try:
         return service.correct_feedback(user_id, feedback_id, request)
     except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
@@ -183,7 +176,6 @@ def delete_consumer_output_feedback(
     service: ConsumerOutputService,
 ) -> ConsumerOutputFeedbackDeletion:
     """Erase report content while retaining only value-free deletion evidence."""
-
     try:
         return service.delete_feedback(user_id, feedback_id, request)
     except (ConsumerOutputConflictError, ConsumerOutputNotFoundError) as exc:
@@ -197,7 +189,6 @@ def record_descriptor(
     service: Service,
 ) -> CapabilityDescriptor:
     """Record one complete runtime descriptor idempotently."""
-
     try:
         return service.record_descriptor(user_id, descriptor)
     except (CapabilityConflictError, CapabilityNotFoundError) as exc:
@@ -207,7 +198,6 @@ def record_descriptor(
 @router.get("/devices", response_model=list[CapabilityDescriptor])
 def list_descriptors(user_id: UserId, service: Service) -> list[CapabilityDescriptor]:
     """List descriptors owned by the authenticated account."""
-
     return list(service.list_descriptors(user_id))
 
 
@@ -218,7 +208,6 @@ def get_descriptor(
     service: Service,
 ) -> CapabilityDescriptor:
     """Read one owner-scoped descriptor."""
-
     try:
         return service.get_descriptor(user_id, device_id)
     except CapabilityNotFoundError as exc:
@@ -233,7 +222,6 @@ def apply_event(
     service: Service,
 ) -> CapabilityDescriptor:
     """Apply one monotonic discovery transition."""
-
     if event.device_id != device_id:
         raise HTTPException(status_code=409, detail="path and event device ids must match")
     try:
@@ -245,7 +233,6 @@ def apply_event(
 @router.get("/events", response_model=list[DiscoveryEvent])
 def list_events(user_id: UserId, service: Service) -> list[DiscoveryEvent]:
     """List discovery transitions owned by the authenticated account."""
-
     return list(service.list_events(user_id))
 
 
@@ -256,7 +243,6 @@ def negotiate(
     service: Service,
 ) -> CapabilityNegotiationResult:
     """Negotiate mutually supported channels against one exact revision."""
-
     try:
         return service.negotiate(user_id, request)
     except (CapabilityConflictError, CapabilityNotFoundError) as exc:
@@ -273,7 +259,6 @@ def get_negotiation(
     service: Service,
 ) -> CapabilityNegotiationResult:
     """Read one owner-scoped persisted negotiation."""
-
     try:
         return service.get_negotiation(user_id, negotiation_id)
     except CapabilityNotFoundError as exc:

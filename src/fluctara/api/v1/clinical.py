@@ -21,6 +21,7 @@ oracle).
 
 from __future__ import annotations
 
+import threading
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/clinical", tags=["clinical"])
 
+_tracker_lock = threading.RLock()
 _tracker: OutcomeTracker | None = None
 
 
@@ -48,17 +50,18 @@ def _lazy_tracker() -> OutcomeTracker:
     pointed at one shared object) is not reused: the next caller opens a new store.
     """
     global _tracker
-    if _tracker is not None and _tracker.is_closed():
-        _tracker = None
-    if _tracker is None:
-        from fluctara.config import sibling_db_path
+    with _tracker_lock:
+        if _tracker is not None and _tracker.is_closed():
+            _tracker = None
+        if _tracker is None:
+            from fluctara.config import sibling_db_path
 
-        _tracker = OutcomeTracker(sibling_db_path("outcomes.db"))
-    return _tracker
+            _tracker = OutcomeTracker(sibling_db_path("outcomes.db"))
+        return _tracker
 
 
 def existing_outcome_tracker() -> OutcomeTracker | None:
-    """The outcome store when outcomes can exist: the live tracker, or one over the file.
+    """Return the live or file-backed outcome store when outcomes can exist.
 
     ``None`` when no open tracker was made and ``outcomes.db`` does not exist, so a rights
     job does not create an empty database. A closed tracker counts as absent.
@@ -68,22 +71,26 @@ def existing_outcome_tracker() -> OutcomeTracker | None:
     from fluctara.config import sibling_db_path
 
     global _tracker
-    if _tracker is not None and _tracker.is_closed():
-        _tracker = None
-    if _tracker is None and not Path(sibling_db_path("outcomes.db")).is_file():
-        return None
-    return _lazy_tracker()
+    with _tracker_lock:
+        if _tracker is not None and _tracker.is_closed():
+            _tracker = None
+        if _tracker is None and not Path(sibling_db_path("outcomes.db")).is_file():
+            return None
+        return _lazy_tracker()
 
 
 def reset_outcome_tracker() -> None:
     """Close and drop the process's outcome tracker, for isolated app and test lifecycles."""
     global _tracker
-    if _tracker is not None:
-        _tracker.close()
-    _tracker = None
+    with _tracker_lock:
+        if _tracker is not None:
+            _tracker.close()
+        _tracker = None
 
 
 class RecordRequest(BaseModel):
+    """Validated session outcome payload for clinical recording."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     protocol_id: str
     duration_s: float = Field(..., gt=0)
@@ -132,18 +139,20 @@ def record_outcome(req: RecordRequest, user_id: str = Depends(get_current_user_i
 
 @router.get("/outcomes")
 def list_outcomes(limit: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
-    """The caller's most recent clinical outcomes, up to ``limit`` (1–200)."""
+    """Return the caller's most recent clinical outcomes, up to ``limit`` (1–200)."""
     tracker = _lazy_tracker()
     return {"outcomes": [tracker.to_dict(o) for o in tracker.list_recent(limit, user_id=user_id)]}
 
 
 @router.get("/compliance")
 def get_compliance(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return the caller's clinical protocol compliance summary."""
     return _lazy_tracker().compliance_summary(user_id=user_id)
 
 
 @router.get("/fhir/{session_id}")
 def get_fhir(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return one owner-scoped clinical outcome as a FHIR Observation resource."""
     tracker = _lazy_tracker()
     outcome = tracker.get(session_id, user_id=user_id)
     if outcome is None:

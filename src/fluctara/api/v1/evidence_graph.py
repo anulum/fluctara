@@ -122,7 +122,7 @@ def reset_evidence_graph_store() -> None:
 
 
 def existing_evidence_graph_store() -> EvidenceGraphStore | None:
-    """The evidence graph store when graphs can exist: the live one, or one over its file.
+    """Return the live or file-backed evidence graph store when graphs can exist.
 
     ``None`` when no store is live for the configured path and ``evidence-graph.db`` does not
     exist there, so a rights job does not create an empty database (since 2026-11-24).

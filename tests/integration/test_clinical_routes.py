@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+import sys
+import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -124,8 +127,14 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
 ) -> None:
     """Outcomes live beside the ORM database: a restart keeps them, intelligence reads them."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    monkeypatch.setattr(clinical_mod, "_tracker", None)
+    closed_seed = OutcomeTracker(":memory:")
+    closed_seed.close()
+    monkeypatch.setattr(clinical_mod, "_tracker", closed_seed)
     monkeypatch.setattr(intelligence_mod, "_tracker", None)
+    assert clinical_mod.existing_outcome_tracker() is None
+    assert clinical_mod._tracker is None
+    assert not (tmp_path / "outcomes.db").exists()
+
     client = TestClient(create_app())
     client.headers["Authorization"] = f"Bearer {create_token('durable', _AUTH_SECRET)}"
     recorded = client.post(
@@ -135,13 +144,102 @@ def test_recorded_outcomes_survive_a_restart_and_reach_intelligence(
     session_id = recorded.json()["session_id"]
 
     assert clinical_mod._tracker is not None
+    assert clinical_mod.existing_outcome_tracker() is clinical_mod._tracker
     clinical_mod._tracker.close()
-    monkeypatch.setattr(clinical_mod, "_tracker", None)
     listed = client.get("/api/v1/clinical/outcomes").json()["outcomes"]
     assert [outcome["session_id"] for outcome in listed] == [session_id]
 
     intelligence = intelligence_mod._lazy_tracker()
     assert intelligence.get(session_id, user_id="durable") is not None
-    assert clinical_mod._tracker is not None
-    clinical_mod._tracker.close()
+    clinical_mod.reset_outcome_tracker()
+    clinical_mod.reset_outcome_tracker()
+    reopened = clinical_mod.existing_outcome_tracker()
+    assert reopened is not None
+    assert [outcome.session_id for outcome in reopened.list_recent(user_id="durable")] == [
+        session_id
+    ]
+    clinical_mod.reset_outcome_tracker()
     intelligence.close()
+
+    (tmp_path / "outcomes.db").unlink(missing_ok=True)
+    clinical_mod.reset_outcome_tracker()
+    real_tracker_cls = OutcomeTracker
+    first_entered = threading.Event()
+    release_first = threading.Event()
+    b_started = threading.Event()
+    c_started = threading.Event()
+    call_lock = threading.Lock()
+    calls: list[str] = []
+    created: list[OutcomeTracker] = []
+    results: dict[str, OutcomeTracker | None] = {}
+
+    def _blocking_tracker_factory(db_path: str | Path = ":memory:") -> OutcomeTracker:
+        with call_lock:
+            calls.append(str(db_path))
+            call_no = len(calls)
+        if call_no == 1:
+            first_entered.set()
+            assert release_first.wait(timeout=5.0)
+        inst = real_tracker_cls(db_path)
+        with call_lock:
+            created.append(inst)
+        return inst
+
+    def _run_a() -> None:
+        results["a"] = clinical_mod._lazy_tracker()
+
+    def _run_b() -> None:
+        b_started.set()
+        results["b"] = clinical_mod._lazy_tracker()
+
+    def _run_c() -> None:
+        c_started.set()
+        results["c"] = clinical_mod.existing_outcome_tracker()
+
+    monkeypatch.setattr(clinical_mod, "OutcomeTracker", _blocking_tracker_factory)
+    thread_a = threading.Thread(target=_run_a, name="clinical-lazy-a")
+    thread_b = threading.Thread(target=_run_b, name="clinical-lazy-b")
+    thread_c = threading.Thread(target=_run_c, name="clinical-existing-c")
+    try:
+        thread_a.start()
+        assert first_entered.wait(timeout=5.0)
+        thread_b.start()
+        thread_c.start()
+        assert b_started.wait(timeout=5.0)
+        assert c_started.wait(timeout=5.0)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            frames = sys._current_frames()
+            fb = frames.get(thread_b.ident or -1)
+            fc = frames.get(thread_c.ident or -1)
+            b_ready = not thread_b.is_alive() or (
+                fb is not None and fb.f_code.co_name == "_lazy_tracker"
+            )
+            c_ready = not thread_c.is_alive() or (
+                fc is not None
+                and fc.f_code.co_name in {"existing_outcome_tracker", "_lazy_tracker"}
+            )
+            if b_ready and c_ready:
+                break
+            time.sleep(0.001)
+        time.sleep(0.02)
+        release_first.set()
+        thread_a.join(timeout=5.0)
+        thread_b.join(timeout=5.0)
+        thread_c.join(timeout=5.0)
+        assert not thread_a.is_alive()
+        assert not thread_b.is_alive()
+        assert not thread_c.is_alive()
+        assert len(calls) == 1
+        assert results["a"] is not None
+        assert results["b"] is results["a"]
+        assert results["c"] is results["a"]
+    finally:
+        release_first.set()
+        for worker in (thread_a, thread_b, thread_c):
+            if worker.is_alive():
+                worker.join(timeout=5.0)
+        clinical_mod.reset_outcome_tracker()
+        for inst in created:
+            if not inst.is_closed():
+                inst.close()

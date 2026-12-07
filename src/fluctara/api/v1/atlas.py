@@ -29,11 +29,13 @@ def _get_engine() -> BodyAtlas:
 
 @router.get("/chakras")
 def list_chakras() -> Any:
+    """List all seven chakras with frequencies, locations, and SCPN layer mappings."""
     return {"chakras": _get_engine().get_chakras()}
 
 
 @router.get("/chakras/{chakra_id}")
 def get_chakra(chakra_id: str) -> Any:
+    """Return one chakra descriptor by identifier, or raise HTTP 404 when unknown."""
     result = _get_engine().get_chakra(chakra_id)
     if not result:
         raise HTTPException(404, f"Chakra not found: {chakra_id}")
@@ -42,11 +44,13 @@ def get_chakra(chakra_id: str) -> Any:
 
 @router.get("/meridians")
 def list_meridians() -> Any:
+    """List all twelve standard meridians with element, polarity, and peak hours."""
     return {"meridians": _get_engine().get_meridians()}
 
 
 @router.get("/meridians/{meridian_id}")
 def get_meridian(meridian_id: str) -> Any:
+    """Return one meridian descriptor by identifier, or raise HTTP 404 when unknown."""
     result = _get_engine().get_meridian(meridian_id)
     if not result:
         raise HTTPException(404, f"Meridian not found: {meridian_id}")
@@ -55,19 +59,19 @@ def get_meridian(meridian_id: str) -> Any:
 
 @router.get("/acupoints")
 def list_acupoints(meridian: str | None = None) -> Any:
+    """List standardised acupuncture points, optionally filtered by meridian code."""
     return {"acupoints": _get_engine().get_acupoints(meridian)}
 
 
 @router.get("/active-meridian")
 def active_meridian(hour: int = 12) -> Any:
-    result = _get_engine().active_meridian_for_hour(hour)
-    if not result:
-        return {"meridian": None}
-    return result
+    """Return the active meridian for the supplied 24-hour clock hour."""
+    return _get_engine().active_meridian_for_hour(hour)
 
 
 @router.get("/scpn-mapping/{layer}")
 def scpn_to_chakra(layer: int) -> Any:
+    """Resolve an SCPN layer index to its corresponding chakra, or raise HTTP 404."""
     result = _get_engine().scpn_layer_to_chakra(layer)
     if not result:
         raise HTTPException(404, f"No chakra mapping for layer {layer}")
