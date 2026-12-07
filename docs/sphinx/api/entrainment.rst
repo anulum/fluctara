@@ -12,9 +12,20 @@ paused, completed) and provides per-tick snapshots of the current
 entrainment parameters.
 
 See :doc:`../architecture/entrainment-contracts` for caller preconditions,
-band intervals, transition curves and completed snapshot residuals. Session
-operations use the authenticated account namespace; catalogue operations
-are stateless.
+band intervals, transition curves and completed snapshot residuals.
+
+The Python facade in ``fluctara.entrainment`` (``ProtocolRunner``,
+``UnknownProtocolError``, ``list_protocols``, ``brainwave_bands``,
+``classify_frequency``) wraps the compiled Rust engine directly. Over HTTP,
+the catalogue routes (``/protocols``, ``/bands``, ``/classify``) are
+stateless and unauthenticated (``503`` when the compiled engine is
+unavailable). The session routes (``/start``, ``/tick``,
+``/snapshot/{session_id}``, ``/target/{session_id}``,
+``/pause/{session_id}``, ``/resume/{session_id}``, ``/stop/{session_id}``)
+require an authenticated account (``401`` when unauthenticated, ``404``
+when ``session_id`` is absent in the caller's namespace; ``/start`` answers
+``400`` for an unknown ``protocol_id`` and ``503`` when the compiled engine
+is unavailable).
 
 Endpoints
 ---------
@@ -40,8 +51,11 @@ Endpoints
    * - POST
      - ``/classify``
      - ``ClassifyRequest``
-     - Classify a frequency (in Hz) into its brainwave band. Returns
-       ``{"hz": <float>, "band": "<name>"}``.
+     - Classify a frequency (in Hz) into its disjoint brainwave band on
+       ``[0.5, 100.0]`` Hz (``delta``, ``theta``, ``alpha``, ``smr``,
+       ``beta``, ``gamma``). Returns ``{"hz": <float>, "band": "<name>"}``
+       within ``[0.5, 100.0]`` Hz or ``{"hz": <float>, "band": null}``
+       outside that interval.
    * - POST
      - ``/start``
      - ``StartRequest``
@@ -57,13 +71,19 @@ Endpoints
    * - GET
      - ``/snapshot/{session_id}``
      - —
-     - Return a full snapshot of the session's current entrainment
-       parameters: phase index, beat/carrier frequencies, volume,
-       phase elapsed/remaining and session elapsed seconds.
+     - Return ``{"session_id": "<id>", "state": "<state>", "snapshot": <object|null>}``
+       with phase index, beat/carrier frequencies, volume, phase
+       elapsed/remaining and session elapsed seconds. ``"snapshot"`` is
+       ``null`` while ``"idle"`` and retains residual phase timing when
+       ``"completed"``.
    * - GET
      - ``/target/{session_id}``
      - —
-     - Return only the current frequency target for the session.
+     - Return ``{"session_id": "<id>", "state": "<state>", "target": <object|null>}``
+       with the un-interpolated catalogue target (``band``, ``exact_hz``,
+       ``carrier_hz``, ``band_lo_hz``, ``band_hi_hz``). ``"target"`` is
+       ``null`` while ``"idle"`` and selects the final phase when
+       ``"completed"``.
    * - POST
      - ``/pause/{session_id}``
      - —
@@ -76,8 +96,8 @@ Endpoints
    * - POST
      - ``/stop/{session_id}``
      - —
-     - Stop and discard a session. The session is removed from the
-       in-memory session store.
+     - Reset and discard a session from the caller's in-memory session
+       namespace, returning ``{"session_id": "<id>", "state": "stopped"}``.
 
 Request Models
 --------------
@@ -115,4 +135,5 @@ identifier for multiplexing concurrent sessions.
      "hz": 10.0
    }
 
-``hz`` must be between 0.0 and 200.0.
+``hz`` must be between 0.0 and 200.0. Values in ``[0.0, 0.5)`` or
+``(100.0, 200.0]`` pass request validation and classify as ``null``.

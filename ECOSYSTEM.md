@@ -323,7 +323,7 @@ none yet.
 | `protocol_compiler/` | Pure deterministic protocol-package compiler. |
 | `protocolgen/` | — |
 | `programmes/` | Programme catalogue, build, and offline authenticity services. |
-| `entrainment/` | — |
+| `entrainment/` | Entrainment protocol catalogue queries and caller-driven session state runner. |
 | `evs/` | — |
 | `closedloop/` | — |
 | `safety/` | Verify and erase exported physiological safety flight records. |

@@ -44,9 +44,28 @@ class UnknownProtocolError(ValueError):
 
 
 class ProtocolRunner:
-    """Protocol runner facade — wraps Rust ProtocolRunner."""
+    """Caller-driven protocol state facade backed by the compiled Rust runner.
+
+    Tracks catalogue phase progression, elapsed timers and interpolated frequency
+    parameters in memory without reading a wall clock or driving an audio device.
+    """
 
     def __init__(self, protocol_id: str = "instant_calm"):
+        """Initialise an idle runner for a built-in catalogue protocol.
+
+        Parameters
+        ----------
+        protocol_id:
+            Catalogue identifier returned by :func:`list_protocols`. Defaults to
+            ``"instant_calm"``.
+
+        Raises
+        ------
+        RuntimeError
+            If the compiled ``fluctara_engine`` extension is not installed.
+        UnknownProtocolError
+            If ``protocol_id`` is not present in the native protocol catalogue.
+        """
         _require_rust("ProtocolRunner")
         known = [str(protocol["id"]) for protocol in py_list_protocols()]
         if protocol_id not in known:
@@ -57,48 +76,71 @@ class ProtocolRunner:
 
     @property
     def state(self) -> str:
+        """Return progression state: ``"idle"``, ``"running"``, ``"paused"`` or ``"completed"``."""
         return self._runner.state
 
     @property
     def progress(self) -> float:
+        """Return elapsed time over total duration, clamped to ``[0.0, 1.0]`` for finite ticks."""
         return self._runner.progress
 
     @property
     def protocol_id(self) -> str:
+        """Return the selected catalogue protocol identifier."""
         return self._runner.protocol_id
 
     @property
     def name(self) -> str:
+        """Return the human-readable title of the selected catalogue protocol."""
         return self._runner.name
 
     @property
     def category(self) -> str:
+        """Return the lowercase descriptive category label of the selected protocol."""
         return self._runner.category
 
     @property
     def phase_count(self) -> int:
+        """Return the number of phases defined in the selected protocol."""
         return self._runner.phases
 
     @property
     def duration_s(self) -> float:
+        """Return the sum of all phase durations in seconds."""
         return self._runner.duration_s
 
     def start(self) -> None:
+        """Transition ``"idle"`` to ``"running"`` with zeroed timers; leave other states intact."""
         self._runner.start()
 
     def pause(self) -> None:
+        """Transition ``"running"`` to ``"paused"`` keeping timers; leave other states intact."""
         self._runner.pause()
 
     def resume(self) -> None:
+        """Transition ``"paused"`` to ``"running"``; leave other states unchanged."""
         self._runner.resume()
 
     def stop(self) -> None:
+        """Reset any state to ``"idle"`` with zeroed timers and cursor while keeping protocol."""
         self._runner.stop()
 
     def tick(self, dt_s: float) -> None:
+        """Advance elapsed timers and consumed phases by ``dt_s`` seconds when ``"running"``.
+
+        Parameters
+        ----------
+        dt_s:
+            Caller-supplied elapsed delta in seconds. Ignored unless :attr:`state` is
+            ``"running"``. The native runner expects a finite non-negative delta and
+            performs no input validation or clamping; a negative delta moves timers
+            backward, and a delta spanning the remaining phases transitions to
+            ``"completed"`` while retaining residual overshoot in the phase timer.
+        """
         self._runner.tick(dt_s)
 
     def current_phase_name(self) -> str | None:
+        """Return active phase name, ``None`` while ``"idle"`` or final phase when completed."""
         return self._runner.current_phase_name()
 
     def current_target(self) -> _ProtocolTarget | None:
@@ -119,17 +161,65 @@ class ProtocolRunner:
 
 
 def list_protocols() -> list[_ProtocolSummary]:
-    """Return a summary of every protocol in the native catalogue, in catalogue order."""
+    """Return a summary of every protocol in the native catalogue, in catalogue order.
+
+    Returns
+    -------
+    list of _ProtocolSummary
+        Catalogue entries with ``id``, ``name``, ``category``, ``phases`` and
+        ``duration_s`` fields.
+
+    Raises
+    ------
+    RuntimeError
+        If the compiled ``fluctara_engine`` extension is not installed.
+    """
     _require_rust("list_protocols")
     return py_list_protocols()
 
 
 def brainwave_bands() -> list[_BrainwaveBand]:
-    """Return every brainwave band, from delta upward, with its low, high and centre frequency."""
+    """Return the six nominal brainwave bands from delta upward.
+
+    Returns
+    -------
+    list of _BrainwaveBand
+        Nominal band definitions with ``name``, ``lo_hz``, ``hi_hz`` and
+        ``center_hz`` fields. Nominal ``"smr"`` spans ``12.0``–``15.0`` Hz and
+        overlaps ``"alpha"``; see :func:`classify_frequency` for disjoint
+        classification intervals.
+
+    Raises
+    ------
+    RuntimeError
+        If the compiled ``fluctara_engine`` extension is not installed.
+    """
     _require_rust("brainwave_bands")
     return py_brainwave_bands()
 
 
 def classify_frequency(hz: float) -> str | None:
+    """Classify a frequency in hertz into its disjoint brainwave band label.
+
+    Parameters
+    ----------
+    hz:
+        Frequency in hertz. Classified intervals are ``[0.5, 4.0)`` ``"delta"``,
+        ``[4.0, 8.0)`` ``"theta"``, ``[8.0, 13.0)`` ``"alpha"``, ``[13.0, 15.0)``
+        ``"smr"``, ``[15.0, 30.0)`` ``"beta"`` and ``[30.0, 100.0]`` ``"gamma"``.
+        Alpha takes precedence below ``13.0`` Hz over the overlapping nominal
+        ``12.0``–``15.0`` Hz SMR range.
+
+    Returns
+    -------
+    str or None
+        Lowercase band name, or ``None`` outside ``[0.5, 100.0]`` Hz (including
+        ``NaN`` and either infinity).
+
+    Raises
+    ------
+    RuntimeError
+        If the compiled ``fluctara_engine`` extension is not installed.
+    """
     _require_rust("classify_frequency")
     return py_classify_frequency(hz)
