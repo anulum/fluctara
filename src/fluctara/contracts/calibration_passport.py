@@ -230,8 +230,6 @@ class AudioLoopbackComponent(_Component):
 
         if not self.output_device_label.strip():
             raise ValueError("audio loopback output_device_label must be non-empty")
-        if self.output_sink_id is not None and not self.output_sink_id.strip():
-            raise ValueError("audio loopback output_sink_id must be non-empty when supplied")
         if self.max_round_trip_latency_ms + 1e-9 < self.round_trip_latency_ms:
             raise ValueError(
                 "audio loopback max_round_trip_latency_ms cannot be below median latency"

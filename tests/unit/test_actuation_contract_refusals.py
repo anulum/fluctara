@@ -181,8 +181,10 @@ def test_a_wall_clock_start_without_a_sequence_is_within_bounds() -> None:
     [
         (0, "constraints.0", None, None, "at least one bound is required"),
         (0, "constraints.0", 2.0, 1.0, "minimum cannot exceed maximum"),
+        (0, "constraints.0", math.nan, 1.0, "finite number"),
         (1, "channels.0.limits.0", None, None, "at least one bound is required"),
         (1, "channels.0.limits.0", 0.05, 0.01, "minimum cannot exceed maximum"),
+        (1, "channels.0.limits.0", 0.0, math.inf, "finite number"),
     ],
 )
 def test_constraints_and_limits_need_one_ordered_bound(

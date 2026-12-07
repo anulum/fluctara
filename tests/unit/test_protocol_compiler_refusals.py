@@ -59,10 +59,39 @@ def _claim(examples: dict[str, Any], **changes: Any) -> QualificationClaim:
 
 
 def test_a_claim_whose_digest_does_not_verify_is_refused(examples: dict[str, Any]) -> None:
-    """A claim edited after it was hashed does not admit the package."""
+    """A tampered claim or post-validation package-rule drift fails closed before IR emission."""
     tampered = {**deepcopy(examples["qualification"]), "operator_id": "operator.other"}
     with pytest.raises(ProtocolCompilationError, match="qualification claim hash is invalid"):
         compile_protocol_package(_request(examples, qualification=tampered))
+
+    base_req = _request(
+        examples,
+        proposals=[{"adaptation_id": "audio.pressure.target", "value": 0.03, "source": "operator"}],
+    )
+    rule = base_req.package.allowed_adaptations[0]
+
+    missing_seg_pkg = base_req.package.model_copy(
+        update={"allowed_adaptations": (rule.model_copy(update={"segment_id": "seg-absent"}),)}
+    )
+    with pytest.raises(ProtocolCompilationError, match="package adaptation target is missing"):
+        compile_protocol_package(base_req.model_copy(update={"package": missing_seg_pkg}))
+
+    unit_drift_pkg = base_req.package.model_copy(
+        update={"allowed_adaptations": (rule.model_copy(update={"unit_ucum": "dB"}),)}
+    )
+    with pytest.raises(
+        ProtocolCompilationError, match="proposal target no longer matches package rule"
+    ):
+        compile_protocol_package(base_req.model_copy(update={"package": unit_drift_pkg}))
+
+    widened_pkg = base_req.package.model_copy(
+        update={"allowed_adaptations": (rule.model_copy(update={"maximum": 0.5}),)}
+    )
+    over_limit_proposal = (base_req.proposals[0].model_copy(update={"value": 0.2}),)
+    with pytest.raises(ProtocolCompilationError, match="compiled IR violates package constraints"):
+        compile_protocol_package(
+            base_req.model_copy(update={"package": widened_pkg, "proposals": over_limit_proposal})
+        )
 
 
 def test_a_limited_claim_admits_only_a_package_that_allows_limited(

@@ -565,13 +565,9 @@ def _validate_time_point(time: TimePoint) -> None:
 
 
 def _validate_optional_bounds(minimum: float | None, maximum: float | None) -> None:
-    """Require one or two finite ordered bounds."""
+    """Require one or two ordered bounds."""
     if minimum is None and maximum is None:
         raise ValueError("at least one bound is required")
-    if minimum is not None and not math.isfinite(minimum):
-        raise ValueError("minimum must be finite")
-    if maximum is not None and not math.isfinite(maximum):
-        raise ValueError("maximum must be finite")
     if minimum is not None and maximum is not None and minimum > maximum:
         raise ValueError("minimum cannot exceed maximum")
 

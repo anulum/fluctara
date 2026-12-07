@@ -30,10 +30,12 @@ SCHEMA = Path("schemas/fluctara.capability.v1.schema.json")
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
+    """Load the shared v1 capability descriptor fixture examples."""
     return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 def test_descriptor_round_trips_canonical_json(examples: dict[str, Any]) -> None:
+    """A known descriptor round-trips losslessly through canonical capability JSON."""
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     reparsed = parse_capability_contract(canonical_capability_json(descriptor))
     assert reparsed == descriptor
@@ -44,6 +46,7 @@ def test_descriptor_round_trips_canonical_json(examples: dict[str, Any]) -> None
 def test_unknown_device_actuator_must_remain_unqualified(
     examples: dict[str, Any],
 ) -> None:
+    """Actuator channels on unknown devices cannot claim qualified output."""
     payload = dict(examples["unknown"])
     channels = [dict(item) for item in payload["channels"]]
     channels[0]["qualification_state"] = "qualified_output"
@@ -55,6 +58,7 @@ def test_unknown_device_actuator_must_remain_unqualified(
 def test_marketing_model_name_does_not_change_observed_capabilities(
     examples: dict[str, Any],
 ) -> None:
+    """Changing optional marketing metadata leaves observed channels and authority intact."""
     payload = dict(examples["known"])
     identity = dict(payload["identity"])
     identity["model_name"] = "Completely Different Marketing Name"
@@ -66,11 +70,13 @@ def test_marketing_model_name_does_not_change_observed_capabilities(
 
 
 def test_unknown_schema_fails_closed() -> None:
+    """Unrecognised capability schema identifiers raise ValueError."""
     with pytest.raises(ValueError, match="unsupported capability schema"):
         parse_capability_contract({"schema": "fluctara.capability-descriptor.v2"})
 
 
 def test_json_schema_declares_all_wire_contracts() -> None:
+    """The published JSON schema declares every v1 capability wire contract."""
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     constants = {
         definition["properties"]["schema"]["const"]
@@ -88,6 +94,7 @@ def test_json_schema_declares_all_wire_contracts() -> None:
 def test_request_rejects_duplicate_requirement_ids(
     examples: dict[str, Any],
 ) -> None:
+    """Negotiation requests refuse duplicate requirement identifiers."""
     payload = dict(examples["requests"]["partial"])
     requirements = [dict(item) for item in payload["requirements"]]
     requirements[1]["requirement_id"] = requirements[0]["requirement_id"]

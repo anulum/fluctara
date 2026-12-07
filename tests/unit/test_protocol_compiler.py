@@ -37,6 +37,7 @@ FIXTURE = Path("tests/fixtures/protocol_package_v1_examples.json")
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
+    """Load the shared v1 protocol-package compiler fixture examples."""
     return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
@@ -60,6 +61,7 @@ def _canonical(result: ProtocolCompilationResult) -> str:
 
 
 def test_same_complete_input_produces_byte_identical_ir(examples: dict[str, Any]) -> None:
+    """Identical compilation inputs produce byte-identical IR and invariant SHA-256 digests."""
     request = _request(examples)
     first = compile_protocol_package(request)
     second = compile_protocol_package(request)
@@ -73,6 +75,7 @@ def test_same_complete_input_produces_byte_identical_ir(examples: dict[str, Any]
 def test_generated_boundary_matrix_preserves_constraints_and_resources(
     examples: dict[str, Any],
 ) -> None:
+    """Every proposal source and multi-channel segment target preserves package constraints."""
     template = examples["package_v1"]["ir_template"]
     for source in ("profile", "context", "operator", "generative"):
         for value in (0.0, 0.01, 0.02, 0.03, 0.04):
@@ -91,12 +94,78 @@ def test_generated_boundary_matrix_preserves_constraints_and_resources(
             assert result.ir.policy_refs[0].model_dump(mode="json") == template["policy_refs"][0]
             assert result.ir.coupling_groups[0].stop_together is True
 
+    multi = deepcopy(examples["legacy_v0"])
+    audio_ch = deepcopy(multi["ir_template"]["channels"][0])
+    base_seg = deepcopy(audio_ch["segments"][0])
+    half = base_seg["duration_ns"] // 2
+    audio_ch["segments"] = [
+        {
+            **deepcopy(base_seg),
+            "segment_id": "seg-intro",
+            "offset_ns": 0,
+            "duration_ns": half,
+            "target": {**base_seg["target"], "value": 0.01},
+        },
+        {
+            **deepcopy(base_seg),
+            "segment_id": "seg-sustain",
+            "offset_ns": half,
+            "duration_ns": base_seg["duration_ns"] - half,
+            "target": {**base_seg["target"], "value": 0.02},
+        },
+    ]
+    artifact_ch = {
+        **deepcopy(audio_ch),
+        "channel_id": "artifact-cue",
+        "delivery_mode": "non_actuating_artifact",
+        "qualification_state": "unqualified_output",
+        "route": None,
+        "command_ttl_ns": None,
+        "limits": [],
+        "segments": [
+            {
+                **deepcopy(base_seg),
+                "segment_id": "seg-sustain",
+                "offset_ns": 0,
+                "target": {**base_seg["target"], "value": 0.0},
+            }
+        ],
+    }
+    multi["ir_template"]["channels"] = [artifact_ch, audio_ch]
+    multi["ir_template"]["coupling_groups"][0]["channel_ids"] = [
+        "artifact-cue",
+        audio_ch["channel_id"],
+    ]
+    multi["compiler"]["max_channels"] = max(2, multi["compiler"]["max_channels"])
+    multi["compiler"]["max_segments"] = max(3, multi["compiler"]["max_segments"])
+    multi["allowed_adaptations"][0]["segment_id"] = "seg-sustain"
+    multi_pkg = migrate_protocol_package_v0(LegacyProtocolPackageV0.model_validate(multi))
+    multi_result = compile_protocol_package(
+        _request(
+            examples,
+            package=multi_pkg,
+            proposals=[
+                {
+                    "adaptation_id": "audio.pressure.target",
+                    "value": 0.03,
+                    "source": "profile",
+                }
+            ],
+        )
+    )
+    assert multi_result.ir.channels[0].segments[0].target.value == 0.0
+    assert [segment.target.value for segment in multi_result.ir.channels[1].segments] == [
+        0.01,
+        0.03,
+    ]
+
 
 @pytest.mark.parametrize("value", [-0.001, 0.041, 1.0])
 def test_out_of_bound_proposals_fail_closed(
     examples: dict[str, Any],
     value: float,
 ) -> None:
+    """Proposals outside the declared adaptation envelope are rejected."""
     request = _request(
         examples,
         proposals=[
@@ -114,6 +183,7 @@ def test_out_of_bound_proposals_fail_closed(
 def test_undeclared_generation_cannot_alter_constraints(
     examples: dict[str, Any],
 ) -> None:
+    """Proposals referencing undeclared adaptations fail closed."""
     request = _request(
         examples,
         proposals=[
@@ -141,6 +211,7 @@ def test_incompatible_capability_fails_closed(
     value: Any,
     message: str,
 ) -> None:
+    """Disconnected or revision-mismatched capabilities cannot compile."""
     capability = deepcopy(examples["capability"])
     capability[field] = value
     with pytest.raises(ProtocolCompilationError, match=message):
@@ -148,6 +219,7 @@ def test_incompatible_capability_fails_closed(
 
 
 def test_unqualified_and_expired_claims_fail_closed(examples: dict[str, Any]) -> None:
+    """Suspended or expired qualification claims fail closed at compile time."""
     claim = QualificationClaim.model_validate(examples["qualification"])
     suspended = claim.model_copy(update={"status": QualificationStatus.SUSPENDED})
     suspended = suspended.model_copy(

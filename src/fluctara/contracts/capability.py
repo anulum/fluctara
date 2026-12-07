@@ -196,22 +196,11 @@ class RateRange(FrozenModel):
     preferred_hz: PositiveRate | None = None
     supported_hz: tuple[PositiveRate, ...] = Field(default=(), max_length=64)
 
-    @field_validator("minimum_hz", "maximum_hz", "preferred_hz")
-    @classmethod
-    def validate_finite_rate(cls, value: float | None) -> float | None:
-        """Reject non-finite rates before range negotiation."""
-
-        if value is not None and not math.isfinite(value):
-            raise ValueError("rate must be finite")
-        return value
-
     @field_validator("supported_hz")
     @classmethod
     def validate_supported_rates(cls, values: tuple[float, ...]) -> tuple[float, ...]:
-        """Require finite, unique and ascending discrete rates."""
+        """Require unique and ascending discrete rates."""
 
-        if any(not math.isfinite(value) for value in values):
-            raise ValueError("supported_hz values must be finite")
         if tuple(sorted(set(values))) != values:
             raise ValueError("supported_hz must be unique and ascending")
         return values
@@ -252,15 +241,6 @@ class ClockDescriptor(FrozenModel):
     maximum_error_ns: WireTimestamp
     drift_ppm: Annotated[float, Field(ge=0.0, le=1_000_000.0)]
     authority: DiscoveryAuthority
-
-    @field_validator("drift_ppm")
-    @classmethod
-    def validate_finite_drift(cls, value: float) -> float:
-        """Reject non-finite drift estimates."""
-
-        if not math.isfinite(value):
-            raise ValueError("drift_ppm must be finite")
-        return value
 
     @model_validator(mode="after")
     def validate_authority(self) -> Self:
@@ -559,15 +539,6 @@ class CapabilityRequirement(FrozenModel):
     maximum_clock_error_ns: WireTimestamp = MAX_WIRE_INTEGER
     require_current_calibration: bool = False
     allow_unqualified: bool = False
-
-    @field_validator("minimum_rate_hz", "maximum_rate_hz")
-    @classmethod
-    def validate_finite_requirement_rate(cls, value: float) -> float:
-        """Reject non-finite negotiated rate bounds."""
-
-        if not math.isfinite(value):
-            raise ValueError("requirement rates must be finite")
-        return value
 
     @model_validator(mode="after")
     def validate_requirement(self) -> Self:
