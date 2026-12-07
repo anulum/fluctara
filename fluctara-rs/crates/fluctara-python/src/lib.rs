@@ -70,6 +70,7 @@ use fluctara_ssgf::{SSGFConfig, SSGFEngine};
 
 mod bindings;
 mod functional;
+mod samples;
 mod sonification;
 
 // ─── Module Registration ────────────────────────────────────────────

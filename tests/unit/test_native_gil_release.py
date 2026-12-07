@@ -20,6 +20,7 @@ machine, so the comparison means the same on fast and slow hosts.
 from __future__ import annotations
 
 import math
+import sys
 import threading
 import time
 from array import array
@@ -27,6 +28,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import fluctara_engine
+import numpy as np
 import pytest
 
 MIN_CALL_S = 0.15
@@ -212,6 +214,96 @@ def test_the_cycle_detector_releases_the_gil_while_it_reads_its_input(
     assert longest <= CONVERSION_PAUSE_SHARE * span, (
         f"the main thread paused {longest:.3f} s during a {span:.3f} s call at size {size}: "
         "the binding holds the GIL while it reads its input"
+    )
+
+
+LONG_SAMPLES = 1 << 22
+"""Samples read by each long-input case: copying them in one hold takes many switch intervals."""
+
+GRAIN_RESULT_SAMPLES = 48_000
+"""Length of the grain case's result: short, so the case measures how its long input is read."""
+
+SWITCH_INTERVALS_PER_PAUSE = 4
+"""The longest main-thread pause may last at most this many interpreter switch intervals."""
+
+
+def _float32(values: list[float]) -> np.ndarray:
+    """Return ``values`` as a contiguous float32 array, as the synthesizer passes them."""
+    return np.asarray(values, dtype=np.float32)
+
+
+def _voice_list() -> Call:
+    """Analyse a long voiced tone given as a list."""
+    voice = _voiced(LONG_SAMPLES)
+    return lambda: fluctara_engine.py_analyze_voice_with_dispersion(voice, 44_100.0)
+
+
+def _voice_float32() -> Call:
+    """Analyse a long voiced tone given as a float32 array, as the voice upload path does."""
+    voice = _float32(_voiced(LONG_SAMPLES))
+    return lambda: fluctara_engine.py_analyze_voice_with_dispersion(voice, 44_100.0)
+
+
+def _voice_float64() -> Call:
+    """Run the plain voice analysis over a long float64 array."""
+    voice = np.asarray(_voiced(LONG_SAMPLES), dtype=np.float64)
+    return lambda: fluctara_engine.py_analyze_voice(voice, 44_100.0)
+
+
+def _cross_correlation_lists() -> Call:
+    """Cross-correlate two long lists at one lag, so reading them is most of the call."""
+    series = _cyclic(LONG_SAMPLES)
+    return lambda: fluctara_engine.py_cross_correlate(series, series, 1)
+
+
+def _grains_float32() -> Call:
+    """Render a short granular result from long float32 material."""
+    generator = np.random.default_rng(20261205)
+    material = (0.3 * generator.standard_normal(LONG_SAMPLES)).astype(np.float32)
+    half = LONG_SAMPLES // 2
+    clips = [(0, half), (half, LONG_SAMPLES - half)]
+    return lambda: fluctara_engine.py_render_grains(
+        material, clips, (4_800, 2), 20_260_907, 0, GRAIN_RESULT_SAMPLES
+    )
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        _voice_list,
+        _voice_float32,
+        _voice_float64,
+        _cross_correlation_lists,
+        _grains_float32,
+    ],
+    ids=[
+        "voice-dispersion-list",
+        "voice-dispersion-float32",
+        "voice-float64",
+        "cross-correlation-lists",
+        "grains-float32",
+    ],
+)
+def test_long_sample_bindings_never_hold_the_gil_for_their_whole_input(
+    build: Callable[[], Call],
+) -> None:
+    """Copying a long input in does not stop other threads for its length.
+
+    Each binding copies its samples in steps. Once a hold has lasted a quarter more than the
+    interpreter's switch interval, the GIL is handed to the waiting thread. Each input here
+    takes many switch intervals to copy in one hold, so a binding that held the GIL
+    throughout would pause the main thread far longer than the bound.
+
+    Scope: inputs, as lists, float32 arrays and float64 arrays. Every case returns a short
+    result. A binding that returns a long list (the spatializer, the stereo processors, the
+    limiter, a long grain render) builds that list in one hold, exactly as before the unit,
+    so its whole call is not bounded here. ``samples.rs`` explains why.
+    """
+    switch_interval = sys.getswitchinterval()
+    longest, span = _longest_pause(build())
+    assert longest <= SWITCH_INTERVALS_PER_PAUSE * switch_interval, (
+        f"the main thread paused {longest:.3f} s during a {span:.3f} s call: the binding "
+        "holds the GIL while it copies its samples"
     )
 
 

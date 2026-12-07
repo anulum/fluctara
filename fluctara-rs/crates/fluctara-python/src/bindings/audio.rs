@@ -9,6 +9,8 @@
 //! Audio generation, spatial processing, mixing, and immersive mapping bindings.
 
 use super::super::*;
+use crate::samples::Hold;
+use pyo3::types::PyList;
 
 // ─── Audio: PyBinauralGenerator ──────────────────────────────────────
 
@@ -478,21 +480,24 @@ impl PySpatialProcessor {
     ///     distance: metres from listener
     ///     frequency_hz: dominant frequency for ILD calculation
     #[pyo3(signature = (mono, azimuth, elevation, distance, frequency_hz))]
-    fn spatialize(
+    fn spatialize<'py>(
         &self,
-        py: Python<'_>,
-        mono: Vec<f32>,
+        py: Python<'py>,
+        mono: &Bound<'py, PyAny>,
         azimuth: f64,
         elevation: f64,
         distance: f64,
         frequency_hz: f64,
-    ) -> (Vec<f32>, Vec<f32>) {
+    ) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
+        let mut hold = Hold::new(py);
+        let mono: Vec<f32> = hold.samples(mono, "mono")?;
         let pos = Position3D {
             azimuth,
             elevation,
             distance,
         };
-        py.detach(|| self.inner.spatialize(&mono, &pos, frequency_hz))
+        let (left, right) = hold.detach(|| self.inner.spatialize(&mono, &pos, frequency_hz));
+        Ok((hold.list(&left)?, hold.list(&right)?))
     }
 
     /// Stream a mono chunk through the stateful fractional-delay ring.
@@ -750,15 +755,18 @@ impl PySpatialAmProcessor {
     }
 
     /// Apply phase-locked `Spatial-AM` modulation to stereo `(left, right)` buffers.
-    fn process_stereo(
+    fn process_stereo<'py>(
         &mut self,
-        py: Python<'_>,
-        mut left: Vec<f32>,
-        mut right: Vec<f32>,
-    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
+        py: Python<'py>,
+        left: &Bound<'py, PyAny>,
+        right: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
+        let mut hold = Hold::new(py);
+        let mut left: Vec<f32> = hold.samples(left, "left")?;
+        let mut right: Vec<f32> = hold.samples(right, "right")?;
+        hold.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
-        Ok((left, right))
+        Ok((hold.list(&left)?, hold.list(&right)?))
     }
 
     /// Spatialise a mono signal at `(azimuth, elevation, distance)` and apply `Spatial-AM`.
@@ -839,15 +847,18 @@ impl PyVirtualBassProcessor {
     }
 
     /// Process stereo `(left, right)` buffers through the virtual-bass processor.
-    fn process_stereo(
+    fn process_stereo<'py>(
         &mut self,
-        py: Python<'_>,
-        mut left: Vec<f32>,
-        mut right: Vec<f32>,
-    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
+        py: Python<'py>,
+        left: &Bound<'py, PyAny>,
+        right: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
+        let mut hold = Hold::new(py);
+        let mut left: Vec<f32> = hold.samples(left, "left")?;
+        let mut right: Vec<f32> = hold.samples(right, "right")?;
+        hold.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
-        Ok((left, right))
+        Ok((hold.list(&left)?, hold.list(&right)?))
     }
 }
 
@@ -942,15 +953,18 @@ impl PySymmetricDcBlocker {
     }
 
     /// Apply the phase-matched stereo DC blocker to `(left, right)` buffers.
-    fn process_stereo(
+    fn process_stereo<'py>(
         &mut self,
-        py: Python<'_>,
-        mut left: Vec<f32>,
-        mut right: Vec<f32>,
-    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
-        py.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
+        py: Python<'py>,
+        left: &Bound<'py, PyAny>,
+        right: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
+        let mut hold = Hold::new(py);
+        let mut left: Vec<f32> = hold.samples(left, "left")?;
+        let mut right: Vec<f32> = hold.samples(right, "right")?;
+        hold.detach(|| self.inner.process_stereo_in_place(&mut left, &mut right))
             .map_err(PyValueError::new_err)?;
-        Ok((left, right))
+        Ok((hold.list(&left)?, hold.list(&right)?))
     }
 }
 
@@ -964,26 +978,31 @@ impl PySymmetricDcBlocker {
     lookahead_ms=DEFAULT_LIMITER_LOOKAHEAD_MS,
     release_ms=DEFAULT_LIMITER_RELEASE_MS
 ))]
-fn py_limit_stereo_true_peak(
-    py: Python<'_>,
-    left: Vec<f32>,
-    right: Vec<f32>,
+fn py_limit_stereo_true_peak<'py>(
+    py: Python<'py>,
+    left: &Bound<'py, PyAny>,
+    right: &Bound<'py, PyAny>,
     sample_rate_hz: u32,
     ceiling_dbtp: f64,
     lookahead_ms: f64,
     release_ms: f64,
-) -> PyResult<(Vec<f32>, Vec<f32>)> {
-    py.detach(|| {
-        limit_stereo_true_peak(
-            &left,
-            &right,
-            sample_rate_hz,
-            ceiling_dbtp,
-            lookahead_ms,
-            release_ms,
-        )
-    })
-    .map_err(PyValueError::new_err)
+) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
+    let mut hold = Hold::new(py);
+    let left: Vec<f32> = hold.samples(left, "left")?;
+    let right: Vec<f32> = hold.samples(right, "right")?;
+    let (left, right) = hold
+        .detach(|| {
+            limit_stereo_true_peak(
+                &left,
+                &right,
+                sample_rate_hz,
+                ceiling_dbtp,
+                lookahead_ms,
+                release_ms,
+            )
+        })
+        .map_err(PyValueError::new_err)?;
+    Ok((hold.list(&left)?, hold.list(&right)?))
 }
 
 fn tonnetz_snapshot_to_dict<'py>(

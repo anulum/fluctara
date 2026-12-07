@@ -9,6 +9,7 @@
 //! Bounded intelligence, validation, fusion, and signal-feature bindings.
 
 use super::super::*;
+use crate::samples::sample_argument;
 use fluctara_analytics::{correlation as rust_corr, fusion as rust_fusion};
 use fluctara_protocols::{iaf, pac};
 use fluctara_signal::voice_analysis as rust_voice;
@@ -299,16 +300,17 @@ fn py_detect_iaf(py: Python<'_>, eeg_data: Vec<f64>, sample_rate: f64) -> (f64, 
 #[pyo3(signature = (samples, sample_rate=44100.0))]
 fn py_analyze_voice(
     py: Python<'_>,
-    samples: Vec<f64>,
+    samples: &Bound<'_, PyAny>,
     sample_rate: f64,
-) -> (Option<f64>, f64, f64, f64) {
+) -> PyResult<(Option<f64>, f64, f64, f64)> {
+    let samples: Vec<f64> = sample_argument(py, samples, "samples")?;
     let bio = py.detach(|| rust_voice::analyze_voice(&samples, sample_rate));
-    (
+    Ok((
         bio.pitch_hz,
         bio.jitter_relative,
         bio.shimmer_relative,
         bio.hnr_db,
-    )
+    ))
 }
 
 /// Single-pass voice analysis returning (pitch_hz_or_none, pitch_std_hz, jitter, shimmer, hnr_db).
@@ -316,10 +318,11 @@ fn py_analyze_voice(
 #[pyo3(signature = (samples, sample_rate=44100.0))]
 fn py_analyze_voice_with_dispersion(
     py: Python<'_>,
-    samples: Vec<f64>,
+    samples: &Bound<'_, PyAny>,
     sample_rate: f64,
-) -> (Option<f64>, f64, f64, f64, f64) {
-    py.detach(|| {
+) -> PyResult<(Option<f64>, f64, f64, f64, f64)> {
+    let samples: Vec<f64> = sample_argument(py, samples, "samples")?;
+    Ok(py.detach(|| {
         let bio = rust_voice::analyze_voice(&samples, sample_rate);
         (
             bio.pitch_hz,
@@ -328,7 +331,7 @@ fn py_analyze_voice_with_dispersion(
             bio.shimmer_relative,
             bio.hnr_db,
         )
-    })
+    }))
 }
 
 // ─── Wave 2+3 signal functions ─────────────────────────────────────

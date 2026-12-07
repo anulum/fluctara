@@ -9,7 +9,9 @@
 //! Experimental geometry, temporal, cosmic, analytics, stochastic, and quality bindings.
 
 use super::super::*;
+use crate::samples::{Hold, sample_argument};
 use fluctara_analytics::{FederatedAggregator, ProtocolWeights, dp as rust_dp};
+use pyo3::types::PyList;
 
 // ─── Healing Kuramoto (Lazarus Protocol) ──────────────────────────────────────────────
 
@@ -177,15 +179,17 @@ fn py_mix_environmental_soundscape(
 /// Mirrors `fluctara.audio.ambient_granular.render_grains` bit for bit so
 /// Python and native renders agree on every sample.
 #[pyfunction]
-fn py_render_grains(
-    py: Python<'_>,
-    samples: Vec<f32>,
+fn py_render_grains<'py>(
+    py: Python<'py>,
+    samples: &Bound<'py, PyAny>,
     clips: Vec<(usize, usize)>,
     schedule: (usize, usize),
     seed: u64,
     start_frame: u64,
     frame_count: usize,
-) -> PyResult<Vec<f32>> {
+) -> PyResult<Bound<'py, PyList>> {
+    let mut hold = Hold::new(py);
+    let samples: Vec<f32> = hold.samples(samples, "samples")?;
     let (grain_frames, overlap) = schedule;
     let extents: Vec<fluctara_audio::GrainClipExtent> = clips
         .into_iter()
@@ -196,17 +200,19 @@ fn py_render_grains(
         .collect();
     let parsed_schedule =
         fluctara_audio::GrainSchedule::new(grain_frames, overlap).map_err(PyValueError::new_err)?;
-    py.detach(|| {
-        fluctara_audio::render_grains(
-            &samples,
-            &extents,
-            &parsed_schedule,
-            seed,
-            start_frame,
-            frame_count,
-        )
-    })
-    .map_err(PyValueError::new_err)
+    let rendered = hold
+        .detach(|| {
+            fluctara_audio::render_grains(
+                &samples,
+                &extents,
+                &parsed_schedule,
+                seed,
+                start_frame,
+                frame_count,
+            )
+        })
+        .map_err(PyValueError::new_err)?;
+    hold.list(&rendered)
 }
 
 /// Mix planar carrier PCM with a verified in-memory granular environmental bed.
@@ -405,75 +411,6 @@ fn py_build_procedural_soundscape_asset(
 
 // ─── Temporal Intelligence ─────────────────────────────────────────
 
-/// Largest number of samples read per hold of the interpreter lock.
-const SAMPLE_CHUNK: usize = 1 << 16;
-
-/// How long the interpreter is left free between chunks, so a waiting thread can take it.
-///
-/// Releasing and at once retaking the lock does not let a waiting thread in: the releasing
-/// thread retakes it before the waiter wakes. Each retake also counts as a switch, which
-/// stops the waiter from ever asking for one.
-const HANDOVER: std::time::Duration = std::time::Duration::from_micros(100);
-
-/// Read a sample sequence into Rust without holding the interpreter for its whole length.
-///
-/// The samples are read in place, [`SAMPLE_CHUNK`] at a time. Between chunks the
-/// interpreter is left free for [`HANDOVER`], so other Python threads keep running.
-/// A copy taken first would cost as long a hold as the read it avoids, once to make and
-/// once to free.
-///
-/// Changes another thread makes between chunks:
-/// - **A list:** the items present when reading began are read, stopping early if the list
-///   is shortened.
-/// - **Another sequence** (tuple, `array('d')`): it is read through its own iterator,
-///   exactly as a Python `for` loop over it would read it.
-///
-/// Floats are read directly, and any other item is converted as before. A string, or an
-/// object that is not a Python sequence (a NumPy array is not one), is read exactly as
-/// before, in one hold.
-fn detached_samples(py: Python<'_>, data: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
-    if let Ok(list) = data.cast::<pyo3::types::PyList>() {
-        let mut samples = Vec::with_capacity(list.len());
-        let mut items = list.iter();
-        loop {
-            let before = samples.len();
-            for item in items.by_ref().take(SAMPLE_CHUNK) {
-                samples.push(sample_value(&item)?);
-            }
-            if samples.len() - before < SAMPLE_CHUNK {
-                return Ok(samples);
-            }
-            py.detach(|| std::thread::sleep(HANDOVER));
-        }
-    }
-    if data.is_instance_of::<pyo3::types::PyString>() {
-        return data.extract();
-    }
-    let Ok(sequence) = data.cast::<pyo3::types::PySequence>() else {
-        return data.extract();
-    };
-    let mut samples = Vec::with_capacity(sequence.len()?);
-    let mut items = sequence.try_iter()?;
-    loop {
-        let before = samples.len();
-        for item in items.by_ref().take(SAMPLE_CHUNK) {
-            samples.push(sample_value(&item?)?);
-        }
-        if samples.len() - before < SAMPLE_CHUNK {
-            return Ok(samples);
-        }
-        py.detach(|| std::thread::sleep(HANDOVER));
-    }
-}
-
-/// Read one sample: a float directly, anything else through its numeric conversion.
-fn sample_value(item: &Bound<'_, PyAny>) -> PyResult<f64> {
-    match item.cast::<pyo3::types::PyFloat>() {
-        Ok(value) => Ok(value.value()),
-        Err(_) => item.extract::<f64>(),
-    }
-}
-
 #[pyfunction]
 #[pyo3(signature = (data, sample_rate, min_freq = 0.001, max_freq = 1.0))]
 fn py_detect_cycles(
@@ -483,7 +420,7 @@ fn py_detect_cycles(
     min_freq: f64,
     max_freq: f64,
 ) -> PyResult<Vec<(f64, f64, f64, f64)>> {
-    let samples = detached_samples(py, data)?;
+    let samples: Vec<f64> = sample_argument(py, data, "data")?;
     Ok(py.detach(|| {
         fluctara_analytics::temporal::detect_cycles(&samples, sample_rate, min_freq, max_freq)
     }))
@@ -496,8 +433,16 @@ fn py_detect_trend(data: Vec<f64>) -> (f64, f64, i32) {
 
 #[pyfunction]
 #[pyo3(signature = (a, b, max_lag = 100))]
-fn py_cross_correlate(py: Python<'_>, a: Vec<f64>, b: Vec<f64>, max_lag: usize) -> (f64, i32) {
-    py.detach(|| fluctara_analytics::temporal::cross_correlate(&a, &b, max_lag))
+fn py_cross_correlate(
+    py: Python<'_>,
+    a: &Bound<'_, PyAny>,
+    b: &Bound<'_, PyAny>,
+    max_lag: usize,
+) -> PyResult<(f64, i32)> {
+    let mut hold = Hold::new(py);
+    let a: Vec<f64> = hold.samples(a, "a")?;
+    let b: Vec<f64> = hold.samples(b, "b")?;
+    Ok(hold.detach(|| fluctara_analytics::temporal::cross_correlate(&a, &b, max_lag)))
 }
 
 // ─── Astrology Ephemeris ───────────────────────────────────────────

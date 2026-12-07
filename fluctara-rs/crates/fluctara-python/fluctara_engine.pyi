@@ -9,12 +9,15 @@
 
 The names, parameters and defaults follow the built module; the types follow the PyO3
 signatures in ``fluctara-rs/crates/fluctara-python/src``. A Rust ``Vec<f64>`` parameter
-accepts any sequence of floats except a string, so it is typed ``Sequence[float]``; a
-returned ``Vec`` is a ``list``. PyO3 classes cannot be subclassed, so each is ``@final``.
-A value the bindings build as a Python ``dict`` is typed by the union of the value types
-its ``set_item`` calls store, as recorded across the backend test suite and checked
-against the binding source. CI runs ``mypy.stubtest`` against the built engine, so a
-signature that drifts fails the build.
+accepts any sequence of floats except a string, so it is typed ``Sequence[float]``. A
+long-sample parameter also takes a float64 or float32 NumPy array, which it copies
+directly. A returned ``Vec`` is a ``list``. PyO3 classes cannot be subclassed, so each is
+``@final``. A value the bindings build as a Python ``dict`` is a ``TypedDict`` keyed as its
+``set_item`` calls are, with each value typed as recorded across the backend test suite
+and checked against the binding source. CI runs ``mypy.stubtest`` against the built
+engine, so a signature that drifts fails the build. stubtest reads the stub installed
+with the engine, not this file, so run ``maturin develop`` after editing it before running
+stubtest locally.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -1272,7 +1275,9 @@ class RustSpatialAmProcessor:
     ) -> None: ...
     def reset(self) -> None: ...
     def process_stereo(
-        self, left: Sequence[float], right: Sequence[float]
+        self,
+        left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+        right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
     ) -> tuple[list[float], list[float]]: ...
     def spatialize_and_modulate(
         self,
@@ -1290,7 +1295,7 @@ class RustSpatialProcessor:
     def __new__(cls, sample_rate: int = 44100) -> Self: ...
     def spatialize(
         self,
-        mono: Sequence[float],
+        mono: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
         azimuth: float,
         elevation: float,
         distance: float,
@@ -1413,7 +1418,9 @@ class RustSymmetricDcBlocker:
     def __new__(cls, sample_rate_hz: int = 48000, cutoff_hz: float = ...) -> Self: ...
     def reset(self) -> None: ...
     def process_stereo(
-        self, left: Sequence[float], right: Sequence[float]
+        self,
+        left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+        right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
     ) -> tuple[list[float], list[float]]: ...
     @property
     def cutoff_hz(self) -> float: ...
@@ -1496,7 +1503,9 @@ class RustVirtualBassProcessor:
     def set_enabled(self, enabled: bool) -> None: ...
     def reset(self) -> None: ...
     def process_stereo(
-        self, left: Sequence[float], right: Sequence[float]
+        self,
+        left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+        right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
     ) -> tuple[list[float], list[float]]: ...
     @property
     def enabled(self) -> bool: ...
@@ -1556,10 +1565,12 @@ def py_analyze_vocal_toning_frame(
     lock_tolerance_cents: float = 35.0,
 ) -> list[float]: ...
 def py_analyze_voice(
-    samples: Sequence[float], sample_rate: float = 44100.0
+    samples: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+    sample_rate: float = 44100.0,
 ) -> tuple[float | None, float, float, float]: ...
 def py_analyze_voice_with_dispersion(
-    samples: Sequence[float], sample_rate: float = 44100.0
+    samples: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+    sample_rate: float = 44100.0,
 ) -> tuple[float | None, float, float, float, float]: ...
 def py_ascendant(jd: float, longitude: float, latitude: float) -> float: ...
 def py_audio_fingerprint(samples: Sequence[float], sample_rate_hz: int) -> str: ...
@@ -1627,7 +1638,9 @@ def py_convolve_stereo_loudness_compensated(
     wet_mix: float = 0.5,
 ) -> _CompensatedConvolution: ...
 def py_cross_correlate(
-    a: Sequence[float], b: Sequence[float], max_lag: int = 100
+    a: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+    b: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+    max_lag: int = 100,
 ) -> tuple[float, int]: ...
 def py_cymatics_model_version() -> str: ...
 def py_detect_cycles(
@@ -1691,8 +1704,8 @@ def py_lagged_correlation(
     x: Sequence[float], y: Sequence[float], max_lag: int = 7
 ) -> list[tuple[int, float]]: ...
 def py_limit_stereo_true_peak(
-    left: Sequence[float],
-    right: Sequence[float],
+    left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
+    right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
     sample_rate_hz: int = 48000,
     ceiling_dbtp: float = ...,
     lookahead_ms: float = ...,
@@ -1767,7 +1780,7 @@ def py_q_update(
 ) -> float: ...
 def py_reg_inc_beta(a: float, b: float, x: float) -> float: ...
 def py_render_grains(
-    samples: Sequence[float],
+    samples: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
     clips: Sequence[tuple[int, int]],
     schedule: tuple[int, int],
     seed: int,

@@ -7,8 +7,10 @@
 # Fluctara — The cycle detector reads every supported sample container identically
 """``py_detect_cycles`` gives the same cycles whatever container carries its samples.
 
-The binding reads a list in chunks and copies a contiguous float64 buffer directly; every
-other sequence is read element by element. Each path must see exactly the same numbers.
+The binding reads a list item by item, copies a one-dimensional float64 or float32 buffer
+(a NumPy array or an ``array``) through memory-view slices, and reads any other sequence
+through its iterator, handing the interpreter over between steps. Each path must see
+exactly the same numbers.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ def test_every_container_of_the_same_samples_gives_the_same_cycles() -> None:
 
 
 def test_containers_read_element_by_element_give_their_own_values() -> None:
-    """A strided or float32 array and a list of ints are read value by value."""
+    """A strided or float32 array and a list of ints give the cycles of their own values."""
     series = _series()
     strided = np.asarray(series, dtype=np.float64)[::2]
     assert _cycles(strided) == _cycles([float(value) for value in strided])

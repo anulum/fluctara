@@ -97,6 +97,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Raised CI Python versions across `.github/workflows/ci-*.yml` from `3.11`/`3.12`/`3.13` to exact patch versions `3.11.18`, `3.12.16` and `3.13.18`, aligned `Dockerfile` to `python:3.12.16-slim`, updated the five backend `actions/setup-node` steps to Node.js `26` on `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (`v7.2.0`), advanced all fifteen `dtolnay/rust-toolchain` pins to `39008827e6b4319a349e9a42dfc90579dd25f1ca` (`# stable`, keeping `toolchain: 1.98.1`), and updated `tests/unit/test_container_image.py` and `tests/unit/test_environment_alignment.py` to enforce the exact runtime pins.
 
+### Fixed (2026-12-06 — Long audio and voice inputs no longer stop other Python threads while they cross into the engine)
+
+- Nine engine calls that take whole audio or voice buffers no longer hold the GIL while they copy their input in:
+  - the two voice analysers;
+  - `py_cross_correlate`;
+  - the grain renderer;
+  - `RustSpatialProcessor.spatialize`;
+  - `process_stereo` of the spatial AM, virtual-bass and DC-blocker processors;
+  - the true-peak limiter.
+
+  Each used to copy its whole input in one hold. Other Python threads, such as a server's event loop, stopped for the whole copy: at 1M samples, 74 ms for a float32 voice upload and 46 ms for the limiter's two lists.
+- **How it works.** Inputs are read in steps. Once a hold has lasted a quarter more than the interpreter's switch interval (`sys.getswitchinterval()`, 5 ms by default), the GIL is handed to the waiting thread; by then that thread has asked for it, so CPython passes it over directly. The releasing thread waits 100 µs on its own core rather than sleeping, so the core does not go idle at each hand-over. One timer covers a whole call, so reading two channels never chains two holds.
+  - **Inputs.** A float64 or float32 NumPy array or `array` in the host's byte order is copied through memory-view slices. A byte-swapped array is read item by item, like any other sequence, so it gives its true values: PyO3 0.30 accepts a big-endian float format on a little-endian host and would copy its bytes unswapped. Lists and other sequences are read item by item, as before. Strings, mappings and non-numeric samples are refused exactly as before, with the same message and the same "while processing" note.
+  - **Results are returned as before.** A result list is built in one hold, as PyO3 built it, so a call that returns a long list still holds the GIL while it builds that list. Building results in steps, with every slot valid at each hand-over, made list-returning calls up to 4.6 % slower on the reference host without unsafe code, so it is not done.
+  - **Concurrent writes.** A buffer cannot be resized while it is read. A write another thread makes into it during the read is seen by the later steps only.
+- **The cycle detector.** It now uses the same shared reader, so its holds also follow the switch interval instead of a fixed 65,536 items. Its refusals carry PyO3's "while processing 'data'" note again.
+- **`fluctara.audio.synthesizer`** passes its float32 arrays straight to these calls instead of through `tolist()`. Its rendered buffers are bit-identical.
+- **The binding crate opts into the workspace lints**, so `unsafe_code = "forbid"` now applies to it too. It contains no unsafe code.
+- **Types.** The stub types the converted parameters as taking a float64 or float32 NumPy array too. Its header now notes that stubtest checks the installed stub.
+- **Tests.** `tests/unit/test_native_gil_release.py` bounds the longest main-thread pause at four switch intervals while each case reads 4,194,304 samples, as a list, a float32 array or a float64 array, and returns a short result. Calls that return a long list are outside that bound and the test says so. `tests/unit/test_engine_sample_byte_order.py` checks byte-swapped and reversed float64 and float32 arrays against the plain list of the same values. `tests/unit/test_detect_cycles_input.py` describes the reader as it is.
+- **Throughput** (pre-registered base / final / base2 benchmark, three rounds at 1M and 8M samples on the two-socket reference host): of 20 array cases, 18 are 7–66 % faster and 2 are within noise. Of 18 list cases, 17 are within noise and 1 is 3 % faster; their deltas run from −10 % to +7 %. No case is slower beyond its noise band. The noise bands were 1–29 %.
+
 ## [0.3.1] — 2026-12-06
 
 A safety and multi-device release. The closed-loop runtime gains a physiological safety supervisor with latched faults, a manual stop that really stops, and flight records that can be exported, verified and erased. Several EEG headsets can run at once: each stream keeps its own sample rate, sliding window and EVS scorer, and concurrent headsets give one combined estimate per adaptation tick. The REST EEG and EVS routes and `/ws/evs` take explicit sample rates and refuse unusable rates and short signals. Physical units are qualified on the bench; BrainFlow, LSL and Movesense inputs carry cited units and richer metadata; research exports follow BIDS v1.11.1 with physiological, eye-tracking and HED data; error tracking moves to `sentry-sdk` 3 with zero-PII data collection.

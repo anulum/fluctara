@@ -694,7 +694,7 @@ class AudioSynthesizer:
         """Place a mono signal at ``params``' direction and distance as (left, right)."""
         if self._spatial is not None:
             left, right = self._spatial.spatialize(
-                mono.tolist(),
+                np.asarray(mono, dtype=np.float32),
                 params.azimuth,
                 params.elevation,
                 params.distance,
@@ -1140,7 +1140,7 @@ class AudioSynthesizer:
                 "authoritative granular renderer unavailable; rebuild fluctara_engine"
             ) from exc
         rendered = py_render_grains(
-            mono.tolist(),
+            mono,
             clips,
             (grain_frames, overlap),
             seed,
@@ -1252,7 +1252,7 @@ class AudioSynthesizer:
                 params.depth,
                 params.interaural_phase_offset_rad,
             )
-            out_l, out_r = proc.process_stereo(l_arr.tolist(), r_arr.tolist())
+            out_l, out_r = proc.process_stereo(l_arr, r_arr)
             return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
 
         n = int(l_arr.size)
@@ -1305,7 +1305,7 @@ class AudioSynthesizer:
             params.mix,
             params.high_pass_sub,
         )
-        out_l, out_r = proc.process_stereo(l_arr.tolist(), r_arr.tolist())
+        out_l, out_r = proc.process_stereo(l_arr, r_arr)
         return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
 
     def limit_true_peak(
@@ -1343,8 +1343,8 @@ class AudioSynthesizer:
         from fluctara_engine import py_limit_stereo_true_peak
 
         out_l, out_r = py_limit_stereo_true_peak(
-            l_arr.tolist(),
-            r_arr.tolist(),
+            l_arr,
+            r_arr,
             self.sample_rate,
             ceiling_dbtp,
             lookahead_ms,
@@ -1381,7 +1381,7 @@ class AudioSynthesizer:
         from fluctara_engine import RustSymmetricDcBlocker
 
         dc = RustSymmetricDcBlocker(self.sample_rate, cutoff_hz)
-        out_l, out_r = dc.process_stereo(l_arr.tolist(), r_arr.tolist())
+        out_l, out_r = dc.process_stereo(l_arr, r_arr)
         return np.asarray(out_l, dtype=np.float32), np.asarray(out_r, dtype=np.float32)
 
 
