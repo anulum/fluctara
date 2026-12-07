@@ -368,7 +368,7 @@ class CosmicRecord(BaseModel):
         if self.layer in _PHYSICAL_LAYERS:
             if self.astronomical_data is None or self.interpretive_data is not None:
                 raise ValueError("physical layers require only astronomical_data")
-        elif self.layer in _INTERPRETIVE_LAYERS:
+        else:
             if self.interpretive_data is None or self.astronomical_data is not None:
                 raise ValueError("interpretive layers require only interpretive_data")
             if self.coordinates or self.transformations:
@@ -400,6 +400,21 @@ class CosmicRecordStore:
     """Copy-isolated, versioned registry enforcing source/record layer agreement."""
 
     def __init__(self, sources: Iterable[CosmicSource], records: Iterable[CosmicRecord]) -> None:
+        """Initialise an immutable store after validating source and record agreement.
+
+        Parameters
+        ----------
+        sources : Iterable[CosmicSource]
+            Unique provenance source definitions.
+        records : Iterable[CosmicRecord]
+            Cosmic records whose ``source_id`` and ``layer`` must match a registered source.
+
+        Raises
+        ------
+        ValueError
+            If a duplicate source or record ID is supplied, or a record references an
+            unknown source or mismatched evidence layer.
+        """
         self._sources: dict[str, CosmicSource] = {}
         self._records: dict[str, CosmicRecord] = {}
         for source in sources:

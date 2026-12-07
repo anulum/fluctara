@@ -20,6 +20,8 @@ from typing import Any
 
 
 class Chakra(StrEnum):
+    """Canonical seven-chakra identifiers in ascending order."""
+
     ROOT = "root"
     SACRAL = "sacral"
     SOLAR_PLEXUS = "solar_plexus"
@@ -31,6 +33,8 @@ class Chakra(StrEnum):
 
 @dataclass(frozen=True)
 class ChakraInfo:
+    """Static metadata describing one chakra and its SCPN layer mapping."""
+
     name: str
     sanskrit: str
     location: str
@@ -64,6 +68,8 @@ CHAKRA_MAP: dict[Chakra, ChakraInfo] = {
 
 
 class Meridian(StrEnum):
+    """Twelve principal Traditional Chinese Medicine meridian identifiers."""
+
     LUNG = "lung"
     LARGE_INTESTINE = "large_intestine"
     STOMACH = "stomach"
@@ -80,6 +86,8 @@ class Meridian(StrEnum):
 
 @dataclass(frozen=True)
 class MeridianInfo:
+    """Static metadata describing one meridian and its two-hour peak window."""
+
     name: str
     abbreviation: str
     n_points: int
@@ -106,6 +114,8 @@ MERIDIAN_MAP: dict[Meridian, MeridianInfo] = {
 
 @dataclass(frozen=True)
 class AcuPoint:
+    """Reference acupuncture point belonging to a meridian."""
+
     meridian: str
     point_id: str
     name: str
@@ -131,8 +141,25 @@ ACUPUNCTURE_POINTS: list[AcuPoint] = [
 ]
 
 
+def _build_meridian_by_hour() -> tuple[Meridian, ...]:
+    """Map each local hour in ``0..23`` to its active meridian."""
+    by_hour: dict[int, Meridian] = {}
+    for meridian, info in MERIDIAN_MAP.items():
+        start, end = info.peak_hour
+        hours = tuple(range(start, end)) if start <= end else (*range(start, 24), *range(0, end))
+        for slot in hours:
+            by_hour[slot] = meridian
+    return tuple(by_hour[slot] for slot in range(24))
+
+
+_MERIDIAN_BY_HOUR: tuple[Meridian, ...] = _build_meridian_by_hour()
+
+
 class BodyAtlas:
+    """Query catalogue for chakras, meridians, acupoints, and SCPN layers."""
+
     def get_chakras(self) -> list[dict[str, Any]]:
+        """Return all seven chakra definitions as dictionaries."""
         return [
             {
                 "id": c.value,
@@ -148,6 +175,7 @@ class BodyAtlas:
         ]
 
     def get_chakra(self, chakra_id: str) -> dict[str, Any] | None:
+        """Return one chakra definition by identifier, or ``None`` if unknown."""
         try:
             c = Chakra(chakra_id)
         except ValueError:
@@ -165,6 +193,7 @@ class BodyAtlas:
         }
 
     def get_meridians(self) -> list[dict[str, Any]]:
+        """Return all twelve meridian definitions as dictionaries."""
         return [
             {
                 "id": m.value,
@@ -180,6 +209,7 @@ class BodyAtlas:
         ]
 
     def get_meridian(self, meridian_id: str) -> dict[str, Any] | None:
+        """Return one meridian definition by identifier, or ``None`` if unknown."""
         try:
             m = Meridian(meridian_id)
         except ValueError:
@@ -197,6 +227,7 @@ class BodyAtlas:
         }
 
     def get_acupoints(self, meridian_abbr: str | None = None) -> list[dict[str, Any]]:
+        """Return reference acupoints, optionally filtered by meridian abbreviation."""
         points = ACUPUNCTURE_POINTS
         if meridian_abbr:
             points = [p for p in points if p.meridian == meridian_abbr.upper()]
@@ -212,18 +243,11 @@ class BodyAtlas:
         ]
 
     def active_meridian_for_hour(self, hour: int) -> dict[str, Any] | None:
-        hour = hour % 24
-        for m, info in MERIDIAN_MAP.items():
-            start, end = info.peak_hour
-            if start <= end:
-                if start <= hour < end:
-                    return self.get_meridian(m.value)
-            else:
-                if hour >= start or hour < end:
-                    return self.get_meridian(m.value)
-        return None
+        """Return the active meridian for ``hour`` modulo 24."""
+        return self.get_meridian(_MERIDIAN_BY_HOUR[hour % 24].value)
 
     def scpn_layer_to_chakra(self, layer: int) -> dict[str, Any] | None:
+        """Return the chakra mapped to SCPN ``layer``, or ``None`` if out of range."""
         for c, info in CHAKRA_MAP.items():
             if layer in info.scpn_layers:
                 return self.get_chakra(c.value)

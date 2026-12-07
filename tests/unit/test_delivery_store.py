@@ -450,6 +450,28 @@ def test_append_event_rejects_missing_foreign_and_unknown_channel(tmp_path: Path
     assert receipt is not None
     assert receipt["event_count"] == 0
 
+    race_path = tmp_path / "delivery_race.db"
+    race_store = DeliveryReceiptStore(race_path)
+    race_receipt_id = _create(race_store)["receipt_id"]
+    with sqlite3.connect(race_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER bump_receipt_head_on_event_insert "
+            "AFTER INSERT ON delivery_events "
+            "BEGIN "
+            "UPDATE delivery_receipts "
+            "SET event_count = event_count + 1 "
+            "WHERE receipt_id = NEW.receipt_id; "
+            "END"
+        )
+    with pytest.raises(RuntimeError, match="delivery receipt chain head changed concurrently"):
+        race_store.append_event("owner", race_receipt_id, _event(0))
+    rolled_back = race_store.get_receipt("owner", race_receipt_id)
+    assert rolled_back is not None
+    assert rolled_back["event_count"] == 0
+    assert rolled_back["events"] == []
+    race_integrity = race_store.verify_integrity("owner", race_receipt_id)
+    assert race_integrity is not None and race_integrity.valid is True
+
 
 def test_list_receipts_bounds_and_cursor_pagination(tmp_path: Path) -> None:
     """Limit out of 1..200 raises; before_created_at paginates newest-first per owner."""

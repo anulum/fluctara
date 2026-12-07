@@ -15,13 +15,17 @@ orphans while listing copies by layer and subject.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
+from fluctara.cosmic.catalogue import ALL_BODIES
 from fluctara.cosmic.provenance import (
+    _INTERPRETIVE_LAYERS,
+    _PHYSICAL_LAYERS,
     CosmicCoordinate,
     CosmicDataLayer,
     CosmicRecord,
@@ -29,6 +33,7 @@ from fluctara.cosmic.provenance import (
     CosmicSource,
     FreshnessContext,
     TransformationStep,
+    build_cosmic_record_store,
     get_cosmic_record_store,
 )
 
@@ -246,3 +251,13 @@ def test_the_process_store_lists_copies_by_layer_and_subject() -> None:
         item.record_id for item in for_subject
     }
     assert store.record_refs_for_subject("absent.subject") == {}
+    assert frozenset(CosmicDataLayer) == _PHYSICAL_LAYERS | _INTERPRETIVE_LAYERS
+    assert _PHYSICAL_LAYERS.isdisjoint(_INTERPRETIVE_LAYERS)
+    unmapped_body = replace(ALL_BODIES["aldebaran"], key="unmapped_star", frequency_hz=None)
+    unmapped_store = build_cosmic_record_store([unmapped_body])
+    assert unmapped_store.get_record("catalogue:unmapped_star:j2000") is not None
+    assert unmapped_store.get_record("culture:unmapped_star:v1") is not None
+    assert unmapped_store.get_record("mapping:unmapped_star:frequency:v1") is None
+    assert CosmicDataLayer.SPECULATIVE_MAPPING.value not in unmapped_store.record_refs_for_subject(
+        "unmapped_star"
+    )

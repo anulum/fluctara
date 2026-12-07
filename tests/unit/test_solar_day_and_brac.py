@@ -423,12 +423,38 @@ def test_audio_schedule_week_includes_solar_day_and_brac_blocks(
 
 
 def test_solar_day_date_line_and_brac_short_span_edges() -> None:
-    """Exercise UTC+14 / UTC-11 transit day shifts and minimal BRAC spans."""
+    """Exercise UTC+14 / UTC−12 transit shifts, polar shoulders, and minimal BRAC spans."""
     # Pacific/Kiritimati (+14h) & Pacific/Pago_Pago (-11h) at mismatched longitude exercise rollover
     east = compute_solar_day(date(2026, 6, 21), 1.8721, -157.363, "Pacific/Kiritimati")
     assert east.solar_noon.date() == date(2026, 6, 21)
     west = compute_solar_day(date(2026, 6, 21), -14.271, 170.702, "Pacific/Pago_Pago")
     assert west.solar_noon.date() == date(2026, 6, 21)
+    # Baker Island in Etc/GMT+12 (UTC−12): initial UTC noon rolls onto day + 1 and shifts back.
+    baker = compute_solar_day(date(2026, 6, 21), 0.1936, -176.4769, "Etc/GMT+12")
+    assert baker.regime == "normal"
+    assert baker.solar_noon.date() == date(2026, 6, 21)
+    # Arctic Circle shoulder dates: noon is normal while sunrise or sunset enters polar day.
+    post_solstice = compute_solar_day(date(2026, 6, 30), 66.0, 0.0, "UTC")
+    assert post_solstice.regime == "normal"
+    assert post_solstice.sunrise is not None and post_solstice.sunset is not None
+    assert post_solstice.sunrise < post_solstice.solar_noon < post_solstice.sunset
+    assert post_solstice.daylight_minutes > 1300.0
+    pre_solstice = compute_solar_day(date(2026, 6, 11), 66.05, 0.0, "UTC")
+    assert pre_solstice.regime == "normal"
+    assert pre_solstice.sunrise is not None and pre_solstice.sunset is not None
+    assert pre_solstice.sunrise < pre_solstice.solar_noon < pre_solstice.sunset
+    assert pre_solstice.daylight_minutes > 1300.0
+    # Direct nonexistent spring-forward DST wall times skip the day cleanly.
+    assert (
+        build_brac_ultradian_day(date(2026, 3, 8), "America/Los_Angeles", time(2, 30), time(22, 0))
+        == []
+    )
+    assert (
+        build_brac_ultradian_day(date(2026, 3, 7), "America/Los_Angeles", time(18, 0), time(2, 30))
+        == []
+    )
+    # Sub-minute same-day waking window yields zero whole minutes and returns empty.
+    assert build_brac_ultradian_day(date(2026, 6, 21), "UTC", time(8, 0, 0), time(8, 0, 30)) == []
     # Very short wake span (< 15 min total before wind-down) & sub-10m recovery remainder
     tiny = build_brac_ultradian_day(date(2026, 6, 21), "UTC", time(8, 0), time(9, 10))
     assert len(tiny) == 1 and tiny[0].phase == "wind_down"

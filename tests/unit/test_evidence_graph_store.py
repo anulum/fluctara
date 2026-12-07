@@ -159,6 +159,42 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
             _relations(),
         )
 
+    vanish_create_path = tmp_path / "vanish_create.db"
+    vanish_create_store = EvidenceGraphStore(vanish_create_path)
+    with sqlite3.connect(vanish_create_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER drop_created_head "
+            "AFTER INSERT ON evidence_graph_revisions "
+            "BEGIN "
+            "DELETE FROM evidence_graph_revisions WHERE graph_id = NEW.graph_id; "
+            "DELETE FROM evidence_graph_heads WHERE graph_id = NEW.graph_id; "
+            "END"
+        )
+    with pytest.raises(EvidenceIntegrityError, match="created evidence graph head disappeared"):
+        _create(vanish_create_store)
+
+    vanish_correct_path = tmp_path / "vanish_correct.db"
+    vanish_correct_store = EvidenceGraphStore(vanish_correct_path)
+    vanish_id = _create(vanish_correct_store)["graph"]["graph_id"]
+    with sqlite3.connect(vanish_correct_path) as conn:
+        conn.execute(
+            "CREATE TRIGGER drop_corrected_head "
+            "AFTER UPDATE ON evidence_graph_heads "
+            "BEGIN "
+            "DELETE FROM evidence_graph_revisions WHERE graph_id = NEW.graph_id; "
+            "DELETE FROM evidence_graph_heads WHERE graph_id = NEW.graph_id; "
+            "END"
+        )
+    with pytest.raises(EvidenceIntegrityError, match="corrected evidence graph head disappeared"):
+        vanish_correct_store.correct_graph(
+            "owner",
+            vanish_id,
+            1,
+            "correction",
+            _corrected_objects(),
+            _relations(),
+        )
+
 
 def test_query_filters_limit_and_scan_bound(
     tmp_path: Path,
@@ -265,6 +301,8 @@ def test_owner_scope_idempotency_and_exact_correction_fail_closed(tmp_path: Path
     assert _create(store)["graph"]["graph_id"] == graph_id
     assert store.get_graph("attacker", graph_id) is None
     assert store.verify_integrity("attacker", graph_id) is None
+    assert store.list_history("attacker", graph_id) is None
+    assert store.export_graph("attacker", graph_id) is None
     with pytest.raises(EvidenceIdempotencyConflict):
         _create(store, subject="different-private-subject")
     with pytest.raises(EvidenceRevisionConflict, match="must change"):

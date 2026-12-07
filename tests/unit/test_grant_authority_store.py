@@ -88,6 +88,7 @@ def test_configured_grant_can_bind_and_transfer_without_losing_user_id(tmp_path:
     authority = GrantAuthorityStore(billing)
     legacy = authority.read_grant("owner@example.test")
     assert legacy is not None and legacy["bound_user_id"] is None
+    assert not authority.is_retired("owner@example.test")
     assert authority.apply(_action("grant-owner-operation-1009"))[1] is False
     assert billing.transfer_grant(
         "owner@example.test", "new-owner@example.test", "identity-change-1"
@@ -135,3 +136,19 @@ def test_transfer_grant_rolls_back_atomically_on_retirement_insert_failure(tmp_p
         assert billing.get_grant("moved@example.test") is None
     finally:
         billing.close()
+
+    missing_db = tmp_path / "missing_receipt.db"
+    missing_billing = SQLiteBillingStore(str(missing_db))
+    try:
+        with sqlite3.connect(missing_db) as conn:
+            conn.execute(
+                "CREATE TRIGGER drop_committed_grant_action "
+                "AFTER INSERT ON grant_actions "
+                "BEGIN "
+                "DELETE FROM grant_actions WHERE operation_id = NEW.operation_id; "
+                "END"
+            )
+        with pytest.raises(RuntimeError, match="Committed grant action has no receipt"):
+            GrantAuthorityStore(missing_billing).apply(_action("grant-missing-receipt-1"))
+    finally:
+        missing_billing.close()

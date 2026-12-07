@@ -31,6 +31,18 @@ def test_known_figure_has_stable_motionless_svg(figure_id: str) -> None:
     assert not any(
         "animate" in child.tag.lower() or "script" in child.tag.lower() for child in root
     )
+    svg_ns = "{http://www.w3.org/2000/svg}"
+    if figure_id in {"lissajous", "oscilloscope", "spectrum"}:
+        polyline = root.find(f"{svg_ns}polyline")
+        assert polyline is not None
+        assert len(polyline.attrib["points"].split()) >= 10
+    elif figure_id == "entrainment":
+        assert "no flashing is shown" in first
+        assert root.find(f"{svg_ns}polyline") is None
+    else:
+        path_elem = root.find(f"{svg_ns}path")
+        assert path_elem is not None
+        assert path_elem.attrib["d"].startswith("M")
 
 
 @pytest.mark.parametrize("figure_id", [item.name for item in PROPOSED_FIGURES])

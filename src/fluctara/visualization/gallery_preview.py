@@ -41,15 +41,13 @@ def _signal_path(name: str, generator: CymaticsGenerator) -> str:
         sample = values[np.linspace(0, len(values) - 1, 320, dtype=int)]
         x = np.linspace(8.0, 152.0, len(sample))
         y = 45.0 - sample * 32.0
-    elif name == "spectrum":
+    else:
         rendered = generator.spectrum(frequencies=[220.0, 440.0], sample_rate=4096)
         frequencies = np.asarray(rendered["frequency_bins"], dtype=float)
         magnitudes = np.asarray(rendered["magnitude_db"], dtype=float)
         mask = frequencies <= 1000.0
         x = 8.0 + frequencies[mask] * (144.0 / 1000.0)
         y = 13.0 - np.clip(magnitudes[mask], -70.0, 0.0) / 70.0 * 65.0
-    else:
-        raise ValueError(f"{name!r} has no signal renderer")
 
     points = " ".join(f"{a:.2f},{b:.2f}" for a, b in zip(x, y, strict=True))
     return f'<polyline points="{points}" fill="none" stroke="#67e8f9" stroke-width="1.5"/>'
