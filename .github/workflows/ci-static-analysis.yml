@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - name: Audit distributed workflow ownership
         run: python tools/audit_ci_workflow_modularity.py
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - name: Environment alignment gate
         # Every declaration of one tool must give one answer
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
       - run: pip install --require-hashes -r requirements-ci-typing-py3.12.txt
       - run: pip install -e . --no-deps
@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       - run: pip install --require-hashes -r requirements-ci-licence-py3.12.txt
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
@@ -124,7 +124,7 @@ jobs:
         working-directory: fluctara-rs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: 1.98.1
           components: clippy, rustfmt

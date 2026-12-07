@@ -3,7 +3,7 @@
 FROM rust:1.98.1-slim AS rust-toolchain
 
 # Stage 2: build the native engine wheel for CPython 3.12 from the locked crate graph.
-FROM python:3.12.14-slim AS wheel-builder
+FROM python:3.12.16-slim AS wheel-builder
 
 # The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
 # OpenSSL headers for the crates that link it.
@@ -27,7 +27,7 @@ RUN pip install --no-cache-dir maturin==1.15.0 \
 
 # Stage 3: the runtime. Install the application in editable mode with the
 # dependencies pinned and hash-checked by the lock the runtime SBOM describes.
-FROM python:3.12.14-slim
+FROM python:3.12.16-slim
 
 # FFmpeg encodes Studio audio and video exports.
 RUN apt-get update \

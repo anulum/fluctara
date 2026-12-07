@@ -23,8 +23,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
-      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable branch
+          python-version: "3.12.16"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: 1.98.1
       - run: pip install --require-hashes -r requirements-ci-py3.12.txt
@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       - run: pip install --require-hashes -r requirements-ci-docs-py3.12.txt
       - name: Refuse a manual that could publish the internal lane
         # docs/ also holds docs/internal/, which is never tracked and never
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.14"
+          python-version: "3.12.16"
       # Autodoc imports the package, so the runtime and documentation tiers are pinned
       # together; the native extension is optional at import and is not built here.
       - run: pip install --require-hashes -r requirements-ci-sphinx-py3.12.txt

@@ -31,9 +31,9 @@ def _repo(
     lock_ruff: str = "0.16.8",
     docker_maturin: str = "==1.15.0",
     docker_rust: str = "1.98.1",
-    docker_python: str = "3.12.14",
+    docker_python: str = "3.12.16",
     ci_rust: str = "1.98.1",
-    ci_python: str = "3.12.14",
+    ci_python: str = "3.12.16",
     msrv: str = "1.85",
 ) -> Path:
     """Write a minimal repository whose declaration sets can be steered."""
@@ -123,7 +123,7 @@ def test_a_floating_container_python_tag_fails(tmp_path: Path) -> None:
     runtime = python_runtime_set(root)
 
     assert runtime.agrees is False
-    assert runtime.values == {"3.12", "3.12.14"}
+    assert runtime.values == {"3.12", "3.12.16"}
 
 
 def test_a_base_image_below_the_declared_msrv_is_reported_separately(tmp_path: Path) -> None:
