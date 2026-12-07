@@ -40,6 +40,7 @@ def _coupled_edf(path: Path) -> Path:
 
 
 def test_default_adapter_scores_within_bounds(tmp_path: Path) -> None:
+    """The default scpn-phase-orchestrator adapter scores phase-locked channels above 0.5."""
     path = _coupled_edf(tmp_path / "coupled.edf")
     with EdfReader(path) as reader:
         report = validate_coherence(
@@ -62,6 +63,7 @@ def test_default_adapter_scores_within_bounds(tmp_path: Path) -> None:
 
 
 def test_adapter_methods_are_typed_and_bounded() -> None:
+    """Adapter ``kuramoto_r`` and ``surrogate_pvalue`` return bounded float64 outputs."""
     auditor = _SpoCoherenceAuditor()
     rng = np.random.default_rng(0)
     phases = rng.uniform(-np.pi, np.pi, (2, 400))

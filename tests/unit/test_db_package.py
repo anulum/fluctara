@@ -19,6 +19,7 @@ import fluctara.db as database
 
 
 def test_database_package_import_defers_the_sqlalchemy_stack() -> None:
+    """Importing ``fluctara.db`` does not eagerly load ``engine`` or ``models``."""
     code = """
 import json
 import sys
@@ -46,6 +47,7 @@ print(json.dumps({
 
 
 def test_database_package_resolves_every_public_export_to_its_owner() -> None:
+    """Every exported name in ``fluctara.db.__all__`` resolves to its defining object."""
     from fluctara.db.engine import get_engine, get_session, init_db
     from fluctara.db.models import (
         Base,
@@ -76,6 +78,7 @@ def test_database_package_resolves_every_public_export_to_its_owner() -> None:
 
 
 def test_database_package_rejects_an_unknown_public_export() -> None:
+    """Accessing an undeclared attribute on ``fluctara.db`` raises ``AttributeError``."""
     unknown_name = "unknown_database_export"
     with pytest.raises(
         AttributeError,

@@ -25,6 +25,7 @@ from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from fluctara.contracts.qualification import (
     EvidenceKind,
@@ -34,13 +35,14 @@ from fluctara.contracts.qualification import (
 )
 from fluctara.db import engine as engine_mod
 from fluctara.db.field_seal import seal
+from fluctara.db.models import SessionHistoryRecord
 from fluctara.history.contracts import (
     HistoryAnnotationCreate,
     HistorySnapshot,
     HistorySyncAcknowledgement,
     HistorySyncOperation,
 )
-from fluctara.history.store import SessionHistoryStore, sync_request_digest
+from fluctara.history.store import HistoryNotFoundError, SessionHistoryStore, sync_request_digest
 from fluctara.qualification.registry import QualificationRegistry
 from tests.integration.test_session_history_routes import (
     API,
@@ -345,6 +347,45 @@ def test_annotations_replay_and_refuse_rebinding_corrections_concurrency_and_bad
         422,
         "history cursor is invalid or belongs to another owner",
     )
+    with _other_store() as other:
+        for bad_id in ("", "h" * 129):
+            bad_cursor = other._encode_cursor(OWNER, compile_at, bad_id)
+            bad_page = owner.get(API, params={"cursor": bad_cursor})
+            assert (bad_page.status_code, bad_page.json()["detail"]) == (
+                422,
+                "history cursor is invalid or belongs to another owner",
+            )
+        second_owner = "history-second-owner"
+        base_snapshot = other.snapshot(other.get(OWNER, first_id))
+        second_row, _ = other.create(
+            second_owner,
+            "second-owner-create-1",
+            base_snapshot.model_copy(update={"receipt_id": "receipt-second-owner-1"}),
+        )
+        other.append_annotation(
+            second_owner,
+            second_row.history_id,
+            1,
+            HistoryAnnotationCreate.model_validate(
+                _note("second-owner-note-1", compile_at, summary="Second owner note.")
+            ),
+        )
+        owner_rows, owner_cursor = other.list_rows(OWNER, cursor=None, limit=10)
+        assert ([row.history_id for row in owner_rows], owner_cursor) == (
+            [second_id, first_id],
+            None,
+        )
+        second_rows, second_cursor = other.list_rows(second_owner, cursor=None, limit=10)
+        assert ([row.history_id for row in second_rows], second_cursor) == (
+            [second_row.history_id],
+            None,
+        )
+        assert other.list_rows("history-stranger", cursor=None, limit=10) == ((), None)
+
+        owner_active, owner_history = other.annotations(OWNER, first_id)
+        assert len(owner_active) >= 1 and len(owner_history) >= 2
+        assert other.annotations(second_owner, first_id) == ((), ())
+        assert other.annotations(OWNER, second_row.history_id) == ((), ())
 
 
 def test_deletion_refuses_stale_or_rebound_requests_and_changes_made_in_between(
@@ -427,6 +468,16 @@ def test_deletion_refuses_stale_or_rebound_requests_and_changes_made_in_between(
     assert sorted((item["history_id"], item["revision"]) for item in tombstones) == sorted(
         [(first_id, 3), (second_id, 2)]
     )
+    with _other_store() as other:
+        redacted_row = other._db.scalar(
+            select(SessionHistoryRecord).where(SessionHistoryRecord.history_id == first_id)
+        )
+        assert redacted_row is not None
+        assert redacted_row.snapshot_ciphertext is None
+        with pytest.raises(HistoryNotFoundError, match="session history was deleted"):
+            other.snapshot(redacted_row)
+        assert len(other.tombstones(OWNER)) == 2
+        assert other.tombstones("history-stranger") == ()
 
 
 def test_offline_sync_acknowledges_conflicts_absent_records_deletions_and_lost_races(

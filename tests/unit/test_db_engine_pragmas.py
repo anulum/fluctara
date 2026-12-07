@@ -19,12 +19,15 @@ default engine.
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
-from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.orm import DeclarativeBase, Session
 
 from fluctara.db import engine as engine_mod
 from tests.conftest import _sqlite_database_url
@@ -65,10 +68,12 @@ def restore_engine() -> Iterator[None]:
 
 
 def _pragma(session: Session, name: str) -> object:
+    """Return the scalar value of SQLite ``PRAGMA <name>`` on ``session``."""
     return session.execute(text(f"PRAGMA {name}")).scalar()
 
 
 def test_file_engine_enables_wal_fk_and_busy_timeout(tmp_path: Path, restore_engine: None) -> None:
+    """File-backed SQLite engines enable foreign keys, busy timeout, and WAL."""
     engine_mod.init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
     session = engine_mod.get_session()
     try:
@@ -80,6 +85,7 @@ def test_file_engine_enables_wal_fk_and_busy_timeout(tmp_path: Path, restore_eng
 
 
 def test_memory_engine_sets_busy_timeout_and_skips_wal(restore_engine: None) -> None:
+    """In-memory SQLite engines set foreign keys and busy timeout while keeping memory journal."""
     engine_mod.init_db("sqlite:///:memory:")
     session = engine_mod.get_session()
     try:
@@ -130,6 +136,7 @@ def test_pytest_database_url_keeps_literal_delimiters(
 def test_init_db_resolves_full_url_from_environment(
     tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """``FLUCTARA_DB_URL`` takes precedence over ``FLUCTARA_ORM_DB_PATH``."""
     # FLUCTARA_DB_URL carries a complete SQLAlchemy URL and wins over the
     # path-only variable — a hardened service points the ORM store away from
     # its read-only working directory this way.
@@ -144,6 +151,7 @@ def test_init_db_resolves_full_url_from_environment(
 def test_init_db_resolves_path_from_environment(
     tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """``FLUCTARA_ORM_DB_PATH`` supplies the SQLite path when ``FLUCTARA_DB_URL`` is unset."""
     target = tmp_path / "orm-path.db"
     monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
     monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(target))
@@ -155,6 +163,7 @@ def test_init_db_resolves_path_from_environment(
 def test_init_db_explicit_url_beats_environment(
     tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """An explicit ``init_db(url)`` argument overrides environment variables."""
     explicit = tmp_path / "explicit.db"
     monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'env.db'}")
     engine_mod.init_db(f"sqlite:///{explicit}")
@@ -165,6 +174,7 @@ def test_init_db_explicit_url_beats_environment(
 def test_init_db_falls_back_to_relative_dev_default(
     tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """When no URL or path override is configured, ``init_db`` uses ``sqlite:///fluctara.db``."""
     monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
     monkeypatch.delenv("FLUCTARA_ORM_DB_PATH", raising=False)
     monkeypatch.chdir(tmp_path)  # keep the created dev file out of the repo
@@ -212,6 +222,30 @@ def test_file_engine_honours_pool_environment_overrides(
         assert engine.pool._timeout == 3.5
     finally:
         engine.dispose()
+
+    captured: dict[str, object] = {}
+    real_create_engine = create_engine
+
+    def _capture_pg_engine(url: str, **kwargs: object) -> Any:
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return real_create_engine("sqlite:///:memory:")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine_mod, "create_engine", _capture_pg_engine)
+        engine_mod.init_db("postgresql+psycopg://localhost:5432/fluctara")
+        pg_engine = engine_mod.get_engine()
+        try:
+            assert captured["url"] == "postgresql+psycopg://localhost:5432/fluctara"
+            pg_kwargs = captured["kwargs"]
+            assert isinstance(pg_kwargs, dict)
+            assert pg_kwargs["connect_args"] == {}
+            assert "poolclass" not in pg_kwargs
+            assert pg_kwargs["pool_size"] == 8
+            assert pg_kwargs["max_overflow"] == 4
+            assert pg_kwargs["pool_timeout"] == 3.5
+        finally:
+            pg_engine.dispose()
 
 
 @pytest.mark.parametrize(
@@ -266,6 +300,53 @@ def test_default_database_url_and_lazy_init_helpers(
         assert eng.url.database == str(target)
     finally:
         eng.dispose()
+
+    import fluctara.db.models as models_mod
+
+    class _EmptyBase(DeclarativeBase):
+        pass
+
+    with monkeypatch.context() as patch:
+        patch.setattr(models_mod, "Base", _EmptyBase)
+        engine_mod.init_db("sqlite:///:memory:")
+        partial_eng = engine_mod.get_engine()
+        assert partial_eng not in engine_mod._schema_ready
+        engine_mod.ensure_schema()
+        assert partial_eng not in engine_mod._schema_ready
+
+    real_lock = engine_mod._schema_lock
+    waiting_for_lock = threading.Event()
+
+    class _SignallingLock:
+        def __enter__(self) -> object:
+            waiting_for_lock.set()
+            return real_lock.__enter__()
+
+        def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> Any:
+            return real_lock.__exit__(exc_type, exc, tb)
+
+    real_lock.acquire()
+    worker: threading.Thread | None = None
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(engine_mod, "_schema_lock", _SignallingLock())
+            worker = threading.Thread(target=engine_mod.ensure_schema)
+            worker.start()
+            assert waiting_for_lock.wait(timeout=5.0)
+            engine_mod.ensure_schema()
+            assert partial_eng in engine_mod._schema_ready
+    finally:
+        real_lock.release()
+        if worker is not None:
+            worker.join(timeout=5.0)
+    try:
+        with partial_eng.connect() as conn:
+            table = conn.execute(
+                text("SELECT name FROM sqlite_master WHERE type='table' AND name='generic_store'")
+            ).scalar()
+            assert table == "generic_store"
+    finally:
+        partial_eng.dispose()
 
 
 def test_init_db_supports_sqlite_uri_mode_memory_without_queuepool_error(
@@ -359,6 +440,20 @@ def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
         assert not (tmp_path / "file:real_memory").exists()
     finally:
         mem_eng.dispose()
+
+    assert db_engine._classify_sqlite_memory_url(
+        make_url("postgresql+psycopg://localhost:5432/fluctara")
+    ) == (False, False)
+    assert db_engine._classify_sqlite_memory_url(make_url("sqlite:///plain.db?uri=true")) == (
+        False,
+        False,
+    )
+    assert db_engine._classify_sqlite_memory_url(
+        make_url("sqlite:///file:disk.db?mode=rwc&uri=true")
+    ) == (False, False)
+    assert db_engine._classify_sqlite_memory_url(
+        URL.create("sqlite", database="file:embedded?mode=memory", query={"uri": "true"})
+    ) == (True, True)
 
 
 def test_pragma_module_restores_the_process_engine() -> None:

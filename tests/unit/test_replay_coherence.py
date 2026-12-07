@@ -15,6 +15,8 @@ surrogate-generation, aggregation and error path deterministically.
 from __future__ import annotations
 
 import math
+import sys
+import types
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -50,16 +52,19 @@ class _FakeAuditor:
         epoch_seconds: float,
         fs: float,
     ) -> np.ndarray:
+        """Record the call and return the scripted per-epoch order parameter."""
         self.kuramoto_calls += 1
         self.last_weights = weights
         return np.full(weights.shape[1], self.r_value, dtype=np.float64)
 
     def surrogate_pvalue(self, observed: float, surrogates: Sequence[float]) -> float:
+        """Record the call and return the scripted surrogate rank p-value."""
         self.pvalue_calls += 1
         return self.p_value
 
 
 def _edf(path: Path, n_channels: int = 2, *, samples_per_record: list[int] | None = None) -> Path:
+    """Write a synthetic multi-channel sinusoidal EDF recording at ``path``."""
     n_records = 4
     spr = samples_per_record or [_FS] * n_channels
     time = np.arange(spr[0] * n_records) / _FS
@@ -71,6 +76,7 @@ def _edf(path: Path, n_channels: int = 2, *, samples_per_record: list[int] | Non
 
 
 def test_report_shape_and_above_chance(tmp_path: Path) -> None:
+    """Coherence validation populates window metrics, counts, and above-chance flags."""
     path = _edf(tmp_path / "eeg.edf")
     auditor = _FakeAuditor(r_value=0.8, p_value=0.01)
     with EdfReader(path) as reader:
@@ -101,6 +107,7 @@ def test_report_shape_and_above_chance(tmp_path: Path) -> None:
 
 
 def test_at_chance_when_p_exceeds_alpha(tmp_path: Path) -> None:
+    """Windows whose surrogate p-value exceeds ``alpha`` are marked not above chance."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader:
         report = validate_coherence(
@@ -118,6 +125,7 @@ def test_at_chance_when_p_exceeds_alpha(tmp_path: Path) -> None:
 
 
 def test_channel_weights_broadcast_to_auditor(tmp_path: Path) -> None:
+    """Per-channel weights broadcast across every epoch column passed to the auditor."""
     path = _edf(tmp_path / "eeg.edf")
     auditor = _FakeAuditor()
     with EdfReader(path) as reader:
@@ -140,6 +148,7 @@ def test_channel_weights_broadcast_to_auditor(tmp_path: Path) -> None:
 
 
 def test_channel_weights_length_must_match(tmp_path: Path) -> None:
+    """Mismatched ``channel_weights`` length raises ``ValueError``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader, pytest.raises(ValueError, match="one weight per channel"):
         validate_coherence(
@@ -152,6 +161,7 @@ def test_channel_weights_length_must_match(tmp_path: Path) -> None:
 
 
 def test_default_channels_take_first_two(tmp_path: Path) -> None:
+    """Omitting ``channels`` selects the first two signals of the recording."""
     path = _edf(tmp_path / "eeg3.edf", n_channels=3)
     with EdfReader(path) as reader:
         report = validate_coherence(
@@ -166,12 +176,14 @@ def test_default_channels_take_first_two(tmp_path: Path) -> None:
 
 
 def test_requires_two_channels(tmp_path: Path) -> None:
+    """Selecting fewer than two channels fails with ``ValueError``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader, pytest.raises(ValueError, match="at least two channels"):
         validate_coherence(reader, [Annotation(0.0, _WINDOW_S, "W")], channels=(0,))
 
 
 def test_channels_must_share_sample_rate(tmp_path: Path) -> None:
+    """Channels sampled at differing rates fail with ``ValueError``."""
     path = _edf(tmp_path / "mixed.edf", samples_per_record=[_FS, _FS // 2])
     with EdfReader(path) as reader, pytest.raises(ValueError, match="share one sample rate"):
         validate_coherence(
@@ -180,6 +192,7 @@ def test_channels_must_share_sample_rate(tmp_path: Path) -> None:
 
 
 def test_epoch_shorter_than_a_sample(tmp_path: Path) -> None:
+    """An epoch shorter than one sample period fails with ``ValueError``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader, pytest.raises(ValueError, match="shorter than one sample"):
         validate_coherence(
@@ -192,6 +205,7 @@ def test_epoch_shorter_than_a_sample(tmp_path: Path) -> None:
 
 
 def test_no_window_long_enough(tmp_path: Path) -> None:
+    """When no annotation spans at least one epoch, validation raises ``ValueError``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader, pytest.raises(ValueError, match="no window long enough"):
         validate_coherence(
@@ -205,6 +219,7 @@ def test_no_window_long_enough(tmp_path: Path) -> None:
 
 
 def test_short_window_skipped_but_others_scored(tmp_path: Path) -> None:
+    """Sub-epoch annotations are skipped while longer windows remain scored."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader:
         report = validate_coherence(
@@ -220,6 +235,7 @@ def test_short_window_skipped_but_others_scored(tmp_path: Path) -> None:
 
 
 def test_requires_extra_when_no_auditor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing validation extra fails closed, and present extra wires the default adapter."""
     monkeypatch.setattr(coherence, "_HAS_SPO", False)
     path = _edf(tmp_path / "eeg.edf")
     with (
@@ -233,8 +249,61 @@ def test_requires_extra_when_no_auditor(tmp_path: Path, monkeypatch: pytest.Monk
             epoch_seconds=_EPOCH_S,
         )
 
+    spo_pkg = types.ModuleType("scpn_phase_orchestrator")
+    monitor_mod = types.ModuleType("scpn_phase_orchestrator.monitor")
+    eval_mod = types.ModuleType("scpn_phase_orchestrator.evaluation")
+
+    def _compute_weighted_kuramoto_r(
+        phases: np.ndarray,
+        weights: np.ndarray,
+        *,
+        epoch_seconds: float,
+        fs: float,
+    ) -> list[float]:
+        assert phases.flags["C_CONTIGUOUS"]
+        assert weights.flags["C_CONTIGUOUS"]
+        assert epoch_seconds > 0.0 and fs > 0.0
+        epochs = np.split(phases, weights.shape[1], axis=1)
+        return [
+            float(
+                np.abs(np.sum(weights[:, idx] * np.exp(1j * np.mean(epoch, axis=1))))
+                / np.sum(weights[:, idx])
+            )
+            for idx, epoch in enumerate(epochs)
+        ]
+
+    def _surrogate_rank_pvalue(observed: float, surrogates: list[float]) -> float:
+        exceeding = sum(1 for sample in surrogates if sample >= observed)
+        return (1.0 + exceeding) / (len(surrogates) + 1.0)
+
+    monkeypatch.setattr(
+        monitor_mod, "compute_weighted_kuramoto_r", _compute_weighted_kuramoto_r, raising=False
+    )
+    monkeypatch.setattr(eval_mod, "surrogate_rank_pvalue", _surrogate_rank_pvalue, raising=False)
+    monkeypatch.setattr(spo_pkg, "monitor", monitor_mod, raising=False)
+    monkeypatch.setattr(spo_pkg, "evaluation", eval_mod, raising=False)
+    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator", spo_pkg)
+    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator.monitor", monitor_mod)
+    monkeypatch.setitem(sys.modules, "scpn_phase_orchestrator.evaluation", eval_mod)
+    monkeypatch.setattr(coherence, "_HAS_SPO", True)
+
+    with EdfReader(path) as reader:
+        report = validate_coherence(
+            reader,
+            [Annotation(0.0, _WINDOW_S, "W")],
+            channels=(0, 1),
+            window_seconds=_WINDOW_S,
+            epoch_seconds=_EPOCH_S,
+            n_surrogates=4,
+        )
+    assert report.all_finite is True
+    assert report.within_bounds is True
+    assert 0.0 < report.windows[0].coherence_r <= 1.0
+    assert 0.0 < report.windows[0].surrogate_p <= 1.0
+
 
 def test_out_of_bounds_r_flags_within_bounds_false(tmp_path: Path) -> None:
+    """Order parameters outside ``[0, 1]`` set ``within_bounds`` to ``False``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader:
         report = validate_coherence(
@@ -251,6 +320,7 @@ def test_out_of_bounds_r_flags_within_bounds_false(tmp_path: Path) -> None:
 
 
 def test_non_finite_r_flags_all_finite_false(tmp_path: Path) -> None:
+    """Non-finite order parameters set both ``all_finite`` and ``within_bounds`` to ``False``."""
     path = _edf(tmp_path / "eeg.edf")
     with EdfReader(path) as reader:
         report = validate_coherence(

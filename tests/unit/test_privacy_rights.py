@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from fluctara.db import field_seal
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.sessions import RecordingSample, SessionStore
+from fluctara.privacy import registry as registry_mod
 from fluctara.privacy.adapters import (
     AuxiliaryStoreRightsAdapter,
     BackupTombstoneAdapter,
@@ -43,6 +44,7 @@ from fluctara.privacy.registry import (
     ProcessingAction,
     generate_privacy_copy,
     registry_projection,
+    validate_registry,
 )
 from fluctara.privacy.rights import (
     AdapterResult,
@@ -114,8 +116,10 @@ def _adapters(replacement: StubAdapter | None = None) -> list[StubAdapter]:
     ]
 
 
-def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
-    """The registry projection is closed and the privacy copy is derived from it."""
+def test_registry_is_closed_and_privacy_copy_is_generated_from_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The registry projection is closed, fail-closed on breaks, and generates privacy copy."""
     projection = registry_projection()
     assert len(projection["components"]) == 13
     assert {row["id"] for row in projection["purposes"]} == set(PURPOSES)
@@ -123,6 +127,23 @@ def test_registry_is_closed_and_privacy_copy_is_generated_from_it() -> None:
     copy = generate_privacy_copy()
     assert copy["registry_schema"] == projection["schema_version"]
     assert copy["effective_versions"]["purposes"] == PURPOSE_REGISTRY_VERSION
+
+    with monkeypatch.context() as patch:
+        patch.setattr(registry_mod, "COMPONENTS", (*COMPONENTS, COMPONENTS[0]))
+        with pytest.raises(RuntimeError, match="duplicate data-subject manifest component"):
+            validate_registry()
+    with monkeypatch.context() as patch:
+        patch.setattr(registry_mod, "RETENTION_PROFILES", {})
+        with pytest.raises(RuntimeError, match="missing retention profiles"):
+            validate_registry()
+    with monkeypatch.context() as patch:
+        broken_purposes = {
+            **PURPOSES,
+            "PUR-ACCOUNT": replace(PURPOSES["PUR-ACCOUNT"], allowed_actions=frozenset()),
+        }
+        patch.setattr(registry_mod, "PURPOSES", broken_purposes)
+        with pytest.raises(RuntimeError, match="purpose PUR-ACCOUNT has no allowed action"):
+            validate_registry()
 
 
 def test_the_collective_room_retention_decision_is_recorded_and_approved() -> None:

@@ -403,6 +403,17 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
     assert replay.json()["result"]["constraint_sha256"] == first["constraint_sha256"]
 
     stranger = _client(app, "history-stranger")
+    stranger_listing = stranger.get(API)
+    assert (stranger_listing.status_code, stranger_listing.json()) == (
+        200,
+        {"items": [], "next_cursor": None},
+    )
+    stranger_export = stranger.get(f"{API}/export")
+    assert stranger_export.status_code == 200, stranger_export.text
+    assert (
+        stranger_export.json()["entries"],
+        stranger_export.json()["tombstones"],
+    ) == ([], [])
     for foreign in (
         stranger.get(f"{API}/{first['history_id']}"),
         stranger.post(f"{API}/{first['history_id']}/replay"),

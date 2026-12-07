@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.profiles import policy as policy_mod
 from fluctara.profiles.codec import unseal_fields
 from fluctara.profiles.contracts import (
     ProfileFieldDeletionRequest,
@@ -46,6 +47,7 @@ NOW = datetime(2026, 8, 11, 10, tzinfo=UTC)
 
 
 def _field(**changes: Any) -> dict[str, Any]:
+    """Build a valid profile field payload with optional overrides."""
     value: dict[str, Any] = {
         "field_id": "FLD-AUD-BINAURAL",
         "state": "value",
@@ -62,6 +64,7 @@ def _field(**changes: Any) -> dict[str, Any]:
 def _request(
     *, key: str = "key-1", revision: int = 0, fields: list[dict[str, Any]] | None = None
 ) -> ProfileRevisionCreate:
+    """Build a valid ``ProfileRevisionCreate`` payload."""
     return ProfileRevisionCreate.model_validate(
         {
             "idempotency_key": key,
@@ -112,7 +115,9 @@ def test_revision_contract_rejects_duplicate_fields() -> None:
     assert without_expiry.expires_at is None
 
 
-def test_policy_versions_authority_and_values_fail_closed() -> None:
+def test_policy_versions_authority_and_values_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Unknown, gated, cross-purpose, stale, and arbitrary inputs are rejected."""
 
     assert len(field_policies()) == 59
@@ -133,6 +138,22 @@ def test_policy_versions_authority_and_values_fail_closed() -> None:
     with pytest.raises(ValueError, match="allowlist"):
         validate_field_value("FLD-AUD-BINAURAL", {"free": "text"})
     validate_field_value("FLD-AUD-BINAURAL", "avoid")
+
+    raw_taxonomy = policy_mod._taxonomy()
+    bad_profiles = [dict(item) for item in raw_taxonomy["policy_profiles"]]
+    bad_profiles[0]["purpose_id"] = "PUR-UNKNOWN"
+    bad_taxonomy = {**raw_taxonomy, "policy_profiles": bad_profiles}
+    field_policies.cache_clear()
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(policy_mod, "_taxonomy", lambda: bad_taxonomy)
+            with pytest.raises(
+                RuntimeError, match="profile taxonomy references unknown purpose PUR-UNKNOWN"
+            ):
+                field_policies()
+    finally:
+        field_policies.cache_clear()
+    assert len(field_policies()) == 59
 
 
 def test_store_replay_conflict_missing_and_policy_controls(
@@ -241,6 +262,7 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_field_deletion_contract_rejects_duplicate_targets() -> None:
+    """Duplicate field identifiers in a deletion request fail schema validation."""
     with pytest.raises(ValidationError, match="field_ids must be unique"):
         ProfileFieldDeletionRequest(
             idempotency_key="duplicate-delete-target",
