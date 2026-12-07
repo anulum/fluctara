@@ -49,6 +49,8 @@ router = APIRouter(prefix="/api/v3/research", tags=["research-v3"])
 
 
 class ProtocolType(StrEnum):
+    """Supported research study design classifications."""
+
     RCT_PARALLEL = "rct_parallel"
     RCT_CROSSOVER = "rct_crossover"
     OBSERVATIONAL = "observational"
@@ -57,6 +59,8 @@ class ProtocolType(StrEnum):
 
 
 class StudyStatus(StrEnum):
+    """Lifecycle states for caller-owned research studies."""
+
     PLANNING = "planning"
     IRB_REVIEW = "irb_review"
     ENROLLING = "enrolling"
@@ -67,6 +71,8 @@ class StudyStatus(StrEnum):
 
 
 class DataAccessLevel(StrEnum):
+    """Metadata access-level labels recorded on a research study."""
+
     PRIVATE = "private"
     COLLABORATORS = "collaborators"
     INSTITUTION = "institution"
@@ -74,6 +80,8 @@ class DataAccessLevel(StrEnum):
 
 
 class IRBStatus(StrEnum):
+    """Review states for institutional review board submissions."""
+
     SUBMITTED = "submitted"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
@@ -82,6 +90,8 @@ class IRBStatus(StrEnum):
 
 
 class ParticipantStatus(StrEnum):
+    """Enrolment and completion states for study participants."""
+
     SCREENING = "screening"
     ENROLLED = "enrolled"
     ACTIVE = "active"
@@ -90,12 +100,16 @@ class ParticipantStatus(StrEnum):
 
 
 class ExportFormat(StrEnum):
+    """Supported tabular metadata export formats for research studies."""
+
     JSON = "json"
     CSV = "csv"
     TSV = "tsv"
 
 
 class CreateStudyRequest(BaseModel):
+    """Parameters for creating a caller-owned research study."""
+
     title: str
     short_title: str = ""
     principal_investigator: str
@@ -107,15 +121,21 @@ class CreateStudyRequest(BaseModel):
 
 
 class UpdateStudyStatusRequest(BaseModel):
+    """Payload for updating a research study's lifecycle status."""
+
     status: str
 
 
 class ShareAccessRequest(BaseModel):
+    """Payload for updating a study's recorded access level for an owned researcher."""
+
     researcher_id: str
     access_level: str
 
 
 class RegisterResearcherRequest(BaseModel):
+    """Parameters for registering a caller-owned researcher profile."""
+
     # Contract-locked: `specializations` field name matches standalone JSON
     # request body for /api/v3/research/researchers/register.
     name: str
@@ -127,6 +147,8 @@ class RegisterResearcherRequest(BaseModel):
 
 
 class RegisterInstitutionRequest(BaseModel):
+    """Parameters for registering a caller-owned research institution record."""
+
     name: str
     country: str
     irb_name: str = ""
@@ -134,31 +156,43 @@ class RegisterInstitutionRequest(BaseModel):
 
 
 class SubmitIRBRequest(BaseModel):
+    """Payload for submitting an IRB application against an owned study."""
+
     institution: str
     irb_number: str
 
 
 class UpdateIRBRequest(BaseModel):
+    """Payload for updating the review status of an existing IRB submission."""
+
     irb_number: str
     status: str
     expiration_date: str | None = None
 
 
 class EnrollParticipantRequest(BaseModel):
+    """Demographic metadata submitted when enrolling a participant in a study."""
+
     demographics: dict[str, Any] = Field(default_factory=dict)
 
 
 class UpdateParticipantRequest(BaseModel):
+    """Payload for updating an enrolled participant's status."""
+
     status: str
 
 
 class ReportAdverseEventRequest(BaseModel):
+    """Validated adverse-event record attached to a study participant."""
+
     event_type: str
     description: str
     severity: AdverseSeverity
 
 
 class RecordDataPointRequest(BaseModel):
+    """Measurement entry recorded for an enrolled study participant."""
+
     session_id: str
     data_type: str
     values: dict[str, float]
@@ -166,6 +200,8 @@ class RecordDataPointRequest(BaseModel):
 
 
 class CreatePublicationRequest(BaseModel):
+    """Parameters for creating a draft publication linked to an owned study."""
+
     title: str
     authors: list[str]
     abstract: str = ""
@@ -173,6 +209,8 @@ class CreatePublicationRequest(BaseModel):
 
 
 class UpdatePublicationRequest(BaseModel):
+    """Payload for updating the status of a caller-owned publication."""
+
     status: str
 
 
@@ -273,6 +311,7 @@ def _require_owned_publication(pub_id: str, user_id: str) -> dict[str, Any]:
 def get_research_platform_status(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return caller-scoped counts of studies, researchers, institutions, and outputs."""
     with _LOCK:
         return {
             "service": "research-platform",
@@ -304,6 +343,7 @@ def create_study(
     request: CreateStudyRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Validate protocol type and store a new caller-owned research study."""
     protocol = _parse_protocol(request.protocol_type)
     study_id = f"std_{uuid.uuid4().hex[:12]}"
     study: dict[str, Any] = {
@@ -335,6 +375,7 @@ def list_studies(
     pi: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List studies owned by the caller with optional status, institution, and PI filters."""
     st = _parse_study_status(status) if status else None
     with _LOCK:
         studies = [s for s in _studies.values() if _study_owner.get(s["id"]) == user_id]
@@ -368,6 +409,7 @@ def get_study(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a copy of the caller's research study, or raise 404."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         return dict(study)
@@ -379,6 +421,7 @@ def update_study_status(
     request: UpdateStudyStatusRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Transition the lifecycle status of a caller-owned research study."""
     new_status = _parse_study_status(request.status)
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
@@ -391,6 +434,7 @@ def get_study_statistics(
     study_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return enrolment rate and data-point totals for a caller-owned study."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         participant_ids = [pid for pid, p in _participants.items() if p["study_id"] == study_id]
@@ -412,6 +456,7 @@ def add_collaborator(
     researcher_id: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a collaborator identifier on a caller-owned research study."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         if researcher_id not in study["collaborators"]:
@@ -425,11 +470,14 @@ def share_study_access(
     request: ShareAccessRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update ``study_id``'s access level for a researcher owned by the same caller."""
     access = _parse_access(request.access_level)
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
-        researcher = _researchers.get(request.researcher_id)
-        if researcher is None:
+        if (
+            _researchers.get(request.researcher_id) is None
+            or _researcher_owner.get(request.researcher_id) != user_id
+        ):
             raise HTTPException(404, "Study or researcher not found")
         study["data_access_level"] = access.value
     return {
@@ -450,6 +498,7 @@ def register_researcher(
     request: RegisterResearcherRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store a new caller-owned researcher profile."""
     researcher_id = f"res_{uuid.uuid4().hex[:12]}"
     researcher = {
         "id": researcher_id,
@@ -472,6 +521,7 @@ def search_researchers(
     specialization: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return caller-owned researcher profiles matching ``specialization``."""
     with _LOCK:
         matches = [
             r
@@ -486,6 +536,7 @@ def get_researcher(
     researcher_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return a copy of a caller-owned researcher profile, or raise 404."""
     with _LOCK:
         researcher = _require_owned_researcher(researcher_id, user_id)
         return dict(researcher)
@@ -496,6 +547,7 @@ def get_researcher_dashboard(
     researcher_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Summarise PI and collaborator study counts for a caller-owned researcher."""
     with _LOCK:
         researcher = _require_owned_researcher(researcher_id, user_id)
         pi_studies = [
@@ -529,6 +581,7 @@ def register_institution(
     request: RegisterInstitutionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store a new caller-owned research institution record."""
     institution_id = f"inst_{uuid.uuid4().hex[:12]}"
     institution = {
         "id": institution_id,
@@ -555,6 +608,7 @@ def submit_irb(
     request: SubmitIRBRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record an IRB submission for a caller-owned study and advance status to IRB review."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         irb_key = f"{study_id}:{request.irb_number}"
@@ -580,6 +634,7 @@ def update_irb(
     request: UpdateIRBRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the review status and expiry date on a caller-owned IRB submission."""
     new_status = _parse_irb_status(request.status)
     with _LOCK:
         if _study_owner.get(study_id) != user_id:
@@ -604,6 +659,7 @@ def enroll_participant(
     request: EnrollParticipantRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Enrol a new participant record in a caller-owned research study."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         participant_id = f"p_{uuid.uuid4().hex[:12]}"
@@ -627,6 +683,7 @@ def get_study_participants(
     status: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List participants enrolled in a caller-owned study, optionally filtered by status."""
     st = _parse_participant_status(status) if status else None
     with _LOCK:
         _require_owned_study(study_id, user_id)
@@ -654,6 +711,7 @@ def update_participant_status(
     request: UpdateParticipantRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the enrolment status of a participant in a caller-owned study."""
     new_status = _parse_participant_status(request.status)
     with _LOCK:
         participant = _require_owned_participant(participant_id, user_id)
@@ -666,6 +724,7 @@ def record_participant_session(
     participant_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Increment the completed-session counter for a caller-owned participant."""
     with _LOCK:
         participant = _require_owned_participant(participant_id, user_id)
         participant["sessions_completed"] += 1
@@ -678,6 +737,7 @@ def report_participant_adverse_event(
     request: ReportAdverseEventRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Append a validated adverse event to a caller-owned study participant."""
     with _LOCK:
         participant = _require_owned_participant(participant_id, user_id)
         participant["adverse_events"].append(
@@ -702,6 +762,7 @@ def record_data_point(
     request: RecordDataPointRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store a timestamped measurement entry for a caller-owned study participant."""
     with _LOCK:
         _require_owned_participant(participant_id, user_id)
         data_point_id = f"dp_{uuid.uuid4().hex[:12]}"
@@ -728,6 +789,7 @@ def get_participant_data(
     data_type: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return measurement entries recorded for a caller-owned participant."""
     with _LOCK:
         _require_owned_participant(participant_id, user_id)
         data = list(_data_points.get(participant_id, ()))
@@ -743,6 +805,7 @@ def export_study_data(
     include_demographics: bool = Query(False),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return export metadata counts for a caller-owned study in the requested format."""
     with _LOCK:
         _require_owned_study(study_id, user_id)
     try:
@@ -773,6 +836,7 @@ def create_publication(
     request: CreatePublicationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a draft publication record associated with a caller-owned study."""
     with _LOCK:
         _require_owned_study(study_id, user_id)
         pub_id = f"pub_{uuid.uuid4().hex[:12]}"
@@ -795,6 +859,7 @@ def update_publication(
     request: UpdatePublicationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update the status field of a publication linked to a caller-owned study."""
     with _LOCK:
         publication = _require_owned_publication(pub_id, user_id)
         publication["status"] = request.status
@@ -808,8 +873,8 @@ def erase_user_data(user_id: str) -> int:
         owned_studies = {sid for sid, owner in _study_owner.items() if owner == user_id}
         for sid in owned_studies:
             del _study_owner[sid]
-            if _studies.pop(sid, None) is not None:
-                removed += 1
+            del _studies[sid]
+            removed += 1
         if owned_studies:
             owned_parts = [
                 pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
@@ -840,6 +905,6 @@ def erase_user_data(user_id: str) -> int:
             owned = [key for key, owner in owners.items() if owner == user_id]
             for key in owned:
                 del owners[key]
-                if store.pop(key, None) is not None:
-                    removed += 1
+                del store[key]
+                removed += 1
     return removed

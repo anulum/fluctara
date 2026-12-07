@@ -1062,7 +1062,7 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
                 == 200
             )
 
-            # 8. xrcompat: bio=1 (eye fixation), compat=1 (XR session)
+            # 8. xrcompat: bio=1 (eye fixation), compat=3 (XR session + hosted room + membership)
             xr_sid = c.post(
                 "/api/v3/xr/session/start",
                 json={"environment": "forest_glade", "duration_minutes": 20},
@@ -1075,6 +1075,20 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
                 ).status_code
                 == 200
             )
+            xr_room = c.post(
+                "/api/v3/xr/social/room/create",
+                json={"name": f"XR-{uid}", "max_participants": 4},
+            ).json()["room_id"]
+            ids[uid]["xr_room"] = xr_room
+
+        # Bob hosts a second room Alice does not join, and Alice joins Bob's first room.
+        bob_solo_xr_room = bob.post(
+            "/api/v3/xr/social/room/create",
+            json={"name": "XR-BobSolo", "max_participants": 4},
+        ).json()["room_id"]
+        assert (
+            alice.post(f"/api/v3/xr/social/room/{ids[bob_id]['xr_room']}/join").status_code == 200
+        )
 
         with sessionmaker(bind=engine)() as db:
             bio_res = BiometricForgetterRightsAdapter(db).process(
@@ -1090,9 +1104,9 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
             #    + 1 (aigen) + 1 (adv) + 1 (ana) + 1 (xr) = 9
             assert bio_res.record_count == 9
             # compat: 2 (phase14) + 1 (vibrana) + 1 (aicompat) + 1 (aicontent)
-            #       + 2 (aigen) + 5 (adv) + 2 (ana) + 1 (xr) = 15
-            assert compat_res.record_count == 15
-            assert bio_res.record_count + compat_res.record_count == 24
+            #       + 2 (aigen) + 5 (adv) + 2 (ana) + 3 (xr) = 17
+            assert compat_res.record_count == 17
+            assert bio_res.record_count + compat_res.record_count == 26
 
             # Re-running both BEFORE lazy-creating GET probes returns 0 everywhere
             assert (
@@ -1158,6 +1172,52 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
         assert (
             bob.get(f"/api/v3/xr/eye-tracking/{ids[bob_id]['xr_sid']}/analysis").status_code == 200
         )
+        assert (
+            bob.post(f"/api/v3/xr/social/room/{ids[alice_id]['xr_room']}/join").status_code == 404
+        )
+        assert bob.post(f"/api/v3/xr/social/room/{ids[bob_id]['xr_room']}/join").json()[
+            "participants"
+        ] == [bob_id]
+        assert bob.post(f"/api/v3/xr/social/room/{bob_solo_xr_room}/join").json()[
+            "participants"
+        ] == [bob_id]
+        assert ids[alice_id]["xr_sid"] not in xrcompat._sessions
+        assert ids[bob_id]["xr_sid"] in xrcompat._sessions
+        assert ids[alice_id]["xr_sid"] not in xrcompat._eye_records
+        assert ids[bob_id]["xr_sid"] in xrcompat._eye_records
+        assert ids[alice_id]["xr_room"] not in xrcompat._rooms
+        assert ids[bob_id]["xr_room"] in xrcompat._rooms
+        assert bob_solo_xr_room in xrcompat._rooms
+        assert xrcompat._rooms[ids[bob_id]["xr_room"]]["participants"] == [bob_id]
+        assert xrcompat._rooms[bob_solo_xr_room]["participants"] == [bob_id]
+
+        # Direct xrcompat.erase_user_data without prior forget_eye_tracking also purges
+        # both _sessions and _eye_records while keeping Bob's session and fixations.
+        assert (
+            alice.post(
+                "/api/v1/privacy/consent",
+                json={"purpose": "PUR-BIOMETRIC", "granted": True},
+            ).status_code
+            == 200
+        )
+        direct_xr_sid = alice.post(
+            "/api/v3/xr/session/start",
+            json={"environment": "forest_glade", "duration_minutes": 20},
+        ).json()["session_id"]
+        assert (
+            alice.post(
+                "/api/v3/xr/eye-tracking/record",
+                json={"session_id": direct_xr_sid, "fixations": [{"duration_ms": 180.0}]},
+            ).status_code
+            == 200
+        )
+        assert direct_xr_sid in xrcompat._sessions
+        assert direct_xr_sid in xrcompat._eye_records
+        assert xrcompat.erase_user_data(alice_id) == 2
+        assert direct_xr_sid not in xrcompat._sessions
+        assert direct_xr_sid not in xrcompat._eye_records
+        assert ids[bob_id]["xr_sid"] in xrcompat._sessions
+        assert ids[bob_id]["xr_sid"] in xrcompat._eye_records
     finally:
         for mod in (
             multiprotocolentrainmentcompat,
@@ -1297,6 +1357,12 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
             )
             assert trial_resp.status_code == 200
             ids[uid]["trial_id"] = trial_resp.json()["trial_id"]
+            sub_resp = c.post(
+                "/api/v3/clinical-cert/regulatory/submission",
+                json={"region": "fda", "device_class": "class_ii", "submission_type": "510k"},
+            )
+            assert sub_resp.status_code == 200
+            ids[uid]["sub_id"] = sub_resp.json()["submission_id"]
 
             st_resp = c.post(
                 "/api/v3/clinical/studies/create",
@@ -1314,6 +1380,30 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
             ids[uid]["clinical_study_id"] = st_id
             assert (
                 c.post("/api/v3/clinical/compliance/register", json={"study_id": st_id}).status_code
+                == 200
+            )
+            cl_part = c.post(
+                "/api/v3/clinical/participants/enroll",
+                json={
+                    "study_id": st_id,
+                    "demographics": {"age": 35},
+                    "baseline_assessments": {"PHQ9": 12.0},
+                },
+            )
+            assert cl_part.status_code == 200
+            ids[uid]["clinical_pid"] = cl_part.json()["enrollment"]["participant_id"]
+            assert (
+                c.post(
+                    "/api/v3/clinical/adverse-events/report",
+                    json={
+                        "participant_id": ids[uid]["clinical_pid"],
+                        "description": "headache",
+                        "severity": "mild",
+                        "seriousness": "non-serious",
+                        "relatedness": "possible",
+                        "reporter": "PI",
+                    },
+                ).status_code
                 == 200
             )
 
@@ -1396,18 +1486,62 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
                 == 200
             )
 
+            rs_resp = c.post(
+                "/api/v3/research/studies",
+                json={
+                    "title": f"RS-{uid}",
+                    "principal_investigator": "PI",
+                    "lead_institution": "Inst",
+                    "protocol_type": "rct_parallel",
+                },
+            )
+            assert rs_resp.status_code == 200
+            rs_id = rs_resp.json()["study_id"]
+            ids[uid]["rs_study_id"] = rs_id
+            rp_resp = c.post(
+                f"/api/v3/research/studies/{rs_id}/participants",
+                json={"demographics": {"age": 29}},
+            )
+            assert rp_resp.status_code == 200
+            rp_id = rp_resp.json()["participant_id"]
+            ids[uid]["rs_pid"] = rp_id
             assert (
                 c.post(
-                    "/api/v3/research/studies",
-                    json={
-                        "title": f"RS-{uid}",
-                        "principal_investigator": "PI",
-                        "lead_institution": "Inst",
-                        "protocol_type": "rct_parallel",
-                    },
+                    f"/api/v3/research/participants/{rp_id}/data",
+                    json={"session_id": "rs-s1", "data_type": "hrv", "values": {"rmssd": 48.0}},
                 ).status_code
                 == 200
             )
+            rpub_resp = c.post(
+                f"/api/v3/research/studies/{rs_id}/publications",
+                json={"title": f"Pub-{uid}", "authors": ["PI"]},
+            )
+            assert rpub_resp.status_code == 200
+            ids[uid]["rs_pub_id"] = rpub_resp.json()["publication_id"]
+            assert (
+                c.post(
+                    f"/api/v3/research/studies/{rs_id}/irb",
+                    json={"institution": "Inst", "irb_number": "IRB-1"},
+                ).status_code
+                == 200
+            )
+            rres_resp = c.post(
+                "/api/v3/research/researchers",
+                json={
+                    "name": f"Dr-{uid}",
+                    "email": f"{uid}@example.org",
+                    "institution": "Inst",
+                    "specializations": ["eeg"],
+                },
+            )
+            assert rres_resp.status_code == 200
+            ids[uid]["rs_rid"] = rres_resp.json()["researcher_id"]
+            rinst_resp = c.post(
+                "/api/v3/research/institutions",
+                json={"name": f"Inst-{uid}", "country": "CH"},
+            )
+            assert rinst_resp.status_code == 200
+            ids[uid]["rs_iid"] = rinst_resp.json()["institution_id"]
 
             rc_resp = c.post(
                 "/api/v3/research-core/study/create",
@@ -1520,11 +1654,31 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
 
         # Erase Alice via the rights adapter
         erased_count = _erase_alice(alice_id)
-        assert erased_count == 39
+        assert erased_count == 48
 
         # Every single store reports 0 on second erase for Alice (run BEFORE lazy-creating GETs)
         for fn in cleanups:
             assert fn(alice_id) == 0
+
+        # Erasing bare studies (no enrolled participants, publications, or IRBs) preserves Bob.
+        bare_c_resp = alice.post(
+            "/api/v3/clinical/studies/create",
+            json={"name": "Bare-C", "description": "Empty clinical study"},
+        )
+        assert bare_c_resp.status_code == 200
+        bare_c_id = bare_c_resp.json()["study"]["study_id"]
+        bare_r_resp = alice.post(
+            "/api/v3/research/studies",
+            json={
+                "title": "Bare-R",
+                "principal_investigator": "PI",
+                "lead_institution": "Inst",
+                "protocol_type": "rct_parallel",
+            },
+        )
+        assert bare_r_resp.status_code == 200
+        bare_r_id = bare_r_resp.json()["study_id"]
+        assert _erase_alice(alice_id) == 2
 
         # 3. Public HTTP read-backs across all 23 GET-capable HTTP routers
         #    (Alice cleared/reset, Bob intact)
@@ -1541,6 +1695,16 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
             bob.get(f"/api/v3/clinical-cert/trials/{ids[bob_id]['trial_id']}/metrics").status_code
             == 200
         )
+        assert alice.get("/api/v3/clinical-cert/status").json()["total_submissions"] == 0
+        assert bob.get("/api/v3/clinical-cert/status").json()["total_submissions"] == 1
+        assert ids[alice_id]["trial_id"] not in clinicalcertcompat._trials
+        assert ids[alice_id]["trial_id"] not in clinicalcertcompat._trial_owners
+        assert ids[bob_id]["trial_id"] in clinicalcertcompat._trials
+        assert clinicalcertcompat._trial_owners.get(ids[bob_id]["trial_id"]) == bob_id
+        assert ids[alice_id]["sub_id"] not in clinicalcertcompat._submissions
+        assert ids[alice_id]["sub_id"] not in clinicalcertcompat._submission_owners
+        assert ids[bob_id]["sub_id"] in clinicalcertcompat._submissions
+        assert clinicalcertcompat._submission_owners.get(ids[bob_id]["sub_id"]) == bob_id
 
         assert alice.get("/api/v3/clinical/studies").json()["count"] == 0
         assert bob.get("/api/v3/clinical/studies").json()["count"] == 1
@@ -1556,6 +1720,47 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
             ).status_code
             == 200
         )
+        assert (
+            alice.get(f"/api/v3/clinical/participants/{ids[alice_id]['clinical_pid']}").status_code
+            == 404
+        )
+        assert (
+            bob.get(f"/api/v3/clinical/participants/{ids[bob_id]['clinical_pid']}").status_code
+            == 200
+        )
+        assert (
+            alice.get("/api/v3/clinical/dashboard/overview").json()["summary"]["adverse_events"]
+            == 0
+        )
+        assert (
+            bob.get("/api/v3/clinical/dashboard/overview").json()["summary"]["adverse_events"] == 1
+        )
+        assert ids[alice_id]["clinical_study_id"] not in clinicalcompat._studies
+        assert ids[alice_id]["clinical_study_id"] not in clinicalcompat._study_owners
+        assert bare_c_id not in clinicalcompat._studies
+        assert bare_c_id not in clinicalcompat._study_owners
+        assert ids[bob_id]["clinical_study_id"] in clinicalcompat._studies
+        assert clinicalcompat._study_owners.get(ids[bob_id]["clinical_study_id"]) == bob_id
+        assert ids[alice_id]["clinical_pid"] not in clinicalcompat._participants
+        assert ids[bob_id]["clinical_pid"] in clinicalcompat._participants
+        assert all(
+            ae.get("study_id") != ids[alice_id]["clinical_study_id"]
+            for ae in clinicalcompat._adverse_events
+        )
+        assert any(
+            ae.get("study_id") == ids[bob_id]["clinical_study_id"]
+            for ae in clinicalcompat._adverse_events
+        )
+        assert (
+            alice_id,
+            ids[alice_id]["clinical_study_id"],
+        ) not in clinicalcompat._compliance_records
+        assert (
+            bob_id,
+            ids[bob_id]["clinical_study_id"],
+        ) in clinicalcompat._compliance_records
+        assert all(entry.get("user_id") != alice_id for entry in clinicalcompat._audit_trail)
+        assert any(entry.get("user_id") == bob_id for entry in clinicalcompat._audit_trail)
 
         assert (
             alice.get(
@@ -1619,6 +1824,60 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
 
         assert alice.get("/api/v3/research/studies").json()["count"] == 0
         assert bob.get("/api/v3/research/studies").json()["count"] == 1
+        alice_rs_status = alice.get("/api/v3/research/status").json()
+        bob_rs_status = bob.get("/api/v3/research/status").json()
+        for key in (
+            "total_studies",
+            "total_researchers",
+            "total_institutions",
+            "total_participants",
+            "total_publications",
+        ):
+            assert alice_rs_status[key] == 0
+            assert bob_rs_status[key] == 1
+        assert (
+            alice.get(f"/api/v3/research/researchers/{ids[alice_id]['rs_rid']}").status_code == 404
+        )
+        assert (
+            alice.patch(
+                f"/api/v3/research/publications/{ids[alice_id]['rs_pub_id']}",
+                json={"status": "published"},
+            ).status_code
+            == 404
+        )
+        assert (
+            bob.get(f"/api/v3/research/participants/{ids[bob_id]['rs_pid']}/data").json()["count"]
+            == 1
+        )
+        assert (
+            bob.patch(
+                f"/api/v3/research/studies/{ids[bob_id]['rs_study_id']}/irb",
+                json={"irb_number": "IRB-1", "status": "approved"},
+            ).status_code
+            == 200
+        )
+        assert ids[alice_id]["rs_study_id"] not in researchcompat._studies
+        assert ids[alice_id]["rs_study_id"] not in researchcompat._study_owner
+        assert bare_r_id not in researchcompat._studies
+        assert bare_r_id not in researchcompat._study_owner
+        assert ids[bob_id]["rs_study_id"] in researchcompat._studies
+        assert researchcompat._study_owner.get(ids[bob_id]["rs_study_id"]) == bob_id
+        assert ids[alice_id]["rs_pid"] not in researchcompat._participants
+        assert ids[bob_id]["rs_pid"] in researchcompat._participants
+        assert ids[alice_id]["rs_pid"] not in researchcompat._data_points
+        assert ids[bob_id]["rs_pid"] in researchcompat._data_points
+        assert ids[alice_id]["rs_pub_id"] not in researchcompat._publications
+        assert ids[bob_id]["rs_pub_id"] in researchcompat._publications
+        assert f"{ids[alice_id]['rs_study_id']}:IRB-1" not in researchcompat._irbs
+        assert f"{ids[bob_id]['rs_study_id']}:IRB-1" in researchcompat._irbs
+        assert ids[alice_id]["rs_rid"] not in researchcompat._researchers
+        assert ids[alice_id]["rs_rid"] not in researchcompat._researcher_owner
+        assert ids[bob_id]["rs_rid"] in researchcompat._researchers
+        assert researchcompat._researcher_owner.get(ids[bob_id]["rs_rid"]) == bob_id
+        assert ids[alice_id]["rs_iid"] not in researchcompat._institutions
+        assert ids[alice_id]["rs_iid"] not in researchcompat._institution_owner
+        assert ids[bob_id]["rs_iid"] in researchcompat._institutions
+        assert researchcompat._institution_owner.get(ids[bob_id]["rs_iid"]) == bob_id
 
         assert (
             alice.get(f"/api/v3/research-core/study/{ids[alice_id]['rc_study_id']}").status_code
@@ -1636,6 +1895,10 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
 
         assert alice.get(f"/api/v3/spatial/scene/{ids[alice_id]['scene_id']}").status_code == 404
         assert bob.get(f"/api/v3/spatial/scene/{ids[bob_id]['scene_id']}").status_code == 200
+        assert ids[alice_id]["scene_id"] not in spatialcompat._SCENES
+        assert ids[alice_id]["scene_id"] not in spatialcompat._scene_owner
+        assert ids[bob_id]["scene_id"] in spatialcompat._SCENES
+        assert spatialcompat._scene_owner.get(ids[bob_id]["scene_id"]) == bob_id
 
         assert alice.get("/api/v3/ssgf/state").json()["step"] == 0
         assert bob.get("/api/v3/ssgf/state").json()["step"] == 5

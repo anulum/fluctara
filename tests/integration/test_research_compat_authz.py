@@ -147,6 +147,33 @@ class TestStudyOwnership:
             ).status_code
             == 404
         )
+        # Sharing the attacker's own study with another account's researcher ID
+        # must also return an indistinguishable 404 (no cross-tenant existence oracle).
+        owner_rid = str(
+            owner.post(
+                "/api/v3/research/researchers",
+                json={
+                    "name": "Dr Confidential",
+                    "email": "confidential@clinic.example",
+                    "institution": "Owner Clinic",
+                },
+            ).json()["researcher_id"]
+        )
+        attacker_sid = _create_study(attacker)
+        foreign_res = attacker.post(
+            f"/api/v3/research/studies/{attacker_sid}/share",
+            json={"researcher_id": owner_rid, "access_level": "collaborators"},
+        )
+        missing_res = attacker.post(
+            f"/api/v3/research/studies/{attacker_sid}/share",
+            json={"researcher_id": "res_absent", "access_level": "collaborators"},
+        )
+        assert foreign_res.status_code == missing_res.status_code == 404
+        assert foreign_res.json() == missing_res.json()
+        assert (
+            attacker.get(f"/api/v3/research/studies/{attacker_sid}").json()["data_access_level"]
+            == "private"
+        )
 
     def test_attacker_cannot_touch_foreign_irb_or_publications(
         self, owner: TestClient, attacker: TestClient

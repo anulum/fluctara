@@ -57,6 +57,8 @@ router = APIRouter(prefix="/api/v3/clinical-cert", tags=["clinical-cert"])
 
 
 class RegulatoryRegion(StrEnum):
+    """Regulatory jurisdictions recognised by the reference certification routes."""
+
     FDA = "fda"
     EU = "eu"
     PMDA = "pmda"
@@ -66,12 +68,16 @@ class RegulatoryRegion(StrEnum):
 
 
 class DeviceClass(StrEnum):
+    """Medical-device risk classifications used in draft submission records."""
+
     CLASS_I = "class_i"
     CLASS_II = "class_ii"
     CLASS_III = "class_iii"
 
 
 class ClinicalTrialPhase(StrEnum):
+    """Clinical trial phases used by the built-in study templates."""
+
     PHASE_0 = "phase_0"
     PHASE_I = "phase_i"
     PHASE_II = "phase_ii"
@@ -80,6 +86,8 @@ class ClinicalTrialPhase(StrEnum):
 
 
 class TrialStatus(StrEnum):
+    """Lifecycle states for in-memory clinical certification trials."""
+
     PLANNING = "planning"
     RECRUITING = "recruiting"
     ACTIVE = "active"
@@ -120,6 +128,8 @@ _TRIAL_TEMPLATES: dict[str, dict[str, Any]] = {
 
 
 class SubmissionRequest(BaseModel):
+    """Parameters for recording a caller-owned draft regulatory submission."""
+
     region: str
     device_class: str = "class_ii"
     submission_type: str = "510k"
@@ -127,6 +137,8 @@ class SubmissionRequest(BaseModel):
 
 
 class TrialCreateRequest(BaseModel):
+    """Parameters for instantiating a caller-owned trial from a named template."""
+
     template: str = "efficacy_study"
     sponsor: str
     principal_investigator: str
@@ -134,12 +146,16 @@ class TrialCreateRequest(BaseModel):
 
 
 class EnrollmentRequest(BaseModel):
+    """Participant consent and demographic payload for trial enrolment."""
+
     participant_id: str
     consent_date: str
     demographics: dict[str, Any]
 
 
 class AdverseEventRequest(BaseModel):
+    """Validated adverse-event payload recorded against an owned trial."""
+
     participant_id: str
     event_type: str
     severity: AdverseSeverity
@@ -238,6 +254,7 @@ def create_submission(
     request: SubmissionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Validate region and device class, then store a caller-owned draft submission."""
     reg = _parse_region(request.region)
     try:
         device_class = DeviceClass(request.device_class)
@@ -266,6 +283,7 @@ def create_submission(
 
 @router.get("/trials/templates")
 def get_trial_templates() -> dict[str, Any]:
+    """Return the static catalogue of clinical trial design templates."""
     return {"templates": dict(_TRIAL_TEMPLATES)}
 
 
@@ -274,6 +292,7 @@ def create_trial(
     request: TrialCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Instantiate a caller-owned clinical trial record from ``request.template``."""
     if request.template not in _TRIAL_TEMPLATES:
         raise HTTPException(400, f"Unknown template: {request.template}")
     template = _TRIAL_TEMPLATES[request.template]
@@ -302,6 +321,7 @@ def get_trial_metrics(
     trial_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return enrolment and adverse-event counters for a caller-owned trial."""
     with _LOCK:
         trial = _owned_trial(trial_id, user_id)
     if trial is None:
@@ -327,6 +347,7 @@ def enroll_trial_participant(
     request: EnrollmentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Increment enrolment on a caller-owned trial until target capacity is met."""
     with _LOCK:
         trial = _owned_trial(trial_id, user_id)
         if trial is None:
@@ -350,6 +371,7 @@ def report_adverse_event(
     request: AdverseEventRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Increment the adverse-event counter on a caller-owned clinical trial."""
     with _LOCK:
         trial = _owned_trial(trial_id, user_id)
         if trial is None:
@@ -405,6 +427,7 @@ def calculate_reimbursement(
 
 @router.get("/status")
 def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return caller-scoped submission and trial counts for clinical certification."""
     with _LOCK:
         submission_count = sum(1 for owner in _submission_owners.values() if owner == user_id)
         trial_count = sum(1 for owner in _trial_owners.values() if owner == user_id)
@@ -430,11 +453,11 @@ def erase_user_data(user_id: str) -> int:
         owned_trials = [tid for tid, owner in _trial_owners.items() if owner == user_id]
         for tid in owned_trials:
             del _trial_owners[tid]
-            if _trials.pop(tid, None) is not None:
-                removed += 1
+            del _trials[tid]
+            removed += 1
         owned_subs = [sid for sid, owner in _submission_owners.items() if owner == user_id]
         for sid in owned_subs:
             del _submission_owners[sid]
-            if _submissions.pop(sid, None) is not None:
-                removed += 1
+            del _submissions[sid]
+            removed += 1
     return removed

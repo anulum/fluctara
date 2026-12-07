@@ -79,6 +79,8 @@ def _owned_scene(scene_id: str, owner: str) -> dict[str, Any]:
 
 
 class SpatialSceneRequest(BaseModel):
+    """Parameters for creating a caller-owned spatial visual scene."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     scene_type: str = Field("immersive")
     frequency: float = Field(10.0, gt=0.0)
@@ -88,11 +90,15 @@ class SpatialSceneRequest(BaseModel):
 
 
 class AnimationRequest(BaseModel):
+    """Frame-advance time step in seconds for an owned spatial scene."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     delta_time: float = Field(0.0, ge=0.0)
 
 
 class GeometryRequest(BaseModel):
+    """Parameters for calculating sacred-geometry mesh resolution metadata."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     geometry_type: str
     resolution: int = Field(64, ge=8, le=512)
@@ -120,6 +126,7 @@ def create_spatial_scene(
     request: SpatialSceneRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Validate geometry and palette, then store a caller-owned spatial scene."""
     if request.geometry not in _GEOMETRY_TYPES:
         raise HTTPException(status_code=400, detail=f"Unknown geometry: {request.geometry}")
     if request.color_palette not in _PALETTES:
@@ -146,6 +153,7 @@ def get_scene_data(
     scene_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's spatial scene state, or raise 404 if absent or unowned."""
     with _SCENES_LOCK:
         return _owned_scene(scene_id, user_id)
 
@@ -156,6 +164,7 @@ def animate_scene(
     request: AnimationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Advance the frame counter and elapsed time on the caller's spatial scene."""
     with _SCENES_LOCK:
         scene = _owned_scene(scene_id, user_id)
         scene["frame"] = int(scene["frame"]) + 1
@@ -170,11 +179,13 @@ def animate_scene(
 
 @router.get("/geometry/types")
 def list_geometry_types() -> dict[str, Any]:
+    """Return the supported sacred-geometry identifiers."""
     return {"types": list(_GEOMETRY_TYPES)}
 
 
 @router.post("/geometry/generate")
 def generate_geometry(request: GeometryRequest) -> dict[str, Any]:
+    """Return deterministic vertex-count metadata for a valid geometry request."""
     if request.geometry_type not in _GEOMETRY_TYPES:
         raise HTTPException(
             status_code=400, detail=f"Unknown geometry_type: {request.geometry_type}"
@@ -189,6 +200,7 @@ def generate_geometry(request: GeometryRequest) -> dict[str, Any]:
 
 @router.get("/palettes")
 def list_palettes() -> dict[str, Any]:
+    """Return the named colour palettes available for spatial scenes."""
     return {"palettes": [{"name": name, "colors": colors} for name, colors in _PALETTES.items()]}
 
 
@@ -199,6 +211,6 @@ def erase_user_data(user_id: str) -> int:
         owned = [sid for sid, owner in _scene_owner.items() if owner == user_id]
         for sid in owned:
             del _scene_owner[sid]
-            if _SCENES.pop(sid, None) is not None:
-                removed += 1
+            del _SCENES[sid]
+            removed += 1
     return removed

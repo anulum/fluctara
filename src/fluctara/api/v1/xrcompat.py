@@ -67,17 +67,23 @@ _ENVIRONMENTS = [
 
 
 class XRSessionStartRequest(BaseModel):
+    """Parameters for starting an account-owned XR immersive session."""
+
     environment: str = "forest_glade"
     duration_minutes: int = Field(20, ge=5, le=120)
 
 
 class SpatialAudioRequest(BaseModel):
+    """Spherical spatial-audio listener coordinates for an XR session."""
+
     azimuth: float = Field(0.0, ge=-180.0, le=180.0)
     elevation: float = Field(0.0, ge=-90.0, le=90.0)
     distance: float = Field(1.0, ge=0.1, le=100.0)
 
 
 class AudioSourceRequest(BaseModel):
+    """Parameters for attaching a finite-valued audio source to an XR session."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     source_type: str = Field("ambient")
     frequency_hz: float = Field(220.0, gt=0.0)
@@ -85,11 +91,15 @@ class AudioSourceRequest(BaseModel):
 
 
 class SocialRoomCreateRequest(BaseModel):
+    """Parameters for creating a shared multi-participant XR social room."""
+
     name: str
     max_participants: int = Field(8, ge=1, le=64)
 
 
 class EyeTrackingRecordRequest(BaseModel):
+    """Batch of gaze fixation records submitted for an owned XR session."""
+
     session_id: str
     fixations: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -135,11 +145,13 @@ def xr_status(_operator: str = Depends(require_operator)) -> dict[str, Any]:
 
 @router.get("/environments")
 def list_environments() -> dict[str, Any]:
+    """Return the static catalogue of available XR immersive environments."""
     return {"environments": _ENVIRONMENTS}
 
 
 @router.get("/environments/{env_id}")
 def get_environment(env_id: str) -> dict[str, Any]:
+    """Return metadata for ``env_id``, or raise 404 if unknown."""
     for env in _ENVIRONMENTS:
         if env["env_id"] == env_id:
             return env
@@ -151,6 +163,7 @@ def start_xr_session(
     request: XRSessionStartRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create and store a caller-owned XR session in a known environment."""
     if not any(env["env_id"] == request.environment for env in _ENVIRONMENTS):
         raise HTTPException(400, f"Unknown environment: {request.environment}")
     session_id = f"xrs_{uuid.uuid4().hex[:10]}"
@@ -173,6 +186,7 @@ def end_xr_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark the caller's XR session ended and record elapsed seconds."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["ended_at"] = time.time()
@@ -186,6 +200,7 @@ def configure_spatial_audio(
     request: SpatialAudioRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update spherical spatial-audio coordinates on the caller's XR session."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         session["spatial_position"] = {
@@ -202,6 +217,7 @@ def add_audio_source(
     request: AudioSourceRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Append a new audio source record to the caller's XR session."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         source = request.model_dump()
@@ -215,6 +231,7 @@ def create_social_room(
     request: SocialRoomCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a shared XR social room with the caller as initial host and member."""
     room_id = f"room_{uuid.uuid4().hex[:10]}"
     with _LOCK:
         _rooms[room_id] = {
@@ -233,6 +250,7 @@ def join_social_room(
     room_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add the authenticated caller to ``room_id`` if capacity allows."""
     with _LOCK:
         room = _rooms.get(room_id)
         if room is None:
@@ -265,6 +283,7 @@ def analyze_eye_tracking(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Summarise recorded gaze fixation count and duration for an owned session."""
     with _LOCK:
         _owned_session(session_id, user_id)
         records = list(_eye_records.get(session_id, []))

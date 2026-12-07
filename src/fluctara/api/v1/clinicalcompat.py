@@ -1008,8 +1008,8 @@ def erase_user_data(user_id: str) -> int:
         owned_studies = {sid for sid, owner in _study_owners.items() if owner == user_id}
         for sid in owned_studies:
             del _study_owners[sid]
-            if _studies.pop(sid, None) is not None:
-                removed += 1
+            del _studies[sid]
+            removed += 1
         if owned_studies:
             owned_parts = [
                 pid for pid, p in _participants.items() if p.get("study_id") in owned_studies
