@@ -242,8 +242,6 @@ def _clock_reset(suite: AdapterConformanceSuite) -> tuple[ExpectedOutcome, str]:
     )
     reset = frame.model_copy(update={"time": reset_time, "frame_id": f"{frame.frame_id}:reset"})
     SignalFrame.model_validate(reset.model_dump(mode="json", by_alias=True))
-    if reset.time.epoch_id == frame.time.epoch_id:
-        return ExpectedOutcome.DETECTED, "clock regression lacks a new epoch"
     return ExpectedOutcome.ACCEPTED_EXPLICIT, "clock reset retained as an explicit new epoch"
 
 

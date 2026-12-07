@@ -39,11 +39,13 @@ FIXTURE = Path("tests/fixtures/capability_descriptor_v1_examples.json")
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
+    """Load the shared v1 capability descriptor fixture examples."""
     return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
 @pytest.fixture
 def db_session() -> Iterator[Session]:
+    """Provide an isolated in-memory SQLite ORM session for each test."""
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -61,6 +63,7 @@ def _event(
     revision: int,
     **payload: object,
 ) -> DiscoveryEvent:
+    """Construct a validated discovery event for ``device_alpha``."""
     return DiscoveryEvent.model_validate(
         {
             "schema": CAPABILITY_EVENT_SCHEMA_V1,
@@ -78,6 +81,7 @@ def test_descriptor_survives_new_service_and_is_owner_scoped(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """A recorded descriptor persists across service instances and stays owner-scoped."""
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     CapabilityDiscoveryService(db_session).record_descriptor("alice", descriptor)
     assert (
@@ -91,6 +95,7 @@ def test_descriptor_idempotency_rejects_conflicting_content(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Re-recording an identical descriptor is idempotent; conflicting content fails closed."""
     service = CapabilityDiscoveryService(db_session)
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     assert service.record_descriptor("alice", descriptor) == descriptor
@@ -104,6 +109,7 @@ def test_initial_hot_plug_is_idempotent_and_conflicts_fail_closed(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Replaying an identical initial hot-plug succeeds; conflicting content refuses."""
     service = CapabilityDiscoveryService(db_session)
     descriptor = CapabilityDescriptor.model_validate(examples["known"])
     event = _event(
@@ -122,6 +128,7 @@ def test_permission_firmware_disconnect_and_reconnect_lifecycle(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Device state advances through permission loss, firmware drift, disconnect and reconnect."""
     service = CapabilityDiscoveryService(db_session)
     original = CapabilityDescriptor.model_validate(examples["known"])
     service.record_descriptor("alice", original)
@@ -165,6 +172,7 @@ def test_complete_partial_and_atomic_negotiation(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Negotiation supports complete, partial and all-or-nothing atomic requests."""
     service = CapabilityDiscoveryService(db_session)
     service.record_descriptor(
         "alice",
@@ -198,6 +206,7 @@ def test_unknown_device_requires_explicit_unqualified_use(
     db_session: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Unknown devices refuse negotiation and connection unless unqualified use is allowed."""
     service = CapabilityDiscoveryService(db_session)
     unknown = CapabilityDescriptor.model_validate(examples["unknown"])
     service.record_descriptor("alice", unknown)

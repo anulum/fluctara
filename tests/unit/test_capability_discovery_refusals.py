@@ -21,6 +21,7 @@ import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -66,10 +67,12 @@ class _Request:
     """Hands out a discovery service on a fresh session per call, as each request has."""
 
     def __init__(self, engine: Engine) -> None:
+        """Initialise the request-scoped session factory."""
         self._factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
         self._sessions: list[Any] = []
 
     def __call__(self) -> CapabilityDiscoveryService:
+        """Return a fresh discovery service backed by a new session."""
         session = self._factory()
         self._sessions.append(session)
         return CapabilityDiscoveryService(session)
@@ -270,21 +273,49 @@ def test_first_discovery_and_unknown_devices(service: Services) -> None:
             _event(DiscoveryEventType.PERMISSION_LOST, 2, permission_id="camera.read"),
             "references an unknown permission",
         ),
+        (
+            _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged").model_copy(
+                update={"event_type": DiscoveryEventType.FIRMWARE_DRIFT}
+            ),
+            "firmware_drift requires firmware_version",
+        ),
+        (
+            _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged").model_copy(
+                update={"event_type": DiscoveryEventType.PERMISSION_LOST}
+            ),
+            "permission_lost requires permission_id",
+        ),
+        (
+            _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged").model_copy(
+                update={"event_type": SimpleNamespace(value="unknown_transition")}
+            ),
+            "unsupported discovery event: unknown_transition",
+        ),
     ],
 )
 def test_a_present_device_refuses_impossible_transitions(
     service: Services, event: DiscoveryEvent, message: str
 ) -> None:
-    """A present device refuses re-plugs, reconnects, unchanged firmware and unknown permissions."""
+    """A present device refuses invalid transitions, missing payloads and unknown event types."""
     _recorded(service)
     with pytest.raises(CapabilityConflictError, match=message):
         service().apply_event(OWNER, event)
 
 
 def test_a_reconnection_must_bring_a_usable_descriptor(service: Services) -> None:
-    """After a disconnect, a reconnection whose descriptor is not present or degraded refuses."""
+    """After a disconnect, reconnections missing or carrying unusable descriptors refuse."""
     _recorded(service)
-    service().apply_event(OWNER, _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged"))
+    disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
+    service().apply_event(OWNER, disconnected)
+    missing_descriptor = disconnected.model_copy(
+        update={
+            "event_id": "event.reconnected.missing.3",
+            "revision": 3,
+            "event_type": DiscoveryEventType.RECONNECTED,
+        }
+    )
+    with pytest.raises(CapabilityConflictError, match="reconnected requires a descriptor"):
+        service().apply_event(OWNER, missing_descriptor)
     drifted = _event(
         DiscoveryEventType.RECONNECTED, 3, descriptor=_descriptor(3, state="firmware_drift")
     )
@@ -351,7 +382,7 @@ def test_a_device_erased_meanwhile_is_not_found(database: Engine, service: Servi
 def test_an_event_id_taken_meanwhile_by_another_device_is_refused(
     database: Engine, service: Services
 ) -> None:
-    """An event record another device wrote meanwhile under the same id refuses this event."""
+    """A conflicting concurrent event record refuses; an identical concurrent event succeeds."""
     _recorded(service)
     disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
     other_device = _event(
@@ -371,6 +402,22 @@ def test_an_event_id_taken_meanwhile_by_another_device_is_refused(
     )
     with _before_read(database, key, 2, other_worker), refused:
         service().apply_event(OWNER, disconnected)
+
+    _rows(database, "DELETE FROM generic_store WHERE engine = 'device_capability'")
+    _recorded(service)
+    same_disconnected = _event(DiscoveryEventType.DISCONNECTED, 2, reason="unplugged")
+    same_key = f"{OWNER}:{same_disconnected.event_id}"
+    same_record = {
+        "event": same_disconnected.model_dump(mode="json", by_alias=True),
+        "result_descriptor": _descriptor(1),
+    }
+
+    def same_worker() -> None:
+        _committed_elsewhere(database, "event", same_disconnected.event_id, same_record)
+
+    with _before_read(database, same_key, 2, same_worker):
+        applied = service().apply_event(OWNER, same_disconnected)
+    assert (applied.revision, applied.state.value) == (2, "disconnected")
 
 
 def test_negotiation_revision_replay_blocked_state_and_lookup(service: Services) -> None:

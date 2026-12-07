@@ -46,6 +46,7 @@ EXPECTED_RECEIPT = "sha256:31bea4262b5f17ed8637c90f4d0f1502f5d520d2c24ade3d496eb
 
 
 def _suite() -> AdapterConformanceSuite:
+    """Parse and return the reference v1 adapter conformance suite fixture."""
     suite = parse_conformance_contract(FIXTURE.read_text(encoding="utf-8"))
     assert isinstance(suite, AdapterConformanceSuite)
     return suite
@@ -55,30 +56,38 @@ class FixtureAdapter:
     """Concrete in-process plug-in over the shared vendor-neutral fixture."""
 
     def __init__(self, suite: AdapterConformanceSuite) -> None:
+        """Bind the adapter wrapper to a conformance suite fixture."""
         self._suite = suite
 
     @property
     def adapter_id(self) -> str:
+        """Return the adapter identifier declared by the suite."""
         return self._suite.adapter_id
 
     @property
     def adapter_version(self) -> str:
+        """Return the adapter version declared by the suite."""
         return self._suite.adapter_version
 
     def capability_descriptor(self) -> CapabilityDescriptor:
+        """Return the fixture's capability descriptor."""
         return self._suite.capability
 
     def signal_frames(self) -> Iterable[SignalFrame]:
+        """Return the fixture's recorded signal frames."""
         return self._suite.frames
 
     def lifecycle_events(self) -> Iterable[DiscoveryEvent]:
+        """Return the fixture's recorded discovery lifecycle events."""
         return self._suite.lifecycle_events
 
     def delivery_receipts(self) -> Iterable[DeliveryReceipt]:
+        """Return the fixture's recorded delivery receipts."""
         return self._suite.delivery_receipts
 
 
 def test_reference_suite_passes_deterministically() -> None:
+    """The reference suite passes with an invariant receipt digest and expected outcomes."""
     first = run_conformance_suite(_suite())
     second = run_conformance_suite(_suite())
     assert first == second
@@ -101,6 +110,7 @@ def test_reference_suite_passes_deterministically() -> None:
 
 
 def test_protocol_adapter_capture_reproduces_suite() -> None:
+    """Capturing from a protocol-compliant adapter reproduces the reference suite exactly."""
     source = _suite()
     adapter = FixtureAdapter(source)
     assert isinstance(adapter, ConformanceAdapter)
@@ -114,12 +124,14 @@ def test_protocol_adapter_capture_reproduces_suite() -> None:
 
 
 def test_receipt_verifier_rejects_mutated_digest() -> None:
+    """Mutating a conformance receipt digest causes receipt verification to fail."""
     receipt = run_conformance_suite(_suite())
     changed = receipt.model_copy(update={"receipt_sha256": "sha256:" + ("0" * 64)})
     assert verify_conformance_receipt(changed) is False
 
 
 def test_signal_frame_factory_is_exact_and_channel_major() -> None:
+    """SignalFrameFactory emits exact rational rates and channel-major sample layouts."""
     factory = SignalFrameFactory(
         stream_id="fixture.stream",
         source_id="fixture.source",
@@ -142,6 +154,7 @@ def test_signal_frame_factory_is_exact_and_channel_major() -> None:
 
 
 def test_signal_frame_factory_rejects_invalid_shape_and_rate() -> None:
+    """SignalFrameFactory rejects empty channels, non-positive rates and jagged payloads."""
     with pytest.raises(ValueError, match="at least one channel"):
         SignalFrameFactory(
             stream_id="fixture.stream",
@@ -176,6 +189,7 @@ def test_signal_frame_factory_rejects_invalid_shape_and_rate() -> None:
 
 
 def test_signal_frame_channels_projects_sample_major_layout() -> None:
+    """Sample-major signal frames project cleanly back to per-channel sample lists."""
     frame = _suite().frames[0]
     sample_major = frame.model_copy(
         update={
@@ -188,6 +202,7 @@ def test_signal_frame_channels_projects_sample_major_layout() -> None:
 
 
 def test_receipt_only_actuator_suite_has_no_signal_pathologies() -> None:
+    """A receipt-only actuator suite passes with empty signal findings and a receipt hash."""
     source = _suite()
     receipt_only = source.model_copy(update={"frames": (), "expectations": ()})
     parsed = AdapterConformanceSuite.model_validate(
@@ -200,6 +215,7 @@ def test_receipt_only_actuator_suite_has_no_signal_pathologies() -> None:
 
 
 def test_duplicate_pathology_is_rejected() -> None:
+    """Declaring the same pathology more than once fails suite validation."""
     source = _suite()
     duplicate = PathologyExpectation(
         scenario_id="pathology.duplicate",
@@ -213,6 +229,7 @@ def test_duplicate_pathology_is_rejected() -> None:
 
 
 def test_lifecycle_rejection_is_recorded_without_aborting_suite() -> None:
+    """An invalid lifecycle transition is recorded as failed without aborting the suite."""
     payload = _suite().model_dump(mode="json", by_alias=True)
     payload["lifecycle_events"][0]["revision"] = 9
     suite = AdapterConformanceSuite.model_validate(payload)
@@ -223,6 +240,7 @@ def test_lifecycle_rejection_is_recorded_without_aborting_suite() -> None:
 
 
 def test_rate_drift_inside_declared_bounds_is_explicitly_accepted() -> None:
+    """Rate drift within declared channel bounds resolves as explicitly accepted."""
     payload = _suite().model_dump(mode="json", by_alias=True)
     payload["capability"]["channels"][0]["rate"]["maximum_hz"] = 512.0
     rate_expectation = next(
@@ -236,6 +254,7 @@ def test_rate_drift_inside_declared_bounds_is_explicitly_accepted() -> None:
 
 
 def test_reorder_handles_short_and_already_ordered_reversed_streams() -> None:
+    """Reorder checks detect short streams and accept reversed streams that stay ordered."""
     payload = _suite().model_dump(mode="json", by_alias=True)
     payload["frames"] = payload["frames"][:1]
     short_receipt = run_conformance_suite(AdapterConformanceSuite.model_validate(payload))
@@ -261,6 +280,7 @@ def test_reorder_handles_short_and_already_ordered_reversed_streams() -> None:
 def test_pathology_helpers_fail_closed_and_cover_ordering_edges(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Internal pathology helpers fail closed on empty suites, bad frames and order edges."""
     suite = _suite()
     empty = suite.model_copy(update={"frames": ()})
     with pytest.raises(ValueError, match="at least one signal frame"):

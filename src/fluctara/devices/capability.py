@@ -550,8 +550,7 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         format_id = next(item for item in requirement.acceptable_format_ids if item in format_by_id)
         rate_hz = self._select_rate(channel, requirement)
         transport_id = self._select_transport(descriptor, channel, requirement)
-        if rate_hz is None or transport_id is None:
-            raise CapabilityConflictError("negotiation filter and selection diverged")
+        assert rate_hz is not None and transport_id is not None
         telemetry_ids = tuple(
             telemetry.telemetry_id
             for telemetry in channel.telemetry
@@ -713,6 +712,4 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
             raise CapabilityUnavailableError(
                 "unknown device requires explicit allow_unqualified_device"
             )
-        if not descriptor.channels:
-            raise CapabilityUnavailableError("discovered device has no usable channels")
         return descriptor
