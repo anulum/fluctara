@@ -21,10 +21,28 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tests.e2e.serve_account_lifecycle_runtime import validate_app_origin
+from tests.e2e.disposable_runtime import ISOLATED_ENV_PREFIXES, isolate_runtime_environment
+from tests.e2e.serve_account_lifecycle_runtime import (
+    configure_runtime_environment,
+    validate_app_origin,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO_ROOT / "tests" / "e2e" / "serve_account_lifecycle_runtime.py"
+_POISONED_EXTERNAL_ENV: dict[str, str] = {
+    "FLUCTARA_SENTRY_DSN": "https://test@127.0.0.1:1/1",
+    "FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:1/v1/traces",
+    "FLUCTARA_HIBP_ENABLED": "true",
+    "FLUCTARA_HIBP_RANGE_URL": "http://127.0.0.1:1/range",
+    "FLUCTARA_REDIS_URL": "redis://127.0.0.1:1/0",
+    "FLUCTARA_COMMERCE_OBJECT_ENDPOINT": "http://127.0.0.1:1/objects",
+    "FLUCTARA_BABYLON_COSMIC_URL": "http://127.0.0.1:1/cosmic",
+    "FLUCTARA_TERRA_API_KEY": "terra-fluctara-should-not-leak",
+    "POLAR_ACCESS_TOKEN": "polar-should-not-leak",
+    "STRIPE_SECRET_KEY": "sk-test-should-not-leak",
+    "TERRA_API_KEY": "terra-should-not-leak",
+    "EMOTIV_CLIENT_SECRET": "emotiv-should-not-leak",
+}
 
 
 def _subprocess_env() -> dict[str, str]:
@@ -114,13 +132,91 @@ def test_invalid_app_origin_exits_with_clear_refusal(tmp_path: Path) -> None:
     assert not state_path.exists()
 
 
+def test_isolate_runtime_environment_strips_all_known_prefixes() -> None:
+    """Drop every inherited FLUCTARA_/POLAR_/STRIPE_/TERRA_/EMOTIV_ key before overrides."""
+    env: dict[str, str] = {
+        "PATH": "/usr/bin",
+        "UNRELATED_KEEP": "keep-me",
+        **_POISONED_EXTERNAL_ENV,
+        "FLUCTARA_AUTH_SECRET": "inherited-secret",
+    }
+
+    removed = isolate_runtime_environment(env, {"FLUCTARA_AUTH_SECRET": "fresh-secret"})
+
+    assert ISOLATED_ENV_PREFIXES == ("FLUCTARA_", "POLAR_", "STRIPE_", "TERRA_", "EMOTIV_")
+    assert env["PATH"] == "/usr/bin"
+    assert env["UNRELATED_KEEP"] == "keep-me"
+    assert env["FLUCTARA_AUTH_SECRET"] == "fresh-secret"
+    for key in _POISONED_EXTERNAL_ENV:
+        assert key not in env
+        assert key in removed
+    assert "FLUCTARA_AUTH_SECRET" not in removed
+
+
+def test_configure_runtime_environment_strips_external_and_shared_store_vars(
+    tmp_path: Path,
+) -> None:
+    """Strip telemetry, breach-screening, provider and Redis vars before C1 starts."""
+    env: dict[str, str] = {"PATH": "/usr/bin", **_POISONED_EXTERNAL_ENV}
+    stores = configure_runtime_environment(
+        tmp_path,
+        auth_secret="ephemeral-c1-secret",
+        app_origin="http://localhost:3118",
+        cors_origins="http://localhost:3118,http://127.0.0.1:3118",
+        env=env,
+    )
+
+    assert env["PATH"] == "/usr/bin"
+    assert env["FLUCTARA_AUTH_DB_PATH"] == stores["auth_db"]
+    assert env["FLUCTARA_MAIL_TRANSPORT"] == "sink"
+    for key in _POISONED_EXTERNAL_ENV:
+        assert key not in env
+
+    probe = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import json, os; from pathlib import Path; "
+                "from tests.e2e.serve_account_lifecycle_runtime import "
+                "configure_runtime_environment; "
+                "from fluctara.config import load_config; "
+                f"configure_runtime_environment(Path({str(tmp_path)!r}), "
+                "auth_secret='probe-secret', "
+                "app_origin='http://localhost:3118', "
+                "cors_origins='http://localhost:3118,http://127.0.0.1:3118'); "
+                "cfg = load_config(); "
+                "print(json.dumps({'sentry_dsn': cfg.sentry_dsn, "
+                "'otel_endpoint': cfg.otel_endpoint, 'hibp_enabled': cfg.hibp_enabled, "
+                "'redis_url': cfg.redis_url, "
+                "'remaining': sorted(k for k in os.environ if k in "
+                f"{sorted(_POISONED_EXTERNAL_ENV)!r})}}))"
+            ),
+        ],
+        cwd=str(_REPO_ROOT),
+        env={**_subprocess_env(), **_POISONED_EXTERNAL_ENV},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    observed = json.loads(probe.stdout)
+    assert observed == {
+        "sentry_dsn": None,
+        "otel_endpoint": None,
+        "hibp_enabled": False,
+        "redis_url": None,
+        "remaining": [],
+    }
+
+
 def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Path) -> None:
-    """Verify real multi-store seeding, /health readiness and SIGTERM cleanup."""
+    """Verify real multi-store seeding, poisoned-env isolation, /health and SIGTERM cleanup."""
     state_path = tmp_path / "account-lifecycle-state.json"
     proc = subprocess.Popen(
         [sys.executable, str(_SCRIPT), "--state", str(state_path), "--port", "0"],
         cwd=str(_REPO_ROOT),
-        env=_subprocess_env(),
+        env={**_subprocess_env(), **_POISONED_EXTERNAL_ENV},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

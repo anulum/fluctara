@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-07 — Disposable listening-session backend runtime for Chain C2 and shared runtime environment isolation)
+
+- Added `isolate_runtime_environment()` in `tests/e2e/disposable_runtime.py` to strip all inherited `FLUCTARA_*`, `POLAR_*`, `STRIPE_*`, `TERRA_*`, and `EMOTIV_*` provider, telemetry, breach-screening, and shared-store environment variables before applying a disposable runtime's explicit isolated store settings, and adopted it in Chain C1 (`tests/e2e/serve_account_lifecycle_runtime.py`) and Chain C2 (`tests/e2e/serve_listening_session_runtime.py`).
+- Added the self-contained Chain C2 disposable real-backend runtime (`tests/e2e/serve_listening_session_runtime.py`) for real listening-session browser chains, verifying native PyO3 `fluctara_engine` availability at startup, refusing leftover state files fail-closed, seeding real verified listener and bystander accounts plus an `instant_calm` compiled audio candidate with zero pre-seeded history or XP, and isolating SQLite stores and stream cache inside its temporary root.
+- Added unit and real-subprocess coverage for environment isolation, preflight refusals, seeding, and `SIGTERM` cleanup in `tests/unit/test_serve_account_lifecycle_runtime.py` and `tests/unit/test_serve_listening_session_runtime.py`.
+
 ### Fixed (2026-12-06 — Passkey recovery handoff privacy rights coverage and atomic email-verification token consumption)
 
 - **Passkey recovery handoff rights coverage (`src/fluctara/privacy/adapters.py`):** Added `passkey_recovery_handoffs` to `SQLiteAuthRightsAdapter._USER_TABLES` so GDPR access and portability exports include passkey recovery handoff records and account erasure deletes them from `auth.db`.

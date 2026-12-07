@@ -12,11 +12,55 @@ from __future__ import annotations
 import os
 import signal
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
 from typing import NoReturn, TextIO
+
+#: Environment variable prefixes cleared before a disposable runtime applies
+#: its own isolated settings. Clearing by prefix forms an allowlist by
+#: construction so newly added provider, telemetry, breach-screening, or
+#: shared-store variables cannot leak from a developer shell into test runs.
+ISOLATED_ENV_PREFIXES: tuple[str, ...] = (
+    "FLUCTARA_",
+    "POLAR_",
+    "STRIPE_",
+    "TERRA_",
+    "EMOTIV_",
+)
+
+
+def isolate_runtime_environment(
+    env: MutableMapping[str, str],
+    overrides: Mapping[str, str],
+    *,
+    prefixes: Sequence[str] = ISOLATED_ENV_PREFIXES,
+) -> list[str]:
+    """Strip inherited Fluctara/provider variables and apply isolated overrides.
+
+    Parameters
+    ----------
+    env : MutableMapping[str, str]
+        Target process environment mapping mutated in place (typically
+        ``os.environ``).
+    overrides : Mapping[str, str]
+        Exact isolated environment values required by the disposable runtime.
+    prefixes : Sequence[str], optional
+        Variable name prefixes removed before ``overrides`` are written.
+        Defaults to :data:`ISOLATED_ENV_PREFIXES`.
+
+    Returns
+    -------
+    list[str]
+        Sorted list of inherited variable names that were removed and not
+        re-established by ``overrides``.
+    """
+    matched = sorted(key for key in list(env) if any(key.startswith(prefix) for prefix in prefixes))
+    for key in matched:
+        env.pop(key, None)
+    env.update(overrides)
+    return [key for key in matched if key not in overrides]
 
 
 def _finish_shutdown(signum: int, frame: FrameType | None) -> NoReturn:

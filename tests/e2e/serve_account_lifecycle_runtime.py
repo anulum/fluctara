@@ -15,7 +15,7 @@ import os
 import secrets
 import socket
 import sys
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -23,15 +23,6 @@ from urllib.parse import urlsplit
 
 DEFAULT_API_PORT = 8818
 DEFAULT_APP_ORIGIN = "http://localhost:3118"
-_PROVIDER_ENV_KEYS = (
-    "POLAR_ACCESS_TOKEN",
-    "STRIPE_SECRET_KEY",
-    "FLUCTARA_MAIL_ALLOW_REAL_SEND",
-    "FLUCTARA_SMTP_HOST",
-    "FLUCTARA_SMTP_PORT",
-    "FLUCTARA_SMTP_USERNAME",
-    "FLUCTARA_SMTP_PASSWORD",
-)
 
 
 def validate_app_origin(raw: str) -> tuple[str, str]:
@@ -213,6 +204,72 @@ def _seed_supporting_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
     }
 
 
+def configure_runtime_environment(
+    temp: Path,
+    *,
+    auth_secret: str,
+    app_origin: str,
+    cors_origins: str,
+    env: MutableMapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Strip inherited provider/telemetry/store vars and apply C1 store paths.
+
+    Parameters
+    ----------
+    temp : Path
+        Private temporary directory owned by ``disposable_runtime``.
+    auth_secret : str
+        Ephemeral signing secret generated for this runtime instance.
+    app_origin : str
+        Validated ``localhost`` browser origin for WebAuthn and emailed links.
+    cors_origins : str
+        Comma-separated CORS allowlist derived from ``app_origin``.
+    env : MutableMapping[str, str] | None, optional
+        Environment mapping to isolate; mutates ``os.environ`` when omitted.
+
+    Returns
+    -------
+    dict[str, str]
+        Mapping of named disposable SQLite database paths under ``temp``.
+    """
+    from tests.e2e.disposable_runtime import isolate_runtime_environment
+
+    target = os.environ if env is None else env
+    stores = {
+        "auth_db": str(temp / "auth.db"),
+        "runtime_db": str(temp / "runtime.db"),
+        "rights_db": str(temp / "rights.db"),
+        "mail_db": str(temp / "mail.db"),
+        "billing_db": str(temp / "billing.db"),
+    }
+    isolate_runtime_environment(
+        target,
+        {
+            "FLUCTARA_AUTH_SECRET": auth_secret,
+            "FLUCTARA_PRODUCTION": "false",
+            "FLUCTARA_AUTH_DB_PATH": stores["auth_db"],
+            "FLUCTARA_DB_PATH": stores["runtime_db"],
+            "FLUCTARA_DB_URL": f"sqlite:///{stores['runtime_db']}",
+            "FLUCTARA_RIGHTS_DB_PATH": stores["rights_db"],
+            "FLUCTARA_MAIL_DB_PATH": stores["mail_db"],
+            "FLUCTARA_BILLING_DB_PATH": stores["billing_db"],
+            "FLUCTARA_DELIVERY_DB_PATH": str(temp / "delivery.db"),
+            "FLUCTARA_EVIDENCE_GRAPH_DB_PATH": str(temp / "evidence-graph.db"),
+            "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH": str(temp / "claim-lifecycle.db"),
+            "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
+            "FLUCTARA_APP_BASE_URL": app_origin,
+            "FLUCTARA_WEBAUTHN_RP_ID": "localhost",
+            "FLUCTARA_WEBAUTHN_RP_NAME": "Fluctara",
+            "FLUCTARA_WEBAUTHN_ORIGIN": app_origin,
+            "FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS": app_origin,
+            "FLUCTARA_CORS_ORIGINS": cors_origins,
+            "FLUCTARA_MAIL_TRANSPORT": "sink",
+            "FLUCTARA_AUTH_RATE_LIMIT_REQUESTS": "100",
+        },
+    )
+    return stores
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Serve the disposable real backend for the C1 account-lifecycle chain.
 
@@ -253,40 +310,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             listener.bind(("127.0.0.1", args.port))
             bound_port = int(listener.getsockname()[1])
 
-            for key in _PROVIDER_ENV_KEYS:
-                os.environ.pop(key, None)
-
             auth_secret = secrets.token_urlsafe(48)
-            stores = {
-                "auth_db": str(temp / "auth.db"),
-                "runtime_db": str(temp / "runtime.db"),
-                "rights_db": str(temp / "rights.db"),
-                "mail_db": str(temp / "mail.db"),
-                "billing_db": str(temp / "billing.db"),
-            }
-            os.environ.update(
-                {
-                    "FLUCTARA_AUTH_SECRET": auth_secret,
-                    "FLUCTARA_PRODUCTION": "false",
-                    "FLUCTARA_AUTH_DB_PATH": stores["auth_db"],
-                    "FLUCTARA_DB_PATH": stores["runtime_db"],
-                    "FLUCTARA_DB_URL": f"sqlite:///{stores['runtime_db']}",
-                    "FLUCTARA_RIGHTS_DB_PATH": stores["rights_db"],
-                    "FLUCTARA_MAIL_DB_PATH": stores["mail_db"],
-                    "FLUCTARA_BILLING_DB_PATH": stores["billing_db"],
-                    "FLUCTARA_DELIVERY_DB_PATH": str(temp / "delivery.db"),
-                    "FLUCTARA_EVIDENCE_GRAPH_DB_PATH": str(temp / "evidence-graph.db"),
-                    "FLUCTARA_CLAIM_LIFECYCLE_DB_PATH": str(temp / "claim-lifecycle.db"),
-                    "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
-                    "FLUCTARA_APP_BASE_URL": app_origin,
-                    "FLUCTARA_WEBAUTHN_RP_ID": "localhost",
-                    "FLUCTARA_WEBAUTHN_RP_NAME": "Fluctara",
-                    "FLUCTARA_WEBAUTHN_ORIGIN": app_origin,
-                    "FLUCTARA_WEBAUTHN_ALLOWED_ORIGINS": app_origin,
-                    "FLUCTARA_CORS_ORIGINS": cors_origins,
-                    "FLUCTARA_MAIL_TRANSPORT": "sink",
-                    "FLUCTARA_AUTH_RATE_LIMIT_REQUESTS": "100",
-                }
+            stores = configure_runtime_environment(
+                temp,
+                auth_secret=auth_secret,
+                app_origin=app_origin,
+                cors_origins=cors_origins,
             )
 
             import uvicorn
