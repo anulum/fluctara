@@ -26,8 +26,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -111,6 +113,26 @@ def _make_wal_sessionmaker(db_path: Path) -> sessionmaker[Session]:
 
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine)
+
+
+def _reap_spawned_processes(processes: Sequence[BaseProcess]) -> None:
+    """Terminate and join any still-live spawned worker processes on test exit."""
+    for proc in processes:
+        if proc.is_alive():
+            proc.terminate()
+    for proc in processes:
+        if proc.is_alive():
+            proc.join(timeout=5.0)
+    for proc in processes:
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=5.0)
+
+
+def _worker_sleep_until_terminated(started_event: Any) -> None:
+    """Signal readiness and wait until the parent test reaps this worker."""
+    started_event.set()
+    time.sleep(60.0)
 
 
 # --- Top-level picklable OS worker entry points (spawn) ----------------------
@@ -404,11 +426,14 @@ def test_two_processes_mutate_same_entity_without_lost_updates(tmp_path: Path) -
         )
         for _ in range(2)
     ]
-    for proc in workers:
-        proc.start()
-    for proc in workers:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers:
+            proc.start()
+        for proc in workers:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers)
 
     outcomes = [queue.get(timeout=5) for _ in range(2)]
     assert outcomes == [("ok", increments_per_worker), ("ok", increments_per_worker)]
@@ -439,11 +464,14 @@ def test_two_processes_store_if_absent_preserves_winner(tmp_path: Path) -> None:
         )
         for idx in range(2)
     ]
-    for proc in workers:
-        proc.start()
-    for proc in workers:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers:
+            proc.start()
+        for proc in workers:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers)
 
     outcomes = [queue.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" for item in outcomes)
@@ -686,11 +714,14 @@ def test_user_store_enables_wal_busy_timeout_and_survives_two_processes(tmp_path
         )
         for idx in range(2)
     ]
-    for proc in workers:
-        proc.start()
-    for proc in workers:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers:
+            proc.start()
+        for proc in workers:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers)
 
     outcomes = [queue.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" and item[1] == per_worker for item in outcomes)
@@ -727,11 +758,14 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
         )
         for _ in range(2)
     ]
-    for proc in workers:
-        proc.start()
-    for proc in workers:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers:
+            proc.start()
+        for proc in workers:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers)
 
     results = [queue.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" for item in results), results
@@ -761,11 +795,14 @@ def test_two_processes_share_rate_limit_budget_through_create_app(tmp_path: Path
         )
         for _ in range(2)
     ]
-    for proc in workers2:
-        proc.start()
-    for proc in workers2:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers2:
+            proc.start()
+        for proc in workers2:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers2)
 
     results2 = [queue2.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" for item in results2), results2
@@ -804,11 +841,14 @@ def test_two_processes_share_daily_quota_budget_through_create_app(tmp_path: Pat
         )
         for _ in range(2)
     ]
-    for proc in workers:
-        proc.start()
-    for proc in workers:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers:
+            proc.start()
+        for proc in workers:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers)
 
     results = [queue.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" for item in results), results
@@ -836,11 +876,14 @@ def test_two_processes_share_daily_quota_budget_through_create_app(tmp_path: Pat
         )
         for _ in range(2)
     ]
-    for proc in workers2:
-        proc.start()
-    for proc in workers2:
-        proc.join(timeout=60)
-        assert proc.exitcode == 0
+    try:
+        for proc in workers2:
+            proc.start()
+        for proc in workers2:
+            proc.join(timeout=60)
+            assert proc.exitcode == 0
+    finally:
+        _reap_spawned_processes(workers2)
 
     results2 = [queue2.get(timeout=5) for _ in range(2)]
     assert all(item[0] == "ok" for item in results2), results2
@@ -1095,23 +1138,28 @@ def test_two_processes_share_closedloop_status_history_stop_and_biometric_erasur
             observer_q,
         ),
     )
-    driver.start()
-    observer.start()
+    try:
+        driver.start()
+        observer.start()
 
-    # While running (after ready_event), verify sealed-at-rest payload on disk.
-    assert ready_event.wait(timeout=30)
-    with closing(sqlite3.connect(mirror_db)) as conn:
-        raw_rows = conn.execute("SELECT account_id, payload_json FROM closedloop_state").fetchall()
-    # Only the real loop is mirrored (demo loop never writes) and payload is AES-GCM sealed.
-    assert len(raw_rows) == 1
-    assert raw_rows[0][0] == "alice-mp"
-    assert str(raw_rows[0][1]).startswith("phi1:")
-    assert "mp-step" not in str(raw_rows[0][1])
+        # While running (after ready_event), verify sealed-at-rest payload on disk.
+        assert ready_event.wait(timeout=30)
+        with closing(sqlite3.connect(mirror_db)) as conn:
+            raw_rows = conn.execute(
+                "SELECT account_id, payload_json FROM closedloop_state"
+            ).fetchall()
+        # Only the real loop is mirrored (demo loop never writes) and payload is AES-GCM sealed.
+        assert len(raw_rows) == 1
+        assert raw_rows[0][0] == "alice-mp"
+        assert str(raw_rows[0][1]).startswith("phi1:")
+        assert "mp-step" not in str(raw_rows[0][1])
 
-    driver.join(timeout=60)
-    observer.join(timeout=60)
-    assert driver.exitcode == 0
-    assert observer.exitcode == 0
+        driver.join(timeout=60)
+        observer.join(timeout=60)
+        assert driver.exitcode == 0
+        assert observer.exitcode == 0
+    finally:
+        _reap_spawned_processes((driver, observer))
 
     driver_res = driver_q.get(timeout=5)
     observer_res = observer_q.get(timeout=5)
@@ -1726,12 +1774,15 @@ def test_two_processes_post_publish_stop_blocks_local_command_application(tmp_pa
         target=_worker_commit_stop_after_publish,
         args=(db_path, account_id, published_evt, release_evt, stop_queue),
     )
-    p1.start()
-    p2.start()
-    p1.join(timeout=20.0)
-    p2.join(timeout=20.0)
-    assert p1.exitcode == 0, f"worker 1 exited {p1.exitcode}"
-    assert p2.exitcode == 0, f"worker 2 exited {p2.exitcode}"
+    try:
+        p1.start()
+        p2.start()
+        p1.join(timeout=20.0)
+        p2.join(timeout=20.0)
+        assert p1.exitcode == 0, f"worker 1 exited {p1.exitcode}"
+        assert p2.exitcode == 0, f"worker 2 exited {p2.exitcode}"
+    finally:
+        _reap_spawned_processes((p1, p2))
 
     stop_res = stop_queue.get(timeout=5.0)
     w1_res = result_queue.get(timeout=5.0)
@@ -2238,3 +2289,28 @@ def test_closedloop_ws_command_ack_echoes_distinct_command_ids_and_validates(
             assert rejected["command_id"] == 3
     finally:
         reset_coordinators()
+
+
+def test_reap_spawned_processes_terminates_live_worker_on_mid_test_failure() -> None:
+    """Mid-test failure reaps live spawned workers instead of leaking them."""
+    ctx = mp.get_context("spawn")
+    started = ctx.Event()
+    worker = ctx.Process(target=_worker_sleep_until_terminated, args=(started,))
+    try:
+        try:
+            worker.start()
+            assert started.wait(timeout=15.0)
+            assert worker.is_alive() is True
+            raise RuntimeError("simulated mid-test failure")
+        except RuntimeError:
+            pass
+        finally:
+            _reap_spawned_processes((worker,))
+
+        assert worker.is_alive() is False
+        assert worker.exitcode is not None
+    finally:
+        # Outer safety net ensures no live child survives even if the helper regresses.
+        if worker.is_alive():
+            worker.kill()
+            worker.join(timeout=5.0)

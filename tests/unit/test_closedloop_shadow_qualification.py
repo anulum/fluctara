@@ -15,6 +15,9 @@ acquisition states under test are ones the production path derives.
 
 from __future__ import annotations
 
+import gc
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +46,36 @@ from fluctara.replay.shadow_qualification import (
 from tests.unit._edf_fixture import write_edf
 
 _FS = 256
+
+
+@contextmanager
+def _isolate_inherited_cyclic_gc_heap() -> Iterator[None]:
+    """Freeze pre-existing test-runner heap objects while keeping cyclic GC enabled.
+
+    Production runs ``validate_closed_loop`` with cyclic garbage collection enabled,
+    so any pause caused by the qualification run's own allocations remains part of
+    its measured step latency. In a multi-module pytest process, earlier modules can
+    retain hundreds of thousands of unrelated objects in generation 2 whose sweep
+    exceeds the 100 ms step budget. Collecting and freezing the inherited heap
+    before a qualification test prevents prior-module objects from being rescanned
+    mid-step while leaving cyclic collection active for every object allocated
+    during the qualification run itself.
+    """
+    had_frozen = gc.get_freeze_count() > 0
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        if not had_frozen:
+            gc.unfreeze()
+
+
+@pytest.fixture(autouse=True)
+def _freeze_inherited_test_runner_heap() -> Iterator[None]:
+    """Isolate every shadow-qualification test from prior pytest modules' Gen-2 heap."""
+    with _isolate_inherited_cyclic_gc_heap():
+        yield
 
 
 def _edf(path: Path, *, freqs: tuple[float, ...] = (10.0, 10.5), seconds: float = 8.0) -> Path:
@@ -88,6 +121,8 @@ def test_a_clean_recording_qualifies_and_reports_both_receipt_streams(tmp_path: 
     assert report.envelope_respected is True
     assert report.delta_bound_respected is True
     assert report.refused_untrusted is True
+    assert report.latency_within_budget is True
+    assert report.jitter_within_budget is True
     assert report.qualified is True
 
     # The two receipt streams are separate objects with different shapes.
@@ -378,3 +413,61 @@ def test_the_coordinator_path_is_exercised_without_a_rule_engine(tmp_path: Path)
     # without implying a command was checked.
     assert report.envelope_respected is True
     assert report.qualified is True
+
+
+def test_clean_recording_qualifies_after_inherited_app_heap_with_gc_enabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Freezing prior-module Gen-2 heap preserves GC-enabled shadow qualification."""
+    import numpy.typing as npt
+
+    from fluctara.replay import closed_loop as closed_loop_mod
+    from fluctara.replay.tcbo import _instantaneous_phase as original_phase
+    from fluctara.server import create_app
+
+    path = _edf(tmp_path / "clean_gc_pressure.edf")
+    gc_states_in_step: list[bool] = []
+    swept_once = False
+
+    # Simulate an earlier test module retaining application graphs and tracked
+    # containers in generation 2 (a >100 ms sweep if left unfrozen).
+    retained_apps = [create_app()]
+    retained_containers: list[list[object]] = [[None] for _ in range(550_000)]
+
+    def _phase_triggering_gen2_gc(
+        signals: npt.NDArray[np.float64],
+    ) -> npt.NDArray[np.float64]:
+        nonlocal swept_once
+        gc_states_in_step.append(gc.isenabled())
+        if not swept_once:
+            swept_once = True
+            gc.collect(2)
+        return original_phase(signals)
+
+    was_enabled = gc.isenabled()
+    gc.enable()
+    gc.collect()
+    monkeypatch.setattr(closed_loop_mod, "_instantaneous_phase", _phase_triggering_gen2_gc)
+    try:
+        with _isolate_inherited_cyclic_gc_heap(), EdfReader(path) as reader:
+            report = qualify_shadow_run(reader)
+
+        assert len(gc_states_in_step) == report.n_commands
+        assert all(state is True for state in gc_states_in_step)
+        assert report.envelope_respected is True
+        assert report.delta_bound_respected is True
+        assert report.refused_untrusted is True
+        assert report.latency_within_budget is True, (
+            f"p95={report.p95_latency_ms:.2f}ms exceeded budget"
+        )
+        assert report.jitter_within_budget is True, (
+            f"jitter={report.latency_jitter_ms:.2f}ms exceeded budget"
+        )
+        assert report.qualified is True
+    finally:
+        retained_apps.clear()
+        retained_containers.clear()
+        if was_enabled:
+            gc.enable()
+        else:
+            gc.disable()
