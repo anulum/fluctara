@@ -20,6 +20,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added the self-contained Chain C2 disposable real-backend runtime (`tests/e2e/serve_listening_session_runtime.py`) for real listening-session browser chains, verifying native PyO3 `fluctara_engine` availability at startup, refusing leftover state files fail-closed, seeding real verified listener and bystander accounts plus an `instant_calm` compiled audio candidate with zero pre-seeded history or XP, and isolating SQLite stores and stream cache inside its temporary root.
 - Added unit and real-subprocess coverage for environment isolation, preflight refusals, seeding, and `SIGTERM` cleanup in `tests/unit/test_serve_account_lifecycle_runtime.py` and `tests/unit/test_serve_listening_session_runtime.py`.
 
+### Added (2026-12-07 — Disposable backend runtime for the C3 biometric-consent end-to-end chain)
+
+- **`tests/e2e/serve_biometric_consent_runtime.py` serves isolated real auth, rights, shared-counter and closed-loop state stores on fixed loopback port `8820` for the C3 browser chain.** The chain reads the files directly: consent records in `rights.db`, sealed safety-flight exports in `shared.db` (`FLUCTARA_SHARED_COUNTERS_DB_PATH`), and the cross-worker loop mirror in `closedloop-state.db` (`FLUCTARA_CLOSEDLOOP_STATE_DB_PATH`).
+  - **Accounts.** It seeds a subject with no biometric choice, which the chain makes in the browser, and a bystander who has made it.
+  - **The bystander's export.** A sealed export lives one 60 s flight window, so it is not stored at start-up. The state file carries a verified two-entry bundle, which the chain stores with the bystander's token just before the subject withdraws.
+  - **Start-up refusals.** Like C1's runtime, it builds on `tests/e2e/disposable_runtime.py`, binds the socket before start-up, and refuses a leftover state file or a non-localhost origin with exit code `2`.
+  - **`--drop-forgetter` (negative control only).** It leaves one `BIOMETRIC_FORGETTERS` entry out of the process, so the chain can show it notices a withdrawal that keeps data. The state file names the dropped entry; a name that is not an entry is refused with exit code `2`.
+- **`tests/unit/test_serve_biometric_consent_runtime.py`.** It verifies the reserved ports, the bundle against the server's own verifier, the leftover-state and origin refusals, and the seeded stores and accounts. A real withdrawal takes the bystander's stored export from 1 to 0, while the runtime with the safety-flight forgetter dropped keeps it at 1. A bad `--drop-forgetter` is refused. Each runtime is removed cleanly on `SIGTERM`.
+- **Counts.** The documented Python unit-test figure in `README.md` and `VALIDATION.md` moves from 9,300+ to 9,400+ (`tools/repo_metrics.py --write`).
+
 ### Fixed (2026-12-06 — Passkey recovery handoff privacy rights coverage and atomic email-verification token consumption)
 
 - **Passkey recovery handoff rights coverage (`src/fluctara/privacy/adapters.py`):** Added `passkey_recovery_handoffs` to `SQLiteAuthRightsAdapter._USER_TABLES` so GDPR access and portability exports include passkey recovery handoff records and account erasure deletes them from `auth.db`.
