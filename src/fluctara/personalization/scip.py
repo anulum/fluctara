@@ -173,17 +173,15 @@ class SCIPRecommender:
             pid: round(sum(vals) / len(vals), 1) for pid, vals in proto_totals.items()
         }
 
-        if profile.protocol_scores:
-            best = max(profile.protocol_scores, key=lambda k: profile.protocol_scores[k])
-            profile.best_protocol = best
-            profile.best_evs = profile.protocol_scores[best]
+        best = max(profile.protocol_scores, key=lambda k: profile.protocol_scores[k])
+        profile.best_protocol = best
+        profile.best_evs = profile.protocol_scores[best]
 
         # Optimal duration: weighted average of top-performing sessions
         top_sessions = sorted(history, key=lambda o: o.evs_avg, reverse=True)[:5]
-        if top_sessions:
-            profile.optimal_duration_min = round(
-                sum(o.duration_min for o in top_sessions) / len(top_sessions), 0
-            )
+        profile.optimal_duration_min = round(
+            sum(o.duration_min for o in top_sessions) / len(top_sessions), 0
+        )
 
         # Sensitivity: std deviation of EVS scores (higher variance = more sensitive)
         if len(history) >= 3:

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -53,6 +54,7 @@ _Session = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
 
 @pytest.fixture()
 def db() -> Iterator[Session]:
+    """Provide a clean in-memory SQLAlchemy session for each test."""
     Base.metadata.drop_all(_engine)
     Base.metadata.create_all(_engine)
     with _Session() as session:
@@ -61,6 +63,7 @@ def db() -> Iterator[Session]:
 
 @pytest.fixture(scope="module")
 def examples() -> dict[str, Any]:
+    """Load shared protocol-package v1 example fixtures."""
     return cast(dict[str, Any], json.loads(FIXTURE.read_text(encoding="utf-8")))
 
 
@@ -175,6 +178,7 @@ def test_registration_is_immutable_replayable_and_package_free(
     db: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Candidate registration replays idempotently, stays immutable and omits package bodies."""
     now = datetime(2026, 8, 11, 12, 0, tzinfo=UTC)
     store = ConstraintCandidateStore(db, now=lambda: now)
     request = _registration(examples)
@@ -201,6 +205,7 @@ def test_owner_scope_hides_candidate_packages(
     db: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Candidate packages stay owner-scoped and unrepairable stored JSON fails closed."""
     store = ConstraintCandidateStore(db)
     request = _registration(examples)
     store.register("alice", request)
@@ -212,11 +217,32 @@ def test_owner_scope_hides_candidate_packages(
     )
     assert loaded == (request.candidate,)
 
+    stored_row = db.query(ConstraintCandidateRecord).one()
+    original_json = stored_row.registration_json
+    malformed_rows = (
+        "[]",
+        '{"candidate": "bad"}',
+        '{"candidate": {"adaptation_preferences": "bad"}}',
+        (
+            '{"candidate": {"adaptation_preferences": '
+            '["bad", {"conservative_value": 0.01, "standard_value": 0.02}]}}'
+        ),
+    )
+    for raw in malformed_rows:
+        stored_row.registration_json = raw
+        db.commit()
+        with pytest.raises(ValidationError):
+            store.list_summaries("alice")
+    stored_row.registration_json = original_json
+    db.commit()
+    assert store.load_candidates("alice", (request.candidate.candidate_id,)) == (request.candidate,)
+
 
 def test_playback_requires_exact_template_asset_digest(
     db: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Playback registration binds strictly to the matching built-in template digest."""
     request = _playback_registration(examples)
     summary = ConstraintCandidateStore(db).register("alice", request)
     assert summary.playback_template_id == "instant_calm"
@@ -240,6 +266,7 @@ def test_template_drift_revokes_playback_without_revoking_compilation(
     examples: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Template digest drift clears playback metadata while preserving compilation access."""
     request = _playback_registration(examples)
     store = ConstraintCandidateStore(db)
     assert store.register("alice", request).playback_template_id == "instant_calm"
@@ -258,6 +285,7 @@ def test_reviewed_substitution_binding_is_preserved_in_package_free_summary(
     db: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Reviewed substitution bindings stay visible in package-free summaries and loaded models."""
     candidate = _visual_candidate(examples)
     request = ConstraintCandidateRegistration(
         idempotency_key="candidate.visual-substitution.1",
@@ -279,6 +307,7 @@ def test_non_stimulatory_text_binding_has_no_live_target_modality(
     db: Session,
     examples: dict[str, Any],
 ) -> None:
+    """Non-stimulatory text substitutions record empty live modalities and recipe identity."""
     candidate = _text_candidate(examples)
     summary = ConstraintCandidateStore(
         db,
@@ -322,6 +351,7 @@ def test_invalid_substitution_bindings_are_rejected_before_storage(
     updates: dict[str, object],
     message: str,
 ) -> None:
+    """Unknown recipes and uncovered source or target modalities fail closed before commit."""
     candidate = _visual_candidate(examples).model_copy(update=updates)
     request = ConstraintCandidateRegistration(
         idempotency_key=f"candidate.invalid.{case_id}",
@@ -368,6 +398,7 @@ def test_recipe_target_tags_and_policy_are_validated_before_storage(
     recipe_updates: dict[str, object],
     message: str,
 ) -> None:
+    """Substitution validation enforces non-stimulatory bounds, target tags and safety policy."""
     atlas = load_accessibility_substitution_atlas()
     recipes = tuple(
         recipe.model_copy(update=recipe_updates) if recipe.recipe_id == recipe_id else recipe

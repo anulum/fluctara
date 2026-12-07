@@ -26,12 +26,14 @@ def _engine() -> Any:
 
 
 def test_default_recommendation_no_history() -> None:
+    """Users without history receive the zero-confidence default for their intent."""
     rec = _engine().recommend("u1", "focus")
     assert rec.protocol_id == "deep_focus"
     assert rec.confidence == 0.0
 
 
 def test_record_and_recommend() -> None:
+    """Recorded outcomes steer recommendations towards the highest-EVS protocol."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "deep_focus", 75.0, 90.0, 30.0))
     eng.record_outcome("u1", SessionOutcome("s2", "instant_calm", 60.0, 70.0, 20.0))
@@ -41,6 +43,7 @@ def test_record_and_recommend() -> None:
 
 
 def test_profile_updates() -> None:
+    """Recording outcomes updates session count, mean EVS and best protocol."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "p1", 70.0, 80.0, 30.0))
     eng.record_outcome("u1", SessionOutcome("s2", "p1", 80.0, 90.0, 30.0))
@@ -51,6 +54,7 @@ def test_profile_updates() -> None:
 
 
 def test_learning_curve() -> None:
+    """Learning curve tracks per-session EVS and a rising running average."""
     eng = _engine()
     for i in range(5):
         eng.record_outcome("u1", SessionOutcome(f"s{i}", "p1", 50.0 + i * 5, 70.0, 30.0))
@@ -61,6 +65,7 @@ def test_learning_curve() -> None:
 
 
 def test_sensitivity_score() -> None:
+    """High EVS variance across three or more sessions produces a positive sensitivity score."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "p1", 30.0, 50.0, 30.0))
     eng.record_outcome("u1", SessionOutcome("s2", "p1", 90.0, 95.0, 30.0))
@@ -70,6 +75,7 @@ def test_sensitivity_score() -> None:
 
 
 def test_suggest_explores_first() -> None:
+    """Early suggestions explore protocols not yet tried by the user."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "instant_calm", 70.0, 80.0, 30.0))
     suggestion = eng.suggest_next_protocol("u1")
@@ -77,6 +83,7 @@ def test_suggest_explores_first() -> None:
 
 
 def test_suggest_exploits_after_enough_sessions() -> None:
+    """After sufficient history, suggestions exploit the highest-performing protocol."""
     eng = _engine()
     for i in range(12):
         eng.record_outcome("u1", SessionOutcome(f"s{i}", "deep_focus", 85.0, 90.0, 30.0))
@@ -85,6 +92,7 @@ def test_suggest_exploits_after_enough_sessions() -> None:
 
 
 def test_protocol_filter() -> None:
+    """Recommendations respect the caller-supplied list of available protocols."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "p1", 90.0, 95.0, 30.0))
     eng.record_outcome("u1", SessionOutcome("s2", "p2", 70.0, 80.0, 30.0))
@@ -93,12 +101,14 @@ def test_protocol_filter() -> None:
 
 
 def test_empty_profile() -> None:
+    """Unknown users start with an empty profile and no best protocol."""
     profile = _engine().get_profile("new_user")
     assert profile.sessions_analyzed == 0
     assert profile.best_protocol is None
 
 
 def test_optimal_duration() -> None:
+    """Optimal duration is derived from the highest-scoring recorded sessions."""
     eng = _engine()
     eng.record_outcome("u1", SessionOutcome("s1", "p1", 80.0, 90.0, 45.0))
     eng.record_outcome("u1", SessionOutcome("s2", "p1", 75.0, 85.0, 30.0))
@@ -107,6 +117,7 @@ def test_optimal_duration() -> None:
 
 
 def test_recommend_all_filtered_out_uses_available_default() -> None:
+    """When history matches no available protocol, fallback selects the first available one."""
     # History exists but the only available protocol matches nothing recorded,
     # so scoring is empty and the default for the intent — itself unavailable —
     # falls back to the first available protocol.
@@ -118,6 +129,7 @@ def test_recommend_all_filtered_out_uses_available_default() -> None:
 
 
 def test_suggest_falls_back_to_instant_calm() -> None:
+    """When all protocols are explored without a best protocol, suggest instant_calm."""
     eng = _engine()
     all_protocols = [
         "deep_sleep",
@@ -132,6 +144,7 @@ def test_suggest_falls_back_to_instant_calm() -> None:
 
 
 def test_update_profile_without_history_is_noop() -> None:
+    """Updating a profile with no recorded history leaves its counters at zero."""
     eng = _engine()
     eng._update_profile("ghost")
     assert eng.get_profile("ghost").sessions_analyzed == 0

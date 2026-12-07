@@ -18,6 +18,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from fluctara.contracts.calibration_passport import (
+    AudioLoopbackComponent,
+    AudioLoopbackRefusalReason,
     BreathResonanceComponent,
     BreathResonanceProvenance,
     CalibrationComponents,
@@ -33,7 +35,9 @@ from fluctara.personalization.calibration_passport import (
     CalibrationPassportConflictError,
     CalibrationPassportService,
     CalibrationReferenceNotFoundError,
+    forget_measured_anchors,
 )
+from fluctara.timing.analysis import build_loopback_upper_bound_report
 
 NOW = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
 
@@ -178,6 +182,37 @@ def test_future_measurements_and_foreign_display_links_are_refused() -> None:
     )
     with pytest.raises(CalibrationPassportConflictError, match="future"):
         _record(service, _input(iaf=later))
+    future_observed = NOW + timedelta(hours=1)
+    future_report = build_loopback_upper_bound_report(
+        output_device_label="Wired Studio Headphones",
+        sample_rate_hz=48_000,
+        per_run_latencies_ms=[14.5, 14.5, 14.5],
+        jitter_ms=0.0,
+        peak_to_sidelobe_db=30.0,
+        probe_kind="golay_pair_2048",
+        observed_at=future_observed,
+        expires_at=future_observed + timedelta(days=30),
+        environment_tag="browser-audio-loopback",
+    )
+    future_loopback = AudioLoopbackComponent(
+        measured_at=NOW,
+        source_record_id=future_report.report_id,
+        output_device_label="Wired Studio Headphones",
+        sample_rate_hz=48_000,
+        round_trip_latency_ms=14.5,
+        max_round_trip_latency_ms=14.5,
+        jitter_ms=0.0,
+        peak_to_sidelobe_db=30.0,
+        repeats=3,
+        upper_bound_admitted=True,
+        refusal_reason=AudioLoopbackRefusalReason.NONE,
+        timing_report=future_report,
+    )
+    with pytest.raises(
+        CalibrationPassportConflictError,
+        match="audio_loopback timing_report observed_at is in the future",
+    ):
+        _record(service, _input(audio_loopback=future_loopback))
     linked = _input(
         display={"visual_calibration_profile_id": "visual.profile.1", "measured_at": NOW}
     )
@@ -201,6 +236,11 @@ def test_the_passport_is_sealed_at_rest(monkeypatch: pytest.MonkeyPatch) -> None
         assert row.user_id == "alice"
         assert "iaf_hz" not in row.data_json
         assert CalibrationPassportService(db).current("alice") is not None
+        CalibrationPassportService(db).record_measured(
+            "alice", iaf=_iaf(IafProvenance.MEASURED_EEG), now=NOW
+        )
+        assert forget_measured_anchors("alice", db) == 1
+        assert forget_measured_anchors("alice", db) == 0
 
 
 def test_a_malformed_stored_passport_is_refused_not_trusted() -> None:
@@ -217,6 +257,8 @@ def test_forget_measured_drops_only_the_measured_anchors() -> None:
     """After PUR-BIOMETRIC is withdrawn the measured anchors go; typed components stay."""
     service = CalibrationPassportService()
     assert service.forget_measured("alice", now=NOW) is None  # no passport
+    service._store("passport", service._owner_key("empty"), {"passport": None}, user_id="empty")
+    assert service.forget_measured("empty", now=NOW) is None  # empty stored record
     _record(service, _input(breath_resonance=_breath()))
     assert service.forget_measured("alice", now=NOW) is None  # nothing measured
     service.record_measured("alice", iaf=_iaf(IafProvenance.MEASURED_EEG), now=NOW)

@@ -400,11 +400,9 @@ def _adaptation_proposals(
                 narrowed = min(item.conservative_value, item.standard_value)
                 # Under Gentle with no explicit intensity preference, cap at IR template baseline.
                 if gentle_requested and intensity_preference is None:
-                    rule = rules.get(item.adaptation_id)
-                    if rule is not None:
-                        baseline = segment_defaults.get((rule.channel_id, rule.segment_id))
-                        if baseline is not None:
-                            narrowed = min(narrowed, baseline)
+                    rule = rules[item.adaptation_id]
+                    baseline = segment_defaults[(rule.channel_id, rule.segment_id)]
+                    narrowed = min(narrowed, baseline)
                 target_value = narrowed
             else:
                 target_value = item.standard_value
