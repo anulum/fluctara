@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import resource
 import signal
 import sqlite3
 import subprocess
@@ -242,11 +243,107 @@ def test_killed_worker_job_is_re_leased_once_and_second_kill_settles_failed(
         _close_stores(stores)
 
 
+def _child_cpu_seconds() -> float:
+    """Return cumulative user and system CPU seconds consumed by reaped child processes."""
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return float(usage.ru_utime + usage.ru_stime)
+
+
+def _install_worker_cpu_burner(
+    burner_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    target_cpu_seconds: float,
+) -> None:
+    """Install a child-only ``sitecustomize`` hook that burns deterministic per-process CPU.
+
+    The hook imports only standard-library modules at interpreter startup so
+    ``export_worker_bootstrap`` still arms ``SIGALRM``, ``RLIMIT_CPU`` and
+    ``RLIMIT_AS`` before any renderer dependency is imported. Once
+    ``export_worker_execute`` imports ``fluctara.studio.export_render``, the
+    original module is executed unchanged on disk (preserving its measured
+    renderer digest) and ``render_studio_export`` is wrapped to execute the
+    real render followed by a self-clocked ``time.process_time()`` CPU loop.
+    Because ``time.process_time()`` reads the same per-process user+system CPU
+    clock enforced by kernel ``RLIMIT_CPU``, the test does not depend on host
+    CPU or codec throughput.
+    """
+    burner_dir.mkdir(parents=True, exist_ok=True)
+    sitecustomize = burner_dir / "sitecustomize.py"
+    sitecustomize.write_text(
+        "\n".join(
+            [
+                "import importlib.abc",
+                "import importlib.machinery",
+                "import os",
+                "import sys",
+                "import time",
+                "",
+                "_TARGET_ENV = 'FLUCTARA_STUDIO_TEST_CPU_BURN_SECONDS'",
+                "_TARGET_MODULE = 'fluctara.studio.export_render'",
+                "",
+                "class _BurnLoader(importlib.abc.Loader):",
+                "    def __init__(self, wrapped):",
+                "        self._wrapped = wrapped",
+                "",
+                "    def create_module(self, spec):",
+                "        return self._wrapped.create_module(spec)",
+                "",
+                "    def exec_module(self, module):",
+                "        self._wrapped.exec_module(module)",
+                "        orig_render = module.render_studio_export",
+                "",
+                "        def _burning_render(*args, **kwargs):",
+                "            rendered = orig_render(*args, **kwargs)",
+                "            target = float(os.environ[_TARGET_ENV])",
+                "            acc = 0",
+                "            while time.process_time() < target:",
+                "                for idx in range(25000):",
+                "                    acc ^= (idx * 2654435761) & 0xFFFFFFFF",
+                "            if acc == -1:",
+                "                raise RuntimeError('unreachable accumulator guard')",
+                "            return rendered",
+                "",
+                "        module.render_studio_export = _burning_render",
+                "",
+                "    def __getattr__(self, name):",
+                "        return getattr(self._wrapped, name)",
+                "",
+                "class _BurnFinder(importlib.abc.MetaPathFinder):",
+                "    def __init__(self):",
+                "        self._searching = False",
+                "",
+                "    def find_spec(self, fullname, path, target=None):",
+                "        if fullname != _TARGET_MODULE or self._searching:",
+                "            return None",
+                "        self._searching = True",
+                "        try:",
+                "            spec = importlib.machinery.PathFinder.find_spec(fullname, path)",
+                "        finally:",
+                "            self._searching = False",
+                "        if spec is None or spec.loader is None:",
+                "            return spec",
+                "        spec.loader = _BurnLoader(spec.loader)",
+                "        return spec",
+                "",
+                "if os.environ.get(_TARGET_ENV):",
+                "    sys.meta_path.insert(0, _BurnFinder())",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    existing_pp = os.environ.get("PYTHONPATH", "")
+    updated_pp = f"{burner_dir}{os.pathsep}{existing_pp}" if existing_pp else str(burner_dir)
+    monkeypatch.setenv("PYTHONPATH", updated_pp)
+    monkeypatch.setenv("FLUCTARA_STUDIO_TEST_CPU_BURN_SECONDS", f"{target_cpu_seconds:.2f}")
+
+
 def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Kernel RLIMIT_CPU and RLIMIT_AS bounds terminate oversized jobs cleanly without re-lease."""
-    # 1. Generous CPU + memory bounds permit a normal export to succeed.
+    # 1. Generous CPU + memory bounds permit a real compressed FLAC export to succeed.
     ok_dir = tmp_path / "ok"
     ok_dir.mkdir()
     ok_stores = _open_stores(
@@ -257,7 +354,7 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         job_seconds=30,
     )
     try:
-        ok_op = admitted(ok_stores, key="within-bounds", duration=0.2)
+        ok_op = admitted(ok_stores, key="within-bounds", format_name="flac", duration=0.2)
         assert ok_stores.worker.run_once()
         assert ok_stores.jobs.job("owner", ok_op).state == "succeeded"
     finally:
@@ -282,11 +379,8 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
     finally:
         _close_stores(mem_stores)
 
-    # 3. Tight RLIMIT_CPU (2 s) kills a heavy render via SIGXCPU well before wall-clock job_seconds.
-    # The worker's CPU grows with the rendered duration. A 300 s render stayed under 2 s on a
-    # fast hosted runner and succeeded, so the render is four times longer: the worker alone
-    # spent about 7 s on 300 s on a slower host, and a runner fast enough to finish 1200 s
-    # within 2 s would have to be more than ten times faster than that host.
+    # 3. Tight RLIMIT_CPU (2 s soft / 3 s hard) kills a deterministic 6.0 CPU-second child burner
+    # via SIGXCPU well before wall-clock job_seconds, independent of host CPU or codec speed.
     cpu_dir = tmp_path / "cpu"
     cpu_dir.mkdir()
     cpu_stores = _open_stores(
@@ -295,23 +389,30 @@ def test_per_job_cpu_and_memory_rlimits_are_enforced_by_kernel(
         max_cpu_seconds=2,
         job_seconds=30,
         max_crash_re_leases=1,
-        max_duration_s=1200,
-        max_master_bytes=512 * 2**20,
     )
     try:
-        # Confirm direct bootstrap invocation exits with -SIGXCPU on a 1200 s FLAC render.
-        cpu_op = admitted(cpu_stores, key="over-cpu-direct", format_name="flac", duration=1200.0)
-        started = time.monotonic()
-        assert cpu_stores.worker.run_once()
-        elapsed = time.monotonic() - started
+        with monkeypatch.context() as cpu_mp:
+            _install_worker_cpu_burner(cpu_dir / "burner_site", cpu_mp, target_cpu_seconds=6.0)
+            cpu_op = admitted(cpu_stores, key="over-cpu-direct", format_name="wav", duration=0.2)
+            cpu_before = _child_cpu_seconds()
+            started = time.monotonic()
+            assert cpu_stores.worker.run_once()
+            elapsed = time.monotonic() - started
+            burned_cpu_s = _child_cpu_seconds() - cpu_before
         assert elapsed < 15.0, (
             f"expected RLIMIT_CPU termination well before 30 s, took {elapsed:.2f}s"
+        )
+        assert 1.85 <= burned_cpu_s < 4.5, (
+            f"expected child CPU termination near 2 s RLIMIT_CPU (target burn 6.0 s), "
+            f"measured {burned_cpu_s:.3f}s"
         )
         job = cpu_stores.jobs.job("owner", cpu_op)
         assert job.state == "failed"
         lease = read_studio_export_lease(cpu_stores.runtime.billing_path, cpu_op)
         assert lease is not None and lease.lease_count == 1 and lease.clean_exit is True
         assert cpu_stores.ledger.usage("owner", "exports", now=100).reserved == 0
+        assert cpu_stores.ledger.usage("owner", "exports", now=100).started == 0
+        assert not cpu_stores.worker.run_once()
     finally:
         _close_stores(cpu_stores)
 
@@ -830,3 +931,112 @@ def test_downsize_with_live_inherited_higher_slot_child_respects_reduced_capacit
             live_child.kill()
             live_child.wait(timeout=10)
         _close_stores(stores_two)
+
+
+def test_bootstrap_cli_enforces_rlimit_cpu_with_direct_sigxcpu_and_measured_margin(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Direct worker bootstrap exits with ``-SIGXCPU`` near ``max_cpu_seconds`` under a burner."""
+    # Part A: Measure a real unthrottled 0.2 s FLAC render through the bootstrap CLI.
+    baseline_dir = tmp_path / "direct_flac_baseline"
+    baseline_dir.mkdir()
+    baseline_stores = _open_stores(
+        baseline_dir,
+        monkeypatch,
+        max_cpu_seconds=30,
+        job_seconds=30,
+        max_crash_re_leases=0,
+    )
+    try:
+        baseline_op = admitted(
+            baseline_stores, key="direct-flac-baseline", format_name="flac", duration=0.2
+        )
+        baseline_cpu_before = _child_cpu_seconds()
+        with inheritable_resource_worker_guard(
+            studio_export_slot_path(baseline_stores.runtime.billing_path, 0), exclusive=True
+        ) as guard:
+            assert record_studio_export_attempt(
+                baseline_stores.runtime.billing_path, "owner", baseline_op, guard.descriptor
+            )
+            baseline_res = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "fluctara.studio.export_worker_bootstrap",
+                    str(baseline_stores.runtime.job_seconds),
+                    "--runtime",
+                    baseline_stores.runtime.model_dump_json(),
+                    "--operation",
+                    baseline_op,
+                    "--guard",
+                    str(guard.descriptor),
+                ],
+                capture_output=True,
+                pass_fds=(guard.descriptor,),
+                timeout=20,
+            )
+        baseline_flac_cpu_s = _child_cpu_seconds() - baseline_cpu_before
+        assert baseline_res.returncode == 0, baseline_res.stderr.decode()
+        assert baseline_stores.jobs.job("owner", baseline_op).state == "succeeded"
+        assert 0.0 < baseline_flac_cpu_s < 10.0
+    finally:
+        _close_stores(baseline_stores)
+
+    # Part B: Direct bootstrap invocation under max_cpu_seconds=1 (RLIMIT_CPU=(1, 2)) with a
+    # 4.0 CPU-second burner (4.0x soft limit) terminates directly with -SIGXCPU.
+    direct_dir = tmp_path / "direct_sigxcpu"
+    direct_dir.mkdir()
+    direct_stores = _open_stores(
+        direct_dir,
+        monkeypatch,
+        max_cpu_seconds=1,
+        job_seconds=30,
+        max_crash_re_leases=0,
+    )
+    try:
+        with monkeypatch.context() as direct_mp:
+            _install_worker_cpu_burner(
+                direct_dir / "burner_site", direct_mp, target_cpu_seconds=4.0
+            )
+            direct_op = admitted(
+                direct_stores, key="direct-sigxcpu", format_name="wav", duration=0.2
+            )
+            direct_cpu_before = _child_cpu_seconds()
+            with inheritable_resource_worker_guard(
+                studio_export_slot_path(direct_stores.runtime.billing_path, 0), exclusive=True
+            ) as guard:
+                assert record_studio_export_attempt(
+                    direct_stores.runtime.billing_path, "owner", direct_op, guard.descriptor
+                )
+                direct_res = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "fluctara.studio.export_worker_bootstrap",
+                        str(direct_stores.runtime.job_seconds),
+                        "--runtime",
+                        direct_stores.runtime.model_dump_json(),
+                        "--operation",
+                        direct_op,
+                        "--guard",
+                        str(guard.descriptor),
+                    ],
+                    capture_output=True,
+                    pass_fds=(guard.descriptor,),
+                    timeout=15,
+                )
+            direct_cpu_s = _child_cpu_seconds() - direct_cpu_before
+        assert direct_res.returncode == -signal.SIGXCPU
+        assert 0.85 <= direct_cpu_s < 3.0, (
+            f"expected direct bootstrap SIGXCPU near 1 s RLIMIT_CPU (target burn 4.0 s), "
+            f"measured {direct_cpu_s:.3f}s"
+        )
+        recovered = recover_studio_export(
+            direct_stores.ledger, direct_stores.results, direct_stores.jobs, "owner", direct_op
+        )
+        assert recovered.state == "failed"
+        assert direct_stores.ledger.usage("owner", "exports", now=100).reserved == 0
+        assert direct_stores.ledger.usage("owner", "exports", now=100).started == 0
+    finally:
+        _close_stores(direct_stores)
