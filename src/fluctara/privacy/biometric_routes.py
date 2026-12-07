@@ -16,6 +16,9 @@ there is no request to refuse). This module lists every such operation in one of
 * :data:`PENDING` — it receives readings but does not check yet, with the reason;
 * :data:`NOT_READINGS` — a field name looks biometric but carries no reading, with the reason.
 
+A fourth list, :data:`FREE_FORM_NOT_READINGS`, explains the writing operations whose body holds a
+free-form mapping that carries no reading.
+
 ``tests/integration/test_biometric_route_inventory.py`` scans every registered REST route for
 request fields that carry a reading:
 
@@ -32,6 +35,13 @@ reference a gate, or when an entry names no route. Fields typed as free-form dic
 strings are invisible to the scan, so gated operations that receive readings that way are listed
 in :data:`SEEN_BY_HAND` with the reason. Every gated operation is seen by the scan or by hand, so
 taking any operation off :data:`GATED` fails the inventory.
+
+Readings can also arrive under names the caller chooses: inside a free-form mapping (a ``dict``
+or ``Any`` body, or such a field at any depth of a body model), or in a body model that keeps
+unknown keys (``extra="allow"``). The scan finds every writing
+operation that has one, and fails unless the operation is gated, pending, in
+:data:`NOT_READINGS`, or in :data:`FREE_FORM_NOT_READINGS`, so a new route with a free-form body
+must be classified before it lands.
 
 The quantity and unit vocabulary is the route scan's only. :func:`is_biometric_name`, which
 classifies caller-chosen metric and channel names at run time, still uses :data:`BIOMETRIC_FIELD`
@@ -224,6 +234,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v3/webxr/session/{session_id}/eye"),
         ("POST", "/api/v3/webxr/session/{session_id}/biometrics"),
         ("POST", "/api/v1/closedloop/ocular/pupillometry"),
+        ("POST", "/api/v1/closedloop/safety-flight"),
         ("POST", "/api/v1/closedloop/ocular/eog"),
         ("POST", "/api/v2/adaptive/session/{session_id}/baseline"),
         ("POST", "/api/v2/adaptive/session/{session_id}/sample"),
@@ -308,6 +319,10 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        ("POST", "/api/v1/closedloop/safety-flight"): (
+            "the body is the worklet's sealed flight ring as a free-form dict, which the scan "
+            "cannot see; the export is biometric data under RET-BIOMETRIC"
+        ),
         ("POST", "/api/v1/fnirs/training/{training_id}/feedback"): _FREE_FORM,
         ("POST", "/api/v1/intelligence/effectiveness"): _FREE_FORM,
         ("POST", "/api/v1/notifications/rules/evaluate"): _FREE_FORM,
@@ -370,8 +385,186 @@ _QUESTIONNAIRE = (
     "responses are a questionnaire's item answers, a self-report rather than a body reading."
 )
 
+_PF_EVS = (
+    "evs_avg, evs_peak and evs_grade are EVS values computed from EEG, which "
+    "RET-BIOMETRIC lists as biometric; they are stored and fed to the recommender, "
+    "optimiser and predictor without the choice. The scan's names miss evs_, so the route "
+    "is listed here until it is gated."
+)
+
+_PF_STATELESS = (
+    "A stateless transformation (an echo, an anonymisation or a format conversion) of a "
+    "caller-supplied document that may hold readings; nothing is stored or linked to a person. "
+    "Whether it needs PUR-BIOMETRIC is the owner's and DPO's decision."
+)
+
+_PF_PROFILE = (
+    "The update takes iaf_hz (an individual alpha frequency, which is measured from EEG), five "
+    "health-condition flags (epilepsy, pacemaker, heart condition, pregnancy, psychiatric "
+    "condition), a free-form preferences mapping and any other key, all stored on the profile as "
+    "given. Whether it needs PUR-BIOMETRIC, and the basis for the health flags, are the owner's "
+    "and DPO's decision."
+)
+
+_PF_WELLNESS_RECORDS = (
+    "The v1 batch stores each data point under any metric name, with a value from -1,000,000 to "
+    "1,000,000, a source and free-form metadata, in the account's wellness records. Unlike the "
+    "v3 batch it has no list of metrics, so a reading can be stored under its own name. Whether "
+    "it needs PUR-BIOMETRIC is the owner's and DPO's decision."
+)
+
+_PF_ADAPTIVE_IMPORT = (
+    "The imported profile's individual_alpha_freq (an individual alpha frequency, which is "
+    "measured from EEG) and modality_effectiveness (keys the caller names, not checked for "
+    "biometric names as record-session's are) are stored on the adaptive profile. Whether it "
+    "needs PUR-BIOMETRIC is the owner's and DPO's decision."
+)
+
+_PF_BACKUP = (
+    "A session's free-form data is kept as the caller's backup and may hold readings; "
+    "whether a backup needs PUR-BIOMETRIC is the owner's and DPO's decision."
+)
+
+_PF_OFFLINE = (
+    "A free-form offline payload for any resource type is stored as given and may hold "
+    "readings; whether a device may queue readings, and under which choice, is the "
+    "owner's and DPO's decision."
+)
+
+_PF_PATIENT = (
+    "Clinician tool whose data belongs to a patient rather than the caller (wearable "
+    "aggregates, session outcomes, an FHIR import payload, a baseline coherence and layer "
+    "pattern); the basis is the clinical relationship, which needs the owner's or DPO's "
+    "decision."
+)
+
+_PF_TWIN = (
+    "The twin keeps 0–1 levels including coherence, which may be a measured HRV coherence "
+    "rather than a self-report; whether these levels are readings is the owner's and "
+    "DPO's decision."
+)
+
+_FF_PROTOCOL_IR = (
+    "The free-form part is the intervention IR's extension keys, part of a protocol package's "
+    "description (channels, timing, coupling, policy references); registered candidates are "
+    "stored as protocol options in the operator's scope. A protocol, not body readings."
+)
+
+_FF_CREDENTIAL = "The free-form field is a WebAuthn credential or assertion, not a body reading."
+
+_FF_SETTINGS = (
+    "The free-form fields are settings or preferences (branding, accessibility, language, "
+    "scheduling, feature flags, device information), not body readings."
+)
+
+_FF_PROTOCOL = (
+    "The free-form fields configure a protocol, session, render, project or shared "
+    "programme (parameters, stages, phases, spatial and noise settings), not body "
+    "readings."
+)
+
+_FF_CONVERSATION = (
+    "The free-form field is conversational or generation context (a message's context, a "
+    "template's variables), not body readings."
+)
+
+_FF_SELF_REPORT = (
+    "The values are self-reported ratings, levels or counts (mood, stress, fatigue, "
+    "energy, sleep quality, caffeine, sessions) or questionnaire answers, a self-report "
+    "rather than a body reading."
+)
+
+_FF_DEMOGRAPHICS = (
+    "The free-form fields hold enrolment demographics, strata, study arms or sites, not "
+    "body readings."
+)
+
+_FF_CRITERIA = (
+    "The free-form fields define cohort, alert, escalation or challenge criteria, not "
+    "body readings."
+)
+
+_FF_METADATA = (
+    "The free-form field labels a non-body record (a delivery event, an evidence graph, a "
+    "report, a usage event, a consent record, a notification payload), not body readings."
+)
+
+_FF_TRANSLATION = (
+    "The free-form fields are translation variables or plural forms, not body readings."
+)
+
+_FF_SONIFICATION = (
+    "The free-form fields carry astronomical source data and its transformations, not "
+    "body readings."
+)
+
+_FF_MODEL = (
+    "The free-form fields are model weights, metrics, or modality and layer weights, not "
+    "body readings."
+)
+
+_FF_KEYS_ONLY = (
+    "Only the keys of session_data are read and echoed; the values are discarded unread."
+)
+
+_FF_PURPOSE_GATED = (
+    "Each field's value is stored only after its declared purpose authorises collection "
+    "(require_processing_allowed); a biometric field must declare its own purpose."
+)
+
+_FF_IGNORED = "The payload is ignored by the engine."
+
+_FF_SIMULATED = (
+    "metadata is stored as a simulated EEG session's caller labels; the session's samples "
+    "come from the simulated device, not from this body."
+)
+
+_FF_CONDITIONS = (
+    "The free-form fields are declared health conditions, contraindications or a protocol "
+    "configuration, not body readings; a health condition's basis is a separate question "
+    "from PUR-BIOMETRIC."
+)
+
+_FF_GENETIC = (
+    "variants are genetic variant metadata, not body readings; their special-category "
+    "basis is the owner's and DPO's decision."
+)
+
+_FF_SESSION_STATE = (
+    "state is a new session's own progress state; EVS reaches a session only through the "
+    "PATCH route, which is pending."
+)
+
+_FF_FORECAST = "transits are astrological transits the caller supplies, not body readings."
+
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
+        ("POST", "/api/v2/phase14/adaptive/import"): _PF_ADAPTIVE_IMPORT,
+        ("POST", "/api/v1/federated/aggregate"): _CALCULATOR,
+        ("POST", "/api/v1/wellnessai/data/batch"): _PF_WELLNESS_RECORDS,
+        ("PATCH", "/api/v1/personalization/profile"): _PF_PROFILE,
+        ("PATCH", "/api/v1/sessions/{session_id}"): _PF_EVS,
+        ("POST", "/api/v1/fnirs/mapping/activation"): _CALCULATOR,
+        ("POST", "/api/v1/fnirs/mapping/heatmap"): _CALCULATOR,
+        ("POST", "/api/v1/mobile/healthkit/sync"): _PF_STATELESS,
+        ("POST", "/api/v1/mobile/sync/batch"): _PF_OFFLINE,
+        ("POST", "/api/v1/mobile/sync/queue"): _PF_OFFLINE,
+        ("POST", "/api/v1/privacy/anonymize"): _PF_STATELESS,
+        ("POST", "/api/v1/profile/export"): _PF_STATELESS,
+        ("POST", "/api/v1/profiles/export"): _PF_STATELESS,
+        ("POST", "/api/v1/sync/backup"): _PF_BACKUP,
+        ("POST", "/api/v2/research-export/export"): _RESEARCH,
+        ("POST", "/api/v3/ai-voice/digital-twin/create"): _PF_TWIN,
+        ("POST", "/api/v3/ai-voice/digital-twin/{twin_id}/recommend"): _PF_TWIN,
+        ("POST", "/api/v3/clinical/participants/enroll"): _RESEARCH,
+        ("POST", "/api/v3/cloud/backup"): _PF_BACKUP,
+        ("POST", "/api/v3/data/outcomes"): _RESEARCH,
+        ("POST", "/api/v3/research/participants/{participant_id}/data"): _RESEARCH,
+        ("POST", "/api/v3/scip/import/wearable/sync"): _PF_PATIENT,
+        ("POST", "/api/v3/scip/jobs/submit"): _PF_PATIENT,
+        ("POST", "/api/v3/scip/patients"): _PF_PATIENT,
+        ("POST", "/api/v3/sdk/patients/{patient_id}/sessions/complete"): _PF_PATIENT,
+        ("PUT", "/api/v3/scip/patients/{patient_id}"): _PF_PATIENT,
         ("POST", "/api/v1/scpn/compile"): _TYPED,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
@@ -390,6 +583,137 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
     }
 )
 """Operations that receive readings without checking the choice yet, with the reason."""
+
+FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
+    {
+        ("POST", "/api/v1/protocol-packages/rollback/v1-to-v0"): _FF_PROTOCOL_IR,
+        ("POST", "/api/v1/protocol-packages/migrate/v0-to-v1"): _FF_PROTOCOL_IR,
+        ("POST", "/api/v1/protocol-packages/compile"): _FF_PROTOCOL_IR,
+        ("POST", "/api/v1/personalization/constraint-compile"): _FF_PROTOCOL_IR,
+        ("POST", "/api/v1/personalization/constraint-candidates"): _FF_PROTOCOL_IR,
+        ("PATCH", "/api/v1/auth/preferences"): _FF_SETTINGS,
+        ("PATCH", "/api/v1/sdk/organizations/{org_id}/branding"): _FF_SETTINGS,
+        ("PATCH", "/api/v1/tenants/{tenant_id}"): _FF_SETTINGS,
+        ("PATCH", "/api/v3/i18n/accessibility/profiles/{profile_id}"): _FF_SETTINGS,
+        ("POST", "/api/v1/advancedai/coach/chat"): _FF_CONVERSATION,
+        ("POST", "/api/v1/advancedai/protocol/generate"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/arsis/preferences"): _FF_SETTINGS,
+        ("POST", "/api/v1/audio/soundscape-library/build"): _FF_PROTOCOL,
+        ("POST", "/api/v1/auth/passkeys/authentication/verify"): _FF_CREDENTIAL,
+        ("POST", "/api/v1/auth/passkeys/recovery/verify"): _FF_CREDENTIAL,
+        ("POST", "/api/v1/auth/passkeys/registration/options"): _FF_CREDENTIAL,
+        ("POST", "/api/v1/auth/passkeys/registration/verify"): _FF_CREDENTIAL,
+        ("POST", "/api/v1/auth/passkeys/signup/verify"): _FF_CREDENTIAL,
+        ("POST", "/api/v1/body-profile/revisions"): _FF_PURPOSE_GATED,
+        ("POST", "/api/v1/chakra/assessment"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/clinicalcert/trials/{trial_id}/enroll"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v1/clinicalvalidation/participants/enroll"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v1/community/marketplace/share"): _FF_PROTOCOL,
+        ("POST", "/api/v1/community/sessions"): _FF_PROTOCOL,
+        ("POST", "/api/v1/context-profile/events"): _FF_PURPOSE_GATED,
+        ("POST", "/api/v1/cosmic/lab/explorations"): _FF_SONIFICATION,
+        ("POST", "/api/v1/cosmic/sonification/compile"): _FF_SONIFICATION,
+        ("POST", "/api/v1/delivery/receipts/{receipt_id}/events"): _FF_METADATA,
+        ("POST", "/api/v1/evidence-graphs"): _FF_METADATA,
+        ("POST", "/api/v1/evidence-graphs/{graph_id}/revisions"): _FF_METADATA,
+        ("POST", "/api/v1/expansion/sessions/start"): _FF_PROTOCOL,
+        ("POST", "/api/v1/hardwarev2/standalone-session"): _FF_PROTOCOL,
+        ("POST", "/api/v1/i18n/profiles"): _FF_SETTINGS,
+        ("POST", "/api/v1/immersive/sessions/start"): _FF_PROTOCOL,
+        ("POST", "/api/v1/mobile/device/register"): _FF_SETTINGS,
+        ("POST", "/api/v1/mobile/notifications/send"): _FF_METADATA,
+        ("POST", "/api/v1/notifications/escalation"): _FF_CRITERIA,
+        ("POST", "/api/v1/notifications/rules"): _FF_CRITERIA,
+        ("POST", "/api/v1/personalization/contraindications"): _FF_CONDITIONS,
+        ("POST", "/api/v1/personalization/preferences"): _FF_SETTINGS,
+        ("POST", "/api/v1/personalization/questionnaires/responses"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/personalization/questionnaires/submit"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/predictive/cohorts"): _FF_CRITERIA,
+        ("POST", "/api/v1/protocolgen/blueprints"): _FF_PROTOCOL,
+        ("POST", "/api/v1/protocolgen/templates"): _FF_PROTOCOL,
+        ("POST", "/api/v1/protocols/sessions/start"): _FF_PROTOCOL,
+        ("POST", "/api/v1/reporting/reports"): _FF_METADATA,
+        ("POST", "/api/v1/sdk/organizations"): _FF_SETTINGS,
+        ("POST", "/api/v1/sdk/organizations/{org_id}/usage"): _FF_METADATA,
+        ("POST", "/api/v1/sdk/organizations/{org_id}/widgets"): _FF_SETTINGS,
+        ("POST", "/api/v1/sessions"): _FF_SESSION_STATE,
+        ("POST", "/api/v1/studio/projects"): _FF_PROTOCOL,
+        ("POST", "/api/v1/sync/share"): _FF_PROTOCOL,
+        ("POST", "/api/v1/voice/suggest"): _FF_IGNORED,
+        ("POST", "/api/v1/wellnessai/insights/daily"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/wellnessai/predict"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/wellnessai/recommendations"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/wellnessai/risk/assess"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/wellnessai/risk/monitor"): _FF_SELF_REPORT,
+        ("POST", "/api/v2/arsis/preferences"): _FF_SETTINGS,
+        ("POST", "/api/v2/cgp-enhanced/daily-forecast"): _FF_FORECAST,
+        ("POST", "/api/v2/coach/preferences/update"): _FF_SETTINGS,
+        ("POST", "/api/v2/eeg/session/start"): _FF_SIMULATED,
+        ("POST", "/api/v2/gamma/safety-check"): _FF_CONDITIONS,
+        ("POST", "/api/v2/gamma/session/start"): _FF_PROTOCOL,
+        ("POST", "/api/v2/natural-language/process"): _FF_SETTINGS,
+        ("POST", "/api/v2/phase14/session/start-custom"): _FF_PROTOCOL,
+        ("POST", "/api/v2/research-export/consent/record"): _FF_METADATA,
+        ("POST", "/api/v3/advanced-ai/coach/chat"): _FF_CONVERSATION,
+        ("POST", "/api/v3/advanced-sleep/debt/calculate"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/advanced-sleep/session"): _FF_PROTOCOL,
+        ("POST", "/api/v3/ai-gen/generate"): _FF_CONVERSATION,
+        ("POST", "/api/v3/ai-gen/generate/from-template"): _FF_CONVERSATION,
+        ("POST", "/api/v3/ai-gen/templates"): _FF_PROTOCOL,
+        ("POST", "/api/v3/clinical-cert/trials"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/clinical-cert/trials/{trial_id}/enroll"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/clinical-core/export"): _FF_KEYS_ONLY,
+        ("POST", "/api/v3/clinical-expansion/session"): _FF_PROTOCOL,
+        ("POST", "/api/v3/clinical/studies/create"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/cloud/protocols/share"): _FF_PROTOCOL,
+        ("POST", "/api/v3/community/marketplace/share"): _FF_PROTOCOL,
+        ("POST", "/api/v3/community/sessions"): _FF_PROTOCOL,
+        ("POST", "/api/v3/federated/rounds/{round_id}/updates"): _FF_MODEL,
+        ("POST", "/api/v3/gamification/achievements/check"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/gamification/challenges/create"): _FF_CRITERIA,
+        ("POST", "/api/v3/gamification/challenges/{challenge_id}/progress"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/global/regions"): _FF_SETTINGS,
+        ("POST", "/api/v3/hardware-v2/standalone-session"): _FF_PROTOCOL,
+        ("POST", "/api/v3/health-analytics/cohorts"): _FF_CRITERIA,
+        ("POST", "/api/v3/i18n/accessibility/profiles"): _FF_SETTINGS,
+        ("POST", "/api/v3/i18n/translate"): _FF_TRANSLATION,
+        ("POST", "/api/v3/i18n/translations"): _FF_TRANSLATION,
+        ("POST", "/api/v3/localization/accessibility/profile"): _FF_SETTINGS,
+        ("POST", "/api/v3/localization/translate"): _FF_TRANSLATION,
+        ("POST", "/api/v3/notifications/escalation"): _FF_CRITERIA,
+        ("POST", "/api/v3/notifications/rules"): _FF_CRITERIA,
+        ("POST", "/api/v3/research-core/study/{study_id}/participant/enroll"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/research/studies/{study_id}/participants"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/scip/cohorts"): _FF_CRITERIA,
+        ("POST", "/api/v3/scip/import/genomic"): _FF_GENETIC,
+        ("POST", "/api/v3/sdk/organizations/{org_id}/patients"): _FF_DEMOGRAPHICS,
+        ("POST", "/api/v3/therapy/content/affirmation"): _FF_CONVERSATION,
+        ("POST", "/api/v3/therapy/interventions/recommend"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/data/batch"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/data/record"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/insights/daily"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/predict"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/predict/trajectory"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/recommendations"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/risk/assess"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/wellness-ai/risk/monitor"): _FF_SELF_REPORT,
+        ("POST", "/api/v5/ai-content/session/{session_id}/complete"): _FF_SELF_REPORT,
+        ("POST", "/quick-generate"): _FF_PROTOCOL,
+        ("PUT", "/api/v1/cosmic/lab/explorations/{exploration_id}"): _FF_SONIFICATION,
+        ("PUT", "/api/v1/schedule/preferences"): _FF_SETTINGS,
+        ("PUT", "/api/v1/studio/projects/{project_id}"): _FF_PROTOCOL,
+        ("PUT", "/api/v2/predictor/preferences"): _FF_SETTINGS,
+        ("PUT", "/api/v3/global/regions/{region_id}"): _FF_SETTINGS,
+        ("PUT", "/api/v3/localization/accessibility/profile/{path_user_id}"): _FF_SETTINGS,
+        ("PUT", "/api/v3/tenant/tenants/{tenant_id}/settings"): _FF_SETTINGS,
+    }
+)
+"""Operations whose body holds a free-form mapping that carries no readings, with the reason.
+
+The scan cannot see inside a free-form mapping (a ``dict`` or ``Any`` body or field), so every
+operation that has one must be gated (and seen by hand), pending, or listed here; a new route with
+a free-form body is refused until someone classifies it.
+"""
 
 NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
     {

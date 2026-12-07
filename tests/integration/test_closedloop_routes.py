@@ -8,16 +8,38 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
+
+
+@pytest.fixture
+def isolated_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A fresh rights store, so the biometric choice is exactly what a test records."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
+    yield
+    reset_rights_store()
+
+
+def _grant_biometric(account: str) -> None:
+    get_rights_store().record_grant(
+        account,
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=True,
+        decision_code="test.granted",
+    )
 
 
 def _fresh_client(account: str = "test") -> TestClient:
@@ -99,7 +121,7 @@ def test_get_history_empty() -> None:
     assert r.json()["events"] == []
 
 
-def test_safety_flight_export_is_stored_for_the_caller_only() -> None:
+def test_safety_flight_export_is_stored_for_the_caller_only(isolated_rights: None) -> None:
     """A sealed flight export is stored for the caller and hidden from another account."""
     from fluctara.safety.flight_recorder import canonical_flight_entry_hash
 
@@ -122,6 +144,7 @@ def test_safety_flight_export_is_stored_for_the_caller_only() -> None:
         "head_hash": digest.hex(),
         "chain_anchor_hash": prev.hex(),
     }
+    _grant_biometric("flight-owner")
     client = _fresh_client("flight-owner")
     other = TestClient(create_app())
     other.headers["Authorization"] = f"Bearer {create_token('someone-else', _AUTH_SECRET)}"
@@ -146,7 +169,9 @@ def test_safety_flight_export_is_stored_for_the_caller_only() -> None:
     assert typed.status_code == 400
 
 
-def test_two_workers_share_a_flight_bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_two_workers_share_a_flight_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_rights: None
+) -> None:
     """Two apps on one counter database see one flight export."""
     from fluctara.safety.flight_recorder import (
         canonical_flight_entry_hash,
@@ -173,6 +198,7 @@ def test_two_workers_share_a_flight_bundle(tmp_path: Path, monkeypatch: pytest.M
         "head_hash": digest.hex(),
         "chain_anchor_hash": prev.hex(),
     }
+    _grant_biometric("flight-owner")
     first = _fresh_client("flight-owner")
     second = _fresh_client("flight-owner")
     stored = first.post("/api/v1/closedloop/safety-flight", json=bundle)
@@ -222,3 +248,96 @@ def test_status_reports_frequency_adjustments_from_shared_coordinator() -> None:
     payload = response.json()
     assert payload["target_frequency"] == 12.75
     assert payload["frequency_adjustment_count"] == 1
+
+
+def test_safety_flight_export_needs_the_biometric_choice(isolated_rights: None) -> None:
+    """No choice, or a withdrawn one, refuses the export with the shared 403 and stores nothing.
+
+    A client seals its flight ring when its session tears down, which can follow a withdrawal;
+    the export is biometric data under ``RET-BIOMETRIC``, so it must not be kept then.
+    """
+    from fluctara.safety.flight_recorder import canonical_flight_entry_hash
+
+    first_hash = canonical_flight_entry_hash(0.0, 1, 6, 0.0, 1.0, 1.0, bytes(32))
+    bundle = {
+        "schema": "fluctara.safety-flight-record.v1",
+        "entries": [
+            {
+                "ts_ms": 0.0,
+                "state": 1,
+                "reason": 6,
+                "optical_scale": 0.0,
+                "audio_scale": 1.0,
+                "haptic_scale": 1.0,
+                "prev_hash": bytes(32).hex(),
+                "entry_hash": first_hash.hex(),
+            }
+        ],
+        "window_anchor_hash": first_hash.hex(),
+        "head_hash": first_hash.hex(),
+    }
+    client = _fresh_client("flight-consent")
+
+    refused = client.post("/api/v1/closedloop/safety-flight", json=bundle)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "privacy_choice_required"
+    assert refused.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
+
+    _grant_biometric("flight-consent")
+    assert client.post("/api/v1/closedloop/safety-flight", json=bundle).json() == {"stored": 1}
+
+    get_rights_store().record_grant(
+        "flight-consent",
+        "PUR-BIOMETRIC",
+        PURPOSE_REGISTRY_VERSION,
+        granted=False,
+        decision_code="user.withdrawal",
+    )
+    after = client.post("/api/v1/closedloop/safety-flight", json=bundle)
+    assert after.status_code == 403
+    assert after.json()["detail"]["reason"] == "withdrawn"
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 1}
+
+
+def test_withdrawal_then_upload_keeps_no_export(isolated_rights: None) -> None:
+    """The real withdrawal deletes the export, and a later upload (a teardown seal) stores none.
+
+    A client seals its flight ring when its session tears down, which can follow the
+    withdrawal; that upload must be refused, so the account holds no export afterwards.
+    """
+    from fluctara.safety.flight_recorder import canonical_flight_entry_hash
+
+    first_hash = canonical_flight_entry_hash(0.0, 1, 6, 0.0, 1.0, 1.0, bytes(32))
+    bundle = {
+        "schema": "fluctara.safety-flight-record.v1",
+        "entries": [
+            {
+                "ts_ms": 0.0,
+                "state": 1,
+                "reason": 6,
+                "optical_scale": 0.0,
+                "audio_scale": 1.0,
+                "haptic_scale": 1.0,
+                "prev_hash": bytes(32).hex(),
+                "entry_hash": first_hash.hex(),
+            }
+        ],
+        "window_anchor_hash": first_hash.hex(),
+        "head_hash": first_hash.hex(),
+    }
+    client = _fresh_client("flight-withdrawal")
+    granted = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert granted.status_code == 200
+    assert client.post("/api/v1/closedloop/safety-flight", json=bundle).json() == {"stored": 1}
+
+    withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+    assert withdrawn.json() == {"withdrawn": True}
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}
+
+    teardown = client.post("/api/v1/closedloop/safety-flight", json=bundle)
+    assert teardown.status_code == 403
+    assert teardown.json()["detail"]["code"] == "privacy_choice_required"
+    assert client.get("/api/v1/closedloop/safety-flight").json() == {"stored": 0}

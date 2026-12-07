@@ -24,6 +24,14 @@ call ``require_processing_allowed`` with ``"PUR-BIOMETRIC"``, and a pending one 
 moving an operation between the lists is forced by the code. Every gated operation is either seen
 by the scan or listed in :data:`~fluctara.privacy.biometric_routes.SEEN_BY_HAND`, so dropping any
 operation from :data:`~fluctara.privacy.biometric_routes.GATED` fails the inventory.
+
+The scan cannot see inside a free-form mapping: a ``dict`` or ``Any`` body, such a field at any
+depth of a body model, or a model that keeps unknown keys (``extra="allow"``). Readings can arrive
+there under caller-chosen names, so every operation that has one must be gated (and in
+``SEEN_BY_HAND`` when the field scan does not already see it), pending, explained in
+:data:`~fluctara.privacy.biometric_routes.NOT_READINGS`, or listed in
+:data:`~fluctara.privacy.biometric_routes.FREE_FORM_NOT_READINGS` with the reason. A new route with
+a free-form body therefore fails the inventory until it is classified.
 """
 
 from __future__ import annotations
@@ -32,7 +40,7 @@ import ast
 import inspect
 import textwrap
 import typing
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from typing import Any
 
 import pytest
@@ -43,6 +51,7 @@ from pydantic.fields import FieldInfo
 from fluctara.api.v1.registry import ROUTERS
 from fluctara.privacy.biometric_routes import (
     BIOMETRIC_FIELD,
+    FREE_FORM_NOT_READINGS,
     GATE_NAMES,
     GATED,
     NOT_READINGS,
@@ -187,10 +196,67 @@ SCANNED: dict[Operation, list[str]] = {
 """The reading fields of every operation the scan sees, computed once."""
 
 
-def _inventory_failures(gated: frozenset[Operation]) -> list[tuple[Operation, str]]:
-    """Return what the inventory refuses for a given gated list, the other lists as they are.
+_MAPPINGS = (dict, Mapping, MutableMapping)
 
-    An operation the scan sees must be in a list; an operation seen only by hand must be gated.
+
+def _is_free_form_mapping(annotation: Any) -> bool:
+    """A mapping whose values are not models: readings could hide under any key."""
+    origin = typing.get_origin(annotation)
+    if annotation in _MAPPINGS or origin in _MAPPINGS:
+        arguments = typing.get_args(annotation)
+        value = arguments[1] if len(arguments) == 2 else Any
+        return not _is_model(value)
+    return False
+
+
+def _free_form_paths(annotation: Any, prefix: str, seen: frozenset[type]) -> list[str]:
+    """Return the paths of a body annotation that are free-form mappings or ``Any``."""
+    here = prefix or "<body>"
+    if annotation is Any or _is_free_form_mapping(annotation):
+        return [here]
+    if typing.get_origin(annotation) is not None:
+        return [
+            path
+            for argument in typing.get_args(annotation)
+            if argument not in (Ellipsis, type(None))
+            for path in _free_form_paths(argument, prefix, seen)
+        ]
+    if not _is_model(annotation) or annotation in seen:
+        return []
+    # A model that keeps unknown keys takes any field a caller names.
+    extra = [f"{here}.<extra>"] if annotation.model_config.get("extra") == "allow" else []
+    return extra + [
+        path
+        for name, field in annotation.model_fields.items()
+        for path in _free_form_paths(
+            field.annotation, f"{prefix}.{name}" if prefix else name, seen | {annotation}
+        )
+    ]
+
+
+FREE_FORM: dict[Operation, list[str]] = {
+    operation: paths
+    for operation, route in ROUTES.items()
+    if operation[0] in {"POST", "PUT", "PATCH"}
+    and (
+        paths := [
+            path
+            for param in route.dependant.body_params
+            for path in _free_form_paths(param.field_info.annotation, "", frozenset())
+        ]
+    )
+}
+"""The free-form paths of every writing operation whose body holds a free-form mapping."""
+
+
+def _inventory_failures(
+    gated: frozenset[Operation],
+    free_form_not_readings: Mapping[Operation, str] = FREE_FORM_NOT_READINGS,
+) -> list[tuple[Operation, str]]:
+    """Return what the inventory refuses for the given lists, the other lists as they are.
+
+    An operation the scan sees must be in a list; an operation seen only by hand must be gated;
+    an operation with a free-form body must be gated, pending, or explained.
     """
     listed = gated | PENDING.keys() | NOT_READINGS.keys()
     failures = [
@@ -202,6 +268,11 @@ def _inventory_failures(gated: frozenset[Operation]) -> list[tuple[Operation, st
         (operation, "seen by hand but not gated")
         for operation in SEEN_BY_HAND
         if operation not in gated
+    ]
+    failures += [
+        (operation, "free-form body unclassified: " + ", ".join(paths))
+        for operation, paths in FREE_FORM.items()
+        if operation not in listed and operation not in free_form_not_readings
     ]
     return sorted(failures)
 
@@ -231,9 +302,63 @@ def test_the_lists_are_disjoint_and_name_real_routes() -> None:
     assert not GATED & PENDING.keys()
     assert not GATED & NOT_READINGS.keys()
     assert not PENDING.keys() & NOT_READINGS.keys()
-    stale = sorted((GATED | PENDING.keys() | NOT_READINGS.keys()) - ROUTES.keys())
+    free_form = FREE_FORM_NOT_READINGS.keys()
+    assert not free_form & (GATED | PENDING.keys() | NOT_READINGS.keys())
+    stale = sorted((GATED | PENDING.keys() | NOT_READINGS.keys() | free_form) - ROUTES.keys())
     assert stale == []
-    assert all(reason.strip() for reason in (*PENDING.values(), *NOT_READINGS.values()))
+    assert all(
+        reason.strip()
+        for reason in (*PENDING.values(), *NOT_READINGS.values(), *FREE_FORM_NOT_READINGS.values())
+    )
+
+
+class _Readings(BaseModel):
+    """A model whose fields are all typed, nested inside a free-form one below."""
+
+    rr_ms: list[float]
+
+
+class _KeepsUnknownKeys(BaseModel):
+    """A model that stores any field a caller names."""
+
+    model_config = {"extra": "allow"}
+
+    label: str
+    nested: _Readings | None = None
+
+
+@pytest.mark.parametrize(
+    ("annotation", "expected"),
+    [
+        (dict[str, Any], ["<body>"]),
+        (Mapping[str, float], ["<body>"]),
+        (MutableMapping[str, float], ["<body>"]),
+        (Any, ["<body>"]),
+        (list[dict[str, float]], ["<body>"]),
+        (dict[str, _Readings], []),
+        (_Readings, []),
+        (_KeepsUnknownKeys, ["<body>.<extra>"]),
+        (list[_KeepsUnknownKeys] | None, ["<body>.<extra>"]),
+    ],
+)
+def test_free_form_paths_cover_every_way_to_name_a_field(
+    annotation: Any, expected: list[str]
+) -> None:
+    """Mappings, ``Any`` and models that keep unknown keys are free-form; typed models are not."""
+    assert _free_form_paths(annotation, "", frozenset()) == expected
+
+
+def test_every_free_form_not_readings_entry_has_a_free_form_body() -> None:
+    """An entry is only kept while its operation still has a free-form body to explain."""
+    assert sorted(FREE_FORM_NOT_READINGS.keys() - FREE_FORM.keys()) == []
+
+
+@pytest.mark.parametrize("operation", sorted(FREE_FORM_NOT_READINGS))
+def test_dropping_any_free_form_classification_fails_the_inventory(operation: Operation) -> None:
+    """Taking any operation off the free-form list leaves its free-form body unclassified."""
+    reduced = {op: why for op, why in FREE_FORM_NOT_READINGS.items() if op != operation}
+    failures = _inventory_failures(GATED, reduced)
+    assert [failure for failure in failures if failure[0] == operation]
 
 
 @pytest.mark.parametrize("operation", sorted(GATED))

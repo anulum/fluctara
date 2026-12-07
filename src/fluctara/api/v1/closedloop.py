@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.closedloop_ocular import router as ocular_router
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.closedloop.provider import get_coordinator
 from fluctara.safety.flight_recorder import flight_bundle_count, remember_flight_bundle
 
@@ -65,7 +66,15 @@ def get_history(n: ListLimit = 20, user_id: str = Depends(get_current_user_id)) 
 def remember_safety_flight(
     bundle: dict[str, Any], user_id: str = Depends(get_current_user_id)
 ) -> Any:
-    """Verify the worklet's flight ring and keep that sealed export for the caller."""
+    """Verify the worklet's flight ring and keep that sealed export for the caller.
+
+    The export is biometric data under ``RET-BIOMETRIC`` (a withdrawal deletes it through
+    ``forget_safety_flight_records``), so it is received only while ``PUR-BIOMETRIC`` allows
+    collection. Without the choice, or after it is withdrawn, the shared 403
+    ``privacy_choice_required`` answer refuses it and nothing is stored, so a ring a client
+    uploads when its session tears down after a withdrawal is not kept.
+    """
+    require_biometric_choice(user_id)
     try:
         remember_flight_bundle(user_id, bundle)
     except TypeError:

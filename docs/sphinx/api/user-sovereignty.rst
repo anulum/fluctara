@@ -159,7 +159,13 @@ which count as readings until their operation is classified. It fails on an
 operation that is in none of the lists, on a gated endpoint that does not check
 the choice, and on a gated operation the scan cannot see that is not listed by
 hand with the reason (``SEEN_BY_HAND``), so taking any operation off the gated
-list fails.
+list fails. The scan cannot see inside a free-form mapping (a ``dict`` or
+``Any`` body, such a field at any depth, or a body model that keeps unknown keys
+with ``extra="allow"``), where readings can arrive under caller-chosen names, so
+every writing operation that has one must be gated (and in ``SEEN_BY_HAND``
+when the field scan does not already see it), pending, or listed in
+``FREE_FORM_NOT_READINGS`` with the reason; a new route with a free-form body
+fails the inventory until it is classified.
 
 ``DELETE /api/v1/privacy/data?idempotency_key=...`` runs account erasure through
 the cross-store rights coordinator. Its receipt reports every component as

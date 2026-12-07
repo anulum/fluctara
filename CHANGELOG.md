@@ -25,6 +25,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Added Movella DOT 9-DoF BLE Complete Quaternion + Free Acceleration packet parser (`fluctara.devices.myography.movella_dot`, citing `xsens/xsens_dot_server` `364d521a`, marked `ADAPTER_IMPLEMENTED_UNQUALIFIED`) and plantar baropodometry Centre-of-Pressure sway path, mean velocity, and exact `χ²(2, 0.95)` 95 % confidence ellipse analysis (`fluctara.devices.myography.baropodometry`, citing Prieto et al., 1996); analysis-only sEMG and baropodometry profiles are marked `NOT_INTEGRATED`.
 - Mounted `PUR-BIOMETRIC`-gated routes under `/api/v1/protocol-packages/myography` with lazy handler-level device imports (`fluctara.api.v1.protocol_packages_myography`), registered in `fluctara.privacy.biometric_routes.GATED`, with manual/Sphinx docs and 100 % line and branch test coverage.
 
+### Fixed (2026-12-07 — The safety-flight export needs the biometric choice, and free-form bodies are inventoried)
+
+- **`POST /api/v1/closedloop/safety-flight` checks `PUR-BIOMETRIC` first (`src/fluctara/api/v1/closedloop.py`).** The sealed flight export is biometric data under `RET-BIOMETRIC`, and the app uploads it when its session tears down, which can follow a withdrawal. Without the choice, or after it is withdrawn, the route answers 403 `privacy_choice_required` (reason `missing_grant` or `withdrawn`) and stores nothing. The route is listed in `GATED` and in `SEEN_BY_HAND`, since its body is a free-form mapping.
+- **The biometric route inventory covers free-form bodies (`src/fluctara/privacy/biometric_routes.py`, `tests/integration/test_biometric_route_inventory.py`).** Readings can arrive under caller-chosen names where the name scan cannot see them: inside a `dict`, `Mapping` or `Any` body, inside such a field at any depth of a body model, or in a body model that keeps unknown keys (`extra="allow"`). The scan now finds every writing operation with such a body: 182 on this base, of which 35 were already gated and 1 already explained, and the other 146 are classified here. Each must be gated (and in `SEEN_BY_HAND` when the field scan does not already see it), pending, in `NOT_READINGS`, or in the new `FREE_FORM_NOT_READINGS` with the reason; a new route with a free-form body fails the inventory until it is classified.
+  - **Pending.** 26 operations may receive readings without checking the choice. They wait on the owner's and DPO's decision, each with its reason:
+    - the session EVS fields;
+    - the personalization profile (`iaf_hz`, five health-condition flags and any other key);
+    - the v1 wellness batch (any metric name);
+    - the adaptive profile import (`individual_alpha_freq`);
+    - stateless calculators and transformations, among them the federated aggregate of `evs_score`;
+    - backups and offline sync payloads;
+    - clinician patient data and research participant data;
+    - the voice digital twin.
+  - **Free-form, no readings.** 120 operations are in `FREE_FORM_NOT_READINGS`. A test drops each entry in turn and checks that the inventory then fails, and another requires that every entry still has a free-form body.
+- **Tests (`tests/integration/test_closedloop_routes.py`).** The export is refused before a grant and after a withdrawal, and stored with the grant. Through the real withdrawal route, the stored export goes to zero, and a later teardown upload is refused and leaves zero.
+- **Docs.** `docs/manual/api/closedloop.md` (the route's choice) and the free-form rule in `docs/manual/api/user-sovereignty.md` and `docs/sphinx/api/user-sovereignty.rst`.
+
 ### Fixed (2026-12-06 — The server's copy of the app's consumption snapshot follows the sensor-bus split)
 
 - `src/fluctara/api/v1/app_api_consumption.json` is copied again from the app's `config/api-consumption.json` at app commit `b57e68e0e8df8dc6d6bc93efd55c638ce86b177d`, which `surface_ledger.APP_CONSUMPTION_SOURCE_COMMIT` records. The app moved its `/ws/devices` URL helper from `src/lib/sensor-bus.ts` to `src/lib/sensor-bus-plugins.ts`, so one source path changed; the set of routes the app uses did not.
