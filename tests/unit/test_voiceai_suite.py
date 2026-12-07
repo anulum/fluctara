@@ -21,6 +21,7 @@ Rust path: py_analyze_voice, py_generate_soundscape.
 from __future__ import annotations
 
 import time
+from types import ModuleType
 from typing import Any
 
 import numpy as np
@@ -34,6 +35,7 @@ from fluctara.voiceai.suite import (
     VoiceAI,
     VoiceBiomarkerResult,
 )
+from tests.unit._module_copy import fresh_copy
 from tests.unit._perf_budget import perf_budget
 
 
@@ -87,8 +89,14 @@ class TestVoiceAI:
     def test_get_biomarker_history(self) -> None:
         self.engine.analyze_voice(user_id="u1")
         self.engine.analyze_voice(user_id="u1")
-        history = self.engine.get_biomarker_history("u1")
-        assert len(history) == 2
+        self.engine.analyze_voice(user_id="u2")
+        history_u1 = self.engine.get_biomarker_history("u1")
+        history_u2 = self.engine.get_biomarker_history("u2")
+        assert len(history_u1) == 2
+        assert len(history_u2) == 1
+        assert {r["analysis_id"] for r in history_u1}.isdisjoint(
+            {r["analysis_id"] for r in history_u2}
+        )
 
     def test_get_biomarker_history_empty(self) -> None:
         assert self.engine.get_biomarker_history("nobody") == []
@@ -172,9 +180,16 @@ class TestVoiceAI:
 
     def test_get_twin(self) -> None:
         self.engine.update_twin("u1", stress=0.5)
+        self.engine.update_twin("u2", stress=0.9)
         twin = self.engine.get_twin("u1")
         assert twin is not None
         assert twin["stress_level"] == 0.5
+        assert self.engine.delete_twin("u2") is True
+        assert self.engine.delete_twin("u2") is False
+        assert self.engine.get_twin("u2") is None
+        remaining = self.engine.get_twin("u1")
+        assert remaining is not None
+        assert remaining["stress_level"] == 0.5
 
     def test_get_twin_nonexistent(self) -> None:
         assert self.engine.get_twin("nobody") is None
@@ -238,6 +253,16 @@ class TestNumpyFallbackPath:
         monkeypatch.setattr(voiceai_engine, "_HAS_RUST", False)
         numpy_result = VoiceAI(4410).generate_soundscape(SoundscapeConfig(soundscape_type="rain"))
         assert set(rust) == set(numpy_result)
+
+        without = fresh_copy(voiceai_engine, monkeypatch, modules={"fluctara_engine": None})
+        assert without._HAS_RUST is False
+        assert without._rust_analyze_voice_with_dispersion is None
+
+        legacy_stub = ModuleType("fluctara_engine")
+        legacy_stub.__dict__["py_generate_soundscape"] = lambda *_a: ([0.0, 0.0], 0.0)
+        legacy = fresh_copy(voiceai_engine, monkeypatch, modules={"fluctara_engine": legacy_stub})
+        assert legacy._HAS_RUST is True
+        assert legacy._rust_analyze_voice_with_dispersion is None
 
 
 class TestVoiceAIPerformance:

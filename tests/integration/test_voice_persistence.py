@@ -94,6 +94,16 @@ class TestRestartSurvival:
 
         with _TestSession() as fresh_db:
             assert VoiceCommandParser(db=fresh_db).get_history(OWNER) == []
+            row = (
+                fresh_db.query(GenericStore)
+                .filter(
+                    GenericStore.engine == "voice",
+                    GenericStore.entity_type == "history",
+                    GenericStore.entity_id == OWNER,
+                )
+                .one()
+            )
+            assert row.user_id == OWNER
 
     def test_each_account_owns_its_own_history_row(self) -> None:
         """One row per account, owned by it, so export and erasure reach the text."""

@@ -34,17 +34,23 @@ from fluctara import dp
 
 
 class AggregationStrategy(StrEnum):
+    """Supported federated aggregation strategy metadata labels."""
+
     FED_AVG = "fed_avg"
     WEIGHTED_AVG = "weighted_avg"
     FED_PROX = "fed_prox"
 
 
 class PrivacyMechanism(StrEnum):
+    """Differential-privacy noise mechanisms supported by the coordinator."""
+
     GAUSSIAN = "gaussian"
     LAPLACE = "laplace"
 
 
 class FLRoundStatus(StrEnum):
+    """Lifecycle states of a federated training round."""
+
     PENDING = "pending"
     COLLECTING = "collecting"
     AGGREGATING = "aggregating"
@@ -53,6 +59,8 @@ class FLRoundStatus(StrEnum):
 
 
 class ParticipantStatus(StrEnum):
+    """Membership states of a registered federated participant."""
+
     ACTIVE = "active"
     INACTIVE = "inactive"
     REVOKED = "revoked"
@@ -60,6 +68,8 @@ class ParticipantStatus(StrEnum):
 
 @dataclass
 class DPBudget:
+    """Differential-privacy budget accounting for a federated experiment."""
+
     epsilon_total: float = 10.0
     epsilon_spent: float = 0.0
     epsilon_per_round: float = 1.0
@@ -70,15 +80,19 @@ class DPBudget:
 
     @property
     def epsilon_remaining(self) -> float:
+        """Return non-negative remaining epsilon budget."""
         return max(0.0, self.epsilon_total - self.epsilon_spent)
 
     @property
     def exhausted(self) -> bool:
+        """Return whether the cumulative epsilon budget has been exhausted."""
         return self.epsilon_spent >= self.epsilon_total
 
 
 @dataclass
 class FLParticipant:
+    """Registered participant node in the in-memory federated coordinator."""
+
     participant_id: str
     user_id: str
     display_name: str
@@ -90,6 +104,8 @@ class FLParticipant:
 
 @dataclass
 class ModelUpdate:
+    """Single participant weight submission for one federated round."""
+
     update_id: str
     round_id: str
     participant_id: str
@@ -101,6 +117,8 @@ class ModelUpdate:
 
 @dataclass
 class FLRound:
+    """Federated training round tracking roster, updates, and released aggregate."""
+
     round_id: str
     experiment_id: str
     round_number: int
@@ -115,6 +133,8 @@ class FLRound:
 
 @dataclass
 class FLExperiment:
+    """Federated experiment configuration, membership, and privacy budget state."""
+
     experiment_id: str
     name: str
     description: str = ""
@@ -131,6 +151,8 @@ class FLExperiment:
 
 @dataclass
 class PrivacyReport:
+    """Snapshot of an experiment's privacy parameters and cumulative spend."""
+
     experiment_id: str
     epsilon_total: float
     epsilon_spent: float
@@ -155,6 +177,7 @@ class FederatedCoordinator:
     """
 
     def __init__(self, rng: random.Random | None = None) -> None:
+        """Initialise an empty coordinator with an optional deterministic RNG."""
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}
         self._rounds: dict[str, FLRound] = {}
@@ -165,6 +188,7 @@ class FederatedCoordinator:
     def register_participant(
         self, user_id: str, display_name: str, data_samples: int = 0
     ) -> FLParticipant:
+        """Register an active participant node and return the created record."""
         pid = uuid.uuid4().hex[:12]
         p = FLParticipant(
             pid, user_id, display_name, "active", data_samples, 0, datetime.now(UTC).isoformat()
@@ -173,16 +197,19 @@ class FederatedCoordinator:
         return p
 
     def get_participant(self, participant_id: str) -> dict[str, Any] | None:
+        """Return a copy of one participant record, or ``None`` if unknown."""
         p = self._participants.get(participant_id)
         return asdict(p) if p else None
 
     def list_participants(self, status: str | None = None) -> list[dict[str, Any]]:
+        """Return copies of registered participants, optionally filtered by status."""
         out = list(self._participants.values())
         if status:
             out = [p for p in out if p.status == status]
         return [asdict(p) for p in out]
 
     def revoke_participant(self, participant_id: str) -> bool:
+        """Mark a participant revoked and return ``False`` if unknown."""
         p = self._participants.get(participant_id)
         if not p:
             return False
@@ -243,13 +270,16 @@ class FederatedCoordinator:
         return exp
 
     def get_experiment(self, experiment_id: str) -> dict[str, Any] | None:
+        """Return a copy of one experiment record, or ``None`` if unknown."""
         e = self._experiments.get(experiment_id)
         return asdict(e) if e else None
 
     def list_experiments(self) -> list[dict[str, Any]]:
+        """Return copies of all registered experiments."""
         return [asdict(e) for e in self._experiments.values()]
 
     def join_experiment(self, experiment_id: str, participant_id: str) -> bool:
+        """Enrol an active participant in an experiment idempotently."""
         exp = self._experiments.get(experiment_id)
         part = self._participants.get(participant_id)
         if not exp or not part or part.status != "active":
@@ -261,6 +291,7 @@ class FederatedCoordinator:
     # --- Rounds ---
 
     def start_round(self, experiment_id: str) -> FLRound | None:
+        """Open a collecting round when the budget is unexhausted and quorum is active."""
         exp = self._experiments.get(experiment_id)
         if not exp:
             return None
@@ -290,6 +321,7 @@ class FederatedCoordinator:
         num_samples: int = 1,
         loss: float = 0.0,
     ) -> ModelUpdate | None:
+        """Record one update from an active enrolled participant, or return ``None``."""
         rnd = self._rounds.get(round_id)
         if not rnd or rnd.status != "collecting":
             return None
@@ -302,9 +334,7 @@ class FederatedCoordinator:
             uid, round_id, participant_id, weights, num_samples, loss, datetime.now(UTC).isoformat()
         )
         rnd.updates.append(update)
-        part = self._participants.get(participant_id)
-        if part:
-            part.rounds_participated += 1
+        self._participants[participant_id].rounds_participated += 1
         return update
 
     def aggregate_round(self, round_id: str) -> FLRound | None:
@@ -381,10 +411,12 @@ class FederatedCoordinator:
         return [s / len(updates) for s in sums]
 
     def get_round(self, round_id: str) -> dict[str, Any] | None:
+        """Return a copy of one round record, or ``None`` if unknown."""
         r = self._rounds.get(round_id)
         return asdict(r) if r else None
 
     def training_history(self, experiment_id: str) -> list[dict[str, Any]]:
+        """Return copies of all rounds recorded for ``experiment_id``."""
         exp = self._experiments.get(experiment_id)
         if not exp:
             return []

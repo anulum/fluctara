@@ -208,6 +208,27 @@ class TestOwnership:
         assert must(store.get_license(OWNER, oid))["tier"] == "basic"
         assert [c["active"] for c in store.list_clinicians(OWNER, oid)] == [True]
 
+        # Intra-owner multi-organisation isolation: a second org under OWNER never leaks across.
+        second_org = store.register_organization(OWNER, "Second Health", "s@second.test", "basic")
+        sid = second_org["org_id"]
+        second_c = must(store.add_clinician(OWNER, sid, "Dr. S", "s@second.test"))
+        second_p = must(store.add_patient(OWNER, sid, second_c["clinician_id"], "MRN-S1"))
+        second_w = must(store.create_widget(OWNER, sid, "quick_start"))
+        store.record_usage(OWNER, oid, "org1_evt")
+        store.record_usage(OWNER, sid, "org2_evt")
+        assert [c["clinician_id"] for c in store.list_clinicians(OWNER, oid)] == [t["clinician_id"]]
+        assert [c["clinician_id"] for c in store.list_clinicians(OWNER, sid)] == [
+            second_c["clinician_id"]
+        ]
+        assert [p["patient_id"] for p in store.list_patients(OWNER, oid)] == [t["patient_id"]]
+        assert [p["patient_id"] for p in store.list_patients(OWNER, sid)] == [
+            second_p["patient_id"]
+        ]
+        assert [w["widget_id"] for w in store.list_widgets(OWNER, oid)] == [t["widget_id"]]
+        assert [w["widget_id"] for w in store.list_widgets(OWNER, sid)] == [second_w["widget_id"]]
+        assert must(store.usage_summary(OWNER, oid))["by_type"] == {"org1_evt": 1}
+        assert must(store.usage_summary(OWNER, sid))["by_type"] == {"org2_evt": 1}
+
 
 class TestLicences:
     """Licence keys, upgrades and branding."""

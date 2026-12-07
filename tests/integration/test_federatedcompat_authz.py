@@ -191,7 +191,16 @@ class TestExperimentRoutesRefuseNonOwner:
 
     def test_history_is_404(self, owner: TestClient, attacker: TestClient) -> None:
         eid = _create_experiment(owner)
+        eid_other = _create_experiment(owner)
+        attacker_eid = _create_experiment(attacker)
+        rid_1 = _started_round(owner, eid)
+        _started_round(owner, eid_other)
+        _started_round(attacker, attacker_eid)
         assert attacker.get(f"/api/v3/federated/experiments/{eid}/history").status_code == 404
+        with _TestSession() as db:
+            store = ORMFederatedCompatStore(db=db)
+            assert store.rounds_for_experiment("attacker-user", eid) == []
+            assert [r["id"] for r in store.rounds_for_experiment("owner-user", eid)] == [rid_1]
 
     def test_add_participant_refuses_foreign_experiment(
         self, owner: TestClient, attacker: TestClient

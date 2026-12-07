@@ -32,7 +32,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.voiceai.suite import VoiceAI
+from fluctara.voiceai.suite import VoiceAI, forget_voice_biomarkers
 
 
 @pytest.fixture(autouse=True)
@@ -122,6 +122,8 @@ class TestRestartSurvival:
     def test_two_users_do_not_mix(self) -> None:
         _as("alice-v").post(f"{_BASE}/twin", json={"stress": 0.9})
         _as("bob-v").post(f"{_BASE}/twin", json={"stress": 0.1})
+        _as("alice-v").post(f"{_BASE}/voice/analyze", json={})
+        _as("bob-v").post(f"{_BASE}/voice/analyze", json={})
 
         with _TestSession() as fresh_db:
             suite = VoiceAI(db=fresh_db)
@@ -130,6 +132,10 @@ class TestRestartSurvival:
             assert alice_twin is not None and bob_twin is not None
             assert abs(alice_twin["stress_level"] - 0.9) < 1e-9
             assert abs(bob_twin["stress_level"] - 0.1) < 1e-9
+            assert forget_voice_biomarkers("bob-v", fresh_db) == 1
+            assert forget_voice_biomarkers("bob-v", fresh_db) == 0
+            assert suite.get_biomarker_history("bob-v") == []
+            assert len(suite.get_biomarker_history("alice-v")) == 1
 
     def test_history_over_http_reflects_the_persisted_series(self) -> None:
         alice = _as("alice-v")

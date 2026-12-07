@@ -323,11 +323,7 @@ def _cycle_jitter_shimmer_voiced(
 
             seed_mid = 0.5 * (seed_max + seed_min)
             start_thresh = seed_mid + _CHAIN_START_SPAN_FRAC * seed_span
-            above = np.flatnonzero(seg_seed >= start_thresh)
-            if above.size == 0:
-                cursor += max(1, int(math.floor(0.75 * t0_seed)))
-                continue
-            first_above = cursor + int(above[0])
+            first_above = cursor + int(np.argmax(seg_seed >= start_thresh))
             init_end = min(seg_len, first_above + int(math.ceil(0.75 * t0_seed)))
             best_idx = first_above + int(np.argmax(stretch[first_above:init_end]))
             if best_idx == cursor or best_idx == 0 or best_idx + 1 >= seg_len:
@@ -456,6 +452,8 @@ def _amplitude_envelope(
     arr: npt.NDArray[np.float64], sr: float
 ) -> tuple[npt.NDArray[np.float64], float]:
     """Smoothed RMS envelope (per-hop) and the hop duration in seconds."""
+    if arr.size == 0 or not math.isfinite(sr) or sr <= 0.0 or not bool(np.all(np.isfinite(arr))):
+        return np.empty(0, dtype=np.float64), 0.0
     frame = max(1, int(sr * _ENV_FRAME_MS / 1000.0))
     hop = max(1, int(sr * _ENV_HOP_MS / 1000.0))
     frames = _frame_signal(arr, frame, hop)
@@ -488,11 +486,9 @@ def speaking_rate_sps(samples: list[float] | npt.NDArray[np.floating[Any]], sr: 
     """
     arr = _as_float_array(samples)
     env, hop_s = _amplitude_envelope(arr, sr)
-    if env.size < 3 or hop_s <= 0:
+    if env.size < 3:
         return 0.0
     duration_s = env.size * hop_s
-    if duration_s <= 0:
-        return 0.0
     peak = float(np.percentile(env, 95))
     if peak <= 1e-9:
         return 0.0

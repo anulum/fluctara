@@ -60,6 +60,8 @@ except ImportError:
 
 
 class SoundscapeType(StrEnum):
+    """Supported procedural ambient soundscape presets."""
+
     RAIN = "rain"
     OCEAN = "ocean"
     FOREST = "forest"
@@ -71,6 +73,8 @@ class SoundscapeType(StrEnum):
 
 
 class BiomarkerType(StrEnum):
+    """Named acoustic biomarker metrics extracted from voice buffers."""
+
     PITCH_MEAN = "pitch_mean"
     PITCH_VAR = "pitch_variability"
     JITTER = "jitter"
@@ -82,6 +86,8 @@ class BiomarkerType(StrEnum):
 
 @dataclass
 class VoiceBiomarkerResult:
+    """Measured acoustic voice biomarkers and derived state indicators for one recording."""
+
     analysis_id: str
     pitch_mean_hz: float = 0.0
     pitch_std_hz: float = 0.0
@@ -98,6 +104,8 @@ class VoiceBiomarkerResult:
 
 @dataclass
 class SoundscapeConfig:
+    """Configuration for procedural soundscape synthesis previews."""
+
     soundscape_type: str = "rain"
     intensity: float = 0.5
     variation: float = 0.3
@@ -108,6 +116,8 @@ class SoundscapeConfig:
 
 @dataclass
 class DigitalTwinState:
+    """Per-user digital-twin wellness state and current protocol recommendation."""
+
     user_id: str
     stress_level: float = 0.5
     energy_level: float = 0.5
@@ -119,11 +129,17 @@ class DigitalTwinState:
 
 
 class VoiceAI(PersistentEngineMixin):
+    """Persistent voice biomarker analyser, soundscape previewer, and digital twin.
+
+    Rows describe a person's body or mind and are sealed at rest when a PHI key
+    is configured.
+    """
+
     _engine_name = "voiceai"
     _seal_at_rest = True
-    """These rows describe a person's body or mind; they are sealed at rest."""
 
     def __init__(self, sample_rate: int = 44100, db: Session | None = None) -> None:
+        """Initialise the VoiceAI suite with a nominal sample rate and optional DB session."""
         self._init_persistent(db)
         self._sr = sample_rate
 
@@ -222,11 +238,13 @@ class VoiceAI(PersistentEngineMixin):
         return self._record_biomarker(user_id, result)
 
     def get_biomarker_history(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        """Return copies of ``user_id``'s most recent voice biomarker records."""
         state = self._load("biomarkers", user_id)
         results: list[dict[str, Any]] = state["results"] if state else []
         return [dict(b) for b in results[-limit:]]
 
     def generate_soundscape(self, config: SoundscapeConfig | None = None) -> dict[str, Any]:
+        """Synthesise a 10-second preview soundscape and return summary metrics."""
         cfg = config or SoundscapeConfig()
         if _HAS_RUST:
             samples, rms = _rust_generate_soundscape(
@@ -265,6 +283,7 @@ class VoiceAI(PersistentEngineMixin):
         }
 
     def get_soundscape_types(self) -> list[dict[str, Any]]:
+        """Return all available soundscape presets with short descriptions."""
         descriptions = {
             "rain": "Gentle to heavy rainfall with thunder options",
             "ocean": "Waves, surf, underwater ambience",
@@ -290,6 +309,8 @@ class VoiceAI(PersistentEngineMixin):
         sleep_quality: float | None = None,
         coherence: float | None = None,
     ) -> DigitalTwinState:
+        """Clamp and persist supplied digital-twin dimensions and refresh the recommendation."""
+
         def _apply(state: dict[str, Any]) -> dict[str, Any]:
             twin = DigitalTwinState(**state)
             if stress is not None:

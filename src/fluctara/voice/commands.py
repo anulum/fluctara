@@ -7,7 +7,8 @@
 # Fluctara — Voice Commands
 """Voice command parser: regex pattern matching, wake word detection, command history.
 
-Rust path: _match → py_voice_match (686µs/32 patterns, Rust regex crate)."""
+Rust path: _match → py_voice_match (686µs/32 patterns, Rust regex crate).
+"""
 
 from __future__ import annotations
 
@@ -31,6 +32,8 @@ except ImportError:
 
 
 class CommandCategory(StrEnum):
+    """Top-level functional categories for parsed voice commands."""
+
     SESSION = "session"
     PLAYBACK = "playback"
     SETTINGS = "settings"
@@ -41,6 +44,8 @@ class CommandCategory(StrEnum):
 
 
 class CommandIntent(StrEnum):
+    """Canonical intent identifiers emitted by :class:`VoiceCommandParser`."""
+
     START_SESSION = "start_session"
     STOP_SESSION = "stop_session"
     PAUSE = "pause"
@@ -71,6 +76,8 @@ class CommandIntent(StrEnum):
 
 @dataclass
 class CommandPattern:
+    """Regex pattern entry mapping spoken text to an intent and reply template."""
+
     intent: str
     category: str
     pattern: str
@@ -80,6 +87,8 @@ class CommandPattern:
 
 @dataclass
 class VoiceCommand:
+    """Parsed voice utterance with extracted parameters, reply text, and metadata."""
+
     command_id: str
     raw_text: str
     intent: str
@@ -327,6 +336,7 @@ class VoiceCommandParser(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind an optional SQLAlchemy session, falling back to process memory when absent."""
         self._init_persistent(db)
 
     def process(self, raw_text: str, owner_id: str) -> VoiceCommand:
@@ -375,22 +385,34 @@ class VoiceCommandParser(PersistentEngineMixin):
                         response = response.replace(f"{{{i}}}", g.strip())
                 return cp.intent, cp.category, params, response, 1.0
             return CommandIntent.UNKNOWN, "", {}, "Sorry, I didn't understand that.", 0.0
-        for cp, rx in _COMPILED:
+        # Recompile only when COMMAND_PATTERNS is monkeypatched in tests, matching
+        # the Rust branch and list_intents() which both read COMMAND_PATTERNS live.
+        compiled = (
+            _COMPILED
+            if len(_COMPILED) == len(COMMAND_PATTERNS)
+            and all(
+                cached_cp is pat
+                for (cached_cp, _), pat in zip(_COMPILED, COMMAND_PATTERNS, strict=True)
+            )
+            else [(cp, re.compile(cp.pattern, re.IGNORECASE)) for cp in COMMAND_PATTERNS]
+        )
+        for cp, rx in compiled:
             m = rx.search(text)
             if m:
                 matched = m.groups()
                 params = {}
                 for i, name in enumerate(cp.param_names):
-                    if i < len(matched) and matched[i] is not None:
+                    if i < len(matched) and matched[i]:
                         params[name] = matched[i].strip()
                 response = cp.response_template
                 for i, g in enumerate(matched):
-                    if g is not None:
+                    if g:
                         response = response.replace(f"{{{i}}}", g.strip())
                 return cp.intent, cp.category, params, response, 1.0
         return CommandIntent.UNKNOWN, "", {}, "Sorry, I didn't understand that.", 0.0
 
     def detect_wake_word(self, text: str) -> bool:
+        """Return whether ``text`` begins with a recognised wake word."""
         lower = text.lower().strip()
         return any(lower.startswith(ww) for ww in WAKE_WORDS)
 
@@ -411,6 +433,7 @@ class VoiceCommandParser(PersistentEngineMixin):
             return n
 
     def list_intents(self) -> list[dict[str, Any]]:
+        """Return unique supported intents with their categories and parameter names."""
         seen: dict[str, dict[str, Any]] = {}
         for cp in COMMAND_PATTERNS:
             if cp.intent not in seen:
@@ -422,9 +445,11 @@ class VoiceCommandParser(PersistentEngineMixin):
         return list(seen.values())
 
     def list_categories(self) -> list[str]:
+        """Return all command category names in catalogue order."""
         return [c.value for c in CommandCategory]
 
     def suggest(self) -> list[dict[str, Any]]:
+        """Return sample spoken command phrases paired with their expected intents."""
         return [
             {"text": "Start a session", "intent": CommandIntent.START_SESSION},
             {"text": "Set frequency to 10 Hz", "intent": CommandIntent.SET_FREQUENCY},

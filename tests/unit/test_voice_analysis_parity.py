@@ -259,6 +259,38 @@ def test_acoustics_short_clip_and_degenerate_edge_cases() -> None:
     win = np.hanning(128)
     assert acoustics._boersma_hnr_peak(np.zeros(128), win, np.ones(128), 256, _SR, 300.0) == 0.0
 
+    # Degenerate sample rates and non-finite buffers return honest zeros without raising.
+    valid_tone = _harmonic_voice(200.0, duration_s=0.2)
+    for bad_sr in (0.0, -16000.0, float("nan"), float("inf")):
+        assert acoustics.pause_ratio(valid_tone, bad_sr) == 0.0
+        assert acoustics.speaking_rate_sps(valid_tone, bad_sr) == 0.0
+    nan_buf = [0.2, float("nan")] + [0.3] * 1600
+    assert acoustics.pause_ratio(nan_buf, _SR) == 0.0
+    assert acoustics.speaking_rate_sps(nan_buf, _SR) == 0.0
+
+    # Below the 12 Hz HPF Nyquist margin (sr <= 30 Hz), _hpf_subaudio returns an unmodified copy
+    # and the boundary-peak advance branch completes cleanly without cycling.
+    arr_nyq = np.array([1.2, -1.0, -1.0, -1.0, -1.0, 0.9, 0.95, 1.5], dtype=np.float64)
+    filtered_nyq = acoustics._hpf_subaudio(arr_nyq, 27.0, 10.0, 10.0)
+    assert np.array_equal(filtered_nyq, arr_nyq) and filtered_nyq is not arr_nyq
+    assert acoustics._cycle_jitter_shimmer_voiced(arr_nyq, 27.0, 8, 8, [10.0]) == (0.0, 0.0)
+
+    # Sub-55 Hz baseline-modulated gated 500 Hz harmonic train exercises zero-amplitude chains
+    # alongside positive chains and matches the compiled Rust extractor.
+    t_sub = np.arange(int(0.40 * _SR), dtype=np.float64) / _SR
+    p25 = (t_sub * 25.0) % 1.0
+    amp500 = np.where(p25 < 0.50, 0.60, np.where((p25 >= 0.65) & (p25 < 0.84), 0.12, 0.0))
+    sig_sub = 0.50 * np.sin(2.0 * math.pi * 25.0 * t_sub) + amp500 * np.sin(
+        2.0 * math.pi * 500.0 * t_sub
+    )
+    py_sub = acoustics.analyze(sig_sub, _SR)
+    r_sub_f0, r_sub_j, r_sub_s, r_sub_h = py_analyze_voice(sig_sub.tolist(), _SR)
+    assert r_sub_f0 is not None
+    assert abs(round(r_sub_f0, 2) - py_sub.pitch_hz) <= 0.02
+    assert abs(round(r_sub_j, 5) - py_sub.jitter_rel) <= 1e-4
+    assert abs(round(r_sub_s, 5) - py_sub.shimmer_rel) <= 1e-4
+    assert abs(round(r_sub_h, 2) - py_sub.hnr_db) <= 0.05
+
 
 def test_shimmer_polarity_invariance_rust_and_python_parity() -> None:
     """Verify x vs -x shimmer agrees within 10% for sawtooth and glottal waves in Rust & Python."""

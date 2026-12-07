@@ -206,11 +206,15 @@ class TestFederatedEdgeCases:
         p2 = eng.register_participant("u2", "B")
         eng.join_experiment(exp.experiment_id, p1.participant_id)
         eng.join_experiment(exp.experiment_id, p2.participant_id)
-        rnd = eng.start_round(exp.experiment_id)
-        eng.submit_update(must(rnd).round_id, p1.participant_id, [1.0])
-        eng.submit_update(must(rnd).round_id, p2.participant_id, [1.0])
-        eng.aggregate_round(must(rnd).round_id)  # spends the single per-round unit
+        rnd = must(eng.start_round(exp.experiment_id))
+        overlapping = must(eng.start_round(exp.experiment_id))
+        for target_round in (rnd, overlapping):
+            eng.submit_update(target_round.round_id, p1.participant_id, [1.0])
+            eng.submit_update(target_round.round_id, p2.participant_id, [1.0])
+        assert eng.aggregate_round(rnd.round_id) is not None  # spends the single per-round unit
         assert exp.dp_budget.exhausted
+        assert eng.aggregate_round(overlapping.round_id) is None
+        assert exp.dp_budget.epsilon_spent == 1.0
         assert eng.start_round(exp.experiment_id) is None
 
     def test_budget_supports_multiple_rounds(self) -> None:

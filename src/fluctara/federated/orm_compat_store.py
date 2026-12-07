@@ -51,6 +51,7 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind an optional SQLAlchemy session, falling back to process memory when absent."""
         self._init_persistent(db)
 
     # --- Participants ---

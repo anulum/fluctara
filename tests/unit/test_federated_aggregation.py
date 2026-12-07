@@ -21,7 +21,9 @@ from typing import Any
 import pytest
 
 from fluctara import dp
+from fluctara.federated import aggregation as aggregation_mod
 from fluctara.federated.aggregation import aggregate_protocol_updates
+from tests.unit._module_copy import fresh_copy
 
 
 def _update(protocol_id: str, parameters: dict[str, float], evs_score: float) -> dict[str, Any]:
@@ -116,8 +118,18 @@ class TestInstalledRuntime:
     def test_runtime_refuses_an_invalid_privacy_budget(self) -> None:
         assert aggregate_protocol_updates([_update("p", {"a": 1.0}, 0.5)], epsilon=0.0) is None
 
-    def test_supplied_rng_selects_the_reproducible_floor(self) -> None:
+    def test_supplied_rng_selects_the_reproducible_floor(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         a = aggregate_protocol_updates([_update("p", {"a": 0.2}, 0.5)], rng=random.Random(5))
         b = aggregate_protocol_updates([_update("p", {"a": 0.2}, 0.5)], rng=random.Random(5))
         assert a == b
         assert a is not None
+        without = fresh_copy(aggregation_mod, monkeypatch, modules={"fluctara_engine": None})
+        assert without._HAS_RUST is False
+        assert (
+            without.aggregate_protocol_updates(
+                [_update("p", {"a": 0.2}, 0.5)], rng=random.Random(5)
+            )
+            == a
+        )

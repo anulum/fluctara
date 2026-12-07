@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from fluctara.voice import commands as commands_module
-from fluctara.voice.commands import MAX_HISTORY_COMMANDS, VoiceCommandParser
+from fluctara.voice.commands import MAX_HISTORY_COMMANDS, CommandPattern, VoiceCommandParser
 from tests.unit._module_copy import fresh_copy
 
 #: The implementations this process can run: the Python matcher always, and the
@@ -169,12 +169,35 @@ def test_clear_history() -> None:
     assert len(eng.get_history(OWNER)) == 0
 
 
-def test_list_intents() -> None:
+def test_list_intents(monkeypatch: pytest.MonkeyPatch) -> None:
     eng = VoiceCommandParser()
     intents = eng.list_intents()
     intent_names = [i["intent"] for i in intents]
     assert "start_session" in intent_names
     assert "set_frequency" in intent_names
+
+    # Optional capture group + trailing param name verify Rust/Python parity on live patterns.
+    optional_pat = CommandPattern(
+        "calibrate_mode",
+        "settings",
+        r"calibrate(?:\s+(\w+))?\s+sensor",
+        "Calibrating {0}.",
+        ["mode", "extra"],
+    )
+    monkeypatch.setattr(
+        commands_module,
+        "COMMAND_PATTERNS",
+        [*commands_module.COMMAND_PATTERNS, optional_pat],
+    )
+    missing_opt = eng.process("calibrate sensor", OWNER)
+    assert missing_opt.intent == "calibrate_mode"
+    assert missing_opt.params == {}
+    assert missing_opt.response == "Calibrating {0}."
+
+    matched_opt = eng.process("calibrate alpha sensor", OWNER)
+    assert matched_opt.intent == "calibrate_mode"
+    assert matched_opt.params == {"mode": "alpha"}
+    assert matched_opt.response == "Calibrating alpha."
 
 
 def test_list_categories() -> None:
@@ -217,3 +240,34 @@ if "native" in IMPLEMENTATIONS:
         monkeypatch.setattr(commands_module, "_HAS_RUST", False)
         floor = heard()
         assert floor == native
+
+        optional_pat = CommandPattern(
+            "calibrate_mode",
+            "settings",
+            r"calibrate(?:\s+(\w+))?\s+sensor",
+            "Calibrating {0}.",
+            ["mode", "extra"],
+        )
+        monkeypatch.setattr(
+            commands_module,
+            "COMMAND_PATTERNS",
+            [*commands_module.COMMAND_PATTERNS, optional_pat],
+        )
+        for phrase in ("calibrate sensor", "calibrate alpha sensor"):
+            monkeypatch.setattr(commands_module, "_HAS_RUST", True)
+            rs_cmd = parser.process(phrase, OWNER)
+            monkeypatch.setattr(commands_module, "_HAS_RUST", False)
+            py_cmd = parser.process(phrase, OWNER)
+            assert (
+                py_cmd.intent,
+                py_cmd.category,
+                py_cmd.params,
+                py_cmd.response,
+                py_cmd.confidence,
+            ) == (
+                rs_cmd.intent,
+                rs_cmd.category,
+                rs_cmd.params,
+                rs_cmd.response,
+                rs_cmd.confidence,
+            )

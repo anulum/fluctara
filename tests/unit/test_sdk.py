@@ -51,6 +51,7 @@ def test_get_license() -> None:
     assert lic is not None
     assert lic["tier"] == "professional"
     assert lic["features"]["custom_branding"] is True
+    assert eng.get_license("nonexistent") is None
 
 
 def test_upgrade_license() -> None:
@@ -94,9 +95,14 @@ def test_clinician_limit() -> None:
 def test_list_clinicians() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
+    other = eng.register_organization("Y", "y@y.com", tier="basic")
     eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
     eng.add_clinician(org.org_id, "Dr. B", "b@x.com")
-    assert len(eng.list_clinicians(org.org_id)) == 2
+    other_c = must(eng.add_clinician(other.org_id, "Dr. Y", "y@y.com"))
+    listed = eng.list_clinicians(org.org_id)
+    assert len(listed) == 2
+    assert all(c["org_id"] == org.org_id for c in listed)
+    assert [c["clinician_id"] for c in eng.list_clinicians(other.org_id)] == [other_c.clinician_id]
 
 
 def test_deactivate_clinician() -> None:
@@ -129,13 +135,20 @@ def test_add_patient() -> None:
 def test_list_patients() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com", tier="basic")
-    c = eng.add_clinician(org.org_id, "Dr. A", "a@x.com")
-    eng.add_patient(org.org_id, must(c).clinician_id, "PT-001")
-    eng.add_patient(org.org_id, must(c).clinician_id, "PT-002")
+    other = eng.register_organization("Y", "y@y.com", tier="basic")
+    c = must(eng.add_clinician(org.org_id, "Dr. A", "a@x.com"))
+    c2 = must(eng.add_clinician(org.org_id, "Dr. B", "b@x.com"))
+    other_c = must(eng.add_clinician(other.org_id, "Dr. Y", "y@y.com"))
+    eng.add_patient(org.org_id, c.clinician_id, "PT-001")
+    eng.add_patient(org.org_id, c.clinician_id, "PT-002")
+    eng.add_patient(org.org_id, c2.clinician_id, "PT-003")
+    eng.add_patient(other.org_id, other_c.clinician_id, "PT-OTHER")
     all_p = eng.list_patients(org.org_id)
-    assert len(all_p) == 2
-    by_c = eng.list_patients(org.org_id, clinician_id=must(c).clinician_id)
-    assert len(by_c) == 2
+    assert len(all_p) == 3
+    assert all(p["org_id"] == org.org_id for p in all_p)
+    by_c = eng.list_patients(org.org_id, clinician_id=c.clinician_id)
+    assert {p["identifier"] for p in by_c} == {"PT-001", "PT-002"}
+    assert [p["identifier"] for p in eng.list_patients(other.org_id)] == ["PT-OTHER"]
 
 
 def test_assign_protocol() -> None:
@@ -160,13 +173,27 @@ def test_get_patient_org() -> None:
 
 def test_record_usage_and_summary() -> None:
     eng = SDKSuite()
-    org = eng.register_organization("X", "x@x.com")
+    org = eng.register_organization("X", "x@x.com", tier="basic")
+    other = eng.register_organization("Y", "y@y.com", tier="basic")
+    c1 = must(eng.add_clinician(org.org_id, "Dr. Active", "a@x.com"))
+    c2 = must(eng.add_clinician(org.org_id, "Dr. Retired", "r@x.com"))
+    eng.deactivate_clinician(c2.clinician_id)
+    other_c = must(eng.add_clinician(other.org_id, "Dr. Y", "y@y.com"))
+    eng.add_patient(org.org_id, c1.clinician_id, "PT-1")
+    eng.add_patient(other.org_id, other_c.clinician_id, "PT-Y")
     eng.record_usage(org.org_id, "session_start")
     eng.record_usage(org.org_id, "session_start")
     eng.record_usage(org.org_id, "session_end")
+    eng.record_usage(other.org_id, "other_event")
     summary = eng.get_usage_summary(org.org_id)
     assert summary["total_events"] == 3
-    assert summary["by_type"]["session_start"] == 2
+    assert summary["by_type"] == {"session_start": 2, "session_end": 1}
+    assert summary["clinician_count"] == 1
+    assert summary["patient_count"] == 1
+    other_summary = eng.get_usage_summary(other.org_id)
+    assert other_summary["total_events"] == 1
+    assert other_summary["clinician_count"] == 1
+    assert other_summary["patient_count"] == 1
 
 
 def test_create_widget() -> None:
@@ -181,9 +208,14 @@ def test_create_widget() -> None:
 def test_list_widgets() -> None:
     eng = SDKSuite()
     org = eng.register_organization("X", "x@x.com")
+    other = eng.register_organization("Y", "y@y.com")
     eng.create_widget(org.org_id, "session_player")
     eng.create_widget(org.org_id, "progress_tracker")
-    assert len(eng.list_widgets(org.org_id)) == 2
+    other_w = must(eng.create_widget(other.org_id, "quick_start"))
+    listed = eng.list_widgets(org.org_id)
+    assert len(listed) == 2
+    assert all(w["org_id"] == org.org_id for w in listed)
+    assert [w["widget_id"] for w in eng.list_widgets(other.org_id)] == [other_w.widget_id]
 
 
 def test_get_widget_org() -> None:
@@ -263,3 +295,17 @@ def test_patient_limit_duplicate_protocol_and_missing_clinician_deactivate() -> 
     embed = must(eng.generate_embed_code(evil_widget.widget_id))
     assert "<script>alert(1)</script>" not in embed["html"]
     assert 'data-type="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"' in embed["html"]
+
+    # Missing licence or organisation records mirror ORMSDKSuiteStore uncapped/empty-key parity.
+    uncapped = SDKSuite()
+    u_org = uncapped.register_organization("Uncapped", "u@example.test", tier="trial")
+    uncapped._licenses.clear()
+    u_clin = must(uncapped.add_clinician(u_org.org_id, "Dr. U1", "u1@example.test"))
+    assert uncapped.add_clinician(u_org.org_id, "Dr. U2", "u2@example.test") is not None
+    assert uncapped.add_patient(u_org.org_id, u_clin.clinician_id, "U-P1") is not None
+    upgraded = must(uncapped.upgrade_license(u_org.org_id, "basic"))
+    assert upgraded.tier == "basic"
+    u_widget = must(uncapped.create_widget(u_org.org_id, "quick_start"))
+    uncapped._organizations.clear()
+    orphan_embed = must(uncapped.generate_embed_code(u_widget.widget_id))
+    assert 'data-key=""' in orphan_embed["html"]
