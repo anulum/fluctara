@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.protocol_packages_myography import router as myography_router
 from fluctara.contracts.protocol_package import (
     LegacyProtocolPackageV0,
     ProtocolCompilationRequest,
@@ -65,3 +66,6 @@ def rollback_package(
 
     del user_id
     return rollback_protocol_package_v1(package)
+
+
+router.include_router(myography_router)

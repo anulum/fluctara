@@ -55,3 +55,21 @@ A valid or signed package is not successful compilation, device qualification, p
 ::: fluctara.protocol_compiler
 
 ::: fluctara.api.v1.protocol_packages
+
+## Myography, IMU & Baropodometry: `/api/v1/protocol-packages/myography`
+
+**Module:** `src/fluctara/api/v1/protocol_packages_myography.py` (library package `fluctara.devices.myography`)
+
+| Method | Path | Request Model | Description |
+|--------|------|---------------|-------------|
+| GET | `/api/v1/protocol-packages/myography/profiles` | — | Return reference profiles for Movella DOT 9-DoF IMU (`ADAPTER_IMPLEMENTED_UNQUALIFIED` BLE payload parser) alongside analysis-only surface sEMG (`Delsys Trigno`, `Cometa`, `Noraxon`, `MyoWare`, `PLUX/Shimmer`) and plantar baropodometry insoles (`Moticon OpenGO`, `XSENSOR`), honestly marked `NOT_INTEGRATED`. |
+| POST | `/api/v1/protocol-packages/myography/semg` | `SemgRequest` | Compute `500–4000 Hz` sEMG RMS envelope, median frequency (`MDF`) and mean frequency (`MNF`), whose downward shift indicates muscle fatigue (Merletti & Lo Conte, 1997), plus an advisory masseter/temporalis jaw-clench contamination flag that a caller may use to discard concurrent cranial EEG (not wired into the closed-loop EEG controller). Requires `PUR-BIOMETRIC`. |
+| POST | `/api/v1/protocol-packages/myography/baropodometry` | `BaropodometryRequest` | Compute plantar Centre-of-Pressure (`CoP`) mediolateral/anteroposterior trajectory, sway path length, mean sway velocity, and exact 95 % confidence ellipse area (`χ²(2, 0.95)`; Prieto et al., 1996). Requires `PUR-BIOMETRIC`. |
+
+::: fluctara.devices.myography.semg_processor
+
+::: fluctara.devices.myography.movella_dot
+
+::: fluctara.devices.myography.baropodometry
+
+::: fluctara.api.v1.protocol_packages_myography

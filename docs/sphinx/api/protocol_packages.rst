@@ -93,3 +93,47 @@ Python API
 
 .. automodule:: fluctara.api.v1.protocol_packages
    :members:
+
+Myography, IMU and baropodometry: ``/api/v1/protocol-packages/myography``
+-------------------------------------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/protocol_packages_myography.py``
+(library package ``fluctara.devices.myography``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 38 20 32
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/api/v1/protocol-packages/myography/profiles``
+     - —
+     - Return Movella DOT 9-DoF IMU (``ADAPTER_IMPLEMENTED_UNQUALIFIED``) plus
+       analysis-only sEMG and baropodometry profiles (``NOT_INTEGRATED``).
+   * - POST
+     - ``/api/v1/protocol-packages/myography/semg``
+     - ``SemgRequest``
+     - Compute 500–4000 Hz sEMG RMS envelope, median frequency (``MDF``) and
+       mean frequency (``MNF``), whose downward shift indicates muscle fatigue,
+       and an advisory jaw-clench contamination flag (not wired into the
+       closed-loop EEG controller). Requires ``PUR-BIOMETRIC``.
+   * - POST
+     - ``/api/v1/protocol-packages/myography/baropodometry``
+     - ``BaropodometryRequest``
+     - Compute plantar CoP sway trajectory, mean velocity, and exact 95 %
+       confidence ellipse area. Requires ``PUR-BIOMETRIC``.
+
+.. automodule:: fluctara.devices.myography.semg_processor
+   :members:
+
+.. automodule:: fluctara.devices.myography.movella_dot
+   :members:
+
+.. automodule:: fluctara.devices.myography.baropodometry
+   :members:
+
+.. automodule:: fluctara.api.v1.protocol_packages_myography
+   :members:

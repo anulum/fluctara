@@ -262,6 +262,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/profile/import"),
         ("POST", "/api/v1/profiles/import"),
         ("POST", "/api/v1/protocols/iaf/from-eeg"),
+        ("POST", "/api/v1/protocol-packages/myography/semg"),
+        ("POST", "/api/v1/protocol-packages/myography/baropodometry"),
         ("POST", "/api/v1/fnirs/analyze/hemodynamics"),
         ("POST", "/api/v1/fnirs/analyze/signal-quality"),
         ("POST", "/api/v1/cgm/summary"),
