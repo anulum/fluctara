@@ -43,11 +43,17 @@ yields about 25 samples) still feed band powers to the adaptation rules. Startin
 ## Online Artifact Conditioning (ASR, IMU-RLS & Adaptive Mains Notch)
 
 Callers may opt in to attaching a real-time multi-channel artifact conditioning pipeline (`fluctara_signal::ArtifactPipeline`,
-`fluctara_closedloop::ClosedLoopArtifactGate`, PyO3 `fluctara_engine.RustArtifactPipeline`, or WebAssembly
-`WasmArtifactPipeline`) via `ClosedLoopCoordinator.attach_artifact_pipeline`. Once attached, both direct
-`ClosedLoopCoordinator.on_data` calls and `SessionOrchestrator` ticks (`_tick_adapting` / `_tick_entraining`) invoke
+`fluctara_closedloop::ClosedLoopArtifactGate`, PyO3 `fluctara_engine.RustArtifactPipeline`, a `(sample_rate_hz) -> pipeline`
+factory callable, or WebAssembly `WasmArtifactPipeline`) via `ClosedLoopCoordinator.attach_artifact_pipeline`. Once attached,
+both direct `ClosedLoopCoordinator.on_data` calls and `SessionOrchestrator` ticks (`_tick_adapting` / `_tick_entraining`) invoke
 `clean_eeg_packet` before feeding EVS or adaptation rules; live device adapters do not attach a pipeline or emit
-`imu_channels` automatically yet (opt-in library integration). Incoming aligned EEG and optional synchronised 3- or
+`imu_channels` automatically yet (opt-in library integration). Each EEG stream follows its own declared `sample_rate`: a
+matching primary stream uses the attached pipeline directly, whereas a non-matching rate, mid-session rate change, or
+concurrent stream spawns an isolated per-stream pipeline via `RustArtifactPipeline.sibling(sample_rate_hz)` (or the attached
+factory), kept in a bounded LRU cache (`MAX_EEG_RING_STREAMS`, cleared on `start()`, unplug, and biometric erasure). An
+unusable `sample_rate`, a rate outside the pipeline's `100–4,000 Hz` domain, a fixed-rate pipeline without `sibling()`, or a
+rate/stream mismatch against an ASR-calibrated `>= 8`-channel pipeline fails closed as `error_veto` (`block_vetoed = true`),
+holding EEG/EVS/rule adaptation while preserving cardiac RR intervals. Incoming aligned EEG and optional synchronised 3- or
 6-axis IMU blocks pass in causal order through:
 
 1. **Adaptive 50/60 Hz (+ sub-Nyquist harmonics) notch bank** (`Q = 35` high-selectivity DF2T biquads with `< 0.05 rad`

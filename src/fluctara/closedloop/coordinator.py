@@ -246,6 +246,8 @@ class ClosedLoopCoordinator:
         self._rr_window: deque[float] = deque()
         self._sensor_bus: SensorBusRouter | None = None
         self._artifact_pipeline: Any = None
+        self._artifact_primary: Any = _PRIMARY_UNSET
+        self._artifact_streams: OrderedDict[_EegStreamKey, tuple[float, Any]] = OrderedDict()
         self._last_artifact_report: dict[str, Any] | None = None
         self._state_mirror: ClosedLoopStateMirror | None = None
         self._mirror_account_id: str | None = None
@@ -313,6 +315,10 @@ class ClosedLoopCoordinator:
             self._evs_primary = _PRIMARY_UNSET
             self._reset_eeg_ticks_unlocked()
             self._rr_window.clear()
+            self._clear_artifact_streams_unlocked()
+            if self._artifact_pipeline is not None and not callable(self._artifact_pipeline):
+                self._artifact_pipeline.reset()
+            self._last_artifact_report = None
             self._last_published_revision = revision
             self._mirror_generation = command_generation
 
@@ -414,24 +420,37 @@ class ClosedLoopCoordinator:
         ):
             self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
 
-    def attach_artifact_pipeline(self, pipeline: Any | None) -> None:
-        """Attach or detach an online EEG artifact cleaning pipeline.
+    def _clear_artifact_streams_unlocked(self) -> None:
+        """Drop cached per-stream artefact pipelines; caller holds ``self._lock``."""
+        self._artifact_primary = _PRIMARY_UNSET
+        self._artifact_streams.clear()
 
-        When attached (for example ``fluctara_engine.RustArtifactPipeline``), incoming
-        EEG blocks (and optional synchronised ``imu_channels``) pass through adaptive
-        mains notch filtering, IMU-referenced RLS/NLMS motion cancellation, Online ASR
+    def attach_artifact_pipeline(self, pipeline: Any | None) -> None:
+        """Attach or detach an online EEG artifact cleaning pipeline or rate factory.
+
+        When attached (for example ``fluctara_engine.RustArtifactPipeline`` or a
+        callable ``factory(sample_rate_hz) -> pipeline``), incoming EEG blocks (and
+        optional synchronised ``imu_channels``) pass through adaptive mains notch
+        filtering, IMU-referenced RLS/NLMS motion cancellation, Online ASR
         (``>= 8`` channels) or channel micro-veto fallback before EVS scoring and
-        adaptation-rule evaluation. Blocks flagged with ``block_vetoed`` hold rule
-        emission so movement or ocular artefacts never trigger stimulation changes.
+        adaptation-rule evaluation. Each stream follows its own declared
+        ``sample_rate`` via ``sibling(sample_rate_hz)`` or the attached factory,
+        bounded by :attr:`MAX_EEG_RING_STREAMS`, so non-256 Hz and concurrent
+        multi-rate streams are never filtered at a mismatched rate. Blocks flagged
+        with ``block_vetoed`` hold rule emission so movement or ocular artefacts
+        never trigger stimulation changes.
 
         Parameters
         ----------
         pipeline:
             An object implementing ``process_block(eeg_channels, imu_channels=None)``
-            and ``reset()``, or ``None`` to detach.
+            and ``reset()`` (and optionally ``sample_rate`` and
+            ``sibling(sample_rate_hz)``), a callable ``(sample_rate_hz) -> pipeline``
+            factory, or ``None`` to detach.
         """
         with self._lock:
             self._artifact_pipeline = pipeline
+            self._clear_artifact_streams_unlocked()
             self._last_artifact_report = None
 
     @property
@@ -474,6 +493,10 @@ class ClosedLoopCoordinator:
                 # The attached scorer's window belongs to the departed stream; no later
                 # stream may continue it.
                 self._evs_primary = _PRIMARY_RETIRED
+            self._artifact_streams.pop(("stream", stream_id), None)
+            if self._artifact_primary == ("stream", stream_id):
+                # The attached pipeline's filter state belongs to the departed stream.
+                self._artifact_primary = _PRIMARY_RETIRED
         self._publish_mirror_snapshot()
         return detached
 
@@ -610,7 +633,8 @@ class ClosedLoopCoordinator:
             self._replay_command_refusals = 0
             if self._sensor_bus is not None:
                 self._sensor_bus.reset()
-            if self._artifact_pipeline is not None:
+            self._clear_artifact_streams_unlocked()
+            if self._artifact_pipeline is not None and not callable(self._artifact_pipeline):
                 self._artifact_pipeline.reset()
             self._last_artifact_report = None
             mirror = self._state_mirror
@@ -838,21 +862,82 @@ class ClosedLoopCoordinator:
         with self._lock:
             return self._artifact_pipeline is not None
 
+    def _resolve_artifact_pipeline(self, device_data: dict[str, Any]) -> Any | None:
+        """Resolve or spawn the artefact pipeline for this packet's stream and sample rate.
+
+        Returns ``None`` when no pipeline or factory is attached. Raises :class:`ValueError`
+        when the packet declares an unusable rate, when the rate falls outside the
+        pipeline's domain, when an ASR-calibrated pipeline cannot follow another stream
+        or rate, or when a fixed-rate pipeline has no ``sibling(sample_rate_hz)`` builder.
+        """
+        key = eeg_stream_key(device_data)
+        with self._lock:
+            attached = self._artifact_pipeline
+            if attached is None:
+                return None
+            usable, declared = declared_eeg_rate(device_data)
+            if not usable:
+                raise ValueError("unusable EEG sample_rate for artifact pipeline")
+            if callable(attached):
+                rate = float(LEGACY_EEG_SAMPLE_RATE_HZ) if declared is None else declared
+                cached = self._artifact_streams.get(key)
+                if cached is None or cached[0] != rate:
+                    pipe = attached(rate)
+                    self._artifact_streams[key] = (rate, pipe)
+                else:
+                    pipe = cached[1]
+                self._artifact_streams.move_to_end(key)
+                if len(self._artifact_streams) > self.MAX_EEG_RING_STREAMS:
+                    self._artifact_streams.popitem(last=False)
+                return pipe
+
+            attached_rate = _known_number(getattr(attached, "sample_rate", None))
+            if self._artifact_primary is _PRIMARY_UNSET:
+                if declared is None or attached_rate is None or declared == attached_rate:
+                    self._artifact_primary = key
+                    return attached
+            elif key == self._artifact_primary and self._artifact_primary is not _PRIMARY_RETIRED:
+                if declared is None or attached_rate is None or declared == attached_rate:
+                    return attached
+                self._artifact_primary = _PRIMARY_RETIRED
+
+            target_rate = attached_rate if declared is None else declared
+            make = getattr(attached, "sibling", None)
+            if target_rate is None or not callable(make):
+                self._artifact_streams.pop(key, None)
+                raise ValueError("attached artifact pipeline cannot follow stream sample_rate")
+            cached = self._artifact_streams.get(key)
+            if cached is None or cached[0] != target_rate:
+                pipe = make(target_rate)
+                self._artifact_streams[key] = (target_rate, pipe)
+                if self._artifact_primary is _PRIMARY_UNSET:
+                    self._artifact_primary = _PRIMARY_RETIRED
+            else:
+                pipe = cached[1]
+            self._artifact_streams.move_to_end(key)
+            if len(self._artifact_streams) > self.MAX_EEG_RING_STREAMS:
+                self._artifact_streams.popitem(last=False)
+            return pipe
+
     def clean_eeg_packet(self, device_data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         """Run an attached artefact pipeline on ``device_data['eeg_channels']``.
 
-        Returns ``(effective_data, eeg_vetoed)``. Pipeline refusals such as
-        ``NonFiniteInput`` or shape mismatches are caught fail-closed as a
-        vetoed block (recorded in :attr:`last_artifact_report`) instead of
-        raising out of real-time ingestion.
+        Resolves a per-stream pipeline matching the packet's declared ``sample_rate``
+        so non-256 Hz and multi-rate streams are conditioned at their actual sampling
+        rate. Returns ``(effective_data, eeg_vetoed)``. Pipeline refusals such as
+        ``NonFiniteInput``, unusable or out-of-domain sample rates, ASR calibration
+        rate mismatches, or shape mismatches are caught fail-closed as a vetoed block
+        (recorded in :attr:`last_artifact_report`) instead of raising out of real-time
+        ingestion.
         """
-        with self._lock:
-            artifact_pipeline = self._artifact_pipeline
         eeg = device_data.get("eeg_channels")
-        if not eeg or artifact_pipeline is None:
+        if not eeg:
             return device_data, False
         imu = device_data.get("imu_channels")
         try:
+            artifact_pipeline = self._resolve_artifact_pipeline(device_data)
+            if artifact_pipeline is None:
+                return device_data, False
             cleaned_eeg, report = artifact_pipeline.process_block(eeg, imu)
         except ValueError as exc:
             with self._lock:

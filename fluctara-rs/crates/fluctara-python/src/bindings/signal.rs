@@ -939,12 +939,37 @@ impl PyArtifactPipeline {
         self.inner.asr_calibration_mad_floor_hit()
     }
 
+    /// Return the sampling rate, in hertz, configured for this pipeline.
+    #[getter]
+    fn sample_rate(&self) -> f64 {
+        self.inner.config().sample_rate_hz
+    }
+
     fn n_channels(&self) -> usize {
         self.inner.config().n_channels
     }
 
     fn imu_axes(&self) -> usize {
         self.inner.config().imu_axes
+    }
+
+    /// Build an independent pipeline with the same settings at ``sample_rate_hz``.
+    ///
+    /// Refuses when Online ASR calibration is loaded on this pipeline: an ASR
+    /// baseline covariance belongs strictly to the stream and sample rate it was
+    /// calibrated on, so another stream or rate must be calibrated separately.
+    fn sibling(&self, sample_rate_hz: f64) -> PyResult<Self> {
+        if self.inner.is_asr_calibrated() {
+            return Err(PyValueError::new_err(
+                "cannot spawn a sibling from an ASR-calibrated artifact pipeline; \
+                 calibrate a pipeline for that stream and sample rate",
+            ));
+        }
+        let mut cfg = *self.inner.config();
+        cfg.sample_rate_hz = sample_rate_hz;
+        let inner = fluctara_signal::artifact::ArtifactPipeline::new(cfg)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Self { inner })
     }
 
     fn calibrate_asr(&mut self, py: Python<'_>, baseline_channels: Vec<Vec<f64>>) -> PyResult<()> {

@@ -68,10 +68,17 @@ Online Artifact Conditioning
 
 Callers may opt in to attaching a real-time multi-channel artifact pipeline
 (``fluctara_signal::ArtifactPipeline``, ``fluctara_closedloop::ClosedLoopArtifactGate``,
-PyO3 ``fluctara_engine.RustArtifactPipeline``, or WebAssembly ``WasmArtifactPipeline``)
+PyO3 ``fluctara_engine.RustArtifactPipeline``, a ``(sample_rate_hz) -> pipeline`` factory
+callable, or WebAssembly ``WasmArtifactPipeline``)
 via ``ClosedLoopCoordinator.attach_artifact_pipeline`` (honoured by both
 ``ClosedLoopCoordinator.on_data`` and ``SessionOrchestrator``; live device adapters
-do not attach a pipeline or emit ``imu_channels`` by default yet). Blocks run causally
+do not attach a pipeline or emit ``imu_channels`` by default yet). Each EEG stream
+follows its own declared ``sample_rate`` via ``RustArtifactPipeline.sibling(sample_rate_hz)``
+or the attached factory (bounded per-stream LRU cache ``MAX_EEG_RING_STREAMS``, cleared on
+``start()``, stream unplug, and biometric erasure); unusable rates, rates outside
+``100–4,000 Hz``, fixed-rate pipelines without ``sibling()``, and rate or stream mismatches
+against an ASR-calibrated ``>= 8``-channel pipeline fail closed as ``error_veto`` while
+preserving cardiac RR intervals. Blocks run causally
 through an adaptive 50/60 Hz (+ sub-Nyquist harmonics) notch bank (``Q = 35`` DF2T
 biquads, ``< 0.05 rad`` worst-case ``1–35 Hz`` skew, ``>= 0.5 s`` ring-accumulated
 symmetric Goertzel auto-lock across ``25``-sample and larger packets), a causally

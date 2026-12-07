@@ -719,3 +719,485 @@ def test_imu_head_reorientations_without_artefact_stay_bounded_and_stillness_gat
         if s_idx >= 17 * 256:
             still_max = max(still_max, float(rep["imu_cancelled_rms"]))
     assert still_max == 0.0
+
+
+def test_artifact_pipeline_sample_rate_and_sibling_refuse_calibrated_asr() -> None:
+    """RustArtifactPipeline exposes sample_rate and builds config-preserving siblings."""
+    pipe = fluctara_engine.RustArtifactPipeline(
+        256.0,
+        4,
+        imu_axes=3,
+        mains_mode="50hz",
+        options={"amplitude_threshold_uv": 200.0},
+    )
+    assert pipe.sample_rate == 256.0
+
+    sib = pipe.sibling(500.0)
+    assert sib.sample_rate == 500.0
+    assert sib.n_channels() == 4
+    assert sib.imu_axes() == 3
+    assert sib.active_mains_hz() == 50.0
+    # Preserved 200 uV amplitude threshold admits a 170 uV peak-to-peak sine (default 150 vetoes).
+    t = np.arange(250, dtype=np.float64) / 500.0
+    eeg = [(85.0 * np.sin(2.0 * math.pi * 10.0 * t)).tolist() for _ in range(4)]
+    imu = [[0.0] * 250 for _ in range(3)]
+    _cleaned, rep = sib.process_block(eeg, imu)
+    assert rep["block_vetoed"] is False
+
+    for bad_rate in (64.0, 5000.0, float("nan")):
+        with pytest.raises(ValueError, match="sample_rate_hz"):
+            pipe.sibling(bad_rate)
+
+    # Uncalibrated 8-ch pipeline may spawn a sibling; calibrated Online ASR refuses fail-closed.
+    pipe8 = fluctara_engine.RustArtifactPipeline(250.0, 8, imu_axes=0, mains_mode="off")
+    assert pipe8.sample_rate == 250.0
+    assert pipe8.sibling(500.0).sample_rate == 500.0
+
+    rng = np.random.default_rng(42)
+    baseline = (10.0 * rng.standard_normal((8, 600))).tolist()
+    pipe8.calibrate_asr(baseline)
+    assert pipe8.is_asr_calibrated() is True
+    with pytest.raises(ValueError, match="ASR-calibrated"):
+        pipe8.sibling(500.0)
+    with pytest.raises(ValueError, match="ASR-calibrated"):
+        pipe8.sibling(250.0)
+
+
+def test_coordinator_artifact_pipeline_follows_non_256hz_stream_rates_and_signal_frames() -> None:
+    """Attached 256 Hz pipeline follows 200 Hz SignalFrames and 500 Hz dict/orchestrator streams."""
+    from fluctara.devices.frames import SignalChannel, SignalFrameFactory
+    from fluctara.sessions.models import SessionState
+    from fluctara.sessions.orchestrator import SessionOrchestrator
+
+    class _RecordingEvs:
+        def __init__(self) -> None:
+            self.samples: list[float] = []
+            self.target_hz: float | None = None
+
+        def set_target(self, hz: float) -> None:
+            self.target_hz = hz
+
+        def add_sample(self, v: float) -> dict[str, float]:
+            self.samples.append(v)
+            return {"evs_score": 0.75}
+
+        def retune(self, sample_rate: float) -> None:
+            self.sample_rate = sample_rate
+
+    class _StubBio:
+        def __init__(self) -> None:
+            self.rr: list[float] = []
+
+        def add_rr_interval(self, ms: float) -> None:
+            self.rr.append(ms)
+
+        def eeg_band_powers(
+            self, _window: list[float], sample_rate: float | None = None
+        ) -> dict[str, float]:
+            del sample_rate
+            return {"delta": 0.0, "theta": 0.9, "alpha": 0.1, "beta": 0.0, "smr": 0.0}
+
+        def analyze_hrv(self) -> None:
+            return None
+
+    class _StubLoop:
+        def evaluate_rules(self, _vec: list[float], _elapsed: float) -> list[dict[str, Any]]:
+            return [{"rule": "focus_low_smr", "param_index": 0, "delta": 0.5}]
+
+    # 1. Canonical 200 Hz SignalFrame (Ganglion rate): 10 Hz alpha + 28 Hz beta + 50 Hz mains hum.
+    # At 256 Hz (wrong rate), 50 Hz appears at 64 Hz (no lock) and 28 Hz at 35.84 Hz (EMG veto).
+    fs_200 = 200.0
+    t_200 = np.arange(200, dtype=np.float64) / fs_200
+    eeg_200 = [
+        (
+            10.0 * np.sin(2.0 * math.pi * 10.0 * t_200)
+            + 14.0 * np.sin(2.0 * math.pi * 28.0 * t_200)
+            + 22.0 * np.sin(2.0 * math.pi * 50.0 * t_200)
+        ).tolist()
+        for _ in range(4)
+    ]
+    frame_factory = SignalFrameFactory(
+        stream_id="ganglion-200",
+        source_id="ganglion-200",
+        source_kind="brainflow.ganglion",
+        channels=[SignalChannel(f"eeg_{i}", "eeg.potential", "uV") for i in range(4)],
+        sample_rate_hz=fs_200,
+        epoch_id="epoch-200",
+        simulated=True,
+        uncertainty_ns=0,
+    )
+    frame_200 = frame_factory.build(eeg_200, ticks=0, sequence=1)
+
+    coord_200 = ClosedLoopCoordinator(base_frequency=10.0)
+    evs_200 = _RecordingEvs()
+    coord_200.configure(evs=evs_200, bio=_StubBio(), loop_engine=_StubLoop())
+    coord_200.attach_artifact_pipeline(
+        fluctara_engine.RustArtifactPipeline(
+            256.0,
+            4,
+            imu_axes=0,
+            mains_mode="auto",
+            options={"emg_ratio_threshold": 1.2},
+        )
+    )
+    coord_200.start()
+    outcome_200 = coord_200.ingest_sensor_frame(frame_200)
+    assert outcome_200["admitted"] is True
+    rep_200 = coord_200.last_artifact_report
+    assert rep_200 is not None
+    assert rep_200["block_vetoed"] is False
+    assert rep_200["active_mains_hz"] == 50.0
+    assert len(evs_200.samples) == 200
+
+    # 2. 500 Hz stream via ClosedLoopCoordinator.on_data and SessionOrchestrator._tick_adapting.
+    # At 256 Hz (wrong rate), 60 Hz mains appears at 30.72 Hz and never locks 60 Hz.
+    fs_500 = 500.0
+    t_500 = np.arange(500, dtype=np.float64) / fs_500
+    imu_500 = np.sin(2.0 * math.pi * 1.5 * t_500)
+    zeros_500 = np.zeros(500, dtype=np.float64)
+    pkt_500 = {
+        "stream_id": "muse-500",
+        "sample_rate": fs_500,
+        "eeg_channels": [
+            (
+                10.0 * np.sin(2.0 * math.pi * 10.0 * t_500)
+                + 24.0 * np.sin(2.0 * math.pi * 60.0 * t_500)
+                + 10.0 * imu_500
+            ).tolist()
+            for _ in range(4)
+        ],
+        "imu_channels": [imu_500.tolist(), zeros_500.tolist(), zeros_500.tolist()],
+        "rr_intervals_ms": [810.0],
+    }
+
+    coord_500 = ClosedLoopCoordinator(base_frequency=10.0)
+    evs_500 = _RecordingEvs()
+    bio_500 = _StubBio()
+    coord_500.configure(evs=evs_500, bio=bio_500, loop_engine=_StubLoop())
+    coord_500.attach_artifact_pipeline(
+        fluctara_engine.RustArtifactPipeline(256.0, 4, imu_axes=3, mains_mode="auto")
+    )
+    coord_500.start()
+    evt_500 = coord_500.on_data(pkt_500)
+    assert evt_500 is not None
+    rep_500 = coord_500.last_artifact_report
+    assert rep_500 is not None
+    assert rep_500["block_vetoed"] is False
+    assert rep_500["active_mains_hz"] == 60.0
+    assert len(evs_500.samples) == 500
+    assert bio_500.rr == [810.0]
+
+    # SessionOrchestrator honours the same rate-aware pipeline path at 500 Hz.
+    orch_evs = _RecordingEvs()
+    orch_bio = _StubBio()
+    coord_orch = ClosedLoopCoordinator(base_frequency=10.0)
+    coord_orch.configure(evs=orch_evs, bio=orch_bio, loop_engine=_StubLoop())
+    coord_orch.attach_artifact_pipeline(
+        fluctara_engine.RustArtifactPipeline(256.0, 4, imu_axes=3, mains_mode="auto")
+    )
+    coord_orch.start()
+    orch = SessionOrchestrator()
+    orch.configure(evs=orch_evs, bio=orch_bio, coordinator=coord_orch)
+    orch._state = SessionState.ADAPTING
+    orch._entraining_start = 0.0
+    tel = orch._tick_adapting(pkt_500)
+    assert tel["state"] == SessionState.ENTRAINING.value
+    assert coord_orch.last_artifact_report is not None
+    assert coord_orch.last_artifact_report["block_vetoed"] is False
+    assert coord_orch.last_artifact_report["active_mains_hz"] == 60.0
+    assert len(orch_evs.samples) == 500
+    assert orch_bio.rr == [810.0]
+
+
+def test_coordinator_artifact_pipeline_isolates_rates_lru_unplug_and_erasure() -> None:
+    """Per-stream artefact pipelines stay isolated across rates, changes, LRU, unplug, erasure."""
+    coord = ClosedLoopCoordinator(base_frequency=10.0)
+    # Without an attached pipeline, clean_eeg_packet returns untouched even with EEG present.
+    untouched, vetoed = coord.clean_eeg_packet({"eeg_channels": [[1.0] * 16]})
+    assert vetoed is False and untouched["eeg_channels"] == [[1.0] * 16]
+
+    pipe_256 = fluctara_engine.RustArtifactPipeline(256.0, 4, imu_axes=0, mains_mode="auto")
+    coord.attach_artifact_pipeline(pipe_256)
+    coord.start()
+
+    def _sine_pkt(stream_id: str, fs: float, mains_hz: float) -> dict[str, Any]:
+        n = int(fs)
+        t = np.arange(n, dtype=np.float64) / fs
+        eeg = [
+            (
+                10.0 * np.sin(2.0 * math.pi * 10.0 * t)
+                + 24.0 * np.sin(2.0 * math.pi * mains_hz * t)
+            ).tolist()
+            for _ in range(4)
+        ]
+        return {"stream_id": stream_id, "sample_rate": fs, "eeg_channels": eeg}
+
+    # Primary stream matches attached 256 Hz across two consecutive packets.
+    _, v1 = coord.clean_eeg_packet(_sine_pkt("primary", 256.0, 50.0))
+    _, v2 = coord.clean_eeg_packet(_sine_pkt("primary", 256.0, 50.0))
+    assert v1 is False and v2 is False
+    assert pipe_256.active_mains_hz() == 50.0
+
+    # Concurrent 200 Hz (50 Hz mains) and 500 Hz (60 Hz mains) streams lock independently.
+    _, v200 = coord.clean_eeg_packet(_sine_pkt("ganglion", 200.0, 50.0))
+    assert v200 is False
+    assert coord.last_artifact_report is not None
+    assert coord.last_artifact_report["active_mains_hz"] == 50.0
+
+    _, v500 = coord.clean_eeg_packet(_sine_pkt("muse", 500.0, 60.0))
+    assert v500 is False
+    assert coord.last_artifact_report is not None
+    assert coord.last_artifact_report["active_mains_hz"] == 60.0
+
+    # Primary stream changes rate 256 -> 500 Hz: retires primary, spawns 500 Hz sibling, reuses it.
+    _, v_chg1 = coord.clean_eeg_packet(_sine_pkt("primary", 500.0, 60.0))
+    _, v_chg2 = coord.clean_eeg_packet(_sine_pkt("primary", 500.0, 60.0))
+    assert v_chg1 is False and v_chg2 is False
+    assert coord.last_artifact_report is not None
+    assert coord.last_artifact_report["active_mains_hz"] == 60.0
+
+    # Exceeding MAX_EEG_RING_STREAMS evicts the least recently used stream pipeline.
+    for idx in range(coord.MAX_EEG_RING_STREAMS + 2):
+        _, v_lru = coord.clean_eeg_packet(_sine_pkt(f"s-{idx}", 250.0, 50.0))
+        assert v_lru is False
+    assert len(coord._artifact_streams) == coord.MAX_EEG_RING_STREAMS
+
+    # Unplug removes a cached stream and retires an active primary stream.
+    coord.unplug_sensor_stream("s-17")
+    assert ("stream", "s-17") not in coord._artifact_streams
+
+    coord.start()
+    _, v_prim = coord.clean_eeg_packet(_sine_pkt("live-primary", 256.0, 50.0))
+    assert v_prim is False
+    coord.unplug_sensor_stream("live-primary")
+    assert coord._artifact_primary != ("stream", "live-primary")
+
+    # Local erasure clears cached per-stream pipelines, resets the attached pipeline, drops report.
+    _, v_sec = coord.clean_eeg_packet(_sine_pkt("erasure-sec", 500.0, 60.0))
+    assert v_sec is False
+    assert coord.last_artifact_report is not None
+    coord._reset_erased_local()
+    assert coord.last_artifact_report is None
+    assert len(coord._artifact_streams) == 0
+    assert pipe_256.active_mains_hz() is None
+
+
+def test_coordinator_artifact_pipeline_callable_factory_follows_rates_and_evicts_lru() -> None:
+    """A callable (sample_rate_hz) -> pipeline factory creates, caches, and evicts per stream."""
+    built: list[float] = []
+
+    def _factory(fs: float) -> fluctara_engine.RustArtifactPipeline:
+        built.append(fs)
+        return fluctara_engine.RustArtifactPipeline(fs, 4, imu_axes=0, mains_mode="auto")
+
+    coord = ClosedLoopCoordinator(base_frequency=10.0)
+    coord.attach_artifact_pipeline(_factory)
+    coord.start()
+
+    # Legacy dict without sample_rate uses LEGACY_EEG_SAMPLE_RATE_HZ (256.0).
+    t256 = np.arange(256, dtype=np.float64) / 256.0
+    eeg256 = [(10.0 * np.sin(2.0 * math.pi * 10.0 * t256)).tolist() for _ in range(4)]
+    _, v_legacy = coord.clean_eeg_packet({"eeg_channels": eeg256})
+    assert v_legacy is False
+    assert built == [256.0]
+
+    # Non-256 Hz stream builds once and reuses on second packet; rate change rebuilds.
+    t500 = np.arange(500, dtype=np.float64) / 500.0
+    eeg500 = [
+        (
+            10.0 * np.sin(2.0 * math.pi * 10.0 * t500) + 24.0 * np.sin(2.0 * math.pi * 60.0 * t500)
+        ).tolist()
+        for _ in range(4)
+    ]
+    _, v500_a = coord.clean_eeg_packet(
+        {"stream_id": "s1", "sample_rate": 500.0, "eeg_channels": eeg500}
+    )
+    _, v500_b = coord.clean_eeg_packet(
+        {"stream_id": "s1", "sample_rate": 500.0, "eeg_channels": eeg500}
+    )
+    assert v500_a is False and v500_b is False
+    assert built == [256.0, 500.0]
+    assert coord.last_artifact_report is not None
+    assert coord.last_artifact_report["active_mains_hz"] == 60.0
+
+    # Rate change on s1 rebuilds for 200 Hz.
+    t200 = np.arange(200, dtype=np.float64) / 200.0
+    eeg200 = [(10.0 * np.sin(2.0 * math.pi * 10.0 * t200)).tolist() for _ in range(4)]
+    _, v200 = coord.clean_eeg_packet(
+        {"stream_id": "s1", "sample_rate": 200.0, "eeg_channels": eeg200}
+    )
+    assert v200 is False
+    assert built == [256.0, 500.0, 200.0]
+
+    # LRU cap bounds factory-built streams, and start/erasure clear cleanly on callables.
+    for idx in range(coord.MAX_EEG_RING_STREAMS + 2):
+        _, v_lru = coord.clean_eeg_packet(
+            {"stream_id": f"f-{idx}", "sample_rate": 250.0, "eeg_channels": eeg200}
+        )
+        assert v_lru is False
+    assert len(coord._artifact_streams) == coord.MAX_EEG_RING_STREAMS
+    coord._reset_erased_local()
+    assert len(coord._artifact_streams) == 0
+
+
+def test_coordinator_artifact_pipeline_fails_closed_on_bad_rate_asr_and_fixed_stub() -> None:
+    """Unusable rates, <100 Hz rates, ASR mismatches, and fixed stubs veto EEG but preserve RR."""
+
+    class _StubBio:
+        def __init__(self) -> None:
+            self.rr: list[float] = []
+
+        def add_rr_interval(self, ms: float) -> None:
+            self.rr.append(ms)
+
+        def eeg_band_powers(
+            self, _window: list[float], sample_rate: float | None = None
+        ) -> dict[str, float]:
+            del sample_rate
+            return {"delta": 0.0, "theta": 0.5, "alpha": 0.5, "beta": 0.0, "smr": 0.0}
+
+        def analyze_hrv(self) -> None:
+            return None
+
+    class _FixedRateStub:
+        sample_rate = 256.0
+
+        def process_block(
+            self, eeg: list[list[float]], _imu: list[list[float]] | None = None
+        ) -> tuple[list[list[float]], dict[str, Any]]:
+            return eeg, {"mode": "channel_micro_veto_fallback", "block_vetoed": False}
+
+        def reset(self) -> None:
+            return None
+
+    class _RatelessStub:
+        def process_block(
+            self, eeg: list[list[float]], _imu: list[list[float]] | None = None
+        ) -> tuple[list[list[float]], dict[str, Any]]:
+            return eeg, {"mode": "channel_micro_veto_fallback", "block_vetoed": False}
+
+        def reset(self) -> None:
+            return None
+
+    # 1. Unusable rates (NaN, 32 Hz) and out-of-pipeline-domain rate (64 Hz < 100 Hz).
+    bio = _StubBio()
+    coord = ClosedLoopCoordinator(base_frequency=10.0)
+    coord.configure(bio=bio)
+    coord.attach_artifact_pipeline(
+        fluctara_engine.RustArtifactPipeline(256.0, 4, imu_axes=0, mains_mode="off")
+    )
+    coord.start()
+    eeg4 = [[5.0] * 32 for _ in range(4)]
+
+    for bad_rate, rr_val, expected_err in (
+        (float("nan"), 801.0, "unusable"),
+        (32.0, 802.0, "unusable"),
+        (64.0, 803.0, "sample_rate_hz"),
+    ):
+        assert (
+            coord.on_data(
+                {
+                    "stream_id": "bad-rate",
+                    "sample_rate": bad_rate,
+                    "eeg_channels": eeg4,
+                    "rr_intervals_ms": [rr_val],
+                }
+            )
+            is None
+        )
+        rep = coord.last_artifact_report
+        assert rep is not None
+        assert rep["mode"] == "error_veto"
+        assert rep["block_vetoed"] is True
+        assert expected_err in str(rep.get("error", ""))
+    assert bio.rr == [801.0, 802.0, 803.0]
+
+    # 2. ASR-calibrated 8-ch pipeline at 250 Hz refuses 500 Hz fail-closed without poisoning
+    # the primary slot, accepts 250 Hz on primary in online_asr mode, and refuses a second stream.
+    rng = np.random.default_rng(7)
+    pipe8 = fluctara_engine.RustArtifactPipeline(250.0, 8, imu_axes=0, mains_mode="off")
+    pipe8.calibrate_asr((10.0 * rng.standard_normal((8, 600))).tolist())
+    bio_asr = _StubBio()
+    coord_asr = ClosedLoopCoordinator(base_frequency=10.0)
+    coord_asr.configure(bio=bio_asr)
+    coord_asr.attach_artifact_pipeline(pipe8)
+    coord_asr.start()
+    eeg8 = (8.0 * rng.standard_normal((8, 64))).tolist()
+
+    assert (
+        coord_asr.on_data(
+            {
+                "stream_id": "wrong-rate",
+                "sample_rate": 500.0,
+                "eeg_channels": eeg8,
+                "rr_intervals_ms": [811.0],
+            }
+        )
+        is None
+    )
+    assert coord_asr.last_artifact_report is not None
+    assert coord_asr.last_artifact_report["mode"] == "error_veto"
+    assert coord_asr.last_artifact_report["block_vetoed"] is True
+    assert "ASR-calibrated" in str(coord_asr.last_artifact_report.get("error", ""))
+
+    # Valid 250 Hz primary still succeeds in online_asr mode after the refused 500 Hz packet.
+    _, veto_ok = coord_asr.clean_eeg_packet(
+        {"stream_id": "cap-250", "sample_rate": 250.0, "eeg_channels": eeg8}
+    )
+    assert veto_ok is False
+    assert coord_asr.last_artifact_report is not None
+    assert coord_asr.last_artifact_report["mode"] == "online_asr"
+
+    # A second headset at 250 Hz cannot reuse the primary headset's ASR calibration.
+    assert (
+        coord_asr.on_data(
+            {
+                "stream_id": "second-headset",
+                "sample_rate": 250.0,
+                "eeg_channels": eeg8,
+                "rr_intervals_ms": [812.0],
+            }
+        )
+        is None
+    )
+    assert coord_asr.last_artifact_report is not None
+    assert coord_asr.last_artifact_report["mode"] == "error_veto"
+    assert coord_asr.last_artifact_report["block_vetoed"] is True
+    assert bio_asr.rr == [811.0, 812.0]
+
+    # 3. Fixed-rate pipeline without sibling() vetoes mismatched rate fail-closed.
+    bio_stub = _StubBio()
+    coord_stub = ClosedLoopCoordinator(base_frequency=10.0)
+    coord_stub.configure(bio=bio_stub)
+    coord_stub.attach_artifact_pipeline(_FixedRateStub())
+    coord_stub.start()
+    _, v_ok = coord_stub.clean_eeg_packet(
+        {"stream_id": "s0", "sample_rate": 256.0, "eeg_channels": eeg4}
+    )
+    assert v_ok is False
+    assert (
+        coord_stub.on_data(
+            {
+                "stream_id": "s0",
+                "sample_rate": 500.0,
+                "eeg_channels": eeg4,
+                "rr_intervals_ms": [820.0],
+            }
+        )
+        is None
+    )
+    assert coord_stub.last_artifact_report is not None
+    assert coord_stub.last_artifact_report["mode"] == "error_veto"
+    assert coord_stub.last_artifact_report["block_vetoed"] is True
+    assert bio_stub.rr == [820.0]
+
+    # 4. Rate-less stub without sibling() handles its primary stream and refuses a second stream.
+    coord_rateless = ClosedLoopCoordinator(base_frequency=10.0)
+    coord_rateless.attach_artifact_pipeline(_RatelessStub())
+    coord_rateless.start()
+    _, v_r1 = coord_rateless.clean_eeg_packet({"stream_id": "r1", "eeg_channels": eeg4})
+    assert v_r1 is False
+    _, v_r2 = coord_rateless.clean_eeg_packet({"stream_id": "r2", "eeg_channels": eeg4})
+    assert v_r2 is True
+    assert coord_rateless.last_artifact_report is not None
+    assert coord_rateless.last_artifact_report["mode"] == "error_veto"
