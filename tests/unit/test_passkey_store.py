@@ -31,6 +31,7 @@ class _CredentialFields(TypedDict, total=False):
     backed_up: bool
     transports: list[str]
     label: str
+    attestation_fmt: str
     now: int | None
 
 
@@ -45,6 +46,7 @@ class _Credential(TypedDict):
     backed_up: bool
     transports: list[str]
     label: str
+    attestation_fmt: NotRequired[str]
     now: NotRequired[int | None]
 
 
@@ -53,6 +55,7 @@ def _add(
     credential_id: bytes = b"credential-1",
     **overrides: Unpack[_CredentialFields],
 ) -> None:
+    """Insert a baseline passkey credential with optional field overrides."""
     values: _Credential = {
         "credential_id": credential_id,
         "user_id": "user-1",
@@ -77,9 +80,15 @@ def test_authentication_challenges_stay_inside_the_cap(monkeypatch: pytest.Monke
         store.begin_challenge("authentication", None, now=100)
     assert store.count_challenges("authentication") == 3
     assert store.count_challenges("registration") == 1
+    assert store.count_challenges() == 4
     newest, _ = store.begin_challenge("authentication", None, now=100)
     assert store.count_challenges("authentication") == 3
     assert store.consume_challenge(newest, "authentication", now=100) is not None
+
+    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", -1)
+    empty_cap_store = PasskeyStore()
+    empty_cap_store.begin_challenge("authentication", None, now=200)
+    assert empty_cap_store.count_challenges("authentication") == 0
 
 
 def test_one_client_cannot_fill_the_authentication_table(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,6 +143,7 @@ def test_a_ceremony_survives_1024_challenges_from_another_source(
 
 
 def test_challenge_is_random_purpose_bound_and_one_use() -> None:
+    """Issued challenges carry 32 random bytes, bind epoch, and succeed only once."""
     store = PasskeyStore()
     token, challenge = store.begin_challenge("registration", "user-1", now=100)
     second_token, second_challenge = store.begin_challenge("registration", "user-1", now=100)
@@ -150,6 +160,7 @@ def test_challenge_is_random_purpose_bound_and_one_use() -> None:
 
 
 def test_wrong_purpose_consumes_challenge_and_expiry_is_fail_closed() -> None:
+    """Mismatched ceremony purposes burn the token, and expired challenges return None."""
     store = PasskeyStore()
     wrong_token, _ = store.begin_challenge("registration", "user-1", now=100)
     assert store.consume_challenge(wrong_token, "authentication", now=101) is None
@@ -167,6 +178,7 @@ def test_wrong_purpose_consumes_challenge_and_expiry_is_fail_closed() -> None:
 
 
 def test_concurrent_challenge_consumers_have_exactly_one_winner() -> None:
+    """Concurrent attempts to consume one challenge yield exactly one winner."""
     store = PasskeyStore()
     token, _ = store.begin_challenge("authentication", "user-1", now=100)
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -189,11 +201,18 @@ def test_concurrent_challenge_consumers_have_exactly_one_winner() -> None:
     ],
 )
 def test_invalid_challenge_inputs_are_rejected(purpose: str, user_id: str | None) -> None:
+    """Invalid purpose, user identifier, or client_key inputs raise ValueError."""
+    store = PasskeyStore()
     with pytest.raises(ValueError):
-        PasskeyStore().begin_challenge(purpose, user_id)
+        store.begin_challenge(purpose, user_id)
+    with pytest.raises(ValueError, match="invalid passkey challenge client"):
+        store.begin_challenge("authentication", None, client_key="")
+    with pytest.raises(ValueError, match="invalid passkey challenge client"):
+        store.begin_challenge("authentication", None, client_key="x" * 65)
 
 
 def test_security_epoch_rotation_invalidates_only_owned_registration_challenges() -> None:
+    """Rotating one account's epoch invalidates only its own epoch-bound ceremonies."""
     store = PasskeyStore()
     owned, _ = store.begin_challenge("registration", "user-1", now=100)
     foreign, _ = store.begin_challenge("registration", "user-2", now=100)
@@ -220,6 +239,7 @@ def test_security_epoch_rotation_invalidates_only_owned_registration_challenges(
 
 
 def test_registration_start_rejects_an_intervening_epoch_rotation() -> None:
+    """Stale or negative expected_security_epoch values fail before persisting a ceremony."""
     store = PasskeyStore()
     observed = store.security_epoch("user-1")
     store.rotate_security_epoch("user-1")
@@ -240,6 +260,7 @@ def test_registration_start_rejects_an_intervening_epoch_rotation() -> None:
 
 @pytest.mark.parametrize("user_id", ["", "x" * 129])
 def test_invalid_security_epoch_user_is_rejected(user_id: str) -> None:
+    """Empty or oversized user identifiers are refused by security_epoch helpers."""
     store = PasskeyStore()
     with pytest.raises(ValueError, match="security-epoch user"):
         store.security_epoch(user_id)
@@ -248,6 +269,7 @@ def test_invalid_security_epoch_user_is_rejected(user_id: str) -> None:
 
 
 def test_epoch_rotation_rolls_back_without_losing_challenge() -> None:
+    """An aborted SQLite write during epoch rotation rolls back without breaking challenges."""
     store = PasskeyStore()
     token, _ = store.begin_challenge("registration", "user-1", now=100)
     store._conn().execute(
@@ -267,6 +289,7 @@ def test_epoch_rotation_rolls_back_without_losing_challenge() -> None:
 
 @pytest.mark.parametrize("stored", ["corrupt", -1])
 def test_corrupt_security_epoch_fails_closed(stored: object) -> None:
+    """Non-integer or negative stored security_epoch values raise RuntimeError."""
     store = PasskeyStore()
     store._conn().execute(
         "INSERT INTO passkey_security_epochs (user_id, security_epoch) VALUES ('user-1', ?)",
@@ -279,6 +302,7 @@ def test_corrupt_security_epoch_fails_closed(stored: object) -> None:
 
 
 def test_security_epoch_refuses_sqlite_integer_overflow() -> None:
+    """Epoch rotation refuses to overflow the signed 64-bit SQLite integer maximum."""
     store = PasskeyStore()
     store._conn().execute(
         "INSERT INTO passkey_security_epochs (user_id, security_epoch) VALUES ('user-1', ?)",
@@ -291,6 +315,7 @@ def test_security_epoch_refuses_sqlite_integer_overflow() -> None:
 
 
 def test_legacy_unbound_registration_challenge_fails_closed(tmp_path: Path) -> None:
+    """Pre-migration registration challenges lacking a bound epoch fail closed on consume."""
     db_path = tmp_path / "legacy-auth.db"
     token = "legacy-registration-token"
     with sqlite3.connect(db_path) as conn:
@@ -309,6 +334,7 @@ def test_legacy_unbound_registration_challenge_fails_closed(tmp_path: Path) -> N
 
 
 def test_invalid_consume_inputs_do_not_raise() -> None:
+    """Malformed consume_challenge arguments return None instead of raising."""
     store = PasskeyStore()
     assert store.consume_challenge("", "registration") is None
     assert store.consume_challenge("x" * 257, "registration") is None
@@ -316,6 +342,7 @@ def test_invalid_consume_inputs_do_not_raise() -> None:
 
 
 def test_credentials_persist_without_private_key_material(tmp_path: Path) -> None:
+    """Persisted credentials round-trip across store restarts with only public key bytes."""
     db_path = tmp_path / "auth.db"
     first = PasskeyStore(db_path)
     _add(first)
@@ -338,6 +365,7 @@ def test_credentials_persist_without_private_key_material(tmp_path: Path) -> Non
 
 
 def test_list_is_owner_scoped_and_delete_checks_owner() -> None:
+    """Listing orders by creation time per owner and deletion enforces credential ownership."""
     store = PasskeyStore()
     _add(store, b"second", now=200, label="Phone")
     _add(store, b"first", now=100)
@@ -353,6 +381,7 @@ def test_list_is_owner_scoped_and_delete_checks_owner() -> None:
 
 
 def test_duplicate_credential_id_is_rejected() -> None:
+    """Inserting a duplicate credential_id fails with sqlite3.IntegrityError."""
     store = PasskeyStore()
     _add(store)
     with pytest.raises(sqlite3.IntegrityError):
@@ -379,16 +408,20 @@ _INVALID_CREDENTIALS: list[_CredentialCase] = [
     {"transports": ["telepathy"]},
     {"label": ""},
     {"label": "x" * 65},
+    {"attestation_fmt": "   "},
+    {"attestation_fmt": "x" * 65},
 ]
 
 
 @pytest.mark.parametrize("overrides", _INVALID_CREDENTIALS)
 def test_invalid_credential_state_is_rejected(overrides: _CredentialCase) -> None:
+    """Invalid credential fields fail validation before reaching SQLite."""
     with pytest.raises(ValueError):
         _add(PasskeyStore(), **overrides)
 
 
 def test_transports_are_deduplicated_and_sorted() -> None:
+    """Stored authenticator transports are deduplicated and deterministically sorted."""
     store = PasskeyStore()
     _add(store, transports=["usb", "internal", "usb"])
     item = store.get_credential(b"credential-1")
@@ -397,6 +430,7 @@ def test_transports_are_deduplicated_and_sorted() -> None:
 
 
 def test_authentication_counter_update_is_compare_and_swap() -> None:
+    """Sign-count advancement succeeds only when the stored counter matches expected_sign_count."""
     store = PasskeyStore()
     _add(store, sign_count=4)
     assert store.mark_authenticated(
@@ -426,6 +460,7 @@ def test_authentication_counter_update_is_compare_and_swap() -> None:
 
 
 def test_challenge_consume_rolls_back_when_sqlite_aborts() -> None:
+    """An aborted SQLite delete during consume_challenge rolls back cleanly."""
     store = PasskeyStore()
     token, _ = store.begin_challenge("registration", "user-1", now=100)
     store._conn().execute(
@@ -441,6 +476,7 @@ def test_challenge_consume_rolls_back_when_sqlite_aborts() -> None:
 
 
 def test_corrupted_transport_shape_is_detected() -> None:
+    """Corrupted transports raise RuntimeError and corrupted challenge metadata fails closed."""
     store = PasskeyStore()
     _add(store)
     store._conn().execute(
@@ -451,8 +487,20 @@ def test_corrupted_transport_shape_is_detected() -> None:
     with pytest.raises(RuntimeError, match="transports"):
         store.get_credential(b"credential-1")
 
+    corrupt_values: tuple[object, ...] = (b"\xde\xad\xbe\xef", "{not-json", "[1, 2]")
+    for bad_metadata in corrupt_values:
+        token, _ = store.begin_challenge("registration", "user-1", now=100)
+        token_hash = hashlib.sha256(token.encode("utf-8")).digest()
+        store._conn().execute(
+            "UPDATE passkey_challenges SET metadata_json = ? WHERE token_hash = ?",
+            (bad_metadata, token_hash),
+        )
+        store._conn().commit()
+        assert store.consume_challenge(token, "registration", now=101) is None
+
 
 def test_close_handles_memory_and_file_connections(tmp_path: Path) -> None:
+    """Closing handles both in-memory and file-backed stores idempotently."""
     PasskeyStore().close()
     file_store = PasskeyStore(tmp_path / "auth.db")
     file_store.close()
