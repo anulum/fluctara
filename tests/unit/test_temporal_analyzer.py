@@ -35,6 +35,7 @@ import pytest
 
 from fluctara.temporal import analyzer as temporal_engine
 from fluctara.temporal.analyzer import TemporalAnalyzer, _classify_timescale
+from tests.unit._module_copy import fresh_copy
 from tests.unit._perf_budget import perf_budget
 
 
@@ -264,6 +265,14 @@ class TestTemporalNumpyFallback:
         for i in range(600):
             eng.ingest("p", math.sin(2 * math.pi * i / 16), float(i))
         assert eng.welch_psd("p", segment_len=256) is None
+
+        without = fresh_copy(temporal_engine, monkeypatch, modules={"fluctara_engine": None})
+        assert without._HAS_RUST is False
+        fallback = without.TemporalAnalyzer()
+        for i in range(80):
+            fallback.ingest("p", math.sin(2 * math.pi * i / 16), float(i))
+        assert fallback.detect_cycles("p")
+        assert fallback.welch_psd("p", segment_len=32) is None
 
 
 class TestRustPythonParity:

@@ -128,6 +128,10 @@ def test_update_goal() -> None:
     assert updated is not None
     assert updated.achieved is True
     assert eng.update_goal("u1", "nonexistent", 1.0) is None
+    assert eng.update_goal("intruder", g.goal_id, 9.0) is None
+    assert eng.get_goals("intruder") == []
+    assert eng.get_history("intruder") == []
+    assert g.current_value == 5.0
 
 
 def test_milestone_insight() -> None:
@@ -153,10 +157,25 @@ def test_dismiss_insight() -> None:
     insights = eng.get_insights("u1")
     assert len(insights) >= 1
     iid = insights[0]["insight_id"]
+    assert eng.dismiss_insight("intruder", iid) is False
+    assert eng.get_insights("intruder") == []
     assert eng.dismiss_insight("u1", iid) is True
     assert eng.dismiss_insight("u1", "nonexistent") is False
     remaining = eng.get_insights("u1")
     assert all(i["insight_id"] != iid for i in remaining)
+
+    # Dismissing the newest insight must not starve older active insights under limit=1.
+    for _ in range(3):
+        eng.record_session(_rec(user_id="u2", completed=False))
+    for _ in range(2):
+        eng.record_session(_rec(user_id="u2", completed=True))
+    top = eng.get_insights("u2", limit=1)
+    assert len(top) == 1
+    assert top[0]["insight_type"] == "milestone"
+    assert eng.dismiss_insight("u2", top[0]["insight_id"]) is True
+    next_active = eng.get_insights("u2", limit=1)
+    assert len(next_active) == 1
+    assert next_active[0]["insight_type"] == "warning"
 
 
 def test_top_protocols() -> None:
@@ -262,7 +281,9 @@ class TestStreakAndGoals:
     """Streak counting across calendar days and goal-progress units."""
 
     def test_streak_no_sessions(self) -> None:
-        assert SessionAnalytics().get_metrics("ghost", time_range="all_time")["streak_days"] == 0
+        eng = SessionAnalytics()
+        assert eng.get_metrics("ghost", time_range="all_time")["streak_days"] == 0
+        assert eng._calc_streak("ghost") == 0
 
     def test_streak_consecutive_days(self) -> None:
         eng = SessionAnalytics()

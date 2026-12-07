@@ -18,7 +18,10 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
+from fluctara.analytics.orm_session_analytics import (
+    ORMSessionAnalytics,
+    forget_session_biometrics,
+)
 from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.db.models import Base
 
@@ -65,6 +68,40 @@ def test_analytics_record_session() -> None:
     result = eng.record_session(rec)
     assert result["recorded"] is True
     assert result["session_id"] == "s1"
+
+    eng.record_session(
+        SessionRecord(
+            session_id="s2",
+            user_id="u1",
+            protocol_type="focus",
+            started_at="2026-03-25T11:00:00Z",
+            duration_seconds=900,
+            completed=True,
+            pre_rating=3,
+            post_rating=8,
+            biometrics={"hr": 72, "hrv": 48},
+        )
+    )
+    eng.record_session(
+        SessionRecord(
+            session_id="s3",
+            user_id="u2",
+            protocol_type="sleep",
+            started_at="2026-03-25T12:00:00Z",
+            duration_seconds=1200,
+            completed=True,
+            biometrics={"hr": 64},
+        )
+    )
+    assert forget_session_biometrics("u1", db) == 1
+    assert forget_session_biometrics("u1", db) == 0
+    u1_sessions = {s["session_id"]: s for s in eng.get_sessions("u1")}
+    assert u1_sessions["s1"]["biometrics"] == {}
+    assert u1_sessions["s2"]["biometrics"] == {}
+    assert u1_sessions["s2"]["post_rating"] == 8
+    u2_sessions = eng.get_sessions("u2")
+    assert len(u2_sessions) == 1
+    assert u2_sessions[0]["biometrics"] == {"hr": 64}
     db.close()
 
 

@@ -117,6 +117,8 @@ def _historical_event_dates() -> list[tuple[dict[str, Any], datetime]]:
 
 @dataclass
 class SignalBuffer:
+    """Bounded ring buffer of chronological signal samples and timestamps."""
+
     values: deque[float] = field(default_factory=lambda: deque(maxlen=10000))
     timestamps: deque[float] = field(default_factory=lambda: deque(maxlen=10000))
 
@@ -125,9 +127,11 @@ class TemporalAnalyzer:
     """Signal-level temporal intelligence: cycle detection, prediction, correlation."""
 
     def __init__(self) -> None:
+        """Initialise an analyser with no buffered signal channels."""
         self._buffers: dict[str, SignalBuffer] = {}
 
     def ingest(self, signal_name: str, value: float, timestamp: float | None = None) -> None:
+        """Append one sample (using ``time.monotonic()`` when ``timestamp`` is omitted)."""
         if signal_name not in self._buffers:
             self._buffers[signal_name] = SignalBuffer()
         buf = self._buffers[signal_name]
@@ -382,6 +386,7 @@ class TemporalAnalyzer:
         return list(zip(freqs, powers, strict=True))
 
     def buffer_size(self, signal_name: str) -> int:
+        """Return the number of buffered samples for ``signal_name`` (``0`` if unknown)."""
         buf = self._buffers.get(signal_name)
         return len(buf.values) if buf else 0
 

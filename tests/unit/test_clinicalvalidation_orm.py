@@ -128,13 +128,33 @@ class TestORMClinicalValidation:
     def test_get_participant_direct_and_owned(self) -> None:
         eng = _engine()
         s = eng.create_study("T", "PI", user_id="alice")
-        p = eng.enroll_participant(s["study_id"], "alice")
+        sid = s["study_id"]
+        p = eng.enroll_participant(sid, "alice")
         pid = p["participant_id"]
+        eng.report_adverse_event(sid, pid, "mild", "headache", user_id="alice")
         # In-process read (no owner) and owner-scoped read both resolve the record.
         assert must(eng.get_participant(pid))["participant_id"] == pid
         assert must(eng.get_participant(pid, user_id="alice"))["participant_id"] == pid
-        # A foreign owner cannot resolve it.
+        # A foreign owner cannot resolve or enumerate alice's study, participant, or AE.
         assert eng.get_participant(pid, user_id="bob") is None
+        assert eng.get_study(sid, user_id="bob") is None
+        assert must(eng.get_study(sid, user_id="alice"))["study_id"] == sid
+        assert eng.list_studies(user_id="bob") == []
+        assert len(eng.list_studies(user_id="alice")) == 1
+        assert eng.list_participants(user_id="bob", study_id=sid) == []
+        assert len(eng.list_participants(user_id="alice", study_id=sid)) == 1
+        assert eng.list_adverse_events(user_id="bob", study_id=sid) == []
+        assert len(eng.list_adverse_events(user_id="alice", study_id=sid)) == 1
+        assert eng.dashboard_counts(user_id="bob") == {
+            "total_studies": 0,
+            "total_participants": 0,
+            "total_aes": 0,
+        }
+        assert eng.dashboard_counts(user_id="alice") == {
+            "total_studies": 1,
+            "total_participants": 1,
+            "total_aes": 1,
+        }
 
     def test_compliance(self) -> None:
         eng = _engine()

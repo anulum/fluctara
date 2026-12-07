@@ -45,6 +45,8 @@ except ImportError:
 
 
 class MetricType(StrEnum):
+    """Named session analytics metrics."""
+
     SESSION_COUNT = "session_count"
     TOTAL_DURATION = "total_duration"
     AVG_DURATION = "avg_duration"
@@ -56,6 +58,8 @@ class MetricType(StrEnum):
 
 
 class TimeRange(StrEnum):
+    """Supported reporting time windows."""
+
     TODAY = "today"
     WEEK = "week"
     MONTH = "month"
@@ -65,6 +69,8 @@ class TimeRange(StrEnum):
 
 
 class InsightType(StrEnum):
+    """Categories of generated user insights."""
+
     TREND = "trend"
     RECOMMENDATION = "recommendation"
     ACHIEVEMENT = "achievement"
@@ -73,6 +79,8 @@ class InsightType(StrEnum):
 
 
 class GoalType(StrEnum):
+    """Supported practice goal domains."""
+
     SLEEP = "sleep"
     FOCUS = "focus"
     RELAXATION = "relaxation"
@@ -84,6 +92,8 @@ class GoalType(StrEnum):
 
 @dataclass
 class SessionRecord:
+    """Single completed or partial practice session for analytics aggregation."""
+
     session_id: str
     user_id: str
     protocol_type: str
@@ -98,6 +108,8 @@ class SessionRecord:
 
 @dataclass
 class Goal:
+    """User-defined practice target and progress tracker."""
+
     goal_id: str
     user_id: str
     goal_type: str
@@ -111,6 +123,8 @@ class Goal:
 
 @dataclass
 class Insight:
+    """Generated milestone or adherence notice for a user."""
+
     insight_id: str
     user_id: str
     insight_type: str
@@ -123,17 +137,22 @@ class Insight:
 
 
 class SessionAnalytics:
+    """In-memory session metrics, trend analysis, goals, and user insights."""
+
     def __init__(self) -> None:
+        """Initialise empty per-user session, goal, and insight stores."""
         self._sessions: dict[str, list[SessionRecord]] = {}
         self._goals: dict[str, list[Goal]] = {}
         self._insights: dict[str, list[Insight]] = {}
 
     def record_session(self, rec: SessionRecord) -> dict[str, Any]:
+        """Record one session for ``rec.user_id`` and generate triggered insights."""
         self._sessions.setdefault(rec.user_id, []).append(rec)
         self._generate_insights(rec)
         return {"recorded": True, "session_id": rec.session_id}
 
     def get_metrics(self, user_id: str, time_range: str = "month") -> dict[str, Any]:
+        """Summarise ``user_id``'s sessions within ``time_range``."""
         sessions = self._filter_by_range(user_id, time_range)
         if not sessions:
             return self._empty_metrics(user_id, time_range)
@@ -162,12 +181,14 @@ class SessionAnalytics:
         }
 
     def get_history(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return up to ``limit`` most recent session records for ``user_id``."""
         sessions = self._sessions.get(user_id, [])
         return [
             asdict(s) for s in sorted(sessions, key=lambda s: s.started_at, reverse=True)[:limit]
         ]
 
     def get_trends(self, user_id: str, metric: str = "duration") -> dict[str, Any]:
+        """Compare the first and second halves of ``user_id``'s recorded sessions."""
         sessions = self._sessions.get(user_id, [])
         if len(sessions) < 2:
             return {"metric": metric, "direction": "stable", "change_pct": 0.0, "data_points": []}
@@ -197,6 +218,7 @@ class SessionAnalytics:
         unit: str = "sessions",
         target_days: int = 30,
     ) -> Goal:
+        """Create and store a practice goal owned by ``user_id``."""
         now = datetime.now(UTC)
         goal = Goal(
             goal_id=uuid.uuid4().hex[:12],
@@ -211,6 +233,7 @@ class SessionAnalytics:
         return goal
 
     def get_goals(self, user_id: str) -> list[dict[str, Any]]:
+        """Return ``user_id``'s goals with recalculated progress and achievement flags."""
         goals = self._goals.get(user_id, [])
         for g in goals:
             g.current_value = self._goal_progress(g)
@@ -218,6 +241,7 @@ class SessionAnalytics:
         return [asdict(g) for g in goals]
 
     def update_goal(self, user_id: str, goal_id: str, current: float) -> Goal | None:
+        """Set ``current`` progress on ``user_id``'s goal, returning ``None`` if absent."""
         for g in self._goals.get(user_id, []):
             if g.goal_id == goal_id:
                 g.current_value = current
@@ -228,9 +252,12 @@ class SessionAnalytics:
     # --- Insights ---
 
     def get_insights(self, user_id: str, limit: int = 10) -> list[dict[str, Any]]:
-        return [asdict(i) for i in self._insights.get(user_id, [])[:limit] if not i.dismissed]
+        """Return up to ``limit`` active (undismissed) insights for ``user_id``."""
+        active = [asdict(i) for i in self._insights.get(user_id, []) if not i.dismissed]
+        return active[:limit]
 
     def dismiss_insight(self, user_id: str, insight_id: str) -> bool:
+        """Mark ``user_id``'s insight as dismissed, returning ``False`` if absent."""
         for i in self._insights.get(user_id, []):
             if i.insight_id == insight_id:
                 i.dismissed = True

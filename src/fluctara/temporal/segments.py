@@ -104,6 +104,7 @@ class TemporalSegmentStore(PersistentEngineMixin):
     """These rows are a person's own signal history; they are sealed at rest."""
 
     def __init__(self, owner: str, db: Session | None = None) -> None:
+        """Bind the segment store to ``owner`` and an optional SQLAlchemy session."""
         if not owner:
             raise ValueError("a temporal segment store needs the account that owns it")
         self._owner = owner
@@ -258,6 +259,7 @@ class PersistedTemporalStream:
     def __init__(
         self, analyzer: TemporalAnalyzer, *, max_channels: int = MAX_CHANNELS_PER_ACCOUNT
     ) -> None:
+        """Wrap ``analyzer`` with per-channel write-behind state and a channel ceiling."""
         self._analyzer = analyzer
         self._max_channels = max_channels
         self._states: dict[str, _ChannelState] = {}

@@ -267,12 +267,21 @@ def test_engine_report_ae() -> None:
     study = engine.create_study(
         title="AE test",
         arms=[{"name": "Active"}],
-        primary_endpoints=["ISI"],
+        primary_endpoints=["PHQ-9"],
+        blinding=BlindingType.OPEN_LABEL,
+        randomization=RandomizationType.SIMPLE,
+        target_n=10,
+    )
+    other = engine.create_study(
+        title="Sibling",
+        arms=[{"name": "Control"}],
+        primary_endpoints=["PHQ-9"],
         blinding=BlindingType.OPEN_LABEL,
         randomization=RandomizationType.SIMPLE,
         target_n=10,
     )
     p = engine.enroll_participant(study["study_id"], {"age": 40}, consent_version="2.0")
+    engine.record_assessment(p["participant_id"], "PHQ-9", [1] * 9)
     ae = engine.report_ae(
         p["participant_id"],
         description="Headache",
@@ -282,6 +291,15 @@ def test_engine_report_ae() -> None:
     )
     assert ae["description"] == "Headache"
     assert ae["severity"] == "mild"
+    fetched = engine.get_study(study["study_id"])
+    assert fetched["arms"][0]["current_n"] == 1
+    assert len(fetched["assessments"]) == 1
+    assert engine.analyze_study(study["study_id"])["ae_count"] == 1
+    other_fetched = engine.get_study(other["study_id"])
+    assert other_fetched["arms"][0]["current_n"] == 0
+    assert other_fetched["assessments"] == []
+    assert other_fetched["adverse_events"] == []
+    assert engine.analyze_study(other["study_id"])["ae_count"] == 0
 
 
 def test_engine_analyze_study() -> None:

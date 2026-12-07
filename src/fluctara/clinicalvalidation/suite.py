@@ -541,9 +541,8 @@ class ClinicalValidationSuite:
         if study is None:
             raise KeyError(f"Study not found: {study_id}")
         arm_id = self.randomizer.randomize(study.randomization, study.arms, strata)
-        arm = next((a for a in study.arms if a.arm_id == arm_id), None)
-        if arm:
-            arm.current_n += 1
+        arm = next(a for a in study.arms if a.arm_id == arm_id)
+        arm.current_n += 1
         pid = uuid.uuid4().hex[:12]
         p = Participant(
             participant_id=pid,
@@ -577,9 +576,7 @@ class ClinicalValidationSuite:
             "recorded_at": datetime.now(UTC).isoformat(),
             **result,
         }
-        study = self._studies.get(p.study_id)
-        if study:
-            study.assessments.append(entry)
+        self._studies[p.study_id].assessments.append(entry)
         p.baseline_assessments.setdefault(instrument_id, []).append(result)
         p.visits_completed += 1
         return entry
@@ -608,9 +605,7 @@ class ClinicalValidationSuite:
         )
         self._aes[ae.ae_id] = ae
         p.adverse_events.append(ae.ae_id)
-        study = self._studies.get(p.study_id)
-        if study:
-            study.adverse_events.append(ae.ae_id)
+        self._studies[p.study_id].adverse_events.append(ae.ae_id)
         return asdict(ae)
 
     def analyze_study(

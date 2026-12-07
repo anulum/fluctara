@@ -74,6 +74,7 @@ class ORMHealthAnalyticsCompatStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Initialise the sealed health-analytics store with an optional SQLAlchemy session."""
         self._init_persistent(db)
 
     # -- per-user metric list -------------------------------------------------

@@ -25,6 +25,7 @@ from fluctara.advancedai.suite import (
     _numeric_hint,
     _optimal_activities,
     _ultradian_score,
+    erase_user_data,
     get_suite,
 )
 from tests.unit._perf_budget import perf_budget
@@ -213,9 +214,21 @@ class TestAdvancedAI:
 
     def test_singleton(self) -> None:
         advancedai_module._instance = None
+        assert erase_user_data("u1") == 0
         e1 = get_suite()
         e2 = get_suite()
         assert e1 is e2
+        e1.set_user_birth_date("u1", date(1990, 5, 1))
+        e1.record_session_outcome("u1", "focus", "focus", 0.8, 25)
+        e1.record_session_outcome("u1", "sleep", "sleep", 0.9, 30)
+        e1.set_user_birth_date("u2", date(1992, 8, 9))
+        e1.record_session_outcome("u2", "focus", "focus", 0.7, 20)
+        assert erase_user_data("u1") == 3
+        assert erase_user_data("u1") == 0
+        assert e1.get_biorhythm("u1") is None
+        assert e1.get_user_patterns("u1") == {"sessions": 0, "patterns": []}
+        assert e1.get_biorhythm("u2") is not None
+        assert e1.get_user_patterns("u2")["sessions"] == 1
         advancedai_module._instance = None
 
     def test_coaching_styles(self) -> None:
@@ -348,6 +361,9 @@ class TestNumericHintGuard:
     def test_numeric_hint_rejects_non_numeric(self, bad: object) -> None:
         with pytest.raises(ValueError, match="'hrv' must be numeric"):
             _numeric_hint(bad, "hrv")
+        for non_finite in (10**400, float("nan"), float("inf"), float("-inf"), "nan", "inf"):
+            with pytest.raises(ValueError, match="'hrv' must be finite"):
+                _numeric_hint(non_finite, "hrv")
 
     @pytest.mark.parametrize("bad", ["fast", None, [1]])
     def test_predict_rejects_non_numeric_hrv(self, bad: object) -> None:
