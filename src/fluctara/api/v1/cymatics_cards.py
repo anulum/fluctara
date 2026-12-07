@@ -10,7 +10,8 @@
 from __future__ import annotations
 
 import base64
-from typing import Literal
+import logging
+from typing import Final, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -19,6 +20,7 @@ from fluctara.cymatics.cards import (
     RESONANCE_CARD_SCHEMA_V1,
     PrivateDataLeakError,
     ResonanceCardKeySet,
+    ResonanceCardParameterRefusal,
     ResonanceCardPayload,
     ResonanceCardRequest,
     ResonanceCardUnavailable,
@@ -29,8 +31,13 @@ from fluctara.cymatics.cards import (
 from fluctara.cymatics.images import Implementation
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
-CARD_SIGNING_UNAVAILABLE = "Resonance card signing is currently unavailable."
+CARD_SIGNING_UNAVAILABLE: Final = "Resonance card signing is currently unavailable."
+"""Caller-safe 503 detail returned when signing keys are absent, invalid, or revoked."""
+
+CARD_RENDER_REFUSED: Final = "The Resonance Card engine refused this request."
+"""Caller-safe 422 detail for non-authored ``ValueError`` exceptions during card rendering."""
 
 
 class ResonanceCardResponse(BaseModel):
@@ -64,12 +71,13 @@ def create_resonance_card(request: ResonanceCardRequest) -> ResonanceCardRespons
     try:
         keyring = load_resonance_card_keyring()
         card = create_signed_resonance_card(request, keyring)
-    except PrivateDataLeakError as exc:
+    except (PrivateDataLeakError, ResonanceCardParameterRefusal) as exc:
         raise HTTPException(422, str(exc)) from None
     except ResonanceCardUnavailable:
         raise HTTPException(503, CARD_SIGNING_UNAVAILABLE) from None
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        logger.warning("Resonance card render refused a request: %s", exc)
+        raise HTTPException(422, CARD_RENDER_REFUSED) from None
     return ResonanceCardResponse(
         card_id=card.payload.id,
         key_id=card.key_id,

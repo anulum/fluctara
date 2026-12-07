@@ -30,6 +30,10 @@ MAX_CARD_TITLE_UTF8_BYTES = 80
 MAX_CARD_NOTE_UTF8_BYTES = 100
 
 
+class ResonanceCardParameterRefusal(ValueError):
+    """An authored, caller-safe refusal of a Resonance Card parameter value."""
+
+
 def encoded_card_field_bytes(value: str) -> int:
     """Return exact UTF-8 byte length of ``value`` after compact JSON string encoding."""
     return len(json.dumps(value.strip(), ensure_ascii=False).encode("utf-8")) - 2

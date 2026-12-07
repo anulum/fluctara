@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import struct
 import subprocess
 import tempfile
@@ -40,6 +41,7 @@ from fluctara.cymatics.cards import (
     PrivateDataLeakError,
     ResonanceCardKey,
     ResonanceCardKeySet,
+    ResonanceCardParameterRefusal,
     ResonanceCardRequest,
     ResonanceCardUnavailable,
     assert_no_private_fields,
@@ -53,8 +55,14 @@ from fluctara.cymatics.cards import (
 )
 from fluctara.cymatics.images import _chunk
 from fluctara.cymatics.qr import (
+    _FORMAT_TABLE_M,
+    _VERSION_SPECS,
+    _build_function_mask,
+    _data_bit_coords,
+    _mask_bit,
     _rs_decode,
     _rs_encode,
+    _write_format_bits,
     decode_qr_from_rgb_tile,
     decode_qr_matrix,
     encode_qr_matrix,
@@ -126,6 +134,19 @@ class TestQrCodecAndReedSolomon:
         with pytest.raises(ValueError, match="Reed-Solomon"):
             _rs_decode(bytes(full), 10)
 
+        # Odd ECC count (5 -> capacity 2) with 3 corrupted bytes trips capacity guard directly.
+        odd_cw = bytearray(b"ABCDEF" + _rs_encode(b"ABCDEF", 5))
+        odd_cw[0] ^= 0x01
+        odd_cw[1] ^= 0x02
+        odd_cw[2] ^= 0x04
+        with pytest.raises(ValueError, match="exceed correction capacity"):
+            _rs_decode(bytes(odd_cw), 5)
+
+        # Cyclic-aliased 256-byte witness with syndromes [0, 1, 0, 1] trips post-Forney check.
+        alias_cw = bytes(252) + bytes([48, 77, 179, 206])
+        with pytest.raises(ValueError, match="verification failed after correction"):
+            _rs_decode(alias_cw, 4)
+
     def test_qr_validation_guards(self) -> None:
         """Oversized payloads, invalid module sizes, and blank/bad matrices raise ValueError."""
         with pytest.raises(ValueError, match="Version 20"):
@@ -140,6 +161,35 @@ class TestQrCodecAndReedSolomon:
             decode_qr_from_rgb_tile(np.zeros((20, 20), dtype=np.uint8))
         with pytest.raises(ValueError, match="no dark QR"):
             decode_qr_from_rgb_tile(np.full((40, 40, 3), 255, dtype=np.uint8))
+
+        # Valid RS-encoded Version 1 matrices with unsupported mode or oversized byte count refuse.
+        spec1 = _VERSION_SPECS[0]
+
+        def _v1_matrix_from_data(data_bytes: bytes) -> NDArray[np.uint8]:
+            interleaved = data_bytes + _rs_encode(data_bytes, spec1.ec_per_block)
+            stream = [(b >> s) & 1 for b in interleaved for s in range(7, -1, -1)]
+            mat, reserved = _build_function_mask(spec1)
+            for idx, (r, c) in enumerate(_data_bit_coords(spec1.size, reserved)):
+                bit = stream[idx] if idx < len(stream) else 0
+                mat[r, c] = bit ^ (1 if _mask_bit(0, r, c) else 0)
+            _write_format_bits(mat, _FORMAT_TABLE_M[0])
+            return mat
+
+        numeric_mode_data = bytes([0x10]) + bytes(spec1.total_data_codewords - 1)
+        with pytest.raises(ValueError, match="unsupported QR mode"):
+            decode_qr_matrix(_v1_matrix_from_data(numeric_mode_data))
+
+        # Byte mode (0b0100) + length 25 (0x19 -> high nibble 1 in byte 0, low nibble 9 in byte 1).
+        oversized_len_data = bytes([0x41, 0x90]) + bytes(spec1.total_data_codewords - 2)
+        with pytest.raises(ValueError, match="exceeds decoded payload buffer"):
+            decode_qr_matrix(_v1_matrix_from_data(oversized_len_data))
+
+        # Small damaged dark square triggers V1 decode error, skips V2..V20 (<1.5 px), and refuses.
+        small_tile = np.full((64, 64, 3), 255, dtype=np.uint8)
+        small_tile[16:48, 16:48, :] = 0
+        small_tile[18:20, 18:20, :] = 255
+        with pytest.raises(ValueError, match="could not decode QR code"):
+            decode_qr_from_rgb_tile(small_tile)
 
 
 class TestKeyringPiiAndDualPathVerification:
@@ -365,8 +415,16 @@ class TestKeyringPiiAndDualPathVerification:
 
         kr = load_resonance_card_keyring({CARD_SIGNING_KEY_ENV: seed, CARD_KEY_ID_ENV: "k1"})
         ks = public_card_key_set(kr)
-        with pytest.raises(ValueError, match="card_id"):
+        with pytest.raises(ResonanceCardParameterRefusal, match="card_id"):
             create_signed_resonance_card(_sample_request(), kr, card_id="bad")
+
+        # Direct Python API dimension bounds raise authored ResonanceCardParameterRefusal.
+        narrow_req = _sample_request().model_copy(update={"width": 160, "height": 640})
+        with pytest.raises(ResonanceCardParameterRefusal, match="card width is too small"):
+            create_signed_resonance_card(narrow_req, kr)
+        short_req = _sample_request().model_copy(update={"width": 512, "height": 480})
+        with pytest.raises(ResonanceCardParameterRefusal, match="card height is too small"):
+            create_signed_resonance_card(short_req, kr)
 
         # Missing metadata chunks, mismatched chunks, unsupported schema, corrupt PNG.
         bare_png = (
@@ -449,9 +507,12 @@ class TestKeyringPiiAndDualPathVerification:
         )
         assert verify_card_png(bad_json_png, ks).reason == "malformed_metadata_chunk"
 
-        # Invalid/blank RGB images fail closed cleanly.
+        # Invalid/blank/narrow-artifact RGB images fail closed cleanly.
         assert verify_card_rgb(np.zeros((16, 16, 3), dtype=np.uint8), ks).reason == "invalid_image"
         assert verify_card_rgb(np.zeros((100, 100, 3), dtype=np.uint8), ks).reason == "qr_not_found"
+        thin_stripe = np.zeros((128, 128, 3), dtype=np.uint8)
+        thin_stripe[:, 110:116, :] = 255
+        assert verify_card_rgb(thin_stripe, ks).reason == "qr_not_found"
         assert (
             verify_card_rgb(np.full((100, 100, 3), 255, dtype=np.uint8), ks).reason
             == "qr_decode_failed"
@@ -465,14 +526,27 @@ class TestKeyringPiiAndDualPathVerification:
         card = create_signed_resonance_card(_sample_request(), kr)
         assert verify_card_token(card.verification_token, bad_ks).reason == "invalid_signature"
 
+        # iTXt-only card PNG with an unrelated tEXt chunk still verifies via iTXt.
+        from fluctara.cymatics.cards import _extract_png_chunks
+
+        itxt_only = bytearray(b"\x89PNG\r\n\x1a\n")
+        itxt_only.extend(_chunk(b"tEXt", b"Software\x00Fluctara"))
+        for ckind, cdata in _extract_png_chunks(card.png):
+            if ckind == b"tEXt" and cdata.startswith(CARD_TEXT_KEYWORD + b"\x00"):
+                continue
+            itxt_only.extend(_chunk(ckind, cdata))
+        assert verify_card_png(bytes(itxt_only), ks).valid is True
+
 
 class TestResonanceCardRoutes:
     """Live FastAPI routes: public GET /cards/keys and authenticated POST /cards."""
 
     def test_public_keys_and_authenticated_card_minting(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Anonymous GET /cards/keys works; POST /cards enforces auth, PII guard, and 503."""
+        import fluctara.api.v1.cymatics_cards as cards_route_mod
+
         seed, pub = _gen_seed_and_pub()
         app = create_app()
         anon = TestClient(app)
@@ -531,6 +605,34 @@ class TestResonanceCardRoutes:
             ).model_dump(mode="json"),
         )
         assert r_short.status_code in (200, 422)
+
+        # Authored parameter refusal preserves its sentence; incidental ValueError uses fixed 422.
+        req_json = _sample_request().model_dump(mode="json")
+
+        def _raise_authored(*_args: Any, **_kwargs: Any) -> Any:
+            raise ResonanceCardParameterRefusal(
+                "card height is too small for wavefield and QR verification footer"
+            )
+
+        with monkeypatch.context() as mp:
+            mp.setattr(cards_route_mod, "create_signed_resonance_card", _raise_authored)
+            r_auth_ref = authed.post("/api/v1/cymatics/cards", json=req_json)
+            assert r_auth_ref.status_code == 422
+            assert (
+                r_auth_ref.json()["detail"]
+                == "card height is too small for wavefield and QR verification footer"
+            )
+
+        def _raise_incidental(*_args: Any, **_kwargs: Any) -> Any:
+            raise ValueError("internal engine buffer /srv/private mismatch")
+
+        with monkeypatch.context() as mp, caplog.at_level(logging.WARNING):
+            mp.setattr(cards_route_mod, "create_signed_resonance_card", _raise_incidental)
+            r_inc = authed.post("/api/v1/cymatics/cards", json=req_json)
+            assert r_inc.status_code == 422
+            assert r_inc.json()["detail"] == cards_route_mod.CARD_RENDER_REFUSED
+            assert "/srv/private" not in r_inc.text
+        assert any("/srv/private" in rec.message for rec in caplog.records)
 
         # Malformed env -> 503 on GET /cards/keys.
         monkeypatch.setenv(CARD_REVOKED_KEYS_ENV, "[broken")
@@ -612,6 +714,88 @@ def test_downloaded_card_renders_visible_title_duration_and_code_in_footer() -> 
         rgb_b[footer_top + 12 : card_b.height - 12, 20:420, :],
     )
 
+    # Sub-minute duration formatting, mixed-script bitmap fallback, and layout/clipping bounds.
+    from fluctara.cymatics.card_render import (
+        _draw_bitmap_line,
+        _format_duration_label,
+        _paint_footer_metadata,
+        _plan_footer_layout,
+        _to_bitmap_label,
+        _wrap_fixed_width,
+        _wrap_ttf_title_lines,
+    )
+    from fluctara.cymatics.ttf_raster import load_system_unicode_fonts
+
+    assert _format_duration_label(45) == "45s"
+    assert _to_bitmap_label("   ") == "Resonance Card"
+    assert _to_bitmap_label("Sol 528 — 共鳴 Hz") == "Sol 528 U+2014 U+5171 U+9CF4 Hz"
+    assert _wrap_fixed_width("", 16) == []
+
+    short_dur = create_signed_resonance_card(
+        ResonanceCardRequest(
+            programme_title="Short Pulse",
+            evidence_tier="established",
+            duration_seconds=45,
+            study=study,
+        ),
+        keyring,
+        issued_at=ts,
+        card_id="0123456789abcdef",
+    )
+    assert verify_card_png(short_dur.png, public_card_key_set(keyring)).valid
+
+    # Bitmap line horizontal and vertical clipping stay strictly inside canvas bounds.
+    clip_h = np.zeros((20, 40, 3), dtype=np.uint8)
+    _draw_bitmap_line(clip_h, "ABC", x0=0, y0=2, max_x=8, scale=1, colour=(255, 255, 255))
+    assert int(clip_h[:, 8:, :].sum()) == 0
+    clip_v = np.zeros((10, 40, 3), dtype=np.uint8)
+    _draw_bitmap_line(clip_v, "A", x0=0, y0=6, max_x=40, scale=1, colour=(255, 255, 255))
+    assert int(clip_v[6:10, 0:5, :].sum()) > 0
+
+    # TTF wrapping skips leading space at wrap boundary, falls back on empty, and steps 18 -> 13 px.
+    fonts = load_system_unicode_fonts()
+    font_a = next(f for f in fonts if f.has_char("A"))
+    adv_a = font_a.rasterise("A", 13).advance_px
+    assert _wrap_ttf_title_lines("AAAA AAAA", usable_w=adv_a * 4, pixel_height=13, fonts=fonts) == [
+        "AAAA",
+        "AAAA",
+    ]
+    assert _wrap_ttf_title_lines("", usable_w=100, pixel_height=13, fonts=fonts) == [
+        "Resonance Card"
+    ]
+    long_title_payload = card_a.payload.model_copy(update={"p": "W" * 64})
+    stepped_layout = _plan_footer_layout(
+        usable_w=320, payload=long_title_payload, token=card_a.verification_token, fonts=fonts
+    )
+    assert stepped_layout.use_ttf is True
+    assert stepped_layout.title_px == 13
+
+    # Constrained footer heights stop cleanly at every vertical boundary for TTF and bitmap modes.
+    bitmap_layout = _plan_footer_layout(
+        usable_w=320, payload=card_a.payload, token=card_a.verification_token, fonts=()
+    )
+    assert bitmap_layout.use_ttf is False
+    for tight_h in (30, 56, 68, 76, 86, 95, 96, 105):
+        ttf_canvas = np.zeros((tight_h, 360, 3), dtype=np.uint8)
+        _paint_footer_metadata(
+            ttf_canvas,
+            wave_h=0,
+            footer_h=tight_h,
+            left_max_x=340,
+            payload=long_title_payload,
+            layout=stepped_layout,
+        )
+        bm_canvas = np.zeros((tight_h, 360, 3), dtype=np.uint8)
+        _paint_footer_metadata(
+            bm_canvas,
+            wave_h=0,
+            footer_h=tight_h,
+            left_max_x=340,
+            payload=card_a.payload,
+            layout=bitmap_layout,
+        )
+        assert int(ttf_canvas.sum()) > 0 and int(bm_canvas.sum()) > 0
+
 
 def test_localised_utf8_and_worst_case_byte_contract_fit_qr_and_verify() -> None:
     """Every accepted UTF-8 title + note up to the documented byte ceiling mints & verifies."""
@@ -691,14 +875,123 @@ def test_localised_utf8_and_worst_case_byte_contract_fit_qr_and_verify() -> None
         )
 
 
+def _build_minimal_ttf(*, short_loca: bool = True, cmap_mode: str = "fmt4") -> bytes:
+    """Build a minimal valid SFNT TrueType font covering simple, degenerate, and compound glyphs."""
+    g0 = b""
+    g1 = (
+        struct.pack(">hhhhh", 2, 0, 0, 1000, 1000)
+        + struct.pack(">HH", 2, 3)
+        + struct.pack(">H", 0)
+        + bytes([0x31, 0x01, 0x01, 0x07])
+        + struct.pack(">hh", 500, 500)
+        + bytes([50])
+        + struct.pack(">hh", 1000, -1000)
+        + bytes([50])
+    )
+    g2 = (
+        struct.pack(">hhhhh", 1, 0, 100, 500, 100)
+        + struct.pack(">HH", 1, 0)
+        + bytes([0x11, 0x21])
+        + struct.pack(">h", 500)
+        + struct.pack(">h", 100)
+    )
+    g3 = (
+        struct.pack(">hhhhh", 1, 0, 0, 0, 1000)
+        + struct.pack(">HH", 1, 0)
+        + bytes([0x31, 0x11])
+        + struct.pack(">h", 1000)
+    )
+    g4 = struct.pack(">hhhhh", 0, 0, 0, 0, 0)
+    g5 = (
+        struct.pack(">hhhhh", -1, 0, 0, 1000, 1000)
+        + struct.pack(">HHhhh", 0x0001 | 0x0008 | 0x0020, 1, 10, 20, 16384)
+        + struct.pack(">HHbbhh", 0x0002 | 0x0040 | 0x0020, 1, 5, 5, 16384, 16384)
+        + struct.pack(">HHbbhhhh", 0x0080, 1, 0, 0, 16384, 0, 0, 16384)
+    )
+    g6 = struct.pack(">hhhhhHHbb", -1, 0, 0, 0, 0, 0x0002, 6, 0, 0)
+    g7 = (
+        struct.pack(">hhhhh", 1, 0, 0, 400, 400)
+        + struct.pack(">HH", 2, 0)
+        + bytes([0x36 | 0x08, 2, 100, 200, 0, 0, 200, 100])
+    )
+
+    glyphs = [g0, g1, g2, g3, g4, g5, g6, g7]
+    padded = [g + (b"\x00" if len(g) % 2 else b"") for g in glyphs]
+    glyf = b"".join(padded)
+    offsets = [0]
+    for g in padded:
+        offsets.append(offsets[-1] + len(g))
+    loca = (
+        struct.pack(f">{len(offsets)}H", *[o // 2 for o in offsets])
+        if short_loca
+        else struct.pack(f">{len(offsets)}I", *offsets)
+    )
+
+    head = bytearray(54)
+    struct.pack_into(">H", head, 18, 1000)
+    struct.pack_into(">h", head, 50, 0 if short_loca else 1)
+    maxp = struct.pack(">IH", 0x00010000, len(glyphs))
+    hhea = bytearray(36)
+    struct.pack_into(">hh", hhea, 4, 800, -200)
+    struct.pack_into(">H", hhea, 34, 2)
+    hmtx = struct.pack(">HHHH", 600, 0, 500, 0)
+
+    if cmap_mode == "fmt4":
+        seg_count = 2
+        sub = (
+            struct.pack(">HHHHHHH", 4, 32, 0, seg_count * 2, 2, 1, 0)
+            + struct.pack(">HH", ord("D"), ord("H"))
+            + struct.pack(">H", 0)
+            + struct.pack(">HH", ord("A"), ord("E"))
+            + struct.pack(">hh", 1 - ord("A"), 0)
+            + struct.pack(">HH", 0, 2)
+            + struct.pack(">HHHH", 5, 6, 7, 0)
+        )
+        cmap = struct.pack(">HHHHI", 0, 1, 3, 1, 12) + sub
+    elif cmap_mode == "fmt12":
+        sub = struct.pack(">HHIII", 12, 0, 40, 0, 2) + struct.pack(
+            ">IIIIII", 0x10000, 0x30000, 1, ord("A"), ord("G"), 1
+        )
+        cmap = struct.pack(">HHHHI", 0, 1, 3, 10, 12) + sub
+    else:
+        sub = struct.pack(">HHH", 0, 6, 0)
+        cmap = struct.pack(">HHHHI", 0, 1, 1, 0, 12) + sub
+
+    tables = {
+        "head": bytes(head),
+        "maxp": maxp,
+        "hhea": bytes(hhea),
+        "hmtx": hmtx,
+        "cmap": cmap,
+        "loca": loca,
+        "glyf": glyf,
+    }
+    header = struct.pack(">IHHHH", 0x00010000, len(tables), 0, 0, 0)
+    dir_entries = bytearray()
+    body = bytearray()
+    base_off = 12 + 16 * len(tables)
+    for tag, blob in tables.items():
+        dir_entries.extend(
+            tag.encode("ascii") + struct.pack(">III", 0, base_off + len(body), len(blob))
+        )
+        body.extend(blob)
+    return header + bytes(dir_entries) + bytes(body)
+
+
 def test_localised_unicode_titles_render_native_distinct_glyphs_in_footer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Distinct localised titles sharing a 4-char prefix render distinct native script glyphs."""
     import fluctara.cymatics.cards as cards_mod
+    import fluctara.cymatics.ttf_raster as ttf_mod
     from fluctara.cymatics.card_render import _to_bitmap_label
     from fluctara.cymatics.cards import ResonanceCardKeyring
-    from fluctara.cymatics.ttf_raster import load_system_unicode_fonts
+    from fluctara.cymatics.ttf_raster import (
+        TrueTypeFont,
+        _flatten_contour,
+        draw_unicode_text_line,
+        load_system_unicode_fonts,
+    )
 
     assert len(load_system_unicode_fonts()) > 0
     priv = Ed25519PrivateKey.generate()
@@ -800,6 +1093,72 @@ def test_localised_unicode_titles_render_native_distinct_glyphs_in_footer(
         card_id="0123456789abcdef",
     )
     assert verify_card_png(fallback_card.png, key_set).valid
+
+    # TrueType SFNT parser guards, short loca, cmap 4/12/non-Unicode, compound & cycle bounds.
+    with pytest.raises(ValueError, match="not a TrueType"):
+        TrueTypeFont(b"OTTO\x00\x00")
+    with pytest.raises(ValueError, match="missing required table"):
+        TrueTypeFont(b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+    assert _flatten_contour([(0.0, 0.0, True)], 1.0) == []
+
+    font_fmt4 = TrueTypeFont(_build_minimal_ttf(short_loca=True, cmap_mode="fmt4"))
+    assert font_fmt4.has_char("A") is True
+    assert font_fmt4.has_char("H") is False
+    assert font_fmt4.rasterise("A", 10).alpha.sum() > 10.0
+    assert font_fmt4.rasterise("A", 10).advance_px == 5  # cache hit
+    assert font_fmt4.rasterise("B", 10).alpha.size == 0  # horizontal-only contour
+    assert font_fmt4.rasterise("C", 10).alpha.sum() == 0.0  # zero-width vertical slit
+    assert font_fmt4.rasterise("D", 10).alpha.size == 0  # num_contours == 0
+    assert font_fmt4.rasterise("E", 10).alpha.sum() > 10.0  # 3-component compound glyph
+    assert font_fmt4.rasterise("F", 10).alpha.size == 0  # cyclic compound stopped at depth > 6
+    assert font_fmt4.rasterise("G", 10).alpha.sum() > 0.0  # all-off-curve quadratic Bezier
+
+    font_fmt12 = TrueTypeFont(_build_minimal_ttf(short_loca=False, cmap_mode="fmt12"))
+    assert font_fmt12.has_char("A") is True
+    assert font_fmt12.has_char("\U00010000") is False  # oversized >65536 group skipped
+    font_non_uni = TrueTypeFont(_build_minimal_ttf(short_loca=False, cmap_mode="non_unicode"))
+    assert font_non_uni.has_char("A") is False
+    assert font_non_uni.has_char(" ") is True
+
+    # Font loader override, deduplication, and corrupt-file tolerance (restoring cache).
+    corrupt_ttf = tmp_path / "corrupt.ttf"
+    corrupt_ttf.write_bytes(b"not-a-valid-ttf")
+    try:
+        with monkeypatch.context() as mp:
+            existing_candidate = next(
+                p for p in ttf_mod._SYSTEM_FONT_CANDIDATES if Path(p).is_file()
+            )
+            mp.setenv("FLUCTARA_CARD_FONT_PATH", existing_candidate)
+            load_system_unicode_fonts.cache_clear()
+            assert len(load_system_unicode_fonts()) >= 1
+        with monkeypatch.context() as mp:
+            mp.setenv("FLUCTARA_CARD_FONT_PATH", str(corrupt_ttf))
+            load_system_unicode_fonts.cache_clear()
+            assert len(load_system_unicode_fonts()) >= 1
+    finally:
+        load_system_unicode_fonts.cache_clear()
+
+    # draw_unicode_text_line empty fonts, control whitespace, unmapped glyph, clip, and off-canvas.
+    buf = np.zeros((32, 64, 3), dtype=np.uint8)
+    with monkeypatch.context() as mp:
+        mp.setattr(ttf_mod, "load_system_unicode_fonts", lambda: ())
+        assert draw_unicode_text_line(
+            buf, "Hi", x0=0, baseline_y=20, max_x=64, pixel_height=14, colour=(255, 255, 255)
+        ) == (False, 0)
+    ok_missing, count_missing = draw_unicode_text_line(
+        buf,
+        "A\t\U0010ffffBCDEFGHIJK",
+        x0=0,
+        baseline_y=20,
+        max_x=24,
+        pixel_height=14,
+        colour=(255, 255, 255),
+    )
+    assert ok_missing is False and count_missing >= 1
+    ok_off, count_off = draw_unicode_text_line(
+        buf, "A", x0=0, baseline_y=-50, max_x=64, pixel_height=14, colour=(255, 255, 255)
+    )
+    assert ok_off is True and count_off == 1
 
 
 def _decode_printed_bitmap_lines(

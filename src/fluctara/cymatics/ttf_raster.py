@@ -324,8 +324,6 @@ class TrueTypeFont:
         max_y = float("-inf")
         for contour in contours:
             poly = _flatten_contour(contour, scale)
-            if len(poly) < 2:
-                continue
             for idx in range(len(poly)):
                 x0, y0 = poly[idx]
                 x1, y1 = poly[(idx + 1) % len(poly)]
@@ -395,9 +393,7 @@ def _flatten_contour(
         expanded.append((x0 * scale, y0 * scale, on0))
         if not on0 and not on1:
             expanded.append(((x0 + x1) * 0.5 * scale, (y0 + y1) * 0.5 * scale, True))
-    first_on = next((i for i, p in enumerate(expanded) if p[2]), None)
-    if first_on is None:
-        return [(p[0], p[1]) for p in expanded]
+    first_on = next(i for i, p in enumerate(expanded) if p[2])
     ordered = expanded[first_on:] + expanded[:first_on]
     poly: list[tuple[float, float]] = []
     m = len(ordered)

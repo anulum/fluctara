@@ -56,6 +56,9 @@ from fluctara.cymatics.card_models import MAX_CARD_TITLE_UTF8_BYTES as MAX_CARD_
 from fluctara.cymatics.card_models import RESONANCE_CARD_SCHEMA_V1 as RESONANCE_CARD_SCHEMA_V1
 from fluctara.cymatics.card_models import CardVerificationResult as CardVerificationResult
 from fluctara.cymatics.card_models import EvidenceTier as EvidenceTier
+from fluctara.cymatics.card_models import (
+    ResonanceCardParameterRefusal as ResonanceCardParameterRefusal,
+)
 from fluctara.cymatics.card_models import ResonanceCardPayload as ResonanceCardPayload
 from fluctara.cymatics.card_models import ResonanceCardRequest as ResonanceCardRequest
 from fluctara.cymatics.card_models import SignedResonanceCard as SignedResonanceCard
@@ -123,7 +126,7 @@ def create_signed_resonance_card(
 
     cid = secrets.token_hex(8) if card_id is None else card_id
     if not _CARD_ID_RE.match(cid):
-        raise ValueError("card_id must be 16 lowercase hexadecimal characters")
+        raise ResonanceCardParameterRefusal("card_id must be 16 lowercase hexadecimal characters")
     moment = (datetime.now(UTC) if issued_at is None else issued_at.astimezone(UTC)).replace(
         microsecond=0
     )
@@ -153,7 +156,7 @@ def create_signed_resonance_card(
     qr_h, qr_w, _ = qr_tile.shape
     qr_c0 = request.width - qr_w - 16
     if qr_c0 < 16:
-        raise ValueError("card width is too small for QR verification tile")
+        raise ResonanceCardParameterRefusal("card width is too small for QR verification tile")
     left_max_x = qr_c0 - 16
     usable_w = max(60, left_max_x - 20)
     footer_layout = _plan_footer_layout(
@@ -165,7 +168,9 @@ def create_signed_resonance_card(
     footer_h = max(256, qr_h + 24, footer_layout.required_height)
     wave_h = request.height - footer_h
     if wave_h < 256:
-        raise ValueError("card height is too small for wavefield and QR verification footer")
+        raise ResonanceCardParameterRefusal(
+            "card height is too small for wavefield and QR verification footer"
+        )
 
     wave_rgb, implementation = _render_wavefield_rgb(
         request.study, request.colour_scheme, request.width, wave_h
