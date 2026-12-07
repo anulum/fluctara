@@ -73,6 +73,7 @@ class ExportAdmission:
         Settlement token returned when the operation was started.
     route:
         Route template the unit was charged for.
+
     """
 
     ledger: ResourceLedger
@@ -102,6 +103,7 @@ def admit_export(request: Request, route: str) -> ExportAdmission:
     HTTPException
         401 without authentication, 503 when rights or storage cannot be verified, 429 with
         ``Retry-After`` when the window's allowance is used up.
+
     """
     owner = get_current_user_id(request)
     policy = resolve_listening_policy(request, owner)
@@ -155,6 +157,7 @@ def settle_export(admission: ExportAdmission, result: object) -> None:
         The unit reserved for this call.
     result : object
         The handler's return value: a response, or a JSON-encodable body.
+
     """
     if isinstance(result, Response) and result.status_code >= 400:
         release_export(admission)
@@ -202,6 +205,7 @@ def charges_export_unit(route: str) -> Callable[[Callable[P, R]], Callable[P, R]
     callable
         Decorator for a sync or async FastAPI endpoint. The wrapper adds the request to the
         endpoint's signature, so FastAPI still validates and injects the original parameters.
+
     """
 
     def decorate(endpoint: Callable[P, R]) -> Callable[P, R]:

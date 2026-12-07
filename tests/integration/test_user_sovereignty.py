@@ -335,6 +335,11 @@ def test_field_deletion_without_the_server_key_is_a_fixed_503(
         {"detail": "Private profiles are temporarily unavailable. Please try again later."},
     )
     assert "profile encryption key is required" in caplog.text
+    inspected = owner.get("/api/v1/privacy/sovereignty")
+    assert (inspected.status_code, inspected.json()) == (
+        503,
+        {"detail": "Private profiles are temporarily unavailable. Please try again later."},
+    )
 
 
 def test_field_deletion_rejects_duplicate_fields_conflicts_and_unknown_policy_fields(

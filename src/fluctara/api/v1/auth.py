@@ -204,7 +204,7 @@ def _set_mfa_cookie(response: Response, user_id: str, security_epoch: int) -> No
 
 
 def _mfa_challenge_user(request: Request) -> tuple[str, int, str | None, int] | None:
-    """The user, epoch, single-use ``jti``, and expiry of a valid MFA challenge."""
+    """Return the user, epoch, single-use ``jti``, and expiry of a valid MFA challenge."""
     raw = request.cookies.get(MFA_COOKIE)
     if not raw:
         return None
@@ -224,12 +224,16 @@ def _secret() -> str:
 
 
 class RegisterRequest(BaseModel):
+    """Account registration payload for email and password signup."""
+
     email: str = Field(..., min_length=3)
     password: str = Field(..., min_length=8)
     display_name: str = Field(..., min_length=1)
 
 
 class LoginRequest(BaseModel):
+    """Credentials payload for password-step authentication."""
+
     email: str
     password: str
 
@@ -331,8 +335,10 @@ def _clear_session_cookies(response: Response) -> None:
 
 
 def _issue_session(response: Response, user_id: str, security_epoch: int) -> dict[str, Any]:
-    """Mint an access + rotating refresh token for a user, set the cookies, and
-    return the body (access token + csrf) for non-cookie clients."""
+    """Mint an access and rotating refresh token, set cookies, and return token metadata.
+
+    Returns the access token and CSRF token in the response body for non-cookie API clients.
+    """
     # "access" is a signed-token type label, not a credential.
     access = create_token(
         user_id,
@@ -654,8 +660,10 @@ def confirm_password_reset(
 
 @router.post("/refresh")
 def refresh(request: Request, response: Response) -> Any:
-    """Rotate the refresh cookie and issue a fresh access token. Reuse of an
-    already-rotated token revokes the whole family (theft response → 401)."""
+    """Rotate the refresh cookie and issue a fresh access token.
+
+    Reuse of an already-rotated token revokes the whole family and returns 401.
+    """
     raw = request.cookies.get(REFRESH_COOKIE)
     if not raw:
         raise HTTPException(401, "No refresh token") from None
@@ -731,6 +739,7 @@ def _extract_user_id(request: Request) -> str:
 
 @router.get("/me")
 def get_me(request: Request) -> Any:
+    """Return the authenticated caller's profile and drain pending notices."""
     user_id = _extract_user_id(request)
     store = _lazy_store()
     user = store.get_user(user_id)
@@ -762,6 +771,8 @@ def update_preferences(req: PreferencesRequest, request: Request) -> Any:
 
 
 class MFACodeRequest(BaseModel):
+    """Second-factor verification payload carrying a TOTP or recovery code."""
+
     code: str = Field(..., min_length=4, max_length=32)
 
 
@@ -840,20 +851,6 @@ def _dispatch_committed_security_notice(
     except Exception:
         logger.debug("Opportunistic security-notice drain deferred for user %s", user_id)
     return True, "sent"
-
-
-def _queue_security_notice_safely(enqueue: Callable[[], object], action: str, user_id: str) -> bool:
-    """Queue a post-commit security notice with deterministic idempotency without hiding state."""
-    try:
-        enqueue()
-        return True
-    except Exception:
-        logger.exception(
-            "Post-commit security notice failed after %s committed for user %s",
-            action,
-            user_id,
-        )
-        return False
 
 
 @router.get("/mfa/status")
@@ -1136,8 +1133,10 @@ def _accept_totp(user_id: str, secret: str, code: str) -> bool:
 
 @router.post("/mfa/verify")
 def mfa_verify(req: MFACodeRequest, request: Request, response: Response) -> Any:
-    """Second login step: exchange the MFA challenge cookie + a TOTP (or recovery)
-    code for a real session."""
+    """Exchange the MFA challenge cookie and a TOTP or recovery code for a session.
+
+    Completes the second login factor and rotates the challenge cookie away.
+    """
     challenge = _mfa_challenge_user(request)
     if challenge is None:
         _audit_event(

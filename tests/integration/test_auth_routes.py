@@ -9,13 +9,16 @@
 from __future__ import annotations
 
 import base64
+from datetime import UTC
 from typing import cast
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 import fluctara.platform.user_store_provider as provider
+from fluctara.api.v1 import auth as auth_routes
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.store import UserStore
@@ -118,6 +121,17 @@ def test_me_with_token() -> None:
     r = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login['token']}"})
     assert r.status_code == 200
     assert r.json()["email"] == "a@b.com"
+    assert auth_routes._totp_clock().tzinfo == UTC
+    pre_req = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/auth/me",
+            "headers": [],
+            "state": {"user_id": "preauthenticated-user"},
+        }
+    )
+    assert auth_routes._extract_user_id(pre_req) == "preauthenticated-user"
 
 
 def test_me_without_token_returns_401() -> None:

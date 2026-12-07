@@ -581,7 +581,10 @@ def test_disable_mfa_restores_single_factor_login_and_queues_security_notices(
     ]
 
 
-def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:
+def test_repeated_bad_passwords_lock_the_account(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _create_verified_user(email="lockme@test.io")
     bad = {"email": "lockme@test.io", "password": "wrong-password"}
     # Four wrong guesses are rejected as bad credentials...
@@ -594,6 +597,40 @@ def test_repeated_bad_passwords_lock_the_account(client: TestClient) -> None:
     # Even the CORRECT password is refused while the lock holds.
     good = {"email": "lockme@test.io", "password": "supersecret1"}
     assert client.post("/api/v1/auth/login", json=good).status_code == 429
+
+    # Password step-up reauthentication uses the same lockout guard.
+    monkeypatch.setenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", "100")
+    monkeypatch.setenv("FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS", "100")
+    step_client = TestClient(create_app(), base_url="https://testserver")
+    _echo_csrf_like_the_app(step_client)
+    _login_verified(step_client, email="reauth-lock@test.io")
+    for _ in range(4):
+        denied = step_client.post("/api/v1/auth/mfa/enroll", json={"password": "wrong-password"})
+        assert denied.status_code == 401
+        assert denied.headers["X-Fluctara-Auth-Error"] == "step_up_failed"
+    step_up_locked = step_client.post(
+        "/api/v1/auth/mfa/enroll", json={"password": "wrong-password"}
+    )
+    assert step_up_locked.status_code == 429
+    assert int(step_up_locked.headers["Retry-After"]) > 0
+    still_locked = step_client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"})
+    assert still_locked.status_code == 429
+    assert int(still_locked.headers["Retry-After"]) > 0
+
+    # A concurrent email change between password check and identity snapshot fails closed.
+    _create_verified_user(email="race-login@test.io")
+    store = get_user_store()
+    original_snapshot = store.session_identity_snapshot
+    monkeypatch.setattr(store, "session_identity_snapshot", lambda _uid: ("moved@test.io", 0))
+    changed = step_client.post(
+        "/api/v1/auth/login",
+        json={"email": "race-login@test.io", "password": "supersecret1"},
+    )
+    monkeypatch.setattr(store, "session_identity_snapshot", original_snapshot)
+    assert (changed.status_code, changed.json()) == (
+        401,
+        {"detail": "Account identity changed during login"},
+    )
 
 
 def test_logout_without_refresh_cookie_and_logout_all_revokes_other_devices(
@@ -622,8 +659,13 @@ def test_logout_without_refresh_cookie_and_logout_all_revokes_other_devices(
 def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
     client: TestClient,
     auth_mail_db_paths: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """MFA routes refuse missing challenge, missing enrollment and inactive TOTP with audits."""
+    monkeypatch.setenv("FLUCTARA_AUTH_RATE_LIMIT_REQUESTS", "100")
+    monkeypatch.setenv("FLUCTARA_AUTH_GLOBAL_RATE_LIMIT_REQUESTS", "100")
+    del client
+    client = TestClient(create_app(), base_url="https://testserver")
     auth_db, _mail_db = auth_mail_db_paths
     no_challenge = client.post("/api/v1/auth/mfa/verify", json={"code": "123456"})
     assert no_challenge.status_code == 401
@@ -638,6 +680,15 @@ def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
     _echo_csrf_like_the_app(client)
     _login_verified(client, email="mfa-prereq@test.io")
 
+    def _failing_drain(*, user_id: str | None = None, limit: int = 10) -> int:
+        del user_id, limit
+        raise RuntimeError("transient outbox failure")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(auth_routes, "drain_auth_security_notice_outbox", _failing_drain)
+        assert client.get("/api/v1/auth/me").status_code == 200
+        assert client.get("/api/v1/auth/mfa/status").json() == {"enabled": False}
+
     no_enroll = client.post(
         "/api/v1/auth/mfa/enable", json={"code": "123456", "enrollment_id": "missing"}
     )
@@ -647,6 +698,201 @@ def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
     no_mfa = client.post("/api/v1/auth/mfa/disable", json={"code": "123456"})
     assert no_mfa.status_code == 400
     assert no_mfa.json()["detail"] == "MFA is not enabled"
+
+    no_regen = client.post(
+        "/api/v1/auth/mfa/recovery-codes/regenerate",
+        json={"password": "supersecret1", "code": "123456"},
+    )
+    assert (no_regen.status_code, no_regen.json()) == (400, {"detail": "MFA is not enabled"})
+
+    orig_start = MFAStore.start_enrollment
+
+    def _raced_start(
+        self: MFAStore,
+        user_id: str,
+        secret: str,
+        *,
+        in_tx_hook: object = None,
+    ) -> str:
+        del self, user_id, secret, in_tx_hook
+        raise ValueError("MFA already enabled")
+
+    monkeypatch.setattr(MFAStore, "start_enrollment", _raced_start)
+    raced_enroll = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"})
+    monkeypatch.setattr(MFAStore, "start_enrollment", orig_start)
+    assert raced_enroll.status_code == 409
+
+    first_enroll = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).json()
+    second_enroll = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}).json()
+    stale_enable = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": "123456", "enrollment_id": first_enroll["enrollment_id"]},
+    )
+    assert (stale_enable.status_code, stale_enable.json()) == (
+        409,
+        {"detail": "Pending MFA enrollment changed; restart enrollment"},
+    )
+
+    orig_confirm = MFAStore.confirm_enrollment
+
+    def _raced_confirm(
+        self: MFAStore,
+        user_id: str,
+        recovery_codes: list[str],
+        *,
+        expected_enrollment_id: str | None = None,
+        rotate_sessions: bool = False,
+        in_tx_hook: object = None,
+    ) -> int | None:
+        del self, user_id, recovery_codes, expected_enrollment_id, rotate_sessions, in_tx_hook
+        raise ValueError("enrollment changed")
+
+    monkeypatch.setattr(MFAStore, "confirm_enrollment", _raced_confirm)
+    raced_enable = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={
+            "code": _totp(second_enroll["secret"], -1),
+            "enrollment_id": second_enroll["enrollment_id"],
+        },
+    )
+    monkeypatch.setattr(MFAStore, "confirm_enrollment", orig_confirm)
+    assert raced_enable.status_code == 409
+
+    orig_notice_flow = auth_routes._security_notification_flow
+
+    class _FailingNoticeFlow:
+        def queue_mfa_enabled(self, *, user: object, event_id: str) -> None:
+            del user, event_id
+            raise RuntimeError("mail sink outage")
+
+    monkeypatch.setattr(auth_routes, "_security_notification_flow", _FailingNoticeFlow)
+    enabled = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={
+            "code": _totp(second_enroll["secret"], 0),
+            "enrollment_id": second_enroll["enrollment_id"],
+        },
+    )
+    monkeypatch.setattr(auth_routes, "_security_notification_flow", orig_notice_flow)
+    assert enabled.status_code == 200
+    assert enabled.json()["notification_queued"] is False
+    assert enabled.json()["security_notice_status"] == "queued"
+
+    already_enrolled = client.post("/api/v1/auth/mfa/enroll", json={"password": "supersecret1"})
+    assert already_enrolled.status_code == 409
+
+    bad_recovery = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": "000000", "enrollment_id": second_enroll["enrollment_id"]},
+    )
+    assert bad_recovery.status_code == 401
+
+    with monkeypatch.context() as mp:
+        mp.setattr(auth_routes, "drain_auth_security_notice_outbox", _failing_drain)
+        recovered_first = client.post(
+            "/api/v1/auth/mfa/enable",
+            json={
+                "code": _totp(second_enroll["secret"], 0),
+                "enrollment_id": second_enroll["enrollment_id"],
+            },
+        )
+    assert recovered_first.status_code == 200
+    assert recovered_first.json()["recovered"] is True
+    assert recovered_first.json()["notification_queued"] is True
+    assert recovered_first.json()["security_notice_status"] == "sent"
+
+    recovered_again = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={
+            "code": _totp(second_enroll["secret"], 0),
+            "enrollment_id": second_enroll["enrollment_id"],
+        },
+    )
+    assert recovered_again.status_code == 200
+    assert recovered_again.json()["recovered"] is True
+    assert recovered_again.json()["security_notice_status"] == "sent"
+
+    wrong_eid = client.post(
+        "/api/v1/auth/mfa/enable",
+        json={"code": _totp(second_enroll["secret"], 0), "enrollment_id": "other-enrollment"},
+    )
+    assert (wrong_eid.status_code, wrong_eid.json()) == (409, {"detail": "MFA is already enabled"})
+
+    bad_regen = client.post(
+        "/api/v1/auth/mfa/recovery-codes/regenerate",
+        json={"password": "supersecret1", "code": "000000"},
+    )
+    assert bad_regen.status_code == 401
+
+    later_instant = _TOTP_INSTANT + timedelta(seconds=120)
+    monkeypatch.setattr(auth_routes, "_totp_clock", lambda: later_instant)
+    orig_regen = MFAStore.regenerate_recovery_codes
+
+    def _raced_regen(
+        self: MFAStore,
+        user_id: str,
+        recovery_codes: list[str],
+        *,
+        rotate_sessions: bool = False,
+        in_tx_hook: object = None,
+    ) -> int | None:
+        del self, user_id, recovery_codes, rotate_sessions, in_tx_hook
+        raise ValueError("MFA not enabled")
+
+    monkeypatch.setattr(MFAStore, "regenerate_recovery_codes", _raced_regen)
+    raced_regen = client.post(
+        "/api/v1/auth/mfa/recovery-codes/regenerate",
+        json={
+            "password": "supersecret1",
+            "code": pyotp.TOTP(second_enroll["secret"]).at(later_instant - timedelta(seconds=30)),
+        },
+    )
+    monkeypatch.setattr(MFAStore, "regenerate_recovery_codes", orig_regen)
+    assert (raced_regen.status_code, raced_regen.json()) == (400, {"detail": "MFA is not enabled"})
+
+    regenerated = client.post(
+        "/api/v1/auth/mfa/recovery-codes/regenerate",
+        json={
+            "password": "supersecret1",
+            "code": pyotp.TOTP(second_enroll["secret"]).at(later_instant),
+        },
+    )
+    assert regenerated.status_code == 200
+    regen_codes = regenerated.json()["recovery_codes"]
+    assert len(regen_codes) == 10
+    assert regenerated.json()["security_notice_status"] == "sent"
+
+    client.post("/api/v1/auth/logout")
+    challenged = client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa-prereq@test.io", "password": "supersecret1"},
+    )
+    assert challenged.json() == {"mfa_required": True}
+    used_mfa_cookie = client.cookies.get(MFA_COOKIE)
+    assert used_mfa_cookie is not None
+    assert client.post("/api/v1/auth/mfa/verify", json={"code": regen_codes[0]}).status_code == 200
+
+    client.cookies.set(MFA_COOKIE, used_mfa_cookie)
+    replayed_challenge = client.post("/api/v1/auth/mfa/verify", json={"code": regen_codes[1]})
+    assert (replayed_challenge.status_code, replayed_challenge.json()) == (
+        401,
+        {"detail": "No or expired MFA challenge"},
+    )
+
+    client.cookies.clear()
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "mfa-prereq@test.io", "password": "supersecret1"},
+    ).json() == {"mfa_required": True}
+    store = get_user_store()
+    orig_get_user = store.get_user
+    monkeypatch.setattr(store, "get_user", lambda _uid: None)
+    missing_after_verify = client.post("/api/v1/auth/mfa/verify", json={"code": regen_codes[2]})
+    monkeypatch.setattr(store, "get_user", orig_get_user)
+    assert (missing_after_verify.status_code, missing_after_verify.json()) == (
+        404,
+        {"detail": "User not found"},
+    )
 
     with sqlite3.connect(auth_db) as conn:
         event_types = [
@@ -658,6 +904,8 @@ def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
     assert "mfa_verify_failed" in event_types
     assert "mfa_enable_failed" in event_types
     assert "mfa_disable_failed" in event_types
+    assert "mfa_enroll_failed" in event_types
+    assert "mfa_recovery_regenerated" in event_types
 
 
 def test_mfa_challenge_cookie_dies_after_password_reset_epoch_rotation(
@@ -744,6 +992,11 @@ def test_valid_access_token_for_absent_user_returns_404_on_profile_and_mfa_route
     headers = {"Authorization": f"Bearer {token}"}
 
     me = client.get("/api/v1/auth/me", headers=headers)
+    prefs = client.patch(
+        "/api/v1/auth/preferences",
+        json={"preferences": {"theme": "dark"}},
+        headers=headers,
+    )
     enroll = client.post(
         "/api/v1/auth/mfa/enroll", json={"password": "supersecret1"}, headers=headers
     )
@@ -752,8 +1005,13 @@ def test_valid_access_token_for_absent_user_returns_404_on_profile_and_mfa_route
         json={"code": "123456", "enrollment_id": "missing"},
         headers=headers,
     )
+    regen = client.post(
+        "/api/v1/auth/mfa/recovery-codes/regenerate",
+        json={"password": "supersecret1", "code": "123456"},
+        headers=headers,
+    )
     disable = client.post("/api/v1/auth/mfa/disable", json={"code": "123456"}, headers=headers)
 
-    for response in (me, enroll, enable, disable):
+    for response in (me, prefs, enroll, enable, regen, disable):
         assert response.status_code == 404
         assert response.json()["detail"] == "User not found"

@@ -13,6 +13,8 @@ the real SQLite resource ledger; nothing in the accounting path is replaced.
 
 from __future__ import annotations
 
+import hashlib
+import sqlite3
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -249,3 +251,14 @@ def test_an_error_response_returned_by_a_handler_releases_the_unit(client: TestC
     assert _usage() == (0, 1, 0)
     settle_export(admission, JSONResponse({"detail": "invalid"}, status_code=422))
     assert _usage() == (0, 0, 0)
+
+    json_admission = admit_export(request, "/api/v2/research-export/export")
+    assert _usage() == (0, 1, 0)
+    settle_export(json_admission, {"records": [1, 2]})
+    assert _usage() == (0, 0, 1)
+    with sqlite3.connect(billing_db_path()) as conn:
+        digest = conn.execute(
+            "SELECT artifact_sha256 FROM resource_operations WHERE operation_id = ?",
+            (json_admission.operation_id,),
+        ).fetchone()
+    assert digest == (hashlib.sha256(b'{"records":[1,2]}').hexdigest(),)

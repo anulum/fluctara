@@ -32,7 +32,7 @@ from fluctara.context.store import (
     ContextProfileStore,
 )
 from fluctara.db.deps import Session, get_db
-from fluctara.db.field_seal import EncryptionKeyUnavailable
+from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealKeyUnset
 from fluctara.privacy.rights import RightsCoordinator, RightsJobStore, RightsOperation
 from fluctara.privacy.sovereignty import personal_profile_export, render_human_export
 from fluctara.profiles.contracts import ProfileFieldDeletionRequest
@@ -71,7 +71,6 @@ class FieldDeletionRequest(BaseModel):
     @classmethod
     def unique_fields(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Reject duplicated or malformed field identifiers."""
-
         if len(values) != len(set(values)):
             raise ValueError("field_ids must be unique")
         if any(_IDENTIFIER.fullmatch(value) is None for value in values):
@@ -81,7 +80,6 @@ class FieldDeletionRequest(BaseModel):
     @model_validator(mode="after")
     def domain_field_limit(self) -> Self:
         """Apply the tighter transient-context cardinality at the HTTP boundary."""
-
         if self.domain == "context_profile" and len(self.field_ids) > 16:
             raise ValueError("context_profile accepts at most 16 field_ids")
         return self
@@ -92,9 +90,21 @@ PRIVATE_PROFILES_UNAVAILABLE = (
 )
 """Caller text when a store cannot run because the server lacks its encryption key."""
 
+_DomainError = (
+    EncryptionKeyUnavailable
+    | PHISealKeyUnset
+    | ProfileNotFoundError
+    | ContextNotFoundError
+    | ProfileConflictError
+    | ContextConflictError
+    | ProfilePolicyError
+    | ContextPolicyError
+)
 
-def _raise_domain_error(exc: Exception) -> NoReturn:
-    if isinstance(exc, EncryptionKeyUnavailable):
+
+def _raise_domain_error(exc: _DomainError) -> NoReturn:
+    """Translate a profile or context store error into an HTTP refusal."""
+    if isinstance(exc, (EncryptionKeyUnavailable, PHISealKeyUnset)):
         # Server setup, not caller input: log it and answer a fixed sentence.
         logger.warning("private profiles unavailable: %s", exc)
         raise HTTPException(503, PRIVATE_PROFILES_UNAVAILABLE) from None
@@ -102,9 +112,7 @@ def _raise_domain_error(exc: Exception) -> NoReturn:
         raise HTTPException(404, str(exc)) from None
     if isinstance(exc, (ProfileConflictError, ContextConflictError)):
         raise HTTPException(409, str(exc)) from None
-    if isinstance(exc, (ProfilePolicyError, ContextPolicyError)):
-        raise HTTPException(422, str(exc)) from None
-    raise exc
+    raise HTTPException(422, str(exc)) from None
 
 
 @router.get("")
@@ -114,9 +122,12 @@ def inspect_sovereignty(
     rights: RightsStore,
 ) -> dict[str, Any]:
     """Inspect the owner's values, sources, explanations, lineage, and limits."""
-
+    try:
+        exported = personal_profile_export(db, user_id)
+    except (EncryptionKeyUnavailable, PHISealKeyUnset) as exc:
+        _raise_domain_error(exc)
     return {
-        **personal_profile_export(db, user_id),
+        **exported,
         "consent_decisions": rights.latest_grants(user_id),
         "operations": {
             "correct_profile": "/api/v1/body-profile/revisions",
@@ -136,7 +147,6 @@ def delete_fields(
     db: Database,
 ) -> dict[str, Any]:
     """Redact selected owner values and return the compiler-reset consequence."""
-
     try:
         if request.domain == "body_profile":
             result: Any = BodyProfileStore(db).delete_fields(
@@ -157,6 +167,7 @@ def delete_fields(
                 ),
             )
     except (
+        PHISealKeyUnset,
         ProfileNotFoundError,
         ProfileConflictError,
         ProfilePolicyError,
@@ -193,7 +204,6 @@ def export_sovereignty(
     ),
 ) -> Any:
     """Return a receipt-bound machine JSON or human-readable plain-text export."""
-
     job = coordinator.create_job(
         user_id,
         RightsOperation.PORTABILITY,

@@ -204,6 +204,21 @@ def test_conflicts_and_verified_identity_guard(
         == 403
     )
     unverified_operator.close()
+    blank_email_user = get_user_store().create_user(
+        "blank-email@example.test", "Blank Email", "good-password"
+    )
+    conn = get_user_store()._get_conn()
+    conn.execute("UPDATE users SET email = '   ' WHERE id = ?", (blank_email_user.id,))
+    conn.commit()
+    no_canonical = operator.post(
+        f"{API}/preview",
+        json=_intent(blank_email_user.id, "apply"),
+        headers={"X-CSRF-Token": operator.cookies[CSRF_COOKIE]},
+    )
+    assert (no_canonical.status_code, no_canonical.json()) == (
+        409,
+        {"detail": "Target account has no canonical email"},
+    )
 
 
 def test_stale_preview_config_retirement_and_reseed_guard(
@@ -390,6 +405,47 @@ def test_concurrent_identity_change_after_commit_has_recoverable_receipt(
     assert readback.status_code == 200
     assert readback.json()["grant_active"] is False
     assert billing_routes._get_engine()._store.get_bound_grant("target@example.test") is not None
+
+    monkeypatch.setattr(GrantAuthorityStore, "apply", original)
+    second_target = get_user_store().create_user(
+        "revoke-race@example.test", "Revoke Race", "good-password"
+    )
+    apply_second = _intent(second_target.id, "apply")
+    assert (
+        _apply(
+            operator, apply_second, _preview(operator, apply_second), "grant-race-operation-0002"
+        ).status_code
+        == 200
+    )
+    revoke_second = _intent(second_target.id, "revoke", tier=None)
+    revoke_preview = _preview(operator, revoke_second)
+
+    def revoke_then_reapply(
+        store: GrantAuthorityStore, action: GrantAction
+    ) -> tuple[dict[str, object], bool]:
+        """Re-apply a concurrent grant immediately after revocation commits."""
+        receipt, replayed = original(store, action)
+        original(
+            store,
+            GrantAction(
+                operation_id="grant-race-operation-0004",
+                action="apply",
+                target_user_id=second_target.id,
+                email=second_target.email,
+                tier="PRO",
+                reason="concurrent reapply",
+                operator_user_id=action.operator_user_id,
+                preview_sha256="c" * 64,
+            ),
+        )
+        return receipt, replayed
+
+    monkeypatch.setattr(GrantAuthorityStore, "apply", revoke_then_reapply)
+    raced_revoke = _apply(operator, revoke_second, revoke_preview, "grant-race-operation-0003")
+    assert (raced_revoke.status_code, raced_revoke.json()) == (
+        409,
+        {"detail": "Revocation committed but grant remains; inspect receipt"},
+    )
 
 
 def test_readback_withholds_malformed_persisted_expiry(

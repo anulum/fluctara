@@ -830,7 +830,14 @@ def test_default_profile_and_orm_tenants_drive_the_registration_ceremony(
     user_id = _verified_user()
     db = get_session()
     try:
-        tenant = ORMTenantStore(db=db).create_tenant("Bare Lab", owner_id=user_id)
+        tenant_store = ORMTenantStore(db=db)
+        tenant = tenant_store.create_tenant("Bare Lab", owner_id=user_id)
+        tenant_store._store(
+            "tenant",
+            "legacy-blank",
+            {"tenant_id": "", "name": "Legacy Blank", "owner_id": user_id},
+            user_id=user_id,
+        )
     finally:
         db.close()
     client = TestClient(create_app(), base_url="https://localhost")
@@ -850,7 +857,7 @@ def test_default_profile_and_orm_tenants_drive_the_registration_ceremony(
         ).fetchone()
     metadata = json.loads(row[0])
     assert metadata["mds3_enforced"] is True
-    assert {"clinical", "bare lab", str(tenant["tenant_id"]).lower()} <= set(
+    assert {"clinical", "bare lab", "legacy blank", str(tenant["tenant_id"]).lower()} <= set(
         metadata["tenant_profiles"]
     )
 
