@@ -218,7 +218,8 @@ class ARSISService:
                         )
                     elif user_mean is not None:
                         reasons.append(f"User rating mean {user_mean:.0%}")
-                    elif evs_mean is not None:
+                    else:
+                        assert evs_mean is not None
                         reasons.append(f"Session EVS mean {evs_mean:.0%}")
 
                 sensitivity_delta = self._sensitivity_adjustment(profile.sensitivity_profile, spec)
@@ -677,15 +678,6 @@ class ARSISService:
         if evs_mean is not None:
             return evs_mean, None, evs_mean
         return None, None, None
-
-    def _historical_effectiveness(
-        self,
-        profile: ARSISUserProfile,
-        spec: ARSISProtocolSpec,
-    ) -> float | None:
-        """Return blended historical score across user ratings and session EVS."""
-        blended, _, _ = self._historical_effectiveness_with_provenance(profile, spec)
-        return blended
 
     @staticmethod
     def _sensitivity_adjustment(

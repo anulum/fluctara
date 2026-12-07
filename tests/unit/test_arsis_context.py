@@ -10,9 +10,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from fluctara.intelligence import arsis, arsis_observations
 from fluctara.intelligence.arsis_context import (
     biometric_goal_bonus,
     infer_state,
@@ -20,6 +22,7 @@ from fluctara.intelligence.arsis_context import (
     select_goal,
     time_bucket,
 )
+from tests.unit._module_copy import fresh_copy
 
 
 @pytest.mark.parametrize(
@@ -84,14 +87,48 @@ def test_public_goal_selection(
     )
 
 
-def test_requested_and_scheduled_goals_have_priority() -> None:
-    """An explicit goal precedes a stored schedule, which precedes inferred context."""
+def test_requested_and_scheduled_goals_have_priority(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Explicit goals, observation fallback, and ARSIS lifecycle/preference getters hold."""
     now = datetime(2026, 10, 1, 12, tzinfo=UTC)
     assert select_goal([], {"afternoon_goal": "sleep"}, {}, "focus", now) == "focus"
     assert select_goal([], {"afternoon_goal": "sleep"}, {}, None, now) == "sleep"
     assert normalise_goal(" relax ") == "relaxation"
     assert normalise_goal(42) is None
     assert normalise_goal("unrecognised") is None
+
+    without_engine = fresh_copy(arsis_observations, monkeypatch, modules={"fluctara_engine": None})
+    assert without_engine._rust_weighted_mean is None
+    assert without_engine.mean_score([]) is None
+    assert without_engine.mean_score([0.25, 0.75]) == pytest.approx(0.5)
+    assert arsis_observations.mean_score([0.25, 0.75]) == pytest.approx(0.5)
+
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "app.db"))
+    arsis.reset_arsis_service()
+    try:
+        assert arsis.existing_arsis_service() is None
+        service = arsis.get_arsis_service()
+        assert arsis.existing_arsis_service() is service
+        assert service.status()["initialized"] is True
+        assert len(service.get_available_goals()["goals"]) > 0
+        assert len(service.get_available_protocols()["protocols"]) > 0
+        service.update_preferences("u-pref", preferred_goals=["focus"])
+        prefs = service.get_preferences("u-pref")
+        assert prefs["preferred_goals"] == ["focus"]
+        prefs["preferred_goals"].append("mutated")
+        assert service.get_preferences("u-pref")["preferred_goals"] == ["focus"]
+        recs = service.get_recommendations("u-pref", requested_goal="focus", num_recommendations=5)
+        assert any(
+            "Matches stored user preference" in item["reasoning"]
+            for item in recs["recommendations"]
+        )
+        arsis.reset_arsis_service()
+        reopened = arsis.existing_arsis_service()
+        assert reopened is not None
+        assert reopened.get_preferences("u-pref")["preferred_goals"] == ["focus"]
+    finally:
+        arsis.reset_arsis_service()
 
 
 @pytest.mark.parametrize(

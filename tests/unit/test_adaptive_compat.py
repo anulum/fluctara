@@ -29,6 +29,7 @@ from fluctara.intelligence.adaptive_compat import (
     UserProfile,
     get_adaptive_service,
 )
+from tests.unit._module_copy import fresh_copy
 
 
 class _Clock(datetime):
@@ -486,8 +487,25 @@ def test_restore_replays_history_once_and_leaves_live_users_alone() -> None:
 
 
 def test_service_provider_reuses_one_instance(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The provider builds the service once per process."""
+    """The provider builds once, handles absent-engine fallback, and erases user state."""
+    without = fresh_copy(adaptive_compat, monkeypatch, modules={"fluctara_engine": None})
+    assert without._HAS_RUST is False
+    assert without.AdaptiveCompatibilityService()._score_record(
+        _record(), OptimizationGoal.MAXIMIZE_ENTRAINMENT
+    ) == pytest.approx(80 * 0.6 + 70 * 0.4)
+
     monkeypatch.setattr(adaptive_compat, "_service", None)
+    assert adaptive_compat.erase_user_data("p") == 0
     first = get_adaptive_service()
     assert get_adaptive_service() is first
     assert get_adaptive_service().get_profile_payload("p")["profile"]["sessions_analyzed"] == 0
+    first.record_session(**_session(user="p"))
+    first.record_session(**_session(user="keep"))
+    assert adaptive_compat.erase_user_data("p") == 8
+    assert not first.has_user("p")
+    assert adaptive_compat.erase_user_data("p") == 0
+    assert first.has_user("keep")
+
+    empty_service = AdaptiveCompatibilityService()
+    empty_service.get_user_insights("empty_hist")
+    assert empty_service.erase_user("empty_hist") == 2

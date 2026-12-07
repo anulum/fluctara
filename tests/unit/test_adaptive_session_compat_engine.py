@@ -16,9 +16,11 @@ installed, on the compiled mean as well.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from sqlalchemy.orm import Session
 
 from fluctara.intelligence import adaptive_session_compat as adaptive
 from fluctara.intelligence.adaptive_session_compat import (
@@ -148,8 +150,10 @@ def test_an_improving_strong_response_holds_and_a_declining_one_moves() -> None:
     assert edge[3]["adaptation"] is None
 
 
-def test_low_quality_is_an_artifact_and_a_silent_spectrum_reads_as_equal_power() -> None:
-    """A poor signal changes nothing; an all-zero spectrum takes the documented equal powers."""
+def test_low_quality_is_an_artifact_and_a_silent_spectrum_reads_as_equal_power(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Poor signals, zero-power snapshots, and owner session erasure follow their contracts."""
     service = AdaptiveSessionCompatibilityService()
     name = _session(service, "artifacts")
     (poor,) = _feed(service, name, _eeg(10.0, 10.0, quality=0.3))
@@ -162,6 +166,33 @@ def test_low_quality_is_an_artifact_and_a_silent_spectrum_reads_as_equal_power()
     assert (baseline["baseline_samples"], baseline["average_powers"]["alpha"]) == (2, 30.0)
     (after,) = _feed(service, name, _eeg(45.0, 10.0))
     assert after["response"]["power_increase"] == 0.5
+
+    assert adaptive._mean([]) == 0.0
+    zero_snapshot = adaptive.EEGSnapshot(
+        timestamp=datetime.now(UTC),
+        band_powers={},
+        dominant_frequency=0.0,
+        signal_quality=1.0,
+    )
+    assert zero_snapshot.total_power == 0.0
+    assert zero_snapshot.relative_power("alpha") == 0.0
+
+    with monkeypatch.context() as patch, Session() as db:
+        patch.setattr(adaptive, "_service", None)
+        assert adaptive.forget_adaptive_sessions("alice", db) == 0
+        singleton = adaptive.get_adaptive_session_service()
+        assert adaptive.get_adaptive_session_service() is singleton
+        singleton.create_session(
+            session_id="s-a", target_frequency=10.0, target_band="alpha", owner="alice"
+        )
+        singleton.create_session(
+            session_id="s-b", target_frequency=10.0, target_band="alpha", owner="bob"
+        )
+        assert adaptive.forget_adaptive_sessions("alice", db) == 1
+        assert adaptive.forget_adaptive_sessions("alice", db) == 0
+        assert singleton.get_session_state("s-b", owner="bob")["session_id"] == "s-b"
+        with pytest.raises(adaptive.AdaptiveSessionNotFoundError):
+            singleton.get_session_state("s-a", owner="alice")
 
 
 def test_a_long_session_keeps_the_newest_thousand_snapshots() -> None:

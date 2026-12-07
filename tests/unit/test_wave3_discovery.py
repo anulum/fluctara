@@ -32,6 +32,8 @@ def implementation(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
 
 
 class TestInsightMiner:
+    """Core pattern discovery across spacing, circadian, and frequency dimensions."""
+
     def _make_sessions(self, n: int = 20, user: str = "u1") -> Any:
         from fluctara.intelligence.discovery import SessionRecord
 
@@ -53,6 +55,7 @@ class TestInsightMiner:
         ]
 
     def test_insufficient_data(self) -> None:
+        """Fewer than ten sessions yields a single insufficient-data notice."""
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -62,6 +65,7 @@ class TestInsightMiner:
         assert insights[0].dimension == "insufficient_data"
 
     def test_discovers_patterns(self) -> None:
+        """Thirty varied sessions produce at least one discovery insight."""
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -70,6 +74,7 @@ class TestInsightMiner:
         assert len(insights) > 0
 
     def test_sorted_by_effect_size(self) -> None:
+        """Returned insights are ordered by descending absolute effect size."""
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()
@@ -80,6 +85,7 @@ class TestInsightMiner:
                 assert abs(insights[i].effect_size) >= abs(insights[i + 1].effect_size)
 
     def test_time_of_day_detection(self) -> None:
+        """Circadian analysis identifies the highest-performing hour of day."""
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -111,6 +117,7 @@ class TestInsightMiner:
         assert tod[0].data["best_hour"] == 9
 
     def test_frequency_response(self) -> None:
+        """Beat-frequency band stratification identifies the strongest band."""
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -140,6 +147,8 @@ class TestInsightMiner:
 
 
 class TestDiscoveryEdgeCases:
+    """User isolation, constant series, habituation, and short-series boundaries."""
+
     def _make_sessions(self, n: int = 20) -> Any:
         from fluctara.intelligence.discovery import SessionRecord
 
@@ -159,6 +168,7 @@ class TestDiscoveryEdgeCases:
         ]
 
     def test_single_user_filter(self) -> None:
+        """User filtering isolates each account's sessions without cross-user leakage."""
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -186,6 +196,7 @@ class TestDiscoveryEdgeCases:
         assert isinstance(u2, list)
 
     def test_all_same_evs_no_crash(self) -> None:
+        """Constant series and short-series kernel boundaries return zero without error."""
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -206,8 +217,14 @@ class TestDiscoveryEdgeCases:
         insights = de.discover_all(user_id="u1")
         # Should not crash on constant data
         assert isinstance(insights, list)
+        assert discovery_module._pearson([], []) == 0.0
+        assert discovery_module._pearson([1.0, 2.0], [3.0, 4.0]) == 0.0
+        assert discovery_module._linear_slope([]) == 0.0
+        assert discovery_module._linear_slope([42.0]) == 0.0
+        assert de._spacing_effect([]) == []
 
     def test_habituation_detection(self) -> None:
+        """Declining consecutive sessions within 36 hours trigger a habituation insight."""
         from fluctara.intelligence.discovery import InsightMiner, SessionRecord
 
         de = InsightMiner()
@@ -231,6 +248,7 @@ class TestDiscoveryEdgeCases:
         assert len(hab) > 0, "should detect habituation in declining consecutive sessions"
 
     def test_session_count_property(self) -> None:
+        """The session_count property reflects the number of recorded sessions."""
         from fluctara.intelligence.discovery import InsightMiner
 
         de = InsightMiner()

@@ -156,9 +156,6 @@ class InsightMiner:
 
     def _spacing_effect(self, sessions: list[SessionRecord]) -> list[DiscoveryInsight]:
         """Session spacing × cumulative benefit (Cepeda et al. 2006)."""
-        if len(sessions) < 5:
-            return []
-
         sorted_s = sorted(sessions, key=lambda s: s.timestamp)
         intervals: list[float] = []
         evs_deltas: list[float] = []
