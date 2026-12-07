@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from datetime import date, datetime
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import String, delete, select
+from sqlalchemy import cast as sa_cast
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
@@ -172,6 +173,44 @@ def _contains_identifier(value: Any, identifiers: frozenset[str]) -> bool:
     if isinstance(value, list):
         return any(_contains_identifier(item, identifiers) for item in value)
     return isinstance(value, str) and value in identifiers
+
+
+#: Inclusive UTC holding interval ``(arrival_dt, departure_dt)``; ``departure_dt=None`` is active.
+AddressWindow = tuple[datetime, datetime | None]
+
+
+def _parse_iso_utc(raw: object) -> datetime | None:
+    """Parse an ISO-8601 string or datetime to an aware UTC datetime, or None if invalid."""
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo is not None else raw.replace(tzinfo=UTC)
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _matches_windowed_identifier(
+    payload: Any,
+    received_at_raw: str,
+    windows: Mapping[str, Sequence[AddressWindow]],
+) -> bool:
+    """Match a payload against addresses whose bounded holding window covers ``received_at``."""
+    received_dt = _parse_iso_utc(received_at_raw)
+    if received_dt is None:
+        return False
+    active = frozenset(
+        addr
+        for addr, spans in windows.items()
+        if any(
+            received_dt >= start_dt and (end_dt is None or received_dt <= end_dt)
+            for start_dt, end_dt in spans
+        )
+    )
+    return bool(active) and _contains_identifier(payload, active)
 
 
 # Tables intentionally outside SQLAlchemyRightsAdapter because they are owned by
@@ -1101,12 +1140,20 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
         *,
         job_email_getter: Callable[[str, str], str | None] | None = None,
         prepare_erasure_hook: Callable[[str, str], None] | None = None,
+        holding_windows_getter: Callable[[str], Mapping[str, Sequence[AddressWindow]] | None]
+        | None = None,
+        job_holding_windows_getter: Callable[
+            [str, str], Mapping[str, Sequence[AddressWindow]] | None
+        ]
+        | None = None,
     ) -> None:
         """Bind the billing database and durable pre-erasure subject email attribution."""
         super().__init__(path)
         self._email_getter = email_getter or (lambda _subject_id: None)
         self._job_email_getter = job_email_getter
         self._prepare_erasure_hook = prepare_erasure_hook
+        self._holding_windows_getter = holding_windows_getter
+        self._job_holding_windows_getter = job_holding_windows_getter
 
     def prepare_erasure(self, subject_id: str, job_id: str) -> None:
         """Capture durable pre-erasure identity attribution before any component deletes users."""
@@ -1179,13 +1226,38 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
                 if self._job_email_getter is not None
                 else self._email_getter(subject_id)
             )
-            if email:
+            if email and not self._address_has_foreign_owner(conn, tables, subject_id, email):
                 identifiers.add(email)
                 if "grants" in tables:
                     grants = self._rows(conn, "SELECT * FROM grants WHERE email=?", email)
                     if grants:
                         artifact["grants"] = grants
-            events = self._webhook_events(conn, tables, frozenset(identifiers))
+            (
+                grant_lifecycle,
+                unbounded_emails,
+                billing_retired_windows,
+                retired_old_emails,
+            ) = self._grant_lifecycle_records(conn, tables, subject_id, email)
+            artifact.update(grant_lifecycle)
+            identifiers.update(unbounded_emails)
+            identifiers.difference_update(retired_old_emails)
+            auth_windows = (
+                self._job_holding_windows_getter(subject_id, job_id)
+                if self._job_holding_windows_getter is not None
+                else (
+                    self._holding_windows_getter(subject_id)
+                    if self._holding_windows_getter is not None
+                    else None
+                )
+            )
+            effective_windows: dict[str, Sequence[AddressWindow]] = dict(billing_retired_windows)
+            if auth_windows is not None:
+                effective_windows.update(auth_windows)
+                identifiers.difference_update(effective_windows)
+                identifiers.difference_update(unbounded_emails)
+                if email:
+                    identifiers.discard(email)
+            events = self._webhook_events(conn, tables, frozenset(identifiers), effective_windows)
             if events:
                 artifact["webhook_events"] = events
             if operation in _READ_OPERATIONS:
@@ -1230,12 +1302,193 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
             conn.close()
 
     @staticmethod
+    def _address_has_foreign_owner(
+        conn: sqlite3.Connection,
+        tables: set[str],
+        subject_id: str,
+        address: str,
+    ) -> bool:
+        """Return True if another subject owns a grant binding, revocation, or action on address."""
+        if "grant_bindings" in tables and (
+            conn.execute(
+                "SELECT 1 FROM grant_bindings WHERE email=? AND user_id!=? LIMIT 1",
+                (address, subject_id),
+            ).fetchone()
+            is not None
+        ):
+            return True
+        if "grant_revocations" in tables and (
+            conn.execute(
+                "SELECT 1 FROM grant_revocations WHERE email=? AND user_id!=? LIMIT 1",
+                (address, subject_id),
+            ).fetchone()
+            is not None
+        ):
+            return True
+        return "grant_actions" in tables and (
+            conn.execute(
+                "SELECT 1 FROM grant_actions WHERE email=? AND target_user_id!=? LIMIT 1",
+                (address, subject_id),
+            ).fetchone()
+            is not None
+        )
+
+    @classmethod
+    def _grant_lifecycle_records(
+        cls,
+        conn: sqlite3.Connection,
+        tables: set[str],
+        subject_id: str,
+        email: str | None,
+    ) -> tuple[
+        dict[str, list[dict[str, Any]]],
+        set[str],
+        dict[str, tuple[AddressWindow, ...]],
+        set[str],
+    ]:
+        """Collect subject-scoped grant lifecycle rows and bounded retired-address windows.
+
+        ``grant_bindings``, ``grant_revocations``, and ``grant_actions`` are queried
+        strictly by ``user_id`` / ``target_user_id`` so an email address later reused
+        by another account can never pull another subject's rows into access or
+        portability exports or inflate erasure counts.
+
+        ``grant_retirements`` rows created under schema v5+ carry a nullable
+        ``user_id`` column and are matched directly by ``user_id == subject_id``.
+        For legacy unattributed rows (``user_id IS NULL`` or pre-v5 tables lacking
+        the column), the walk follows ``new_email`` backwards to ``old_email`` from
+        the subject's non-foreign addresses and stops fail-closed at any address
+        holding a binding, revocation, or action owned by another subject.
+
+        Retired addresses (``old_email`` of any collected retirement row) are never
+        returned as unbounded webhook identifiers. A retired address is included in
+        billing-derived webhook windows only when BOTH its arrival timestamp (from
+        an earlier retirement step) and its departure timestamp are known. When an
+        initial address has no arrival timestamp in ``billing.db`` and no identity
+        store holding windows are wired, webhook correlation for that retired
+        address fails closed so events of an earlier ungranted holder cannot leak
+        into this subject's export; the retirement row itself is still exported.
+        """
+        bindings: list[dict[str, Any]] = []
+        revocations: list[dict[str, Any]] = []
+        actions: list[dict[str, Any]] = []
+        retirements: dict[str, dict[str, Any]] = {}
+        subject_emails: set[str] = set()
+
+        if "grant_bindings" in tables:
+            bindings = cls._rows(
+                conn,
+                "SELECT * FROM grant_bindings WHERE user_id=? ORDER BY rowid",
+                subject_id,
+            )
+            subject_emails.update(str(row["email"]) for row in bindings)
+        if "grant_revocations" in tables:
+            revocations = cls._rows(
+                conn,
+                "SELECT * FROM grant_revocations WHERE user_id=? ORDER BY rowid",
+                subject_id,
+            )
+            subject_emails.update(str(row["email"]) for row in revocations)
+        if "grant_actions" in tables:
+            actions = cls._rows(
+                conn,
+                "SELECT * FROM grant_actions WHERE target_user_id=? ORDER BY rowid",
+                subject_id,
+            )
+            subject_emails.update(str(row["email"]) for row in actions)
+
+        candidate_seeds = set(subject_emails)
+        if email:
+            candidate_seeds.add(email)
+        safe_emails = {
+            addr
+            for addr in candidate_seeds
+            if not cls._address_has_foreign_owner(conn, tables, subject_id, addr)
+        }
+
+        if "grant_retirements" in tables:
+            retire_cols = {
+                str(row[1]) for row in conn.execute("PRAGMA table_info(grant_retirements)")
+            }
+            has_user_col = "user_id" in retire_cols
+            if has_user_col:
+                for raw_row in conn.execute(
+                    "SELECT * FROM grant_retirements WHERE user_id=? ORDER BY rowid",
+                    (subject_id,),
+                ).fetchall():
+                    clean = _mapping_without_secrets(dict(raw_row))
+                    retirements[str(clean["change_id"])] = clean
+                    for col in ("old_email", "new_email"):
+                        linked = str(clean[col])
+                        if not cls._address_has_foreign_owner(conn, tables, subject_id, linked):
+                            safe_emails.add(linked)
+
+            legacy_sql = (
+                "SELECT * FROM grant_retirements "
+                "WHERE new_email=? AND user_id IS NULL ORDER BY rowid"
+                if has_user_col
+                else "SELECT * FROM grant_retirements WHERE new_email=? ORDER BY rowid"
+            )
+            frontier = sorted(safe_emails)
+            visited = set(frontier)
+            while frontier:
+                curr = frontier.pop()
+                for raw_row in conn.execute(legacy_sql, (curr,)).fetchall():
+                    prev = str(raw_row["old_email"])
+                    if cls._address_has_foreign_owner(conn, tables, subject_id, prev):
+                        continue
+                    clean = _mapping_without_secrets(dict(raw_row))
+                    retirements.setdefault(str(clean["change_id"]), clean)
+                    safe_emails.add(prev)
+                    if prev not in visited:
+                        visited.add(prev)
+                        frontier.append(prev)
+
+        departed_at: dict[str, datetime] = {}
+        arrived_at: dict[str, datetime] = {}
+        retired_old_emails: set[str] = set()
+        for row in retirements.values():
+            old_addr = str(row["old_email"])
+            new_addr = str(row["new_email"])
+            retired_old_emails.add(old_addr)
+            created_dt = _parse_iso_utc(row.get("created_at"))
+            if created_dt is not None:
+                departed_at[old_addr] = created_dt
+                arrived_at[new_addr] = created_dt
+
+        retired_windows: dict[str, tuple[AddressWindow, ...]] = {}
+        for addr, dep_dt in departed_at.items():
+            arr_dt = arrived_at.get(addr)
+            if arr_dt is not None and addr != email:
+                retired_windows[addr] = ((arr_dt, dep_dt),)
+        unbounded_emails = {
+            addr for addr in safe_emails if addr not in retired_old_emails or addr == email
+        }
+        strictly_retired = retired_old_emails - ({email} if email else set())
+
+        collected: dict[str, list[dict[str, Any]]] = {}
+        if bindings:
+            collected["grant_bindings"] = bindings
+        if revocations:
+            collected["grant_revocations"] = revocations
+        if actions:
+            collected["grant_actions"] = actions
+        if retirements:
+            collected["grant_retirements"] = list(retirements.values())
+        return collected, unbounded_emails, retired_windows, strictly_retired
+
+    @staticmethod
     def _webhook_events(
-        conn: sqlite3.Connection, tables: set[str], identifiers: frozenset[str]
+        conn: sqlite3.Connection,
+        tables: set[str],
+        identifiers: frozenset[str],
+        retired_windows: Mapping[str, Sequence[AddressWindow]] | None = None,
     ) -> list[dict[str, Any]]:
-        """Page through provider events and keep those whose payload names a subject identifier."""
+        """Page provider events matching unbounded or windowed identifiers."""
         if "webhook_events" not in tables:
             return []
+        windows = retired_windows or {}
+        all_candidates = identifiers | frozenset(windows)
         related: list[dict[str, Any]] = []
         after = 0
         while page := conn.execute(
@@ -1249,10 +1502,18 @@ class SQLiteBillingRightsAdapter(SQLiteRightsAdapter):
                     payload = json.loads(str(event_row.pop("payload_json")))
                 except ValueError:
                     continue
-                if _contains_identifier(payload, identifiers):
-                    clean_event = _mapping_without_secrets(event_row)
-                    clean_event["payload"] = _value_without_secrets(payload)
-                    related.append(clean_event)
+                if not _contains_identifier(payload, all_candidates):
+                    continue
+                if not (
+                    _contains_identifier(payload, identifiers)
+                    or _matches_windowed_identifier(
+                        payload, str(event_row.get("received_at", "")), windows
+                    )
+                ):
+                    continue
+                clean_event = _mapping_without_secrets(event_row)
+                clean_event["payload"] = _value_without_secrets(payload)
+                related.append(clean_event)
         return related
 
     @classmethod
@@ -1630,6 +1891,121 @@ def _snapshot_subject_email(db: Session, auth_path: str, subject_id: str) -> str
     return str(orm_email) if orm_email else None
 
 
+def read_auth_db_holding_windows(
+    auth_path: str,
+    subject_id: str,
+    *,
+    cap_open_at: datetime | None = None,
+) -> dict[str, list[AddressWindow]] | None:
+    """Derive bounded ``(arrival_dt, departure_dt)`` email holding windows from ``auth.db``.
+
+    Combines ``users.created_at`` with completed ``email_change_requests`` rows
+    (``consumed_at IS NOT NULL`` ordered chronologically) so every address ever
+    held by ``subject_id`` — including its first address and its current address
+    — carries a concrete lower bound. Returns ``None`` when ``auth.db`` is
+    inactive or lacks the user row, and returns ``{}`` (fail closed) when a
+    stored ``created_at`` or ``consumed_at`` timestamp cannot be parsed.
+    """
+    if auth_path == ":memory:" or not Path(auth_path).is_file():
+        return None
+    conn = sqlite3.connect(auth_path, timeout=5.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {
+            str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        if "users" not in tables:
+            return None
+        user_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(users)")}
+        if "created_at" not in user_cols:
+            return None
+        user = conn.execute(
+            "SELECT email, created_at FROM users WHERE id=?", (subject_id,)
+        ).fetchone()
+        if user is None:
+            return None
+        created_dt = _parse_iso_utc(user["created_at"])
+        if created_dt is None:
+            return {}
+        transitions: list[sqlite3.Row] = []
+        if "email_change_requests" in tables:
+            transitions = conn.execute(
+                "SELECT old_email, new_email, consumed_at FROM email_change_requests "
+                "WHERE user_id=? AND consumed_at IS NOT NULL ORDER BY consumed_at ASC, rowid ASC",
+                (subject_id,),
+            ).fetchall()
+    finally:
+        conn.close()
+
+    windows: dict[str, list[AddressWindow]] = {}
+    cursor_dt = created_dt
+    for row in transitions:
+        consumed_dt = _parse_iso_utc(row["consumed_at"])
+        if consumed_dt is None:
+            return {}
+        old_addr = str(row["old_email"])
+        windows.setdefault(old_addr, []).append((cursor_dt, consumed_dt))
+        cursor_dt = consumed_dt
+    current_email = str(user["email"]).strip()
+    if current_email:
+        windows.setdefault(current_email, []).append((cursor_dt, cap_open_at))
+    return windows
+
+
+def _snapshot_subject_holding_windows(
+    db: Session,
+    auth_path: str,
+    subject_id: str,
+    *,
+    cap_open_at: datetime | None = None,
+) -> dict[str, list[AddressWindow]] | None:
+    """Resolve email holding windows from ``auth.db`` first, falling back to ORM ``User``."""
+    auth_windows = read_auth_db_holding_windows(auth_path, subject_id, cap_open_at=cap_open_at)
+    if auth_windows is not None:
+        return auth_windows
+    orm_row = db.execute(
+        select(User.email, sa_cast(User.created_at, String)).where(User.id == subject_id)
+    ).first()
+    if orm_row is None or not orm_row[0]:
+        return None
+    created_dt = _parse_iso_utc(orm_row[1])
+    if created_dt is None:
+        return {}
+    return {str(orm_row[0]): [(created_dt, cap_open_at)]}
+
+
+def _serialise_holding_windows(
+    windows: Mapping[str, Sequence[AddressWindow]],
+) -> dict[str, list[tuple[str, str | None]]]:
+    """Serialise aware UTC holding windows to ISO-8601 string tuples for durable storage."""
+    return {
+        addr: [
+            (start.isoformat(), end.isoformat() if end is not None else None)
+            for start, end in spans
+        ]
+        for addr, spans in windows.items()
+    }
+
+
+def _deserialise_holding_windows(
+    raw: Mapping[str, Sequence[tuple[str, str | None]]],
+) -> dict[str, list[AddressWindow]]:
+    """Parse stored ISO-8601 holding window tuples back into aware UTC datetimes."""
+    parsed: dict[str, list[AddressWindow]] = {}
+    for addr, spans in raw.items():
+        addr_windows: list[AddressWindow] = []
+        for start_raw, end_raw in spans:
+            start_dt = _parse_iso_utc(start_raw)
+            if start_dt is None:
+                return {}
+            end_dt = _parse_iso_utc(end_raw) if end_raw is not None else None
+            if end_raw is not None and end_dt is None:
+                return {}
+            addr_windows.append((start_dt, end_dt))
+        parsed[addr] = addr_windows
+    return parsed
+
+
 def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAdapter]:
     """Build every mandatory manifest adapter from current authorities."""
 
@@ -1638,18 +2014,35 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
 
     auth_path = auth_db_path()
     email_snapshot: dict[tuple[str, str], str | None] = {}
+    windows_snapshot: dict[tuple[str, str], dict[str, list[AddressWindow]] | None] = {}
 
     def capture_subject_email(subject_id: str, job_id: str) -> None:
-        """Persist subject email in job-scoped storage before user rows are erased."""
+        """Persist subject email and bounded holding windows before user rows are erased."""
         key = (subject_id, job_id)
         if key in email_snapshot:
             return
         email = store.erasure_billing_email(subject_id, job_id)
+        persisted_raw = store.erasure_billing_windows(subject_id, job_id)
+        windows = (
+            _deserialise_holding_windows(persisted_raw)
+            if persisted_raw is not None
+            else _snapshot_subject_holding_windows(
+                db, auth_path, subject_id, cap_open_at=datetime.now(UTC)
+            )
+        )
         if email is None:
             email = _snapshot_subject_email(db, auth_path, subject_id)
-            if email:
-                store.record_erasure_billing_email(subject_id, job_id, email)
+        if email:
+            store.record_erasure_billing_email(
+                subject_id,
+                job_id,
+                email,
+                holding_windows=(
+                    _serialise_holding_windows(windows) if windows is not None else None
+                ),
+            )
         email_snapshot[key] = email
+        windows_snapshot[key] = windows
 
     def email_for_subject_job(subject_id: str, job_id: str) -> str | None:
         """Return the durable pre-erasure email for ``(subject_id, job_id)``."""
@@ -1665,6 +2058,23 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
             email_snapshot[key] = live
         return live
 
+    def windows_for_subject_job(
+        subject_id: str, job_id: str
+    ) -> dict[str, list[AddressWindow]] | None:
+        """Return durable pre-erasure or live email holding windows for ``(subject_id, job_id)``."""
+        key = (subject_id, job_id)
+        if key in windows_snapshot:
+            return windows_snapshot[key]
+        persisted_raw = store.erasure_billing_windows(subject_id, job_id)
+        if persisted_raw is not None:
+            parsed = _deserialise_holding_windows(persisted_raw)
+            windows_snapshot[key] = parsed
+            return parsed
+        live = _snapshot_subject_holding_windows(db, auth_path, subject_id)
+        if live is not None:
+            windows_snapshot[key] = live
+        return live
+
     return [
         BiometricForgetterRightsAdapter(db, before_process=capture_subject_email),
         CompatMemoryRightsAdapter(),
@@ -1675,6 +2085,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
             billing_db_path(),
             job_email_getter=email_for_subject_job,
             prepare_erasure_hook=capture_subject_email,
+            job_holding_windows_getter=windows_for_subject_job,
         ),
         AuxiliaryStoreRightsAdapter(
             get_session_store, _existing_outcome_tracker, _existing_arsis_service
@@ -1689,6 +2100,7 @@ def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAda
 
 
 __all__ = [
+    "AddressWindow",
     "AuxiliaryStoreRightsAdapter",
     "BackupTombstoneAdapter",
     "BiometricForgetterRightsAdapter",
@@ -1704,4 +2116,5 @@ __all__ = [
     "SQLiteMailRightsAdapter",
     "build_default_adapters",
     "enabled_telemetry_processors",
+    "read_auth_db_holding_windows",
 ]

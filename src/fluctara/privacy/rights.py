@@ -372,11 +372,20 @@ class RightsJobStore:
                     job_id TEXT PRIMARY KEY,
                     subject_id TEXT NOT NULL,
                     billing_email_sealed TEXT NOT NULL,
+                    billing_windows_sealed TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(job_id) REFERENCES rights_jobs(job_id) ON DELETE CASCADE
                 );
                 """
             )
+            erasure_ctx_columns = {
+                str(row[1])
+                for row in self._conn.execute("PRAGMA table_info(rights_erasure_context)")
+            }
+            if "billing_windows_sealed" not in erasure_ctx_columns:
+                self._conn.execute(
+                    "ALTER TABLE rights_erasure_context ADD COLUMN billing_windows_sealed TEXT"
+                )
             component_columns = {
                 str(row[1]) for row in self._conn.execute("PRAGMA table_info(rights_components)")
             }
@@ -496,8 +505,10 @@ class RightsJobStore:
         subject_id: str,
         job_id: str,
         email: str,
+        *,
+        holding_windows: Mapping[str, Sequence[tuple[str, str | None]]] | None = None,
     ) -> None:
-        """Persist a minimal job-scoped billing email lookup for resumed erasures.
+        """Persist minimal job-scoped billing email and holding windows for resumed erasures.
 
         The lookup is sealed with :mod:`fluctara.db.field_seal` whenever PHI
         encryption is active (failing closed in production without a key),
@@ -508,20 +519,49 @@ class RightsJobStore:
         if not normalized:
             return
         field_seal.ensure_writable()
-        stored = field_seal.seal(normalized) if field_seal.phi_seal_enabled() else normalized
+        seal_active = field_seal.phi_seal_enabled()
+        stored = field_seal.seal(normalized) if seal_active else normalized
+        stored_windows: str | None = None
+        if holding_windows is not None:
+            raw_windows = json.dumps(
+                {
+                    addr: [[start, end] for start, end in spans]
+                    for addr, spans in holding_windows.items()
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            stored_windows = field_seal.seal(raw_windows) if seal_active else raw_windows
         with self._lock:
             self._conn.execute(
                 """
                 INSERT OR IGNORE INTO rights_erasure_context(
-                    job_id, subject_id, billing_email_sealed, created_at
+                    job_id, subject_id, billing_email_sealed, billing_windows_sealed, created_at
                 )
-                SELECT ?, ?, ?, ?
+                SELECT ?, ?, ?, ?, ?
                 WHERE EXISTS(
                     SELECT 1 FROM rights_jobs WHERE job_id=? AND subject_id=?
                 )
                 """,
-                (job_id, subject_id, stored, self._timestamp(), job_id, subject_id),
+                (
+                    job_id,
+                    subject_id,
+                    stored,
+                    stored_windows,
+                    self._timestamp(),
+                    job_id,
+                    subject_id,
+                ),
             )
+            if stored_windows is not None:
+                self._conn.execute(
+                    """
+                    UPDATE rights_erasure_context
+                    SET billing_windows_sealed=?
+                    WHERE job_id=? AND subject_id=? AND billing_windows_sealed IS NULL
+                    """,
+                    (stored_windows, job_id, subject_id),
+                )
             self._conn.commit()
 
     def erasure_billing_email(self, subject_id: str, job_id: str) -> str | None:
@@ -537,6 +577,28 @@ class RightsJobStore:
         if row is None or not row[0]:
             return None
         return field_seal.unseal(str(row[0]))
+
+    def erasure_billing_windows(
+        self, subject_id: str, job_id: str
+    ) -> dict[str, list[tuple[str, str | None]]] | None:
+        """Return preserved pre-erasure email holding windows for ``(subject_id, job_id)``."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT billing_windows_sealed FROM rights_erasure_context
+                WHERE job_id=? AND subject_id=?
+                """,
+                (job_id, subject_id),
+            ).fetchone()
+        if row is None or not row[0]:
+            return None
+        parsed = json.loads(field_seal.unseal(str(row[0])))
+        return {
+            str(addr): [
+                (str(span[0]), str(span[1]) if span[1] is not None else None) for span in spans
+            ]
+            for addr, spans in parsed.items()
+        }
 
     def get_job(self, subject_id: str, job_id: str) -> dict[str, Any] | None:
         """Owner-scoped lookup; foreign and absent jobs are indistinguishable."""

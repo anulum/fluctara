@@ -229,7 +229,10 @@ def approve_product_grant(body: EmailChangeApproval, request: Request) -> dict[s
     if transition is None or transition.id != change_id:
         raise HTTPException(409, "Identity transition changed") from None
     approved, transferred = _get_engine().approve_access_grant_transition(
-        transition.old_email, transition.new_email, transition.id
+        transition.old_email,
+        transition.new_email,
+        transition.id,
+        user_id=body.target_user_id,
     )
     if not approved:
         raise HTTPException(409, "Old grant source must be retired before transfer") from None

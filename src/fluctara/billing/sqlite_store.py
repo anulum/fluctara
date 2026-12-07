@@ -20,8 +20,8 @@ from typing import Any
 
 from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
 
-#: 4 adds account-bound grant actions (additive; older files upgrade in place).
-BILLING_SCHEMA_VERSION = 4
+#: 5 adds nullable user_id on grant_retirements (additive; older files upgrade in place).
+BILLING_SCHEMA_VERSION = 5
 
 
 class SQLiteBillingStore:
@@ -324,19 +324,28 @@ class SQLiteBillingStore:
             )
             self._conn.commit()
 
-    def transfer_grant(self, old_email: str, new_email: str, change_id: str) -> bool:
+    def transfer_grant(
+        self,
+        old_email: str,
+        new_email: str,
+        change_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> bool:
         """Retire an old grant and move it once, with restart-safe source tombstone."""
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
                 retired = self._conn.execute(
-                    "SELECT change_id, new_email FROM grant_retirements WHERE old_email = ?",
+                    "SELECT change_id, new_email, user_id "
+                    "FROM grant_retirements WHERE old_email = ?",
                     (old_email,),
                 ).fetchone()
                 if retired is not None:
                     valid = (
                         retired["change_id"] == change_id
                         and retired["new_email"] == new_email
+                        and (user_id is None or retired["user_id"] in (None, user_id))
                         and self._conn.execute(
                             "SELECT 1 FROM grants WHERE email = ?", (old_email,)
                         ).fetchone()
@@ -371,11 +380,23 @@ class SQLiteBillingStore:
                         "INSERT INTO grant_bindings (email, user_id, created_at) VALUES (?, ?, ?)",
                         (new_email, binding["user_id"], binding["created_at"]),
                     )
+                resolved_user_id = (
+                    user_id
+                    if user_id is not None
+                    else (str(binding["user_id"]) if binding is not None else None)
+                )
                 self._conn.execute("DELETE FROM grants WHERE email = ?", (old_email,))
                 self._conn.execute(
-                    "INSERT INTO grant_retirements (old_email, new_email, change_id, created_at) "
-                    "VALUES (?, ?, ?, ?)",
-                    (old_email, new_email, change_id, datetime.now(UTC).isoformat()),
+                    "INSERT INTO grant_retirements "
+                    "(old_email, new_email, change_id, created_at, user_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        old_email,
+                        new_email,
+                        change_id,
+                        datetime.now(UTC).isoformat(),
+                        resolved_user_id,
+                    ),
                 )
                 self._conn.commit()
             except Exception:
@@ -504,7 +525,8 @@ class SQLiteBillingStore:
                     old_email TEXT PRIMARY KEY,
                     new_email TEXT NOT NULL,
                     change_id TEXT NOT NULL UNIQUE,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    user_id TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS grant_bindings (
@@ -560,6 +582,16 @@ class SQLiteBillingStore:
                     ok INTEGER NOT NULL
                 );
                 """
+            )
+            retirement_cols = {
+                str(row["name"])
+                for row in self._conn.execute("PRAGMA table_info(grant_retirements)")
+            }
+            if "user_id" not in retirement_cols:
+                self._conn.execute("ALTER TABLE grant_retirements ADD COLUMN user_id TEXT")
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_grant_retirements_user_id "
+                "ON grant_retirements(user_id)"
             )
             self._conn.execute(
                 """

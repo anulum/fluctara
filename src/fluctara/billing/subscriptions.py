@@ -635,11 +635,18 @@ class SubscriptionBilling:
             "metadata": {"email": email, "reason": grant.reason},
         }
 
-    def transfer_access_grant(self, old_email: str, new_email: str, change_id: str) -> bool:
+    def transfer_access_grant(
+        self,
+        old_email: str,
+        new_email: str,
+        change_id: str,
+        *,
+        user_id: str | None = None,
+    ) -> bool:
         """Move an old direct grant only after its config source is retired."""
         if old_email in load_configured_grants():
             return False
-        if not self._store.transfer_grant(old_email, new_email, change_id):
+        if not self._store.transfer_grant(old_email, new_email, change_id, user_id=user_id):
             return False
         return (
             self._store.get_grant(old_email) is None
@@ -647,17 +654,24 @@ class SubscriptionBilling:
         )
 
     def approve_access_grant_transition(
-        self, old_email: str, new_email: str, change_id: str
+        self,
+        old_email: str,
+        new_email: str,
+        change_id: str,
+        *,
+        user_id: str | None = None,
     ) -> tuple[bool, bool]:
         """Approve an identity transition, transferring a direct grant only if present."""
         if old_email in load_configured_grants():
             return False, False
         if self._store.get_grant(old_email) is None:
             if self._store.get_grant(new_email) is not None:
-                transferred = self._store.transfer_grant(old_email, new_email, change_id)
+                transferred = self._store.transfer_grant(
+                    old_email, new_email, change_id, user_id=user_id
+                )
                 return transferred, transferred
             return True, False
-        transferred = self.transfer_access_grant(old_email, new_email, change_id)
+        transferred = self.transfer_access_grant(old_email, new_email, change_id, user_id=user_id)
         return transferred, transferred
 
     def revoke_access_grant_transition(
