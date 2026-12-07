@@ -42,6 +42,7 @@ from fluctara.telemetry.errors import (
     allowlisted_sentry_event,
     init_error_tracking,
 )
+from tests.unit._module_copy import fresh_copy
 
 _EXPECTED_INIT_OPTIONS = frozenset(
     {
@@ -77,24 +78,36 @@ def _install_fake_sentry(monkeypatch: Any) -> Any:
 
 
 class TestSkip:
+    """Verify Sentry error tracking skips initialisation when unavailable or unconfigured."""
+
     def test_no_sdk(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Importing without ``sentry_sdk`` sets ``HAS_SENTRY`` false and skips initialisation."""
+        absent = fresh_copy(errors_module, monkeypatch, modules={"sentry_sdk": None})
+        assert absent.HAS_SENTRY is False
+        assert absent.init_error_tracking("https://k@example.test/1") is False
+
         monkeypatch.setattr(errors_module, "HAS_SENTRY", False)
         assert init_error_tracking("https://k@example.test/1") is False
 
     def test_no_dsn(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A ``None`` DSN skips Sentry initialisation."""
         _install_fake_sentry(monkeypatch)
         assert init_error_tracking(None) is False
 
     def test_empty_dsn(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An empty DSN skips Sentry initialisation without calling ``sentry_sdk.init``."""
         fake = _install_fake_sentry(monkeypatch)
         assert init_error_tracking("") is False
         fake.init.assert_not_called()
 
 
 class TestInitialise:
+    """Verify option wiring when Sentry error tracking is initialised."""
+
     def test_initialises_with_restricted_data_collection(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Initialisation passes the restricted data-collection profile and signal droppers."""
         fake = _install_fake_sentry(monkeypatch)
         assert init_error_tracking("https://k@example.test/1") is True
         fake.init.assert_called_once()
@@ -127,6 +140,7 @@ class TestInitialise:
         assert "include_local_variables" not in kwargs
 
     def test_passes_environment_and_sample_rate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Explicit environment and trace sample rate arguments are forwarded to the SDK."""
         fake = _install_fake_sentry(monkeypatch)
         init_error_tracking(
             "https://k@example.test/1", environment="staging", traces_sample_rate=0.25
@@ -366,6 +380,124 @@ class TestInstalledSdk:
         assert emitted["exception"]["values"][0]["type"] == "ValueError"
         assert emitted["exception"]["values"][0]["value"] == "An application error was recorded."
         assert "stacktrace" not in emitted["exception"]["values"][0]
+
+    def test_message_events_malformed_exceptions_and_custom_environments_clamp_safely(
+        self,
+    ) -> None:
+        """Message events, malformed exception shapes and unknown environments clamp safely."""
+        previous_client = sentry_sdk.get_client()
+        transport = _CapturingTransport({"dsn": "http://public@127.0.0.1:9/1"})
+        dev_transport = _CapturingTransport({"dsn": "http://public@127.0.0.1:9/1"})
+        try:
+            assert init_error_tracking(
+                "http://public@127.0.0.1:9/1",
+                environment="staging-person@example.test",
+                transport=transport,
+            )
+            sentry_sdk.capture_message("MESSAGE_WIRE_MARKER person@example.test", level="error")
+            sentry_sdk.flush(timeout=2)
+
+            assert len(transport.envelopes) == 1
+            assert [item.type for item in transport.envelopes[0]] == ["event"]
+            wire_text = transport.envelopes[0].serialize().decode("utf-8")
+            for forbidden in (
+                "MESSAGE_WIRE_MARKER",
+                "person@example.test",
+                "staging-person@example.test",
+            ):
+                assert forbidden not in wire_text
+
+            payload: dict[str, Any] = json.loads(next(iter(transport.envelopes[0])).get_bytes())
+            assert set(payload) == _ALLOWLISTED_KEYS
+            assert payload["environment"] == "production"
+            assert payload["fingerprint"] == ["ApplicationError"]
+            assert payload["exception"] == {
+                "values": [
+                    {"type": "ApplicationError", "value": "An application error was recorded."}
+                ]
+            }
+
+            # Allowlisted ``development`` environment is preserved verbatim across the wire.
+            assert init_error_tracking(
+                "http://public@127.0.0.1:9/1",
+                environment="development",
+                transport=dev_transport,
+            )
+            sentry_sdk.capture_exception(ValueError("dev-secret@example.test"))
+            sentry_sdk.flush(timeout=2)
+
+            assert len(dev_transport.envelopes) == 1
+            dev_wire = dev_transport.envelopes[0].serialize().decode("utf-8")
+            assert "dev-secret@example.test" not in dev_wire
+            dev_payload: dict[str, Any] = json.loads(
+                next(iter(dev_transport.envelopes[0])).get_bytes()
+            )
+            assert set(dev_payload) == _ALLOWLISTED_KEYS
+            assert dev_payload["environment"] == "development"
+            assert dev_payload["fingerprint"] == ["ValueError"]
+            assert dev_payload["exception"] == {
+                "values": [{"type": "ValueError", "value": "An application error was recorded."}]
+            }
+        finally:
+            current_client = sentry_sdk.get_client()
+            if current_client is not previous_client:
+                current_client.close(timeout=0)
+                sentry_sdk.get_global_scope().set_client(previous_client)
+
+        non_dict_exc = allowlisted_sentry_event(
+            {"exception": "raw-string", "environment": None}, {}
+        )
+        assert non_dict_exc["environment"] == "production"
+        assert non_dict_exc["fingerprint"] == ["ApplicationError"]
+        assert non_dict_exc["exception"] == {
+            "values": [{"type": "ApplicationError", "value": "An application error was recorded."}]
+        }
+
+        non_list_values = allowlisted_sentry_event(
+            {"exception": {"values": "raw-values"}, "environment": "development"}, {}
+        )
+        assert non_list_values["environment"] == "development"
+        assert non_list_values["fingerprint"] == ["ApplicationError"]
+        assert non_list_values["exception"] == {
+            "values": [{"type": "ApplicationError", "value": "An application error was recorded."}]
+        }
+
+        hostile_values = allowlisted_sentry_event(
+            {
+                "exception": {
+                    "values": [
+                        "not-a-dict",
+                        None,
+                        {"type": "Error: person@example.test"},
+                        {"type": 99},
+                        {"type": "BaseExceptionGroup"},
+                    ]
+                }
+            },
+            {},
+        )
+        assert hostile_values["fingerprint"] == ["ApplicationError"]
+        assert hostile_values["exception"] == {
+            "values": [{"type": "ApplicationError", "value": "An application error was recorded."}]
+        }
+        assert "person@example.test" not in str(hostile_values)
+
+        mixed_values = allowlisted_sentry_event(
+            {
+                "exception": {
+                    "values": [
+                        "not-a-dict",
+                        {"type": "LookupError", "value": "person@example.test"},
+                    ]
+                }
+            },
+            {},
+        )
+        assert mixed_values["fingerprint"] == ["LookupError"]
+        assert mixed_values["exception"] == {
+            "values": [{"type": "LookupError", "value": "An application error was recorded."}]
+        }
+        assert "person@example.test" not in str(mixed_values)
 
 
 def test_a_route_error_is_sent_as_the_allowlisted_event(

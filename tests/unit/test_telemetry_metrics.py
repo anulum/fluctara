@@ -38,10 +38,37 @@ from fluctara.telemetry.metrics import (
     WS_DROPPED_MESSAGES_TOTAL,
     MetricsRegistry,
 )
+from tests.unit._module_copy import fresh_copy
 
 
 class TestDisabled:
+    """Verify no-op degradation when ``prometheus-client`` is unavailable."""
+
     def test_no_op_without_sdk(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Importing without ``prometheus_client`` degrades every recorder and export to no-ops."""
+        absent = fresh_copy(metrics_module, monkeypatch, modules={"prometheus_client": None})
+        assert absent.HAS_PROMETHEUS is False
+        absent_registry = absent.MetricsRegistry()
+        assert absent_registry.enabled is False
+        absent_registry.inc_in_flight()
+        absent_registry.dec_in_flight()
+        absent_registry.observe(method="GET", route="/x", status=200, duration_s=0.1)
+        assert absent_registry.inc_ws_connections("/ws/group") == "/ws/group"
+        absent_registry.dec_ws_connections("/ws/group")
+        absent_registry.inc_ws_dropped_messages("/ws/group", 2)
+        absent_registry.set_export_utilisation(queue_depth=1, workers_active=1, workers_capacity=2)
+        absent_registry.set_db_pool_state(checked_out=1, overflow=0)
+        absent_registry.observe_db_pool_wait(0.05)
+        absent_registry.record_operational(
+            domain="queue",
+            signal="backlog",
+            outcome="degraded",
+            severity="warning",
+            alert_opened=True,
+        )
+        assert absent_registry.exposition() == (b"", "text/plain; charset=utf-8")
+        assert absent_registry.snapshot() is None
+
         monkeypatch.setattr(metrics_module, "HAS_PROMETHEUS", False)
         registry = MetricsRegistry()
         assert registry.enabled is False
@@ -85,10 +112,14 @@ class TestDisabled:
 
 @pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
 class TestEnabled:
+    """Verify Prometheus metrics recording and exposition when the SDK is installed."""
+
     def test_enabled_flag(self) -> None:
+        """A newly created registry reports ``enabled=True`` when the SDK is present."""
         assert MetricsRegistry().enabled is True
 
     def test_snapshot_reads_back_the_recorded_requests(self) -> None:
+        """``snapshot()`` aggregates total requests, 5xx counts and duration histogram totals."""
         registry = MetricsRegistry()
         registry.observe(method="GET", route="/x", status=200, duration_s=0.01)
         registry.observe(method="GET", route="/x", status=500, duration_s=0.03)
@@ -114,6 +145,7 @@ class TestEnabled:
         assert totals["duration_sum"] == pytest.approx(0.04)
 
     def test_observe_counts_and_times(self) -> None:
+        """``observe()`` increments request counters and records latency samples."""
         registry = MetricsRegistry()
         registry.observe(method="GET", route="/x", status=200, duration_s=0.01)
         registry.observe(method="GET", route="/x", status=200, duration_s=0.02)
@@ -126,6 +158,7 @@ class TestEnabled:
         assert REQUEST_DURATION in text
 
     def test_in_flight_gauge(self) -> None:
+        """In-flight increments and decrements reflect active request concurrency."""
         registry = MetricsRegistry()
         registry.inc_in_flight()
         registry.inc_in_flight()
@@ -134,6 +167,7 @@ class TestEnabled:
         assert f"{REQUESTS_IN_FLIGHT} 1.0" in text
 
     def test_operational_projection_has_only_bounded_labels(self) -> None:
+        """Operational signals and opened alerts publish under bounded low-cardinality labels."""
         registry = MetricsRegistry()
         registry.record_operational(
             domain="webhook",
@@ -149,6 +183,7 @@ class TestEnabled:
         assert 'domain="webhook",severity="critical"' in text
 
     def test_exposition_content_type(self) -> None:
+        """``exposition()`` returns raw bytes paired with a Prometheus text content type."""
         registry = MetricsRegistry()
         payload, content_type = registry.exposition()
         assert isinstance(payload, bytes)
