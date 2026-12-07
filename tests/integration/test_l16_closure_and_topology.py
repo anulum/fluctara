@@ -277,6 +277,13 @@ def test_scpn_bridges_and_rest_websocket_topology_observability() -> None:
 
     scpn_routes.set_account_bridge("t411-tester", StochasticSCPNBridge(), source="stochastic")
     assert client.get("/api/v1/scpn/topology").status_code == 501
+    assert client.post("/api/v1/scpn/step", params={"n_steps": 2}).status_code == 200
+    reset_stoch = client.post("/api/v1/scpn/reset")
+    assert (reset_stoch.status_code, reset_stoch.json()) == (
+        501,
+        {"detail": "Reset is not available for this SCPN bridge"},
+    )
+    assert client.get("/api/v1/scpn/state").json()["step_count"] == 2
     scpn_routes.clear_scpn_bridges()
 
     # WebSocket /ws/scpn: uninitialised error, topology action, and opt-in step frame.

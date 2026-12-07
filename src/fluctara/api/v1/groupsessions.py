@@ -113,6 +113,8 @@ class StartRoomRequest(BaseModel):
 
 
 class JoinRoomRequest(BaseModel):
+    """Display name under which the caller takes a seat in the room."""
+
     display_name: str
 
 
@@ -321,8 +323,8 @@ async def end_room(
         return (None, ended_room)
 
     error, ended = await run_in_threadpool(_end)
-    if error is not None or ended is None:
-        return {"error": error or "Room not found"}
+    if error is not None:
+        return {"error": error}
     from fluctara.ws.group_session import announce_ended
 
     await announce_ended(room_id)

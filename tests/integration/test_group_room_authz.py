@@ -137,6 +137,30 @@ class TestMemberAccess:
         ended = alice.post(f"/api/v1/sessions/group/rooms/{rid}/end")
         assert ended.json()["status"] == "ended"
 
+        from fluctara.api.v1.groupsessions import _suite
+        from fluctara.sessions.group import GroupRoom, GroupRoomManager
+
+        class _DeleteOnEndManager(GroupRoomManager):
+            def end_room(self, room_id: str) -> GroupRoom | None:
+                self.delete_room(room_id, "m_alice")
+                return super().end_room(room_id)
+
+        def _override_suite() -> Iterator[GroupRoomManager]:
+            db = _TestSession()
+            try:
+                yield _DeleteOnEndManager(db=db)
+            finally:
+                db.close()
+
+        raced_rid = _host_room(alice)
+        _app.dependency_overrides[_suite] = _override_suite
+        try:
+            raced_end = alice.post(f"/api/v1/sessions/group/rooms/{raced_rid}/end")
+            assert raced_end.status_code == 200
+            assert raced_end.json() == {"error": "Room not found"}
+        finally:
+            _app.dependency_overrides.pop(_suite, None)
+
     def test_joined_participant_reads_and_leaves_but_cannot_end(self) -> None:
         """A participant reads the room and may leave; ending it for everyone is the host's."""
         alice, carol = _as("m2_alice"), _as("m2_carol")

@@ -5,8 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Scpn
-"""Account-isolated REST routes for the SCPN UPDE solver, compiled Kuramoto-Sakaguchi-PRC
-programs, parameter knowledge search, and frequency-band catalogues."""
+"""Account-isolated REST routes for the SCPN solver and frequency catalogues.
+
+Exposes the classic 16-layer UPDE solver, compiled Kuramoto-Sakaguchi-PRC
+programs, parameter knowledge search, and frequency-band catalogues.
+"""
 
 from __future__ import annotations
 
@@ -633,33 +636,43 @@ def scpn_reset(user_id: str = Depends(get_current_user_id)) -> Any:
                     noise_amplitude=b.noise_amplitude,
                     initial_phases=None,
                 )
-            elif hasattr(b, "reset"):
+            elif isinstance(b, SCPNBridge | CompiledKuramotoBridge):
                 b.reset()
+            else:
+                raise HTTPException(
+                    status_code=501,
+                    detail="Reset is not available for this SCPN bridge",
+                )
     return {"status": "reset"}
 
 
+_store_lock = threading.RLock()
 _store: KnowledgeStore | None = None
 
 
 def _get_store() -> KnowledgeStore:
     global _store
-    if _store is None:
-        _store = KnowledgeStore()
-    return _store
+    with _store_lock:
+        if _store is None:
+            _store = KnowledgeStore()
+        return _store
 
 
 @router.get("/knowledge/search")
 def search_knowledge(query: str) -> Any:
     """Search the SCPN parameter knowledge catalogue."""
-    s = _get_store()
-    return {"query": query, "result": s.retrieve(query)}
+    with _store_lock:
+        s = _get_store()
+        result = s.retrieve(query)
+    return {"query": query, "result": result}
 
 
 @router.post("/knowledge/sync")
 def sync_knowledge() -> Any:
     """Synchronise the in-memory knowledge store from the parameter catalogue."""
-    s = _get_store()
-    count = s.load_from_catalogue()
+    with _store_lock:
+        s = _get_store()
+        count = s.load_from_catalogue()
     return {"status": "synced", "parameters_loaded": count}
 
 

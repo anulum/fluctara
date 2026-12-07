@@ -36,7 +36,6 @@ from fluctara.history.contracts import (
     HistoryReplay,
     HistorySnapshot,
     HistorySyncAcknowledgement,
-    HistorySyncAction,
     HistorySyncRequest,
     HistorySyncResult,
     ReplayEligibility,
@@ -110,15 +109,13 @@ def _reconstruct(
     rights: RightsJobStore,
     delivery: DeliveryReceiptStore,
 ) -> PersonalConstraintResult:
-    receipt = _validate_receipt(
+    _validate_receipt(
         owner_id,
         snapshot.receipt_id,
         snapshot.result.compilation.ir.ir_id,
         snapshot.result.compilation.ir_sha256,
         delivery,
     )
-    if receipt["reconciliation"]["status"] not in {"complete", "partial"}:
-        raise HTTPException(status_code=409, detail="receipt state is unavailable")
     result = compile_registered_constraints(snapshot.command, owner_id, db, rights)
     if (
         result.constraint_sha256 != snapshot.result.constraint_sha256
@@ -223,7 +220,6 @@ def create_history(
     delivery: DeliveryStore,
 ) -> HistoryEntry:
     """Reconstruct server-held inputs and retain one original receipt-bound record."""
-
     result = compile_registered_constraints(request.command, user_id, db, rights)
     if result.constraint_sha256 != request.expected_constraint_sha256:
         raise HTTPException(
@@ -263,7 +259,6 @@ def list_history(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> HistoryPage:
     """List newest owner records through an opaque owner-bound cursor."""
-
     return _page(
         user_id,
         SessionHistoryStore(db),
@@ -283,7 +278,6 @@ def export_history(
     delivery: DeliveryStore,
 ) -> HistoryExport:
     """Export all retained owner records, corrections and deletion tombstones."""
-
     store = SessionHistoryStore(db)
     entries: list[HistoryEntry] = []
     cursor: str | None = None
@@ -321,7 +315,6 @@ def compare_history(
     db: Database,
 ) -> HistoryComparison:
     """Compare two owned source snapshots without inferring an effect."""
-
     store = SessionHistoryStore(db)
     try:
         left_row = store.get(user_id, left)
@@ -370,7 +363,6 @@ def get_history(
     delivery: DeliveryStore,
 ) -> HistoryEntry:
     """Return one owned history record without a cross-owner identity oracle."""
-
     store = SessionHistoryStore(db)
     try:
         row = store.get(user_id, history_id)
@@ -388,7 +380,6 @@ def replay_history(
     delivery: DeliveryStore,
 ) -> HistoryReplay:
     """Reconstruct an exact safe setup without starting audio or physical output."""
-
     store = SessionHistoryStore(db)
     try:
         row = store.get(user_id, history_id)
@@ -409,7 +400,6 @@ def append_history_annotation(
     delivery: DeliveryStore,
 ) -> HistoryEntry:
     """Append an outcome, adverse note, general note or explicit correction."""
-
     store = SessionHistoryStore(db)
     try:
         store.append_annotation(user_id, history_id, expected_revision, request)
@@ -427,7 +417,6 @@ def delete_history(
     db: Database,
 ) -> HistoryDeletionResult:
     """Redact one session snapshot and its annotations, leaving a tombstone."""
-
     try:
         return SessionHistoryStore(db).delete(
             user_id,
@@ -448,7 +437,6 @@ def sync_history(
     delivery: DeliveryStore,
 ) -> HistorySyncResult:
     """Apply ordered offline mutations with persistent per-operation receipts."""
-
     store = SessionHistoryStore(db)
     acknowledgements: list[HistorySyncAcknowledgement] = []
     for operation in request.operations:
@@ -474,9 +462,7 @@ def sync_history(
             acknowledgements.append(replay)
             continue
         try:
-            if operation.action is HistorySyncAction.ADD_ANNOTATION:
-                if operation.annotation is None:
-                    raise HistoryPolicyError("annotation payload is required")
+            if operation.annotation is not None:
                 _, revision = store.append_annotation(
                     user_id,
                     operation.history_id,
