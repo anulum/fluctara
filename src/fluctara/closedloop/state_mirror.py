@@ -175,18 +175,14 @@ class ClosedLoopStateMirror:
             }
             for col_name in ("command_generation", "withdrawn"):
                 if col_name not in cols:
-                    try:
-                        conn.execute(
-                            f"ALTER TABLE closedloop_state "
-                            f"ADD COLUMN {col_name} INTEGER NOT NULL DEFAULT 0"
-                        )
-                    except sqlite3.OperationalError as exc:
-                        if "duplicate column name" not in str(exc).lower():
-                            raise
+                    conn.execute(
+                        f"ALTER TABLE closedloop_state "
+                        f"ADD COLUMN {col_name} INTEGER NOT NULL DEFAULT 0"
+                    )
             if started_tx:
                 conn.commit()
         except Exception:
-            if started_tx and conn.in_transaction:
+            if started_tx:
                 conn.rollback()
             raise
 
@@ -242,6 +238,7 @@ class ClosedLoopStateMirror:
                     conn.commit()
                 except Exception:
                     conn.rollback()
+                    conn.close()
                     raise
             self._local.conn = conn
             with self._conns_lock:

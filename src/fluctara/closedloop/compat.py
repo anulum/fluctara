@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 
 class LoopState(StrEnum):
+    """Lifecycle states of the compatibility closed-loop orchestrator."""
+
     IDLE = "idle"
     INITIALIZING = "initializing"
     CALIBRATING = "calibrating"
@@ -36,6 +38,8 @@ class LoopState(StrEnum):
 
 
 class AdaptationConfidence(StrEnum):
+    """Discrete confidence bands assigned to adaptation decisions."""
+
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
@@ -44,6 +48,8 @@ class AdaptationConfidence(StrEnum):
 
 @dataclass
 class BiometricSample:
+    """Single multimodal biometric reading ingested by the compatibility loop."""
+
     timestamp: float
     heart_rate: float | None = None
     hrv_rmssd: float | None = None
@@ -63,6 +69,8 @@ class BiometricSample:
 
 @dataclass
 class ConsciousnessSignature:
+    """Derived physiological and EEG summary over recent biometric samples."""
+
     timestamp: float
     coherence_index: float = 0.0
     arousal_level: float = 0.5
@@ -79,6 +87,8 @@ class ConsciousnessSignature:
 
 @dataclass
 class AdaptationDecision:
+    """Recorded parameter adjustment and its post-window verification outcome."""
+
     timestamp: float
     decision_id: str
     parameter: str
@@ -106,6 +116,8 @@ class AdaptationDecision:
 
 @dataclass
 class EntrainmentParameters:
+    """Active audio-entrainment frequency, amplitude, and SCPN layer settings."""
+
     primary_frequency: float = 10.0
     secondary_frequency: float | None = None
     tertiary_frequency: float | None = None
@@ -122,6 +134,8 @@ class EntrainmentParameters:
 
 @dataclass
 class LoopMetrics:
+    """Cumulative sample, adaptation, confidence, and effectiveness counters."""
+
     total_samples: int = 0
     total_adaptations: int = 0
     successful_adaptations: int = 0
@@ -135,6 +149,8 @@ class LoopMetrics:
 
 
 class AdaptationRule:
+    """Threshold or rate-of-change rule mapping a signature metric to an adjustment."""
+
     def __init__(
         self,
         rule_id: str,
@@ -150,6 +166,7 @@ class AdaptationRule:
         verification_metric: str | None = None,
         expected_direction: int = 1,
     ) -> None:
+        """Configure rule trigger criteria, parameter target, cooldown, and verification."""
         self.rule_id = rule_id
         self.name = name
         self.trigger_metric = trigger_metric
@@ -175,6 +192,7 @@ class AdaptationRule:
         signature: ConsciousnessSignature,
         prev_signature: ConsciousnessSignature | None,
     ) -> tuple[bool, float]:
+        """Evaluate this rule against ``signature`` and return ``(triggered, confidence)``."""
         current_time = time.time()
         if current_time - self.last_triggered < self.cooldown_sec:
             return False, 0.0
@@ -223,6 +241,7 @@ class AdaptationRule:
         return triggered, confidence
 
     def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-serialisable summary of this rule's configuration."""
         return {
             "rule_id": self.rule_id,
             "name": self.name,
@@ -243,6 +262,8 @@ def _serialize_decision(decision: AdaptationDecision) -> dict[str, Any]:
 
 
 class ClosedLoopCompatibilityOrchestrator:
+    """Stateful rule-driven closed-loop orchestrator for compatibility routes."""
+
     DEFAULT_RULES: tuple[AdaptationRule, ...] = (
         AdaptationRule(
             rule_id="stress_high_reduce_freq",
@@ -371,6 +392,7 @@ class ClosedLoopCompatibilityOrchestrator:
         verification_enabled: bool = True,
         max_adaptations_per_minute: int = 4,
     ) -> None:
+        """Initialise an idle orchestrator with bounded aggressiveness and cloned rules."""
         self.aggressiveness = max(0.1, min(1.0, aggressiveness))
         self.verification_enabled = verification_enabled
         self.max_adaptations_per_minute = max_adaptations_per_minute
@@ -389,6 +411,7 @@ class ClosedLoopCompatibilityOrchestrator:
         self._apply_cooldowns()
 
     def start(self, initial_parameters: EntrainmentParameters | None = None) -> bool:
+        """Reset buffers and enter calibration, returning ``False`` if already active."""
         if self.state in {LoopState.CALIBRATING, LoopState.RUNNING, LoopState.ADAPTING}:
             return False
         self.state = LoopState.INITIALIZING
@@ -407,9 +430,11 @@ class ClosedLoopCompatibilityOrchestrator:
         return True
 
     def stop(self) -> None:
+        """Stop the closed loop and return its state to idle."""
         self.state = LoopState.IDLE
 
     def set_aggressiveness(self, value: float) -> None:
+        """Clamp aggressiveness to ``[0.1, 1.0]`` and rescale rule cooldowns."""
         self.aggressiveness = max(0.1, min(1.0, value))
         self._apply_cooldowns()
 
@@ -417,6 +442,7 @@ class ClosedLoopCompatibilityOrchestrator:
         self,
         sample: BiometricSample,
     ) -> ConsciousnessSignature | None:
+        """Ingest one biometric sample, updating calibration, adaptations, and verification."""
         if self.state is LoopState.IDLE:
             return None
 
@@ -439,14 +465,17 @@ class ClosedLoopCompatibilityOrchestrator:
         return signature
 
     def get_current_parameters(self) -> dict[str, Any]:
+        """Return the current entrainment parameters as a dictionary."""
         return asdict(self.parameters)
 
     def get_current_signature(self) -> dict[str, Any] | None:
+        """Return the latest computed consciousness signature, or ``None`` if empty."""
         if not self.signature_history:
             return None
         return asdict(self.signature_history[-1])
 
     def get_metrics(self) -> dict[str, Any]:
+        """Return current loop metrics with refreshed state, uptime, and confidence."""
         self.metrics.current_state = self.state.value
         if self.start_time is not None and self.state is not LoopState.IDLE:
             self.metrics.uptime_seconds = time.time() - self.start_time
@@ -456,17 +485,21 @@ class ClosedLoopCompatibilityOrchestrator:
         return asdict(self.metrics)
 
     def get_adaptation_history(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Return up to ``limit`` most recent serialised adaptation decisions."""
         history = list(self.adaptation_history)[-limit:]
         return [_serialize_decision(item) for item in history]
 
     def get_signature_history(self, limit: int = 60) -> list[dict[str, Any]]:
+        """Return up to ``limit`` most recent serialised consciousness signatures."""
         history = list(self.signature_history)[-limit:]
         return [asdict(item) for item in history]
 
     def get_rules(self) -> list[dict[str, Any]]:
+        """Return all active adaptation rules as dictionaries."""
         return [rule.to_dict() for rule in self.rules]
 
     def status_payload(self) -> dict[str, Any]:
+        """Return the composite loop status, signature, parameters, and metrics payload."""
         return {
             "state": self.state.value,
             "signature": self.get_current_signature(),
@@ -486,6 +519,7 @@ class ClosedLoopCompatibilityOrchestrator:
         expected_effect: str,
         verification_metric: str | None = None,
     ) -> list[dict[str, Any]]:
+        """Apply clamped parameter updates from an external bridge, starting the loop if idle."""
         if self.state is LoopState.IDLE:
             self.start()
 
@@ -794,6 +828,7 @@ _orchestrators: dict[str | None, ClosedLoopCompatibilityOrchestrator] = {}
 def get_closedloop_compat_orchestrator(
     owner: str | None = None,
 ) -> ClosedLoopCompatibilityOrchestrator:
+    """Return ``owner``'s compatibility orchestrator, creating a default one if absent."""
     orchestrator = _orchestrators.get(owner)
     if orchestrator is None:
         orchestrator = ClosedLoopCompatibilityOrchestrator()
@@ -807,6 +842,7 @@ def create_closedloop_compat_orchestrator(
     max_adaptations_per_minute: int = 4,
     owner: str | None = None,
 ) -> ClosedLoopCompatibilityOrchestrator:
+    """Create and register a configured compatibility orchestrator for ``owner``."""
     orchestrator = ClosedLoopCompatibilityOrchestrator(
         aggressiveness=aggressiveness,
         verification_enabled=verification_enabled,

@@ -15,11 +15,14 @@ labels invented for the test.
 from __future__ import annotations
 
 import json
+import sqlite3
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+from fluctara.closedloop.state_mirror import ClosedLoopStateMirror
 from fluctara.closedloop.trust import (
     ADMITTING_STATES,
     SCHEMA_ID,
@@ -77,7 +80,9 @@ def _observe(
     )
 
 
-def test_only_a_contiguous_frame_admits_a_command() -> None:
+def test_only_a_contiguous_frame_admits_a_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A clean frame admits; the admitting set is exactly that one outcome."""
     monitor = AcquisitionMonitor()
     gate = ControlTrustGate()
@@ -91,6 +96,212 @@ def test_only_a_contiguous_frame_admits_a_command() -> None:
     assert decision.stale_ns == 0
     assert frozenset({AcquisitionState.CONTIGUOUS}) == ADMITTING_STATES
     assert SCHEMA_ID == "fluctara.control-admission.v1"
+
+    # Cross-worker state mirror: in-memory, sealed file-backed, fencing, isolation, and rollbacks.
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+    mirror = ClosedLoopStateMirror(":memory:")
+    assert mirror.db_path == ":memory:"
+    assert mirror.load("alice") is None
+    assert mirror.load_state("alice") == (None, None)
+
+    assert mirror.publish("alice", {"running": False}, [], expected_revision=1).committed is False
+    assert mirror.publish("alice", {"running": False}, [], expected_generation=1).committed is False
+    assert mirror.publish("alice", {"running": True}, [], require_running=True).committed is False
+    idle = mirror.publish(
+        "alice",
+        {"running": False, "mode": "idle"},
+        [],
+        expected_revision=0,
+        expected_generation=0,
+    )
+    assert (idle.committed, idle.revision, idle.command_generation, idle.running) == (
+        True,
+        1,
+        0,
+        False,
+    )
+
+    alice_started = mirror.start_session("alice", {"mode": "alpha"}, [{"t": 1}])
+    assert (alice_started.committed, alice_started.revision, alice_started.command_generation) == (
+        True,
+        2,
+        1,
+    )
+    bob_started = mirror.start_session("bob", {"mode": "theta"}, [{"t": 2}])
+    assert (bob_started.committed, bob_started.revision, bob_started.command_generation) == (
+        True,
+        1,
+        1,
+    )
+
+    assert (
+        mirror.publish(
+            "alice", {"running": True, "mode": "beta"}, [{"t": 1}], expected_revision=99
+        ).committed
+        is False
+    )
+    assert (
+        mirror.publish(
+            "alice", {"running": True, "mode": "beta"}, [{"t": 1}], expected_generation=99
+        ).committed
+        is False
+    )
+    published_from_worker: list[bool] = []
+
+    def _worker_publish() -> None:
+        res = mirror.publish(
+            "alice",
+            {"running": True, "mode": "beta"},
+            [{"t": 1}, {"t": 3}],
+            expected_revision=2,
+            expected_generation=1,
+            require_running=True,
+        )
+        published_from_worker.append(res.committed)
+
+    worker = threading.Thread(target=_worker_publish)
+    worker.start()
+    worker.join()
+    assert published_from_worker == [True]
+
+    stopped = mirror.request_stop("alice", {"mode": "fallback"})
+    assert (stopped.committed, stopped.running, stopped.withdrawn) == (True, False, False)
+    alice_snap = mirror.load("alice")
+    assert alice_snap is not None
+    assert alice_snap.running is False
+    assert alice_snap.history == [{"t": 1}, {"t": 3}]
+    assert mirror.publish("alice", {"running": False}, [], require_running=True).committed is False
+    assert mirror.publish("alice", {"running": True}, []).committed is False
+
+    unseen_stop = mirror.request_stop("unseen", {"mode": "idle"})
+    assert (unseen_stop.committed, unseen_stop.revision, unseen_stop.command_generation) == (
+        True,
+        1,
+        1,
+    )
+
+    assert mirror.delete("alice") is True
+    assert mirror.load("alice") is None
+    snap_after_del, barrier = mirror.load_state("alice")
+    assert snap_after_del is None
+    assert barrier is not None and barrier.withdrawn is True
+    fenced = mirror.publish("alice", {"running": False}, [])
+    assert (fenced.committed, fenced.withdrawn) == (False, True)
+    still_withdrawn = mirror.request_stop("alice", {"mode": "ignored"})
+    assert (still_withdrawn.committed, still_withdrawn.withdrawn) == (True, True)
+    assert mirror.delete("alice") is False
+    assert mirror.delete("never-started") is False
+
+    resumed = mirror.start_session("alice", {"mode": "resumed"}, [])
+    assert (resumed.committed, resumed.running, resumed.withdrawn) == (True, True, False)
+
+    bob_snap = mirror.load("bob")
+    assert bob_snap is not None
+    assert bob_snap.running is True
+    assert bob_snap.status["mode"] == "theta"
+    assert bob_snap.history == [{"t": 2}]
+    mirror.close()
+
+    # File-backed sealed mirror with POSIX flock side-effect guard.
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-seal-key")
+    sealed_path = tmp_path / "sealed.db"
+    sealed_mirror = ClosedLoopStateMirror(sealed_path)
+    with sealed_mirror.side_effect_guard("alice"):
+        sealed_mirror.start_session("alice", {"mode": "sealed"}, [{"t": 9}])
+    sealed_snap = sealed_mirror.load("alice")
+    assert sealed_snap is not None and sealed_snap.status["mode"] == "sealed"
+    sealed_mirror.close()
+    monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
+
+    # Legacy schema migration adds missing command_generation and withdrawn columns.
+    legacy_path = tmp_path / "legacy.db"
+    legacy_conn = sqlite3.connect(str(legacy_path))
+    legacy_conn.execute(
+        "CREATE TABLE closedloop_state ("
+        "account_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, "
+        "running INTEGER NOT NULL, payload_json TEXT NOT NULL, updated_at REAL NOT NULL)"
+    )
+    legacy_conn.commit()
+    legacy_conn.close()
+    legacy_mirror = ClosedLoopStateMirror(legacy_path)
+    assert legacy_mirror.start_session("alice", {"mode": "upgraded"}, []).committed is True
+    legacy_mirror.close()
+
+    # _ensure_schema with an already-open transaction and on an unalterable SQLite view.
+    existing_tx = sqlite3.connect(":memory:")
+    existing_tx.row_factory = sqlite3.Row
+    existing_tx.execute("BEGIN IMMEDIATE")
+    ClosedLoopStateMirror._ensure_schema(existing_tx)
+    assert existing_tx.in_transaction is True
+    existing_tx.commit()
+    existing_tx.close()
+
+    view_mem = sqlite3.connect(":memory:")
+    view_mem.row_factory = sqlite3.Row
+    view_mem.execute("CREATE VIEW closedloop_state AS SELECT 'a' AS account_id")
+    with pytest.raises(sqlite3.OperationalError):
+        ClosedLoopStateMirror._ensure_schema(view_mem)
+    assert view_mem.in_transaction is False
+    view_mem.close()
+
+    view_path = tmp_path / "view.db"
+    view_file = sqlite3.connect(str(view_path))
+    view_file.execute("CREATE VIEW closedloop_state AS SELECT 'a' AS account_id")
+    view_file.commit()
+    view_file.close()
+    opened_conns: list[sqlite3.Connection] = []
+    real_connect = sqlite3.connect
+
+    def _recording_connect(
+        database: str,
+        *,
+        timeout: float = 5.0,
+        check_same_thread: bool = True,
+        uri: bool = False,
+    ) -> sqlite3.Connection:
+        conn = real_connect(
+            database,
+            timeout=timeout,
+            check_same_thread=check_same_thread,
+            uri=uri,
+        )
+        opened_conns.append(conn)
+        return conn
+
+    with monkeypatch.context() as mp:
+        mp.setattr(sqlite3, "connect", _recording_connect)
+        with pytest.raises(sqlite3.OperationalError):
+            ClosedLoopStateMirror(view_path)
+    assert len(opened_conns) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened_conns[-1].execute("SELECT 1")
+
+    # Real SQLite trigger write failures verify rollback in every mutator.
+    trig_mirror = ClosedLoopStateMirror(":memory:")
+    trig_mirror.start_session("u1", {"mode": "ok"}, [])
+    trig_conn = trig_mirror._get_conn()
+    trig_conn.execute(
+        "CREATE TRIGGER deny_ins BEFORE INSERT ON closedloop_state "
+        "BEGIN SELECT RAISE(ABORT, 'blocked'); END"
+    )
+    trig_conn.execute(
+        "CREATE TRIGGER deny_upd BEFORE UPDATE ON closedloop_state "
+        "BEGIN SELECT RAISE(ABORT, 'blocked'); END"
+    )
+    trig_conn.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        trig_mirror.start_session("u2", {}, [])
+    assert trig_conn.in_transaction is False
+    with pytest.raises(sqlite3.IntegrityError):
+        trig_mirror.publish("u2", {}, [])
+    assert trig_conn.in_transaction is False
+    with pytest.raises(sqlite3.IntegrityError):
+        trig_mirror.request_stop("u1", {})
+    assert trig_conn.in_transaction is False
+    with pytest.raises(sqlite3.IntegrityError):
+        trig_mirror.delete("u2")
+    assert trig_conn.in_transaction is False
+    trig_mirror.close()
 
 
 @pytest.mark.parametrize(

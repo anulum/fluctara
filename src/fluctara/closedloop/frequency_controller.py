@@ -84,6 +84,7 @@ class FrequencyController:
         max_delta_hz: float = 2.0,
         min_interval_s: float = 5.0,
     ) -> None:
+        """Initialise PID gains, target coherence, and entrainment frequency bounds."""
         self.base_beat_hz = base_beat_hz
         self.target_coherence = target_coherence
         self.kp = kp

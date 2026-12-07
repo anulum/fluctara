@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 @router.websocket("/ws/entrainment")
 async def entrainment_stream(ws: WebSocket) -> None:
+    """Authenticate the WebSocket client and stream protocol entrainment frames."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

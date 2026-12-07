@@ -18,12 +18,17 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from fluctara.closedloop.compat import (
+    AdaptationRule,
     BiometricSample,
     ClosedLoopCompatibilityOrchestrator,
     ConsciousnessSignature,
     LoopState,
+    create_closedloop_compat_orchestrator,
+    forget_closed_loop,
 )
 from fluctara.closedloop.state_metrics import focus_from_bands
 
@@ -312,3 +317,72 @@ def test_other_parameters_pass_unclamped_and_verification_can_be_off(clock: _Clo
     )
     assert [(item["parameter"], item["target_value"]) for item in applied] == [("pan", -0.5)]
     assert loop.pending_verifications == []
+
+    # Rate-of-change and unknown rule conditions.
+    rate_rule = AdaptationRule(
+        "rate_stress", "Stress spike", "stress_level", "change_rate", 0.2, "pan", 0.1
+    )
+    sig_t0 = ConsciousnessSignature(timestamp=clock.now, stress_level=0.2)
+    sig_t1_slow = ConsciousnessSignature(timestamp=clock.now + 10.0, stress_level=0.3)
+    sig_t1_fast = ConsciousnessSignature(timestamp=clock.now + 1.0, stress_level=0.7)
+    assert rate_rule.evaluate(sig_t0, None) == (False, 0.0)
+    assert rate_rule.evaluate(sig_t0, sig_t0) == (False, 0.0)
+    assert rate_rule.evaluate(sig_t1_slow, sig_t0) == (False, 0.0)
+    triggered, conf = rate_rule.evaluate(sig_t1_fast, sig_t0)
+    assert triggered is True and conf > 0.0
+
+    missing_prev_rule = AdaptationRule(
+        "rate_custom", "Custom", "custom_metric", "change_rate", 0.1, "pan", 0.1
+    )
+    sig_with_custom = ConsciousnessSignature(
+        timestamp=clock.now + 2.0, components={"custom_metric": 0.9}
+    )
+    assert missing_prev_rule.evaluate(sig_with_custom, sig_t0) == (False, 0.0)
+
+    unknown_cond = AdaptationRule(
+        "unknown_cond", "Unknown", "stress_level", "unknown_op", 0.1, "pan", 0.1
+    )
+    assert unknown_cond.evaluate(sig_t1_fast, sig_t0) == (False, 0.0)
+
+    # Relative adjustment on a non-frequency/non-amplitude parameter and amplitude clamping.
+    rel_loop = _calibrated(clock)
+    rel_loop.parameters.pan = 0.4
+    rel_loop.rules = [
+        AdaptationRule(
+            "rel_pan",
+            "Pan shift",
+            "stress_level",
+            "above",
+            0.5,
+            "pan",
+            0.5,
+            adjustment_type="relative",
+            cooldown_sec=1.0,
+        )
+    ]
+    _feed(rel_loop, clock, hrv_rmssd=5.0)
+    assert rel_loop.parameters.pan == pytest.approx(0.6)
+
+    clock.now += 12.0
+    rel_loop.rules = [
+        AdaptationRule(
+            "amp_boost",
+            "Amp boost",
+            "stress_level",
+            "above",
+            0.5,
+            "amplitude",
+            0.5,
+            cooldown_sec=1.0,
+        )
+    ]
+    _feed(rel_loop, clock, hrv_rmssd=5.0)
+    assert rel_loop.parameters.amplitude == 1.0
+
+    # Erasure drops the account's live orchestrator and stops it without affecting others.
+    erased_loop = create_closedloop_compat_orchestrator(owner="erase-user")
+    erased_loop.start()
+    with Session(create_engine("sqlite:///:memory:")) as db:
+        assert forget_closed_loop("erase-user", db) == 1
+        assert erased_loop.state is LoopState.IDLE
+        assert forget_closed_loop("erase-user", db) == 0

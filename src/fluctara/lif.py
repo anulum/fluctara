@@ -129,6 +129,7 @@ class LIFNeuronEntrainment:
     """
 
     def __init__(self, config: LIFNeuronConfig | None = None) -> None:
+        """Validate ``config`` and initialise resting membrane potential and RNG state."""
         if config is not None and not isinstance(config, LIFNeuronConfig):
             raise LIFSimulationRefused("A validated single-neuron configuration is required")
         self.config = config if config is not None else LIFNeuronConfig()

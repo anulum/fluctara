@@ -16,15 +16,23 @@ the package version.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import warnings
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara import __version__
+from fluctara import server as server_module
+from fluctara.billing.listening_store import ListeningStore
+from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+from fluctara.middleware.shared_counters import create_shared_counter_store
+from fluctara.platform.auth import create_token
 from fluctara.server import create_app
+from tests.unit._module_copy import fresh_copy
 
 
 def test_openapi_info_carries_contact(app: FastAPI) -> None:
@@ -131,7 +139,9 @@ class TestSchemaWithdrawnInProduction:
         assert app.redoc_url == "/redoc"
 
 
-def test_no_duplicate_operation_ids() -> None:
+def test_no_duplicate_operation_ids(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     """Two routes must never share a path+method (it silently shadows a handler).
 
     FastAPI emits a ``Duplicate Operation ID`` warning when two routes generate
@@ -144,6 +154,122 @@ def test_no_duplicate_operation_ids() -> None:
         create_app().openapi()
     duplicates = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
     assert not duplicates, [str(w.message) for w in duplicates]
+
+    # Legacy _AUTH_SECRET proxy operations and configured-secret silent import.
+    secret = server_module._AUTH_SECRET
+    secret_str = str(secret)
+    assert repr(secret) == repr(secret_str)
+    assert bool(secret) is True
+    assert len(secret) == len(secret_str)
+    assert secret == secret_str
+    assert secret.encode() == secret_str.encode()
+
+    with monkeypatch.context() as ctx:
+        ctx.setenv("FLUCTARA_AUTH_SECRET", "configured-unit-secret")
+        with warnings.catch_warnings(record=True) as import_warnings:
+            warnings.simplefilter("always")
+            fresh_copy(server_module, ctx)
+        assert not [w for w in import_warnings if "ephemeral secret" in str(w.message)]
+
+    # Env integer/float parsing edge cases.
+    with monkeypatch.context() as ctx:
+        ctx.delenv("FLUCTARA_TEST_INT", raising=False)
+        assert server_module._int_env("FLUCTARA_TEST_INT", 7) == 7
+        ctx.setenv("FLUCTARA_TEST_INT", "bad")
+        assert server_module._int_env("FLUCTARA_TEST_INT", 7) == 7
+        ctx.setenv("FLUCTARA_TEST_INT", "0")
+        assert server_module._int_env("FLUCTARA_TEST_INT", 7) == 7
+        ctx.setenv("FLUCTARA_TEST_INT", "12")
+        assert server_module._int_env("FLUCTARA_TEST_INT", 7) == 12
+
+        ctx.delenv("FLUCTARA_TEST_FLOAT", raising=False)
+        assert server_module._float_env("FLUCTARA_TEST_FLOAT", 3.5) == 3.5
+        ctx.setenv("FLUCTARA_TEST_FLOAT", "bad")
+        assert server_module._float_env("FLUCTARA_TEST_FLOAT", 3.5) == 3.5
+        ctx.setenv("FLUCTARA_TEST_FLOAT", "-1.0")
+        assert server_module._float_env("FLUCTARA_TEST_FLOAT", 3.5) == 3.5
+        ctx.setenv("FLUCTARA_TEST_FLOAT", "2.5")
+        assert server_module._float_env("FLUCTARA_TEST_FLOAT", 3.5) == 2.5
+
+    # Database startup failures log only the exception class, never credentials.
+    with monkeypatch.context() as ctx:
+
+        def _boom() -> object:
+            raise RuntimeError("postgresql://super-secret-pw@db.internal/fluctara")
+
+        ctx.setattr("fluctara.db.engine.get_engine", _boom)
+        with caplog.at_level(logging.WARNING, logger="fluctara.server"):
+            server_module._open_process_database()
+        assert "process database open failed: RuntimeError" in caplog.text
+        assert "super-secret-pw" not in caplog.text
+
+    # Lifespan with and without Redis/stores, including one passkey-recovery drain cycle.
+    async def _run_lifespans() -> None:
+        bare_app = FastAPI()
+        async with server_module._compose_lifespan(None)(bare_app) as state:
+            assert "security_notice_ready" in state
+
+        rich_app = FastAPI()
+        rich_app.state.listening_store = ListeningStore(":memory:")
+        rich_app.state.shared_counters = create_shared_counter_store(
+            db_path=str(tmp_path / "lifespan_counters.db"), redis_url=None
+        )
+        async with server_module._compose_lifespan("redis://127.0.0.1:6379/0")(rich_app):
+            await asyncio.sleep(1.05)
+        assert not hasattr(rich_app.state, "listening_store")
+        assert not hasattr(rich_app.state, "shared_counters")
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr("fluctara.ws.backplane.HAS_REDIS", False)
+        ctx.setenv("FLUCTARA_PASSKEY_RECOVERY_DRAIN_INTERVAL_SECONDS", "0.1")
+        asyncio.run(_run_lifespans())
+
+    # Optional telemetry/tracing/counter wiring, missing static dir, and exception handlers.
+    with monkeypatch.context() as ctx:
+        ctx.setattr(server_module, "ROUTERS", ())
+        ctx.setattr(server_module, "WS_ROUTERS", ())
+        ctx.setenv("FLUCTARA_SENTRY_DSN", "https://key@example.test/1")
+        ctx.setenv("FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318")
+        ctx.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "app_counters.db"))
+        ctx.setenv("FLUCTARA_METRICS_ENABLED", "1")
+        ctx.setattr("fluctara.telemetry.init_error_tracking", lambda *_a, **_kw: False)
+        ctx.setattr("fluctara.telemetry.init_tracing", lambda _ep: True)
+        ctx.setattr("fluctara.telemetry.metrics.HAS_PROMETHEUS", False)
+        ctx.setattr(server_module, "_STATIC_DIR", tmp_path / "missing_static")
+
+        minimal = create_app()
+        probe = APIRouter()
+
+        @probe.get("/probe-unavailable")
+        async def _unavailable() -> dict[str, str]:
+            raise ProviderIntegrationUnavailable(
+                "garmin", "OAuth exchange", "Configure Garmin credentials."
+            )
+
+        @probe.get("/probe-typed")
+        async def _typed(n: int) -> dict[str, int]:
+            return {"n": n}
+
+        minimal.include_router(probe)
+        client = TestClient(minimal)
+        client.headers["Authorization"] = (
+            f"Bearer {create_token('probe', server_module._AUTH_SECRET)}"
+        )
+        refused = client.get("/probe-unavailable")
+        assert refused.status_code == 501
+        assert refused.json()["provider"] == "garmin"
+        assert client.get("/probe-typed?n=not-an-int").status_code == 422
+        assert client.get("/probe-does-not-exist").status_code == 404
+        assert minimal.state.shared_counters is not None
+        minimal.state.shared_counters.close()
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(server_module, "ROUTERS", ())
+        ctx.setattr(server_module, "WS_ROUTERS", ())
+        with_static = create_app()
+        redirect = TestClient(with_static).get("/", follow_redirects=False)
+        assert redirect.status_code in (302, 307)
+        assert redirect.headers["location"] == "/static/index.html"
 
 
 def test_programme_catalogue_openapi_surface_is_explicit(app: FastAPI) -> None:

@@ -31,6 +31,7 @@ from fluctara.sessions.group import GroupRoomManager
 from fluctara.ws import backplane, group_session, notifications
 from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_channel
 from tests.group_clock_support import install_group_clock
+from tests.unit._module_copy import fresh_copy
 from tests.unit._optional import must
 
 
@@ -992,3 +993,12 @@ class TestShardedChannelsAndReconnect:
         await asyncio.sleep(0.02)
         assert plane.reconnect_count == 0
         await plane.stop()
+
+        without = fresh_copy(backplane, monkeypatch, modules={"redis": None, "redis.asyncio": None})
+        assert without.HAS_REDIS is False
+        assert await without.WsBackplane("redis://localhost:6379/0").start() is False
+
+        monkeypatch.setattr(backplane, "_active", None)
+        await backplane.subscribe_room("idle-room")
+        await backplane.unsubscribe_room("idle-room")
+        await backplane.publish("user", "u1", {"type": "ping"})
