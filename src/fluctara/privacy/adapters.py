@@ -796,6 +796,11 @@ class SQLiteAuthRightsAdapter(SQLiteRightsAdapter):
             "SELECT * FROM passkey_security_epochs WHERE user_id=? ORDER BY rowid",
             "DELETE FROM passkey_security_epochs WHERE user_id=?",
         ),
+        (
+            "passkey_recovery_handoffs",
+            "SELECT * FROM passkey_recovery_handoffs WHERE user_id=? ORDER BY rowid",
+            "DELETE FROM passkey_recovery_handoffs WHERE user_id=?",
+        ),
     )
     _AUDIT_QUERY = "SELECT * FROM auth_audit_events WHERE user_id=? ORDER BY rowid"
 

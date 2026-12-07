@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import secrets
 import sqlite3
@@ -259,7 +260,7 @@ class EmailVerificationStore:
             )
         if row is None:
             return False
-        if row["token_hash"] != token_hash or (
+        if not hmac.compare_digest(str(row["token_hash"]), token_hash) or (
             row["user_id"],
             row["email"],
             row["purpose"],
@@ -290,64 +291,74 @@ class EmailVerificationStore:
         )
         with self._lock:
             conn = self._conn()
-            row = conn.execute(
-                """
-                SELECT *
-                FROM email_verification_tokens
-                WHERE lookup_hash = ?
-                """,
-                (lookup_hash,),
-            ).fetchone()
-            if row is None:
-                return None
-            if row["token_hash"] != token_hash or (
-                row["user_id"],
-                row["email"],
-                row["purpose"],
-            ) != (user_id, normalised_email, purpose):
-                self._append_event_for_row(conn, row, "context_mismatch")
-                conn.commit()
-                return None
-            if row["consumed_at"]:
-                return None
-            if datetime.fromisoformat(row["expires_at"]) < checked_at:
-                self._append_event_for_row(conn, row, "expired")
-                conn.commit()
-                return None
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute(
+                    """
+                    SELECT *
+                    FROM email_verification_tokens
+                    WHERE lookup_hash = ?
+                    """,
+                    (lookup_hash,),
+                ).fetchone()
+                if row is None:
+                    conn.rollback()
+                    return None
+                if not hmac.compare_digest(str(row["token_hash"]), token_hash) or (
+                    row["user_id"],
+                    row["email"],
+                    row["purpose"],
+                ) != (user_id, normalised_email, purpose):
+                    self._append_event_for_row(conn, row, "context_mismatch")
+                    conn.commit()
+                    return None
+                if row["consumed_at"]:
+                    conn.rollback()
+                    return None
+                if datetime.fromisoformat(row["expires_at"]) < checked_at:
+                    self._append_event_for_row(conn, row, "expired")
+                    conn.commit()
+                    return None
 
-            consumed_at = checked_at.isoformat()
-            conn.execute(
-                """
-                UPDATE email_verification_tokens
-                SET consumed_at = ?
-                WHERE id = ? AND consumed_at IS NULL
-                """,
-                (consumed_at, row["id"]),
-            )
-            self._append_event_for_row(conn, row, "consumed")
-            siblings = conn.execute(
-                """
-                SELECT *
-                FROM email_verification_tokens
-                WHERE user_id = ?
-                  AND email = ?
-                  AND purpose = ?
-                  AND id != ?
-                  AND consumed_at IS NULL
-                """,
-                (user_id, normalised_email, purpose, row["id"]),
-            ).fetchall()
-            for sibling in siblings:
-                conn.execute(
+                consumed_at = checked_at.isoformat()
+                upd = conn.execute(
                     """
                     UPDATE email_verification_tokens
                     SET consumed_at = ?
                     WHERE id = ? AND consumed_at IS NULL
                     """,
-                    (consumed_at, sibling["id"]),
+                    (consumed_at, row["id"]),
                 )
-                self._append_event_for_row(conn, sibling, "invalidated")
-            conn.commit()
+                if upd.rowcount != 1:
+                    conn.rollback()
+                    return None
+                self._append_event_for_row(conn, row, "consumed")
+                siblings = conn.execute(
+                    """
+                    SELECT *
+                    FROM email_verification_tokens
+                    WHERE user_id = ?
+                      AND email = ?
+                      AND purpose = ?
+                      AND id != ?
+                      AND consumed_at IS NULL
+                    """,
+                    (user_id, normalised_email, purpose, row["id"]),
+                ).fetchall()
+                for sibling in siblings:
+                    conn.execute(
+                        """
+                        UPDATE email_verification_tokens
+                        SET consumed_at = ?
+                        WHERE id = ? AND consumed_at IS NULL
+                        """,
+                        (consumed_at, sibling["id"]),
+                    )
+                    self._append_event_for_row(conn, sibling, "invalidated")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
         return ConsumedEmailVerificationToken(
             id=str(row["id"]),
             user_id=user_id,
@@ -454,8 +465,9 @@ class EmailVerificationStore:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path)
+            conn = sqlite3.connect(self._db_path, timeout=5.0)
             conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 5000")
             self._ensure_schema(conn)
             self._local.conn = conn
         return conn

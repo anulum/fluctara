@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-06 — Passkey recovery handoff privacy rights coverage and atomic email-verification token consumption)
+
+- **Passkey recovery handoff rights coverage (`src/fluctara/privacy/adapters.py`):** Added `passkey_recovery_handoffs` to `SQLiteAuthRightsAdapter._USER_TABLES` so GDPR access and portability exports include passkey recovery handoff records and account erasure deletes them from `auth.db`.
+- **Atomic email-verification token consumption and constant-time hash comparison (`src/fluctara/platform/email_verification_store.py`):** Wrapped `EmailVerificationStore.consume()` in a `BEGIN IMMEDIATE` transaction with `timeout=5.0` / `PRAGMA busy_timeout = 5000`, verified `UPDATE` `rowcount == 1` with clean rollback on early exits and exceptions, and replaced `!=` on context `token_hash` with `hmac.compare_digest` in both `is_valid()` and `consume()`.
+
 ### Fixed (2026-12-06 — The server's copy of the app's consumption snapshot follows the sensor-bus split)
 
 - `src/fluctara/api/v1/app_api_consumption.json` is copied again from the app's `config/api-consumption.json` at app commit `b57e68e0e8df8dc6d6bc93efd55c638ce86b177d`, which `surface_ledger.APP_CONSUMPTION_SOURCE_COMMIT` records. The app moved its `/ws/devices` URL helper from `src/lib/sensor-bus.ts` to `src/lib/sensor-bus-plugins.ts`, so one source path changed; the set of routes the app uses did not.
