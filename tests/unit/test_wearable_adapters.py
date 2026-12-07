@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Wearable Adapters
+"""Unit tests for BLE heart-rate wearable adapters and vendor cloud OAuth clients."""
 
 from __future__ import annotations
 
@@ -66,6 +67,7 @@ def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
 
 
 def test_oura_adapter_init() -> None:
+    """OuraAdapter stores catalogue metadata and starts disconnected."""
     info = DEVICE_CATALOG[DeviceType.OURA_RING]
     adapter = OuraAdapter(info)
     assert adapter.device_info.display_name == "Oura Ring"
@@ -73,18 +75,21 @@ def test_oura_adapter_init() -> None:
 
 
 def test_whoop_adapter_init() -> None:
+    """WHOOPAdapter exposes the catalogue display name."""
     info = DEVICE_CATALOG[DeviceType.WHOOP_BAND]
     adapter = WHOOPAdapter(info)
     assert adapter.device_info.display_name == "WHOOP Band"
 
 
 def test_generic_hr_adapter_init() -> None:
+    """GenericHRAdapter exposes the catalogue display name."""
     info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
     adapter = GenericHRAdapter(info)
     assert adapter.device_info.display_name == "Generic BLE Heart Rate"
 
 
 def test_parse_hr_8bit() -> None:
+    """An 8-bit BLE HR notification without R-R flags yields BPM and no intervals."""
     data = bytes([0x00, 72])
     result = WearableAdapter.parse_hr_notification(data)
     assert result["hr_bpm"] == 72
@@ -92,6 +97,7 @@ def test_parse_hr_8bit() -> None:
 
 
 def test_parse_hr_16bit_with_rr() -> None:
+    """A 16-bit BLE HR notification with R-R flag decodes BPM and interval milliseconds."""
     # flags: 16-bit HR (0x01) + RR present (0x10) = 0x11
     hr_low, hr_high = 140, 0
     rr_low, rr_high = 0, 4  # 1024 raw = 1000ms
@@ -136,6 +142,7 @@ def test_delivered_intervals_skip_energy_expended() -> None:
 
 
 def test_catalog_includes_wearables() -> None:
+    """Device catalogue registers core wearable entries under the wearable category."""
     wearable_types = [
         DeviceType.OURA_RING,
         DeviceType.WHOOP_BAND,
@@ -147,6 +154,7 @@ def test_catalog_includes_wearables() -> None:
 
 
 def test_base_adapter_properties() -> None:
+    """WearableAdapter exposes device metadata and disconnected initial state."""
     info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
     adapter = WearableAdapter(info)
     assert not adapter.is_connected
@@ -159,7 +167,10 @@ def test_base_adapter_properties() -> None:
 
 
 class TestGenericHRAdapter:
+    """Notification delivery tests for GenericHRAdapter."""
+
     def test_init(self) -> None:
+        """GenericHRAdapter initialises in the disconnected state."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         info = DEVICE_CATALOG[DeviceType.GENERIC_BLE_HR]
@@ -167,12 +178,14 @@ class TestGenericHRAdapter:
         assert a.is_connected is False
 
     def test_on_notification_no_callback(self) -> None:
+        """Notifications arriving before streaming starts are ignored safely."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 72]))  # should not raise
 
     def test_on_notification_hr_only(self) -> None:
+        """HR-only BLE notifications forward heart-rate BPM to the stream callback."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -184,6 +197,7 @@ class TestGenericHRAdapter:
         assert data["hr_bpm"] == 72
 
     def test_on_notification_with_rr(self) -> None:
+        """BLE notifications carrying an R-R interval include hr_rr_ms in the payload."""
         from fluctara.devices.wearables.generic_hr import GenericHRAdapter
 
         a = GenericHRAdapter(_make_info())
@@ -221,7 +235,10 @@ class TestGenericHRAdapter:
 
 
 class TestOuraAdapter:
+    """Notification delivery tests for OuraAdapter."""
+
     def test_init(self) -> None:
+        """OuraAdapter initialises in the disconnected state."""
         from fluctara.devices.wearables.oura import OuraAdapter
 
         info = DEVICE_CATALOG[DeviceType.OURA_RING]
@@ -229,12 +246,14 @@ class TestOuraAdapter:
         assert a.is_connected is False
 
     def test_on_notification_no_callback(self) -> None:
+        """Notifications arriving without a registered callback do not raise."""
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 60]))
 
     def test_on_notification_hr_only(self) -> None:
+        """HR-only Oura BLE notifications forward hr_bpm to the callback."""
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
@@ -245,6 +264,7 @@ class TestOuraAdapter:
         assert cb.call_args[0][0]["hr_bpm"] == 60
 
     def test_on_notification_with_rr(self) -> None:
+        """Oura BLE notifications carrying R-R data forward both hr_bpm and hr_rr_ms."""
         from fluctara.devices.wearables.oura import OuraAdapter
 
         a = OuraAdapter(_make_info())
@@ -265,7 +285,10 @@ class TestOuraAdapter:
 
 
 class TestWHOOPAdapter:
+    """Notification delivery tests for WHOOPAdapter."""
+
     def test_init(self) -> None:
+        """WHOOPAdapter initialises in the disconnected state."""
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         info = DEVICE_CATALOG[DeviceType.WHOOP_BAND]
@@ -273,12 +296,14 @@ class TestWHOOPAdapter:
         assert a.is_connected is False
 
     def test_on_notification_no_callback(self) -> None:
+        """Notifications arriving without a registered callback do not raise."""
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
         a._on_notification(None, bytes([0x00, 80]))
 
     def test_on_notification_hr_only(self) -> None:
+        """HR-only WHOOP BLE notifications forward hr_bpm to the callback."""
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
@@ -289,6 +314,7 @@ class TestWHOOPAdapter:
         assert cb.call_args[0][0]["hr_bpm"] == 80
 
     def test_on_notification_with_rr(self) -> None:
+        """WHOOP BLE notifications carrying R-R data forward both hr_bpm and hr_rr_ms."""
         from fluctara.devices.wearables.whoop import WHOOPAdapter
 
         a = WHOOPAdapter(_make_info())
@@ -309,8 +335,11 @@ class TestWHOOPAdapter:
 
 
 class TestTerraClientAsync:
+    """Async REST client tests for TerraClient."""
+
     @pytest.mark.asyncio
     async def test_generate_widget_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Generating a Terra widget session returns the session payload."""
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -326,6 +355,7 @@ class TestTerraClientAsync:
 
     @pytest.mark.asyncio
     async def test_get_activity(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fetching Terra activity returns the parsed step data."""
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -339,6 +369,7 @@ class TestTerraClientAsync:
 
     @pytest.mark.asyncio
     async def test_get_sleep(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fetching Terra sleep returns the parsed duration record."""
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -352,6 +383,7 @@ class TestTerraClientAsync:
 
     @pytest.mark.asyncio
     async def test_get_body(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fetching Terra body metrics returns the parsed weight record."""
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -365,6 +397,7 @@ class TestTerraClientAsync:
 
     @pytest.mark.asyncio
     async def test_get_daily(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fetching Terra daily summaries returns the parsed calorie record."""
         monkeypatch.setenv("TERRA_API_KEY", "key")
         monkeypatch.setenv("TERRA_DEV_ID", "dev")
         from fluctara.devices.wearables.terra import TerraClient
@@ -425,11 +458,15 @@ class TestGarminClient:
         assert garmin.ENDPOINTS.authorize_url == ""
         assert garmin.ENDPOINTS.token_url == ""
         assert not hasattr(garmin.GarminClient, "TOKEN_URL")
+        assert garmin.device_type() == DeviceType.GARMIN
 
 
 class TestFitbitClient:
+    """OAuth REST client tests for FitbitClient."""
+
     @pytest.mark.asyncio
     async def test_get_activity(self) -> None:
+        """Fetching Fitbit activity delegates to the OAuth GET helper."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"activities": []})
@@ -444,6 +481,7 @@ class TestFitbitClient:
 
     @pytest.mark.asyncio
     async def test_get_sleep(self) -> None:
+        """Fetching Fitbit sleep returns the decoded JSON payload."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep": []})
@@ -458,6 +496,7 @@ class TestFitbitClient:
 
     @pytest.mark.asyncio
     async def test_get_heart_rate(self) -> None:
+        """Fetching Fitbit heart rate returns the decoded JSON payload."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hr_zones": []})
@@ -472,6 +511,7 @@ class TestFitbitClient:
 
     @pytest.mark.asyncio
     async def test_get_hrv(self) -> None:
+        """Fetching Fitbit HRV returns the decoded JSON payload."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"hrv": 45})
@@ -486,6 +526,7 @@ class TestFitbitClient:
 
     @pytest.mark.asyncio
     async def test_get_spo2(self) -> None:
+        """Fetching Fitbit SpO2 returns the decoded JSON payload."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"spo2": 98})
@@ -499,6 +540,7 @@ class TestFitbitClient:
         assert result == {"spo2": 98}
 
     def test_auth_url_method(self) -> None:
+        """Building a Fitbit authorisation URL includes code, scope, and state parameters."""
         from fluctara.devices.wearables.fitbit import FitbitClient
 
         c = FitbitClient()
@@ -726,8 +768,11 @@ class TestEightSleepClient:
 
 
 class TestHuaweiHealthClient:
+    """OAuth REST client tests for HuaweiHealthClient."""
+
     @pytest.mark.asyncio
     async def test_get_activity(self) -> None:
+        """Fetching Huawei Health activity returns the parsed payload."""
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"calories": 300})
@@ -742,6 +787,7 @@ class TestHuaweiHealthClient:
 
     @pytest.mark.asyncio
     async def test_get_sleep(self) -> None:
+        """Fetching Huawei Health sleep returns the parsed payload."""
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"sleep_h": 7.5})
@@ -756,6 +802,7 @@ class TestHuaweiHealthClient:
 
     @pytest.mark.asyncio
     async def test_get_heart_rate(self) -> None:
+        """Fetching Huawei Health heart rate returns the parsed payload."""
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         mock_aiohttp, mock_resp = _mock_aiohttp_session(200, {"resting_hr": 62})
@@ -836,3 +883,69 @@ class TestWhoopCloudClient:
             ("/v2/activity/sleep", "Bearer whoop-session-value"),
             ("/v2/activity/workout", "Bearer whoop-session-value"),
         ]
+
+
+class TestPolarCloudClient:
+    """Polar AccessLink cloud client reads activity, sleep, and heart rate over HTTP."""
+
+    @pytest.mark.asyncio
+    async def test_polar_cloud_endpoints_issue_authenticated_gets(self) -> None:
+        """Each Polar cloud read requests its exact endpoint with Bearer auth over loopback HTTP."""
+        import socket
+
+        from aiohttp import web
+
+        from fluctara.devices.wearables.polar import PolarCloudClient
+
+        seen: list[tuple[str, str | None]] = []
+
+        async def _handler(request: web.Request) -> web.Response:
+            seen.append((request.path, request.headers.get("Authorization")))
+            return web.json_response({"path": request.path})
+
+        app = web.Application()
+        app.router.add_get("/v3/{tail:.*}", _handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        site = web.SockSite(runner, sock)
+        await site.start()
+        try:
+            client = PolarCloudClient()
+            client.API_BASE = f"http://127.0.0.1:{port}/v3"
+            client.credentials.access_token = "polar-session-value"
+            client.credentials.expires_at = time.time() + 3600
+
+            assert await client.get_daily_activity("2026-12-07") == {
+                "path": "/v3/users/daily-activity/2026-12-07"
+            }
+            assert await client.get_sleep("2026-12-07") == {"path": "/v3/users/sleep/2026-12-07"}
+            assert await client.get_heart_rate("2026-12-07") == {
+                "path": "/v3/users/continuous-heart-rate/2026-12-07"
+            }
+        finally:
+            await runner.cleanup()
+
+        assert seen == [
+            ("/v3/users/daily-activity/2026-12-07", "Bearer polar-session-value"),
+            ("/v3/users/sleep/2026-12-07", "Bearer polar-session-value"),
+            ("/v3/users/continuous-heart-rate/2026-12-07", "Bearer polar-session-value"),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_refresh_without_aiohttp_raises_runtime_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """OAuth token refresh fails closed with RuntimeError when aiohttp is absent."""
+        from fluctara.devices.wearables.polar import PolarCloudClient
+
+        client = PolarCloudClient()
+        client.credentials.access_token = "expired"
+        client.credentials.refresh_token = "rt-polar-1"
+        client.credentials.expires_at = 1.0
+
+        monkeypatch.setitem(sys.modules, "aiohttp", None)
+        with pytest.raises(RuntimeError, match="aiohttp required"):
+            await client._refresh()

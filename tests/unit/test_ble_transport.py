@@ -5,35 +5,31 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Ble Transport
+"""Unit tests for the bleak-backed Bluetooth LE transport layer."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from fluctara.devices.wearables import ble_transport
 from fluctara.devices.wearables.ble_transport import HAS_BLEAK
+from tests.unit._module_copy import fresh_copy
 
 
 def test_has_bleak_flag() -> None:
+    """Module exposes a boolean availability flag for bleak."""
     assert isinstance(HAS_BLEAK, bool)
 
 
 def test_import_transport_class() -> None:
+    """BLETransport class can be imported from the wearables transport module."""
     from fluctara.devices.wearables.ble_transport import BLETransport
 
     assert BLETransport is not None
-
-
-def test_transport_requires_bleak() -> None:
-    if not HAS_BLEAK:
-        import pytest
-
-        from fluctara.devices.wearables.ble_transport import BLETransport
-
-        with pytest.raises(RuntimeError, match="bleak"):
-            BLETransport()
 
 
 # ===================================================================
@@ -42,30 +38,59 @@ def test_transport_requires_bleak() -> None:
 
 
 class TestBLETransport:
-    def test_require_bleak_raises(self) -> None:
-        from fluctara.devices.wearables.ble_transport import HAS_BLEAK
+    """Behavioural tests for scanning, connecting, and disconnecting BLETransport."""
 
-        if not HAS_BLEAK:
-            from fluctara.devices.wearables.ble_transport import _require_bleak
-
-            with pytest.raises(RuntimeError, match="bleak"):
-                _require_bleak()
-
-    def test_init_raises_without_bleak(self) -> None:
-        from fluctara.devices.wearables.ble_transport import HAS_BLEAK
-
-        if not HAS_BLEAK:
-            from fluctara.devices.wearables.ble_transport import BLETransport
-
-            with pytest.raises(RuntimeError, match="bleak"):
-                BLETransport(name_filter="Polar")
+    def test_init_raises_without_bleak(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Importing without bleak sets HAS_BLEAK False and refuses BLETransport construction."""
+        copy = fresh_copy(ble_transport, monkeypatch, modules={"bleak": None})
+        assert copy.HAS_BLEAK is False
+        with pytest.raises(RuntimeError, match="BLE transport requires bleak: pip install bleak"):
+            copy._require_bleak()
+        with pytest.raises(RuntimeError, match="BLE transport requires bleak: pip install bleak"):
+            copy.BLETransport()
+        with pytest.raises(RuntimeError, match="BLE transport requires bleak: pip install bleak"):
+            copy.BLETransport(name_filter="Polar", service_uuid="180d")
 
     @pytest.mark.asyncio
     async def test_scan_with_mock_bleak(self) -> None:
-        from fluctara.devices.wearables import ble_transport
+        """Scan tolerates missing RSSI attributes and disconnect skips inactive clients."""
+        _ble_transport_any: Any = ble_transport
 
-        if not ble_transport.HAS_BLEAK:
-            pytest.skip("bleak not installed; testing with mock")
+        original_has = ble_transport.HAS_BLEAK
+        original_client_cls = getattr(ble_transport, "BleakClient", None)
+        original_scanner_cls = getattr(ble_transport, "BleakScanner", None)
+
+        mock_scanner = MagicMock()
+        mock_scanner.discover = AsyncMock(
+            return_value=[SimpleNamespace(name="Polar Verity", address="11:22:33:44:55:66")]
+        )
+        inactive_client = AsyncMock()
+        inactive_client.is_connected = False
+        inactive_client.connect = AsyncMock()
+        inactive_client.disconnect = AsyncMock()
+
+        try:
+            ble_transport.HAS_BLEAK = True
+            _ble_transport_any.BleakClient = MagicMock(return_value=inactive_client)
+            _ble_transport_any.BleakScanner = mock_scanner
+
+            t = ble_transport.BLETransport(name_filter="Polar")
+            results = await t.scan(timeout_s=1.0)
+            assert results == [
+                {"name": "Polar Verity", "address": "11:22:33:44:55:66", "rssi": None}
+            ]
+
+            await t.connect("11:22:33:44:55:66")
+            assert t.is_connected is False
+            await t.disconnect()
+            inactive_client.disconnect.assert_not_awaited()
+            assert t._client is None
+        finally:
+            ble_transport.HAS_BLEAK = original_has
+            if original_client_cls is not None:
+                _ble_transport_any.BleakClient = original_client_cls
+            if original_scanner_cls is not None:
+                _ble_transport_any.BleakScanner = original_scanner_cls
 
     @pytest.mark.asyncio
     async def test_connect_disconnect_with_mock(self) -> None:
@@ -122,6 +147,7 @@ class TestBLETransport:
 
     @pytest.mark.asyncio
     async def test_disconnect_when_not_connected(self) -> None:
+        """Disconnecting without an active client leaves the transport clean."""
         from fluctara.devices.wearables import ble_transport
 
         _ble_transport_any: Any = ble_transport
@@ -142,6 +168,7 @@ class TestBLETransport:
 
     @pytest.mark.asyncio
     async def test_scan_filters_by_name(self) -> None:
+        """Scan keeps only devices whose name contains the configured substring."""
         from fluctara.devices.wearables import ble_transport
 
         _ble_transport_any: Any = ble_transport
@@ -180,6 +207,7 @@ class TestBLETransport:
 
     @pytest.mark.asyncio
     async def test_scan_no_filter(self) -> None:
+        """Scan without a name filter returns unnamed devices with an empty name."""
         from fluctara.devices.wearables import ble_transport
 
         _ble_transport_any: Any = ble_transport

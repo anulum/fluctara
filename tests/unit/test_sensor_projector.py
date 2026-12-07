@@ -450,8 +450,20 @@ def test_rust_vs_python_exact_numerical_parity_and_router_kuramoto_coupling() ->
     router.unplug_stream("detached.pre")
     router.reset()  # reset without attached kuramoto
     router.attach_kuramoto(kuramoto)
-    router.reset()  # reset with attached kuramoto and empty slot map
+    router.reset()  # reset with attached kuramoto
     assert router.has_kuramoto is True
+
+    empty_router = SensorBusRouter(projector=SensorProjectorBridge(prefer_rust=False))
+    empty_router.attach_kuramoto(kuramoto)
+    empty_router.configure_channel(
+        "eeg.unmapped",
+        0,
+        ChannelProjectionConfig(center_hz=10.0, kuramoto_obs_idx=None),
+    )
+    empty_router.project_admitted_frame(_frame(stream_id="eeg.unmapped"))
+    assert empty_router.hold_stream("eeg.unmapped") == []
+    empty_router.reset()
+    assert empty_router.summary()["streams"] == {}
 
     # Stream bound solely to an out-of-range Kuramoto slot exercises empty bounded list
     router.configure_channel(

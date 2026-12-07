@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
@@ -105,6 +106,7 @@ def _feedback(profile: dict[str, Any], **changes: Any) -> dict[str, Any]:
 
 
 def test_observation_adapts_without_a_device_model_allowlist() -> None:
+    """Valid consumer route observations adapt without needing a device allowlist."""
     alice = _as("alice-output")
     response = alice.post(f"{API}/profiles", json=_observation())
     assert response.status_code == 200
@@ -146,6 +148,7 @@ def test_observation_adapts_without_a_device_model_allowlist() -> None:
 def test_adversarial_or_unavailable_facts_fail_to_visible_bounded_states(
     changes: dict[str, Any], state: str, allowed: bool, reason: str
 ) -> None:
+    """Adversarial or missing route facts degrade into bounded conservative or blocked states."""
     response = _as("alice-output").post(f"{API}/profiles", json=_observation(**changes))
     assert response.status_code == 200
     profile = response.json()
@@ -157,6 +160,7 @@ def test_adversarial_or_unavailable_facts_fail_to_visible_bounded_states(
 
 
 def test_route_change_versions_same_profile_and_new_route_gets_new_profile() -> None:
+    """Route parameter updates bump profile revision while new fingerprints allocate new IDs."""
     alice = _as("alice-output")
     first = alice.post(f"{API}/profiles", json=_observation()).json()
     changed = alice.post(
@@ -175,6 +179,7 @@ def test_route_change_versions_same_profile_and_new_route_gets_new_profile() -> 
 
 
 def test_observation_id_replays_exact_result_and_rejects_lying_reuse() -> None:
+    """Repeated observation IDs replay identical results and reject mutated inputs."""
     alice = _as("alice-output")
     first = alice.post(f"{API}/profiles", json=_observation()).json()
     alice.post(
@@ -189,6 +194,7 @@ def test_observation_id_replays_exact_result_and_rejects_lying_reuse() -> None:
 
 
 def test_feedback_is_voluntary_revisioned_encrypted_and_deletable() -> None:
+    """Consumer output feedback supports encrypted storage, revisioned corrections, and erasure."""
     alice = _as("alice-output")
     profile = alice.post(f"{API}/profiles", json=_observation()).json()
     request = _feedback(profile)
@@ -274,6 +280,7 @@ def test_feedback_is_voluntary_revisioned_encrypted_and_deletable() -> None:
 
 
 def test_feedback_rejects_missing_consent_stale_profile_and_cross_owner_access() -> None:
+    """Feedback creation enforces consent, current profile revision, and owner isolation."""
     alice = _as("alice-output")
     bob = _as("bob-output")
     profile = alice.post(f"{API}/profiles", json=_observation()).json()
@@ -304,6 +311,7 @@ def test_feedback_rejects_missing_consent_stale_profile_and_cross_owner_access()
 
 
 def test_unknown_route_and_invalid_numbers_do_not_become_supported_facts() -> None:
+    """Unknown route metadata fails conservative and non-numeric fields fail validation."""
     alice = _as("alice-output")
     unknown = alice.post(
         f"{API}/profiles",
@@ -325,6 +333,7 @@ def test_unknown_route_and_invalid_numbers_do_not_become_supported_facts() -> No
 
 
 def test_feedback_conflicts_are_fail_closed_and_negative_reports_remain_listed() -> None:
+    """Conflicting feedback creates and corrections fail closed without hiding adverse entries."""
     alice = _as("alice-output")
     profile = alice.post(f"{API}/profiles", json=_observation()).json()
     request = _feedback(profile)
@@ -399,6 +408,7 @@ def test_feedback_conflicts_are_fail_closed_and_negative_reports_remain_listed()
 
 
 def test_feedback_deletion_rejects_stale_missing_and_conflicting_replay() -> None:
+    """Feedback deletion rejects stale revisions, missing records, and divergent replay keys."""
     alice = _as("alice-output")
     profile = alice.post(f"{API}/profiles", json=_observation()).json()
     request = _feedback(profile)
@@ -439,6 +449,7 @@ def test_feedback_deletion_rejects_stale_missing_and_conflicting_replay() -> Non
 def test_internal_corruption_and_create_races_fail_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Malformed persisted profiles, feedback, and correction results fail closed with conflicts."""
     with pytest.raises(ConsumerOutputConflictError, match="profile is malformed"):
         ConsumerOutputCompatibilityService._profile({})
     with pytest.raises(ConsumerOutputConflictError, match="feedback is malformed"):
@@ -477,8 +488,58 @@ def test_internal_corruption_and_create_races_fail_closed(
         with pytest.raises(ConsumerOutputConflictError, match="result is malformed"):
             service.record_observation("alice-output", later)
 
+        correction = ConsumerOutputFeedbackCorrection.model_validate(
+            {
+                "idempotency_key": "corr.corrupt.1",
+                "expected_revision": 1,
+                "replacement": _feedback(profile.model_dump(), idempotency_key="repl.corrupt.1"),
+            }
+        )
+        wire = json.dumps(
+            correction.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+
+        with monkeypatch.context() as mp:
+            mp.setattr(
+                service,
+                "_load_owned",
+                lambda *_args, **_kwargs: {
+                    "correction_inputs": {correction.idempotency_key: wire},
+                    "correction_results": {},
+                },
+            )
+            with pytest.raises(
+                ConsumerOutputConflictError, match="stored correction result is malformed"
+            ):
+                service.correct_feedback("alice-output", "feedback.corrupt", correction)
+
+        orig_load_owned = service._load_owned
+        with monkeypatch.context() as mp:
+            mp.setattr(
+                service,
+                "_load_owned",
+                lambda entity_type, *args, **kwargs: (
+                    {"correction_inputs": {}}
+                    if entity_type == "feedback"
+                    else orig_load_owned(entity_type, *args, **kwargs)
+                ),
+            )
+            mp.setattr(
+                service,
+                "_mutate",
+                lambda *_args, **_kwargs: {"correction_results": {}},
+            )
+            with pytest.raises(
+                ConsumerOutputConflictError, match="stored correction result is malformed"
+            ):
+                service.correct_feedback("alice-output", "feedback.corrupt", correction)
+
 
 def test_blocked_route_stays_blocked_across_contradictory_facts() -> None:
+    """Disconnected routes stay blocked and omit render parameters despite other contradictions."""
     response = _as("alice-output").post(
         f"{API}/profiles",
         json=_observation(
