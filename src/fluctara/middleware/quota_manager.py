@@ -235,7 +235,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         self._counters: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self._reset_times: dict[str, float] = {}
         self._day_seconds = 86400
-        self._last_sweep = 0.0
+        self._last_sweep = time.monotonic()
 
     def _sweep(self, now: float) -> None:
         """Evict counters and cached tiers older than two reset windows."""
@@ -269,7 +269,7 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
         if self._counter_store is None:
             if now - self._last_sweep > self._day_seconds:
                 self._sweep(now)
-            self._maybe_reset(user_id)
+            self._maybe_reset(user_id, now)
             if len(self._reset_times) > MAX_TRACKED_KEYS:
                 self._evict_oldest()
 
@@ -390,10 +390,11 @@ class QuotaManagerMiddleware(BaseHTTPMiddleware):
             self._reset_times.pop(key, None)
             self._resolved_tiers.pop(key, None)
 
-    def _maybe_reset(self, user_id: str) -> None:
-        now = time.monotonic()
-        last_reset = self._reset_times.get(user_id, 0)
-        if now - last_reset > self._day_seconds:
+    def _maybe_reset(self, user_id: str, now: float | None = None) -> None:
+        """Initialise or roll over a subject's daily counter window."""
+        current = time.monotonic() if now is None else now
+        last_reset = self._reset_times.get(user_id)
+        if last_reset is None or current - last_reset > self._day_seconds:
             self._counters[user_id] = defaultdict(int)
-            self._reset_times[user_id] = now
+            self._reset_times[user_id] = current
             self._resolved_tiers.pop(user_id, None)

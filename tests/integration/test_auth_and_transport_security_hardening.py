@@ -338,6 +338,7 @@ def test_websocket_closes_with_4401_once_access_token_expires(
 
     app = FastAPI()
     app.add_middleware(WebSocketEpochGuard)
+    received_payloads: list[object] = []
 
     @app.websocket("/ws/test-exp")
     async def ws_exp(ws: WebSocket) -> None:
@@ -348,6 +349,7 @@ def test_websocket_closes_with_4401_once_access_token_expires(
         try:
             while True:
                 payload = await ws.receive_json()
+                received_payloads.append(payload)
                 await ws.send_json({"pong": payload})
         except WebSocketDisconnect:
             return
@@ -368,6 +370,29 @@ def test_websocket_closes_with_4401_once_access_token_expires(
         close_msg = ws.receive()
         assert close_msg["type"] == "websocket.close"
         assert close_msg["code"] == 4401
+
+    # Also verify expiry that elapses during the off-loop epoch lookup closes with 4401.
+    from fluctara.middleware import ws_epoch as ws_epoch_mod
+
+    clock = [now]
+    monkeypatch.setattr("fluctara.platform.auth.time.time", lambda: clock[0])
+    monkeypatch.setattr("fluctara.middleware.ws_epoch.time.time", lambda: clock[0])
+    token2 = create_token(user.id, get_auth_secret(), ttl_s=10, token_type="access")
+    real_lookup = ws_epoch_mod._lookup_session_epoch
+
+    def _advancing_lookup(uid: str) -> int:
+        epoch_val = real_lookup(uid)
+        clock[0] = now + 15.0
+        return epoch_val
+
+    with client.websocket_connect(f"/ws/test-exp?token={token2}") as ws2:
+        assert ws2.receive_json() == {"ready": True}
+        monkeypatch.setattr(ws_epoch_mod, "_lookup_session_epoch", _advancing_lookup)
+        ws2.send_json({"step": 3})
+        close_msg2 = ws2.receive()
+        assert close_msg2["type"] == "websocket.close"
+        assert close_msg2["code"] == 4401
+    assert received_payloads == [{"step": 1}]
 
 
 def test_input_validator_case_insensitive_media_type_and_non_json_body_cap() -> None:

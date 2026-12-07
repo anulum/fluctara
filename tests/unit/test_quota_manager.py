@@ -10,21 +10,31 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 
+from fluctara.billing.listening_store import ListeningStore
+from fluctara.contracts.ambient_playback import AMBIENT_CHUNK_PATH
 from fluctara.middleware import auth as auth_module
 from fluctara.middleware import quota_manager as qm
 from fluctara.middleware.auth import AuthMiddleware
-from fluctara.middleware.quota_manager import QuotaManagerMiddleware
+from fluctara.middleware.quota_manager import LISTENING_ADMISSION_HEADER, QuotaManagerMiddleware
+from fluctara.middleware.shared_counters import SqliteSharedCounterStore
 from fluctara.platform.auth import create_token
+from fluctara.platform.membership import Tier
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.sleep.tmr import SLEEP_AUDIO_RENDER_PATH
 
 
-def test_sweep_evicts_stale_users() -> None:
+def test_sweep_evicts_stale_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stale sweep, shared SQLite counters and admitted listening chunks enforce quota rules."""
     # Users not seen within two reset windows are evicted so the counter maps do
     # not grow with every user_id ever seen.
     mw = QuotaManagerMiddleware(FastAPI())
@@ -40,6 +50,235 @@ def test_sweep_evicts_stale_users() -> None:
     assert "stale" not in mw._counters
     assert "active" in mw._reset_times
     assert mw._counters["active"]["_total"] == 3
+
+    # Shared SQLite counter backend meters daily totals across requests without local reset maps.
+    monkeypatch.setitem(qm.TIER_QUOTAS, "free", 2)
+    shared_store = SqliteSharedCounterStore(tmp_path / "quota_shared.db")
+    try:
+        shared_app = FastAPI()
+        shared_app.add_middleware(QuotaManagerMiddleware, counter_store=shared_store)
+
+        @shared_app.get("/ping")
+        async def _shared_ping() -> dict[str, bool]:
+            return {"ok": True}
+
+        shared_client = TestClient(shared_app, client=("203.0.113.44", 50000))
+        assert [shared_client.get("/ping").status_code for _ in range(3)] == [200, 200, 429]
+    finally:
+        shared_store.close()
+
+    # Admitted ambient and sleep slices meter against ListeningStore and fail closed on faults.
+    listening_store = ListeningStore(str(tmp_path / "listening_quota_unit.db"))
+    try:
+        ts = datetime(2026, 12, 7, 8, 0, tzinfo=UTC)
+        ambient_adm = listening_store.admit(
+            "ambient-u", "intent-amb", "plan:ambient", 2.0, Tier.PREMIUM, ts
+        )
+        assert listening_store.start(ambient_adm.admission_id, "ambient-u") is True
+        sleep_adm = listening_store.admit(
+            "sleep-u", "intent-slp", "plan:sleep", 6.0, Tier.PREMIUM, ts
+        )
+        assert listening_store.start(sleep_adm.admission_id, "sleep-u") is True
+
+        listen_app = FastAPI()
+        listen_app.state.listening_store = listening_store
+        captured_mw: list[QuotaManagerMiddleware] = []
+        orig_init = QuotaManagerMiddleware.__init__
+
+        def _capture_mw(self: QuotaManagerMiddleware, *args: Any, **kwargs: Any) -> None:
+            orig_init(self, *args, **kwargs)
+            captured_mw.append(self)
+
+        monkeypatch.setattr(QuotaManagerMiddleware, "__init__", _capture_mw)
+        listen_app.add_middleware(QuotaManagerMiddleware, default_tier="premium")
+
+        @listen_app.middleware("http")
+        async def _attach_identity(request: Request, call_next: Any) -> Response:
+            request.state.user_id = request.headers.get("x-test-user", "ambient-u")
+            request.state.tier = "premium"
+            resp: Response = await call_next(request)
+            return resp
+
+        @listen_app.post(AMBIENT_CHUNK_PATH)
+        async def _ambient_chunk() -> PlainTextResponse:
+            return PlainTextResponse("ambient-ok", status_code=200)
+
+        @listen_app.post(SLEEP_AUDIO_RENDER_PATH)
+        async def _sleep_render(request: Request) -> Response:
+            mode = request.headers.get("x-sleep-mode", "state")
+            if mode == "state":
+                request.state.sleep_rendered_seconds = 4.0
+                return PlainTextResponse("sleep-state", status_code=200)
+            if mode == "header":
+                return PlainTextResponse(
+                    "sleep-header",
+                    status_code=200,
+                    headers={"X-Fluctara-Sleep-Slice-Seconds": "2.0"},
+                )
+            if mode == "non2xx":
+                return PlainTextResponse("bad-range", status_code=422)
+            if mode == "bool":
+                request.state.sleep_rendered_seconds = True
+                return PlainTextResponse("bool-slice", status_code=200)
+            if mode == "nan":
+                return PlainTextResponse(
+                    "nan-slice",
+                    status_code=200,
+                    headers={"X-Fluctara-Sleep-Slice-Seconds": "nan"},
+                )
+            if mode == "over60":
+                return PlainTextResponse(
+                    "over-slice",
+                    status_code=200,
+                    headers={"X-Fluctara-Sleep-Slice-Seconds": "65.0"},
+                )
+            if mode == "badstr":
+                return PlainTextResponse(
+                    "bad-slice",
+                    status_code=200,
+                    headers={"X-Fluctara-Sleep-Slice-Seconds": "not-a-float"},
+                )
+            if mode == "missing":
+                return PlainTextResponse("missing-slice", status_code=200)
+            if mode == "exhaust":
+                request.state.sleep_rendered_seconds = 60.0
+                return PlainTextResponse("exhaust-slice", status_code=200)
+            if mode == "meter_fault":
+                request.state.sleep_rendered_seconds = 2.0
+                request.app.state.listening_store = object()
+                return PlainTextResponse("fault-slice", status_code=200)
+            return PlainTextResponse("unknown", status_code=200)
+
+        with TestClient(listen_app) as tc:
+            # Ambient: valid admission skips daily _total; blank/foreign/broken store fall back.
+            assert (
+                tc.post(
+                    AMBIENT_CHUNK_PATH,
+                    headers={
+                        "x-test-user": "ambient-u",
+                        LISTENING_ADMISSION_HEADER: ambient_adm.admission_id,
+                    },
+                ).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["ambient-u"]["_total"] == 0
+            assert (
+                tc.post(AMBIENT_CHUNK_PATH, headers={"x-test-user": "ambient-u"}).status_code == 200
+            )
+            assert captured_mw[0]._counters["ambient-u"]["_total"] == 1
+            assert (
+                tc.post(
+                    AMBIENT_CHUNK_PATH,
+                    headers={
+                        "x-test-user": "other-u",
+                        LISTENING_ADMISSION_HEADER: ambient_adm.admission_id,
+                    },
+                ).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["other-u"]["_total"] == 1
+
+            # Sleep: active admission meters state/header slices, skips non-2xx, 429s exhaustion.
+            sleep_hdr = {
+                "x-test-user": "sleep-u",
+                LISTENING_ADMISSION_HEADER: sleep_adm.admission_id,
+            }
+            assert (
+                tc.post(
+                    SLEEP_AUDIO_RENDER_PATH, headers={**sleep_hdr, "x-sleep-mode": "state"}
+                ).status_code
+                == 200
+            )
+            assert (
+                tc.post(
+                    SLEEP_AUDIO_RENDER_PATH, headers={**sleep_hdr, "x-sleep-mode": "header"}
+                ).status_code
+                == 200
+            )
+            assert listening_store.ambient_seconds_used(
+                sleep_adm.admission_id, "sleep-u"
+            ) == pytest.approx(6.0)
+            for mode, code in (
+                ("non2xx", 422),
+                ("bool", 200),
+                ("nan", 200),
+                ("over60", 200),
+                ("badstr", 200),
+                ("missing", 200),
+            ):
+                assert (
+                    tc.post(
+                        SLEEP_AUDIO_RENDER_PATH, headers={**sleep_hdr, "x-sleep-mode": mode}
+                    ).status_code
+                    == code
+                )
+            assert listening_store.ambient_seconds_used(
+                sleep_adm.admission_id, "sleep-u"
+            ) == pytest.approx(6.0)
+
+            # Exhaust remaining 64 s slack: first 60 s succeeds, next 60 s triggers 429.
+            assert (
+                tc.post(
+                    SLEEP_AUDIO_RENDER_PATH, headers={**sleep_hdr, "x-sleep-mode": "exhaust"}
+                ).status_code
+                == 200
+            )
+            over = tc.post(
+                SLEEP_AUDIO_RENDER_PATH, headers={**sleep_hdr, "x-sleep-mode": "exhaust"}
+            )
+            assert over.status_code == 429
+            assert over.json()["detail"] == "Listening admission duration exhausted"
+
+            # Blank header or unowned admission falls back to daily _total.
+            assert (
+                tc.post(SLEEP_AUDIO_RENDER_PATH, headers={"x-test-user": "sleep-u"}).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["sleep-u"]["_total"] == 1
+            assert (
+                tc.post(
+                    SLEEP_AUDIO_RENDER_PATH,
+                    headers={
+                        "x-test-user": "other-sleep",
+                        LISTENING_ADMISSION_HEADER: sleep_adm.admission_id,
+                    },
+                ).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["other-sleep"]["_total"] == 1
+
+            # Store fault inside _meter_admitted_sleep_chunk fails closed with 429.
+            fault_meter = tc.post(
+                SLEEP_AUDIO_RENDER_PATH,
+                headers={**sleep_hdr, "x-sleep-mode": "meter_fault"},
+            )
+            assert fault_meter.status_code == 429
+
+            # With broken listening_store on app.state, ambient & sleep checks fall back to _total.
+            assert (
+                tc.post(
+                    AMBIENT_CHUNK_PATH,
+                    headers={
+                        "x-test-user": "broken-amb",
+                        LISTENING_ADMISSION_HEADER: ambient_adm.admission_id,
+                    },
+                ).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["broken-amb"]["_total"] == 1
+            assert (
+                tc.post(
+                    SLEEP_AUDIO_RENDER_PATH,
+                    headers={
+                        "x-test-user": "broken-slp",
+                        LISTENING_ADMISSION_HEADER: sleep_adm.admission_id,
+                    },
+                ).status_code
+                == 200
+            )
+            assert captured_mw[0]._counters["broken-slp"]["_total"] == 1
+    finally:
+        listening_store.close()
 
 
 # A non-exempt, unrouted path: AuthMiddleware still requires a valid token (so the
@@ -64,6 +303,7 @@ class TestQuotaWiredAfterAuth:
     """
 
     def test_quota_is_metered_per_authenticated_user(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Each authenticated account tracks its own daily request quota independently."""
         # Shrink the free global quota so the limit is reached in a few requests.
         monkeypatch.setitem(qm.TIER_QUOTAS, "free", 3)
         client = TestClient(create_app())
@@ -112,6 +352,7 @@ class TestQuotaWiredAfterAuth:
             assert 429 not in statuses
 
     def test_enterprise_tier_is_honoured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Enterprise accounts receive their higher tier budget instead of the free cap."""
         # Free tier is capped at 1, but the enterprise user must not be limited —
         # proving request.state.tier (set by AuthMiddleware) reaches QuotaManager.
         monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
@@ -214,7 +455,9 @@ def test_tracked_keys_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The cap is enforced while serving: many distinct clients never exceed it."""
+    """First-day host uptime still enforces key eviction, full 24-hour windows and inline sweeps."""
+    clock = [50.0]
+    monkeypatch.setattr("fluctara.middleware.quota_manager.time.monotonic", lambda: clock[0])
     monkeypatch.setattr(qm, "MAX_TRACKED_KEYS", 3)
     app = FastAPI()
     app.add_middleware(QuotaManagerMiddleware)
@@ -233,7 +476,47 @@ def test_new_clients_beyond_the_cap_trigger_eviction(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(QuotaManagerMiddleware, "__init__", capture)
     for index in range(6):
         assert TestClient(app, client=(f"203.0.113.{index}", 1)).get("/ping").status_code == 200
-    assert middleware and len(middleware[0]._reset_times) <= 3
+    assert middleware
+    mw = middleware[0]
+    # Even at monotonic=50 s (< 86,400 s), every seen client is tracked and evicted past the cap.
+    assert len(mw._reset_times) <= 3
+    assert len(mw._counters) <= 3
+    assert set(mw._counters) == set(mw._reset_times)
+
+    # A budget exhausted shortly before 86,400 s uptime must NOT reset when uptime crosses 86,400 s.
+    monkeypatch.setitem(qm.TIER_QUOTAS, "free", 1)
+    window_app = FastAPI()
+    window_mw: list[QuotaManagerMiddleware] = []
+
+    def capture_window(self: QuotaManagerMiddleware, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        window_mw.append(self)
+
+    monkeypatch.setattr(QuotaManagerMiddleware, "__init__", capture_window)
+    window_app.add_middleware(QuotaManagerMiddleware)
+
+    @window_app.get("/ping")
+    async def window_ping() -> dict[str, bool]:
+        return {"ok": True}
+
+    clock[0] = 86_390.0
+    client_a = TestClient(window_app, client=("198.51.100.10", 1))
+    assert client_a.get("/ping").status_code == 200
+    clock[0] = 86_395.0
+    assert client_a.get("/ping").status_code == 429
+    # Only 20 s elapsed since first sight: crossing monotonic=86,400 s must keep the refusal.
+    clock[0] = 86_410.0
+    assert client_a.get("/ping").status_code == 429
+    # After a full 86,400 s window from first sight, the client's budget resets cleanly.
+    clock[0] = 86_390.0 + 86_401.0
+    assert client_a.get("/ping").status_code == 200
+
+    # Advancing monotonic past 2 * day_seconds triggers the inline dispatch sweep.
+    clock[0] += window_mw[0]._day_seconds * 3
+    assert TestClient(window_app, client=("198.51.100.11", 2)).get("/ping").status_code == 200
+    assert "anonymous:198.51.100.10" not in window_mw[0]._reset_times
+    assert "anonymous:198.51.100.10" not in window_mw[0]._counters
+    assert "anonymous:198.51.100.11" in window_mw[0]._reset_times
 
 
 class TestPaidTierQuota:

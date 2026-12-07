@@ -147,12 +147,22 @@ def test_circuit_breaker_half_open_after_timeout() -> None:
 
 
 def test_circuit_breaker_closes_after_success() -> None:
-    """A success in half-open state closes the breaker."""
+    """Half-open trials remain half-open until the configured success threshold is met."""
     cb = CircuitBreaker(failure_threshold=1, recovery_timeout_s=0.0, success_threshold=1)
     cb.record_failure()
     _ = cb.state  # triggers half_open
     cb.record_success()
     assert cb.state == CircuitState.CLOSED
+
+    multi = CircuitBreaker(failure_threshold=1, recovery_timeout_s=0.0, success_threshold=2)
+    multi.record_failure()
+    assert _state_of(multi) == CircuitState.HALF_OPEN
+    multi.record_success()
+    assert _state_of(multi) == CircuitState.HALF_OPEN
+    assert multi.stats().success_count == 1
+    multi.record_success()
+    assert _state_of(multi) == CircuitState.CLOSED
+    assert multi.stats().failure_count == 0
 
 
 def test_circuit_breaker_stats() -> None:

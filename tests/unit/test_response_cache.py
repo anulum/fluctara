@@ -435,6 +435,30 @@ def test_non_no_store_cache_control_and_single_oversized_chunk_bypass() -> None:
 
         return StreamingResponse(gen(), media_type="text/plain")
 
+    @app.get("/inline-svg")
+    async def inline_svg() -> Response:
+        return Response(
+            content=b"<svg/>",
+            media_type="image/svg+xml",
+            headers={"Content-Disposition": 'inline; filename="preview.svg"'},
+        )
+
+    @app.get("/te-chunked")
+    async def te_chunked() -> Response:
+        return Response(
+            content=b"chunk",
+            media_type="text/plain",
+            headers={"Transfer-Encoding": "chunked"},
+        )
+
+    @app.get("/te-identity")
+    async def te_identity() -> Response:
+        return Response(
+            content=b"plain",
+            media_type="text/plain",
+            headers={"Transfer-Encoding": "identity"},
+        )
+
     client = TestClient(app)
     r1 = client.get("/cacheable-cc")
     assert r1.status_code == 200
@@ -449,6 +473,21 @@ def test_non_no_store_cache_control_and_single_oversized_chunk_bypass() -> None:
     assert r2.status_code == 200
     assert r2.content == b"A" * 512
     assert "ETag" not in r2.headers
+
+    inline_resp = client.get("/inline-svg")
+    assert inline_resp.status_code == 200
+    assert "ETag" in inline_resp.headers
+    inline_304 = client.get("/inline-svg", headers={"If-None-Match": inline_resp.headers["ETag"]})
+    assert inline_304.status_code == 304
+
+    chunked_resp = client.get("/te-chunked")
+    assert chunked_resp.status_code == 200
+    assert chunked_resp.content == b"chunk"
+    assert "ETag" not in chunked_resp.headers
+
+    identity_resp = client.get("/te-identity")
+    assert identity_resp.status_code == 200
+    assert "ETag" in identity_resp.headers
 
 
 def test_misdeclared_small_content_length_overflow_flushes_safely() -> None:

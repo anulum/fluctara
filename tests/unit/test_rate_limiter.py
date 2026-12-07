@@ -5,16 +5,23 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Rate Limiter
+"""Unit tests for the pure-ASGI sliding-window rate limiter middleware."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fluctara.middleware.rate_limiter import RateLimiterMiddleware, client_network
+from fluctara.middleware.rate_limiter import (
+    RateLimiterMiddleware,
+    RateLimitPolicy,
+    client_network,
+)
+from fluctara.middleware.shared_counters import SqliteSharedCounterStore
 
 
 def _make_app(
@@ -57,6 +64,7 @@ def _make_app(
 
 
 def test_allows_under_limit() -> None:
+    """Requests within the configured window budget are admitted with 200."""
     client = TestClient(_make_app(max_requests=5))
     for _ in range(5):
         resp = client.get("/test")
@@ -64,6 +72,7 @@ def test_allows_under_limit() -> None:
 
 
 def test_blocks_over_limit() -> None:
+    """Requests exceeding the per-client window return 429 with rate-limit detail."""
     client = TestClient(_make_app(max_requests=3))
     for _ in range(3):
         client.get("/test")
@@ -73,6 +82,7 @@ def test_blocks_over_limit() -> None:
 
 
 def test_retry_after_header() -> None:
+    """A 429 refusal includes a ``Retry-After`` header."""
     client = TestClient(_make_app(max_requests=1))
     client.get("/test")
     resp = client.get("/test")
@@ -81,6 +91,7 @@ def test_retry_after_header() -> None:
 
 
 def test_rate_limit_headers_present() -> None:
+    """Admitted responses expose ``X-RateLimit-Limit`` and ``X-RateLimit-Remaining``."""
     client = TestClient(_make_app(max_requests=10))
     resp = client.get("/test")
     assert "X-RateLimit-Limit" in resp.headers
@@ -89,6 +100,7 @@ def test_rate_limit_headers_present() -> None:
 
 
 def test_aggregate_budget_is_shared_across_client_ips() -> None:
+    """Global budgets throttle aggregate traffic across distinct forwarded client IPs."""
     app = _make_app(
         max_requests=10,
         global_max_requests=2,
@@ -108,6 +120,7 @@ def test_aggregate_budget_is_shared_across_client_ips() -> None:
 
 
 def test_client_budget_reports_client_scope_before_aggregate_scope() -> None:
+    """Per-client refusals report ``client`` scope when reached before the global cap."""
     app = _make_app(max_requests=1, global_max_requests=10)
     client = TestClient(app)
     assert client.get("/test").status_code == 200
@@ -119,6 +132,7 @@ def test_client_budget_reports_client_scope_before_aggregate_scope() -> None:
 
 
 def test_prefix_filter_only_matches() -> None:
+    """Single-prefix policies throttle matching paths and leave other routes unaffected."""
     client = TestClient(_make_app(max_requests=2, prefix="/test"))
     for _ in range(2):
         client.get("/test")
@@ -144,6 +158,7 @@ def test_tuple_prefix_shares_one_budget_across_prefixes() -> None:
 
 
 def test_exact_paths_do_not_throttle_descendants_or_other_methods() -> None:
+    """Exact-path and method filters apply only to the declared path and verb."""
     client = TestClient(
         _make_app(
             max_requests=1,
@@ -196,7 +211,8 @@ def test_no_trusted_proxies_ignores_xff() -> None:
     assert resp.status_code == 429
 
 
-def test_sweep_evicts_idle_ip_buckets() -> None:
+def test_sweep_evicts_idle_ip_buckets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inline and direct sweeps drop expired client buckets, and excluded/shared paths hold."""
     # Idle clients must not accumulate forever: a bucket whose only hits have
     # aged out of the window is dropped, so memory tracks active IPs.
     mw = RateLimiterMiddleware(FastAPI(), window_seconds=60)
@@ -205,6 +221,116 @@ def test_sweep_evicts_idle_ip_buckets() -> None:
     mw._sweep(now=1000.0)  # cutoff = 940
     assert "idle" not in mw._buckets
     assert "active" in mw._buckets
+
+    # Real HTTP traffic runs the inline sweep once ``window_seconds`` elapses.
+    clock = [100.0]
+    monkeypatch.setattr("fluctara.middleware.rate_limiter.time.monotonic", lambda: clock[0])
+    captured: list[RateLimiterMiddleware] = []
+    orig_init = RateLimiterMiddleware.__init__
+
+    def _capture(self: RateLimiterMiddleware, *args: Any, **kwargs: Any) -> None:
+        orig_init(self, *args, **kwargs)
+        captured.append(self)
+
+    monkeypatch.setattr(RateLimiterMiddleware, "__init__", _capture)
+    sweep_app = _make_app(
+        max_requests=5,
+        trusted_proxies=frozenset({"testclient"}),
+    )
+    sweep_client = TestClient(sweep_app)
+    assert sweep_client.get("/test", headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 200
+    assert "1.2.3.4" in captured[0]._buckets
+    clock[0] = 161.0
+    assert sweep_client.get("/test", headers={"X-Forwarded-For": "5.6.7.8"}).status_code == 200
+    assert "1.2.3.4" not in captured[0]._buckets
+    assert "5.6.7.8" in captured[0]._buckets
+
+    # ``excluded_paths`` bypasses a matching prefix policy completely.
+    excl_app = FastAPI()
+    excl_app.add_middleware(
+        RateLimiterMiddleware,
+        policies=(
+            RateLimitPolicy(
+                requests_per_window=1,
+                window_seconds=60,
+                path_prefix="/api",
+                excluded_paths=frozenset({"/api/exempt"}),
+                namespace="excl",
+            ),
+        ),
+    )
+
+    @excl_app.get("/api/limited")
+    async def _api_limited() -> dict[str, bool]:
+        return {"ok": True}
+
+    @excl_app.get("/api/exempt")
+    async def _api_exempt() -> dict[str, bool]:
+        return {"exempt": True}
+
+    excl_client = TestClient(excl_app)
+    assert excl_client.get("/api/limited").status_code == 200
+    assert excl_client.get("/api/limited").status_code == 429
+    for _ in range(2):
+        exempt_resp = excl_client.get("/api/exempt")
+        assert exempt_resp.status_code == 200
+        assert "X-RateLimit-Limit" not in exempt_resp.headers
+
+    # Shared SQLite counter backend enforces client and global budgets with matching headers.
+    shared_store = SqliteSharedCounterStore(tmp_path / "rl_shared.db")
+    try:
+        shared_app = FastAPI()
+        shared_app.add_middleware(
+            RateLimiterMiddleware,
+            policies=(
+                RateLimitPolicy(
+                    requests_per_window=2,
+                    global_requests_per_window=2,
+                    window_seconds=60,
+                    path_prefix="/global",
+                    namespace="shared_global",
+                ),
+                RateLimitPolicy(
+                    requests_per_window=1,
+                    global_requests_per_window=None,
+                    window_seconds=60,
+                    path_prefix="/local",
+                    namespace="shared_local",
+                ),
+            ),
+            trusted_proxies=frozenset({"testclient"}),
+            counter_store=shared_store,
+        )
+
+        @shared_app.get("/global")
+        async def _shared_global() -> dict[str, bool]:
+            return {"ok": True}
+
+        @shared_app.get("/local")
+        async def _shared_local() -> dict[str, bool]:
+            return {"ok": True}
+
+        shared_client = TestClient(shared_app)
+        g1 = shared_client.get("/global", headers={"X-Forwarded-For": "1.1.1.1"})
+        assert g1.status_code == 200
+        assert g1.headers["X-RateLimit-Global-Limit"] == "2"
+        assert g1.headers["X-RateLimit-Global-Remaining"] == "1"
+        g2 = shared_client.get("/global", headers={"X-Forwarded-For": "2.2.2.2"})
+        assert g2.status_code == 200
+        assert g2.headers["X-RateLimit-Global-Remaining"] == "0"
+        g3 = shared_client.get("/global", headers={"X-Forwarded-For": "3.3.3.3"})
+        assert g3.status_code == 429
+        assert g3.headers["X-RateLimit-Scope"] == "global"
+
+        l1 = shared_client.get("/local", headers={"X-Forwarded-For": "4.4.4.4"})
+        assert l1.status_code == 200
+        assert l1.headers["X-RateLimit-Limit"] == "1"
+        assert "X-RateLimit-Global-Limit" not in l1.headers
+        l2 = shared_client.get("/local", headers={"X-Forwarded-For": "4.4.4.4"})
+        assert l2.status_code == 429
+        assert l2.headers["X-RateLimit-Scope"] == "client"
+    finally:
+        shared_store.close()
 
 
 @pytest.mark.parametrize(
