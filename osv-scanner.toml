@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Accepted OSV findings, each with its reason and a date by which it is reviewed again
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0374"
+effectiveUntil = 2027-03-08
+reason = "basic-toml is unmaintained and no fixed release exists. It reaches the build only through uniffi 0.33, the host core's binding generator, and parses no untrusted input there. cargo audit reports the same advisory as an allowed warning. Review again by the date, or earlier when a uniffi release drops basic-toml."

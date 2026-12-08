@@ -48,6 +48,21 @@ jobs:
       - run: cargo install --locked cargo-audit --version 0.22.2
       - run: cd fluctara-rs && cargo audit
 
+  osv-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install immutable OSV-Scanner revision
+        # v2.7.1; the Go checksum database verifies the module, as for gitleaks and Actionlint.
+        env:
+          GOBIN: ${{ runner.temp }}/osv-bin
+        run: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@02f96a40691c2d155fdda799af436e111231e365
+      - name: Scan every lockfile and SBOM against the OSV database
+        # Covers the Python locks, Cargo.lock and the committed SBOMs in one pass, across
+        # ecosystems; osv-scanner.toml lists each accepted finding with its reason and review date.
+        run: |
+          "$RUNNER_TEMP/osv-bin/osv-scanner" scan source --config osv-scanner.toml -r .
+
   secret-scan:
     runs-on: ubuntu-26.04
     steps:

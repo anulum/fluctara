@@ -14,6 +14,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-08 — OSV-Scanner in the security workflow)
+
+- **New `osv-scan` job.** It installs OSV-Scanner 2.7.1 at a pinned commit through the Go checksum database, as for gitleaks and Actionlint. In one pass across ecosystems it scans every Python lock, `fluctara-rs/Cargo.lock` and the committed SBOMs against the OSV database.
+- **`osv-scanner.toml`** accepts one finding, RUSTSEC-2026-0374. basic-toml is unmaintained, has no fixed release, and reaches the build only through uniffi 0.33. The acceptance carries its reason and a review date of 2027-03-08; a planted past date fails the scan.
+- **`tests/unit/test_osv_scanner_config.py`** requires a reason and a review date at most 183 days ahead for every acceptance. It also requires the workflow to pass the file explicitly, because OSV-Scanner otherwise reads it only beside each lockfile.
+- **Workflow policy.** `tools/ci_workflow_policy.json` registers the job, and the pinned inventory count moves from 29 to 30 jobs.
+- **`SECURITY-INSIGHTS.yml`** lists OSV-Scanner beside pip-audit, Bandit, cargo-audit and Gitleaks, and its test checks the new tool's integration flags against the workflow.
+
 ### Added (2026-12-08 — llms.txt for the manual)
 
 - **`docs/manual/llms.txt`** indexes the manual in the llms.txt form: a title, a one-line summary and one link list per navigation section. Each of the manual's pages appears once, with its first sentence, linked to its Markdown source on the main branch. Per the owner's decision it covers the manual only: fluctara.com keeps its AI-crawler block in `robots.txt` and its TDM reservation.

@@ -104,3 +104,11 @@ repository:
         integration: {adhoc: false, ci: true, release: false}
         results: {}
         comment: Scans the full Git history with the repository rules, after a negative control proves the rules fire.
+      - name: OSV-Scanner
+        type: SCA
+        rulesets: ["osv-scanner.toml"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Scans every Python lock, Cargo.lock and the committed SBOMs against the OSV database; each accepted
+          finding carries a reason and a review date.

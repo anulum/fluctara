@@ -55,6 +55,7 @@ TOOL_EVIDENCE: dict[str, tuple[str, str]] = {
     "pip-audit": ("ci-security.yml", "pip-audit --disable-pip --no-deps --require-hashes"),
     "Bandit": ("ci-security.yml", "bandit -r src --severity-level medium"),
     "cargo-audit": ("ci-security.yml", "cargo audit"),
+    "OSV-Scanner": ("ci-security.yml", 'osv-scanner" scan source --config osv-scanner.toml -r .'),
     "Gitleaks": (
         "ci-security.yml",
         'gitleaks" git --no-banner --redact --exit-code 1 --config .gitleaks.toml',
