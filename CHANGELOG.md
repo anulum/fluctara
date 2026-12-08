@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-12-08 — rustix 1.1.6 and no yanked pin-project-lite)
+
+- **RUSTSEC-2026-0486 closed.** rustix 1.1.5's xattr functions mark unwritten bytes as initialised for a zero-length buffer. cargo audit reported it only as an allowed warning; osv-scanner reports it as a vulnerability. `Cargo.lock` moves to 1.1.6, the fixed release of 2026-10-27, which reaches the build through tempfile and uniffi in the host core.
+- **Yanked dependency removed.** pin-project-lite 0.2.17 is yanked; the lock moves to 0.2.19, the only release that is not.
+- **Regenerated artefacts.**
+  - The Rust SBOMs are regenerated.
+  - The main WebAssembly engine is rebuilt by the recorded recipe, because the provenance check follows every lock entry it can reach. Its bytes change at the same size (580,461 bytes); the worklet is byte-identical, and an independent rebuild reproduces both.
+  - cargo audit keeps one allowed warning: basic-toml is unmaintained (RUSTSEC-2026-0374) and uniffi 0.33 still depends on it.
+
 ### Fixed (2026-12-08 — fluctara.com deploys again after the language editions)
 
 - **`pages.yml` builds and deploys in two jobs.** `site-build` validates, assembles and uploads the site; `deploy` runs `actions/deploy-pages` with `needs: site-build`, as in GitHub's Pages starter workflow. Since the language editions (a 1.6 MB artifact), deploy-pages in the uploading job found no artifact a second after its upload ("Found 0 artifact(s)") in three runs. The site stayed at its previous deployment.
