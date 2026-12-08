@@ -42,7 +42,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Machine-readable citation and archive metadata, consumed by GitHub and Zenodo.
 [[annotations]]
-path = [".zenodo.json", "CITATION.cff"]
+path = [".zenodo.json", "CITATION.cff", "codemeta.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 

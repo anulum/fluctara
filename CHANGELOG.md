@@ -14,6 +14,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-08 — Repository metadata: codemeta, Security Insights and maintainers)
+
+- **`codemeta.json`** (CodeMeta 2.0) carries the citation's identity: name, description, author ORCID and affiliation, licence, repository, site and keywords. It also records the declared Python and Rust floors (`>=3.11`, `>=1.98`). It claims no DOI, because none exists for this repository yet.
+- **`SECURITY-INSIGHTS.yml`** (OpenSSF Security Insights 2.2.0) records the private reporting path from `SECURITY.md` and the hand-made GitHub Releases, with no automated pipeline and no package registry. It lists the four scanners the security job of the main CI workflow runs: pip-audit, Bandit, cargo-audit and Gitleaks.
+- **`MAINTAINERS.md`** names the single maintainer and states the bus factor of 1. The agentic engineering group does the day-to-day work, and only the lead authorises merges, releases, deployments and security responses. The file also lists what a successor would find in the repository.
+- **Tests.**
+  - `tests/unit/test_security_insights.py` holds the record to the closed 2.2.0 schema. Every repository link must name a tracked file, and the licence and links must agree with `pyproject.toml` and `CITATION.cff`. Each tool's integration flags must match the workflows that run it.
+  - `tests/unit/test_release_metadata.py` makes `pyproject.toml` the source of the release version. `fluctara.__version__`, the Sphinx release, `CITATION.cff`, `.zenodo.json` and `codemeta.json` must name it; until now only a grep held them together.
+  - `tests/unit/test_maintainers.py` checks the bus-factor statement against `GOVERNANCE.md` and `.github/CODEOWNERS`, and every file the maintainers file links.
+  - Ten mutations of the three records each fail a test.
+
 ### Security (2026-12-08 — rustix 1.1.6 and no yanked pin-project-lite)
 
 - **RUSTSEC-2026-0486 closed.** rustix 1.1.5's xattr functions mark unwritten bytes as initialised for a zero-length buffer. cargo audit reported it only as an allowed warning; osv-scanner reports it as a vulnerability. `Cargo.lock` moves to 1.1.6, the fixed release of 2026-10-27, which reaches the build through tempfile and uniffi in the host core.
