@@ -70,6 +70,7 @@ from fluctara.db.models import (
 )
 from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
+from tests.purchase_ignored_event_support import assert_nonpurchase_event_ignored
 from tests.unit.test_object_storage import object_origin, settings
 
 MERCHANT = "merchant-main"
@@ -444,7 +445,11 @@ def test_prepare_rejects_account_order(purchase: PurchaseHarness) -> None:
 
 
 def test_capture_payer_ignores_account_checkout_without_purchase(purchase: PurchaseHarness) -> None:
-    purchase.service.capture_payer(MERCHANT, _provider_event("unknown", "attempt"))
+    """An account-only payer event preserves another guest's custody and access mail."""
+    _activate(purchase)
+    assert_nonpurchase_event_ignored(
+        purchase, purchase.service.capture_payer, _provider_event("unknown", "attempt")
+    )
 
 
 def test_capture_payer_requires_email(purchase: PurchaseHarness) -> None:
@@ -487,7 +492,11 @@ def test_capture_payer_accepts_checkout_email_correction_then_rejects_drift(
 
 
 def test_activate_ignores_nonpurchase_order(purchase: PurchaseHarness) -> None:
-    purchase.service.activate_paid(MERCHANT, _provider_event("unknown", "attempt"))
+    """An account-only paid event cannot change another guest's access or entitlement."""
+    _activate(purchase)
+    assert_nonpurchase_event_ignored(
+        purchase, purchase.service.activate_paid, _provider_event("unknown", "attempt")
+    )
 
 
 def test_activate_requires_captured_payer(purchase: PurchaseHarness) -> None:
@@ -497,8 +506,11 @@ def test_activate_requires_captured_payer(purchase: PurchaseHarness) -> None:
 
 
 def test_revoke_ignores_nonpurchase_order(purchase: PurchaseHarness) -> None:
-    purchase.service.revoke_from_refund(
-        MERCHANT,
+    """An account-only refund cannot revoke another guest's access or alter its mail."""
+    _activate(purchase)
+    assert_nonpurchase_event_ignored(
+        purchase,
+        purchase.service.revoke_from_refund,
         _provider_event("unknown", "attempt", event_type="order.refunded"),
     )
 

@@ -68,9 +68,15 @@ class TestKnowledgeBase:
         assert len(cats) == len(set(cats))
 
     def test_defaults_loaded(self) -> None:
+        """Named built-ins have their own identities and usable searchable text."""
         kb = KnowledgeBase()
-        assert kb.get("k_gamma40") is not None
-        assert kb.get("k_evs") is not None
+        for identity in ("k_gamma40", "k_evs"):
+            entry = kb.get(identity)
+            assert entry is not None
+            assert entry.entry_id == identity
+            assert entry.title.strip()
+            assert entry.body.strip()
+            assert entry in kb.search(entry.title)
 
 
 class TestKnowledgePerformance:

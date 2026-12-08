@@ -38,10 +38,15 @@ def test_generate_missing_output() -> None:
         main(["generate"])
 
 
-def test_calibrate_parses() -> None:
-    """calibrate command parses --duration without errors up to Rust import."""
+def test_calibrate_parses(capsys: pytest.CaptureFixture[str]) -> None:
+    """The CLI completes its synthetic one-window calibration and reports actual band powers."""
     try:
-        main(["calibrate", "--duration", "1"])
+        result = main(["calibrate", "--duration", "1"])
+        assert result == 0
+        output = capsys.readouterr().out
+        assert "Calibration complete" in output
+        assert "1 windows" in output
+        assert "Baseline band powers (uV^2):" in output
     except RuntimeError as e:
         if "Rust engine" in str(e):
             pytest.skip("Rust engine not built")

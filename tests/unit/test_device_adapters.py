@@ -63,19 +63,25 @@ def _mock_aiohttp_session(resp_status: int = 200, resp_json: Any = None) -> Any:
 # ---------------------------------------------------------------------------
 class TestBiofeedbackInit:
     def test_exports(self) -> None:
+        """Every public biofeedback export resolves to its concrete implementation class."""
         from fluctara.devices.biofeedback import (
             ApolloNeuroAdapter,
             EmotiBitAdapter,
             HeartMathAdapter,
             LiefAdapter,
             SpireAdapter,
+            apollo_neuro,
+            emotibit,
+            heartmath,
+            lief,
+            spire,
         )
 
-        assert ApolloNeuroAdapter is not None
-        assert EmotiBitAdapter is not None
-        assert HeartMathAdapter is not None
-        assert LiefAdapter is not None
-        assert SpireAdapter is not None
+        assert ApolloNeuroAdapter is apollo_neuro.ApolloNeuroAdapter
+        assert EmotiBitAdapter is emotibit.EmotiBitAdapter
+        assert HeartMathAdapter is heartmath.HeartMathAdapter
+        assert LiefAdapter is lief.LiefAdapter
+        assert SpireAdapter is spire.SpireAdapter
 
 
 # ---------------------------------------------------------------------------
@@ -155,17 +161,19 @@ class TestBrainFlowCatalogueGuard:
             adapter.connect()
         assert adapter.is_connected is False
 
-    def test_a_catalogued_local_board_passes_the_guard(self) -> None:
-        """A device with a local BrainFlow path reaches the SDK check rather than the refusal."""
+    def test_a_catalogued_local_board_passes_the_guard(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A local board passes the catalogue guard but stops before transport without its SDK."""
         from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
         from fluctara.devices.errors import DeviceNotIntegratedError
-        from fluctara.devices.neuro.brainflow_adapter import HAS_BRAINFLOW, BrainFlowAdapter
+        from fluctara.devices.neuro import brainflow_adapter
+        from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter
 
         info = DEVICE_CATALOG[DeviceType.OPENBCI_CYTON]
         assert info.server_connectable is True
         adapter = BrainFlowAdapter(info)
-        if HAS_BRAINFLOW:
-            pytest.skip("with the SDK present this opens a real board")
+        monkeypatch.setattr(brainflow_adapter, "HAS_BRAINFLOW", False)
         with pytest.raises(RuntimeError) as failure:
             adapter.connect(serial_port="/dev/null")
         assert not isinstance(failure.value, DeviceNotIntegratedError)

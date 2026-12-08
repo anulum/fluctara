@@ -14,6 +14,7 @@ lifespan startup so a bound socket means "ready to serve".
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import anyio
@@ -79,15 +80,32 @@ class TestMaterialiseIncludedRouters:
 
 
 class TestComposedLifespan:
-    def test_without_redis_warms_routes(self) -> None:
+    def test_without_redis_warms_routes(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Startup materialises the actual nested proxies before serving either routed endpoint."""
+        from fastapi.testclient import TestClient
+
         app = _nested_app()
+        expected = 2 if any(hasattr(route, "effective_candidates") for route in app.routes) else 0
+        warmed: list[int] = []
+
+        def observe(routes: Iterable[Any]) -> int:
+            """Forward the real materialisation and retain its actual count."""
+            count = materialise_included_routers(routes)
+            warmed.append(count)
+            return count
+
+        monkeypatch.setattr("fluctara.server.materialise_included_routers", observe)
         lifespan = _compose_lifespan(None)
 
         async def run() -> None:
+            """Observe the real route materialisation before the lifespan yields."""
             async with lifespan(app):
-                pass
+                assert warmed == [expected]
 
         anyio.run(run)
+        client = TestClient(app)
+        assert client.get("/outer/mid").json() == {"ok": True}
+        assert client.get("/outer/inner/leaf").json() == {"ok": True}
         # After startup every proxy is materialised: a fresh walk still
         # reports the same count instantly (version-cached, no rebuild).
         for route in app.routes:

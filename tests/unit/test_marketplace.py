@@ -297,11 +297,21 @@ def test_developer_revenue_stats_unknown() -> None:
 
 
 def test_install_with_orphaned_developer_still_succeeds() -> None:
+    """A real active install persists for the requested user even after the developer is removed."""
     eng = PluginMarketplace()
     dev = eng.register_developer("u1", "Dev")
     plugin = eng.publish_plugin(dev.developer_id, "P", "d")
     del eng._developers[dev.developer_id]  # orphan the plugin's developer
-    assert eng.install_plugin(must(plugin).plugin_id, "u2") is not None
+    installed = eng.install_plugin(must(plugin).plugin_id, "u2")
+    assert installed is not None
+    assert installed.plugin_id == must(plugin).plugin_id
+    assert installed.user_id == "u2"
+    assert installed.uninstalled_at is None
+    stored = eng.list_user_installs("u2")
+    assert len(stored) == 1
+    assert stored[0]["install_id"] == installed.install_id
+    assert stored[0]["plugin_id"] == must(plugin).plugin_id
+    assert must(eng.get_plugin(must(plugin).plugin_id))["install_count"] == 1
 
 
 def test_uninstall_skips_other_users_install() -> None:

@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+from fluctara.intelligence import correlation as correlation_module
 from fluctara.intelligence.correlation import CorrelationAnalyzer, pearson_r
 from tests.unit._perf_budget import perf_budget
 
@@ -61,8 +62,45 @@ class TestCorrelationAnalyzer:
         assert any(lag < 0 for lag in lags)
         assert any(lag > 0 for lag in lags)
 
-    def test_find_best_lag(self) -> None:
-        assert self._seed().find_best_lag("u1", "hr", "stress") is not None
+    def test_find_best_lag(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A unique two-day delayed signal selects the correct lead, metrics and aligned samples."""
+        engine = CorrelationAnalyzer()
+        values = [
+            0.0,
+            3.0,
+            -2.0,
+            5.0,
+            1.0,
+            -4.0,
+            2.0,
+            8.0,
+            -1.0,
+            6.0,
+            -3.0,
+            4.0,
+            9.0,
+            -5.0,
+            7.0,
+            2.0,
+            -6.0,
+            10.0,
+            -2.0,
+            1.0,
+        ]
+        engine.add_data("u1", "hr", values)
+        engine.add_data("u1", "stress", [9.0, -8.0] + [value * 1.5 for value in values[:-2]])
+        available_backend = engine.find_best_lag("u1", "hr", "stress")
+        monkeypatch.setattr(correlation_module, "_HAS_RUST", False)
+        python_backend = engine.find_best_lag("u1", "hr", "stress")
+        for result in (available_backend, python_backend):
+            assert result is not None
+            assert result.metric_a == "hr"
+            assert result.metric_b == "stress"
+            assert result.lag_days == 2
+            assert result.sample_size == 18
+            assert result.r == pytest.approx(1.0)
+            assert result.strength == "strong"
+            assert result.direction == "positive"
 
     def test_find_best_lag_insufficient_data(self) -> None:
         eng = CorrelationAnalyzer()

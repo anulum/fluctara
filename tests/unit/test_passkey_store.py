@@ -19,6 +19,7 @@ import pytest
 
 from fluctara.platform import passkey_store
 from fluctara.platform.passkey_store import PASSKEY_CHALLENGE_TTL_S, PasskeyStore
+from tests.sqlite_connection_observer import assert_connections_closed, observe_connections
 
 
 class _CredentialFields(TypedDict, total=False):
@@ -499,12 +500,20 @@ def test_corrupted_transport_shape_is_detected() -> None:
         assert store.consume_challenge(token, "registration", now=101) is None
 
 
-def test_close_handles_memory_and_file_connections(tmp_path: Path) -> None:
-    """Closing handles both in-memory and file-backed stores idempotently."""
-    PasskeyStore().close()
-    file_store = PasskeyStore(tmp_path / "auth.db")
-    file_store.close()
-    file_store.close()
+def test_close_handles_memory_and_file_connections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both memory and file stores release their real SQLite handle and tolerate repeat close."""
+    for location in (":memory:", str(tmp_path / "auth.db")):
+        with observe_connections(monkeypatch) as connections:
+            store = PasskeyStore(location)
+            store.begin_challenge("registration", "user-1", now=100)
+            assert len(connections) == 1
+            assert connections[0].execute("SELECT 1").fetchone()[0] == 1
+            store.close()
+            assert_connections_closed(connections)
+            store.close()
+            assert_connections_closed(connections)
 
 
 def test_delete_with_keep_minimum_refuses_the_last_owned_passkey() -> None:

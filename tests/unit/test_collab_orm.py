@@ -17,6 +17,7 @@ Uses the in-memory persistence backend (db=None); no Rust path.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, cast
 
 import pytest
@@ -149,10 +150,14 @@ class TestReactions:
         assert "u1" not in must(msg)["reactions"]["👍"]
 
     def test_remove_absent_reaction_is_noop(self) -> None:
+        """Removing an unrecorded emoji preserves the message and its other reactions."""
         eng = _eng()
         mid = self._message(eng)
+        before = deepcopy(must(eng.add_reaction(mid, "u2", "👍")))
         msg = eng.remove_reaction(mid, "u1", "❤️")  # emoji never added
-        assert msg is not None
+        assert msg == before
+        assert must(msg)["reactions"] == {"👍": ["u2"]}
+        assert eng.get_messages(before["channel_id"]) == [before]
 
     def test_pin_and_unpin(self) -> None:
         eng = _eng()

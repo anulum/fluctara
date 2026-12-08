@@ -352,7 +352,8 @@ def test_coach_start_unknown_style_rejected() -> None:
         "/api/v1/coach/start",
         json={"user_id": "u-coach-1", "style": "super_aggressive"},
     )
-    assert r.status_code in (422, 500)
+    assert r.status_code == 422
+    assert "invalid style 'super_aggressive'" in r.json()["detail"]
 
 
 def test_coach_message_unknown_session_returns_error() -> None:

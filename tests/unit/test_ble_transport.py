@@ -26,10 +26,11 @@ def test_has_bleak_flag() -> None:
 
 
 def test_import_transport_class() -> None:
-    """BLETransport class can be imported from the wearables transport module."""
+    """The public transport can be constructed and initially exposes no connection."""
     from fluctara.devices.wearables.ble_transport import BLETransport
 
-    assert BLETransport is not None
+    transport = BLETransport()
+    assert transport.is_connected is False
 
 
 # ===================================================================
@@ -91,6 +92,34 @@ class TestBLETransport:
                 _ble_transport_any.BleakClient = original_client_cls
             if original_scanner_cls is not None:
                 _ble_transport_any.BleakScanner = original_scanner_cls
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name_filter", [None, "Polar"])
+    async def test_scan_maps_real_device_records_and_filters_names(
+        self, monkeypatch: pytest.MonkeyPatch, name_filter: str | None
+    ) -> None:
+        """Real SDK device records traverse the public scan's mapping and name filter."""
+        from bleak import BleakScanner
+        from bleak.backends.device import BLEDevice
+
+        from fluctara.devices.wearables import ble_transport
+
+        assert ble_transport.HAS_BLEAK
+        devices = [
+            BLEDevice("AA:BB:CC:DD:EE:01", "Polar H10", {}),
+            BLEDevice("AA:BB:CC:DD:EE:02", None, {}),
+            BLEDevice("AA:BB:CC:DD:EE:03", "Other device", {}),
+        ]
+        discovery = AsyncMock(return_value=devices)
+        monkeypatch.setattr(BleakScanner, "discover", discovery)
+        results = await ble_transport.BLETransport(name_filter=name_filter).scan(timeout_s=2.0)
+        expected = [
+            {"name": "Polar H10", "address": "AA:BB:CC:DD:EE:01", "rssi": None},
+            {"name": "", "address": "AA:BB:CC:DD:EE:02", "rssi": None},
+            {"name": "Other device", "address": "AA:BB:CC:DD:EE:03", "rssi": None},
+        ]
+        assert results == (expected if name_filter is None else expected[:1])
+        discovery.assert_awaited_once_with(timeout=2.0)
 
     @pytest.mark.asyncio
     async def test_connect_disconnect_with_mock(self) -> None:

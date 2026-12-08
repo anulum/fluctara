@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import gc
+import weakref
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -106,12 +109,31 @@ def test_gain_normal_and_degenerate() -> None:
     assert degenerate.gain == 0.0
 
 
-def test_close_is_idempotent(tmp_path: Path) -> None:
+def test_close_is_idempotent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Repeated public closes release the actual memory map without retaining its owner."""
+    original = np.memmap
+    mappings: list[weakref.ReferenceType[np.memmap[Any, Any]]] = []
+
+    def observe_mapping(*args: Any, **kwargs: Any) -> np.memmap[Any, Any]:
+        """Observe the real allocated map without replacing its bytes or holding it alive."""
+        mapping = original(*args, **kwargs)
+        mappings.append(weakref.ref(mapping))
+        return mapping
+
+    monkeypatch.setattr(np, "memmap", observe_mapping)
     channel = np.zeros(100)
     path = _write_edf(tmp_path / "c.edf", [channel], [100], 1)
     reader = EdfReader(path)
-    reader.close()
-    reader.close()  # second call hits the already-released branch
+    try:
+        assert len(mappings) == 1
+        assert mappings[0]() is not None
+        reader.close()
+        gc.collect()
+        assert mappings[0]() is None
+        reader.close()
+        assert mappings[0]() is None
+    finally:
+        reader.close()
 
 
 def test_bdf_rejected(tmp_path: Path) -> None:

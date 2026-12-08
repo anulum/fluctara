@@ -69,10 +69,18 @@ def test_process_message_focus() -> None:
 
 
 def test_process_message_generic() -> None:
+    """A generic message records the input and a nonempty coach reply in the same session."""
     coach = BrainCoach()
     session = coach.start_session("u1")
     msg = coach.process_message(session.session_id, "Hello")
     assert msg is not None
+    assert msg.role == "coach"
+    assert msg.text.strip()
+    stored = coach.get_session(session.session_id, owner="u1")
+    assert stored is not None
+    assert stored.messages[-2].role == "user"
+    assert stored.messages[-2].text == "Hello"
+    assert stored.messages[-1] == msg
 
 
 def test_debrief_good_session() -> None:

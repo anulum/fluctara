@@ -185,12 +185,26 @@ class TestCrossModalSynchronizer:
         """Phase updates for unregistered modalities are ignored."""
         self.engine.update_phase("nonexistent", 1.0)
 
-    def test_update_phase_with_frequency_estimation(self) -> None:
-        """Repeated phase updates feed the modality frequency tracker."""
-        self.engine.register("audio")
-        for i in range(25):
-            phase = (i * 0.5) % (2 * math.pi)
-            self.engine.update_phase("audio", phase)
+    def test_update_phase_with_frequency_estimation(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Real phase tracking estimates 5 Hz and drives the public frequency correction."""
+        current = [100.0]
+        monkeypatch.setattr(time, "monotonic", lambda: current[0])
+        available = cross_modal._HAS_RUST
+        for use_rust in (available, False):
+            monkeypatch.setattr(cross_modal, "_HAS_RUST", use_rust)
+            current[0] = 100.0
+            engine = CrossModalSynchronizer()
+            engine.register("audio", frequency=10.0)
+            engine.set_sync_mode(SyncMode.FREQUENCY_LOCKED)
+            for index in range(25):
+                current[0] = 100.0 + index * 0.01
+                phase = (2 * math.pi * 5.0 * index * 0.01) % (2 * math.pi)
+                engine.update_phase("audio", phase)
+            modality = engine.get_status()["modalities"]["audio"]
+            assert modality["actual_freq"] == pytest.approx(5.0)
+            assert modality["target_freq"] == 10.0
+            correction = engine.tick()["corrections"]["audio"]
+            assert correction["frequency_correction"] == pytest.approx(5.0)
 
     def test_tick_phase_locked(self) -> None:
         """Phase-locked ticking emits master frequency, corrections, and quality."""

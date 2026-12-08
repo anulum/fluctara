@@ -61,11 +61,14 @@ def _registered_paths(app: Any) -> set[str]:
 
 
 def test_create_app_succeeds() -> None:
-    """create_app builds an application."""
+    """The real application completes its lifespan startup and serves the public health route."""
     from fluctara.server import create_app
 
     app = create_app()
-    assert app is not None
+    with TestClient(app) as client:
+        response = client.get("/health")
+        assert response.status_code == 200
+        assert response.json()["api"] == "ok"
 
 
 @pytest.mark.parametrize(

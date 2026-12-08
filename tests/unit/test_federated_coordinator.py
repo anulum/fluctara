@@ -14,21 +14,35 @@ from typing import Any
 
 import pytest
 
+from fluctara import dp
 from fluctara.federated.coordinator import FederatedCoordinator, FLExperiment
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
 
 def test_create_experiment() -> None:
+    """A created experiment retains the requested name/quorum through public registry reads."""
     eng = FederatedCoordinator()
     exp = eng.create_experiment("Test FL", min_participants=3)
-    assert exp is not None
+    stored = eng.get_experiment(exp.experiment_id)
+    assert stored is not None
+    assert stored["experiment_id"] == exp.experiment_id
+    assert stored["name"] == "Test FL"
+    assert stored["min_participants"] == 3
+    assert eng.list_experiments() == [stored]
 
 
 def test_register_participant() -> None:
+    """Registration preserves the active participant's owner and display name in the registry."""
     eng = FederatedCoordinator()
     p = eng.register_participant("org1", "Hospital A")
-    assert p is not None
+    stored = eng.get_participant(p.participant_id)
+    assert stored is not None
+    assert stored["participant_id"] == p.participant_id
+    assert stored["user_id"] == "org1"
+    assert stored["display_name"] == "Hospital A"
+    assert stored["status"] == "active"
+    assert eng.list_participants(status="active") == [stored]
 
 
 def test_list_experiments() -> None:
@@ -61,28 +75,50 @@ class TestFederatedCoordinator:
         assert eng.start_round(exp.experiment_id) is None
 
     def test_aggregate_weighted_avg(self) -> None:
-        eng = FederatedCoordinator()
-        exp = eng.create_experiment("test", aggregation="weighted_avg")
+        """Weighted metadata releases a private uniform mean independent of sample counts."""
+        eng = FederatedCoordinator(rng=random.Random(7))
+        exp = eng.create_experiment("test", aggregation="weighted_avg", privacy_mechanism="laplace")
         p1 = eng.register_participant("u1", "Alice", 100)
         p2 = eng.register_participant("u2", "Bob", 200)
         eng.join_experiment(exp.experiment_id, p1.participant_id)
         eng.join_experiment(exp.experiment_id, p2.participant_id)
         rnd = eng.start_round(exp.experiment_id)
-        eng.submit_update(must(rnd).round_id, p1.participant_id, [1.0, 2.0], 100)
-        eng.submit_update(must(rnd).round_id, p2.participant_id, [3.0, 4.0], 200)
-        assert eng.aggregate_round(must(rnd).round_id) is not None
+        eng.submit_update(must(rnd).round_id, p1.participant_id, [0.1, 0.2], 100)
+        eng.submit_update(must(rnd).round_id, p2.participant_id, [0.5, 0.4], 200)
+        released = eng.aggregate_round(must(rnd).round_id)
+        assert released is not None
+        expected = dp.add_laplace_noise([0.3, 0.3], dp.laplace_scale(1.0, 1.0), random.Random(7))
+        assert released.aggregated_weights == pytest.approx(expected)
+        assert released.status == "completed"
+        assert released.epsilon_spent == 1.0
+        assert exp.dp_budget.epsilon_spent == 1.0
+        assert exp.rounds_completed == 1
+        assert must(eng.get_round(released.round_id))["aggregated_weights"] == pytest.approx(
+            expected
+        )
 
     def test_aggregate_fed_prox(self) -> None:
-        eng = FederatedCoordinator()
-        exp = eng.create_experiment("test", aggregation="fed_prox")
+        """FedProx metadata preserves the same public private-uniform-mean release contract."""
+        eng = FederatedCoordinator(rng=random.Random(7))
+        exp = eng.create_experiment("test", aggregation="fed_prox", privacy_mechanism="laplace")
         p1 = eng.register_participant("u1", "Alice")
         p2 = eng.register_participant("u2", "Bob")
         eng.join_experiment(exp.experiment_id, p1.participant_id)
         eng.join_experiment(exp.experiment_id, p2.participant_id)
         rnd = eng.start_round(exp.experiment_id)
-        eng.submit_update(must(rnd).round_id, p1.participant_id, [1.0])
-        eng.submit_update(must(rnd).round_id, p2.participant_id, [3.0])
-        assert eng.aggregate_round(must(rnd).round_id) is not None
+        eng.submit_update(must(rnd).round_id, p1.participant_id, [0.2])
+        eng.submit_update(must(rnd).round_id, p2.participant_id, [0.8])
+        released = eng.aggregate_round(must(rnd).round_id)
+        assert released is not None
+        expected = dp.add_laplace_noise([0.5], dp.laplace_scale(1.0, 1.0), random.Random(7))
+        assert released.aggregated_weights == pytest.approx(expected)
+        assert released.status == "completed"
+        assert released.epsilon_spent == 1.0
+        assert exp.dp_budget.epsilon_spent == 1.0
+        assert exp.rounds_completed == 1
+        assert must(eng.get_round(released.round_id))["aggregated_weights"] == pytest.approx(
+            expected
+        )
 
     def test_privacy_report(self) -> None:
         eng = FederatedCoordinator()

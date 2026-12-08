@@ -64,9 +64,17 @@ class TestORMSleepSessions:
         assert len(eng.list_sleep_sessions()) == 1
 
     def test_stop_alias(self, store: ORMSleepStore) -> None:
+        """The stop spelling persists one completion timestamp without inventing measured sleep."""
         eng = store
         s = eng.start_sleep_session()
-        assert eng.stop_sleep_session(s["session_id"]) is not None
+        stopped = eng.stop_sleep_session(s["session_id"])
+        assert stopped is not None
+        assert stopped["session_id"] == s["session_id"]
+        assert stopped["ended_at"] is not None
+        assert stopped["measurement_source"] == "user_report"
+        assert stopped["sleep_score"] is None
+        assert eng.get_sleep_session(s["session_id"]) == stopped
+        assert eng.stop_sleep_session(s["session_id"]) == stopped
 
     def test_update_stage_other_stage(self, store: ORMSleepStore) -> None:
         # A non-deep, non-REM stage updates current_stage without the minute tallies.

@@ -42,6 +42,7 @@ class TestExpansionSuite:
         assert p["id"] == "pain_gate"
 
     def test_get_protocol_all(self) -> None:
+        """Each advertised protocol lookup returns that exact protocol's descriptor."""
         for pid in [
             "pain_gate",
             "psychedelic_support",
@@ -52,6 +53,7 @@ class TestExpansionSuite:
         ]:
             p = self.engine.get_protocol(pid)
             assert p is not None
+            assert p["id"] == pid
 
     def test_get_protocol_nonexistent(self) -> None:
         assert self.engine.get_protocol("nonexistent") is None

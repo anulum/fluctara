@@ -417,12 +417,28 @@ def test_graceful_without_evs() -> None:
 
 
 def test_graceful_without_any_subsystems() -> None:
-    """A session ticks without any subsystem configured."""
+    """A real unconfigured session advances, retains matching telemetry and aborts to idle."""
     orch = SessionOrchestrator()
-    orch.start(_default_config(baseline_duration_s=0.01))
-    time.sleep(0.02)
-    event = orch.tick(_eeg_data())
-    assert event is not None
+    started = orch.start(_default_config(baseline_duration_s=0.01))
+    try:
+        time.sleep(0.02)
+        event = orch.tick(_eeg_data())
+        assert event is not None
+        assert event["session_id"] == started["session_id"]
+        assert event["state"] == "adapting"
+        assert orch.state == SessionState.ADAPTING
+        assert orch.telemetry() == [event]
+        status = orch.status()
+        assert status["session_id"] == started["session_id"]
+        assert status["state"] == "adapting"
+        assert status["telemetry_count"] == 1
+        summary = orch.abort()
+        assert summary["session_id"] == started["session_id"]
+        assert summary["aborted"] is True
+        assert orch.status()["state"] == "idle"
+        assert orch.session_id is None
+    finally:
+        orch.end_without_record()
 
 
 # -- Device selection and signal source --

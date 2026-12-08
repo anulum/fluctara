@@ -162,9 +162,13 @@ class TestWebXRSuite:
         assert self.engine.leave_room("no-room", "sid") is None
 
     def test_leave_room_not_member(self) -> None:
+        """A non-member leave preserves actual room members and the detached public room state."""
         room = self.engine.create_room("test")
+        self.engine.join_room(room["room_id"], "present-user")
+        before = self.engine.get_room_state(room["room_id"])
         result = self.engine.leave_room(room["room_id"], "not-in-room")
-        assert result is not None
+        assert result == {"room_id": room["room_id"], "users": ["present-user"]}
+        assert self.engine.get_room_state(room["room_id"]) == before
 
     def test_get_room_state(self) -> None:
         room = self.engine.create_room("test")

@@ -103,18 +103,33 @@ def test_configure_logging_json() -> None:
     assert root.level == logging.INFO
 
 
-def test_get_logger_returns_bound_logger() -> None:
-    configure_logging(json_format=False)
+def test_get_logger_returns_bound_logger(capsys: pytest.CaptureFixture[str]) -> None:
+    """Named logging emits the actual structured event, level, caller name and bound field."""
+    configure_logging(json_format=True)
     log = get_logger("test.module")
-    assert log is not None
-    # Should not raise
     log.info("test message", key="value")
+    output = capsys.readouterr().out
+    assert output.strip()
+    payload = json.loads(output)
+    assert payload["event"] == "test message"
+    assert payload["logger"] == "test.module"
+    assert payload["level"] == "info"
+    assert payload["key"] == "value"
 
 
-def test_get_logger_without_name() -> None:
-    configure_logging(json_format=False)
+def test_get_logger_without_name(capsys: pytest.CaptureFixture[str]) -> None:
+    """An unnamed logger emits usable structured output with its actual inferred logger name."""
+    configure_logging(json_format=True)
     log = get_logger()
-    assert log is not None
+    log.info("unnamed message", component="runtime")
+    output = capsys.readouterr().out
+    assert output.strip()
+    payload = json.loads(output)
+    assert payload["event"] == "unnamed message"
+    assert payload["level"] == "info"
+    assert payload["component"] == "runtime"
+    assert isinstance(payload["logger"], str)
+    assert payload["logger"]
 
 
 def test_noisy_loggers_silenced() -> None:

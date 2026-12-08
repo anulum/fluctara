@@ -113,21 +113,29 @@ class TestFnirsStatusAndCatalogues:
 
 class TestFnirsDevices:
     def test_connect_device(self, client: TestClient) -> None:
+        """A connection returns its persisted, token-owned device identity."""
         r = client.post(
             "/api/v1/fnirs/device/connect",
             json={"device": "generic", "user_id": "u1"},
         )
         assert r.status_code == 200
+        body = r.json()
+        assert isinstance(body["id"], str) and body["id"]
+        assert body["device"] == "generic"
+        assert body["user_id"] == "test_user"
 
     def test_device_status(self, client: TestClient) -> None:
+        """The newly connected device must be readable by its exact identity."""
         cr = client.post(
             "/api/v1/fnirs/device/connect",
             json={"device": "generic", "user_id": "u1"},
         )
-        device_id = cr.json().get("id") or cr.json().get("device_id")
-        if device_id:
-            r = client.get(f"/api/v1/fnirs/device/{device_id}/status")
-            assert r.status_code in (200, 404)
+        assert cr.status_code == 200
+        device_id = cr.json()["id"]
+        assert isinstance(device_id, str) and device_id
+        r = client.get(f"/api/v1/fnirs/device/{device_id}/status")
+        assert r.status_code == 200
+        assert r.json() == cr.json()
 
     def test_device_status_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v1/fnirs/device/nonexistent/status")
@@ -142,49 +150,68 @@ class TestFnirsDevices:
         assert r.status_code == 404
 
     def test_disconnect_delete_after_connect(self, client: TestClient) -> None:
+        """DELETE removes the connected device and its readable status."""
         cr = client.post(
             "/api/v1/fnirs/device/connect",
             json={"device": "generic", "user_id": "u1"},
         )
-        device_id = cr.json().get("id") or cr.json().get("device_id")
-        if device_id:
-            r = client.delete(f"/api/v1/fnirs/device/{device_id}/disconnect")
-            assert r.status_code in (200, 404)
+        assert cr.status_code == 200
+        device_id = cr.json()["id"]
+        assert isinstance(device_id, str) and device_id
+        r = client.delete(f"/api/v1/fnirs/device/{device_id}/disconnect")
+        assert r.status_code == 200
+        assert r.json() == {"disconnected": True, "device_id": device_id, "device": "generic"}
+        assert client.get(f"/api/v1/fnirs/device/{device_id}/status").status_code == 404
 
     def test_disconnect_post_after_connect(self, client: TestClient) -> None:
+        """The POST alias removes the connected device and its readable status."""
         cr = client.post(
             "/api/v1/fnirs/device/connect",
             json={"device": "generic", "user_id": "u1"},
         )
-        device_id = cr.json().get("id") or cr.json().get("device_id")
-        if device_id:
-            r = client.post(f"/api/v1/fnirs/device/{device_id}/disconnect")
-            assert r.status_code in (200, 404)
+        assert cr.status_code == 200
+        device_id = cr.json()["id"]
+        assert isinstance(device_id, str) and device_id
+        r = client.post(f"/api/v1/fnirs/device/{device_id}/disconnect")
+        assert r.status_code == 200
+        assert r.json() == {"disconnected": True, "device_id": device_id, "device": "generic"}
+        assert client.get(f"/api/v1/fnirs/device/{device_id}/status").status_code == 404
 
 
 class TestFnirsSessions:
     def test_session_lifecycle(self, client: TestClient) -> None:
+        """A session is readable, listed by both aliases, and retired after stopping."""
         r = client.post(
             "/api/v1/fnirs/session/start",
             json={"user_id": "u1", "device": "generic"},
         )
         assert r.status_code == 200
-        sid = r.json().get("session_id") or r.json().get("id")
-        # get session
-        if sid:
-            r2 = client.get(f"/api/v1/fnirs/session/{sid}")
-            assert r2.status_code in (200, 404)
+        sid = r.json()["id"]
+        assert isinstance(sid, str) and sid
+        assert r.json()["user_id"] == "test_user"
+        assert r.json()["ended_at"] is None
+        r2 = client.get(f"/api/v1/fnirs/session/{sid}")
+        assert r2.status_code == 200
+        assert r2.json() == r.json()
         # active sessions (singular)
         r3 = client.get("/api/v1/fnirs/session/active")
         assert r3.status_code == 200
-        assert "sessions" in r3.json()
+        assert r3.json()["sessions"] == [r.json()]
         # active sessions (plural alias)
         r4 = client.get("/api/v1/fnirs/sessions/active")
         assert r4.status_code == 200
-        # stop
-        if sid:
-            r5 = client.post(f"/api/v1/fnirs/session/{sid}/stop")
-            assert r5.status_code in (200, 404)
+        assert r4.json() == r3.json()
+        r5 = client.post(f"/api/v1/fnirs/session/{sid}/stop")
+        assert r5.status_code == 200
+        assert r5.json()["id"] == sid
+        assert r5.json()["ended_at"]
+        persisted = client.get(f"/api/v1/fnirs/session/{sid}")
+        assert persisted.status_code == 200
+        assert persisted.json() == r5.json()
+        for path in ("/api/v1/fnirs/session/active", "/api/v1/fnirs/sessions/active"):
+            active = client.get(path)
+            assert active.status_code == 200
+            assert active.json() == {"sessions": []}
 
     def test_session_unknown_get(self, client: TestClient) -> None:
         r = client.get("/api/v1/fnirs/session/nonexistent")
@@ -233,11 +260,14 @@ class TestFnirsAnalysis:
 
 class TestFnirsTraining:
     def test_start_training(self, client: TestClient) -> None:
+        """Training consumes the created session and persists one feedback sample."""
         sr = client.post(
             "/api/v1/fnirs/session/start",
             json={"user_id": "u1", "device": "generic"},
         )
-        sid = sr.json().get("session_id") or "sess_1"
+        assert sr.status_code == 200
+        sid = sr.json()["id"]
+        assert isinstance(sid, str) and sid
         r = client.post(
             "/api/v1/fnirs/training/start",
             json={
@@ -247,17 +277,24 @@ class TestFnirsTraining:
                 "difficulty": 3,
             },
         )
-        assert r.status_code in (200, 422)
-        if r.status_code == 200:
-            tid = r.json().get("training_id") or r.json().get("id")
-            if tid:
-                r2 = client.post(
-                    f"/api/v1/fnirs/training/{tid}/feedback",
-                    json={"values": {"hbo": 0.5, "hbr": 0.2}},
-                )
-                assert r2.status_code in (200, 404)
-                r3 = client.post(f"/api/v1/fnirs/training/{tid}/end")
-                assert r3.status_code in (200, 404)
+        assert r.status_code == 200
+        tid = r.json()["id"]
+        assert isinstance(tid, str) and tid
+        assert r.json()["session_id"] == sid
+        assert r.json()["user_id"] == "test_user"
+        assert r.json()["protocol"] == "focus_training"
+        r2 = client.post(
+            f"/api/v1/fnirs/training/{tid}/feedback",
+            json={"values": {"hbo": 0.5, "hbr": 0.2}},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["training_id"] == tid
+        assert r2.json()["current"] == 0.5
+        r3 = client.post(f"/api/v1/fnirs/training/{tid}/end")
+        assert r3.status_code == 200
+        assert r3.json()["training_id"] == tid
+        assert r3.json()["samples_collected"] == 1
+        assert r3.json()["avg_value"] == 0.5
 
     def test_training_feedback_unknown(self, client: TestClient) -> None:
         r = client.post(
@@ -278,8 +315,10 @@ class TestFnirsProtocols:
         assert "protocols" in r.json()
 
     def test_get_protocol_known(self, client: TestClient) -> None:
+        """The catalogue's known focus protocol must be retrievable."""
         r = client.get("/api/v1/fnirs/protocols/focus_training")
-        assert r.status_code in (200, 404)
+        assert r.status_code == 200
+        assert r.json()["id"] == "focus_training"
 
     def test_get_protocol_unknown(self, client: TestClient) -> None:
         r = client.get("/api/v1/fnirs/protocols/nonexistent")

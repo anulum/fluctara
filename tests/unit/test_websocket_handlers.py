@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -173,17 +174,21 @@ class TestServer:
 
 class TestDBEngine:
     def test_get_engine(self) -> None:
+        """The shared engine acquires an actual connection that executes SQL successfully."""
         from fluctara.db.engine import get_engine
 
         engine = get_engine()
-        assert engine is not None
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT 1")).scalar_one() == 1
 
     def test_get_session(self) -> None:
+        """A public ORM session executes real SQL and releases its connection on context exit."""
         from fluctara.db.engine import get_session
 
-        session = get_session()
-        assert session is not None
-        session.close()
+        with get_session() as session:
+            connection = session.connection()
+            assert session.execute(text("SELECT 1")).scalar_one() == 1
+        assert connection.closed
 
 
 # ======================================================================

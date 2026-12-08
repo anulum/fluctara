@@ -54,9 +54,14 @@ class TestORMUserStore:
         assert store.verify_password("none@b.com", "x") is None
 
     def test_update_preferences(self) -> None:
+        """Preference updates return and persist the requested theme for the same account."""
         store = _store()
         u = store.create_user("a@b.com", "Alice", "pass")
-        assert store.update_preferences(u.id, {"theme": "dark"}) is not None
+        updated = store.update_preferences(u.id, {"theme": "dark"})
+        assert updated is not None
+        assert updated.id == u.id
+        assert updated.preferences == {"theme": "dark"}
+        assert must(store.get_user(u.id)).preferences == {"theme": "dark"}
 
     def test_update_preferences_persists_and_merges(self) -> None:
         store = _store()

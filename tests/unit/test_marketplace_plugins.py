@@ -12,16 +12,35 @@ from fluctara.marketplace.plugins import PluginMarketplace
 
 
 def test_register_developer() -> None:
+    """Public developer lookup retains the registered owner and display name."""
     eng = PluginMarketplace()
     dev = eng.register_developer("Dev Co", "dev@co.com")
-    assert dev is not None
+    stored = eng.get_developer(dev.developer_id)
+    assert stored is not None
+    assert stored["developer_id"] == dev.developer_id
+    assert stored["user_id"] == "Dev Co"
+    assert stored["display_name"] == "dev@co.com"
+    assert eng.list_developers() == [stored]
 
 
 def test_publish_plugin() -> None:
+    """Publishing stores the exact metadata, initial version and developer association."""
     eng = PluginMarketplace()
     dev = eng.register_developer("Dev", "d@d.com")
-    plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A plugin", "1.0.0")
+    plugin = eng.publish_plugin(dev.developer_id, "My Plugin", "A plugin", version="1.0.0")
     assert plugin is not None
+    stored = eng.get_plugin(plugin.plugin_id)
+    assert stored is not None
+    assert stored["plugin_id"] == plugin.plugin_id
+    assert stored["name"] == "My Plugin"
+    assert stored["description"] == "A plugin"
+    assert stored["developer_id"] == dev.developer_id
+    assert stored["current_version"] == "1.0.0"
+    assert stored["status"] == "published"
+    assert eng.get_plugin_by_slug(plugin.slug) == stored
+    developer = eng.get_developer(dev.developer_id)
+    assert developer is not None
+    assert developer["plugin_ids"] == [plugin.plugin_id]
 
 
 def test_search_plugins() -> None:

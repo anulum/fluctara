@@ -332,8 +332,9 @@ class TestInputValidationParity:
 
     @needs_rust
     def test_script_tag_spaced(self) -> None:
+        """A spaced script opener returns the nonempty script refusal used by middleware."""
         result = py_contains_suspicious("< script src='evil.js'>")
-        assert result is not None
+        assert result == "HTML script tags not allowed"
 
     @needs_rust
     def test_event_handler(self) -> None:
@@ -349,8 +350,9 @@ class TestInputValidationParity:
 
     @needs_rust
     def test_sql_union(self) -> None:
+        """A UNION SELECT payload returns the actual nonempty SQL refusal reason."""
         result = py_contains_suspicious("' UNION SELECT password FROM users --")
-        assert result is not None
+        assert result == "Suspicious SQL pattern detected"
 
     @needs_rust
     def test_harmless_text(self) -> None:
@@ -527,6 +529,7 @@ class TestRustBenchmarks:
 
     @needs_rust
     def test_bench_voice_match(self, benchmark: Any) -> None:
+        """Benchmark actual matching while requiring the volume pattern and captured value."""
         patterns = [
             r"(?:start|begin|launch)\s+(?:a\s+)?session",
             r"(?:stop|end|finish|terminate)\s+(?:the\s+)?session",
@@ -534,7 +537,7 @@ class TestRustBenchmarks:
             r"pause(?:\s+(?:the\s+)?session)?",
         ] * 8  # 32 patterns like real voice engine
         result = benchmark(py_voice_match, "set volume to 50", patterns)
-        assert result is not None
+        assert result == (2, ["50"])
 
     @needs_rust
     def test_bench_contains_suspicious(self, benchmark: Any) -> None:

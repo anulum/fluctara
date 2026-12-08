@@ -129,12 +129,19 @@ def test_multiple_updates() -> None:
 
 
 def test_end_session() -> None:
+    """Ending returns the actual simulation's summary and removes its live session state."""
     eng = _eng()
-    eng.create_session(HealingTarget.WOUND_HEALING)
+    session = eng.create_session(HealingTarget.WOUND_HEALING)
     for _ in range(50):
         eng.update(0.01, 0.6)
     summary = eng.end_session()
-    assert summary is not None
+    assert summary["session_id"] == session.session_id
+    assert summary["target"] == HealingTarget.WOUND_HEALING.value
+    assert summary["duration_s"] >= 0.0
+    assert math.isfinite(summary["final_phi"])
+    assert summary["adaptation_count"] == session.adaptation_count
+    assert eng.session is None
+    assert eng.end_session() == {"error": "no session"}
 
 
 def test_all_healing_targets() -> None:

@@ -253,10 +253,15 @@ class TestSubmissions:
         assert len(eng.list_submissions("u2")) == 1
 
     def test_get_submission(self) -> None:
+        """Owner-scoped readback retains the created submission and its report and authority."""
         eng = _eng()
         report = eng.create_report("u1", "R")
         submission = eng.create_submission(report["report_id"], "FDA", owner="u1")
-        assert eng.get_submission(must(submission)["submission_id"], "u1") is not None
+        fetched = eng.get_submission(must(submission)["submission_id"], "u1")
+        assert fetched == submission
+        assert must(fetched)["report_id"] == report["report_id"]
+        assert must(fetched)["authority"] == "FDA"
+        assert must(fetched)["status"] == "draft"
 
     def test_get_submission_foreign_owner_returns_none(self) -> None:
         eng = _eng()

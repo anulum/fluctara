@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-08 — Behavioural test contracts)
+
+- Require successful fNIRS metadata lifecycles, explicit validation errors and persisted account preferences instead of accepting unrelated error responses or skipping checks when identifiers are absent.
+- Assert observable stored state, released SQLite/EDF resources, actual structured logs and native refusal reasons across the affected test journeys. Device SDK absence is controlled before connection, so catalogue guards run without opening hardware.
+- Exercise Redis discard and dispatch guards through real application startup, pub/sub and authenticated ASGI sockets, retaining every received frame through an ordered sentinel. Verify native Redis child ownership, failed startup, graceful shutdown and forced reaping. Observe subscription readiness from zero subscribers through actual registration and delivery of the first frame.
+- The BLE transport scan is checked against real SDK device records, including the name filter and a missing name.
+
 ### Fixed (2026-12-08 — One Playwright version across the CI locks)
 
 - The December lock refresh moved the browser job to Playwright 1.65.2, but the typing job kept a hand pin of 1.64.1 in `requirements-ci-typing-py3.12.in`, so mypy checked the end-to-end tests against an API that the browser job does not install. Both jobs now use Playwright 1.65.3, the newest release. The browser lock is regenerated with `--upgrade-package playwright`, so no other pin moves. The typing lock is regenerated with the command in its header. Playwright 1.65.3 no longer depends on `pyee`, so `pyee` leaves the typing lock.

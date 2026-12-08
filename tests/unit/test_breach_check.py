@@ -100,6 +100,9 @@ def test_enabled_check_allows_nonmatching_password(monkeypatch: pytest.MonkeyPat
 
 
 def test_disabled_check_has_no_network_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Disabled screening makes no request even to a reachable provider that would fail open."""
     monkeypatch.delenv("FLUCTARA_HIBP_ENABLED", raising=False)
-    monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", "not-a-url")
-    ensure_password_not_breached("password")
+    with run_hibp_server("password", status_code=503) as server:
+        monkeypatch.setenv("FLUCTARA_HIBP_RANGE_URL", server.range_url)
+        ensure_password_not_breached("password")
+    assert server.requests == []

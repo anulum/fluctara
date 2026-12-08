@@ -55,12 +55,16 @@ def test_orm_get_user(db: Session) -> None:
 
 
 def test_orm_get_by_email(db: Session) -> None:
+    """Email lookup resolves the created account, including its exact identity and name."""
     from fluctara.platform.orm_store import ORMUserStore
 
     store = ORMUserStore(db)
-    store.create_user("c@test.com", "Carol", "pass")
+    created = store.create_user("c@test.com", "Carol", "pass")
     found = store.get_by_email("c@test.com")
     assert found is not None
+    assert found.id == created.id
+    assert found.email == "c@test.com"
+    assert found.display_name == "Carol"
 
 
 def test_orm_verify_password(db: Session) -> None:

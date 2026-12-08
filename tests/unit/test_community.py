@@ -245,10 +245,19 @@ class TestCommunityEngine:
         assert cm.sessions.join_session(gs.session_id, "u2") == {"error": "session full"}
 
     def test_challenge_update_progress(self) -> None:
+        """Progress accumulates for the named participant and persists in the leaderboard."""
         cm = CommunitySuite()
         c = cm.challenges.create_challenge("u1", {"title": "Test", "goal_value": 10.0})
         cm.challenges.join_challenge(c.challenge_id, "u2")
-        assert cm.challenges.update_progress(c.challenge_id, "u2", 5.0) is not None
+        updated = cm.challenges.update_progress(c.challenge_id, "u2", 5.0)
+        assert updated is not None
+        assert updated["challenge_id"] == c.challenge_id
+        assert updated["participants"] == {"u2": 5.0}
+        assert updated["leaderboard"] == [{"user_id": "u2", "progress": 5.0}]
+        updated = cm.challenges.update_progress(c.challenge_id, "u2", 2.0)
+        assert updated is not None
+        assert updated["participants"] == {"u2": 7.0}
+        assert cm.challenges.get_user_challenges("u2") == [updated]
 
     def test_marketplace_browse_by_tags(self) -> None:
         cm = CommunitySuite()

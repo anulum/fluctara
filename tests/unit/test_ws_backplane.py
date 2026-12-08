@@ -7,17 +7,19 @@
 # Fluctara — Test WebSocket Redis Backplane
 """Tests for the cross-worker WebSocket backplane.
 
-Hermetic — a fake ``redis.asyncio`` stands in for the SDK, so every path runs
-with or without the real package installed: the import guard, connection
+Controlled ``redis.asyncio`` inputs exercise the import guard and connection
 success and failure, envelope publishing, the reader loop with origin
-filtering and malformed input, per-kind local re-delivery into the three ws
-registries, module-level activation, and the FastAPI lifespan wiring.
+filtering and malformed input, notification and room re-delivery,
+module-level activation, and the FastAPI lifespan wiring.
+The reader's control-frame and malformed-payload discard journeys additionally
+use an actual disposable loopback Redis server and real SDK wire messages.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,6 +35,8 @@ from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_chan
 from tests.group_clock_support import install_group_clock
 from tests.unit._module_copy import fresh_copy
 from tests.unit._optional import must
+from tests.ws_backplane_delivery_support import exercise_dispatch_guard
+from tests.ws_backplane_discard_support import exercise_discarded_frames
 
 
 class _FakePubSub:
@@ -280,19 +284,17 @@ class TestReaderLoop:
         await bp.stop()
         assert ws.sent == []
 
-    async def test_non_message_types_are_ignored(self, fake_redis: _FakeRedis) -> None:
-        bp = await self._started(fake_redis)
-        await fake_redis.pubsub_obj.queue.put({"type": "subscribe", "data": 1})
-        await asyncio.sleep(0)
-        await bp.stop()
+    async def test_non_message_types_are_ignored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Actual subscribe/unsubscribe frames do not stop or leak through the live reader."""
+        await exercise_discarded_frames(tmp_path, monkeypatch, malformed=False)
 
-    async def test_malformed_payloads_are_discarded(self, fake_redis: _FakeRedis) -> None:
-        bp = await self._started(fake_redis)
-        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": b"\xff\xfe"})
-        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": "not json"})
-        await fake_redis.pubsub_obj.queue.put({"type": "message", "data": json.dumps([1, 2])})
-        await asyncio.sleep(0)
-        await bp.stop()
+    async def test_malformed_payloads_are_discarded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Actual malformed wire payloads are absent from dispatch before the valid sentinel."""
+        await exercise_discarded_frames(tmp_path, monkeypatch, malformed=True)
 
 
 class TestDeliverLocal:
@@ -564,17 +566,18 @@ class TestDeliverLocal:
         assert sockets["p"].sent == told
         assert sockets["a"].sent == [] and sockets["b"].sent == []
 
+    @pytest.mark.parametrize("kind", ["user", "room", "room_view"])
     async def test_missing_or_non_string_target_is_ignored(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
     ) -> None:
-        monkeypatch.setattr(notifications, "_subscribers", {})
-        monkeypatch.setattr(group_session, "_room_clients", {})
-        await backplane._deliver_local({"kind": "user", "target": 5, "payload": {"a": 1}})
-        await backplane._deliver_local({"kind": "room", "payload": {"a": 1}})
+        """Live notification and room sockets receive no malformed-target messages."""
+        await exercise_dispatch_guard(tmp_path, monkeypatch, kind)
 
-    async def test_unknown_kind_and_bad_payload_are_ignored(self) -> None:
-        await backplane._deliver_local({"kind": "mystery", "payload": {"a": 1}})
-        await backplane._deliver_local({"kind": "sessions", "payload": "not a dict"})
+    async def test_unknown_kind_and_bad_payload_are_ignored(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A live notification socket receives neither unknown kinds nor nonobject payloads."""
+        await exercise_dispatch_guard(tmp_path, monkeypatch, "malformed")
 
 
 class TestModuleLevelPublish:

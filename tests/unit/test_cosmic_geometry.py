@@ -22,12 +22,13 @@ obliquity constants. The lean body list takes its positions from the catalogue.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from fluctara.cosmic import geometry as geometry_module
-from fluctara.cosmic.astrology import AstrologyCalculator, all_positions
+from fluctara.cosmic.astrology import AstrologyCalculator, Planet, all_positions
 from fluctara.cosmic.ephemeris import engine_function
 from fluctara.cosmic.geometry import (
     CosmicGeometry,
@@ -41,8 +42,18 @@ from tests.unit._perf_budget import perf_budget
 
 
 def test_astrology_engine_init() -> None:
+    """A constructed calculator produces the requested chart and twelve numbered houses."""
     eng = AstrologyCalculator()
-    assert eng is not None
+    instant = datetime(2000, 1, 1, 12, tzinfo=UTC)
+    chart = eng.calculate_chart(instant, lat=47.0, lon=8.0)
+    assert chart.dt == instant
+    assert chart.latitude == 47.0
+    assert chart.longitude == 8.0
+    assert Planet.SUN in chart.positions
+    assert chart.positions[Planet.SUN].planet == Planet.SUN
+    assert all(0.0 <= position.longitude < 360.0 for position in chart.positions.values())
+    assert [house.number for house in chart.houses] == list(range(1, 13))
+    assert all(0.0 <= house.cusp < 360.0 for house in chart.houses)
 
 
 def test_all_positions() -> None:
@@ -53,8 +64,17 @@ def test_all_positions() -> None:
 
 
 def test_cosmic_geometry_init() -> None:
+    """A constructed geometry service loads usable catalogue entries through public lookup."""
     geo = CosmicGeometry()
-    assert geo is not None
+    bodies = geo.get_all_bodies()
+    sirius = geo.get_body("sirius")
+    assert sirius is not None
+    assert sirius.name == "Sirius"
+    assert bodies["sirius"] == sirius
+    assert 0.0 <= sirius.equatorial.ra_hours < 24.0
+    assert -90.0 <= sirius.equatorial.dec_degrees <= 90.0
+    bodies.clear()
+    assert geo.get_body("sirius") == sirius
 
 
 def test_get_all_bodies() -> None:

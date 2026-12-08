@@ -321,10 +321,17 @@ def test_missing_legacy_profile_table_changes_no_outcomes(tmp_path: Path, has_ta
             profiles.execute("CREATE TABLE unrelated(value TEXT)")
     tracker = OutcomeTracker(tmp_path / "outcomes.db")
     try:
-        outcome = tracker.record("supplied", 10.0, user_id="owner")
-        assert tracker.get(outcome.session_id) is not None
+        outcome = tracker.record("supplied", 10.0, evs_avg=27.0, user_id="owner")
     finally:
         tracker.close()
+    tracker = OutcomeTracker(tmp_path / "outcomes.db")
+    try:
+        assert tracker.get(outcome.session_id, user_id="owner") == outcome
+        assert tracker.list_recent(user_id="owner") == [outcome]
+    finally:
+        tracker.close()
+    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 0
 
 
 def test_all_legacy_metadata_links_are_annotated_without_truncation(tmp_path: Path) -> None:
@@ -360,7 +367,7 @@ def test_all_legacy_metadata_links_are_annotated_without_truncation(tmp_path: Pa
 def test_new_metadata_source_never_annotations_a_supplied_outcome(tmp_path: Path) -> None:
     """A new metadata link is not evidence that an independently supplied row is synthetic."""
     tracker = OutcomeTracker(tmp_path / "outcomes.db")
-    outcome = tracker.record("supplied", 60.0, user_id="owner")
+    outcome = tracker.record("supplied", 60.0, evs_avg=42.0, user_id="owner")
     tracker.close()
     history = [{"session_id": outcome.session_id, "observation_source": "session_metadata"}]
     with sqlite3.connect(tmp_path / "arsis_profiles.db") as profiles:
@@ -371,9 +378,12 @@ def test_new_metadata_source_never_annotations_a_supplied_outcome(tmp_path: Path
         )
     tracker = OutcomeTracker(tmp_path / "outcomes.db")
     try:
-        assert tracker.get(outcome.session_id, user_id="owner") is not None
+        assert tracker.get(outcome.session_id, user_id="owner") == outcome
+        assert tracker.list_recent(user_id="owner") == [outcome]
     finally:
         tracker.close()
+    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 0
 
 
 def test_native_database_refusal_does_not_publish_unpersisted_state(

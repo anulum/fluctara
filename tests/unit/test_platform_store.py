@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from fluctara.platform.store import UserStore, _verify_hash, hash_password
+from tests.sqlite_connection_observer import assert_connections_closed, observe_connections
 from tests.unit._perf_budget import perf_budget
 
 
@@ -135,11 +136,18 @@ class TestFileBackedStore:
         store.close()
         store.close()
 
-    def test_close_in_memory_store_does_not_raise(self) -> None:
-        # Both the request-thread connection and the keeper are closed.
-        store = UserStore()  # :memory:
-        store.create_user("a@b.com", "Alice", "pass")
-        store.close()
+    def test_close_in_memory_store_does_not_raise(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Public close releases both actual request-thread and in-memory keeper connections."""
+        with observe_connections(monkeypatch) as connections:
+            store = UserStore()
+            store.create_user("a@b.com", "Alice", "pass")
+            assert len(connections) == 2
+            for connection in connections:
+                assert connection.execute("SELECT 1").fetchone()[0] == 1
+            store.close()
+            assert_connections_closed(connections)
+            store.close()
+            assert_connections_closed(connections)
 
     def test_legacy_users_are_backfilled_as_verified(self, tmp_path: Path) -> None:
         db_path = tmp_path / "legacy-auth.db"

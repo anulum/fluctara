@@ -24,6 +24,8 @@ from hashlib import sha256
 import pytest
 
 from fluctara.devices import wearables_compat as wc
+from fluctara.devices.wearables.garmin import GarminClient
+from fluctara.devices.wearables.whoop import WhoopCloudClient
 from fluctara.devices.wearables_compat import (
     TERRA_SIGNATURE_TOLERANCE_S,
     WearablesCompatibilityService,
@@ -143,9 +145,9 @@ class TestProviderAndDateGuards:
         assert service._canonical_apple_data_type("steps") == "steps"
 
     def test_new_wearable_client_supported(self, service: WearablesCompatibilityService) -> None:
-        """Garmin and WHOOP clients can be created."""
-        assert service._new_wearable_client("garmin") is not None
-        assert service._new_wearable_client("whoop") is not None
+        """Each supported provider selects its actual cloud-client implementation."""
+        assert isinstance(service._new_wearable_client("garmin"), GarminClient)
+        assert isinstance(service._new_wearable_client("whoop"), WhoopCloudClient)
 
     def test_new_wearable_client_unsupported_raises(
         self, service: WearablesCompatibilityService

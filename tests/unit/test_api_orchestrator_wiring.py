@@ -19,6 +19,16 @@ from collections.abc import Iterator
 import pytest
 
 import fluctara.sessions.registry as registry
+from fluctara.atlas.body_atlas import BodyAtlas
+from fluctara.biometrics.processing import BiometricsAnalyzer
+from fluctara.closedloop.coordinator import ClosedLoopCoordinator
+from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
+from fluctara.devices.metabolic.cgm_reports import CGMReportBuilder
+from fluctara.evs.scorer import EVSScorer
+from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
+from fluctara.spaceweather.provider import SpaceWeatherProvider
+from fluctara.temporal.analyzer import TemporalAnalyzer
+from fluctara.voiceai.suite import VoiceAI
 
 
 @pytest.fixture(autouse=True)
@@ -30,21 +40,21 @@ def _empty_registry() -> Iterator[None]:
 
 
 def test_registry_wires_all_subsystems() -> None:
-    """The account's orchestrator wires the safety-critical and optional subsystems."""
+    """The public registry binds each named subsystem to its actual implementation class."""
     orch = registry.orchestrator_for("account-a")
-    for attr in (
-        "_evs",
-        "_bio",
-        "_coordinator",
-        "_lazarus",
-        "_vibrana",
-        "_atlas",
-        "_temporal",
-        "_voiceai",
-        "_spaceweather",
-        "_cgm",
-    ):
-        assert getattr(orch, attr) is not None, f"subsystem not wired: {attr}"
+    for attr, implementation in {
+        "_evs": EVSScorer,
+        "_bio": BiometricsAnalyzer,
+        "_coordinator": ClosedLoopCoordinator,
+        "_lazarus": CoherenceHealingSimulator,
+        "_vibrana": SacredGeometryVisualizer,
+        "_atlas": BodyAtlas,
+        "_temporal": TemporalAnalyzer,
+        "_voiceai": VoiceAI,
+        "_spaceweather": SpaceWeatherProvider,
+        "_cgm": CGMReportBuilder,
+    }.items():
+        assert isinstance(getattr(orch, attr), implementation), f"wrong subsystem: {attr}"
 
 
 def test_the_same_account_gets_the_same_orchestrator() -> None:

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from importlib import import_module
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -47,7 +48,7 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(scope="module")
-def client(app: FastAPI) -> Iterator[TestClient]:
+def _shared_client(app: FastAPI) -> Iterator[TestClient]:
     """Serve the complete real lifespan with one portal and an ``e2e_user`` session.
 
     Keep the application event loop alive across the module's HTTP journeys,
@@ -57,6 +58,19 @@ def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as value:
         value.headers["Authorization"] = f"Bearer {create_token('e2e_user', _AUTH_SECRET)}"
         yield value
+
+
+@pytest.fixture
+def client(_shared_client: TestClient) -> Iterator[TestClient]:
+    """Isolate each HTTP journey's cookies and headers while retaining the real lifespan."""
+    headers = dict(_shared_client.headers)
+    _shared_client.cookies.clear()
+    try:
+        yield _shared_client
+    finally:
+        _shared_client.cookies.clear()
+        _shared_client.headers.clear()
+        _shared_client.headers.update(headers)
 
 
 # ── helpers ──────────────────────────────────────────────────────────
@@ -158,16 +172,21 @@ class TestInfra:
 class TestAuth:
     """Registration, login and preferences."""
 
-    def test_register_returns_tokens_or_conflict(self, client: TestClient) -> None:
-        """Registration returns tokens or a conflict."""
+    def test_register_requires_verification(self, client: TestClient) -> None:
+        """A fresh registration creates the requested account without issuing a session."""
+        email = f"e2e-{uuid4().hex}@example.test"
         r = client.post(
             "/api/v1/auth/register",
-            json={"email": "e2e@test.com", "password": "Test1234!", "display_name": "E2E"},
+            json={"email": email, "password": "Test1234!", "display_name": "E2E"},
         )
-        assert r.status_code in (200, 201, 409)
-        if r.status_code in (200, 201):
-            data = r.json()
-            assert "access_token" in data or "token" in data or "user" in data
+        assert r.status_code == 201
+        data = r.json()
+        assert data["verification_required"] is True
+        assert data["user"]["email"] == email
+        assert data["user"]["display_name"] == "E2E"
+        assert isinstance(data["user"]["id"], str) and data["user"]["id"]
+        assert "access_token" not in data and "token" not in data
+        assert not client.cookies
 
     def test_register_missing_field_422(self, client: TestClient) -> None:
         """Registration without a password is 422."""
@@ -180,17 +199,32 @@ class TestAuth:
             "/api/v1/auth/login",
             json={"email": "nonexistent@x.com", "password": "wrong"},
         )
-        assert r.status_code in (401, 404)
+        assert r.status_code == 401
 
     def test_preferences_update(self, client: TestClient) -> None:
-        """A preferences update is accepted or refused, never a server error."""
+        """An actual account's preferences are updated and persisted through the API."""
+        registered = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"preferences-{uuid4().hex}@example.test",
+                "password": "Test1234!",
+                "display_name": "Preferences",
+            },
+        )
+        assert registered.status_code == 201
+        user_id = registered.json()["user"]["id"]
+        headers = {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
         r = client.patch(
             "/api/v1/auth/preferences",
             json={"preferences": {"theme": "dark"}},
+            headers=headers,
         )
-        # 401 with no session; 404 when a leftover access cookie authenticates but
-        # the ephemeral user is absent from this run's store.
-        assert r.status_code in (200, 401, 404)
+        assert r.status_code == 200
+        assert r.json()["preferences"]["theme"] == "dark"
+        persisted = client.get("/api/v1/auth/me", headers=headers)
+        assert persisted.status_code == 200
+        assert persisted.json()["id"] == user_id
+        assert persisted.json()["preferences"]["theme"] == "dark"
 
 
 # ======================================================================
@@ -904,7 +938,7 @@ class TestWebXR:
     def test_environments_returns_list(self, client: TestClient) -> None:
         """Environments are listed."""
         r = client.get("/api/v1/webxr/environments")
-        _assert_json_dict(r, required_keys=("environments",))
+        _assert_json_list(r, key="environments")
 
     def test_nonexistent_env_404(self, client: TestClient) -> None:
         """An unknown environment is 404."""
@@ -1324,7 +1358,7 @@ class TestVibrana:
     def test_patterns_non_empty(self, client: TestClient) -> None:
         """Vibrana patterns are listed."""
         r = client.get("/api/v1/vibrana/patterns")
-        _assert_json_dict(r, required_keys=("patterns",))
+        _assert_json_list(r, key="patterns", min_len=1)
 
     def test_geometry_thirteen_fold(self, client: TestClient) -> None:
         """Thirteen-fold geometry has thirteen points."""
@@ -1500,7 +1534,7 @@ class TestRouteCompleteness:
         assert len(paths) >= 2000, f"Expected >=2000 routes, got {len(paths)}"
 
     def test_orchestrator_full_wiring(self) -> None:
-        """Verify orchestrator accepts ALL subsystems including temporal."""
+        """Public configure retains each exact supplied subsystem, including temporal."""
         from fluctara.atlas.body_atlas import BodyAtlas
         from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
         from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
@@ -1508,16 +1542,15 @@ class TestRouteCompleteness:
         from fluctara.temporal.analyzer import TemporalAnalyzer
 
         orch = SessionOrchestrator()
-        orch.configure(
-            lazarus=CoherenceHealingSimulator(),
-            vibrana=SacredGeometryVisualizer(),
-            atlas=BodyAtlas(),
-            temporal=TemporalAnalyzer(),
-        )
-        assert orch._lazarus is not None
-        assert orch._vibrana is not None
-        assert orch._atlas is not None
-        assert orch._temporal is not None
+        lazarus = CoherenceHealingSimulator()
+        vibrana = SacredGeometryVisualizer()
+        atlas = BodyAtlas()
+        temporal = TemporalAnalyzer()
+        orch.configure(lazarus=lazarus, vibrana=vibrana, atlas=atlas, temporal=temporal)
+        assert orch._lazarus is lazarus
+        assert orch._vibrana is vibrana
+        assert orch._atlas is atlas
+        assert orch._temporal is temporal
 
     def test_orchestrator_api_auto_wires(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

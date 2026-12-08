@@ -182,8 +182,11 @@ def test_the_patterns_endpoint_reads_the_vocabulary_rather_than_a_copy() -> None
 
 
 def test_every_curve_the_player_applies_is_a_curve_the_vocabulary_names() -> None:
-    for name in re.findall(r"pattern === '(\w+)'", PREVIEW_JS):
-        modulation(name)
+    """The real preview contains curve dispatches, all resolving to their own vocabulary entries."""
+    names = re.findall(r"pattern === '(\w+)'", PREVIEW_JS)
+    assert names, "Preview must contain observable curve dispatches"
+    for name in names:
+        assert modulation(name).name == name
 
 
 def test_every_profile_names_a_curve_and_a_colour_that_exist() -> None:

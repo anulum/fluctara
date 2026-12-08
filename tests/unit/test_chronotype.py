@@ -115,8 +115,12 @@ class TestChronotype:
         assert state.phase == CircadianPhase.WAKE_TRANSITION
 
     def test_estimate_state_sleep_onset(self) -> None:
+        """High debt after twenty waking hours reaches the sleep-onset phase and pressure cap."""
         p = profile_from_meq(50)
-        estimate_state(p, (p.wake_hour + 20) % 24, sleep_debt_h=10.0)
+        state = estimate_state(p, (p.wake_hour + 20) % 24, sleep_debt_h=10.0)
+        assert state.phase == CircadianPhase.SLEEP_ONSET
+        assert state.sleep_pressure == 1.0
+        assert 0.0 <= state.alertness <= 1.0
 
     def test_get_frequencies_all_phases(self) -> None:
         for phase in CircadianPhase:
