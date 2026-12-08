@@ -54,15 +54,16 @@ cgm_report_router = APIRouter(prefix="/api/v2/cgm-report", tags=["cgm-report"])
 
 
 def _reading_glucose(reading: dict[str, Any]) -> float:
-    """Read one reading's glucose value, answering 400 on a missing or
-    non-numeric value.
+    """Read one reading's glucose value, answering 400 on missing or invalid input.
 
     ``generate_report_from_data`` accepts a free-form client list of reading
     dicts (``list[dict[str, Any]]`` — Pydantic does not coerce the dict values),
-    so a caller can omit ``glucose_mg_dl`` or send a non-numeric one.
+    so a caller can omit ``glucose_mg_dl`` or send a boolean or non-numeric one.
     """
     if "glucose_mg_dl" not in reading:
         raise HTTPException(400, "reading is missing 'glucose_mg_dl'")
+    if isinstance(reading["glucose_mg_dl"], bool):
+        raise HTTPException(400, "reading 'glucose_mg_dl' must be numeric")
     try:
         glucose = float(reading["glucose_mg_dl"])
     except (TypeError, ValueError) as exc:
@@ -75,8 +76,7 @@ def _reading_glucose(reading: dict[str, Any]) -> float:
 
 
 def _reading_timestamp(reading: dict[str, Any]) -> datetime:
-    """Parse one reading's ISO-8601 timestamp, answering 400 on a missing or
-    malformed value."""
+    """Parse one reading's ISO-8601 timestamp, answering 400 on missing or invalid input."""
     if "timestamp" not in reading:
         raise HTTPException(400, "reading is missing 'timestamp'")
     try:

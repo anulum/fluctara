@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Objective Effectiveness Compatibility
-"""In-process objective-effectiveness compatibility service backing
-``/api/v2/effectiveness``.
+"""In-process objective-effectiveness compatibility service for ``/api/v2/effectiveness``.
 
 Stores per-user biometric baselines and per-session effectiveness scores (keyed
 by ``(owner, session_id)`` so a client-supplied session_id cannot cross tenants)
@@ -592,6 +591,8 @@ def forget_effectiveness(user_id: str, db: Session) -> int:
     the service is not created when it was never used.
     """
     del db
-    if _effectiveness_service is None:
+    with _SERVICE_LOCK:
+        service = _effectiveness_service
+    if service is None:
         return 0
-    return _effectiveness_service.forget(user_id)
+    return service.forget(user_id)

@@ -198,7 +198,7 @@ class TestSimulatedStream:
         assert client.get("/api/v2/cgm/status").json()["reading_count"] == 0
 
     def test_settings_update(self, client: TestClient) -> None:
-        """Thresholds and volume are replaced."""
+        """Thresholds and volume are replaced, and account erasure clears process memory."""
         r = client.put(
             "/api/v2/cgm/settings",
             json={"low_threshold_mg_dl": 75, "high_threshold_mg_dl": 175, "alert_volume": 0.5},
@@ -207,6 +207,10 @@ class TestSimulatedStream:
         body = r.json()
         assert body["updated"] is True
         assert body["settings"]["low_threshold_mg_dl"] == 75
+        assert cgm_module.erase_user_data("erase_absent_cgm") == 0
+        assert cgm_module.erase_user_data("test_user") == 1
+        assert "test_user" not in cgm_module._sessions
+        assert cgm_module.erase_user_data("test_user") == 0
 
 
 class TestWithoutAStream:

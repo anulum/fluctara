@@ -240,11 +240,13 @@ class EEGCompatibilityService:
 
     def is_connected(self) -> bool:
         """Report whether the simulated source is connected."""
-        return self._connected_device is not None
+        with self._lock:
+            return self._connected_device is not None
 
     def is_recording(self) -> bool:
         """Report whether a session is active."""
-        return self._active_session is not None
+        with self._lock:
+            return self._active_session is not None
 
     def connect_device(self, device_type: str, port: str | None = None) -> bool:
         """Connect the simulated source; refuse a physical EEG type; reject an unknown one.

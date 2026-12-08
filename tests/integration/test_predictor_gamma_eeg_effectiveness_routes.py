@@ -10,10 +10,13 @@ effectiveness compatibility routes."""
 
 from __future__ import annotations
 
+import threading
+from types import TracebackType
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from fluctara.api.v1 import eeg_compat, effectiveness_compat, gamma_compat
 from fluctara.api.v1.genus import GENUS_PROTOCOL
@@ -25,6 +28,36 @@ def _effectiveness_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "fluctara.api.v1.effectiveness.require_biometric_choice", lambda user_id: None
     )
+
+
+class _HoldTrackingRLock:
+    def __init__(self) -> None:
+        self._raw = threading.RLock()
+        self._depth = 0
+        self._owner: int | None = None
+        self.hold_count = 0
+
+    def __enter__(self) -> bool:
+        self._raw.acquire()
+        if self._depth == 0:
+            self.hold_count += 1
+            self._owner = threading.get_ident()
+        self._depth += 1
+        return True
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self._depth -= 1
+        if self._depth == 0:
+            self._owner = None
+        self._raw.release()
+
+    def assert_held(self) -> None:
+        assert self._depth > 0 and self._owner == threading.get_ident()
 
 
 def test_eeg_session_flow(client: TestClient) -> None:
@@ -221,13 +254,24 @@ def test_gamma_static_catalogues(client: TestClient) -> None:
     assert client.get("/api/v2/gamma/presets/does_not_exist").status_code == 404
 
 
-def test_gamma_custom_config_update_and_visual_frame(client: TestClient) -> None:
+def test_gamma_custom_config_update_and_visual_frame(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     gamma_compat._gamma_services.pop("test_user", None)
     # No active session: state/update/visual-frame/audio-params report inactive.
     assert client.get("/api/v2/gamma/session/state").json()["active_session"] is False
     assert client.post("/api/v2/gamma/session/update").json()["active_session"] is False
     assert client.get("/api/v2/gamma/session/visual-frame").json()["active"] is False
     assert client.get("/api/v2/gamma/session/audio-params").json()["active"] is False
+    # Reject boolean numeric config values and non-positive frequencies (HTTP 400).
+    for bad_cfg in (
+        {"frequency_hz": True},
+        {"frequency_hz": 0.0},
+        {"frequency_hz": -5.0},
+        {"duration_min": True},
+    ):
+        bad = client.post("/api/v2/gamma/safety-check", json={"custom_config": bad_cfg})
+        assert bad.status_code == 400
     # A custom config (no preset) starts a session; update + visual-frame then work.
     start = client.post(
         "/api/v2/gamma/session/start", json={"custom_config": {"frequency_hz": 40.0}}
@@ -242,6 +286,40 @@ def test_gamma_custom_config_update_and_visual_frame(client: TestClient) -> None
     assert frame.json()["active"] is True
     assert 0.0 <= frame.json()["frame"]["brightness"] <= 1.0
     client.post("/api/v2/gamma/session/stop")
+
+    # Verify visual frame, audio parameters, and session history read under self._lock.
+    svc = gamma_compat.GammaCompatibilityService()
+    svc.start_session(preset_id="genus_40hz")
+    svc.stop_session()
+    svc.start_session(preset_id="genus_40hz")
+    gamma_lock = _HoldTrackingRLock()
+    monkeypatch.setattr(svc, "_lock", gamma_lock)
+    assert svc._active_session is not None
+
+    class _LockCheckedConfig(dict[str, Any]):
+        def __getitem__(self, key: str) -> Any:
+            gamma_lock.assert_held()
+            return super().__getitem__(key)
+
+    class _LockCheckedHistory(list[dict[str, Any]]):
+        def __getitem__(self, index: Any) -> Any:
+            gamma_lock.assert_held()
+            return super().__getitem__(index)
+
+    svc._active_session.config = _LockCheckedConfig(svc._active_session.config)
+    svc._history = _LockCheckedHistory(svc._history)
+    assert svc.get_visual_frame(timestamp=1.0) is not None
+    assert gamma_lock.hold_count == 1
+    assert svc.get_audio_parameters() is not None
+    assert gamma_lock.hold_count == 2
+    assert len(svc.get_session_history()) == 1
+    assert gamma_lock.hold_count == 3
+
+    # Verify per-account gamma service erasure.
+    assert gamma_compat.erase_user_data("erase_absent_gamma") == 0
+    gamma_compat._get_gamma_service("erase_target_gamma")
+    assert gamma_compat.erase_user_data("erase_target_gamma") == 1
+    assert gamma_compat.erase_user_data("erase_target_gamma") == 0
 
 
 def test_gamma_start_blocked_by_contraindication(client: TestClient) -> None:
@@ -272,11 +350,35 @@ def test_eeg_bands_summary_and_disconnect(client: TestClient) -> None:
     assert client.get("/api/v2/eeg/devices").json()["connected"] is False
 
 
-def test_eeg_invalid_device_rejected(client: TestClient) -> None:
+def test_eeg_invalid_device_rejected(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     eeg_compat._eeg_services.pop("test_user", None)
     assert (
         client.post("/api/v2/eeg/connect", json={"device_type": "nonexistent"}).status_code == 400
     )
+
+    # Exercise BiometricsAnalyzer RuntimeError fallback to pure-Python spectrum.
+    def _unavailable() -> Any:
+        raise RuntimeError("native engine unavailable")
+
+    monkeypatch.setattr(eeg_compat, "BiometricsAnalyzer", _unavailable)
+    fallback_svc = eeg_compat.EEGCompatibilityService()
+    assert fallback_svc._engine is None
+    monkeypatch.undo()
+
+    # Verify is_connected and is_recording acquire self._lock.
+    eeg_svc = eeg_compat.EEGCompatibilityService()
+    eeg_lock = _HoldTrackingRLock()
+    monkeypatch.setattr(eeg_svc, "_lock", eeg_lock)
+    assert eeg_svc.is_connected() is False
+    assert eeg_lock.hold_count == 1
+    assert eeg_svc.is_recording() is False
+    assert eeg_lock.hold_count == 2
+
+    # Exercise per-account EEG service erasure.
+    assert eeg_compat.erase_user_data("erase_absent_eeg") == 0
+    eeg_compat._get_eeg_service("erase_target_eeg")
+    assert eeg_compat.erase_user_data("erase_target_eeg") == 1
+    assert eeg_compat.erase_user_data("erase_target_eeg") == 0
 
 
 def test_effectiveness_levels_and_goals(client: TestClient) -> None:
@@ -450,7 +552,9 @@ def test_effectiveness_statistics_trend_branches() -> None:
     assert svc.get_user_statistics("trend_u", limit=1)["session_count"] == 1
 
 
-def test_effectiveness_set_baseline_preserves_existing_timestamp() -> None:
+def test_effectiveness_set_baseline_preserves_existing_timestamp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     svc = effectiveness_compat.EffectivenessCompatibilityService()
     stamped = effectiveness_compat.StoredBaseline(timestamp=effectiveness_compat._now())
     original = stamped.timestamp
@@ -458,3 +562,26 @@ def test_effectiveness_set_baseline_preserves_existing_timestamp() -> None:
     # A baseline that already carries a timestamp keeps it (the None-branch that
     # stamps ``_now()`` is skipped).
     assert svc._user_baselines["baseline_u"].timestamp is original
+
+    # Exercise forget_effectiveness when uninitialised and with multi-tenant state.
+    effectiveness_compat._effectiveness_service = None
+    assert effectiveness_compat.forget_effectiveness("nobody", Session()) == 0
+    global_svc = effectiveness_compat._get_effectiveness_service()
+    global_svc.set_baseline("forget_u", effectiveness_compat.StoredBaseline())
+    global_svc.calculate_session_effectiveness(
+        "s1", "forget_u", [{"hrv_rmssd": 50.0}], {"duration_s": 300}
+    )
+    global_svc.calculate_session_effectiveness(
+        "s2", "forget_u", [{"hrv_rmssd": 52.0}], {"duration_s": 300}
+    )
+    global_svc.calculate_session_effectiveness(
+        "keep_s1", "keep_u", [{"hrv_rmssd": 48.0}], {"duration_s": 300}
+    )
+    eff_lock = _HoldTrackingRLock()
+    monkeypatch.setattr(effectiveness_compat, "_SERVICE_LOCK", eff_lock)
+    assert effectiveness_compat.forget_effectiveness("forget_u", Session()) == 3
+    assert eff_lock.hold_count == 1
+    assert global_svc.get_baseline("forget_u") is None
+    assert global_svc.get_session_score("forget_u", "s1") is None
+    assert global_svc.get_session_score("keep_u", "keep_s1") is not None
+    assert effectiveness_compat.forget_effectiveness("forget_u", Session()) == 0

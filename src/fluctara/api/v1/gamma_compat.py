@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — 40 Hz Gamma Stimulation Compatibility
-"""In-process 40 Hz gamma (GENUS) stimulation compatibility service backing
-``/api/v2/gamma``.
+"""In-process 40 Hz gamma (GENUS) stimulation compatibility service for ``/api/v2/gamma``.
 
 Exposes presets, a safety/contraindication check, and one live stimulation
 session with pause/resume/stop lifecycle plus a bounded completed-session
@@ -138,6 +137,8 @@ def _coerce_numeric_config(config: dict[str, Any]) -> None:
 
 @dataclass
 class GammaSessionRecord:
+    """In-memory state record for an active or completed 40 Hz gamma session."""
+
     session_id: str
     preset_id: str
     config: dict[str, Any]
@@ -149,6 +150,8 @@ class GammaSessionRecord:
 
 
 class GammaCompatibilityService:
+    """Thread-safe per-account 40 Hz gamma stimulation compatibility service."""
+
     def __init__(self) -> None:
         self._lock = RLock()
         self._engine = ClinicalProtocolGenerator()
@@ -156,14 +159,17 @@ class GammaCompatibilityService:
         self._history: list[dict[str, Any]] = []
 
     def get_presets(self) -> list[dict[str, Any]]:
+        """Return copies of all built-in 40 Hz gamma presets."""
         return [dict(value) for value in _GAMMA_PRESETS.values()]
 
     def get_preset_config(self, preset_id: str) -> dict[str, Any] | None:
+        """Return a copy of one preset configuration by identifier, else ``None``."""
         preset = _GAMMA_PRESETS.get(preset_id)
         return dict(preset) if preset else None
 
     @staticmethod
     def get_modalities() -> list[dict[str, str]]:
+        """Return the supported gamma stimulation modalities."""
         return [
             {"id": "audio_only", "name": "Audio Only"},
             {"id": "audio_visual", "name": "Audio + Visual"},
@@ -172,14 +178,17 @@ class GammaCompatibilityService:
 
     @staticmethod
     def get_audio_methods() -> list[dict[str, str]]:
+        """Return the available gamma audio synthesis methods."""
         return [dict(item) for item in _GAMMA_AUDIO_METHODS]
 
     @staticmethod
     def get_visual_patterns() -> list[dict[str, str]]:
+        """Return the available gamma visual flicker patterns."""
         return [dict(item) for item in _GAMMA_VISUAL_PATTERNS]
 
     @staticmethod
     def get_contraindication_list() -> list[str]:
+        """Return the GENUS protocol contraindication list."""
         contras = GENUS_PROTOCOL.get("contraindications", [])
         if isinstance(contras, list):
             return [str(item) for item in contras]
@@ -191,6 +200,7 @@ class GammaCompatibilityService:
         custom_config: dict[str, Any] | None = None,
         user_conditions: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Evaluate contraindications and supervision warnings for a gamma configuration."""
         config = self._resolve_config(preset_id, custom_config)
         conditions = {condition.strip().lower() for condition in (user_conditions or [])}
         contraindications = {item.lower() for item in config.get("contraindications", [])}
@@ -221,6 +231,7 @@ class GammaCompatibilityService:
         custom_config: dict[str, Any] | None = None,
         user_conditions: list[str] | None = None,
     ) -> dict[str, Any]:
+        """Start an in-process gamma session after passing the safety check."""
         with self._lock:
             config = self._resolve_config(preset_id, custom_config)
             safety = self.check_safety(preset_id, custom_config, user_conditions)
@@ -257,6 +268,7 @@ class GammaCompatibilityService:
             }
 
     def get_current_state(self) -> dict[str, Any] | None:
+        """Return the active gamma session state payload, or ``None`` if idle."""
         with self._lock:
             session = self._active_session
             if session is None:
@@ -264,6 +276,7 @@ class GammaCompatibilityService:
             return self._state_payload(session)
 
     def update_session(self) -> dict[str, Any] | None:
+        """Increment the active session update counter and return its state, else ``None``."""
         with self._lock:
             session = self._active_session
             if session is None:
@@ -272,6 +285,7 @@ class GammaCompatibilityService:
             return self._state_payload(session)
 
     def pause_session(self) -> dict[str, Any]:
+        """Pause the active gamma session idempotently."""
         with self._lock:
             session = self._require_session()
             if session.status == "paused":
@@ -281,6 +295,7 @@ class GammaCompatibilityService:
             return {"success": True, "session_id": session.session_id, "status": "paused"}
 
     def resume_session(self) -> dict[str, Any]:
+        """Resume a paused gamma session and accumulate elapsed pause duration."""
         with self._lock:
             session = self._require_session()
             if session.status != "paused":
@@ -292,6 +307,7 @@ class GammaCompatibilityService:
             return {"success": True, "session_id": session.session_id, "status": "active"}
 
     def stop_session(self) -> dict[str, Any]:
+        """Stop the active gamma session and record its summary in bounded history."""
         with self._lock:
             session = self._require_session()
             if session.paused_at is not None:
@@ -307,33 +323,39 @@ class GammaCompatibilityService:
             return payload
 
     def get_visual_frame(self, timestamp: float | None = None) -> dict[str, Any] | None:
-        session = self._active_session
-        if session is None:
-            return None
-        elapsed = timestamp if timestamp is not None else self._elapsed_seconds(session)
-        phase = (elapsed * float(session.config["frequency_hz"])) % 1.0
-        brightness = round(0.5 + 0.5 * math.sin(2 * math.pi * phase), 3)
-        return {
-            "pattern": session.config.get("visual_pattern"),
-            "frequency_hz": session.config["frequency_hz"],
-            "phase": round(phase, 3),
-            "brightness": brightness,
-        }
+        """Compute the visual flicker phase and brightness for the active gamma session."""
+        with self._lock:
+            session = self._active_session
+            if session is None:
+                return None
+            elapsed = timestamp if timestamp is not None else self._elapsed_seconds(session)
+            phase = (elapsed * float(session.config["frequency_hz"])) % 1.0
+            brightness = round(0.5 + 0.5 * math.sin(2 * math.pi * phase), 3)
+            return {
+                "pattern": session.config.get("visual_pattern"),
+                "frequency_hz": session.config["frequency_hz"],
+                "phase": round(phase, 3),
+                "brightness": brightness,
+            }
 
     def get_audio_parameters(self) -> dict[str, Any] | None:
-        session = self._active_session
-        if session is None:
-            return None
-        return {
-            "carrier_frequency_hz": session.config["carrier_frequency"],
-            "beat_frequency_hz": session.config["frequency_hz"],
-            "audio_method": session.config["audio_method"],
-            "include_binaural": session.config["include_binaural"],
-            "modulation_depth": session.config["modulation_depth"],
-        }
+        """Return the active gamma session audio synthesis parameters, else ``None``."""
+        with self._lock:
+            session = self._active_session
+            if session is None:
+                return None
+            return {
+                "carrier_frequency_hz": session.config["carrier_frequency"],
+                "beat_frequency_hz": session.config["frequency_hz"],
+                "audio_method": session.config["audio_method"],
+                "include_binaural": session.config["include_binaural"],
+                "modulation_depth": session.config["modulation_depth"],
+            }
 
     def get_session_history(self, limit: int = 10) -> list[dict[str, Any]]:
-        return [dict(item) for item in self._history[:limit]]
+        """Return up to ``limit`` most recent completed gamma session summaries."""
+        with self._lock:
+            return [dict(item) for item in self._history[:limit]]
 
     def _resolve_config(
         self, preset_id: str | None, custom_config: dict[str, Any] | None
@@ -391,6 +413,8 @@ class GammaCompatibilityService:
 
 
 class GammaSessionStartRequest(BaseModel):
+    """Parameters for checking safety or starting a 40 Hz gamma session."""
+
     preset_id: str | None = Field(default=None, description="Gamma preset identifier")
     custom_config: dict[str, Any] | None = Field(default=None, description="Custom gamma config")
     user_conditions: list[str] | None = Field(

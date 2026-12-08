@@ -9,9 +9,15 @@
 
 from __future__ import annotations
 
+import threading
+from types import TracebackType
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
+import fluctara.api.v1.vibranaentrainmentcompat as ve_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -276,10 +282,82 @@ class TestVibranaEntrainmentFeedback:
         body = r.json()
         assert "Reduce" in body["recommendation"]
 
-    def test_feedback_medium_score(self, client: TestClient) -> None:
+    def test_feedback_medium_score(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         r = client.post(
             "/api/v2/vibrana-entrainment/feedback",
             json={"visual_clarity": 0.5, "perceived_intensity": 0.5, "comfort": 0.5},
         )
         assert r.status_code == 200
         assert "Maintain" in r.json()["recommendation"]
+
+        # Verify single-critical-section _LOCK across read and write in _calculate_visual_params.
+        class _HoldTrackingRLock:
+            def __init__(self) -> None:
+                self._raw = threading.RLock()
+                self._depth = 0
+                self._owner: int | None = None
+                self._hold_id = 0
+
+            def __enter__(self) -> bool:
+                self._raw.acquire()
+                if self._depth == 0:
+                    self._hold_id += 1
+                    self._owner = threading.get_ident()
+                self._depth += 1
+                return True
+
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc_val: BaseException | None,
+                exc_tb: TracebackType | None,
+            ) -> None:
+                self._depth -= 1
+                if self._depth == 0:
+                    self._owner = None
+                self._raw.release()
+
+            def current_hold(self) -> int:
+                assert self._depth > 0 and self._owner == threading.get_ident()
+                return self._hold_id
+
+        proxy_lock = _HoldTrackingRLock()
+        holds: list[tuple[str, int]] = []
+
+        class _PinnedSyncState(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                val = super().__getitem__(key)
+                if key == "phase_offset":
+                    holds.append(("read", proxy_lock.current_hold()))
+                return val
+
+            def __setitem__(self, key: str, value: Any) -> None:
+                if key == "last_visual_params":
+                    holds.append(("write", proxy_lock.current_hold()))
+                super().__setitem__(key, value)
+
+        monkeypatch.setattr(ve_module, "_LOCK", proxy_lock)
+        pinned = _PinnedSyncState(ve_module._new_state())
+        params = ve_module._calculate_visual_params(
+            ve_module.AudioStateUpdate(audio_freq=10.0, coherence=0.5, amplitude=0.5),
+            None,
+            pinned,
+        )
+        assert params["visual_freq_hz"] <= ve_module._MAX_VISUAL_FREQ
+        assert [step for step, _ in holds] == ["read", "write"]
+        assert holds[0][1] == holds[1][1]
+        monkeypatch.undo()
+
+        # Verify forget_entrainment_biometrics and erase_user_data across absent/populated states.
+        assert ve_module.forget_entrainment_biometrics("erase_absent_ve", Session()) == 0
+        assert ve_module.erase_user_data("erase_absent_ve") == 0
+        client.post(
+            "/api/v2/vibrana-entrainment/sync/audio",
+            json={"audio_freq": 10.0, "coherence": 0.5, "amplitude": 0.5},
+        )
+        assert ve_module.forget_entrainment_biometrics("test_user", Session()) == 1
+        assert ve_module.forget_entrainment_biometrics("test_user", Session()) == 0
+        assert ve_module.erase_user_data("test_user") == 1
+        assert ve_module.erase_user_data("test_user") == 0

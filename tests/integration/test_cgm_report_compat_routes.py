@@ -228,7 +228,7 @@ class TestGenerateFromDataBadValues:
 
     @pytest.mark.parametrize(
         "bad_glucose",
-        ["abc", "", None, [1, 2], {"nested": 1}],
+        ["abc", "", None, True, False, [1, 2], {"nested": 1}],
     )
     def test_non_numeric_glucose_is_400(self, client: TestClient, bad_glucose: object) -> None:
         """A non-numeric glucose value is 400."""
@@ -324,15 +324,16 @@ class TestReadingCoercers:
         assert "missing 'glucose_mg_dl'" in exc.value.detail
 
     def test_reading_glucose_bad(self) -> None:
-        """A null glucose value is a 400 HTTPException."""
+        """Null and boolean glucose values raise 400 HTTPException."""
         from fastapi import HTTPException
 
         from fluctara.api.v1.cgmreportcompat import _reading_glucose
 
-        with pytest.raises(HTTPException) as exc:
-            _reading_glucose({"glucose_mg_dl": None})
-        assert exc.value.status_code == 400
-        assert "numeric" in exc.value.detail
+        for bad_val in (None, True, False):
+            with pytest.raises(HTTPException) as exc:
+                _reading_glucose({"glucose_mg_dl": bad_val})
+            assert exc.value.status_code == 400
+            assert "numeric" in exc.value.detail
 
     def test_reading_timestamp_valid(self) -> None:
         """An ISO timestamp parses."""

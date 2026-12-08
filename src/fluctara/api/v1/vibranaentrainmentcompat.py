@@ -84,12 +84,17 @@ def _state_for(user_id: str) -> dict[str, Any]:
 
 
 class AudioStateUpdate(BaseModel):
+    """Audio carrier parameters used to compute synchronised visual settings."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     audio_freq: float = Field(10.0, gt=0.0, le=200.0)
     coherence: float = Field(0.5, ge=0.0, le=1.0)
     amplitude: float = Field(0.5, ge=0.0, le=1.0)
 
 
 class BiometricStateUpdate(BaseModel):
+    """Optional caller-supplied biometric values for adaptive frequency scaling."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     hrv_rmssd: float | None = None
     heart_rate: float | None = None
@@ -97,11 +102,15 @@ class BiometricStateUpdate(BaseModel):
 
 
 class SyncAudioBiometricRequest(BaseModel):
+    """Audio parameters with optional biometric readings for bridge synchronisation."""
+
     audio: AudioStateUpdate
     biometrics: BiometricStateUpdate | None = None
 
 
 class SyncConfigRequest(BaseModel):
+    """Per-account process-memory synchronisation configuration for the bridge."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     sync_mode: str = Field("harmonic")
     phase_offset: float = Field(0.0)
@@ -110,6 +119,9 @@ class SyncConfigRequest(BaseModel):
 
 
 class EntrainmentFeedback(BaseModel):
+    """Subjective session feedback scores used for intensity guidance."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     visual_clarity: float = Field(0.5, ge=0.0, le=1.0)
     perceived_intensity: float = Field(0.5, ge=0.0, le=1.0)
     comfort: float = Field(0.5, ge=0.0, le=1.0)
@@ -123,33 +135,33 @@ def _calculate_visual_params(
         sync_mode = state["sync_mode"]
         divisor = max(1, int(state["harmonic_divisor"]))
         phase_offset = state["phase_offset"]
-    if sync_mode == "direct":
-        target_freq = audio.audio_freq
-    elif sync_mode in ("harmonic", "sub_harmonic"):
-        target_freq = audio.audio_freq / divisor
-    elif sync_mode == "phase_locked":
-        target_freq = audio.audio_freq
-    else:  # biometric_adaptive
-        target_freq = audio.audio_freq / divisor
-        if biometrics and biometrics.hrv_rmssd is not None:
-            modifier = max(0.5, min(1.5, biometrics.hrv_rmssd / 50.0))
-            target_freq *= modifier
-    target_freq, octave_divisor, clamped = safe_subharmonic_hz(target_freq, _MAX_VISUAL_FREQ)
-    params = {
-        "visual_freq_hz": round(target_freq, 3),
-        "clamped": clamped,
-        "octave_divisor": octave_divisor,
-        "intensity": round(audio.amplitude * audio.coherence, 3),
-        "phase_offset": phase_offset,
-        "sync_mode": sync_mode,
-    }
-    with _LOCK:
+        if sync_mode == "direct":
+            target_freq = audio.audio_freq
+        elif sync_mode in ("harmonic", "sub_harmonic"):
+            target_freq = audio.audio_freq / divisor
+        elif sync_mode == "phase_locked":
+            target_freq = audio.audio_freq
+        else:  # biometric_adaptive
+            target_freq = audio.audio_freq / divisor
+            if biometrics and biometrics.hrv_rmssd is not None:
+                modifier = max(0.5, min(1.5, biometrics.hrv_rmssd / 50.0))
+                target_freq *= modifier
+        target_freq, octave_divisor, clamped = safe_subharmonic_hz(target_freq, _MAX_VISUAL_FREQ)
+        params = {
+            "visual_freq_hz": round(target_freq, 3),
+            "clamped": clamped,
+            "octave_divisor": octave_divisor,
+            "intensity": round(audio.amplitude * audio.coherence, 3),
+            "phase_offset": phase_offset,
+            "sync_mode": sync_mode,
+        }
         state["last_visual_params"] = params
     return params
 
 
 @router.get("/status")
 def vibrana_entrainment_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's process-memory VIBRANA entrainment bridge status."""
     engine = visualizer_for(user_id)
     state = _state_for(user_id)
     with _LOCK:
@@ -171,6 +183,7 @@ def vibrana_entrainment_status(user_id: str = Depends(get_current_user_id)) -> d
 def sync_from_audio(
     audio: AudioStateUpdate, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Compute photosensitivity-safe visual parameters from audio inputs alone."""
     return _calculate_visual_params(audio, None, _state_for(user_id))
 
 
@@ -188,6 +201,7 @@ def sync_from_audio_biometric(
 def configure_sync(
     config: SyncConfigRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Update the caller's process-memory VIBRANA bridge synchronisation settings."""
     if config.sync_mode not in _SYNC_MODES:
         return {
             "error": f"Unknown sync_mode: {config.sync_mode}",
@@ -209,6 +223,7 @@ def configure_sync(
 
 @router.post("/feedback")
 def process_feedback(feedback: EntrainmentFeedback) -> dict[str, Any]:
+    """Score subjective entrainment feedback and return an intensity recommendation."""
     score = (feedback.visual_clarity + feedback.perceived_intensity + feedback.comfort) / 3.0
     return {
         "feedback_score": round(score, 3),
@@ -224,6 +239,7 @@ def process_feedback(feedback: EntrainmentFeedback) -> dict[str, Any]:
 
 @router.get("/frequency-bands")
 def get_frequency_bands() -> dict[str, Any]:
+    """Return the reference brainwave bands and visual photosensitivity limit."""
     return {
         "bands": [
             {"id": "delta", "range": "0.5-4 Hz", "effect": "Deep sleep, healing"},
@@ -253,6 +269,7 @@ def get_frequency_bands() -> dict[str, Any]:
 def get_recommended_settings(
     goal: str = "relaxation", session_duration_minutes: int = 20
 ) -> dict[str, Any]:
+    """Return preset VIBRANA bridge settings for a named session goal."""
     presets: dict[str, dict[str, Any]] = {
         "relaxation": {
             "sync_mode": "harmonic",

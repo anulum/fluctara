@@ -34,7 +34,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.devices.metabolic.cgm_reports import TARGET_HIGH, TARGET_LOW
@@ -52,7 +52,7 @@ _SIMULATED_HOURS = 24
 
 
 def _new_session() -> dict[str, Any]:
-    """A fresh, disconnected CGM session with default thresholds."""
+    """Return a fresh, disconnected CGM session with default thresholds."""
     return {
         "connected": False,
         "device_type": None,
@@ -105,6 +105,7 @@ def _values(session: dict[str, Any]) -> list[float]:
 class CGMSettingsRequest(BaseModel):
     """Alert thresholds and volume."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
     low_threshold_mg_dl: int = Field(70, ge=40, le=120)
     high_threshold_mg_dl: int = Field(180, ge=120, le=400)
     alert_volume: float = Field(0.6, ge=0.0, le=1.0)

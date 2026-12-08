@@ -366,3 +366,13 @@ class TestIntensityAndStatus:
         client.post("/api/v2/phase14/session/pause")
         r = client.get("/api/v2/phase14/status")
         assert r.json()["components"]["entrainment_coordinator"]["state"] == "paused"
+
+        # Verify every branch of erase_user_data (absent, session-only, sync-only, both).
+        assert entrainment_module.erase_user_data("erase_absent") == 0
+        entrainment_module._session_for("sess_only")
+        assert entrainment_module.erase_user_data("sess_only") == 1
+        entrainment_module._sync_for("sync_only")
+        assert entrainment_module.erase_user_data("sync_only") == 1
+        entrainment_module._sync_for("test_user")
+        assert entrainment_module.erase_user_data("test_user") == 2
+        assert entrainment_module.erase_user_data("test_user") == 0
