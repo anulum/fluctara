@@ -512,6 +512,68 @@ class TestDashboardAndTemplates:
         assert dash_all["total_reports"] == 2
         assert dash_all["total_submissions"] == 2
 
+        alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
+        bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
+        alice_rid = client.post(
+            "/api/v3/reporting/reports",
+            json={"report_type": "compliance_gdpr", "title": "Alice report"},
+            headers=alice_headers,
+        ).json()["report_id"]
+        assert (
+            client.post(
+                "/api/v3/reporting/schedules",
+                json={"template_key": "gdpr_monthly", "frequency": "monthly"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/v3/reporting/submissions",
+                json={"report_id": alice_rid, "authority": "ICO"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        bob_rid = client.post(
+            "/api/v3/reporting/reports",
+            json={"report_type": "compliance_gdpr", "title": "Bob report"},
+            headers=bob_headers,
+        ).json()["report_id"]
+        assert (
+            client.post(
+                "/api/v3/reporting/schedules",
+                json={"template_key": "gdpr_monthly", "frequency": "monthly"},
+                headers=bob_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/v3/reporting/submissions",
+                json={"report_id": bob_rid, "authority": "ICO"},
+                headers=bob_headers,
+            ).status_code
+            == 200
+        )
+        rep_module._report_owner["rpt_dangling"] = "erase_alice"
+
+        assert rep_module.erase_user_data("erase_alice") == 3
+        assert "rpt_dangling" not in rep_module._report_owner
+        alice_status = client.get("/api/v3/reporting/status", headers=alice_headers).json()
+        assert (
+            alice_status["total_reports"],
+            alice_status["total_schedules"],
+            alice_status["total_submissions"],
+        ) == (0, 0, 0)
+        bob_status = client.get("/api/v3/reporting/status", headers=bob_headers).json()
+        assert (
+            bob_status["total_reports"],
+            bob_status["total_schedules"],
+            bob_status["total_submissions"],
+        ) == (1, 1, 1)
+        assert rep_module.erase_user_data("erase_alice") == 0
+
     def test_list_templates(self, client: TestClient) -> None:
         r = client.get("/api/v3/reporting/templates")
         assert r.json()["count"] >= 3

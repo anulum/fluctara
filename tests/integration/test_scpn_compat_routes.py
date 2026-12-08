@@ -215,12 +215,28 @@ class TestEvolve:
                     "layer_coherences": [1.0] * 16,
                 }
 
+        alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
+        bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
+        assert client.post("/api/v3/scpn/init", json={}, headers=alice_headers).status_code == 200
+        assert client.post("/api/v3/scpn/init", json={}, headers=bob_headers).status_code == 200
+
         fake_engine = FakeLiveEngine()
+        engines: dict[int, FakeLiveEngine] = {}
+
+        def _load_engine(path: str) -> FakeLiveEngine:
+            del path
+            if not engines:
+                engines[0] = fake_engine
+                return fake_engine
+            extra = FakeLiveEngine()
+            engines[len(engines)] = extra
+            return extra
+
         monkeypatch.setenv("SCPN_CODEBASE_PATH", "/tmp/scpn-codebase")
         monkeypatch.setattr(
             scpn_module,
             "load_scpn_solver_adapter",
-            lambda path: fake_engine,
+            _load_engine,
             raising=False,
         )
 
@@ -246,6 +262,15 @@ class TestEvolve:
         assert fake_engine.evolve_calls == [{"n_steps": 7, "method": "euler"}]
         assert evolve_response.json()["R_global"] == 0.42
         assert evolve_response.json()["audio_params"]["beat_hz"] == 12.5
+
+        assert client.post("/api/v3/scpn/init", json={}, headers=alice_headers).status_code == 200
+        assert client.post("/api/v3/scpn/init", json={}, headers=bob_headers).status_code == 200
+        assert scpn_module.erase_user_data("erase_alice") == 2
+        assert "erase_alice" not in scpn_module._states
+        assert "erase_alice" not in scpn_module._live_engines
+        assert "erase_bob" in scpn_module._states
+        assert "erase_bob" in scpn_module._live_engines
+        assert scpn_module.erase_user_data("erase_alice") == 0
 
 
 class TestStep:

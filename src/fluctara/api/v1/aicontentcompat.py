@@ -84,6 +84,8 @@ STATE_BASIS = (
 
 
 class SessionIntent(StrEnum):
+    """Session intents supported by the template-based guided-script library."""
+
     RELAXATION = "relaxation"
     FOCUS = "focus"
     SLEEP = "sleep"
@@ -97,6 +99,8 @@ class SessionIntent(StrEnum):
 
 
 class ContentType(StrEnum):
+    """Script presentation types accepted by the guided-content compatibility routes."""
+
     GUIDED_MEDITATION = "guided_meditation"
     BREATHING_GUIDE = "breathing_guide"
     VISUALIZATION = "visualization"
@@ -108,6 +112,8 @@ class ContentType(StrEnum):
 
 
 class BiometricState(StrEnum):
+    """Client-reported threshold labels used by the guided-script template rules."""
+
     STRESSED = "stressed"
     ANXIOUS = "anxious"
     CALM = "calm"
@@ -225,6 +231,8 @@ class ContentGenerationRequest(BaseModel):
 
 
 class RealTimeAdaptation(BaseModel):
+    """Client-reported biometric values and segment cursor for a real-time adjustment check."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     biometric_context: BiometricContext
@@ -233,11 +241,15 @@ class RealTimeAdaptation(BaseModel):
 
 
 class DynamicMixRequest(BaseModel):
+    """Session intent and client-reported biometric values for catalogue mix weighting."""
+
     intent: SessionIntent
     biometric_context: BiometricContext
 
 
 class SessionStartQuery(BaseModel):
+    """Identifier of an owned generated script from which to open a session."""
+
     content_id: str
 
 
@@ -423,10 +435,6 @@ def generate_content(
     audio_parameters["voice_style"] = request.voice_style
     audio_parameters["pacing"] = request.pacing
     adaptation_points = [i for i, seg in enumerate(segments) if seg.get("adaptation_point")]
-    with _LOCK:
-        held = sum(1 for c in _content_store.values() if c["user_id"] == user_id)
-    if held >= MAX_CONTENT:
-        raise HTTPException(409, f"At most {MAX_CONTENT} generated scripts may be held")
     content = {
         "content_id": content_id,
         "user_id": user_id,
@@ -451,6 +459,9 @@ def generate_content(
         "method": SCRIPT_METHOD,
     }
     with _LOCK:
+        held = sum(1 for c in _content_store.values() if c["user_id"] == user_id)
+        if held >= MAX_CONTENT:
+            raise HTTPException(409, f"At most {MAX_CONTENT} generated scripts may be held")
         _content_store[content_id] = content
     return content
 
@@ -563,6 +574,7 @@ def dynamic_mix(
 
 @router.get("/content/{content_id}")
 def get_content(content_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return one generated script owned by the authenticated caller."""
     return _owned_content(content_id, user_id)
 
 
@@ -571,6 +583,7 @@ def start_session(
     payload: SessionStartQuery,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Open an active process-memory session on one of the caller's generated scripts."""
     with _LOCK:
         content = _owned_content(payload.content_id, user_id)
         open_sessions = sum(1 for s in _active_sessions.values() if s["user_id"] == user_id)
@@ -600,6 +613,7 @@ def complete_session(
     body: SessionCompleteBody | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Close an owned active session and report its elapsed duration."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         _active_sessions.pop(session_id, None)
@@ -620,6 +634,7 @@ def complete_session(
 
 @router.get("/templates")
 def get_templates() -> dict[str, Any]:
+    """List available session intents, script types, voice styles, and pacing options."""
     return {
         "intents": [i.value for i in SessionIntent],
         "content_types": [c.value for c in ContentType],
@@ -637,6 +652,7 @@ def get_templates() -> dict[str, Any]:
 
 @router.get("/state-mapping")
 def get_state_mapping() -> dict[str, Any]:
+    """Return the product threshold rules mapping client-reported values to state labels."""
     return {
         "states": [s.value for s in BiometricState],
         "detection_criteria": {

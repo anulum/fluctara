@@ -70,6 +70,8 @@ STORAGE_NOTE = (
 
 
 class ConsentType(StrEnum):
+    """Consent categories accepted by the standalone data-collection compatibility routes."""
+
     RESEARCH = "research"
     ANALYTICS = "analytics"
     THIRD_PARTY = "third_party"
@@ -77,6 +79,8 @@ class ConsentType(StrEnum):
 
 
 class ExportFormat(StrEnum):
+    """Format labels accepted by the process-memory research outcome export route."""
+
     JSON = "json"
     CSV = "csv"
     NDJSON = "ndjson"
@@ -155,6 +159,7 @@ def record_consent(
     request: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a process-memory consent decision for the authenticated caller."""
     consent_type = _parse_consent(request.consent_type)
     granted_at = datetime.now(UTC)
     expires_at = (
@@ -185,6 +190,7 @@ def check_consent(
     consent_type: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return whether the caller holds an active process-memory consent for ``consent_type``."""
     # The path segment is ignored; a caller only ever reads their own consent.
     del path_user_id
     ct = _parse_consent(consent_type)
@@ -204,6 +210,7 @@ def revoke_consent(
     consent_type: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Revoke the caller's process-memory consent entry for ``consent_type``."""
     # The path segment is ignored; a caller only ever revokes their own consent.
     del path_user_id
     ct = _parse_consent(consent_type)
@@ -222,14 +229,7 @@ def record_outcome(
     request: OutcomeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    # Outcome recording requires active research consent.
-    if not _has_active_consent(user_id, ConsentType.RESEARCH):
-        return {"recorded": False, "reason": "No consent"}
-    with _LOCK:
-        if len(_outcomes.get(user_id, [])) >= MAX_OUTCOMES_PER_ACCOUNT:
-            raise HTTPException(
-                409, f"At most {MAX_OUTCOMES_PER_ACCOUNT} outcomes may be recorded here"
-            )
+    """Record one process-memory research outcome when the caller holds active research consent."""
     outcome_id = f"out_{uuid.uuid4().hex[:12]}"
     entry = {
         "outcome_id": outcome_id,
@@ -242,6 +242,13 @@ def record_outcome(
         "recorded_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
+        # Outcome recording requires active research consent under the same lock as the append.
+        if not _has_active_consent(user_id, ConsentType.RESEARCH):
+            return {"recorded": False, "reason": "No consent"}
+        if len(_outcomes.get(user_id, [])) >= MAX_OUTCOMES_PER_ACCOUNT:
+            raise HTTPException(
+                409, f"At most {MAX_OUTCOMES_PER_ACCOUNT} outcomes may be recorded here"
+            )
         _outcomes.setdefault(user_id, []).append(entry)
     return {"recorded": True, "outcome_id": outcome_id, "storage_note": STORAGE_NOTE}
 
@@ -253,6 +260,7 @@ def get_outcomes(
     days: int = Query(30, ge=1, le=3650),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List the caller's process-memory outcomes within the requested lookback window."""
     # The path segment is ignored; a caller only ever reads their own outcomes.
     del path_user_id
     cutoff = datetime.now(UTC) - timedelta(days=days)
@@ -274,11 +282,10 @@ def get_outcomes(
 @router.get("/statistics")
 def get_population_stats(_operator: str = Depends(require_operator)) -> dict[str, Any]:
     """Report the outcomes recorded here by measurement type; operators only."""
+    measurement_counts: dict[str, int] = {}
     with _LOCK:
         total_users = len(_outcomes)
         total_outcomes = sum(len(v) for v in _outcomes.values())
-    measurement_counts: dict[str, int] = {}
-    with _LOCK:
         for user_outcomes in _outcomes.values():
             for o in user_outcomes:
                 measurement_counts[o["measurement_type"]] = (
@@ -299,6 +306,7 @@ def export_research_data(
     include_outcomes: bool = Query(True),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Export the caller's process-memory outcomes within the requested lookback window."""
     # A research export is confined to the caller's own outcomes. The standalone
     # origin was single-tenant, so "export all" only ever meant the one user's
     # data; pooling every account's identifiable rows (user_id + value + context)

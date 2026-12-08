@@ -9,6 +9,10 @@
 
 from __future__ import annotations
 
+import threading
+from types import TracebackType
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -477,6 +481,45 @@ class TestStorageHonesty:
         assert body["scope"] == "data_collection_records_in_this_process"
         assert body["account_erasure_route"] == "/api/v1/privacy/rights/jobs"
 
+        alice = _client_as(client, "erase_alice")
+        bob = _client_as(client, "erase_bob")
+        assert (
+            alice.post(
+                "/api/v3/data/consent", json={"consent_type": "research", "granted": True}
+            ).status_code
+            == 200
+        )
+        assert (
+            alice.post(
+                "/api/v3/data/outcomes", json={"measurement_type": "mood", "value": 6.0}
+            ).status_code
+            == 200
+        )
+        assert (
+            alice.post(
+                "/api/v3/data/outcomes", json={"measurement_type": "focus", "value": 8.0}
+            ).status_code
+            == 200
+        )
+        assert (
+            bob.post(
+                "/api/v3/data/consent", json={"consent_type": "research", "granted": True}
+            ).status_code
+            == 200
+        )
+        assert (
+            bob.post(
+                "/api/v3/data/outcomes", json={"measurement_type": "mood", "value": 9.0}
+            ).status_code
+            == 200
+        )
+        assert data_module.erase_user_data("erase_alice") == 3
+        assert "erase_alice" not in data_module._consents
+        assert "erase_alice" not in data_module._outcomes
+        assert "erase_bob" in data_module._consents
+        assert len(data_module._outcomes["erase_bob"]) == 1
+        assert data_module.erase_user_data("erase_alice") == 0
+
     def test_outcomes_are_bounded(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -486,6 +529,154 @@ class TestStorageHonesty:
         outcome = {"measurement_type": "mood", "value": 7.0}
         assert client.post("/api/v3/data/outcomes", json=outcome).json()["recorded"] is True
         assert client.post("/api/v3/data/outcomes", json=outcome).status_code == 409
+
+        monkeypatch.setattr(data_module, "MAX_OUTCOMES_PER_ACCOUNT", 1)
+        concurrent_user = "bounded_concurrent"
+        assert (
+            _client_as(client, concurrent_user)
+            .post("/api/v3/data/consent", json={"consent_type": "research", "granted": True})
+            .status_code
+            == 200
+        )
+
+        class _HoldTrackingRLock:
+            def __init__(self) -> None:
+                self._lock = threading.RLock()
+                self._depth = 0
+                self._owner: int | None = None
+                self._hold_id = 0
+
+            def acquire(self, blocking: bool = True, timeout: float = -1.0) -> bool:
+                acquired = (
+                    self._lock.acquire(blocking)
+                    if timeout < 0
+                    else self._lock.acquire(blocking, timeout)
+                )
+                if acquired:
+                    if self._depth == 0:
+                        self._hold_id += 1
+                        self._owner = threading.get_ident()
+                    self._depth += 1
+                return acquired
+
+            def release(self) -> None:
+                self._depth -= 1
+                if self._depth == 0:
+                    self._owner = None
+                self._lock.release()
+
+            def __enter__(self) -> bool:
+                return self.acquire()
+
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc_val: BaseException | None,
+                exc_tb: TracebackType | None,
+            ) -> None:
+                self.release()
+
+            def current_hold(self) -> int:
+                assert self._depth > 0 and self._owner == threading.get_ident(), (
+                    "data_module._LOCK must be held by the current thread"
+                )
+                return self._hold_id
+
+        proxy_lock = _HoldTrackingRLock()
+        monkeypatch.setattr(data_module, "_LOCK", proxy_lock)
+        events: list[tuple[int, str, int]] = []
+
+        class _PinnedConsentsStore:
+            def __init__(self, initial: dict[str, dict[str, dict[str, Any]]]) -> None:
+                self._inner: dict[str, dict[str, dict[str, Any]]] = dict(initial)
+
+            def get(
+                self,
+                key: str,
+                default: dict[str, dict[str, Any]] | None = None,
+            ) -> dict[str, dict[str, Any]]:
+                if key == concurrent_user:
+                    hid = proxy_lock.current_hold()
+                    events.append((threading.get_ident(), "consent", hid))
+                res = self._inner.get(key)
+                if res is not None:
+                    return res
+                return {} if default is None else default
+
+        class _PinnedOutcomesStore:
+            def __init__(self) -> None:
+                self._inner: dict[str, list[dict[str, Any]]] = {}
+
+            def get(
+                self,
+                key: str,
+                default: list[dict[str, Any]] | None = None,
+            ) -> list[dict[str, Any]]:
+                if key == concurrent_user:
+                    tid = threading.get_ident()
+                    hid = proxy_lock.current_hold()
+                    assert events and events[-1] == (tid, "consent", hid), (
+                        "data_module._LOCK was released between consent check and cap check"
+                    )
+                    events.append((tid, "cap", hid))
+                res = self._inner.get(key)
+                if res is not None:
+                    return res
+                return [] if default is None else default
+
+            def setdefault(
+                self,
+                key: str,
+                default: list[dict[str, Any]],
+            ) -> list[dict[str, Any]]:
+                if key == concurrent_user:
+                    tid = threading.get_ident()
+                    hid = proxy_lock.current_hold()
+                    assert len(events) >= 2 and events[-2:] == [
+                        (tid, "consent", hid),
+                        (tid, "cap", hid),
+                    ], "data_module._LOCK was released between consent/cap check and append"
+                    events.append((tid, "append", hid))
+                return self._inner.setdefault(key, default)
+
+            def __getitem__(self, key: str) -> list[dict[str, Any]]:
+                return self._inner[key]
+
+        pinned_consents = _PinnedConsentsStore(data_module._consents)
+        pinned_outcomes = _PinnedOutcomesStore()
+        monkeypatch.setattr(data_module, "_consents", pinned_consents)
+        monkeypatch.setattr(data_module, "_outcomes", pinned_outcomes)
+
+        barrier = threading.Barrier(2)
+        statuses: list[int] = []
+        status_lock = threading.Lock()
+        errors: list[BaseException] = []
+
+        def _worker() -> None:
+            local = _client_as(client, concurrent_user)
+            try:
+                barrier.wait(timeout=5.0)
+                resp = local.post("/api/v3/data/outcomes", json=outcome)
+                with status_lock:
+                    statuses.append(resp.status_code)
+            except BaseException as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=_worker, name=f"data-cap-{idx}") for idx in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=15.0)
+
+        assert not errors, f"Concurrent outcome cap errors: {errors!r}"
+        assert sorted(statuses) == [200, 409]
+        assert len(pinned_outcomes[concurrent_user]) == 1
+        consent_holds = [hid for _, step, hid in events if step == "consent"]
+        cap_holds = [hid for _, step, hid in events if step == "cap"]
+        append_holds = [hid for _, step, hid in events if step == "append"]
+        assert len(consent_holds) == 2 and len(set(consent_holds)) == 2
+        assert cap_holds == consent_holds
+        assert len(append_holds) == 1 and append_holds[0] in cap_holds
 
     def test_nested_context_is_refused(self, client: TestClient) -> None:
         """Context is flat, so a nested map never reaches the store."""

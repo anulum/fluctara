@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 
 
 class InitRequest(BaseModel):
+    """Initialisation parameters for the caller's 16-layer SCPN compatibility solver."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     dt: float = Field(default=0.01, gt=0.0, le=0.1)
     field_pressure: float = Field(default=0.1, ge=0.0, le=10.0)
@@ -59,11 +61,15 @@ class InitRequest(BaseModel):
 
 
 class EvolveRequest(BaseModel):
+    """Step count and integration method for advancing the caller's solver."""
+
     n_steps: int = Field(default=100, ge=1, le=10000)
     method: Literal["euler", "rk4"] = Field(default="rk4")
 
 
 class StateResponse(BaseModel):
+    """Snapshot of solver time, layer phases, global coherence, and audio parameters."""
+
     time: float
     phases: list[float]
     R_global: float
@@ -213,8 +219,11 @@ def _state_response_from_live(payload: dict[str, Any]) -> StateResponse:
 
 
 def _evolve_phases(state: dict[str, Any], n_steps: int) -> None:
-    """Closed-form phase evolution: each layer rotates at its intrinsic
-    frequency proportional to its index, modulated by field pressure."""
+    """Advance phases in closed form for ``n_steps`` intervals.
+
+    Each layer rotates at its index-weighted intrinsic frequency modulated by
+    field pressure.
+    """
     dt = state["dt"]
     field = state["field_pressure"]
     new_phases: list[float] = []
@@ -235,6 +244,7 @@ def _evolve_phases(state: dict[str, Any], n_steps: int) -> None:
 def init_solver(
     request: InitRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Initialise or reset the caller's per-account SCPN compatibility solver."""
     if request.initial_phases is not None and len(request.initial_phases) != _N_LAYERS:
         raise HTTPException(400, "initial_phases must have exactly 16 values")
     with _LOCK:
@@ -268,6 +278,7 @@ def init_solver(
 def evolve_solver(
     request: EvolveRequest, user_id: str = Depends(get_current_user_id)
 ) -> StateResponse:
+    """Advance the caller's SCPN compatibility solver by the requested step count."""
     with _LOCK:
         live_engine = _get_live_engine(user_id)
         if live_engine is not None:
@@ -297,6 +308,7 @@ def step_solver(
 
 @router.get("/state", response_model=StateResponse)
 def get_solver_state(user_id: str = Depends(get_current_user_id)) -> StateResponse:
+    """Return the current state of the caller's SCPN compatibility solver."""
     with _LOCK:
         live_engine = _get_live_engine(user_id)
         if live_engine is not None:

@@ -510,3 +510,52 @@ class TestAliases:
         )
         body = client.get("/api/v3/content/users/alice/playlists").json()
         assert body["count"] == 1
+
+        ear_alice = _as("erase_alice")
+        ear_bob = _as("erase_bob")
+        assert ear_alice.post("/api/v3/content/favorites/self/sleep_deep_01").status_code == 200
+        assert (
+            ear_alice.post(
+                "/api/v3/content/playlists",
+                json={"title": "Alice mix", "content_ids": ["sleep_deep_01"]},
+            ).status_code
+            == 200
+        )
+        assert (
+            ear_alice.post(
+                "/api/v3/content/play", json={"content_id": "sleep_deep_01", "rating": 1}
+            ).status_code
+            == 200
+        )
+        assert (
+            ear_alice.post(
+                "/api/v3/content/play", json={"content_id": "med_alpha_01", "rating": 2}
+            ).status_code
+            == 200
+        )
+        assert (
+            ear_bob.post(
+                "/api/v3/content/play", json={"content_id": "sleep_deep_01", "rating": 3}
+            ).status_code
+            == 200
+        )
+        assert (
+            ear_bob.post(
+                "/api/v3/content/play", json={"content_id": "focus_morning_01", "rating": 5}
+            ).status_code
+            == 200
+        )
+        content_module._user_ratings["retired_seed_01"] = {"erase_alice": 4}
+
+        assert content_module.erase_user_data("erase_alice") == 9
+        sleep_item = client.get("/api/v3/content/item/sleep_deep_01").json()
+        assert sleep_item["rating_count"] == 19
+        assert sleep_item["rating"] == round((4.7 * 18 + 3) / 19, 2)
+        assert content_module._user_ratings["sleep_deep_01"] == {"erase_bob": 3}
+        med_item = client.get("/api/v3/content/item/med_alpha_01").json()
+        assert med_item["rating_count"] == 26
+        assert med_item["rating"] == 4.9
+        assert "med_alpha_01" not in content_module._user_ratings
+        assert "retired_seed_01" not in content_module._user_ratings
+        assert content_module._user_ratings["focus_morning_01"] == {"erase_bob": 5}
+        assert content_module.erase_user_data("erase_alice") == 0
