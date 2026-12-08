@@ -43,6 +43,20 @@
   "components": [
     {
       "type": "library",
+      "bom-ref": "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
+      "name": "fluctara-dsp-core",
+      "version": "0.1.0",
+      "description": "Allocation-free #![no_std] real-time audio DSP kernels — oscillators, biquads, K-weighting, coloured/velvet-pink noise, and de-click parameter ramps",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "AGPL-3.0-or-later"
+        }
+      ],
+      "purl": "pkg:cargo/fluctara-dsp-core@0.1.0?download_url=file://../fluctara-dsp-core"
+    },
+    {
+      "type": "library",
       "bom-ref": "registry+https://github.com/rust-lang/crates.io-index#autocfg@1.5.1",
       "author": "Josh Stone <cuviper@gmail.com>",
       "name": "autocfg",
@@ -897,12 +911,20 @@
     {
       "ref": "path+file://fluctara-rs/crates/fluctara-analytics#0.1.0",
       "dependsOn": [
+        "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
         "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
         "registry+https://github.com/rust-lang/crates.io-index#rand@0.10.4",
         "registry+https://github.com/rust-lang/crates.io-index#rand_distr@0.6.0",
         "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229",
         "registry+https://github.com/rust-lang/crates.io-index#sha2@0.11.0",
         "registry+https://github.com/rust-lang/crates.io-index#thiserror@2.0.21"
+      ]
+    },
+    {
+      "ref": "path+file://fluctara-rs/crates/fluctara-dsp-core#0.1.0",
+      "dependsOn": [
+        "registry+https://github.com/rust-lang/crates.io-index#libm@0.2.16",
+        "registry+https://github.com/rust-lang/crates.io-index#serde@1.0.229"
       ]
     },
     {

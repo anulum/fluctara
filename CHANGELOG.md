@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security (2026-12-08 — serde_json 1.0.157)
+
+- **Three serde_json advisories closed.** RUSTSEC-2026-0649 (a `RawValue` deserialised from a map skips JSON validation), RUSTSEC-2026-0650 (parsing a `Value` from untrusted input can overflow the stack) and RUSTSEC-2026-0659 (a `bool` map key can give a non-UTF-8 error message), published 2026-12-06, affect 1.0.154. `Cargo.lock` moves to 1.0.157, the first release that fixes all three; `cargo audit` reports no vulnerability.
+- **Regenerated SBOMs.** The per-crate Rust SBOMs under `docs/trust/sbom/rust/` are regenerated with the pinned generator (`tools/rust_sbom.py generate`; check: 20 crates, 936 components). This also adds `fluctara-dsp-core` to the signal, protocols, EVS, host-core and Python SBOMs: it has been a dependency of `fluctara-signal` since the FFT consolidation of 2026-12-04, after the SBOMs were last generated on 2026-11-29.
+- **WebAssembly engine.** Rebuilt with Rust 1.100.1 and wasm-pack 0.15.1 by the recorded recipe and recorded in `src/fluctara/static/wasm/PROVENANCE.json`. The main engine changes (579,993 to 580,461 bytes); the worklet is byte-identical (112,009 bytes). An independent rebuild reproduces both byte for byte.
+
 ### Added (2026-12-05 — The engine's dicts are checked against the stub's TypedDicts at run time)
 
 - `tests/unit/test_engine_typeddict_shapes.py` calls every engine member the stub types with a `TypedDict`, 55 in all, once with valid input. Each result must have exactly the declared keys, recursively, and every value a declared type. `mypy.stubtest` checks names, parameters and defaults, but not these keys, so before this test a binding that added, dropped or renamed a dict key passed CI while the stub was wrong.
