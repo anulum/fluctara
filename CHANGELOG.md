@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — One Playwright version across the CI locks)
+
+- The December lock refresh moved the browser job to Playwright 1.65.2, but the typing job kept a hand pin of 1.64.1 in `requirements-ci-typing-py3.12.in`, so mypy checked the end-to-end tests against an API that the browser job does not install. Both jobs now use Playwright 1.65.3, the newest release. The browser lock is regenerated with `--upgrade-package playwright`, so no other pin moves. The typing lock is regenerated with the command in its header. Playwright 1.65.3 no longer depends on `pyee`, so `pyee` leaves the typing lock.
+- `tools/check_environment_alignment.py` now also fails when two locks for the same interpreter pin one package at different versions; it compares package names in their normalised form. Locks for different interpreters may still differ. Agreeing overlaps are reported as one count line.
+
 ### Added (2026-12-07 — Disposable purchase-to-download backend runtime for Chain C4)
 
 - Added the self-contained Chain C4 disposable real-backend runtime (`tests/e2e/serve_purchase_to_download_runtime.py`) for purchase-to-download browser chains, reusing `isolate_runtime_environment()` from `tests/e2e/disposable_runtime.py` so all inherited `FLUCTARA_*`, `POLAR_*`, `STRIPE_*`, `TERRA_*`, and `EMOTIV_*` provider, telemetry, breach-screening, and shared-store settings are removed before start.

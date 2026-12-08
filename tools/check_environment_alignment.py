@@ -22,6 +22,11 @@ decide what the answer should be — that is the dependency work's job under the
 full-chain and remote-alignment rules — it only refuses a repository that gives
 two answers at once.
 
+Two locks for the same interpreter that both pin a package must pin the same
+version: the jobs that install them test one product, so a package that is
+1.64.1 in the typing job and 1.65.2 in the browser job means one of the two jobs
+checks something that never ships. Locks for different interpreters may differ.
+
 It also checks the container's Rust toolchain against the workspace's own
 declared minimum, because a base image below `rust-version` cannot compile the
 workspace at all and no version-comparison of the two CI fields would notice.
@@ -156,6 +161,32 @@ def python_runtime_set(root: Path) -> DeclarationSet:
     return collected
 
 
+def lock_overlap_sets(root: Path) -> list[DeclarationSet]:
+    """Build one set per package that two locks of the same interpreter both pin.
+
+    Package names are compared in their normalised form (PEP 503), so
+    ``types_jsonschema`` and ``types-jsonschema`` are one package.
+    """
+    by_package: dict[tuple[str, str], DeclarationSet] = {}
+    for lock in sorted(root.glob("requirements-ci-*.txt")):
+        interpreter = re.search(r"py(\d+\.\d+)\.txt$", lock.name)
+        if interpreter is None:
+            continue
+        # Two groups, so findall yields (name, version) pairs; _find is typed for one group.
+        pins: list[tuple[str, str]] = re.findall(
+            r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)",
+            lock.read_text(encoding="utf-8"),
+            flags=re.MULTILINE,
+        )
+        for name, pin in pins:
+            key = (interpreter.group(1), re.sub(r"[-_.]+", "-", name).lower())
+            collected = by_package.setdefault(
+                key, DeclarationSet(f"{key[1]} in the Python {key[0]} locks")
+            )
+            collected.declarations.append(Declaration(lock.name, pin))
+    return [collected for collected in by_package.values() if len(collected.declarations) > 1]
+
+
 def msrv_problems(root: Path) -> list[str]:
     """Return a problem per base image below the workspace's declared minimum."""
     manifest = root / "fluctara-rs" / "Cargo.toml"
@@ -177,10 +208,16 @@ def msrv_problems(root: Path) -> list[str]:
     return problems
 
 
-def report(sets: list[DeclarationSet], msrv: list[str]) -> int:
-    """Print every declaration set; return a process exit status."""
+def report(sets: list[DeclarationSet], msrv: list[str], shared_pins: int | None = None) -> int:
+    """Print every declaration set; return a process exit status.
+
+    ``shared_pins`` counts the agreeing lock overlaps, which are summarised in one
+    line rather than listed one package at a time.
+    """
     print("Environment alignment gate")
     failed = False
+    if shared_pins is not None:
+        print(f"  OK    {shared_pins} packages pinned by several locks of one interpreter agree")
     for collected in sets:
         if collected.agrees:
             value = next(iter(collected.values), "—")
@@ -209,7 +246,10 @@ def main() -> int:
     sets = python_tool_sets(root)
     sets.append(rust_toolchain_set(root))
     sets.append(python_runtime_set(root))
-    return report([s for s in sets if s.declarations], msrv_problems(root))
+    overlaps = lock_overlap_sets(root)
+    sets.extend(collected for collected in overlaps if not collected.agrees)
+    shared = sum(1 for collected in overlaps if collected.agrees)
+    return report([s for s in sets if s.declarations], msrv_problems(root), shared)
 
 
 if __name__ == "__main__":

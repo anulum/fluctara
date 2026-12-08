@@ -15,6 +15,7 @@ import pytest
 from tools.check_environment_alignment import (
     Declaration,
     DeclarationSet,
+    lock_overlap_sets,
     msrv_problems,
     python_runtime_set,
     python_tool_sets,
@@ -153,6 +154,58 @@ def test_a_repository_without_the_rust_workspace_reports_nothing(tmp_path: Path)
     root = _repo(tmp_path)
     (root / "fluctara-rs" / "Cargo.toml").unlink()
     assert msrv_problems(root) == []
+
+
+def _lock(root: Path, name: str, *pins: str) -> None:
+    """Write a hash-lock-shaped file with one pin per line."""
+    (root / name).write_text(
+        "".join(f"{pin} \\\n    --hash=sha256:00\n" for pin in pins), encoding="utf-8"
+    )
+
+
+def test_two_locks_of_one_interpreter_pinning_a_package_two_ways_fail(tmp_path: Path) -> None:
+    """A lock refresh that leaves a hand pin behind splits one interpreter's jobs."""
+    _lock(tmp_path, "requirements-ci-browser-py3.12.txt", "playwright==1.65.2", "greenlet==3.5.6")
+    _lock(tmp_path, "requirements-ci-typing-py3.12.txt", "playwright==1.64.1", "greenlet==3.5.6")
+
+    sets = {collected.tool: collected for collected in lock_overlap_sets(tmp_path)}
+
+    assert sets["playwright in the Python 3.12 locks"].agrees is False
+    assert sets["playwright in the Python 3.12 locks"].values == {"1.64.1", "1.65.2"}
+    assert sets["greenlet in the Python 3.12 locks"].agrees is True
+
+
+def test_locks_of_different_interpreters_may_pin_different_versions(tmp_path: Path) -> None:
+    """The matrix spans interpreters, and a wheel may only exist for some of them."""
+    _lock(tmp_path, "requirements-ci-py3.11.txt", "numpy==2.3.5")
+    _lock(tmp_path, "requirements-ci-py3.13.txt", "numpy==2.5.5")
+
+    assert lock_overlap_sets(tmp_path) == []
+
+
+def test_package_names_are_compared_in_normalised_form(tmp_path: Path) -> None:
+    """An underscore and a hyphen name the same distribution."""
+    _lock(tmp_path, "requirements-ci-py3.12.txt", "types_jsonschema==4.26.0")
+    _lock(tmp_path, "requirements-ci-typing-py3.12.txt", "Types-JSONSchema==4.25.0")
+    _lock(tmp_path, "requirements-ci-notes.txt", "types-jsonschema==1.0")
+
+    (collected,) = lock_overlap_sets(tmp_path)
+
+    assert collected.tool == "types-jsonschema in the Python 3.12 locks"
+    assert {d.where for d in collected.declarations} == {
+        "requirements-ci-py3.12.txt",
+        "requirements-ci-typing-py3.12.txt",
+    }
+
+
+def test_agreeing_lock_overlaps_are_summarised_in_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Listing every shared pin would bury the one line that fails."""
+    assert report([], [], 117) == 0
+    assert (
+        "117 packages pinned by several locks of one interpreter agree" in capsys.readouterr().out
+    )
 
 
 def test_an_empty_declaration_set_reports_a_dash(
