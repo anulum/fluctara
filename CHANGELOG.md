@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — fluctara.com deploys again after the language editions)
+
+- **`pages.yml` builds and deploys in two jobs.** `site-build` validates, assembles and uploads the site; `deploy` runs `actions/deploy-pages` with `needs: site-build`, as in GitHub's Pages starter workflow. Since the language editions (a 1.6 MB artifact), deploy-pages in the uploading job found no artifact a second after its upload ("Found 0 artifact(s)") in three runs. The site stayed at its previous deployment.
+- **Tests and policy.** `tests/unit/test_pages_workflow_triggers.py` now derives the tools that trigger the workflow from every job's steps. With the split, reading only the deploy job left the trigger check vacuous; the guard test caught it. A new test pins the job order: deploy needs the build and only deploys. `tools/ci_workflow_policy.json` lists both jobs of the standalone site workflow.
+
 ### Fixed (2026-12-08 — CI on main after the v0.3.2 push)
 
 - **The pytest shards no longer collect the site's unittest modules.** `tests/website/` arrived with the language editions. It needs the site lock (`beautifulsoup4`) and runs in `pages.yml` with `unittest`, but the shard planner handed its two modules to eight pytest shards, whose collection failed. `tools/ci_test_shards.py` now leaves out `NON_PYTEST_TEST_DIRS` (`tests/website/`), so the plan holds 1,353 modules. `tests/conftest.py` sets `collect_ignore = ["website"]`, so a bare local `pytest` leaves them out as well. A unit test covers the exclusion.

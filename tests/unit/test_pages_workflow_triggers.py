@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — The site workflow runs whenever the code it validates with changes
-"""``.github/workflows/pages.yml`` must trigger on every tool its deploy job runs.
+"""``.github/workflows/pages.yml`` must trigger on every tool its jobs run.
 
 The site deploys only after its validators pass. A change to a module those
 validators import changes what "valid" means, so it must run the workflow too.
@@ -41,8 +41,10 @@ def _trigger_paths(workflow: dict[Any, Any]) -> set[str]:
 
 
 def _run_tools(workflow: dict[Any, Any]) -> set[Path]:
-    """Return the ``tools`` files the deploy job's steps run."""
-    run = "\n".join(step.get("run", "") for step in workflow["jobs"]["deploy"]["steps"])
+    """Return the ``tools`` files the steps of every job of the workflow run."""
+    run = "\n".join(
+        step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]
+    )
     files = {Path(path) for path in re.findall(r"python\s+(tools/[\w/]+\.py)", run)}
     files |= {
         Path(*module.split(".")).with_suffix(".py")
@@ -90,7 +92,7 @@ def _closure(start: set[Path]) -> set[Path]:
     return seen
 
 
-def test_the_deploy_job_runs_the_site_validators() -> None:
+def test_the_workflow_runs_the_site_validators() -> None:
     """The derivation sees the validators, so an empty set cannot pass silently."""
     run = _run_tools(_workflow())
     assert Path("tools/public_site_gate.py") in run
@@ -99,7 +101,7 @@ def test_the_deploy_job_runs_the_site_validators() -> None:
 
 
 def test_every_module_the_validators_load_triggers_the_workflow() -> None:
-    """A change to any tools module the deploy job loads runs the site workflow."""
+    """A change to any tools module the workflow's jobs load runs the site workflow."""
     workflow = _workflow()
     paths = _trigger_paths(workflow)
     missing = sorted(str(path) for path in _closure(_run_tools(workflow)) if str(path) not in paths)
@@ -111,3 +113,14 @@ def test_the_closure_follows_imports_beyond_the_first_level() -> None:
     run = _run_tools(_workflow())
     direct = set().union(*(_tools_imports(path) for path in run))
     assert _closure(run) - run - direct
+
+
+def test_the_deploy_job_publishes_only_the_finished_build() -> None:
+    """Deploy waits for the build job and only deploys, so it reads a committed artifact."""
+    jobs = _workflow()["jobs"]
+    assert jobs["deploy"]["needs"] == "site-build"
+    assert [step.get("uses", "").split("@")[0] for step in jobs["deploy"]["steps"]] == [
+        "actions/deploy-pages"
+    ]
+    uploads = [step.get("uses", "") for step in jobs["site-build"]["steps"]]
+    assert any(use.startswith("actions/upload-pages-artifact@") for use in uploads)

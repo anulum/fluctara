@@ -52,11 +52,12 @@ permissions:
   pages: write
   id-token: write
 jobs:
-  deploy:
+  # Build and deploy are separate jobs, as in GitHub's Pages starter workflow. Since the
+  # language editions (a 1.6 MB artifact), deploy-pages running in the uploading job saw no
+  # artifact a second after its upload ("Found 0 artifact(s)") in three runs; a deploy job
+  # that starts after the build job has finished reads the committed artifact.
+  site-build:
     runs-on: ubuntu-26.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (aligned with ci.yml, was floating v6)
       - name: Validate public catalogue
@@ -115,5 +116,12 @@ jobs:
           # v5 drops dot-directories by default; /.well-known/tdmrep.json carries
           # the text and data mining reservation and must be published.
           include-hidden-files: true
+  deploy:
+    needs: site-build
+    runs-on: ubuntu-26.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

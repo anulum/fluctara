@@ -82,7 +82,7 @@
       "taxonomy_category": 10,
       "workflow": ".github/workflows/pages.yml",
       "triggers": ["push", "workflow_dispatch"],
-      "jobs": ["deploy"]
+      "jobs": ["site-build", "deploy"]
     }
   ],
   "job_order": [
