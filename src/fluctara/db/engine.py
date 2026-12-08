@@ -21,6 +21,7 @@ import math
 import os
 import threading
 import weakref
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -90,8 +91,36 @@ def _default_db_url() -> str:
         return url
     path = os.environ.get("FLUCTARA_ORM_DB_PATH")
     if path:
-        return f"sqlite:///{path}"
+        return sqlite_url_for_path(path)
     return "sqlite:///fluctara.db"
+
+
+def sqlite_url_for_path(path: str | os.PathLike[str]) -> str:
+    """Return a SQLite URL that opens exactly the file at ``path``.
+
+    Formatting ``f"sqlite:///{path}"`` lets a ``?`` or ``#`` in the path start the
+    URL's query or fragment, so SQLite would open a truncated path, a different
+    file. The URL is built with :meth:`sqlalchemy.engine.URL.create`. When
+    SQLAlchemy cannot render that path back unchanged, the path goes in as a
+    SQLite file URI with ``uri=true``, which SQLite percent-decodes.
+
+    Parameters
+    ----------
+    path : str or os.PathLike of str
+        Database file, absolute or relative to the working directory.
+
+    Returns
+    -------
+    str
+        SQLAlchemy URL whose database is ``path``. An ordinary path renders as
+        ``sqlite:///<path>``.
+    """
+    database = Path(path)
+    url = URL.create("sqlite", database=database.as_posix())
+    rendered = url.render_as_string()
+    if make_url(rendered).database == url.database:
+        return rendered
+    return url.set(database=database.absolute().as_uri(), query={"uri": "true"}).render_as_string()
 
 
 def default_database_url() -> str:

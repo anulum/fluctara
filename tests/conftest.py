@@ -20,7 +20,6 @@ from tempfile import TemporaryDirectory
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy.engine import URL, make_url
 from starlette.types import ASGIApp
 
 from tests.thread_custody_support import (
@@ -46,14 +45,14 @@ collect_ignore = ["website"]
 
 
 def _sqlite_database_url(database: Path) -> str:
-    """Render a URL that preserves the full temporary database path."""
-    url = URL.create("sqlite", database=database.as_posix())
-    rendered = url.render_as_string()
-    if make_url(rendered).database == url.database:
-        return rendered
+    """Render a URL that preserves the full temporary database path.
 
-    # SQLAlchemy 2.0 can leave a path delimiter unescaped. SQLite decodes the file URI.
-    return url.set(database=database.as_uri(), query={"uri": "true"}).render_as_string()
+    The test session renders its URLs the way the service does, through
+    :func:`fluctara.db.engine.sqlite_url_for_path`.
+    """
+    from fluctara.db.engine import sqlite_url_for_path
+
+    return sqlite_url_for_path(database)
 
 
 def pytest_configure(config: pytest.Config) -> None:

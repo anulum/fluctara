@@ -14,6 +14,7 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, event, pool
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 
 config = context.config
@@ -30,7 +31,7 @@ db_url: str = (
     if isinstance(_explicit_db_url, str)
     else (
         os.environ.get("FLUCTARA_DB_URL")
-        or (f"sqlite:///{_orm_path}" if _orm_path else None)
+        or (sqlite_url_for_path(_orm_path) if _orm_path else None)
         or config.get_main_option("sqlalchemy.url")
         or "sqlite:///fluctara.db"
     )

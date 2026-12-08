@@ -72,9 +72,56 @@ def _pragma(session: Session, name: str) -> object:
     return session.execute(text(f"PRAGMA {name}")).scalar()
 
 
+@pytest.fixture
+def delimited_directory(tmp_path: Path) -> Path:
+    """Return a directory whose name carries URL delimiters.
+
+    A ``?`` or ``#`` in a path that is formatted into ``sqlite:///…`` starts the
+    URL's query or fragment, so SQLite opens a truncated path. Windows paths cannot
+    hold ``?``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Disposable parent directory.
+
+    Returns
+    -------
+    pathlib.Path
+        The created directory.
+    """
+    name = "url delimiters %3F#"
+    if os.name != "nt":
+        name += "?"
+    directory = tmp_path / name
+    directory.mkdir()
+    return directory
+
+
+def _opened_file(engine: Any) -> Path:
+    """Return the file the engine's ``main`` database is attached from.
+
+    Parameters
+    ----------
+    engine : sqlalchemy.Engine
+        Engine to connect through.
+
+    Returns
+    -------
+    pathlib.Path
+        Path SQLite reports for the ``main`` schema.
+    """
+    with engine.connect() as connection:
+        attached: object = connection.exec_driver_sql(
+            "SELECT file FROM pragma_database_list WHERE name = 'main'"
+        ).scalar_one()
+    assert isinstance(attached, str)
+    return Path(attached)
+
+
 def test_file_engine_enables_wal_fk_and_busy_timeout(tmp_path: Path, restore_engine: None) -> None:
     """File-backed SQLite engines enable foreign keys, busy timeout, and WAL."""
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    engine_mod.init_db(_sqlite_database_url(tmp_path / "fluctara.db"))
     session = engine_mod.get_session()
     try:
         assert _pragma(session, "foreign_keys") == 1
@@ -134,41 +181,58 @@ def test_pytest_database_url_keeps_literal_delimiters(
 
 
 def test_init_db_resolves_full_url_from_environment(
-    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+    delimited_directory: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``FLUCTARA_DB_URL`` takes precedence over ``FLUCTARA_ORM_DB_PATH``."""
     # FLUCTARA_DB_URL carries a complete SQLAlchemy URL and wins over the
     # path-only variable — a hardened service points the ORM store away from
     # its read-only working directory this way.
-    target = tmp_path / "orm-url.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{target}")
-    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(tmp_path / "ignored.db"))
+    target = delimited_directory / "orm-url.db"
+    ignored = delimited_directory / "ignored.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", _sqlite_database_url(target))
+    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(ignored))
     engine_mod.init_db()
     assert engine_mod._engine is not None
-    assert engine_mod._engine.url.database == str(target)
+    try:
+        assert _opened_file(engine_mod._engine).samefile(target)
+    finally:
+        engine_mod._engine.dispose()
+    assert not ignored.exists()
 
 
 def test_init_db_resolves_path_from_environment(
-    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+    delimited_directory: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``FLUCTARA_ORM_DB_PATH`` supplies the SQLite path when ``FLUCTARA_DB_URL`` is unset."""
-    target = tmp_path / "orm-path.db"
+    """``FLUCTARA_ORM_DB_PATH`` supplies the SQLite file when ``FLUCTARA_DB_URL`` is unset.
+
+    The path keeps its URL delimiters: the service opens that exact file, not a
+    truncated path.
+    """
+    target = delimited_directory / "orm-path.db"
     monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
     monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(target))
     engine_mod.init_db()
     assert engine_mod._engine is not None
-    assert engine_mod._engine.url.database == str(target)
+    try:
+        assert _opened_file(engine_mod._engine).samefile(target)
+    finally:
+        engine_mod._engine.dispose()
 
 
 def test_init_db_explicit_url_beats_environment(
-    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+    delimited_directory: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An explicit ``init_db(url)`` argument overrides environment variables."""
-    explicit = tmp_path / "explicit.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'env.db'}")
-    engine_mod.init_db(f"sqlite:///{explicit}")
+    explicit = delimited_directory / "explicit.db"
+    from_environment = delimited_directory / "env.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", _sqlite_database_url(from_environment))
+    engine_mod.init_db(_sqlite_database_url(explicit))
     assert engine_mod._engine is not None
-    assert engine_mod._engine.url.database == str(explicit)
+    try:
+        assert _opened_file(engine_mod._engine).samefile(explicit)
+    finally:
+        engine_mod._engine.dispose()
+    assert not from_environment.exists()
 
 
 def test_init_db_falls_back_to_relative_dev_default(
@@ -192,7 +256,7 @@ def test_file_engine_default_pool_exceeds_anyio_worker_limit(
     monkeypatch.delenv("FLUCTARA_DB_POOL_SIZE", raising=False)
     monkeypatch.delenv("FLUCTARA_DB_MAX_OVERFLOW", raising=False)
     monkeypatch.delenv("FLUCTARA_DB_POOL_TIMEOUT_S", raising=False)
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'pooled.db'}")
+    engine_mod.init_db(_sqlite_database_url(tmp_path / "pooled.db"))
     engine = engine_mod.get_engine()
     try:
         assert isinstance(engine.pool, QueuePool)
@@ -213,7 +277,7 @@ def test_file_engine_honours_pool_environment_overrides(
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "8")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "4")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "3.5")
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'custom_pool.db'}")
+    engine_mod.init_db(_sqlite_database_url(tmp_path / "custom_pool.db"))
     engine = engine_mod.get_engine()
     try:
         assert isinstance(engine.pool, QueuePool)
@@ -272,16 +336,16 @@ def test_file_engine_rejects_invalid_pool_environment_values(
     """Invalid pool sizing environment variables fail closed with ValueError."""
     monkeypatch.setenv(env_var, bad_value)
     with pytest.raises(ValueError, match=env_var):
-        engine_mod.init_db(f"sqlite:///{tmp_path / 'bad_pool.db'}")
+        engine_mod.init_db(_sqlite_database_url(tmp_path / "bad_pool.db"))
 
 
 def test_default_database_url_and_lazy_init_helpers(
-    tmp_path: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
+    delimited_directory: Path, restore_engine: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``default_database_url``, ``get_session``, and ``get_engine`` lazily initialise cleanly."""
-    target = tmp_path / "lazy.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{target}")
-    assert engine_mod.default_database_url() == f"sqlite:///{target}"
+    target = delimited_directory / "lazy.db"
+    monkeypatch.setenv("FLUCTARA_DB_URL", _sqlite_database_url(target))
+    assert engine_mod.default_database_url() == _sqlite_database_url(target)
 
     engine_mod._engine = None
     engine_mod._SessionLocal = None
@@ -297,7 +361,7 @@ def test_default_database_url_and_lazy_init_helpers(
     engine_mod._SessionLocal = None
     eng = engine_mod.get_engine()
     try:
-        assert eng.url.database == str(target)
+        assert _opened_file(eng).samefile(target)
     finally:
         eng.dispose()
 
@@ -391,7 +455,7 @@ def test_file_named_with_mode_memory_substring_keeps_queue_pool_and_wal(
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "3")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "4.5")
     tricky = tmp_path / "file-mode=memory-test.db"
-    engine_mod.init_db(f"sqlite:///{tricky}")
+    engine_mod.init_db(_sqlite_database_url(tricky))
     engine = engine_mod.get_engine()
     assert isinstance(engine.pool, QueuePool)
     assert engine.pool.size() == 7
@@ -454,6 +518,94 @@ def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
     assert db_engine._classify_sqlite_memory_url(
         URL.create("sqlite", database="file:embedded?mode=memory", query={"uri": "true"})
     ) == (True, True)
+
+
+def test_sqlite_url_for_an_ordinary_path_is_the_plain_form() -> None:
+    """A path without URL delimiters renders exactly as ``sqlite:///<path>``."""
+    assert (
+        engine_mod.sqlite_url_for_path("/var/lib/fluctara/app.sqlite3")
+        == "sqlite:////var/lib/fluctara/app.sqlite3"
+    )
+    assert engine_mod.sqlite_url_for_path(Path("fluctara.db")) == "sqlite:///fluctara.db"
+
+
+def test_sqlite_url_for_a_delimited_path_opens_that_file(delimited_directory: Path) -> None:
+    """A path with ``?``, ``#`` and an escaped delimiter opens the named file and no other.
+
+    Parameters
+    ----------
+    delimited_directory : pathlib.Path
+        Directory whose name carries URL delimiters.
+    """
+    target = delimited_directory / "named.db"
+    engine = create_engine(engine_mod.sqlite_url_for_path(target))
+    try:
+        assert _opened_file(engine).samefile(target)
+    finally:
+        engine.dispose()
+    assert sorted(path.name for path in delimited_directory.iterdir()) == ["named.db"]
+
+
+def test_sqlite_url_falls_back_to_a_file_uri_when_the_rendered_path_changes(
+    delimited_directory: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When SQLAlchemy cannot render the path back unchanged, a SQLite file URI keeps it.
+
+    SQLAlchemy 2.0 could leave a path delimiter unescaped, and the declared
+    dependency range still admits it. The stand-in parser reads the rendered URL
+    back with its path cut at the delimiter, as such a release did, so the
+    rendered form no longer names the file.
+
+    Parameters
+    ----------
+    delimited_directory : pathlib.Path
+        Directory whose name carries URL delimiters.
+    monkeypatch : pytest.MonkeyPatch
+        Fixture that restores the module's URL parser.
+    """
+
+    def truncating_parser(rendered: str) -> URL:
+        parsed = make_url(rendered)
+        return parsed.set(database=str(Path(str(parsed.database)).parent))
+
+    target = delimited_directory / "fallback.db"
+    monkeypatch.setattr(engine_mod, "make_url", truncating_parser)
+    url = engine_mod.sqlite_url_for_path(target)
+    monkeypatch.undo()
+
+    parsed = make_url(url)
+    assert parsed.query.get("uri") == "true"
+    assert parsed.database == target.absolute().as_uri()
+    engine = create_engine(url)
+    try:
+        assert _opened_file(engine).samefile(target)
+    finally:
+        engine.dispose()
+
+
+def test_sqlite_url_for_a_relative_delimited_path_opens_it_below_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative path with URL delimiters opens below the working directory.
+
+    On POSIX the ``?`` forces the file URI form, which anchors the relative path at
+    the working directory. Windows paths cannot hold ``?``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Working directory for the relative path.
+    monkeypatch : pytest.MonkeyPatch
+        Fixture that restores the working directory.
+    """
+    name = "relative %3F#" + ("?" if os.name != "nt" else "") + ".db"
+    monkeypatch.chdir(tmp_path)
+    engine = create_engine(engine_mod.sqlite_url_for_path(name))
+    try:
+        assert _opened_file(engine).samefile(tmp_path / name)
+    finally:
+        engine.dispose()
+    assert sorted(path.name for path in tmp_path.iterdir()) == [name]
 
 
 def test_pragma_module_restores_the_process_engine() -> None:

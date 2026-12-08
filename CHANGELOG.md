@@ -14,6 +14,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — the ORM path variable keeps the whole path)
+
+- **`FLUCTARA_ORM_DB_PATH` opens the named file.** The service formatted the path into `sqlite:///{path}`, so a `?` or `#` in it began the URL's query or fragment, and SQLite opened a truncated path, which is a different file. The migrations built the URL the same way. Both now use `fluctara.db.engine.sqlite_url_for_path`, which builds the URL with SQLAlchemy and keeps the full path. An ordinary path still renders as `sqlite:///<path>`.
+- **Fallback for older SQLAlchemy.** If a SQLAlchemy release in the declared range renders the path back changed, the function passes it as a SQLite file URI.
+- **Tests.**
+  - The test session's URL helper delegates to the function.
+  - Four pragma tests built their URLs by hand and failed when `TMPDIR` held a `?`. They now run in a directory whose name carries `?`, `#` and an escaped delimiter, and they check the file SQLite actually opened.
+  - New tests cover the plain form, a delimited path, a relative delimited path and the fallback.
+  - A migration test covers the path variable.
+  - The other pragma and migration tests that built file URLs by hand, and so wrote a stray database outside their temporary directory when `TMPDIR` held a `?`, now use the helper too.
+  - README and VALIDATION now give the unit-test count as 9,500+ (measured with `tools/repo_metrics.py`).
+
 ### Added (2026-12-08 — OSV-Scanner in the security workflow)
 
 - **New `osv-scan` job.** It installs OSV-Scanner 2.7.1 at a pinned commit through the Go checksum database, as for gitleaks and Actionlint. In one pass across ecosystems it scans every Python lock, `fluctara-rs/Cargo.lock` and the committed SBOMs against the OSV database.
