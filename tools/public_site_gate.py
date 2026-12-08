@@ -142,6 +142,8 @@ ALLOWED_EXTERNAL_HOSTS = {
     "fluctara.com",
     "orcid.org",
     "polar.sh",
+    "pmc.ncbi.nlm.nih.gov",
+    "www.cambridge.org",
     "www.anulum.li",
     "www.gnu.org",
 }
@@ -192,6 +194,9 @@ BYTE_BUDGETS = {
     # the panel its own button opens without inheriting the landing page's
     # identity. landing.css fell from 35,898 to 29,879 bytes in the move.
     "css/preview.css": 12_000,
+    # The language selector and the type of translated pages, lifted out of main.css so the
+    # English site does not carry rules only the assembled language editions use.
+    "css/editions.css": 2_000,
     "js/boot.js": 500,
     "js/main.js": 20_000,
     "js/fx.js": 9_500,

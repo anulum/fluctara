@@ -21,6 +21,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Exercise Redis discard and dispatch guards through real application startup, pub/sub and authenticated ASGI sockets, retaining every received frame through an ordered sentinel. Verify native Redis child ownership, failed startup, graceful shutdown and forced reaping. Observe subscription readiness from zero subscribers through actual registration and delivery of the first frame.
 - The BLE transport scan is checked against real SDK device records, including the name filter and a missing name.
 
+### Added (2026-12-08 — Website language editions, share images and release discovery checks)
+
+- The Pages build assembles a separate deploy tree with `tools/public_locale_site.py`. Each source page can carry nine language editions (German, Slovak, French, Italian, Czech, Polish, Russian, Simplified Chinese and Japanese), with same-page language links, `hreflang` alternatives, localised structured data and a localised sitemap. An edition is published only when `operations/locales/publication.json` holds a review receipt that binds the exact source pages and the exact translation table. The receipts are empty, so the deploy stays English-only until each table passes native and specialist review. Programme names, addresses, numbers, dates and machine identifiers must survive translation unchanged.
+- `tools/public_share_cards.py` renders a 1200 × 630 share image for every page and edition, with script-appropriate fonts and line breaking. `tools/public_site_links.py` checks every local reference in the assembled tree. The assembler also re-verifies each page's canonical link, alternatives, share image, robots directive, CSP and the sitemap before the tree becomes deployable.
+- The programme catalogue gains a session-length filter (`js/catalogue-duration.js`), and the landing title, social titles and structured-data name now say "Binaural Beats and Structured Audio Sessions". The catalogue build refuses a release manifest whose minutes, measured beat or delivered digest disagree with the programme, or whose measurement is not finite.
+- The rules for the language selector and for translated pages live in `css/editions.css`, which only assembled pages that carry the selector link. `main.css` therefore stays inside its 40,000-byte budget.
+
+### Changed (2026-12-08 — Draft language tables cover every current page)
+
+- The nine draft tables in `operations/locales/` now cover all 42 current pages and the runtime labels: 1,891 entries each.
+  - **New strings:** the 455 strings per language added since 2026-12-01 (the sensory atlas, the explorer, evidence architecture and more) are drafted with the same local Argos models as the first drafts, run on our own machine. Text never goes to a hosted translation service.
+  - **Model releases:** recorded by SHA-256. The Russian, Chinese and Japanese models match the ones used for the first drafts.
+  - **Truncation:** these models drop a long input's last sentence and stop at an em dash. Each string is therefore translated one sentence and one dash-separated clause at a time.
+  - **Masked text:** citations, DOIs and currency codes are masked during translation and restored verbatim afterwards.
+  - **Re-drafted entries:** 483 earlier entries that had lost their ending (detected by their length against the source) are re-drafted the same way. Seventy-one keys no longer on the site are removed.
+  - **Publication:** every edition is still a draft for native and specialist review. `publication.json` approves none, so the deploy stays English-only.
+- Translation checks are now stricter:
+  - A DOI must survive verbatim.
+  - A three-place decimal with a comma (`0,047`) is no longer read as a thousands group.
+  - The set of strings to translate follows the assembly: it leaves out the English publication notice that an edition replaces, and includes the sentence that replaces it.
+- A full approved build of all nine editions in a scratch copy (420 pages) passes the assembler's CSP, canonical, alternative-link and sitemap checks and the link check (27,660 references).
+
+### Fixed (2026-12-08 — Statistics page CSP in assembled builds)
+
+- The assembler checked each page's CSP under its URL (`/statistics/`). The gate's per-page exception is keyed by source file, so the statistics page's `connect-src` to the application never matched, and every assembled build failed. The check now uses the source file, which is the same for every edition, and the error names the edition's address.
+
+### Changed (2026-12-08 — Pages job environment)
+
+- The Pages assembly step now runs on Python 3.12.16, like every other CI job, instead of the runner's system Python. Its hash-locked environment moves to `requirements-ci-site-py3.12.txt`, generated from `requirements-ci-site-py3.12.in` against the base CI lock, at Beautiful Soup 4.15.0, Pillow 13.0.0 and soupsieve 4.1.4. The typing job installs the same two libraries, so strict mypy covers the site tools and their tests.
+
 ### Fixed (2026-12-08 — One Playwright version across the CI locks)
 
 - The December lock refresh moved the browser job to Playwright 1.65.2, but the typing job kept a hand pin of 1.64.1 in `requirements-ci-typing-py3.12.in`, so mypy checked the end-to-end tests against an API that the browser job does not install. Both jobs now use Playwright 1.65.3, the newest release. The browser lock is regenerated with `--upgrade-package playwright`, so no other pin moves. The typing lock is regenerated with the command in its header. Playwright 1.65.3 no longer depends on `pyee`, so `pyee` leaves the typing lock.

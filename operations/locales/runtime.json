@@ -1,0 +1,33 @@
+{
+  "main.js": {
+    "'Switch to dark theme'": "Switch to dark theme",
+    "'Switch to light theme'": "Switch to light theme",
+    "'Close navigation'": "Close navigation",
+    "'Open navigation'": "Open navigation",
+    "'Copied'": "Copied",
+    "'Copy'": "Copy",
+    "'Error'": "Error",
+    "'Low'": "Low",
+    "'High'": "High",
+    "'Moderate'": "Moderate",
+    "'\\u25B6 Enable example audio'": "▶ Enable example audio",
+    "'\\u25A0 Stop example audio'": "■ Stop example audio",
+    "'Showing ' + visible + ' of ' + evidenceCards.length + ' records'": "Showing {visible} of {total} records"
+  },
+  "preview.js": {
+    "'These views pulse a centred 44% by 44% aperture (under 20% of the canvas; '\n          + 'under 10% of the full canvas per side in Bilateral). On uncalibrated browser displays, '\n          + 'profiles above 3 Hz are octave-folded to 1.5\\u20132.5 Hz. Pulsing light '\n          + 'can still provoke discomfort or seizures in photosensitive people, '\n          + 'including people who have never had one. Each button states its profile '\n          + 'and effective preview rate. Nothing starts until you choose one.'": "These views pulse a centred 44% by 44% aperture (under 20% of the canvas; under 10% of the full canvas per side in Bilateral). On uncalibrated browser displays, profiles above 3 Hz are octave-folded to 1.5–2.5 Hz. Pulsing light can still provoke discomfort or seizures in photosensitive people, including people who have never had one. Each button states its profile and effective preview rate. Nothing starts until you choose one.",
+    "'Preview'": "Preview",
+    "'Full screen'": "Full screen",
+    "'Leave full screen'": "Leave full screen",
+    "'Your system asks for reduced motion, so the flashing views stay off.'": "Your system asks for reduced motion, so the flashing views stay off.",
+    "'Audio preview unavailable — the media host could not be reached.'": "Audio preview unavailable — the media host could not be reached.",
+    "'Recorded excerpt unavailable from the media host. Audio visualisation is paused.'": "Recorded excerpt unavailable from the media host. Audio visualisation is paused.",
+    "'Drawn from the playing audio.'": "Drawn from the playing audio.",
+    "'Visual entrainment. Bounded sub-3 Hz aperture; starts only when you choose a profile.'": "Visual entrainment. Bounded sub-3 Hz aperture; starts only when you choose a profile.",
+    "'Computed plate figure. Not measured from this audio, and it does not follow the carrier.'": "Computed plate figure. Not measured from this audio, and it does not follow the carrier."
+  },
+  "share.js": {
+    "\"Copy the selected link, or choose Email a link.\"": "Copy the selected link, or choose Email a link.",
+    "\"Link copied.\"": "Link copied."
+  }
+}

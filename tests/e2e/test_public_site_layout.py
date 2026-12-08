@@ -645,3 +645,30 @@ def test_public_statistics_page_states_zero_cls_and_csp_boundary(
         assert csp_page_errors == []
     finally:
         ctx.close()
+
+
+def test_catalogue_duration_link_and_audio_only_sample(
+    public_page: Page, public_site_url: str
+) -> None:
+    """A duration link restores its selection and every listed offer has a native audio path."""
+    public_page.goto(public_site_url + "/programmes/?length=short")
+    selector = public_page.locator("#session-length")
+    assert selector.input_value() == "short"
+    for value in ("short", "medium", "long", "all"):
+        selector.select_option(value)
+        durations = public_page.locator(".offer-card:visible").evaluate_all(
+            "(cards) => cards.map(card => Number(card.dataset.minutes))"
+        )
+        assert durations
+        assert len(durations) == int(public_page.locator("#duration-filter output").inner_text())
+        assert all(
+            {"short": n <= 15, "medium": 15 < n <= 30, "long": n > 30, "all": True}[value]
+            for n in durations
+        )
+    assert len(durations) == 15
+    public_page.locator(".offer-card a[href$='/instant-calm/']").first.click()
+    sample = public_page.get_by_role("link", name="Open the audio sample without visuals")
+    assert sample.get_attribute("href") == public_page.locator(
+        ".offer-preview .preview-trigger"
+    ).get_attribute("data-preview-src")
+    assert public_page.locator("#technical-record code").count() == 2

@@ -5,7 +5,7 @@ on:
     # The full OpenAPI schema is deliberately NOT published (it would expose the
     # complete private API surface — routes, model shapes — of an unreleased
     # product). This workflow now deploys only the static marketing site under
-    # docs/site/, so it no longer needs a src/fluctara/** trigger or Python.
+    # docs/site/ with reviewed language editions and generated share images.
     paths:
       - 'docs/site/**'
       - 'schemas/fluctara.public-catalogue-publication.v1.schema.json'
@@ -14,6 +14,13 @@ on:
       - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
       - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
       - 'tools/public_catalogue_site.py'
+      - 'tools/public_locale_site.py'
+      - 'tools/public_site_links.py'
+      - 'tools/public_share_cards.py'
+      - 'requirements-ci-site-py3.12.in'
+      - 'requirements-ci-site-py3.12.txt'
+      - 'tests/website/**'
+      - 'operations/locales/**'
       - 'tools/public_offer_content.py'
       - 'tools/public_evidence_site.py'
       - 'tools/public_reliability_site.py'
@@ -87,10 +94,24 @@ jobs:
           python -m tools.public_search_operations self-test
       - name: Validate public site
         run: python tools/public_site_gate.py --site docs/site
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Assemble reviewed website and social images
+        run: |
+          if [ ! -r /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fi
+          python -m venv "$RUNNER_TEMP/site-env"
+          "$RUNNER_TEMP/site-env/bin/pip" install --require-hashes -r requirements-ci-site-py3.12.txt
+          "$RUNNER_TEMP/site-env/bin/python" -m unittest discover -s tests/website
+          "$RUNNER_TEMP/site-env/bin/python" -m tools.public_locale_site --output "$RUNNER_TEMP/fluctara-pages"
+          "$RUNNER_TEMP/site-env/bin/python" -m tools.public_site_links "$RUNNER_TEMP/fluctara-pages"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
-          path: docs/site
+          path: ${{ runner.temp }}/fluctara-pages
           # v5 drops dot-directories by default; /.well-known/tdmrep.json carries
           # the text and data mining reservation and must be published.
           include-hidden-files: true

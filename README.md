@@ -268,7 +268,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 | Python unit tests | <!-- metric:python_tests_unit -->9,400+<!-- /metric --> | pytest |
 | Python integration | <!-- metric:python_tests_integration -->7,200+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->190+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
-| Python, other (top-level and support modules) | <!-- metric:python_tests_other -->0<!-- /metric --> | pytest |
+| Python, other (top-level and support modules) | <!-- metric:python_tests_other -->12<!-- /metric --> | pytest |
 | **Total** | **<!-- metric:total_tests -->18,000+<!-- /metric -->** | |
 
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest

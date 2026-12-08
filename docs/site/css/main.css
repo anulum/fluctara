@@ -1081,3 +1081,7 @@ section > .container { position: relative; z-index: 1; }
 }
 .fx-dim { color: var(--accent-cyan); opacity: 0.55; }
 .fx-hide { visibility: hidden; }
+#duration-filter { margin-block: 1rem; }
+#duration-filter select { min-height: 44px; font: inherit; }
+#duration-filter output { margin-inline-start: .75rem; }
+.offer-card[hidden] { display: none; }

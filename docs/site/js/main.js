@@ -9,7 +9,6 @@
   'use strict';
 
   var reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var reducedMotion = reducedMotionQuery.matches;
   var navHeight = 64;
 
   try {
@@ -101,8 +100,8 @@
     syncNavigation(false);
   }
 
-  /* ── Fade-in on scroll ── */
-  if (!reducedMotion && 'IntersectionObserver' in window) {
+  /* Fade-in on scroll */
+  if (!reducedMotionQuery.matches && 'IntersectionObserver' in window) {
     var fadeEls = document.querySelectorAll('.fade-in');
     if (fadeEls.length) {
       document.documentElement.classList.add('js-motion');
@@ -118,14 +117,14 @@
     }
   }
 
-  /* ── Smooth scroll with nav offset ── */
+  /* Smooth scroll with nav offset */
   document.querySelectorAll('a[href^="#"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
       var target = document.querySelector(this.getAttribute('href'));
       if (target) {
         e.preventDefault();
         var top = target.getBoundingClientRect().top + window.scrollY - navHeight;
-        window.scrollTo({ top: top, behavior: reducedMotion ? 'auto' : 'smooth' });
+        window.scrollTo({ top: top, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
         if (this.classList.contains('skip-link')) {
           target.setAttribute('tabindex', '-1');
           target.focus({ preventScroll: true });
@@ -134,7 +133,7 @@
     });
   });
 
-  /* ── Debounced resize helper ── */
+  /* Debounced resize helper */
   var resizeTimer;
   var resizeCallbacks = [];
   window.addEventListener('resize', function () {
@@ -144,36 +143,55 @@
     }, 100);
   });
 
-  /* ── Visibility-aware rAF helper ── */
-  var animLoops = [];
-  var animRunning = true;
-  reducedMotionQuery.addEventListener('change', function (event) {
-    reducedMotion = event.matches;
-    animRunning = !reducedMotion && !document.hidden;
-    if (animRunning) animLoops.forEach(function (fn) { requestAnimationFrame(fn); });
-  });
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) {
-      animRunning = false;
-    } else {
-      animRunning = !reducedMotion;
-      animLoops.forEach(function (fn) { requestAnimationFrame(fn); });
-    }
-  });
+  /* Visibility-aware rAF helper */
+  function animateCanvas(element, paint) {
+    var frame = null;
+    var visible = !('IntersectionObserver' in window);
+    var lastPaint = null;
+    var elapsed = 0;
 
-  /* ── Hero canvas waveform ── */
+    function tick(now) {
+      if (lastPaint === null || now - lastPaint >= 1000 / 24) {
+        if (lastPaint !== null) elapsed += now - lastPaint;
+        paint(elapsed * 0.06);
+        lastPaint = now;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+
+    function sync() {
+      if (visible && !document.hidden && !reducedMotionQuery.matches) {
+        if (frame === null) frame = requestAnimationFrame(tick);
+      } else if (frame !== null) {
+        cancelAnimationFrame(frame);
+        frame = null;
+        lastPaint = null;
+      }
+    }
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        visible = entries[entries.length - 1].isIntersecting;
+        sync();
+      }).observe(element);
+    }
+    document.addEventListener('visibilitychange', sync);
+    reducedMotionQuery.addEventListener('change', sync);
+    sync();
+  }
+
+  /* Hero canvas waveform */
   var canvas = document.getElementById('hero-canvas')
     || document.getElementById('site-canvas');
-  if (canvas && !reducedMotion) {
+  if (canvas) {
     var ctx = canvas.getContext('2d');
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     var waves = [
       { freq: 0.008, amp: 0.25, speed: 0.015, alpha: 0.5 },
       { freq: 0.012, amp: 0.18, speed: -0.02, alpha: 0.35 },
       { freq: 0.006, amp: 0.3, speed: 0.01, alpha: 0.25 },
       { freq: 0.015, amp: 0.12, speed: -0.025, alpha: 0.2 }
     ];
-    var t = 0;
 
     function resize() {
       canvas.width = canvas.offsetWidth * dpr;
@@ -183,8 +201,7 @@
     resizeCallbacks.push(resize);
     resize();
 
-    function draw() {
-      if (!animRunning) return;
+    function draw(t) {
       var w = canvas.offsetWidth, h = canvas.offsetHeight;
       ctx.clearRect(0, 0, w, h);
       var waveBase = isLightTheme() ? 'rgba(2, 116, 182, ' : 'rgba(0, 212, 255, ';
@@ -198,14 +215,11 @@
         }
         ctx.stroke();
       });
-      t++;
-      requestAnimationFrame(draw);
     }
-    animLoops.push(draw);
-    draw();
+    animateCanvas(canvas, draw);
   }
 
-  /* ── Live Demo: coherence slider + WebAudio ── */
+  /* Live Demo: coherence slider + WebAudio */
   var demoCanvas = document.getElementById('demo-canvas');
   var slider = document.getElementById('coherence-slider');
   var valDisplay = document.getElementById('coherence-val');
@@ -219,7 +233,6 @@
     var dDpr = window.devicePixelRatio || 1;
     var coherence = 0.15;
     var audioCtx = null, oscL = null, oscR = null, gainNode = null, playing = false;
-    var dT = 0;
     var baseFreqs = [0.007, 0.011, 0.009, 0.013];
     var basePhases = [0, 1.8, 3.6, 5.2];
 
@@ -305,8 +318,7 @@
       window.addEventListener('pagehide', function () { stopAudio(true); retiring.slice().forEach(killG); });
     }
 
-    function drawDemo() {
-      if (!animRunning) return;
+    function drawDemo(dT) {
       var w = demoCanvas.offsetWidth, h = demoCanvas.offsetHeight;
       dCtx.clearRect(0, 0, w, h);
       var colors = isLightTheme()
@@ -328,16 +340,11 @@
         dCtx.fillStyle = (isLightTheme() ? 'rgba(2, 116, 182, ' : 'rgba(0, 212, 255, ') + ((coherence - 0.8) * 0.15) + ')';
         dCtx.fillRect(0, 0, w, h);
       }
-      dT++;
-      requestAnimationFrame(drawDemo);
     }
-    if (!reducedMotion) {
-      animLoops.push(drawDemo);
-      drawDemo();
-    }
+    animateCanvas(demoCanvas, drawDemo);
   }
 
-  /* ── Scroll progress bar ── */
+  /* Scroll progress bar */
   var progress = document.querySelector('.scroll-progress');
   if (progress) {
     window.addEventListener('scroll', function () {
@@ -346,7 +353,7 @@
     }, { passive: true });
   }
 
-  /* ── Copy-to-clipboard ── */
+  /* Copy-to-clipboard */
   document.querySelectorAll('.copy-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var block = btn.closest('.code-example, .cli-block, .code-block');
@@ -363,7 +370,7 @@
     });
   });
 
-  /* ── Protocol band filter ── */
+  /* Protocol band filter */
   var bandBtns = document.querySelectorAll('.band-filter');
   var protocolCards = document.querySelectorAll('.protocol-card');
   if (bandBtns.length && protocolCards.length) {
@@ -383,7 +390,7 @@
     });
   }
 
-  /* ── Table scroll hint ── */
+  /* Table scroll hint */
   document.querySelectorAll('.table-scroll-wrap').forEach(function (wrap) {
     var inner = wrap.querySelector('.table-scroll-inner') || wrap.children[0] || wrap;
     inner.addEventListener('scroll', function () {
@@ -391,7 +398,7 @@
     });
   });
 
-  /* ── Public Evidence Lens filter ── */
+  /* Public Evidence Lens filter */
   var evidenceButtons = document.querySelectorAll('[data-evidence-filter]');
   var evidenceCards = document.querySelectorAll('[data-evidence-card]');
   var evidenceStatus = document.getElementById('evidence-filter-status');
@@ -415,7 +422,7 @@
     });
   }
 
-  /* ── FAQ accordion ── */
+  /* FAQ accordion */
   document.querySelectorAll('.faq-q').forEach(function (q) {
     q.addEventListener('click', function () {
       var item = q.closest('.faq-item');
@@ -432,18 +439,18 @@
     });
   });
 
-  /* ── Back to top ── */
+  /* Back to top */
   var topBtn = document.getElementById('back-to-top');
   if (topBtn) {
     window.addEventListener('scroll', function () {
       topBtn.classList.toggle('visible', window.scrollY > window.innerHeight);
     }, { passive: true });
     topBtn.addEventListener('click', function () {
-      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+      window.scrollTo({ top: 0, behavior: reducedMotionQuery.matches ? 'auto' : 'smooth' });
     });
   }
 
-  /* ── Consent-safe conversion seam ──
+  /* Consent-safe conversion seam
      Emits an ephemeral first-party browser event only. No data is persisted,
      transmitted, fingerprinted, or sent to an analytics provider. */
   document.querySelectorAll('[data-conversion]').forEach(function (element) {
@@ -460,7 +467,7 @@
     });
   });
 
-  /* ── Legacy anchor forwarding ──
+  /* Legacy anchor forwarding
      The long-form sections used to live on the root page and were linked as
      fragments. They now have their own URLs. The anchors remain in the markup
      so a no-JS visitor still lands somewhere sensible; this sends everyone

@@ -63,6 +63,7 @@ path = [
     "requirements-ci-parquet-py3.11.txt",
     "requirements-ci-parquet-py3.12.txt",
     "requirements-ci-parquet-py3.13.txt",
+    "requirements-ci-site-py3.12.txt",
     "requirements-ci-sphinx-py3.12.txt",
     "requirements-ci-typing-py3.12.txt",
 ]

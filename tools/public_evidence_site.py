@@ -465,12 +465,26 @@ def render_index(inputs: EvidenceInputs) -> str:
     )
 
 
+def render_reference(reference: str) -> str:
+    """Preserve the reviewed citation text and make its HTTPS sources navigable."""
+    parts = re.split(r"(https://[^\s<>]+)", reference)
+    rendered = []
+    for index, part in enumerate(parts):
+        if index % 2:
+            address = part.rstrip(".,;")
+            url = escape(address, quote=True)
+            rendered.append(f'<a href="{url}">{url}</a>' + escape(part[len(address) :]))
+        else:
+            rendered.append(escape(part))
+    return "<li>" + "".join(rendered) + "</li>"
+
+
 def render_claim(claim: dict[str, Any]) -> str:
     """Render one exact reviewed evidence record."""
 
     canonical = f"https://fluctara.com/evidence/{claim['slug']}/"
     limitations = "".join(f"<li>{escape(value)}</li>" for value in claim["limitations"])
-    references = "".join(f"<li>{escape(value)}</li>" for value in claim["evidence_references"])
+    references = "".join(render_reference(value) for value in claim["evidence_references"])
     corrections = (
         "".join(
             f'<li><time datetime="{escape(item["corrected_at"], quote=True)}">{escape(item["corrected_at"])}</time><p>{escape(item["summary"])}</p><code>{escape(item["supersedes_digest"])}</code></li>'

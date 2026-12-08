@@ -15,6 +15,7 @@ import contextlib
 import copy
 import hashlib
 import json
+import math
 import re
 import sys
 import tempfile
@@ -177,6 +178,7 @@ class CatalogueInputs:
     previews: dict[str, Any] = field(default_factory=dict)
     offer_state: str = "preview"
     skus: dict[str, Any] = field(default_factory=dict)
+    releases: dict[str, Any] = field(default_factory=dict)
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -763,7 +765,7 @@ def render_build_offers(
             else ""
         )
         cards.append(
-            '<article class="offer-card">'
+            f'<article class="offer-card" data-minutes="{int(offer["minutes"])}">'
             '<div class="offer-card-head">'
             f'<h3><a href="{href}">{escape(str(offer["name"]))}</a></h3>'
             f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
@@ -793,6 +795,12 @@ def render_build_offers(
 <h2 id="offer-title">Fifteen ways in.</h2>
 <p>Programme names draw on listening occasions, contemplative imagery and modern tuning traditions. Each card explains what you will hear. Explore the phase plans and try their 30-second previews here. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
 </header>
+<script src="/js/catalogue-duration.js" defer></script>
+<div id="duration-filter" hidden>
+<label for="session-length">Session length</label>
+<select id="session-length"><option value="all">All durations</option><option value="short">Up to 15 minutes</option><option value="medium">16–30 minutes</option><option value="long">Over 30 minutes</option></select>
+<output for="session-length" aria-live="polite"></output>
+</div>
 <div class="intro-grid offer-grid">{"".join(cards)}</div>
 <p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
 </section>
@@ -1093,7 +1101,8 @@ def validate_previews(document: dict[str, Any]) -> dict[str, Any]:
             {"slug", "file", "phase_name", "phase_starts_at_minute", "beat_hz", "measured_beat_hz"},
             "previews.previews[]",
         )
-        if abs(float(entry["measured_beat_hz"]) - float(entry["beat_hz"])) > 0.01:
+        difference = float(entry["measured_beat_hz"]) - float(entry["beat_hz"])
+        if not math.isfinite(difference) or abs(difference) > 0.01:
             raise PublicationError(
                 f"previews.previews[{entry['slug']}]: measured beat does not match the declared one"
             )
@@ -1158,12 +1167,43 @@ def _render_inline_emphasis(text: str) -> str:
     return _INLINE_STRONG_RE.sub(r"<strong>\1</strong>", escape(text))
 
 
+def technical_record(
+    offer: dict[str, Any], preview: dict[str, Any] | None, release: dict[str, Any] | None
+) -> str:
+    """Show the public sample and delivered audio as distinct measured artefacts."""
+    if release is None:
+        return ""
+    if any(release[key] != offer[key] for key in ("slug", "minutes", "carrier_hz", "beat_hz")):
+        raise PublicationError("release measurements do not match the programme")
+    mp3 = release["formats"]["mp3_320_cbr"]
+    delivery_digest = require_digest(mp3["sha256"], "release MP3 digest")
+    measured = float(release["measured_beat_hz"])
+    if not math.isfinite(measured) or abs(measured - float(offer["beat_hz"])) > 0.1:
+        raise PublicationError("release measurement differs from the phase plan")
+    sample = ""
+    if preview is not None and "sha256" in preview:
+        digest = require_digest(preview["sha256"], "preview digest")
+        sample = (
+            f"<dt>Public preview MP3</dt><dd>{preview['seconds']:g} seconds. "
+            f"Measured beat: {float(preview['measured_beat_hz']):g} Hz. "
+            f"SHA-256: <code>{digest}</code></dd>"
+        )
+    return (
+        '<section class="container edition-record" id="technical-record"><h2>Edition record</h2>'
+        "<p>The sample and the complete download are separate renders. These measurements "
+        "describe the sound files.</p><dl>"
+        f"{sample}<dt>Complete programme MP3</dt><dd>Measured beat in the main phase: "
+        f"{measured:g} Hz. SHA-256: <code>{delivery_digest}</code></dd></dl></section>"
+    )
+
+
 def render_offer_page(
     offer: dict[str, Any],
     plan: dict[str, Any],
     preview: dict[str, Any] | None,
     state: str = "preview",
     sku: dict[str, Any] | None = None,
+    release: dict[str, Any] | None = None,
 ) -> str:
     """Render one offer's own page: what it is, its real plan, and its refusals."""
 
@@ -1189,6 +1229,9 @@ def render_offer_page(
             f"{escape(str(preview['phase_name']), quote=True)} phase, which begins "
             f'{float(preview["phase_starts_at_minute"]):g} minutes into the session." '
             f'data-preview-beat-hz="{beat}">Hear the main phase</button>'
+            '<p><a href="'
+            + escape(str(preview["file"]), quote=True)
+            + '">Open the audio sample without visuals</a></p>'
         )
         preview_note = (
             "Thirty seconds rendered at the parameters of the phase named above — not an "
@@ -1231,6 +1274,7 @@ def render_offer_page(
 <section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
 <section class="container offer-refusal"><h2>What this is</h2><p>{_render_inline_emphasis(copy.not_claimed)}</p></section>
 <section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICES[state])}</p></section>
+{technical_record(offer, preview, release)}
 {purchase}<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
 """
         # The panel the button opens. Without it the player's script returns on
@@ -1263,6 +1307,7 @@ def expected_pages(inputs: CatalogueInputs) -> dict[Path, str]:
             inputs.previews.get(slug),
             inputs.offer_state,
             inputs.skus.get(slug),
+            inputs.releases.get(slug),
         )
     if inputs.projection is None:
         return pages
@@ -1354,6 +1399,14 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
     previews = (
         validate_previews(load_json(args.previews)) if getattr(args, "previews", None) else {}
     )
+    releases = {}
+    if getattr(args, "offers", None):
+        manifest = args.offers.with_name("offer_releases.json")
+        if manifest.is_file():
+            entries = load_json(manifest)["releases"]
+            releases = {row["slug"]: row for row in entries}
+            if len(entries) != len(releases):
+                raise PublicationError("duplicate audio release")
     return replace(
         inputs,
         offers=offers,
@@ -1361,6 +1414,7 @@ def load_inputs(args: argparse.Namespace) -> CatalogueInputs:
         previews=previews,
         offer_state=offer_state,
         skus=skus,
+        releases=releases,
     )
 
 

@@ -231,7 +231,14 @@ def parse_page(path: Path) -> MetadataParser:
     return parser
 
 
-def validate_social(parser: MetadataParser, relative: str, canonical: str) -> None:
+def validate_social(
+    parser: MetadataParser,
+    relative: str,
+    canonical: str,
+    *,
+    image: str = SOCIAL_IMAGE,
+    alt: str = SOCIAL_IMAGE_ALT,
+) -> None:
     """Require complete and truthful Open Graph and Twitter metadata."""
 
     title = one(parser.titles, "title", relative)
@@ -248,10 +255,10 @@ def validate_social(parser: MetadataParser, relative: str, canonical: str) -> No
         "og:type": "website",
         "og:title": title,
         "og:url": canonical,
-        "og:image": SOCIAL_IMAGE,
+        "og:image": image,
         "og:image:width": str(SOCIAL_IMAGE_WIDTH),
         "og:image:height": str(SOCIAL_IMAGE_HEIGHT),
-        "og:image:alt": SOCIAL_IMAGE_ALT,
+        "og:image:alt": alt,
         "og:locale": "en_GB",
         "og:site_name": "Fluctara",
     }
@@ -261,8 +268,8 @@ def validate_social(parser: MetadataParser, relative: str, canonical: str) -> No
     expected_names = {
         "twitter:card": "summary_large_image",
         "twitter:title": title,
-        "twitter:image": SOCIAL_IMAGE,
-        "twitter:image:alt": SOCIAL_IMAGE_ALT,
+        "twitter:image": image,
+        "twitter:image:alt": alt,
     }
     for field, expected in expected_names.items():
         if one(parser.meta_names[field], field, relative) != expected:
@@ -371,7 +378,17 @@ def validate_page(site: Path, path: Path) -> PageRecord:
         raise SEOError(
             f"{relative}: draft noindex page cannot carry canonical, hreflang, or schema"
         )
-    validate_social(parser, relative, canonical)
+    if (site / "assets/cards/en").is_dir():
+        route = public_path(relative).strip("/").replace("/", "--").replace(".", "-") or "home"
+        card = f"assets/cards/en/{route}.png"
+        validate_social_image(site, card)
+        alt = one(parser.meta_properties["og:image:alt"], "og:image:alt", relative)
+        summary = one(parser.meta_properties["og:description"], "og:description", relative)
+        if not alt.endswith(". " + summary):
+            raise SEOError(f"{relative}: share image description must identify this page")
+        validate_social(parser, relative, canonical, image=f"{BASE_URL}/{card}", alt=alt)
+    else:
+        validate_social(parser, relative, canonical)
     return PageRecord(
         relative,
         canonical if expected_indexable else None,
@@ -381,18 +398,16 @@ def validate_page(site: Path, path: Path) -> PageRecord:
     )
 
 
-def validate_social_image(site: Path) -> None:
+def validate_social_image(site: Path, relative: str = "assets/screenshot.png") -> None:
     """Require the declared PNG dimensions to match the deployed image."""
 
-    path = site / "assets/screenshot.png"
+    path = site / relative
     header = path.read_bytes()[:24]
     if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
-        raise SEOError("assets/screenshot.png: expected a PNG with an IHDR header")
+        raise SEOError(f"{relative}: expected a PNG with an IHDR header")
     width, height = struct.unpack(">II", header[16:24])
     if (width, height) != (SOCIAL_IMAGE_WIDTH, SOCIAL_IMAGE_HEIGHT):
-        raise SEOError(
-            f"assets/screenshot.png: declared social dimensions do not match {width}x{height}"
-        )
+        raise SEOError(f"{relative}: declared social dimensions do not match {width}x{height}")
 
 
 def inventory(site: Path) -> list[PageRecord]:

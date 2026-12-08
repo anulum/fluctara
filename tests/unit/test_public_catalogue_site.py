@@ -1390,3 +1390,83 @@ def test_built_landing_rejects_changed_featured_plan_link(tmp_path: Path) -> Non
 
     with pytest.raises(PublicationError, match="featured sample plan link differs from catalogue"):
         validate_output(inputs, site)
+
+
+@pytest.fixture
+def measured_catalogue_args(tmp_path: Path) -> Namespace:
+    """Load the same source manifests as Pages and isolate mutable release data."""
+    offers = tmp_path / OFFERS_FIXTURE.name
+    shutil.copyfile(OFFERS_FIXTURE, offers)
+    release = OFFERS_FIXTURE.with_name("offer_releases.json")
+    shutil.copyfile(release, tmp_path / release.name)
+    return Namespace(
+        publication=SITE / "data/public_catalogue.json",
+        projection=None,
+        offers=offers,
+        phase_plans=PHASE_PLANS_FIXTURE,
+        previews=PREVIEWS_FIXTURE,
+        skus=ROOT / "operations/catalogue/offer_skus.json",
+        at="2026-12-01T00:00:00Z",
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("minutes", 999, "do not match the programme"),
+        ("measured_beat_hz", 999, "differs from the phase plan"),
+        ("measured_beat_hz", "NaN", "differs from the phase plan"),
+    ],
+)
+def test_build_rejects_mismatched_release_recapture(
+    tmp_path: Path, measured_catalogue_args: Namespace, field: str, value: int | str, error: str
+) -> None:
+    manifest = tmp_path / "offer_releases.json"
+    document = load_json(manifest)
+    document["releases"][0][field] = value
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(PublicationError, match=error):
+        build(load_inputs(measured_catalogue_args), tmp_path / "site")
+
+
+def test_catalogue_refuses_duplicate_audio_release(
+    tmp_path: Path, measured_catalogue_args: Namespace
+) -> None:
+    manifest = tmp_path / "offer_releases.json"
+    document = load_json(manifest)
+    document["releases"].append(document["releases"][0])
+    manifest.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(PublicationError, match="duplicate audio release"):
+        load_inputs(measured_catalogue_args)
+
+
+def test_edition_record_only_attributes_a_digest_to_the_file_it_identifies(
+    tmp_path: Path, measured_catalogue_args: Namespace
+) -> None:
+    previews = load_json(PREVIEWS_FIXTURE)
+    item = previews["previews"][0]
+    sample_digest = item.pop("sha256")
+    path = tmp_path / "previews.json"
+    path.write_text(json.dumps(previews), encoding="utf-8")
+    measured_catalogue_args.previews = path
+    inputs = load_inputs(measured_catalogue_args)
+    site = tmp_path / "site"
+    build(inputs, site)
+    validate_output(inputs, site)
+    slug = item["slug"]
+    html = (site / "programmes" / slug / "index.html").read_text(encoding="utf-8")
+    assert inputs.releases[slug]["formats"]["mp3_320_cbr"]["sha256"] in html
+    assert sample_digest not in html
+    assert "Public preview MP3</dt>" not in html
+
+
+def test_catalogue_refuses_nonfinite_sample_measurement(
+    tmp_path: Path, measured_catalogue_args: Namespace
+) -> None:
+    document = load_json(PREVIEWS_FIXTURE)
+    document["previews"][0]["measured_beat_hz"] = "NaN"
+    path = tmp_path / "previews.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    measured_catalogue_args.previews = path
+    with pytest.raises(PublicationError, match="measured beat does not match"):
+        load_inputs(measured_catalogue_args)
