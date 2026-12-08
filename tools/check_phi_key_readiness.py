@@ -25,6 +25,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 
 from fluctara import config
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import unseal
 
 _SEALED_ROW = text("SELECT data_json FROM generic_store WHERE data_json LIKE 'phi1:%' LIMIT 1")
@@ -43,7 +44,7 @@ def _database_url() -> URL | None:
         return make_url(raw)
     path = os.environ.get("FLUCTARA_ORM_DB_PATH")
     if path:
-        return make_url(f"sqlite:///{path}")
+        return make_url(sqlite_url_for_path(path))
     return None
 
 

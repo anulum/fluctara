@@ -21,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.ops.sqlite_backup import (
     BackupError,
     DatabaseSpec,
@@ -192,7 +193,7 @@ def _staging_environment(
     app_target = targets.get("app")
     if app_target is not None:
         env["FLUCTARA_DB_PATH"] = str(app_target)
-        env["FLUCTARA_DB_URL"] = f"sqlite:///{app_target}"
+        env["FLUCTARA_DB_URL"] = sqlite_url_for_path(app_target)
     auxiliary_env = {
         "auth": "FLUCTARA_AUTH_DB_PATH",
         "billing": "FLUCTARA_BILLING_DB_PATH",

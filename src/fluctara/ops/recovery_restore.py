@@ -29,6 +29,7 @@ from fluctara.contracts.recovery import (
     RecoveryReport,
     recovery_digest,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.ops.recovery_bundle import (
     BUNDLE_MARKER,
     RecoveryBundleError,
@@ -197,7 +198,7 @@ def _restore_entries(
         if entry.file_kind is BundleFileKind.SQLITE_DATABASE:
             if sqlite_integrity_check(destination) != "ok":
                 raise RecoveryDrillError("restored SQLite database failed integrity checking")
-            database_targets[entry.role] = f"sqlite:///{destination}"
+            database_targets[entry.role] = sqlite_url_for_path(destination)
         elif entry.file_kind is BundleFileKind.POSTGRES_ARCHIVE:
             source = database_sources.get(entry.role)
             if not isinstance(source, PostgreSQLDatabaseSource):

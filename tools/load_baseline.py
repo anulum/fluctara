@@ -236,6 +236,8 @@ def production_env(
     keys in :data:`REQUIRED_BEYOND_SETUP`, which production mode requires but the template
     lacks.
     """
+    from fluctara.db.engine import sqlite_url_for_path
+
     d = str(data_dir)
     return {
         "FLUCTARA_AUTH_SECRET": auth_secret,
@@ -244,7 +246,7 @@ def production_env(
         "FLUCTARA_TOKEN_ACCEPT_LEGACY_HMAC": "true",
         "FLUCTARA_PRODUCTION": "true",
         "FLUCTARA_DB_PATH": f"{d}/app.db",
-        "FLUCTARA_DB_URL": f"sqlite:///{d}/app.db",
+        "FLUCTARA_DB_URL": sqlite_url_for_path(data_dir / "app.db"),
         "FLUCTARA_AUTH_DB_PATH": f"{d}/auth.db",
         "FLUCTARA_BILLING_DB_PATH": f"{d}/billing.db",
         "FLUCTARA_MAIL_DB_PATH": f"{d}/mail.db",

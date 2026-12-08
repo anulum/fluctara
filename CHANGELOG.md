@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — operator tools build SQLite URLs from paths the same way)
+
+- **Same fix, four operator paths.** Four places still formatted a database path into `sqlite:///{path}`, which opens a truncated path when the path holds `?` or `#`. They now use `fluctara.db.engine.sqlite_url_for_path`:
+  - the recovery drill's restored databases, which the reconciliation checks open;
+  - the SQLite safety gate's `FLUCTARA_DB_URL` for the staged app database;
+  - the PHI key readiness probe's `FLUCTARA_ORM_DB_PATH`;
+  - the load baseline's production environment.
+- **Tests.** One test per place runs with a path that carries URL delimiters; the recovery drill test is parametrised over a plain and a delimited drill root. Reverting any of the four to the f-string fails its test. Ordinary paths render as before.
+
 ### Fixed (2026-12-08 — the ORM path variable keeps the whole path)
 
 - **`FLUCTARA_ORM_DB_PATH` opens the named file.** The service formatted the path into `sqlite:///{path}`, so a `?` or `#` in it began the URL's query or fragment, and SQLite opened a truncated path, which is a different file. The migrations built the URL the same way. Both now use `fluctara.db.engine.sqlite_url_for_path`, which builds the URL with SQLAlchemy and keeps the full path. An ordinary path still renders as `sqlite:///<path>`.

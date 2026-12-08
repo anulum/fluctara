@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -65,6 +66,44 @@ def test_run_sqlite_safety_gate_sets_staging_environment(tmp_path: Path) -> None
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
     assert "gate_seen" not in tables
+
+
+def test_staging_url_reaches_the_restored_app_database_despite_url_delimiters(
+    tmp_path: Path,
+) -> None:
+    """The migration command's ``FLUCTARA_DB_URL`` opens the staged copy, not a truncated path.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Parent of a gate root whose name carries URL delimiters (no ``?`` on Windows).
+    """
+    root = tmp_path / ("gate %3F#" + ("?" if os.name != "nt" else ""))
+    root.mkdir()
+    live = root / "live.db"
+    _create_db(live)
+
+    report = run_sqlite_safety_gate(
+        databases=[DatabaseSpec("app", live)],
+        backup_root=root / "backup",
+        staging_root=root / "staging",
+        migration_command=parse_command_spec(
+            f'{sys.executable} -c "import os; from sqlalchemy import create_engine; '
+            "engine=create_engine(os.environ['FLUCTARA_DB_URL']); "
+            "connection=engine.connect(); "
+            "connection.exec_driver_sql('CREATE TABLE url_seen (id INTEGER PRIMARY KEY)'); "
+            'connection.commit(); connection.close(); engine.dispose()"'
+        ),
+    )
+
+    staged = report.staging_targets["app"]
+    with sqlite3.connect(staged) as conn:
+        staged_tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+    assert "url_seen" in staged_tables
+    assert sorted(path.name for path in tmp_path.iterdir()) == [root.name]
 
 
 def test_run_sqlite_safety_gate_maps_auxiliary_roles_to_staging_env(

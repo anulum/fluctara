@@ -720,3 +720,27 @@ class TestRampAndMain:
         ]
         report = json.loads((tmp_path / "out" / "load_baseline.json").read_text())
         assert set(report["config"]["server_commands"]) == {"route_mix", "ws_fanout"}
+
+
+def test_production_env_url_opens_the_database_path_despite_url_delimiters(tmp_path: Path) -> None:
+    """``FLUCTARA_DB_URL`` and ``FLUCTARA_DB_PATH`` name one file despite ``?`` or ``#``.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Parent of a data directory whose name carries URL delimiters (no ``?`` on Windows).
+    """
+    from sqlalchemy import create_engine
+
+    data_dir = tmp_path / ("data %3F#" + ("?" if os.name != "nt" else ""))
+    data_dir.mkdir()
+    env = lb.production_env(data_dir, "s" * 64, "k" * 64, "p" * 64)
+    engine = create_engine(env["FLUCTARA_DB_URL"])
+    try:
+        with engine.connect() as connection:
+            attached: object = connection.exec_driver_sql(
+                "SELECT file FROM pragma_database_list WHERE name = 'main'"
+            ).scalar_one()
+    finally:
+        engine.dispose()
+    assert Path(str(attached)).samefile(env["FLUCTARA_DB_PATH"])

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import cast
 
@@ -17,13 +18,14 @@ from sqlalchemy import Table, create_engine
 from sqlalchemy.orm import Session
 from tools.check_phi_key_readiness import main
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import seal
 from fluctara.db.models import GenericStore
 
 
 def _database(path: Path, payload: str | None) -> None:
     """Create the production GenericStore schema with one sealed row or none."""
-    engine = create_engine(f"sqlite:///{path}")
+    engine = create_engine(sqlite_url_for_path(path))
     cast(Table, GenericStore.__table__).create(engine)
     with Session(engine) as session:
         if payload is not None:
@@ -147,3 +149,34 @@ def test_unqualified_postgresql_probe_cannot_report_ready(
 
     assert main() == 2
     assert "UNVERIFIED" in capsys.readouterr().out
+
+
+def test_the_path_variable_reaches_a_database_whose_path_carries_url_delimiters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``FLUCTARA_ORM_DB_PATH`` with ``?`` or ``#`` probes that database, not a truncated path.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Parent of a directory whose name carries URL delimiters (no ``?`` on Windows).
+    monkeypatch : pytest.MonkeyPatch
+        Fixture that sets the key and replaces the session URL with the path variable.
+    capsys : pytest.CaptureFixture[str]
+        Captures the probe's verdict.
+    """
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "phi-probe-test-key")
+    directory = tmp_path / ("phi %3F#" + ("?" if os.name != "nt" else ""))
+    directory.mkdir()
+    path = directory / "phi.db"
+    _database(path, seal("private-patient-record"))
+    monkeypatch.delenv("FLUCTARA_DB_URL", raising=False)
+    monkeypatch.setenv("FLUCTARA_ORM_DB_PATH", str(path))
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    before = path.read_bytes()
+
+    assert main() == 0
+
+    assert "READY_HERE" in capsys.readouterr().out
+    assert path.read_bytes() == before
+    assert sorted(item.name for item in tmp_path.iterdir()) == [directory.name]

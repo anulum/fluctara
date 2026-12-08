@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
@@ -292,12 +293,29 @@ def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FLUCTARA_PRIMARY_DATA_KEY", raising=False)
 
 
-def test_cli_backup_verify_restore_delivery_report_and_rollback(tmp_path: Path) -> None:
+#: A drill directory whose name carries URL delimiters; Windows paths cannot hold ``?``.
+DELIMITED_DRILL = "drill %3F#" + ("?" if os.name != "nt" else "")
+
+
+@pytest.mark.parametrize("drill_name", ["drill", DELIMITED_DRILL], ids=["plain", "delimited"])
+def test_cli_backup_verify_restore_delivery_report_and_rollback(
+    tmp_path: Path, drill_name: str
+) -> None:
+    """Bundle, verify, drill, report and roll back; the drill root may carry URL delimiters.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Disposable directory for the sources, bundle, drill and report.
+    drill_name : str
+        Name of the drill root. The delimited name proves the restored databases
+        are reconciled at their real paths.
+    """
     entitlement = _seed_commerce(tmp_path / "commerce.db", pending_tombstone=False)
     plan = _plan(tmp_path, entitlement)
     plan_path = tmp_path / "recovery-plan.json"
     bundle = tmp_path / "bundle"
-    drill = tmp_path / "drill"
+    drill = tmp_path / drill_name
     report = tmp_path / "report.json"
     _write_plan(plan_path, plan)
 
