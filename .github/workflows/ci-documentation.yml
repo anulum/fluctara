@@ -71,6 +71,10 @@ jobs:
         # navigation fails here rather than reaching a reader. The retained Sphinx tree
         # is built by the sphinx job below.
         run: mkdocs build --strict
+      - name: Prove the manual's llms.txt is current
+        # docs/manual/llms.txt indexes the manual only (owner decision 2026-12-08: the public
+        # site keeps its AI-crawler block); it is generated from the navigation above.
+        run: python tools/manual_llms_txt.py --check
       - name: Prove no internal-lane content reached the build
         run: |
           if grep -rl "docs/internal" build/manual >/dev/null 2>&1; then
