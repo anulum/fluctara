@@ -60,6 +60,13 @@ def test_discovery_finds_every_pytest_module_and_nothing_else(tmp_path: Path) ->
     assert shards.discover(root) == sorted(MODULES)
 
 
+def test_discovery_leaves_out_the_site_unittest_modules(tmp_path: Path) -> None:
+    """``tests/website`` runs in pages.yml with the site lock, so no pytest shard gets it."""
+    root = _repo(tmp_path, [*MODULES, "tests/website/test_editions.py"])
+    assert shards.discover(root) == sorted(MODULES)
+    assert shards.NON_PYTEST_TEST_DIRS == ("tests/website/",)
+
+
 def test_the_repository_inventory_is_every_tracked_test_module() -> None:
     """On this repository the planner discovers more than a thousand modules, all under tests."""
     inventory = shards.discover(REPO)

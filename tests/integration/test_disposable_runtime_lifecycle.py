@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from tests.e2e.disposable_runtime import disposable_runtime
+from tests.e2e.disposable_runtime import disposable_runtime, isolate_runtime_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIMES = (
@@ -195,3 +195,25 @@ def test_existing_bootstrap_symlink_preserves_target_and_link(tmp_path: Path) ->
         pytest.fail("An existing bootstrap symlink was incorrectly acquired")
     assert state.is_symlink() and target.read_bytes() == b"existing evidence\n"
     assert {p.name for p in tmp_path.iterdir()} == {state.name, target.name}
+
+
+def test_runtime_environment_isolation_strips_inherited_provider_variables() -> None:
+    """Inherited Fluctara and provider variables go, overrides win, other variables stay.
+
+    The returned names are the removed variables that the overrides did not set again, so a
+    runtime can report what it dropped from the caller's environment.
+    """
+    env = {
+        "FLUCTARA_AUTH_SECRET": "inherited",
+        "FLUCTARA_PORT": "1",
+        "STRIPE_API_KEY": "inherited",
+        "TERRA_DEV_ID": "inherited",
+        "PATH": "/usr/bin",
+        "HOME": "/home/x",
+    }
+    dropped = isolate_runtime_environment(env, {"FLUCTARA_PORT": "8822"})
+    assert env == {"FLUCTARA_PORT": "8822", "PATH": "/usr/bin", "HOME": "/home/x"}
+    assert dropped == ["FLUCTARA_AUTH_SECRET", "STRIPE_API_KEY", "TERRA_DEV_ID"]
+    custom = {"KEEP": "1", "DROP_ME": "x"}
+    assert isolate_runtime_environment(custom, {}, prefixes=("DROP_",)) == ["DROP_ME"]
+    assert custom == {"KEEP": "1"}

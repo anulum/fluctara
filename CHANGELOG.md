@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-08 — CI on main after the v0.3.2 push)
+
+- **The pytest shards no longer collect the site's unittest modules.** `tests/website/` arrived with the language editions. It needs the site lock (`beautifulsoup4`) and runs in `pages.yml` with `unittest`, but the shard planner handed its two modules to eight pytest shards, whose collection failed. `tools/ci_test_shards.py` now leaves out `NON_PYTEST_TEST_DIRS` (`tests/website/`), so the plan holds 1,353 modules. `tests/conftest.py` sets `collect_ignore = ["website"]`, so a bare local `pytest` leaves them out as well. A unit test covers the exclusion.
+- **The browser-fixture-lifetime gate is back at 100 %.** That job measures `tests/e2e/disposable_runtime.py` from its lifecycle test alone. The shared `isolate_runtime_environment` helper added for Chain C2 was covered only by a unit test. The lifecycle test now covers it: inherited Fluctara and provider variables are removed, overrides win, other variables stay, and custom prefixes apply.
+
 ## [0.3.2] — 2026-12-08
 
 A sensors, privacy and verification release. It closes three serde_json advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) by moving to 1.0.157. Open Bluetooth decoders arrive for core temperature (greenTEG CORE, Cosinuss) and for the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles, with more research hardware: Polar Verity Sense PPG and PPI, g.tec Unicorn Hybrid Black and Shimmer3 GSR+ through BrainFlow, research LSL profiles, surface EMG, Movella DOT, baropodometry, electrogastrography and sweat microfluidics. Consent-gated sockets now refuse with the same reasons as REST, the safety-flight export needs the biometric choice, and more stores fall under the privacy rights. Each EEG stream keeps its own sample rate through artefact conditioning. Four end-to-end chains run against disposable real backends, CI and the WebAssembly engine move to Rust 1.100.1, and fluctara.com gains language editions.

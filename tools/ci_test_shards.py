@@ -79,8 +79,16 @@ STRUCTURAL_CHANGE_SECONDS = 30.0
 _LANE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 
+#: Test directories that pytest does not run. ``tests/website`` holds the public site's
+#: ``unittest`` modules; they need the site lock (``beautifulsoup4``) and run in ``pages.yml``
+#: as ``python -m unittest discover -s tests/website`` in the site environment.
+NON_PYTEST_TEST_DIRS: tuple[str, ...] = ("tests/website/",)
+
+
 def discover(root: Path) -> list[str]:
     """Return every test module pytest collects under ``tests/``, sorted.
+
+    Modules under :data:`NON_PYTEST_TEST_DIRS` are left out: another workflow runs them.
 
     Parameters
     ----------
@@ -93,9 +101,10 @@ def discover(root: Path) -> list[str]:
         Repository-relative POSIX paths of ``test_*.py`` and ``*_test.py`` modules.
     """
     return sorted(
-        path.relative_to(root).as_posix()
+        name
         for path in (root / "tests").rglob("*.py")
         if path.name.startswith("test_") or path.name.endswith("_test.py")
+        if not (name := path.relative_to(root).as_posix()).startswith(NON_PYTEST_TEST_DIRS)
     )
 
 

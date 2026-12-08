@@ -41,6 +41,9 @@ import fluctara.audio.synthesizer as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
 from fluctara.server import create_app  # noqa: E402
 
+# The public site's unittest modules need the site lock and run in pages.yml, not here.
+collect_ignore = ["website"]
+
 
 def _sqlite_database_url(database: Path) -> str:
     """Render a URL that preserves the full temporary database path."""
