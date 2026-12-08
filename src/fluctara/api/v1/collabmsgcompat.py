@@ -65,6 +65,8 @@ router = APIRouter(prefix="/api/v3/collab-msg", tags=["collab-msg"])
 
 
 class ChannelType(StrEnum):
+    """Visibility and membership type of a compatibility channel."""
+
     PUBLIC = "public"
     PRIVATE = "private"
     DIRECT = "direct"
@@ -72,6 +74,8 @@ class ChannelType(StrEnum):
 
 
 class MessageType(StrEnum):
+    """Payload category of a process-memory channel message."""
+
     TEXT = "text"
     SYSTEM = "system"
     FILE = "file"
@@ -79,6 +83,8 @@ class MessageType(StrEnum):
 
 
 class PresenceStatus(StrEnum):
+    """Reported process-memory availability status of a user."""
+
     ONLINE = "online"
     AWAY = "away"
     BUSY = "busy"
@@ -86,6 +92,8 @@ class PresenceStatus(StrEnum):
 
 
 class NotificationLevel(StrEnum):
+    """Per-channel notification preference level stored in process memory."""
+
     ALL = "all"
     MENTIONS = "mentions"
     NONE = "none"
@@ -165,7 +173,7 @@ _PUBLICLY_READABLE_TYPES = frozenset({ChannelType.PUBLIC.value, ChannelType.ANNO
 
 
 def _can_read_channel(channel: dict[str, Any], user_id: str) -> bool:
-    """A channel is readable by its members; public/announcement channels by all.
+    """Return whether ``user_id`` may read ``channel`` (members, or any caller for open channels).
 
     Private and direct channels (DMs) are readable only by a member — their
     messages, member list, pins, presence and typing state must not leak to a
@@ -199,6 +207,8 @@ _UserId = Annotated[str, Field(min_length=1, max_length=200, pattern=r"\S")]
 
 
 class CreateChannelRequest(BaseModel):
+    """Parameters for creating a process-memory compatibility channel."""
+
     name: str = Field(..., min_length=1, max_length=200)
     channel_type: str
     description: str = ""
@@ -212,30 +222,42 @@ class InvitationRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    """Content and metadata for posting a process-memory channel message."""
+
     content: str = Field(..., min_length=1)
     message_type: str = "text"
     reply_to: str | None = None
 
 
 class EditMessageRequest(BaseModel):
+    """Replacement content for editing an existing channel message."""
+
     content: str = Field(..., min_length=1)
 
 
 class ReactionRequest(BaseModel):
+    """Emoji identifier to attach to a channel message."""
+
     emoji: str = Field(..., min_length=1)
 
 
 class SetPresenceRequest(BaseModel):
+    """Process-memory presence status update for the authenticated caller."""
+
     status: str
     status_text: str = ""
 
 
 class DMRequest(BaseModel):
+    """Target counterparty for opening or fetching a direct channel."""
+
     # user_b is the *other* party (a cross-reference); the caller is the token user.
     user_b: str = Field(..., min_length=1)
 
 
 class NotificationPrefRequest(BaseModel):
+    """Process-memory notification level and mute window for a channel."""
+
     channel_id: str = Field(..., min_length=1)
     level: str = "all"
     muted_until: str | None = None
@@ -353,6 +375,7 @@ def create_channel(
     request: CreateChannelRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a process-memory channel owned by the authenticated caller."""
     ct = _parse_channel_type(request.channel_type)
     channel = _build_channel(
         name=request.name,
@@ -374,17 +397,18 @@ def list_channels(
     include_archived: bool = Query(False),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List process-memory channels readable by the caller with optional filters."""
     ct: ChannelType | None = _parse_channel_type(channel_type) if channel_type else None
     with _LOCK:
         # A private/direct channel a caller is not a member of must not appear in
         # the directory (its name, members and metadata are confidential).
         results = [c for c in _channels.values() if _can_read_channel(c, user_id)]
-    if not include_archived:
-        results = [c for c in results if not c["archived"]]
-    if ct is not None:
-        results = [c for c in results if c["channel_type"] == ct.value]
-    if member_id is not None:
-        results = [c for c in results if member_id in c["members"]]
+        if not include_archived:
+            results = [c for c in results if not c["archived"]]
+        if ct is not None:
+            results = [c for c in results if c["channel_type"] == ct.value]
+        if member_id is not None:
+            results = [c for c in results if member_id in c["members"]]
     return {"channels": results, "count": len(results)}
 
 
@@ -393,6 +417,7 @@ def get_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return one process-memory channel readable by the caller, else 404."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -405,6 +430,7 @@ def join_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Add the caller to an open channel or an invited private channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         private = ch["channel_type"] == ChannelType.PRIVATE.value
@@ -517,6 +543,7 @@ def leave_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove the caller from a readable process-memory channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -533,6 +560,7 @@ def archive_channel(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Archive a process-memory channel when the caller is a member."""
     with _LOCK:
         ch = _require_channel(channel_id)
         # Archiving disables the channel (blocks sends) — a destructive action
@@ -549,6 +577,7 @@ def get_or_create_dm(
     request: DMRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return an existing direct channel with ``user_b`` or create one in process memory."""
     with _LOCK:
         for ch in _channels.values():
             if ch["channel_type"] == ChannelType.DIRECT.value and set(ch["members"]) == {
@@ -579,6 +608,7 @@ def send_message(
     request: SendMessageRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a process-memory message in an unarchived channel the caller belongs to."""
     mt = _parse_message_type(request.message_type)
     with _LOCK:
         ch = _require_channel(channel_id)
@@ -605,6 +635,7 @@ def get_channel_messages(
     before_id: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return recent non-deleted process-memory messages in a readable channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         # Message history is confidential to a private/direct channel's members.
@@ -631,6 +662,7 @@ def search_messages(
     channel_id: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Search process-memory messages in readable channels by substring (max 50)."""
     q = query.lower()
     with _LOCK:
         candidates = list(_messages.values())
@@ -657,6 +689,7 @@ def edit_message(
     request: EditMessageRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Edit the content of an undeleted process-memory message sent by the caller."""
     with _LOCK:
         msg = _require_message(message_id)
         if msg["sender_id"] != user_id or msg["deleted"]:
@@ -671,6 +704,7 @@ def delete_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Soft-delete a process-memory message sent by the caller."""
     with _LOCK:
         msg = _require_message(message_id)
         if msg["sender_id"] != user_id:
@@ -685,6 +719,7 @@ def add_reaction(
     request: ReactionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Attach an emoji reaction from the caller to a readable message."""
     with _LOCK:
         msg = _require_message(message_id)
         if msg["deleted"]:
@@ -706,6 +741,7 @@ def remove_reaction(
     emoji: str = Query(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove the caller's emoji reaction from a process-memory message."""
     with _LOCK:
         msg = _require_message(message_id)
         bucket = msg["reactions"].get(emoji)
@@ -722,6 +758,7 @@ def pin_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Pin an undeleted message inside a channel the caller belongs to."""
     with _LOCK:
         msg = _require_message(message_id)
         ch = _channels.get(msg["channel_id"])
@@ -743,6 +780,7 @@ def unpin_message(
     message_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Unpin a message inside a channel the caller belongs to."""
     with _LOCK:
         msg = _require_message(message_id)
         ch = _channels.get(msg["channel_id"])
@@ -761,6 +799,7 @@ def get_pinned_messages(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return pinned process-memory messages in a readable channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -779,6 +818,7 @@ def set_presence(
     request: SetPresenceRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the caller's process-memory presence status without push fan-out."""
     status = _parse_presence_status(request.status)
     with _LOCK:
         existing = _presence.get(user_id)
@@ -822,6 +862,7 @@ def get_channel_presence(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return recorded presence entries for members of a readable channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -836,6 +877,7 @@ def set_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark the caller as typing in a readable process-memory channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -853,6 +895,7 @@ def clear_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Clear the caller's process-memory typing indicator for a channel."""
     with _LOCK:
         bucket = _typing.get(channel_id)
         if bucket is not None and user_id in bucket:
@@ -865,6 +908,7 @@ def get_typing(
     channel_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return user identifiers currently marked typing in a readable channel."""
     with _LOCK:
         ch = _require_channel(channel_id)
         if not _can_read_channel(ch, user_id):
@@ -884,6 +928,7 @@ def set_notification_pref(
     request: NotificationPrefRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the caller's process-memory notification preference for a channel."""
     level = _parse_notification_level(request.level)
     pref = _build_pref(user_id, request.channel_id, level, request.muted_until)
     key = f"{user_id}:{request.channel_id}"
@@ -897,6 +942,7 @@ def get_user_prefs(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's process-memory channel notification preferences."""
     # Notification preferences are private; serve the token user's own prefs.
     del path_user_id
     with _LOCK:

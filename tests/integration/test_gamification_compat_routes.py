@@ -240,14 +240,15 @@ class TestAchievements:
         assert body["count"] == 0
 
     def test_non_numeric_statistic_is_400_and_writes_nothing(self, client: TestClient) -> None:
-        """A non-numeric statistic is refused before anything is recorded."""
-        response = client.post(
-            f"{_BASE}/achievements/check",
-            json={"user_id": "alice", "stats": {"sessions": "many"}},
-            headers=OPS,
-        )
-        assert response.status_code == 400
-        assert "stats['sessions']" in response.json()["detail"]
+        """A non-numeric or boolean statistic is refused before anything is recorded."""
+        for bad_value in ("many", True, False):
+            response = client.post(
+                f"{_BASE}/achievements/check",
+                json={"user_id": "alice", "stats": {"sessions": bad_value}},
+                headers=OPS,
+            )
+            assert response.status_code == 400
+            assert "stats['sessions']" in response.json()["detail"]
         assert "alice" not in gm_module._user_achievements
 
     def test_get_user_achievements(self, client: TestClient) -> None:
@@ -351,6 +352,7 @@ class TestChallenges:
         [
             ({"template_index": 99}, "Invalid template index"),
             ({"template_index": 0, "custom_goal": {"sessions": "lots"}}, "custom_goal['sessions']"),
+            ({"template_index": 0, "custom_goal": {"sessions": True}}, "custom_goal['sessions']"),
             ({"template_index": 0, "custom_goal": {"sessions": 0}}, "at least 1"),
         ],
     )
@@ -387,6 +389,8 @@ class TestChallenges:
         [
             (False, {}, "has not joined"),
             (True, {"sessions": "not-a-number"}, "progress_data['sessions']"),
+            (True, {"sessions": True}, "progress_data['sessions']"),
+            (True, {"sessions": False}, "progress_data['sessions']"),
             (True, {"sessions": -3}, "0 to 1000"),
             (True, {"sessions": 1001}, "0 to 1000"),
         ],
@@ -605,3 +609,46 @@ class TestSummary:
         assert body["progress"]["total_xp"] == 125
         assert body["achievements"]["earned"] == 1
         assert body["achievements"]["recent"]
+
+        # Direct erasure verification across every branch of erase_user_data.
+        assert gm_module.erase_user_data("erase_nobody") == 0
+        client.post(f"{_BASE}/leaderboard/update", json={"user_id": "alice", "username": "Alice"})
+        client.post(
+            f"{_BASE}/leaderboard/friends/add", json={"user_id": "alice", "friend_id": "bob"}
+        )
+        client.post(
+            f"{_BASE}/leaderboard/friends/add",
+            json={"user_id": "bob", "friend_id": "alice"},
+            headers=_as("bob"),
+        )
+        client.post(
+            f"{_BASE}/leaderboard/friends/add",
+            json={"user_id": "carol", "friend_id": "alice"},
+            headers=_as("carol"),
+        )
+        client.post(
+            f"{_BASE}/leaderboard/friends/add",
+            json={"user_id": "carol", "friend_id": "bob"},
+            headers=_as("carol"),
+        )
+        client.post(
+            f"{_BASE}/leaderboard/friends/add",
+            json={"user_id": "dave", "friend_id": "bob"},
+            headers=_as("dave"),
+        )
+        c_joined = _create_challenge(client)["challenge_id"]
+        c_unjoined = _create_challenge(client)["challenge_id"]
+        client.post(f"{_BASE}/challenges/{c_joined}/join", json={"user_id": "alice"})
+
+        removed = gm_module.erase_user_data("alice")
+        assert removed > 0
+        assert "alice" not in gm_module._progress
+        assert "alice" not in gm_module._user_achievements
+        assert "alice" not in gm_module._leaderboard
+        assert "alice" not in gm_module._friend_requests
+        assert "bob" not in gm_module._friend_requests
+        assert gm_module._friend_requests["carol"] == {"bob"}
+        assert gm_module._friend_requests["dave"] == {"bob"}
+        assert "alice" not in gm_module._challenges[c_joined]["participants"]
+        assert c_unjoined in gm_module._challenges
+        assert gm_module.erase_user_data("alice") == 0

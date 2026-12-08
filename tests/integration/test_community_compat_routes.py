@@ -18,6 +18,9 @@ participants) stay open; a user's private library is bound to the token.
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator, ValuesView
+from types import TracebackType
 from typing import Any
 
 import pytest
@@ -309,11 +312,167 @@ class TestMarketplace:
         assert body["protocol"]["protocol_id"].startswith("proto_")
         assert body["protocol"]["creator_id"] == "alice"
 
-    def test_share_increments_creator_count(self, client: TestClient) -> None:
-        _create_profile(client)
-        _share_protocol(client)
+    def test_share_increments_creator_count(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_profiles = cm_module._profiles
+        real_sessions = cm_module._sessions
+        checked_reads = 0
+
+        class _HoldTrackingRLock:
+            def __init__(self) -> None:
+                self._raw = threading.RLock()
+                self._depth = 0
+                self._owner: int | None = None
+
+            def __enter__(self) -> bool:
+                self._raw.acquire()
+                self._depth += 1
+                self._owner = threading.get_ident()
+                return True
+
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc_val: BaseException | None,
+                exc_tb: TracebackType | None,
+            ) -> None:
+                self._depth -= 1
+                if self._depth == 0:
+                    self._owner = None
+                self._raw.release()
+
+            def assert_held(self) -> None:
+                nonlocal checked_reads
+                assert self._depth > 0 and self._owner == threading.get_ident()
+                checked_reads += 1
+
+        proxy_lock = _HoldTrackingRLock()
+
+        class _LockPinnedSet(set[str]):
+            def __len__(self) -> int:
+                proxy_lock.assert_held()
+                return super().__len__()
+
+            def __contains__(self, item: object) -> bool:
+                proxy_lock.assert_held()
+                return super().__contains__(item)
+
+            def __iter__(self) -> Iterator[str]:
+                proxy_lock.assert_held()
+                return super().__iter__()
+
+        class _PinnedProfileDict(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                proxy_lock.assert_held()
+                return super().__getitem__(key)
+
+            def __setitem__(self, key: str, value: Any) -> None:
+                proxy_lock.assert_held()
+                super().__setitem__(key, value)
+
+        class _PinnedProfilesStore:
+            def get(self, key: str, default: dict[str, Any] | None = None) -> dict[str, Any] | None:
+                proxy_lock.assert_held()
+                return real_profiles.get(key, default)
+
+            def __contains__(self, key: object) -> bool:
+                proxy_lock.assert_held()
+                return key in real_profiles
+
+            def __getitem__(self, key: str) -> dict[str, Any]:
+                proxy_lock.assert_held()
+                return real_profiles[key]
+
+            def __setitem__(self, key: str, value: dict[str, Any]) -> None:
+                proxy_lock.assert_held()
+                value["followers"] = _LockPinnedSet(value["followers"])
+                value["following"] = _LockPinnedSet(value["following"])
+                real_profiles[key] = _PinnedProfileDict(value)
+
+            def values(self) -> ValuesView[dict[str, Any]]:
+                proxy_lock.assert_held()
+                return real_profiles.values()
+
+            def clear(self) -> None:
+                real_profiles.clear()
+
+        class _LockPinnedParticipantsDict(dict[str, str]):
+            def __len__(self) -> int:
+                proxy_lock.assert_held()
+                return super().__len__()
+
+            def __contains__(self, key: object) -> bool:
+                proxy_lock.assert_held()
+                return super().__contains__(key)
+
+            def __setitem__(self, key: str, value: str) -> None:
+                proxy_lock.assert_held()
+                super().__setitem__(key, value)
+
+        class _PinnedSessionDict(dict[str, Any]):
+            def __getitem__(self, key: str) -> Any:
+                proxy_lock.assert_held()
+                return super().__getitem__(key)
+
+            def __setitem__(self, key: str, value: Any) -> None:
+                proxy_lock.assert_held()
+                super().__setitem__(key, value)
+
+        class _PinnedSessionsStore:
+            def get(self, key: str, default: dict[str, Any] | None = None) -> dict[str, Any] | None:
+                proxy_lock.assert_held()
+                return real_sessions.get(key, default)
+
+            def __contains__(self, key: object) -> bool:
+                proxy_lock.assert_held()
+                return key in real_sessions
+
+            def __getitem__(self, key: str) -> dict[str, Any]:
+                proxy_lock.assert_held()
+                return real_sessions[key]
+
+            def __setitem__(self, key: str, value: dict[str, Any]) -> None:
+                proxy_lock.assert_held()
+                value["participants"] = _LockPinnedParticipantsDict(value["participants"])
+                real_sessions[key] = _PinnedSessionDict(value)
+
+            def values(self) -> ValuesView[dict[str, Any]]:
+                proxy_lock.assert_held()
+                return real_sessions.values()
+
+            def clear(self) -> None:
+                real_sessions.clear()
+
+        monkeypatch.setattr(cm_module, "_LOCK", proxy_lock)
+        monkeypatch.setattr(cm_module, "_profiles", _PinnedProfilesStore())
+        monkeypatch.setattr(cm_module, "_sessions", _PinnedSessionsStore())
+
+        created = _create_profile(client)
+        assert created["profile"]["display_name"] == "Alice"
+        updated = client.put(
+            "/api/v3/community/profile/alice", json={"specialties": ["meditation"]}
+        ).json()
+        assert updated["profile"]["role"] == "expert"
+        experts = client.get("/api/v3/community/experts", params={"specialty": "meditation"}).json()
+        assert experts["count"] == 1
+        shared = _share_protocol(client)
+        assert shared["protocol"]["creator_name"] == "Alice"
+        sess = _create_session(client)["session"]
+        assert sess["host_name"] == "Alice"
+        assert client.get("/api/v3/community/sessions/active").json()["count"] == 1
+        bob = _as("bob")
+        _create_profile(bob, display_name="Bob")
+        joined = bob.post(
+            f"/api/v3/community/sessions/{sess['session_id']}/join",
+            json={"user_name": "Ignored"},
+        ).json()
+        assert joined["session"]["participant_count"] == 2
+        chal = _create_challenge(client)["challenge"]
+        assert chal["creator_name"] == "Alice"
         prof = client.get("/api/v3/community/profile/alice").json()
         assert prof["protocols_shared"] == 1
+        assert checked_reads > 0
 
     def test_share_invalid_visibility_falls_back_to_private(self, client: TestClient) -> None:
         """An unknown visibility hides the share instead of opening it to every account."""
@@ -542,12 +701,19 @@ class TestSessions:
             },
         ).json()
         sid = r["session"]["session_id"]
-        _as("bob").post(f"/api/v3/community/sessions/{sid}/join", json={"user_name": "Bob"})
+        bob = _as("bob")
+        bob.post(f"/api/v3/community/sessions/{sid}/join", json={"user_name": "Bob"})
         r2 = _as("carol").post(
             f"/api/v3/community/sessions/{sid}/join",
             json={"user_name": "Carol"},
         )
         assert r2.status_code == 400
+        # An already-joined participant re-joining a full session succeeds idempotently.
+        _create_profile(bob, display_name="Bob Updated")
+        rejoin = bob.post(f"/api/v3/community/sessions/{sid}/join", json={"user_name": "Ignored"})
+        assert rejoin.status_code == 200
+        assert rejoin.json()["session"]["participant_count"] == 2
+        assert cm_module._sessions[sid]["participants"]["bob"] == "Bob Updated"
 
     def test_join_ended_400(self, client: TestClient) -> None:
         s = _create_session(client)
@@ -614,14 +780,31 @@ class TestSessions:
 
     def test_chat_send_and_get(self, client: TestClient) -> None:
         s = _create_session(client)
+        sid = s["session"]["session_id"]
+        bob = _as("bob")
+        assert (
+            bob.post(
+                f"/api/v3/community/sessions/{sid}/join", json={"user_name": "Bob"}
+            ).status_code
+            == 200
+        )
         client.post(
-            f"/api/v3/community/sessions/{s['session']['session_id']}/chat",
+            f"/api/v3/community/sessions/{sid}/chat",
             json={"user_name": "Alice", "content": "hi"},
         )
-        body = client.get(f"/api/v3/community/sessions/{s['session']['session_id']}/chat").json()
-        assert len(body["messages"]) == 1
-        assert body["messages"][0]["content"] == "hi"
-        assert body["messages"][0]["user_id"] == "alice"
+        bob.post(
+            f"/api/v3/community/sessions/{sid}/chat",
+            json={"user_name": "Bob", "content": "hello from peer"},
+        )
+        body = client.get(f"/api/v3/community/sessions/{sid}/chat").json()
+        bob_body = bob.get(f"/api/v3/community/sessions/{sid}/chat").json()
+        assert [m["content"] for m in body["messages"]] == ["hi", "hello from peer"]
+        for resp in (body, bob_body):
+            assert all("user_id" not in m for m in resp["messages"])
+            assert "alice" not in str(resp)
+            assert "bob" not in str(resp)
+        assert [m["is_you"] for m in body["messages"]] == [True, False]
+        assert [m["is_you"] for m in bob_body["messages"]] == [False, True]
 
     def test_chat_disabled_400(self, client: TestClient) -> None:
         s = _create_session(client, chat_enabled=False)
@@ -783,3 +966,79 @@ class TestChallenges:
             json={"progress": 1_000_001},
         )
         assert refused.status_code == 400
+
+        # Direct erasure verification across every branch of erase_user_data.
+        assert cm_module.erase_user_data("nobody") == 0
+        bob = _as("bob")
+        carol = _as("carol")
+        _create_profile(client, display_name="Alice")
+        _create_profile(bob, display_name="Bob")
+        _create_profile(carol, display_name="Carol")
+        client.post("/api/v3/community/profile/alice/follow/bob")
+        bob.post("/api/v3/community/profile/bob/follow/alice")
+
+        p_alice = _share_protocol(client, name="Alice Proto")["protocol"]["protocol_id"]
+        bob.post(f"/api/v3/community/marketplace/protocol/{p_alice}/download")
+        p_bob1 = _share_protocol(bob, name="Bob Proto 1")["protocol"]["protocol_id"]
+        p_bob2 = _share_protocol(bob, name="Bob Proto 2")["protocol"]["protocol_id"]
+        p_zero = _share_protocol(bob, name="Bob Zero Downloads")["protocol"]["protocol_id"]
+        p_carol = _share_protocol(carol, name="Carol Untouched")["protocol"]["protocol_id"]
+
+        client.post(f"/api/v3/community/marketplace/protocol/{p_bob1}/download")
+        cm_module._user_libraries["alice"].extend([p_zero, "proto_stale_missing"])
+        client.post(f"/api/v3/community/marketplace/protocol/{p_bob1}/like")
+        client.post(f"/api/v3/community/marketplace/protocol/{p_bob1}/rate", json={"rating": 5})
+        carol.post(f"/api/v3/community/marketplace/protocol/{p_bob1}/rate", json={"rating": 3})
+        client.post(f"/api/v3/community/marketplace/protocol/{p_bob2}/rate", json={"rating": 4})
+
+        s_alice = _create_session(client)["session"]["session_id"]
+        client.post(
+            f"/api/v3/community/sessions/{s_alice}/chat",
+            json={"user_name": "Alice", "content": "host msg"},
+        )
+        s_bob1 = _create_session(bob)["session"]["session_id"]
+        client.post(f"/api/v3/community/sessions/{s_bob1}/join", json={"user_name": "Alice"})
+        client.post(
+            f"/api/v3/community/sessions/{s_bob1}/chat",
+            json={"user_name": "Alice", "content": "alice chat"},
+        )
+        bob.post(
+            f"/api/v3/community/sessions/{s_bob1}/chat",
+            json={"user_name": "Bob", "content": "bob chat"},
+        )
+        s_bob2 = _create_session(bob)["session"]["session_id"]
+        bob.post(
+            f"/api/v3/community/sessions/{s_bob2}/chat",
+            json={"user_name": "Bob", "content": "bob only chat"},
+        )
+        s_bob3 = _create_session(bob)["session"]["session_id"]
+
+        c_bob1 = _create_challenge(bob)["challenge"]["challenge_id"]
+        client.post(f"/api/v3/community/challenges/{c_bob1}/join")
+        c_bob2 = _create_challenge(bob)["challenge"]["challenge_id"]
+
+        removed = cm_module.erase_user_data("alice")
+        assert removed > 0
+        assert "alice" not in cm_module._profiles
+        assert "alice" not in cm_module._profiles["bob"]["followers"]
+        assert "alice" not in cm_module._profiles["bob"]["following"]
+        assert "alice" not in cm_module._user_libraries
+        assert p_alice not in cm_module._protocols
+        assert p_alice not in cm_module._user_libraries["bob"]
+        assert cm_module._protocols[p_bob1]["downloads"] == 0
+        assert cm_module._protocols[p_zero]["downloads"] == 0
+        assert cm_module._protocols[p_bob1]["likes"] == 0
+        assert cm_module._protocols[p_bob1]["rating_count"] == 1
+        assert cm_module._protocols[p_bob1]["rating"] == pytest.approx(3.0)
+        assert cm_module._protocols[p_bob2]["rating_count"] == 0
+        assert cm_module._protocols[p_bob2]["rating"] == 0.0
+        assert p_carol in cm_module._protocols
+        assert s_alice not in cm_module._sessions
+        assert "alice" not in cm_module._sessions[s_bob1]["participants"]
+        assert [m["user_id"] for m in cm_module._session_chat[s_bob1]] == ["bob"]
+        assert [m["user_id"] for m in cm_module._session_chat[s_bob2]] == ["bob"]
+        assert cm_module._session_chat[s_bob3] == []
+        assert challenge_id not in cm_module._challenges
+        assert "alice" not in cm_module._challenges[c_bob1]["participants"]
+        assert c_bob2 in cm_module._challenges
+        assert cm_module.erase_user_data("alice") == 0

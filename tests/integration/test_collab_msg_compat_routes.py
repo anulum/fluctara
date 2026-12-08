@@ -983,3 +983,116 @@ class TestNotificationPrefs:
     def test_get_user_prefs_empty(self, client: TestClient) -> None:
         body = client.get("/api/v3/collab-msg/notifications/ghost").json()
         assert body == {"preferences": [], "count": 0}
+
+        # Direct erasure verification across every branch of erase_user_data.
+        bob = _as("bob")
+        carol = _as("carol")
+        ch_bob_only_typing = _create_channel(bob, name="bob-typing-only")
+        bob.post(f"/api/v3/collab-msg/channels/{ch_bob_only_typing['id']}/typing")
+        m_bob_only = _send_message(bob, ch_bob_only_typing["id"], content="bob only")
+        bob.post(
+            f"/api/v3/collab-msg/messages/{m_bob_only['id']}/reactions",
+            json={"emoji": "👍"},
+        )
+        assert cm_module.erase_user_data("nobody") == 0
+
+        # Presence & notification prefs for alice (erased) and bob (preserved).
+        client.post("/api/v3/collab-msg/presence", json={"status": "online"})
+        bob.post("/api/v3/collab-msg/presence", json={"status": "away"})
+        client.post("/api/v3/collab-msg/notifications", json={"channel_id": "ch_a", "level": "all"})
+        bob.post("/api/v3/collab-msg/notifications", json={"channel_id": "ch_b", "level": "none"})
+
+        # Typing buckets: only alice (emptied & removed), alice+bob (bob kept), only bob.
+        ch_alice_only_typing = _create_channel(bob, name="alice-typing-only")
+        client.post(f"/api/v3/collab-msg/channels/{ch_alice_only_typing['id']}/typing")
+        ch_shared = _create_channel(bob, name="shared-public")
+        client.post(f"/api/v3/collab-msg/channels/{ch_shared['id']}/join")
+        client.post(f"/api/v3/collab-msg/channels/{ch_shared['id']}/typing")
+        bob.post(f"/api/v3/collab-msg/channels/{ch_shared['id']}/typing")
+
+        # Dropped channels: alice-owned channel with message + DM created by bob with no messages.
+        ch_alice_owned = _create_channel(client, name="alice-owned")
+        m_alice_owned = _send_message(client, ch_alice_owned["id"], content="gone with channel")
+        dm_ch = bob.post("/api/v3/collab-msg/dm", json={"user_b": "alice"}).json()
+
+        # Surviving private channel where alice is invited (bob stays member -> channel survives).
+        ch_priv_survives = _create_channel(
+            bob, name="priv-survives", channel_type="private", members=["alice", "carol"]
+        )
+        # Private channel emptied on alice erasure WITH a message (bob left after sending).
+        ch_priv_reaped_msgs = _create_channel(
+            bob, name="priv-reaped-msgs", channel_type="private", members=["alice"]
+        )
+        client.post(f"/api/v3/collab-msg/channels/{ch_priv_reaped_msgs['id']}/join")
+        client.post(
+            f"/api/v3/collab-msg/channels/{ch_priv_reaped_msgs['id']}/invitations",
+            json={"user_id": "carol"},
+        )
+        m_priv_reaped = _send_message(bob, ch_priv_reaped_msgs["id"], content="orphan private msg")
+        bob.post(f"/api/v3/collab-msg/channels/{ch_priv_reaped_msgs['id']}/leave")
+        # Private channel emptied on alice erasure WITHOUT messages (0-iter mids loop).
+        ch_priv_reaped_empty = _create_channel(
+            bob, name="priv-reaped-empty", channel_type="private", members=["alice"]
+        )
+        client.post(f"/api/v3/collab-msg/channels/{ch_priv_reaped_empty['id']}/join")
+        bob.post(f"/api/v3/collab-msg/channels/{ch_priv_reaped_empty['id']}/leave")
+
+        # Sent messages in surviving channel: one pinned, one unpinned, plus an orphaned message.
+        m_pinned = _send_message(client, ch_shared["id"], content="alice pinned")
+        m_unpinned = _send_message(client, ch_shared["id"], content="alice unpinned")
+        client.post(f"/api/v3/collab-msg/messages/{m_pinned['id']}/pin")
+        cm_module._messages["msg_orphan_alice"] = {
+            "id": "msg_orphan_alice",
+            "channel_id": "ch_nonexistent",
+            "sender_id": "alice",
+            "content": "orphan",
+            "message_type": "text",
+            "reply_to": None,
+            "reactions": {},
+            "edited": False,
+            "deleted": False,
+            "created_at": "2026-01-01T00:00:00+00:00",
+        }
+
+        # Reactions on bob's surviving message: alice-only, alice+bob (bob kept), bob-only.
+        m_bob_shared = _send_message(bob, ch_shared["id"], content="bob shared")
+        client.post(
+            f"/api/v3/collab-msg/messages/{m_bob_shared['id']}/reactions", json={"emoji": "🔥"}
+        )
+        client.post(
+            f"/api/v3/collab-msg/messages/{m_bob_shared['id']}/reactions", json={"emoji": "🎉"}
+        )
+        bob.post(
+            f"/api/v3/collab-msg/messages/{m_bob_shared['id']}/reactions", json={"emoji": "🎉"}
+        )
+        bob.post(
+            f"/api/v3/collab-msg/messages/{m_bob_shared['id']}/reactions", json={"emoji": "👍"}
+        )
+        carol.post("/api/v3/collab-msg/presence", json={"status": "busy"})
+
+        removed = cm_module.erase_user_data("alice")
+        assert removed > 0
+        assert "alice" not in cm_module._presence
+        assert "bob" in cm_module._presence and "carol" in cm_module._presence
+        assert not any(p["user_id"] == "alice" for p in cm_module._notification_prefs.values())
+        assert any(p["user_id"] == "bob" for p in cm_module._notification_prefs.values())
+        assert ch_alice_only_typing["id"] not in cm_module._typing
+        assert list(cm_module._typing[ch_shared["id"]].keys()) == ["bob"]
+        assert ch_alice_owned["id"] not in cm_module._channels
+        assert m_alice_owned["id"] not in cm_module._messages
+        assert dm_ch["id"] not in cm_module._channels
+        assert "alice" not in cm_module._channels[ch_shared["id"]]["members"]
+        assert "alice" not in cm_module._channels[ch_priv_survives["id"]]["invited"]
+        assert "carol" in cm_module._channels[ch_priv_survives["id"]]["invited"]
+        assert ch_priv_reaped_msgs["id"] not in cm_module._channels
+        assert m_priv_reaped["id"] not in cm_module._messages
+        assert ch_priv_reaped_empty["id"] not in cm_module._channels
+        assert m_pinned["id"] not in cm_module._messages
+        assert m_pinned["id"] not in cm_module._channels[ch_shared["id"]]["pinned_message_ids"]
+        assert m_unpinned["id"] not in cm_module._messages
+        assert "msg_orphan_alice" not in cm_module._messages
+        assert cm_module._messages[m_bob_shared["id"]]["reactions"] == {
+            "🎉": ["bob"],
+            "👍": ["bob"],
+        }
+        assert cm_module.erase_user_data("alice") == 0

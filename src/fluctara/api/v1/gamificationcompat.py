@@ -89,11 +89,14 @@ def _client_int(value: Any, label: str) -> int:
     """Coerce a client-supplied value to int, answering 400 on a bad value.
 
     ``progress_data`` and ``custom_goal`` are ``dict[str, Any]``, so their values
-    are not coerced by Pydantic; a non-numeric value used to reach ``int(...)``
-    unguarded and surface as a 500. ``int(float("inf"))`` raises
-    ``OverflowError``, not ``ValueError`` — a JSON ``Infinity`` used to escape
-    the guard and surface as a 500.
+    are not coerced by Pydantic; a JSON boolean is refused instead of being read
+    as 1 or 0, a non-numeric value used to reach ``int(...)`` unguarded and
+    surface as a 500, and ``int(float("inf"))`` raises ``OverflowError``, not
+    ``ValueError`` — a JSON ``Infinity`` used to escape the guard and surface
+    as a 500.
     """
+    if isinstance(value, bool):
+        raise HTTPException(400, f"{label} must be an integer")
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError) as exc:

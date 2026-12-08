@@ -81,24 +81,32 @@ PROGRESS_SOURCE = "self_reported"
 
 
 class ProtocolVisibility(StrEnum):
+    """Audience visibility for a shared community protocol."""
+
     PRIVATE = "private"
     COMMUNITY = "community"
     PUBLIC = "public"
 
 
 class SessionMode(StrEnum):
+    """Coordination mode of a process-memory community group session."""
+
     SYNCHRONIZED = "synchronized"
     INDEPENDENT = "independent"
     GUIDED = "guided"
 
 
 class ChallengeType(StrEnum):
+    """Scope category of a process-memory community challenge."""
+
     INDIVIDUAL = "individual"
     TEAM = "team"
     COMMUNITY = "community"
 
 
 class CommunityRole(StrEnum):
+    """Role label assigned on a community profile."""
+
     MEMBER = "member"
     EXPERT = "expert"
     MODERATOR = "moderator"
@@ -371,6 +379,8 @@ class ChatMessageRequest(BaseModel):
 
 
 class CreateChallengeRequest(BaseModel):
+    """Parameters for creating a process-memory community challenge."""
+
     title: str = Field(..., min_length=1, max_length=100)
     description: str = Field("", max_length=500)
     challenge_type: str
@@ -389,6 +399,7 @@ def create_profile(
     request: ProfileCreateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a process-memory community profile for the authenticated caller."""
     with _LOCK:
         if user_id in _profiles:
             raise HTTPException(400, "Profile already exists")
@@ -408,11 +419,13 @@ def create_profile(
             "verified": False,
         }
         _profiles[user_id] = profile
-    return {"status": "created", "profile": _profile_view(profile)}
+        view = _profile_view(profile)
+    return {"status": "created", "profile": view}
 
 
 @router.get("/profile/{user_id}")
 def get_profile(user_id: str) -> dict[str, Any]:
+    """Return a public process-memory community profile by account identifier."""
     # Community profiles are public by design — any caller may view one.
     with _LOCK:
         profile = _require_profile(user_id)
@@ -425,6 +438,7 @@ def update_profile(
     request: ProfileUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update mutable fields on the authenticated caller's community profile."""
     # A profile can only be edited by its owner (the token user).
     del path_user_id
     with _LOCK:
@@ -439,7 +453,8 @@ def update_profile(
             profile["specialties"] = list(request.specialties)
             if profile["specialties"]:
                 profile["role"] = CommunityRole.EXPERT.value
-    return {"status": "updated", "profile": _profile_view(profile)}
+        view = _profile_view(profile)
+    return {"status": "updated", "profile": view}
 
 
 @router.post("/profile/{path_user_id}/follow/{target_id}")
@@ -448,6 +463,7 @@ def follow_user(
     target_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record the authenticated caller following ``target_id`` in process memory."""
     # The follower is the token user; target_id is the followed party (a reference).
     del path_user_id
     with _LOCK:
@@ -486,6 +502,7 @@ def unfollow_user(
     target_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Remove the caller's process-memory follow link to ``target_id``."""
     del path_user_id
     with _LOCK:
         actor = _profiles.get(user_id)
@@ -500,13 +517,15 @@ def unfollow_user(
 
 @router.get("/experts")
 def list_experts(specialty: str | None = Query(None)) -> dict[str, Any]:
+    """List community profiles marked as experts, optionally filtered by specialty."""
     with _LOCK:
         experts = [p for p in _profiles.values() if p["role"] == CommunityRole.EXPERT.value]
-    if specialty:
-        experts = [p for p in experts if specialty in p["specialties"]]
+        if specialty:
+            experts = [p for p in experts if specialty in p["specialties"]]
+        views = [_profile_view(e) for e in experts]
     return {
-        "experts": [_profile_view(e) for e in experts],
-        "count": len(experts),
+        "experts": views,
+        "count": len(views),
     }
 
 
@@ -520,32 +539,34 @@ def share_protocol(
     request: ShareProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Publish a protocol to the process-memory marketplace under the caller's profile name."""
     visibility = _parse_visibility(request.visibility or "community")
     protocol_id = _new_protocol_id()
-    protocol: dict[str, Any] = {
-        "protocol_id": protocol_id,
-        "creator_id": user_id,
-        "creator_name": _display_name(user_id),
-        "name": request.name,
-        "description": request.description,
-        "goal": request.goal,
-        "parameters": request.parameters,
-        "visibility": visibility.value,
-        "created_at": _now_iso(),
-        "downloads": 0,
-        "likes": 0,
-        "rating": 0.0,
-        "rating_count": 0,
-        "rating_sum": 0.0,
-        "tags": list(request.tags or []),
-    }
     with _LOCK:
+        protocol: dict[str, Any] = {
+            "protocol_id": protocol_id,
+            "creator_id": user_id,
+            "creator_name": _display_name(user_id),
+            "name": request.name,
+            "description": request.description,
+            "goal": request.goal,
+            "parameters": request.parameters,
+            "visibility": visibility.value,
+            "created_at": _now_iso(),
+            "downloads": 0,
+            "likes": 0,
+            "rating": 0.0,
+            "rating_count": 0,
+            "rating_sum": 0.0,
+            "tags": list(request.tags or []),
+        }
         _protocols[protocol_id] = protocol
         _protocol_likes[protocol_id] = set()
         _protocol_ratings[protocol_id] = {}
         if user_id in _profiles:
             _profiles[user_id]["protocols_shared"] += 1
-    return {"status": "shared", "protocol": _protocol_view(protocol)}
+        view = _protocol_view(protocol)
+    return {"status": "shared", "protocol": view}
 
 
 def _sort_protocols(items: list[dict[str, Any]], sort_by: str) -> list[dict[str, Any]]:
@@ -570,16 +591,17 @@ def browse_marketplace(
     """List the shared protocols the caller may see, filtered, sorted and paged."""
     with _LOCK:
         items = [p for p in _protocols.values() if protocol_visible_to(p, user_id)]
-    if goal:
-        items = [p for p in items if p["goal"] == goal]
-    if tags:
-        tag_list = [t.strip() for t in tags.split(",") if t.strip()]
-        items = [p for p in items if any(t in p["tags"] for t in tag_list)]
-    items = _sort_protocols(items, sort_by)
-    page = items[offset : offset + limit]
+        if goal:
+            items = [p for p in items if p["goal"] == goal]
+        if tags:
+            tag_list = [t.strip() for t in tags.split(",") if t.strip()]
+            items = [p for p in items if any(t in p["tags"] for t in tag_list)]
+        items = _sort_protocols(items, sort_by)
+        page = items[offset : offset + limit]
+        views = [_protocol_view(p) for p in page]
     return {
-        "protocols": [_protocol_view(p) for p in page],
-        "count": len(page),
+        "protocols": views,
+        "count": len(views),
         "offset": offset,
     }
 
@@ -608,10 +630,11 @@ def download_protocol(
         if protocol_id not in library:
             library.append(protocol_id)
             protocol["downloads"] += 1
+        downloads_count = protocol["downloads"]
     return {
         "status": "downloaded",
         "protocol_id": protocol_id,
-        "downloads": protocol["downloads"],
+        "downloads": downloads_count,
     }
 
 
@@ -620,6 +643,7 @@ def like_protocol(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record an idempotent like from the caller on a visible shared protocol."""
     with _LOCK:
         protocol = _require_protocol(protocol_id, user_id)
         likes = _protocol_likes.setdefault(protocol_id, set())
@@ -658,15 +682,16 @@ def get_user_library(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the authenticated caller's downloaded protocol library."""
     # A user's downloaded-protocol library is private to the token user.
     del path_user_id
     with _LOCK:
         ids = list(_user_libraries.get(user_id, []))
-        items = [_protocols[pid] for pid in ids if pid in _protocols]
+        views = [_protocol_view(_protocols[pid]) for pid in ids if pid in _protocols]
     return {
         "user_id": user_id,
-        "protocols": [_protocol_view(p) for p in items],
-        "count": len(items),
+        "protocols": views,
+        "count": len(views),
     }
 
 
@@ -680,6 +705,7 @@ def create_group_session(
     request: CreateSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a process-memory community group session hosted by the caller."""
     mode = _parse_session_mode(request.mode)
     scheduled_iso: str | None = None
     if request.scheduled_time:
@@ -689,26 +715,28 @@ def create_group_session(
             raise HTTPException(400, "Invalid scheduled_time format") from exc
         scheduled_iso = scheduled.isoformat()
     session_id = _new_session_id()
-    session = {
-        "session_id": session_id,
-        "host_id": user_id,
-        "host_name": _display_name(user_id),
-        "title": request.title,
-        "description": request.description,
-        "mode": mode.value,
-        "protocol": request.protocol,
-        "max_participants": request.max_participants,
-        "participants": {user_id: _display_name(user_id)},
-        "status": "scheduled" if scheduled_iso else "active",
-        "scheduled_time": scheduled_iso,
-        "started_at": None,
-        "chat_enabled": request.chat_enabled,
-        "video_enabled": request.video_enabled,
-    }
     with _LOCK:
+        host_name = _display_name(user_id)
+        session = {
+            "session_id": session_id,
+            "host_id": user_id,
+            "host_name": host_name,
+            "title": request.title,
+            "description": request.description,
+            "mode": mode.value,
+            "protocol": request.protocol,
+            "max_participants": request.max_participants,
+            "participants": {user_id: host_name},
+            "status": "scheduled" if scheduled_iso else "active",
+            "scheduled_time": scheduled_iso,
+            "started_at": None,
+            "chat_enabled": request.chat_enabled,
+            "video_enabled": request.video_enabled,
+        }
         _sessions[session_id] = session
         _session_chat[session_id] = []
-    return {"status": "created", "session": _session_view(session)}
+        view = _session_view(session)
+    return {"status": "created", "session": view}
 
 
 # Static /sessions/active and /sessions/scheduled registered BEFORE
@@ -717,20 +745,23 @@ def create_group_session(
 # the compat shim preserves explicit ordering.
 @router.get("/sessions/active")
 def list_active_sessions() -> dict[str, Any]:
+    """List currently active process-memory community group sessions."""
     with _LOCK:
-        items = [s for s in _sessions.values() if s["status"] == "active"]
-    return {"sessions": [_session_view(s) for s in items], "count": len(items)}
+        views = [_session_view(s) for s in _sessions.values() if s["status"] == "active"]
+    return {"sessions": views, "count": len(views)}
 
 
 @router.get("/sessions/scheduled")
 def list_scheduled_sessions() -> dict[str, Any]:
+    """List scheduled process-memory community group sessions."""
     with _LOCK:
-        items = [s for s in _sessions.values() if s["status"] == "scheduled"]
-    return {"sessions": [_session_view(s) for s in items], "count": len(items)}
+        views = [_session_view(s) for s in _sessions.values() if s["status"] == "scheduled"]
+    return {"sessions": views, "count": len(views)}
 
 
 @router.get("/sessions/{session_id}")
 def get_session(session_id: str) -> dict[str, Any]:
+    """Return one process-memory community group session, else 404."""
     with _LOCK:
         session = _require_session(session_id)
         return _session_view(session)
@@ -742,14 +773,19 @@ def join_session(
     request: JoinSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Join an active or scheduled group session when capacity allows or caller is already in."""
     with _LOCK:
         session = _require_session(session_id)
         if session["status"] not in ("active", "scheduled"):
             raise HTTPException(400, "Cannot join session (full or not available)")
-        if len(session["participants"]) >= session["max_participants"]:
+        if (
+            user_id not in session["participants"]
+            and len(session["participants"]) >= session["max_participants"]
+        ):
             raise HTTPException(400, "Cannot join session (full or not available)")
         session["participants"][user_id] = _display_name(user_id)
-    return {"status": "joined", "session": _session_view(session)}
+        view = _session_view(session)
+    return {"status": "joined", "session": view}
 
 
 @router.post("/sessions/{session_id}/leave")
@@ -758,6 +794,7 @@ def leave_session(
     user_id: str = Depends(get_current_user_id),
     user_name: str = Body("", embed=True),
 ) -> dict[str, Any]:
+    """Remove the caller from a process-memory community group session."""
     del user_name  # accepted for contract parity, not stored
     with _LOCK:
         session = _require_session(session_id)
@@ -772,6 +809,7 @@ def start_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Transition a scheduled group session to active when invoked by its host."""
     with _LOCK:
         session = _require_session(session_id)
         if session["host_id"] != user_id or session["status"] == "active":
@@ -786,6 +824,7 @@ def end_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark a process-memory community group session ended when invoked by its host."""
     with _LOCK:
         session = _require_session(session_id)
         if session["host_id"] != user_id:
@@ -800,6 +839,7 @@ def send_chat_message(
     request: ChatMessageRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Append a bounded process-memory chat message from a session participant."""
     with _LOCK:
         session = _require_session(session_id)
         if not session["chat_enabled"] or session["status"] == "ended":
@@ -834,28 +874,27 @@ def get_chat_messages(
     limit: int = Query(50, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    # Reading the chat history is gated on membership, symmetric with sending:
-    # a non-participant must not read a group session's messages (each of which
-    # carries the sender's account id). Session existence is already public via
-    # GET /sessions/{id}, so a 403 for a non-participant leaks nothing further.
+    """Return recent process-memory chat history for a session participant."""
+    # Reading the chat history is gated on membership, symmetric with sending,
+    # and serves display names with an is_you flag rather than raw account ids.
     with _LOCK:
         session = _require_session(session_id)
         if user_id not in session["participants"]:
             raise HTTPException(403, "Not a session participant")
-        messages = list(_session_chat.get(session_id, []))[-limit:]
-    return {
-        "session_id": session_id,
-        "messages": [
+        messages = [
             {
                 "message_id": m["message_id"],
-                "user_id": m["user_id"],
                 "user_name": m["user_name"],
                 "content": m["content"],
                 "timestamp": m["timestamp"],
                 "type": m["message_type"],
+                "is_you": m["user_id"] == user_id,
             }
-            for m in messages
-        ],
+            for m in _session_chat.get(session_id, [])[-limit:]
+        ]
+    return {
+        "session_id": session_id,
+        "messages": messages,
     }
 
 
@@ -869,6 +908,7 @@ def create_challenge(
     request: CreateChallengeRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a process-memory community challenge authored by the caller."""
     try:
         challenge_type = ChallengeType(request.challenge_type)
     except ValueError as exc:
@@ -891,7 +931,8 @@ def create_challenge(
     }
     with _LOCK:
         _challenges[challenge_id] = challenge
-    return {"status": "created", "challenge": _challenge_view(challenge, user_id)}
+        view = _challenge_view(challenge, user_id)
+    return {"status": "created", "challenge": view}
 
 
 # Static /challenges/active and /challenges/user/{user_id} registered
@@ -943,6 +984,7 @@ def join_challenge(
     challenge_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Enrol the caller in an active process-memory community challenge."""
     with _LOCK:
         challenge = _require_challenge(challenge_id)
         if challenge["status"] != "active":
