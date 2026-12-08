@@ -233,6 +233,27 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "unicorn_hybrid_black": {
+      "device_type": "unicorn_hybrid_black",
+      "display_name": "g.tec Unicorn Hybrid Black",
+      "category": "eeg",
+      "sample_rate": 250,
+      "eeg_channel_count": 8,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "g.tec medical engineering",
+        "url": "https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
+        "hint": "opens the manufacturer's site"
+      }
+    },
     "synthetic_hr": {
       "device_type": "synthetic_hr",
       "display_name": "Synthetic Heart Rate",
@@ -722,6 +743,28 @@
         "hint": "opens the manufacturer's site"
       }
     },
+    "shimmer3_gsr_plus": {
+      "device_type": "shimmer3_gsr_plus",
+      "display_name": "Shimmer3 GSR+",
+      "category": "biofeedback",
+      "sample_rate": 512,
+      "eeg_channel_count": 0,
+      "integration": "adapter_implemented_unqualified",
+      "public_status": "works_today",
+      "paths": [
+        {
+          "transport": "brainflow_local",
+          "status": "adapter_implemented_unqualified",
+          "requirement": "Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R."
+        }
+      ],
+      "manufacturer": {
+        "manufacturer": "Shimmer",
+        "url": "https://www.shimmersensing.com/",
+        "hint": "opens the manufacturer's site",
+        "model_note": "Only the original Shimmer3 GSR+ (hardware version 3) works; BrainFlow 5.24.0 refuses the current Shimmer3R."
+      }
+    },
     "heartmath": {
       "device_type": "heartmath",
       "display_name": "HeartMath",
@@ -858,12 +901,12 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 7,
+        "works_today": 8,
         "simulated": 1,
         "planned": 3
       },
-      "status_breakdown": "✓ 7 works today · ◈ 1 simulated · ○ 3 planned",
-      "callout_status": "✓7 · ◈1 · ○3",
+      "status_breakdown": "✓ 8 works today · ◈ 1 simulated · ○ 3 planned",
+      "callout_status": "✓8 · ◈1 · ○3",
       "has_simulated": true,
       "views": [
         "front",
@@ -1011,6 +1054,25 @@
           "manufacturer": {
             "manufacturer": "Neurosity",
             "url": "https://neurosity.co/crown",
+            "hint": "opens the manufacturer's site"
+          }
+        },
+        {
+          "name": "g.tec Unicorn Hybrid Black (8 ch · 250 Hz)",
+          "display_name": "g.tec Unicorn Hybrid Black",
+          "source": "catalog",
+          "device_type": "unicorn_hybrid_black",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
+          "technical_detail": "device_type=unicorn_hybrid_black · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "g.tec medical engineering",
+            "url": "https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
             "hint": "opens the manufacturer's site"
           }
         },
@@ -2259,7 +2321,7 @@
       "status": "works_today",
       "catalog_status": "adapter_implemented_unqualified",
       "status_counts": {
-        "works_today": 3,
+        "works_today": 4,
         "simulated": 0,
         "planned": 0
       },
@@ -2288,7 +2350,7 @@
       },
       "short_label": "Temp / EDA / PPG",
       "wave_kind": "eda",
-      "summary": "Multimodal autonomic physiology at the wrist or arm: skin temperature, electrodermal activity (EDA), optical PPG, and 6-axis IMU.",
+      "summary": "Multimodal autonomic physiology at the wrist or arm: skin temperature, electrodermal activity (EDA), optical PPG, and 6-axis IMU (EmotiBit); finger-electrode EDA from a wrist-worn Shimmer3 GSR+.",
       "devices": [
         {
           "name": "EmotiBit (25 Hz)",
@@ -2307,6 +2369,26 @@
             "manufacturer": "EmotiBit",
             "url": "https://www.emotibit.com/",
             "hint": "opens the manufacturer's site"
+          }
+        },
+        {
+          "name": "Shimmer3 GSR+ (512 Hz)",
+          "display_name": "Shimmer3 GSR+",
+          "source": "catalog",
+          "device_type": "shimmer3_gsr_plus",
+          "integration": "adapter_implemented_unqualified",
+          "public_status": "works_today",
+          "status_plain": "adapter implemented · not yet hardware-qualified",
+          "transports": [
+            "brainflow_local"
+          ],
+          "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
+          "technical_detail": "device_type=shimmer3_gsr_plus · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+          "manufacturer": {
+            "manufacturer": "Shimmer",
+            "url": "https://www.shimmersensing.com/",
+            "hint": "opens the manufacturer's site",
+            "model_note": "Only the original Shimmer3 GSR+ (hardware version 3) works; BrainFlow 5.24.0 refuses the current Shimmer3R."
           }
         },
         {
@@ -2338,7 +2420,7 @@
           "technical_detail": "device_type=generic_ble_thermometer · integration=adapter_implemented_unqualified · paths: web_bluetooth [adapter_implemented_unqualified]"
         }
       ],
-      "note": "Requires local installation on the same LAN as EmotiBit; hardware qualification open.",
+      "note": "EmotiBit needs a local installation on its LAN; Shimmer3 GSR+ (original hardware version 3; the Shimmer3R is refused) needs one with its Bluetooth serial port and streams EDA only. Hardware qualification open.",
       "pos_by_figure": {
         "neutral": {
           "front": {
@@ -10950,8 +11032,8 @@
         "chrome_android": "No",
         "safari_ios": "Via local host",
         "firefox": "Via local host",
-        "catalog_devices": 7,
-        "implemented_devices": 7,
+        "catalog_devices": 9,
+        "implemented_devices": 9,
         "note": "OpenBCI, Muse, Crown, EmotiBit (LAN/USB)"
       },
       {
@@ -11536,6 +11618,67 @@
         "manufacturer": {
           "manufacturer": "Neurosity",
           "url": "https://neurosity.co/crown",
+          "hint": "opens the manufacturer's site"
+        }
+      },
+      {
+        "device_type": "unicorn_hybrid_black",
+        "anchor_id": "unicorn_hybrid_black",
+        "display_name": "g.tec Unicorn Hybrid Black",
+        "category": "eeg",
+        "modality_label": "EEG (brainwaves)",
+        "site_ids": [
+          "scalp-eeg"
+        ],
+        "body_sites": [
+          "Scalp"
+        ],
+        "primary_site_id": "scalp-eeg",
+        "manufacturer_name": "g.tec medical engineering",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [],
+        "loops": [
+          {
+            "id": "sws-plas",
+            "anchor_id": "loop-sws-plas",
+            "name": "SWS PLAS",
+            "role": "Measures input",
+            "requirement": "Gate: wired latency <40 ms · Bluetooth A2DP refused (fail-closed)"
+          },
+          {
+            "id": "theta-gamma",
+            "anchor_id": "loop-theta-gamma",
+            "name": "θ–γ PAC",
+            "role": "Measures input",
+            "requirement": "Gate: Tier-1 sub-cycle phase lock · wired audio required"
+          }
+        ],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the headset paired over Bluetooth; BrainFlow opens the first paired Unicorn through g.tec's library and streams 8-channel EEG, accelerometer, gyroscope and battery.",
+        "technical_detail": "device_type=unicorn_hybrid_black · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "g.tec medical engineering",
+          "url": "https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
           "hint": "opens the manufacturer's site"
         }
       },
@@ -12802,6 +12945,53 @@
         }
       },
       {
+        "device_type": "shimmer3_gsr_plus",
+        "anchor_id": "shimmer3_gsr_plus",
+        "display_name": "Shimmer3 GSR+",
+        "category": "biofeedback",
+        "modality_label": "Biofeedback (EDA / breath / HRV)",
+        "site_ids": [
+          "wrist-emotibit"
+        ],
+        "body_sites": [
+          "Wrist / Arm"
+        ],
+        "primary_site_id": "wrist-emotibit",
+        "manufacturer_name": "Shimmer",
+        "public_status": "works_today",
+        "integration": "adapter_implemented_unqualified",
+        "status_plain": "adapter implemented · not yet hardware-qualified",
+        "transports": [
+          "brainflow_local"
+        ],
+        "transport_labels": [
+          "Local BrainFlow"
+        ],
+        "platforms": [
+          "Local desktop host"
+        ],
+        "price_class": "mid",
+        "price_label": "€250–€1,500",
+        "goals": [],
+        "loops": [],
+        "qualification": {
+          "rung": 1,
+          "total_rungs": 4,
+          "stage_id": "adapter_implemented",
+          "label": "1/4 · Adapter implemented",
+          "unit_received_date": null,
+          "record_url": null
+        },
+        "detail": "Local BrainFlow (adapter implemented · not yet hardware-qualified): Local installation with the unit's Bluetooth serial port; streams EDA in microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are raw counts and are not streamed. Only the original Shimmer3 (hardware version 3) opens; BrainFlow refuses the Shimmer3R.",
+        "technical_detail": "device_type=shimmer3_gsr_plus · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified]",
+        "manufacturer": {
+          "manufacturer": "Shimmer",
+          "url": "https://www.shimmersensing.com/",
+          "hint": "opens the manufacturer's site",
+          "model_note": "Only the original Shimmer3 GSR+ (hardware version 3) works; BrainFlow 5.24.0 refuses the current Shimmer3R."
+        }
+      },
+      {
         "device_type": "heartmath",
         "anchor_id": "heartmath",
         "display_name": "HeartMath",
@@ -13485,6 +13675,10 @@
         "x": 220,
         "y": 194
       },
+      "PO7": {
+        "x": 80,
+        "y": 216
+      },
       "PO3": {
         "x": 106,
         "y": 218
@@ -13492,6 +13686,10 @@
       "PO4": {
         "x": 174,
         "y": 218
+      },
+      "PO8": {
+        "x": 200,
+        "y": 216
       },
       "O1": {
         "x": 108,
@@ -13570,6 +13768,28 @@
         "reference_label": "Ref / Bias: T7, T8 (temporal)",
         "configurable": false,
         "citation": "Neurosity Crown documentation — fixed 8-channel sensor array (CP3, C3, F5, PO3, PO4, F6, C4, CP4; T7/T8 reference/bias; 256 Hz; neurosity.co).",
+        "note": ""
+      },
+      {
+        "device_type": "unicorn_hybrid_black",
+        "label": "g.tec Unicorn Hybrid Black (8 ch)",
+        "display_name": "g.tec Unicorn Hybrid Black",
+        "sample_rate": 250,
+        "channel_count": 8,
+        "electrodes": [
+          "Fz",
+          "C3",
+          "Cz",
+          "C4",
+          "Pz",
+          "PO7",
+          "Oz",
+          "PO8"
+        ],
+        "reference": [],
+        "reference_label": "Ref / Ground: left and right mastoids (adhesive electrodes)",
+        "configurable": false,
+        "citation": "BrainFlow 5.24.0 Unicorn board descriptor (Fz, C3, Cz, C4, Pz, PO7, Oz, PO8; 250 Hz); g.tec Unicorn Suite Hybrid Black user manual (mastoid reference and ground; github.com/unicorn-bi).",
         "note": ""
       },
       {
@@ -15476,8 +15696,8 @@
       "in_sensory_scope": 119,
       "excluded_boundary": 35,
       "by_access_tier": {
-        "works_today": 10,
-        "open_bridge": 68,
+        "works_today": 12,
+        "open_bridge": 66,
         "planned_sdk_oauth": 41,
         "excluded_boundary": 35
       }
@@ -15618,13 +15838,15 @@
         "site_ids": [
           "scalp-eeg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Rung 1/4 · Unicorn Hybrid Black adapter implemented; physical bench qualification pending (not yet qualified). Other g.tec amplifiers: not integrated.",
+        "catalog_device_types": [
+          "unicorn_hybrid_black"
+        ]
       },
       {
         "id": "mentalab",
@@ -16833,13 +17055,15 @@
           "chest-ecg",
           "jaw-semg"
         ],
-        "access_tier": "open_bridge",
+        "access_tier": "works_today",
         "transports": [
           "BrainFlow",
           "LSL"
         ],
-        "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-        "catalog_device_types": []
+        "qualification_note": "Rung 1/4 · Shimmer3 GSR+ adapter implemented (EDA only); physical bench qualification pending (not yet qualified). Shimmer3 ECG and EMG: not integrated.",
+        "catalog_device_types": [
+          "shimmer3_gsr_plus"
+        ]
       },
       {
         "id": "biopac-systems",
@@ -19739,6 +19963,26 @@
         "measured": null,
         "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
       },
+      "unicorn_hybrid_black": {
+        "device_type": "unicorn_hybrid_black",
+        "display_name": "g.tec Unicorn Hybrid Black",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 40.0,
+          "jitter_max_ms": 2.0,
+          "packet_loss_max_pct": 0.1,
+          "sample_rate_drift_max_ppm": 250,
+          "target_tier": "Tier 1 sub-cycle phase lock (<40 ms)"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
       "synthetic_hr": {
         "device_type": "synthetic_hr",
         "display_name": "Synthetic Heart Rate",
@@ -20202,6 +20446,26 @@
       "emotibit": {
         "device_type": "emotibit",
         "display_name": "EmotiBit",
+        "schema": "fluctara.measure-qualification.v1",
+        "rung": 1,
+        "rung_label": "1/4 · Adapter implemented",
+        "verified": false,
+        "bench_state": "awaiting_physical_unit",
+        "bench_status_label": "Pending physical bench unit (Rung 1/4 — Adapter implemented)",
+        "v3_stage": "V3 Verification pending physical hardware replay",
+        "acceptance_gates": {
+          "latency_p99_max_ms": 150.0,
+          "jitter_max_ms": 8.0,
+          "packet_loss_max_pct": 0.5,
+          "sample_rate_drift_max_ppm": 500,
+          "target_tier": "Tier 2 autonomic & breath pacing"
+        },
+        "measured": null,
+        "v3_citation": "Goldsack et al. (2020), Verification, analytical validation, and clinical validation (V3), npj Digital Medicine 3:55, DOI 10.1038/s41746-020-0260-4."
+      },
+      "shimmer3_gsr_plus": {
+        "device_type": "shimmer3_gsr_plus",
+        "display_name": "Shimmer3 GSR+",
         "schema": "fluctara.measure-qualification.v1",
         "rung": 1,
         "rung_label": "1/4 · Adapter implemented",

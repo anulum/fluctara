@@ -72,6 +72,7 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.MUSE_2: "mid",
     DeviceType.MUSE_S: "mid",
     DeviceType.NEUROSITY_CROWN: "mid",
+    DeviceType.UNICORN_HYBRID_BLACK: "mid",
     DeviceType.EMOTIV_EPOC_X: "mid",
     DeviceType.EMOTIV_INSIGHT: "mid",
     DeviceType.FOCUSCALM: "low",
@@ -91,6 +92,11 @@ DEVICE_PRICE_CLASSES: Mapping[DeviceType, PriceClass] = {
     DeviceType.EIGHTSLEEP: "lab",
     DeviceType.TERRA_UNIFIED: "software",
     DeviceType.EMOTIBIT: "mid",
+    # Shimmer3 GSR+ (hardware version 3): EUR 514 on Shimmer's own product page as archived on
+    # 2023-12-27 (web.archive.org/web/20231227031019/https://shimmersensing.com/product/
+    # shimmer3-gsr-unit/, retrieved 2026-12-05). The live page now sells the Shimmer3R, which
+    # BrainFlow 5.24.0 refuses, so its price is not used.
+    DeviceType.SHIMMER3_GSR_PLUS: "mid",
     DeviceType.HEARTMATH: "low",
     DeviceType.SPIRE: "lab",
     DeviceType.LIEF: "mid",
@@ -235,6 +241,13 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         checked_date="2026-12-03",
         page_kind="product",
     ),
+    DeviceType.UNICORN_HYBRID_BLACK: ManufacturerLink(
+        manufacturer="g.tec medical engineering",
+        url="https://www.gtec.at/product/unicorn-hybrid-black-bci-platform/",
+        allowed_host="www.gtec.at",
+        checked_date="2026-12-05",
+        page_kind="product",
+    ),
     DeviceType.EMOTIV_EPOC_X: ManufacturerLink(
         manufacturer="EMOTIV",
         url="https://www.emotiv.com/epoc-x",
@@ -367,6 +380,17 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
         allowed_host="www.emotibit.com",
         checked_date="2026-12-03",
         page_kind="home",
+    ),
+    DeviceType.SHIMMER3_GSR_PLUS: ManufacturerLink(
+        manufacturer="Shimmer",
+        url="https://www.shimmersensing.com/",
+        allowed_host="www.shimmersensing.com",
+        checked_date="2026-12-05",
+        page_kind="home",
+        model_note=(
+            "Only the original Shimmer3 GSR+ (hardware version 3) works; BrainFlow 5.24.0 "
+            "refuses the current Shimmer3R."
+        ),
     ),
     DeviceType.HEARTMATH: ManufacturerLink(
         manufacturer="HeartMath",
@@ -597,6 +621,7 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
             DeviceType.MUSE_2,
             DeviceType.MUSE_S,
             DeviceType.NEUROSITY_CROWN,
+            DeviceType.UNICORN_HYBRID_BLACK,
             DeviceType.LSL_STREAM,
             DeviceType.SYNTHETIC_EEG,
             DeviceType.EMOTIV_EPOC_X,
@@ -849,16 +874,20 @@ INTERFACE_SPECS: tuple[InterfaceSpec, ...] = (
         wave_kind="eda",
         summary=(
             "Multimodal autonomic physiology at the wrist or arm: skin temperature, "
-            "electrodermal activity (EDA), optical PPG, and 6-axis IMU."
+            "electrodermal activity (EDA), optical PPG, and 6-axis IMU (EmotiBit); "
+            "finger-electrode EDA from a wrist-worn Shimmer3 GSR+."
         ),
         note=(
-            "Requires local installation on the same LAN as EmotiBit; hardware qualification open."
+            "EmotiBit needs a local installation on its LAN; Shimmer3 GSR+ (original hardware "
+            "version 3; the Shimmer3R is refused) needs one with its Bluetooth serial port and "
+            "streams EDA only. Hardware qualification open."
         ),
         views=("front", "back"),
         front=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
         back=MarkerPlacement(x=86, y=432, lx=32, ly=450, align="end"),
         catalog_devices=(
             DeviceType.EMOTIBIT,
+            DeviceType.SHIMMER3_GSR_PLUS,
             DeviceType.GENERIC_BLE_PLX,
             DeviceType.GENERIC_BLE_THERMOMETER,
         ),

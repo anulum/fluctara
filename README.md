@@ -17,7 +17,7 @@
 > **Active development.** The Rust audio engine (<!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests), SCPN physics bridge, closed-loop control pipeline, and the API layer (<!-- metric:rest_operations -->2,300+<!-- /metric --> REST operations across <!-- metric:rest_routers -->200+<!-- /metric --> routers, <!-- metric:ws_endpoints -->24<!-- /metric --> WebSocket endpoints) serve the Next.js web platform in production at app.fluctara.com and are available for local development and testing. Clinical validation, production hardening, and real-device integration testing are ongoing, and the public API may still change.
 
 **Version:** 0.3.1
-**Status:** <!-- metric:python_tests -->16,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,200+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->37<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->15<!-- /metric --> with an unqualified local adapter)
+**Status:** <!-- metric:python_tests -->16,000+<!-- /metric --> Python + <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust test functions | <!-- metric:rust_crates -->20<!-- /metric --> Rust crates | <!-- metric:python_modules -->1,200+<!-- /metric --> Python modules across <!-- metric:python_packages -->110+<!-- /metric --> packages | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers | <!-- metric:sphinx_pages -->130+<!-- /metric --> Sphinx documentation pages | <!-- metric:device_types -->39<!-- /metric --> catalogued device types (<!-- metric:device_adapters_unqualified -->17<!-- /metric --> with an unqualified local adapter)
 
 _Marked counts in this document are measured by `python tools/repo_metrics.py --write`; `--check` and a unit test fail when one drifts. Counts of 100 or more are lower bounds at two significant digits._
 
@@ -37,7 +37,7 @@ Everything numerically heavy runs in Rust (<!-- metric:rust_crates -->20<!-- /me
 
 - **Neurotech & digital-health product teams** who need a physics-grounded entrainment backend instead of building oscillator maths, DSP, and device plumbing from scratch.
 - **Researchers** in sleep, attention, HRV/autonomic regulation, and consciousness science who want reproducible, parameterised protocols with per-session outcome data and FHIR-ready clinical instruments (PHQ-9, GAD-7, ISI).
-- **Device & wearable makers** who want a ready adapter layer (a catalogue of <!-- metric:device_types -->37<!-- /metric --> device types across EEG, HR, fNIRS and metabolic sensors, each connection path with its status; 12 have implemented adapters and none is hardware-qualified yet) feeding a closed-loop engine.
+- **Device & wearable makers** who want a ready adapter layer (a catalogue of <!-- metric:device_types -->39<!-- /metric --> device types across EEG, HR, fNIRS and metabolic sensors, each connection path with its status; 12 have implemented adapters and none is hardware-qualified yet) feeding a closed-loop engine.
 - **Application developers** building sleep, focus, meditation, or biofeedback products on a documented API rather than a black-box audio file.
 
 ## What you can build
@@ -62,7 +62,7 @@ Fluctara is a **research-grade engine and API**, not a cleared medical device â€
 | **Closed-Loop Control** | Real-time PID feedback from EEG/HRV/fNIRS to entrainment parameters |
 | **Clinical Protocols** | PHQ-9, GAD-7, ISI outcome tracking, FHIR R4 export, CPT code assignment |
 | **EVS Scoring** | Evoked Vibrational State â€” composite entrainment depth metric from spectral analysis |
-| **Devices** | Catalogue of <!-- metric:device_types -->37<!-- /metric --> device types with the status and requirement of every connection path; 12 have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB or LSL), none hardware-qualified yet; the rest are not integrated |
+| **Devices** | Catalogue of <!-- metric:device_types -->39<!-- /metric --> device types with the status and requirement of every connection path; 12 have implemented adapters (BrainFlow, Web Bluetooth, WebSerial/WebUSB or LSL), none hardware-qualified yet; the rest are not integrated |
 | **Rust Engine** | <!-- metric:rust_crates -->20<!-- /metric --> crates: audio synthesis, SCPN physics, signal processing, closed-loop, EVS, SSGF, consciousness metrics, stochastic computing, WASM, LLM |
 | **API Surface** | <!-- metric:rest_routers -->200+<!-- /metric --> REST routers, <!-- metric:ws_routers -->14<!-- /metric --> WebSocket routers, Pydantic request/response models |
 | **ORM Layer** | 54 persistent domain stores over 20 SQLAlchemy models, Alembic migrations, repository pattern |
@@ -236,7 +236,7 @@ a clean checkout before a release.
 
 ## Devices
 
-`GET /api/v1/devices/catalog` lists <!-- metric:device_types -->37<!-- /metric --> device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
+`GET /api/v1/devices/catalog` lists <!-- metric:device_types -->39<!-- /metric --> device types. Each entry names every path by which the device's data could reach FLUCTARA, that path's status, and what it still needs. No device is hardware-qualified.
 
 | Status | Devices |
 |--------|---------|

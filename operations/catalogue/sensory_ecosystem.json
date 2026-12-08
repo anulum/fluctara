@@ -136,13 +136,15 @@
       "site_ids": [
         "scalp-eeg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Rung 1/4 · Unicorn Hybrid Black adapter implemented; physical bench qualification pending (not yet qualified). Other g.tec amplifiers: not integrated.",
+      "catalog_device_types": [
+        "unicorn_hybrid_black"
+      ]
     },
     {
       "id": "mentalab",
@@ -1351,13 +1353,15 @@
         "chest-ecg",
         "jaw-semg"
       ],
-      "access_tier": "open_bridge",
+      "access_tier": "works_today",
       "transports": [
         "BrainFlow",
         "LSL"
       ],
-      "qualification_note": "Open standards pathway · Vendor-neutral bridge queued; dedicated profile not yet qualified.",
-      "catalog_device_types": []
+      "qualification_note": "Rung 1/4 · Shimmer3 GSR+ adapter implemented (EDA only); physical bench qualification pending (not yet qualified). Shimmer3 ECG and EMG: not integrated.",
+      "catalog_device_types": [
+        "shimmer3_gsr_plus"
+      ]
     },
     {
       "id": "biopac-systems",

@@ -123,81 +123,6 @@ NOT_REPORTED = "not_reported"
 _BOARD_SPECIFIC_KEYS: tuple[str, ...] = ("resistance_channels", "battery_channel")
 
 
-@dataclass(frozen=True)
-class SourcedRowUnit:
-    """The cited unit of one board's impedance or battery rows.
-
-    Attributes
-    ----------
-    modality : str
-        Modality tag the rows stream under (``"impedance"`` or ``"battery"``).
-    measure_id : str
-        Canonical measure identifier of the rows.
-    unit_ucum : str
-        UCUM unit the primary source states.
-    not_reported : float
-        Value the driver writes before the device first reports.
-    source : str
-        The primary sources, as file and lines, for the unit and the starting value.
-    """
-
-    modality: str
-    measure_id: str
-    unit_ucum: str
-    not_reported: float
-    source: str
-
-
-_GANGLION_FIRMWARE = (
-    "OpenBCI_Ganglion_Library b6058e62 (firmware 3.0.2): OpenBCI_Ganglion_Library.cpp:440-441 "
-    "divides the measured ohms by 1000 and applies the kilohm correction of :496-506, and "
-    ":446-460 sends the result as a whole number"
-)
-
-
-def _ganglion_impedance(driver: str) -> SourcedRowUnit:
-    return SourcedRowUnit(
-        "impedance", "electrode.impedance", "kOhm", 0.0, f"{_GANGLION_FIRMWARE}; {driver}"
-    )
-
-
-def _battery_percent(source: str) -> SourcedRowUnit:
-    return SourcedRowUnit("battery", "device.battery_charge", "%", 0.0, source)
-
-
-#: Impedance and battery rows with a cited unit, keyed by BrainFlow board id and descriptor key.
-_SOURCED_ROWS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
-    {
-        # GANGLION_BOARD
-        (1, "resistance_channels"): _ganglion_impedance(
-            "BrainFlow 5.24.0 (915009af) openbci/ganglion.cpp:256-260 starts the rows at 0.0, "
-            ":350-358 fills them"
-        ),
-        # GANGLION_WIFI_BOARD
-        (4, "resistance_channels"): _ganglion_impedance(
-            "BrainFlow 5.24.0 (915009af) openbci/ganglion_wifi.cpp:240-243 starts the rows at "
-            "0.0, :300 fills them"
-        ),
-        # GANGLION_NATIVE_BOARD
-        (46, "resistance_channels"): _ganglion_impedance(
-            "BrainFlow 5.24.0 (915009af) openbci/inc/ganglion_native.h:30-34 starts the rows at "
-            "0.0, openbci/ganglion_native.cpp:587-596 fills them"
-        ),
-        # EMOTIBIT_BOARD
-        (47, "battery_channel"): _battery_percent(
-            "BrainFlow 5.24.0 (915009af) emotibit/emotibit.cpp:364-366 fills the row from the "
-            "battery-percent tag B% (emotibit/inc/emotibit_defines.h:24); :210-213 starts it at 0.0"
-        ),
-        # MUSE_S_ATHENA_BOARD
-        (67, "battery_channel"): _battery_percent(
-            "BrainFlow 5.24.0 (915009af) muse/muse_athena.cpp:752-754 scales the battery by "
-            "MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR (muse/inc/muse_athena_constants.h:17); "
-            ":162 and :408 start it at 0.0"
-        ),
-    }
-)
-
-
 #: Refusal reason for a catalogued board's row whose stored unit no audited source proves.
 RAW_COUNTS_UNCALIBRATED = "raw_counts_uncalibrated"
 
@@ -231,6 +156,105 @@ VENDOR_STATEMENT = "vendor statement"
 
 
 @dataclass(frozen=True)
+class SourcedRowUnit:
+    """The cited unit of one board's impedance or battery rows.
+
+    Attributes
+    ----------
+    modality : str
+        Modality tag the rows stream under (``"impedance"`` or ``"battery"``).
+    measure_id : str
+        Canonical measure identifier of the rows.
+    unit_ucum : str
+        UCUM unit the primary source states.
+    not_reported : float or None
+        Value the driver writes before the device first reports, or ``None`` if every
+        sample is a reading.
+    source : str
+        The primary sources, as file and lines, for the unit and the starting value.
+    kind : str
+        :data:`LIBRARY_CODE` or :data:`VENDOR_STATEMENT`.
+    claim : str or None
+        The vendor's words for a :data:`VENDOR_STATEMENT`, verbatim and under 15 words.
+    """
+
+    modality: str
+    measure_id: str
+    unit_ucum: str
+    not_reported: float | None
+    source: str
+    kind: str = LIBRARY_CODE
+    claim: str | None = None
+
+
+_GANGLION_FIRMWARE = (
+    "OpenBCI_Ganglion_Library b6058e62 (firmware 3.0.2): OpenBCI_Ganglion_Library.cpp:440-441 "
+    "divides the measured ohms by 1000 and applies the kilohm correction of :496-506, and "
+    ":446-460 sends the result as a whole number"
+)
+
+
+def _ganglion_impedance(driver: str) -> SourcedRowUnit:
+    return SourcedRowUnit(
+        "impedance", "electrode.impedance", "kOhm", 0.0, f"{_GANGLION_FIRMWARE}; {driver}"
+    )
+
+
+def _battery_percent(source: str) -> SourcedRowUnit:
+    return SourcedRowUnit("battery", "device.battery_charge", "%", 0.0, source)
+
+
+#: g.tec's channel list for the Unicorn Hybrid Black, at a fixed commit of its own repository.
+_UNICORN_README = (
+    "https://github.com/unicorn-bi/Unicorn-Recorder-Hybrid-Black/blob/"
+    "476f06b1bc4e15488962169e4d1863bfee9f1faa/README.md (retrieved 2026-12-05)"
+)
+
+#: Impedance and battery rows with a cited unit, keyed by BrainFlow board id and descriptor key.
+SOURCED_ROW_UNITS: Mapping[tuple[int, str], SourcedRowUnit] = MappingProxyType(
+    {
+        # GANGLION_BOARD
+        (1, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/ganglion.cpp:256-260 starts the rows at 0.0, "
+            ":350-358 fills them"
+        ),
+        # GANGLION_WIFI_BOARD
+        (4, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/ganglion_wifi.cpp:240-243 starts the rows at "
+            "0.0, :300 fills them"
+        ),
+        # UNICORN_BOARD: the value g.tec's library reports in every scan, not a placeholder.
+        (8, "battery_channel"): SourcedRowUnit(
+            "battery",
+            "device.battery_charge",
+            "%",
+            None,
+            f"{_UNICORN_README}, line 120; BrainFlow 5.24.0 (915009af) "
+            "gtec/unicorn_board.cpp:198-199 copies it unscaled",
+            kind=VENDOR_STATEMENT,
+            claim="Battery Level in percent",
+        ),
+        # GANGLION_NATIVE_BOARD
+        (46, "resistance_channels"): _ganglion_impedance(
+            "BrainFlow 5.24.0 (915009af) openbci/inc/ganglion_native.h:30-34 starts the rows at "
+            "0.0, openbci/ganglion_native.cpp:587-596 fills them"
+        ),
+        # EMOTIBIT_BOARD
+        (47, "battery_channel"): _battery_percent(
+            "BrainFlow 5.24.0 (915009af) emotibit/emotibit.cpp:364-366 fills the row from the "
+            "battery-percent tag B% (emotibit/inc/emotibit_defines.h:24); :210-213 starts it at 0.0"
+        ),
+        # MUSE_S_ATHENA_BOARD
+        (67, "battery_channel"): _battery_percent(
+            "BrainFlow 5.24.0 (915009af) muse/muse_athena.cpp:752-754 scales the battery by "
+            "MUSE_ATHENA_BATTERY_PERCENT_SCALE_FACTOR (muse/inc/muse_athena_constants.h:17); "
+            ":162 and :408 start it at 0.0"
+        ),
+    }
+)
+
+
+@dataclass(frozen=True)
 class UnitCitation:
     """The audited proof of the unit one catalogued board stores in one row.
 
@@ -245,12 +269,16 @@ class UnitCitation:
     claim : str or None
         The vendor's words for a :data:`VENDOR_STATEMENT`: only the cells needed, verbatim and
         under 15 words, joined by ``" | "``.
+    not_reported : float or None
+        A value the driver writes when it has no reading, marked ``not_reported`` on the
+        frame; ``None`` if every sample is a reading.
     """
 
     unit_ucum: str
     kind: str
     source: str
     claim: str | None = None
+    not_reported: float | None = None
 
 
 _BF = (
@@ -279,10 +307,6 @@ _MUSE = {
     "marker_channel": _MARKER,
 }
 
-#: Audited units of every generic row a catalogued BrainFlow board streams, by board id and
-#: descriptor key. Such a row streams in its cited unit; a row of an audited board without an
-#: entry here is refused as :data:`RAW_COUNTS_UNCALIBRATED` rather than labelled with a unit
-#: nobody proved. Impedance and battery rows are cited in ``_SOURCED_ROWS``.
 #: Electrode sites of the BrainFlow boards whose EEG montage the hardware fixes (a headset or a
 #: cap), in the order of each board's ``eeg_channels``. From the board descriptions of BrainFlow
 #: 5.24.0 (commit 915009af, ``src/board_controller/brainflow_boards.cpp``, line of each board's
@@ -313,6 +337,10 @@ def fixed_montage_sites(board_id: int | None, eeg_rows: Sequence[int]) -> dict[i
     return dict(zip(eeg_rows, sites, strict=True))
 
 
+#: Audited units of every generic row a catalogued BrainFlow board streams, by board id and
+#: descriptor key. Such a row streams in its cited unit; a row of an audited board without an
+#: entry here is refused as :data:`RAW_COUNTS_UNCALIBRATED` rather than labelled with a unit
+#: nobody proved. Impedance and battery rows are cited in ``SOURCED_ROW_UNITS``.
 CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProxyType(
     {
         # CYTON_BOARD
@@ -349,6 +377,33 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                 ),
                 "accel_channels": UnitCitation(
                     "g", LIBRARY_CODE, f"{_BF}openbci/cyton_daisy.cpp:55, :154-169 (pairs averaged)"
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # UNICORN_BOARD: g.tec's library delivers the values and BrainFlow copies them unscaled.
+        8: MappingProxyType(
+            {
+                "eeg_channels": UnitCitation(
+                    "uV",
+                    VENDOR_STATEMENT,
+                    f"{_UNICORN_README}, lines 105-112; BrainFlow copies the values unscaled "
+                    f"({_BF}gtec/unicorn_board.cpp:175-182)",
+                    claim="EEG channel 1 in microvolts",
+                ),
+                "accel_channels": UnitCitation(
+                    "g",
+                    VENDOR_STATEMENT,
+                    f"{_UNICORN_README}, lines 113-115; BrainFlow copies the values unscaled "
+                    f"({_BF}gtec/unicorn_board.cpp:184-189)",
+                    claim="Accelerometer X in g",
+                ),
+                "gyro_channels": UnitCitation(
+                    "deg/s",
+                    VENDOR_STATEMENT,
+                    f"{_UNICORN_README}, lines 116-118; BrainFlow copies the values unscaled "
+                    f"({_BF}gtec/unicorn_board.cpp:191-196)",
+                    claim="Gyroscope X in deg/s",
                 ),
                 "marker_channel": _MARKER,
             }
@@ -397,6 +452,22 @@ CATALOGUED_ROW_CITATIONS: Mapping[int, Mapping[str, UnitCitation]] = MappingProx
                     "Cel",
                     LIBRARY_CODE,
                     f"{_BF}emotibit/emotibit.cpp:352-354 (T1); {_EBFW}EmotiBit.cpp:2831",
+                ),
+                "marker_channel": _MARKER,
+            }
+        ),
+        # SHIMMER3_BOARD: only GSR is converted. The accelerometer, gyroscope, temperature and
+        # ECG rows hold raw ADC counts (shimmer/shimmer3.cpp:775-797, :823, :833-848), so they
+        # are uncited and refused; the battery row is raw VBATT counts (:827-828).
+        68: MappingProxyType(
+            {
+                "eda_channels": UnitCitation(
+                    "uS",
+                    LIBRARY_CODE,
+                    f"{_BF}shimmer/shimmer3.cpp:712-740 (a fit per GSR range), :812-818; it "
+                    "writes 0 where the range is invalid (:721-724) or the fit is not positive "
+                    "(:737-738)",
+                    not_reported=0.0,
                 ),
                 "marker_channel": _MARKER,
             }
@@ -628,6 +699,7 @@ def parse_brainflow_descriptor(
     audited = CATALOGUED_ROW_CITATIONS.get(board_id) if board_id is not None else None
     for descr_key, modality, measure_id, unit_ucum in _BRAINFLOW_MODALITIES:
         rows = unseen(descr_key)
+        placeholder: float | None = None
         if audited is not None:
             # An audited board streams a row only in the unit its citation proves.
             cited = audited.get(descr_key)
@@ -638,12 +710,13 @@ def parse_brainflow_descriptor(
                     )
                 continue
             unit_ucum = cited.unit_ucum
-        take(rows, modality, measure_id, unit_ucum, None)
+            placeholder = cited.not_reported
+        take(rows, modality, measure_id, unit_ucum, placeholder)
     for descr_key in _BOARD_SPECIFIC_KEYS:
         rows = unseen(descr_key)
         if not rows:
             continue
-        sourced = _SOURCED_ROWS.get((board_id, descr_key)) if board_id is not None else None
+        sourced = SOURCED_ROW_UNITS.get((board_id, descr_key)) if board_id is not None else None
         if sourced is None:
             refused.append(RefusedRows(preset, descr_key, tuple(rows), UNIT_NOT_CITED))
             continue

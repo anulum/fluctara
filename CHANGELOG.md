@@ -108,6 +108,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Tests (`tests/integration/test_closedloop_routes.py`).** The export is refused before a grant and after a withdrawal, and stored with the grant. Through the real withdrawal route, the stored export goes to zero, and a later teardown upload is refused and leaves zero.
 - **Docs.** `docs/manual/api/closedloop.md` (the route's choice) and the free-form rule in `docs/manual/api/user-sovereignty.md` and `docs/sphinx/api/user-sovereignty.rst`.
 
+### Added (2026-12-05 — g.tec Unicorn Hybrid Black and Shimmer3 GSR+ through BrainFlow)
+
+- **Two new catalogued devices**, both `adapter_implemented_unqualified` on a local BrainFlow installation.
+  - **g.tec Unicorn Hybrid Black** (BrainFlow board 8, 250 Hz). It streams 8-channel EEG (Fz, C3, Cz, C4, Pz, PO7, Oz, PO8), accelerometer, gyroscope and battery, and opens the first paired headset.
+  - **Shimmer3 GSR+** (BrainFlow board 68). It streams EDA in µS through the unit's Bluetooth serial port. Only the original Shimmer3 (hardware version 3) works: BrainFlow 5.24.0 refuses the current Shimmer3R (`shimmer/shimmer3.cpp:450-465`).
+- **Audited units.**
+  - The Unicorn's EEG, accelerometer, gyroscope and battery units are g.tec's statement. Its channel list (https://github.com/unicorn-bi/Unicorn-Recorder-Hybrid-Black/blob/476f06b1bc4e15488962169e4d1863bfee9f1faa/README.md, commit `476f06b1`, retrieved 2026-12-05) gives "EEG channel 1 in microvolts", "Accelerometer X in g", "Gyroscope X in deg/s" and "Battery Level in percent", and BrainFlow copies the values unscaled.
+  - The Shimmer3's EDA is BrainFlow's own conversion to µS. Its accelerometer, gyroscope, temperature and ECG rows are raw ADC counts and are refused as `raw_counts_uncalibrated`; its battery row is refused as `unit_not_cited`.
+- **0 µS is not a reading.** Shimmer3 writes 0 µS where its GSR range is invalid or its conversion is not positive. Those samples are marked `not_reported`; a positive conductance is not.
+- **Sourced impedance and battery rows** (`SOURCED_ROW_UNITS`, formerly private) now record their kind of source and, for a vendor statement, its claim.
+- **Sensory body map.** The Unicorn is on the scalp-EEG interface with its montage, which adds PO7 and PO8 to the 10–20 overlay. The Shimmer3 GSR+ is on the wrist EDA interface. g.tec and Shimmer move to `works_today` for these two products only, with physical qualification pending.
+
 ### Fixed (2026-12-06 — The server's copy of the app's consumption snapshot follows the sensor-bus split)
 
 - `src/fluctara/api/v1/app_api_consumption.json` is copied again from the app's `config/api-consumption.json` at app commit `b57e68e0e8df8dc6d6bc93efd55c638ce86b177d`, which `surface_ledger.APP_CONSUMPTION_SOURCE_COMMIT` records. The app moved its `/ws/devices` URL helper from `src/lib/sensor-bus.ts` to `src/lib/sensor-bus-plugins.ts`, so one source path changed; the set of routes the app uses did not.

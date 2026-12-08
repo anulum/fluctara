@@ -31,6 +31,7 @@ from brainflow.data_filter import DataFilter
 from fluctara.contracts.frames import SignalFrame
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import BrainFlowVersionUnauditedError
+from fluctara.devices.frames import signal_frame_channels
 from fluctara.devices.neuro import brainflow_adapter
 from fluctara.devices.neuro.brainflow_adapter import (
     AUDITED_BRAINFLOW_COMMIT,
@@ -39,7 +40,10 @@ from fluctara.devices.neuro.brainflow_adapter import (
     CATALOGUED_ROW_CITATIONS,
     INSTALLED_BRAINFLOW_VERSION,
     LIBRARY_CODE,
+    NOT_REPORTED,
     RAW_COUNTS_UNCALIBRATED,
+    SOURCED_ROW_UNITS,
+    UNIT_NOT_CITED,
     VENDOR_STATEMENT,
     BrainFlowAdapter,
     BrainFlowPlayback,
@@ -114,6 +118,30 @@ EXPECTED_STREAMS: Mapping[DeviceType, frozenset[tuple[str, str]]] = {
             ("event.marker", "1"),
         }
     ),
+    DeviceType.UNICORN_HYBRID_BLACK: frozenset(
+        {
+            ("eeg.potential", "uV"),
+            ("imu.acceleration", "g"),
+            ("imu.angular_velocity", "deg/s"),
+            ("device.battery_charge", "%"),
+            ("event.marker", "1"),
+        }
+    ),
+    DeviceType.SHIMMER3_GSR_PLUS: frozenset({("eda.conductance", "uS"), ("event.marker", "1")}),
+}
+
+#: Rows a catalogued board declares and refuses by design, as (preset, key, reason). Shimmer3
+#: stores its accelerometer, gyroscope, temperature, ECG and battery rows as raw ADC counts.
+EXPECTED_REFUSED: Mapping[DeviceType, frozenset[tuple[int, str, str]]] = {
+    DeviceType.SHIMMER3_GSR_PLUS: frozenset(
+        {
+            (0, "ecg_channels", RAW_COUNTS_UNCALIBRATED),
+            (0, "temperature_channels", RAW_COUNTS_UNCALIBRATED),
+            (0, "accel_channels", RAW_COUNTS_UNCALIBRATED),
+            (0, "gyro_channels", RAW_COUNTS_UNCALIBRATED),
+            (0, "battery_channel", UNIT_NOT_CITED),
+        }
+    ),
 }
 
 CATALOGUED = sorted(
@@ -165,25 +193,36 @@ def test_every_catalogued_brainflow_board_has_an_audited_table() -> None:
 
 
 @pytest.mark.parametrize("info", CATALOGUED, ids=lambda info: info.device_type.value)
-def test_every_row_a_catalogued_board_declares_is_cited_in_its_old_unit(info: Any) -> None:
-    """Each generic row of each preset has a citation, and it proves the unit it streamed in."""
+def test_every_row_a_catalogued_board_declares_is_cited_or_refused(info: Any) -> None:
+    """Each generic row of each preset is cited in its generic unit or refused by design."""
     citations = CATALOGUED_ROW_CITATIONS[info.board_id]
     generic = dict(GENERIC_UNITS)
+    refused = EXPECTED_REFUSED.get(info.device_type, frozenset())
     for preset in _presets(info.board_id):
         descr = BoardShim.get_board_descr(info.board_id, preset)
         for key in _contributing_keys(descr):
-            assert key in citations, (info.device_type, preset, key)
-            assert citations[key].unit_ucum == generic[key], (info.device_type, key)
+            if key in citations:
+                assert citations[key].unit_ucum == generic[key], (info.device_type, key)
+            else:
+                assert (preset, key, RAW_COUNTS_UNCALIBRATED) in refused, (info.device_type, key)
     layouts = describe_brainflow_presets(info.board_id)
     assert layouts
-    assert [r for layout in layouts for r in layout.refused] == []
+    declared = {(r.preset, r.descriptor_key, r.reason) for lay in layouts for r in lay.refused}
+    assert declared == refused
+
+
+def _citations_of(board_id: int) -> dict[str, Any]:
+    """A board's generic-row citations and its sourced impedance and battery rows."""
+    rows: dict[str, Any] = dict(CATALOGUED_ROW_CITATIONS[board_id])
+    rows.update({key: unit for (bid, key), unit in SOURCED_ROW_UNITS.items() if bid == board_id})
+    return rows
 
 
 @pytest.mark.parametrize("info", CATALOGUED, ids=lambda info: info.device_type.value)
 def test_every_citation_names_its_kind_and_source(info: Any) -> None:
     """Library code is cited by commit and file:line; a vendor statement by URL and quote."""
     line = re.compile(r"\w+\.(?:cpp|h):\d+")
-    for key, citation in CATALOGUED_ROW_CITATIONS[info.board_id].items():
+    for key, citation in _citations_of(info.board_id).items():
         if citation.kind == LIBRARY_CODE:
             assert AUDITED_BRAINFLOW_COMMIT[:8] in citation.source, key
             assert line.search(citation.source), key
@@ -196,18 +235,28 @@ def test_every_citation_names_its_kind_and_source(info: Any) -> None:
             assert len(citation.claim.split()) < 15, key
 
 
-def test_only_the_crown_eeg_rests_on_a_vendor_statement() -> None:
-    """The weaker kind is visible: the Crown's microvolts are Neurosity's statement."""
+def test_the_vendor_statements_are_the_crown_and_unicorn_rows() -> None:
+    """The weaker kind is visible: these units are the vendor's words, not read in code."""
     vendor = {
-        (board_id, key)
-        for board_id, citations in CATALOGUED_ROW_CITATIONS.items()
-        for key, citation in citations.items()
+        (info.board_id, key): citation.claim
+        for info in CATALOGUED
+        for key, citation in _citations_of(info.board_id).items()
         if citation.kind == VENDOR_STATEMENT
     }
-    crown = CATALOGUED_ROW_CITATIONS[BoardIds.CROWN_BOARD.value]["eeg_channels"]
-    assert vendor == {(BoardIds.CROWN_BOARD.value, "eeg_channels")}
-    assert crown.claim is not None
-    assert "Microvolt readings" in crown.claim
+    crown = BoardIds.CROWN_BOARD.value
+    unicorn = BoardIds.UNICORN_BOARD.value
+    assert set(vendor) == {
+        (crown, "eeg_channels"),
+        (unicorn, "eeg_channels"),
+        (unicorn, "accel_channels"),
+        (unicorn, "gyro_channels"),
+        (unicorn, "battery_channel"),
+    }
+    assert "Microvolt readings" in vendor[(crown, "eeg_channels")]
+    assert vendor[(unicorn, "eeg_channels")] == "EEG channel 1 in microvolts"
+    assert vendor[(unicorn, "accel_channels")] == "Accelerometer X in g"
+    assert vendor[(unicorn, "gyro_channels")] == "Gyroscope X in deg/s"
+    assert vendor[(unicorn, "battery_channel")] == "Battery Level in percent"
 
 
 #: Every file that pins BrainFlow, found by content. A new lock that pins it must be added here
@@ -426,7 +475,9 @@ def test_a_replay_of_each_catalogued_board_streams_only_cited_units(
     adapter, frames = _replay(info, tmp_path, lambda seen: _streamed(seen) >= expected)
 
     assert _streamed(frames) == expected
-    assert adapter.refused_rows == ()
+    assert {
+        (r.preset, r.descriptor_key, r.reason) for r in adapter.refused_rows
+    } == EXPECTED_REFUSED.get(info.device_type, frozenset())
 
 
 def test_a_withdrawn_citation_keeps_its_rows_out_of_a_real_replay(
@@ -448,3 +499,62 @@ def test_a_withdrawn_citation_keeps_its_rows_out_of_a_real_replay(
     assert [(r.preset, r.descriptor_key, r.rows, r.reason) for r in adapter.refused_rows] == [
         (1, "gyro_channels", tuple(gyro), RAW_COUNTS_UNCALIBRATED)
     ]
+
+
+# --- Shimmer3 writes 0 uS when it has no conductance to report -------------------------------
+
+
+def _shimmer_eda_marks(
+    tmp_path: Path, eda: Callable[[int], np.ndarray]
+) -> list[tuple[float, bool]]:
+    """Replay a Shimmer3 recording with ``eda(samples)`` on its EDA row.
+
+    Returns each EDA sample with whether its frame marks the EDA channel ``not_reported``.
+    """
+    info = DEVICE_CATALOG[DeviceType.SHIMMER3_GSR_PLUS]
+    descr = BoardShim.get_board_descr(info.board_id, 0)
+    samples = int(2.0 * descr["sampling_rate"])
+    data = np.zeros((descr["num_rows"], samples))
+    data[descr["timestamp_channel"]] = time.time() + np.arange(samples) / descr["sampling_rate"]
+    data[descr["eda_channels"][0]] = eda(samples)
+    path = tmp_path / "shimmer3.csv"
+    DataFilter.write_file(data, str(path), "w")
+    frames: list[SignalFrame] = []
+    adapter = BrainFlowAdapter(info, playback=BrainFlowPlayback({0: path}))
+    adapter.connect()
+    try:
+        adapter.start_stream(frames.append)
+        assert _eventually(lambda: sum(f.sample_count for f in list(frames)) >= samples)
+    finally:
+        adapter.disconnect()
+    seen: list[tuple[float, bool]] = []
+    for frame in frames:
+        index = next(i for i, c in enumerate(frame.channels) if c.measure_id == "eda.conductance")
+        marked = any(
+            note.code == NOT_REPORTED and note.channel_index == index for note in frame.quality
+        )
+        seen.extend((float(v), marked) for v in signal_frame_channels(frame)[index])
+    return seen
+
+
+def test_a_shimmer3_eda_of_zero_is_marked_not_reported(tmp_path: Path) -> None:
+    """0 uS is what the driver writes for an invalid range or a non-positive fit."""
+
+    def half_zero(samples: int) -> np.ndarray:
+        values = np.full(samples, 4.2)
+        values[: samples // 2] = 0.0
+        return values
+
+    seen = _shimmer_eda_marks(tmp_path, half_zero)
+
+    assert {value for value, _marked in seen} == {0.0, 4.2}
+    assert all(marked for value, marked in seen if value == 0.0)
+
+
+def test_a_positive_shimmer3_eda_is_never_marked(tmp_path: Path) -> None:
+    """A real conductance reading streams unmarked."""
+    seen = _shimmer_eda_marks(tmp_path, lambda samples: 1.5 + np.sin(np.arange(samples) / 9.0) ** 2)
+
+    assert seen
+    assert all(value > 0.0 for value, _marked in seen)
+    assert not any(marked for _value, marked in seen)

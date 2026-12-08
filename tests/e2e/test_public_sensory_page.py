@@ -575,7 +575,7 @@ def test_device_guide_compatibility_facets_research_role_and_deep_links(
         assert "0.1 Hz RSA" in (polar_card.text_content() or "")
 
         page.locator("#facet-status").select_option("works_today")
-        assert page.locator("#device-cards .dev-card").count() == 15
+        assert page.locator("#device-cards .dev-card").count() == 17
         page.locator("#facet-manufacturer").select_option("OpenBCI")
         assert page.locator("#device-cards .dev-card").count() == 3
         page.locator("#guide-search").fill("cyton")
@@ -714,7 +714,7 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
         assert "Harlow et al. (2023)" in anat_text
         assert "10.3389/frsle.2023.1082253" in anat_text
 
-        # 4. Per-device manufacturer-cited EEG 10-20 overlays across all 6 headsets.
+        # 4. Per-device manufacturer-cited EEG 10-20 overlays across all 7 headsets.
         expected_montages = {
             "muse_2": {"TP9", "AF7", "AF8", "TP10"},
             "muse_s": {"TP9", "AF7", "AF8", "TP10"},
@@ -722,6 +722,7 @@ def test_dominant_clinical_anatomy_body_variants_notes_and_eeg_10_20(
             "openbci_cyton": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON].channel_map),
             "openbci_cyton_daisy": set(DEVICE_CATALOG[DeviceType.OPENBCI_CYTON_DAISY].channel_map),
             "openbci_ganglion": set(DEVICE_CATALOG[DeviceType.OPENBCI_GANGLION].channel_map),
+            "unicorn_hybrid_black": {"Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"},
         }
         for dt_val, expected_sites in expected_montages.items():
             page.locator(f'.eeg-btn[data-montage="{dt_val}"]').click()

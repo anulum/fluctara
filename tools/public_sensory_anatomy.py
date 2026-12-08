@@ -445,8 +445,10 @@ EEG_10_20_COORDS: Final[Mapping[str, tuple[int, int]]] = {
     "Pz": (140, 198),
     "P4": (176, 196),
     "P8": (220, 194),
+    "PO7": (80, 216),
     "PO3": (106, 218),
     "PO4": (174, 218),
+    "PO8": (200, 216),
     "O1": (108, 236),
     "Oz": (140, 240),
     "O2": (172, 236),
@@ -503,6 +505,19 @@ _FIXED_EEG_MONTAGES: Final[tuple[EegMontageSpec, ...]] = (
         citation=(
             "Neurosity Crown documentation — fixed 8-channel sensor array "
             "(CP3, C3, F5, PO3, PO4, F6, C4, CP4; T7/T8 reference/bias; 256 Hz; neurosity.co)."
+        ),
+    ),
+    EegMontageSpec(
+        device_type=DeviceType.UNICORN_HYBRID_BLACK,
+        label="g.tec Unicorn Hybrid Black (8 ch)",
+        electrodes=("Fz", "C3", "Cz", "C4", "Pz", "PO7", "Oz", "PO8"),
+        reference=(),
+        reference_label="Ref / Ground: left and right mastoids (adhesive electrodes)",
+        configurable=False,
+        citation=(
+            "BrainFlow 5.24.0 Unicorn board descriptor (Fz, C3, Cz, C4, Pz, PO7, Oz, PO8; "
+            "250 Hz); g.tec Unicorn Suite Hybrid Black user manual (mastoid reference and "
+            "ground; github.com/unicorn-bi)."
         ),
     ),
 )
@@ -671,6 +686,7 @@ def validate_anatomy_payload(
         "openbci_cyton",
         "openbci_cyton_daisy",
         "openbci_ganglion",
+        "unicorn_hybrid_black",
     }
     if not required_montages.issubset(seen_dt):
         raise ValueError(f"missing required EEG montages: {sorted(required_montages - seen_dt)}")

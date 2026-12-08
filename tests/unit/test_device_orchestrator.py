@@ -113,7 +113,14 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
         DeviceType.MUSE_2: "MUSE_2_BOARD",
         DeviceType.MUSE_S: "MUSE_S_BOARD",
         DeviceType.NEUROSITY_CROWN: "CROWN_BOARD",
+        DeviceType.UNICORN_HYBRID_BLACK: "UNICORN_BOARD",
         DeviceType.EMOTIBIT: "EMOTIBIT_BOARD",
+        DeviceType.SHIMMER3_GSR_PLUS: "SHIMMER3_BOARD",
+    }
+    # What the boards without catalogue EEG rows stream (Shimmer3: only its audited EDA).
+    non_eeg_modalities = {
+        DeviceType.EMOTIBIT: {"ppg", "eda", "temperature", "accel", "gyro"},
+        DeviceType.SHIMMER3_GSR_PLUS: {"eda"},
     }
     brainflow_types = {
         info.device_type
@@ -134,7 +141,7 @@ def test_brainflow_catalogue_entries_match_the_installed_board_descriptions() ->
                     board_id, fallback_rate_hz=float(info.sample_rate)
                 )
                 modalities = {m for p in presets for m in p.modalities}
-                assert {"ppg", "eda", "temperature", "accel", "gyro"}.issubset(modalities)
+                assert non_eeg_modalities[device_type].issubset(modalities)
 
 
 def test_connect_disconnect_synthetic() -> None:

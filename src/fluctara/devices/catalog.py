@@ -30,6 +30,7 @@ class DeviceType(Enum):
     MUSE_2 = "muse_2"
     MUSE_S = "muse_s"
     NEUROSITY_CROWN = "neurosity_crown"
+    UNICORN_HYBRID_BLACK = "unicorn_hybrid_black"
     EMOTIV_EPOC_X = "emotiv_epoc_x"
     EMOTIV_INSIGHT = "emotiv_insight"
     FOCUSCALM = "focuscalm"
@@ -56,6 +57,7 @@ class DeviceType(Enum):
     TERRA_UNIFIED = "terra_unified"
     # Biofeedback
     EMOTIBIT = "emotibit"
+    SHIMMER3_GSR_PLUS = "shimmer3_gsr_plus"
     HEARTMATH = "heartmath"
     SPIRE = "spire"
     LIEF = "lief"
@@ -348,6 +350,23 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 DeviceTransport.VENDOR_SDK,
                 IntegrationStatus.NOT_INTEGRATED,
                 "The Neurosity SDK and account sign-in are not integrated.",
+            ),
+        ),
+    ),
+    DeviceType.UNICORN_HYBRID_BLACK: DeviceInfo(
+        device_type=DeviceType.UNICORN_HYBRID_BLACK,
+        category=DeviceCategory.EEG,
+        board_id=8,
+        eeg_channels=(0, 1, 2, 3, 4, 5, 6, 7),
+        sample_rate=250,
+        display_name="g.tec Unicorn Hybrid Black",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with the headset paired over Bluetooth; BrainFlow opens the "
+                "first paired Unicorn through g.tec's library and streams 8-channel EEG, "
+                "accelerometer, gyroscope and battery.",
             ),
         ),
     ),
@@ -744,6 +763,24 @@ DEVICE_CATALOG: dict[DeviceType, DeviceInfo] = {
                 IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
                 "Local installation on the same LAN as EmotiBit; streams PPG, EDA, skin "
                 "temperature and 6-axis IMU via BrainFlow.",
+            ),
+        ),
+    ),
+    DeviceType.SHIMMER3_GSR_PLUS: DeviceInfo(
+        device_type=DeviceType.SHIMMER3_GSR_PLUS,
+        category=DeviceCategory.BIOFEEDBACK,
+        board_id=68,
+        eeg_channels=(),
+        sample_rate=512,
+        display_name="Shimmer3 GSR+",
+        paths=(
+            DevicePath(
+                DeviceTransport.BRAINFLOW_LOCAL,
+                IntegrationStatus.ADAPTER_IMPLEMENTED_UNQUALIFIED,
+                "Local installation with the unit's Bluetooth serial port; streams EDA in "
+                "microsiemens via BrainFlow. Its motion, temperature, ECG and battery rows are "
+                "raw counts and are not streamed. Only the original Shimmer3 (hardware version "
+                "3) opens; BrainFlow refuses the Shimmer3R.",
             ),
         ),
     ),
