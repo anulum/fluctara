@@ -16,6 +16,7 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.experiment_studio_lsl_profiles import router as lsl_profiles_router
 from fluctara.contracts.self_tracking_results import (
     AssignmentEligibility,
     PeriodObservationCreate,
@@ -48,6 +49,7 @@ from fluctara.qualification.registry import (
 )
 
 router = APIRouter(prefix="/api/v1/self-tracking-studies", tags=["experiment-studio"])
+router.include_router(lsl_profiles_router)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Db = Annotated[Session, Depends(get_db)]

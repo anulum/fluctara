@@ -51,6 +51,14 @@ All routes require authentication:
 - `POST /api/v1/self-tracking-studies/{study_id}/events`
 - `GET /api/v1/self-tracking-studies/{study_id}/analysis`
 - `GET /api/v1/self-tracking-studies/{study_id}/export`
+- `GET /api/v1/self-tracking-studies/lsl-profiles`
+- `POST /api/v1/self-tracking-studies/lsl-profiles/auto-map`
+
+## LSL Research Stream Descriptor Auto-Mapping
+
+`GET /api/v1/self-tracking-studies/lsl-profiles` lists fifteen unqualified research Lab Streaming Layer (LSL) hardware profiles (Brain Products LiveAmp, actiCHamp Plus, and cEEGrid; BioSemi ActiveTwo; CGX Quick-20r; Wearable Sensing DSI-24; mBrainTrain Smarting PRO; Bitbrain Diadem; TMSi SAGA; BrainAccess HALO; PLUX biosignalsplux OpenSignals; BIOPAC MP160 AcqKnowledge; ADInstruments PowerLab LabChart; Thought Technology ProComp Infiniti; and Mind Media NeXus-32).
+
+`POST /api/v1/self-tracking-studies/lsl-profiles/auto-map` validates bounded LSL `<info>` or `<desc>` XML headers (rejecting `DOCTYPE`/`ENTITY` declarations and oversized documents fail closed), resolves UCUM unit symbols case-sensitively (distinguishing `ms` milliseconds from `mS` millisiemens and refusing miscased symbols such as `MV`) while accepting case-insensitive spelled-out names per XDF `EEG_Meta_Data` (`sccn/xdf`), enforces physical-dimension agreement between each channel's `<type>` and `<unit>`, converts 3D electrode coordinates to millimetres using a fail-closed location unit table (accepting empty/omitted, case-sensitive `mm` ×1, `cm` ×10, and `m` ×1000, plus case-insensitive spelled-out `millimetre(s)`/`millimeter(s)`, `centimetre(s)`/`centimeter(s)`, and `metre(s)`/`meter(s)`, while rejecting miscased symbols such as `M` or `CM` and unsupported units such as `in` with HTTP 422), and matches the vendor profile without ingesting biometric sample values. Device modules and `pylsl` are imported lazily inside handlers and acquisition calls; live local-network acquisition via `acquire_lsl_profile_window` enforces the local-hardware runtime guard and applies `inlet.time_correction()`.
 
 ## Python API
 
@@ -67,3 +75,7 @@ All routes require authentication:
 ::: fluctara.experiments.store
 
 ::: fluctara.api.v1.experiment_studio
+
+::: fluctara.api.v1.experiment_studio_lsl_profiles
+
+::: fluctara.devices.neuro.lsl_profiles

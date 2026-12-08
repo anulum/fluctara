@@ -98,6 +98,27 @@ All routes require authentication:
 * ``POST /api/v1/self-tracking-studies/{study_id}/events``
 * ``GET /api/v1/self-tracking-studies/{study_id}/analysis``
 * ``GET /api/v1/self-tracking-studies/{study_id}/export``
+* ``GET /api/v1/self-tracking-studies/lsl-profiles``
+* ``POST /api/v1/self-tracking-studies/lsl-profiles/auto-map``
+
+LSL Research Stream Descriptor Auto-Mapping
+-------------------------------------------
+
+``GET /api/v1/self-tracking-studies/lsl-profiles`` lists fifteen unqualified
+research Lab Streaming Layer (LSL) hardware profiles across EEG caps, ear-EEG,
+and multimodal ExG systems. ``POST /api/v1/self-tracking-studies/lsl-profiles/auto-map``
+validates bounded LSL ``<info>`` or ``<desc>`` XML headers (rejecting ``DOCTYPE``
+and ``ENTITY`` declarations fail closed), resolves UCUM unit symbols
+case-sensitively (distinguishing ``ms`` from ``mS`` and refusing miscased
+symbols such as ``MV``) while accepting spelled-out XDF unit names, validates
+channel ``<type>`` against physical unit dimension, converts 3D electrode
+coordinates to millimetres using a fail-closed location unit table (accepting
+empty/omitted, case-sensitive ``mm`` ×1, ``cm`` ×10, and ``m`` ×1000, plus
+case-insensitive spelled-out ``millimetre(s)``/``millimeter(s)``,
+``centimetre(s)``/``centimeter(s)``, and ``metre(s)``/``meter(s)``, while
+refusing miscased symbols such as ``M`` or unsupported units such as ``in``
+with HTTP 422), and matches the hardware profile without ingesting
+biometric readings. Device modules and ``pylsl`` are imported lazily on demand.
 
 Python API
 ----------
@@ -121,4 +142,10 @@ Python API
    :members:
 
 .. automodule:: fluctara.api.v1.experiment_studio
+   :members:
+
+.. automodule:: fluctara.api.v1.experiment_studio_lsl_profiles
+   :members:
+
+.. automodule:: fluctara.devices.neuro.lsl_profiles
    :members:
