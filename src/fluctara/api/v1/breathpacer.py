@@ -31,8 +31,11 @@ router = APIRouter(prefix="/api/v2/breath-pacer", tags=["breath-pacer"])
 
 
 def _resonance_store(db: Session = Depends(get_db)) -> BreathResonanceStore:
-    """Durable per-user resonance-frequency store for this request (persistence
-    import deferred so importing this route does not pull in the DB layer)."""
+    """Return a durable per-user resonance-frequency store for this request.
+
+    The persistence import is deferred so importing this route module does not pull
+    in the database layer eagerly.
+    """
     from fluctara.protocols.breath_persistence import BreathResonanceStore
 
     return BreathResonanceStore(db)
@@ -52,6 +55,8 @@ def _require_self(claimed: str, caller: str) -> None:
 
 
 class HRVUpdate(BaseModel):
+    """Finite heart-beat interval readings submitted to a pacer or resonance sweep."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     rr_intervals: list[float] = Field(..., min_length=2)
     heart_rate: float | None = None
@@ -59,6 +64,9 @@ class HRVUpdate(BaseModel):
 
 
 class BreathSessionConfig(BaseModel):
+    """Parameters for starting a guided breathing pacer session."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     pattern_id: str = "coherence"
     duration_minutes: float = Field(5.0, gt=0.0, le=60.0)
     custom_inhale: float | None = Field(None, gt=0.0, le=30.0)
@@ -71,6 +79,8 @@ class BreathSessionConfig(BaseModel):
 
 
 class ResonanceTestConfig(BaseModel):
+    """Parameters for starting an HRV resonance-frequency sweep."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     test_duration_per_frequency_seconds: float = Field(120.0, gt=0.0)
     frequencies_to_test: list[float] | None = None
@@ -79,16 +89,19 @@ class ResonanceTestConfig(BaseModel):
 
 @router.get("/status")
 def get_breath_pacer_status() -> dict[str, Any]:
+    """Return service status and capabilities for the breath-pacer surface."""
     return get_breath_pacer_compat_service().status()
 
 
 @router.get("/patterns")
 def get_breath_patterns() -> dict[str, Any]:
+    """List all documented breathing patterns and their citations."""
     return get_breath_pacer_compat_service().get_all_patterns()
 
 
 @router.get("/patterns/{pattern_id}")
 def get_breath_pattern(pattern_id: str) -> dict[str, Any]:
+    """Return one breathing pattern by identifier, or 404 when absent."""
     pattern = get_breath_pacer_compat_service().get_pattern(pattern_id)
     if pattern is None:
         raise HTTPException(status_code=404, detail=f"Pattern '{pattern_id}' not found")
@@ -102,6 +115,7 @@ def start_breath_session(
     caller_id: str = Depends(get_current_user_id),
     store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
+    """Start an owner-bound breathing pacer session, optionally using stored resonance."""
     if user_id is not None:
         _require_self(user_id, caller_id)
     return get_breath_pacer_compat_service().create_session(
@@ -121,6 +135,7 @@ def start_breath_session(
 def get_session_state(
     session_id: str, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Return live phase and coherence state for an owned pacer session, else 404."""
     state = get_breath_pacer_compat_service().get_session_state(session_id, caller_id)
     if state is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
@@ -143,6 +158,7 @@ def update_session_hrv(
 
 @router.post("/session/{session_id}/pause")
 def pause_session(session_id: str, caller_id: str = Depends(get_current_user_id)) -> dict[str, str]:
+    """Pause an active pacer session owned by the caller, or return 400."""
     if not get_breath_pacer_compat_service().pause_session(session_id, caller_id):
         raise HTTPException(status_code=400, detail="Cannot pause session")
     return {"status": "paused", "session_id": session_id}
@@ -152,6 +168,7 @@ def pause_session(session_id: str, caller_id: str = Depends(get_current_user_id)
 def resume_session(
     session_id: str, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, str]:
+    """Resume a paused pacer session owned by the caller, or return 400."""
     if not get_breath_pacer_compat_service().resume_session(session_id, caller_id):
         raise HTTPException(status_code=400, detail="Cannot resume session")
     return {"status": "resumed", "session_id": session_id}
@@ -159,6 +176,7 @@ def resume_session(
 
 @router.post("/session/{session_id}/stop")
 def stop_session(session_id: str, caller_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Stop an owned pacer session and return its summary, or 404 when absent."""
     summary = get_breath_pacer_compat_service().stop_session(session_id, caller_id)
     if summary is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
@@ -171,6 +189,7 @@ def start_resonance_test(
     user_id: str | None = Query(default=None),
     caller_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start an owner-bound HRV resonance-frequency sweep."""
     if user_id is not None:
         _require_self(user_id, caller_id)
     return get_breath_pacer_compat_service().start_resonance_test(
@@ -186,6 +205,7 @@ def start_resonance_test(
 def get_resonance_test_state(
     test_id: str, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Return current phase and measured frequencies for an owned resonance test."""
     state = get_breath_pacer_compat_service().get_resonance_test_state(test_id, caller_id)
     if state is None:
         raise HTTPException(status_code=404, detail=f"Test '{test_id}' not found")
@@ -277,6 +297,7 @@ def get_user_resonance(
     caller_id: str = Depends(get_current_user_id),
     store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
+    """Return the caller's stored or default breathing resonance frequency."""
     _require_self(user_id, caller_id)
     frequency = get_breath_pacer_compat_service().get_user_resonance_frequency(user_id, store)
     breaths_per_minute = frequency * 60.0
@@ -298,6 +319,7 @@ def set_user_resonance(
     caller_id: str = Depends(get_current_user_id),
     store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
+    """Persist a validated breathing resonance frequency for the caller."""
     _require_self(user_id, caller_id)
     get_breath_pacer_compat_service().set_user_resonance_frequency(user_id, frequency_hz, store)
     return {
@@ -315,6 +337,7 @@ def get_pattern_recommendation(
     caller_id: str = Depends(get_current_user_id),
     store: BreathResonanceStore = Depends(_resonance_store),
 ) -> dict[str, Any]:
+    """Recommend a cited breathing pattern for ``goal``, applying own resonance if requested."""
     if user_id is not None:
         _require_self(user_id, caller_id)
     return get_breath_pacer_compat_service().recommend_pattern(goal, user_id, store)

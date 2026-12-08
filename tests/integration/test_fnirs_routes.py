@@ -53,16 +53,21 @@ def _as(user_id: str = "fn-user") -> TestClient:
 
 class TestSignalQualityAndLaterality:
     def test_signal_quality_of_a_flat_signal_is_excellent(self) -> None:
-        body = (
-            _as()
-            .post(
-                f"{_BASE}/analyze/signal-quality",
-                json={"raw_data": [1.0] * 100, "sampling_rate": 10.0},
-            )
-            .json()
-        )
+        cm = _as()
+        body = cm.post(
+            f"{_BASE}/analyze/signal-quality",
+            json={"raw_data": [1.0] * 100, "sampling_rate": 10.0},
+        ).json()
         # A perfectly flat signal has zero coefficient of variation.
         assert body == {"quality": "excellent"}
+        for bad_rate in (0.0, -10.0):
+            assert (
+                cm.post(
+                    f"{_BASE}/analyze/signal-quality",
+                    json={"raw_data": [1.0] * 10, "sampling_rate": bad_rate},
+                ).status_code
+                == 422
+            )
 
     def test_signal_quality_frontend_alias(self) -> None:
         body = _as().get(f"{_BASE}/analyze/signal-quality").json()
@@ -118,14 +123,11 @@ class TestActivationAndHemodynamicsAliases:
 
 class TestFusionValidate:
     def test_two_modalities_is_medium(self) -> None:
-        body = (
-            _as()
-            .post(
-                f"{_BASE}/fusion/validate",
-                json={"fnirs": {"hbo": 0.5}, "eeg": {"alpha": 10}},
-            )
-            .json()
-        )
+        cm = _as()
+        body = cm.post(
+            f"{_BASE}/fusion/validate",
+            json={"fnirs": {"hbo": 0.5}, "eeg": {"alpha": 10}},
+        ).json()
         assert body == {
             "valid": True,
             "modalities_present": 2,
@@ -134,6 +136,27 @@ class TestFusionValidate:
             "hrv": False,
             "fusion_quality": "medium",
         }
+        # Free-form numeric keys in fusion/analyze refuse booleans, non-numbers and non-finites.
+        for bad_payload in (
+            {"fnirs": {"hbo": True}},
+            {"fnirs": {"hbo": False}},
+            {"fnirs": {"hbo": "not-a-number"}},
+            {"fnirs": {"hbo": None}},
+            {"fnirs": {"hbo": "NaN"}},
+            {"fnirs": {"hbo": "Infinity"}},
+            {"fnirs": {"hbo": 0.5}, "eeg": {"alpha_power": True}},
+            {"fnirs": {"hbo": 0.5}, "hrv": {"rmssd": "NaN"}},
+        ):
+            bad_resp = cm.post(f"{_BASE}/fusion/analyze", json=bad_payload)
+            assert bad_resp.status_code == 400
+        # Valid numeric string and fnirs-only payload (eeg=None, hrv=None) succeed cleanly.
+        ok_resp = cm.post(f"{_BASE}/fusion/analyze", json={"fnirs": {"hbo": "0.5"}})
+        assert ok_resp.status_code == 200
+        ok_full = cm.post(
+            f"{_BASE}/fusion/analyze",
+            json={"fnirs": {"hbo": 0.5}, "eeg": {"alpha_power": 10.0}, "hrv": {"rmssd": 55.0}},
+        )
+        assert ok_full.status_code == 200
 
     def test_single_modality_without_fnirs_is_invalid(self) -> None:
         body = (
@@ -202,6 +225,31 @@ class TestMapping:
         assert min(flat) == pytest.approx(-0.7)
         # The frontend GET alias uses a fixed 50-cell grid.
         assert cm.get(f"{_BASE}/mapping/heatmap").json()["resolution"] == 50
+        # Malformed or non-numeric region payloads are refused with HTTP 400 instead of 500.
+        for bad_map in (
+            {"regions": "not-a-dict"},
+            {"regions": {"left_pfc": "not-a-dict"}},
+            {"regions": {"left_pfc": {"normalized": True}}},
+            {"regions": {"left_pfc": {"normalized": "bad"}}},
+            {"regions": {"left_pfc": {"normalized": "NaN"}}},
+        ):
+            bad_hm = cm.post(
+                f"{_BASE}/mapping/heatmap",
+                json={"activation_map": bad_map, "resolution": 10},
+            )
+            assert bad_hm.status_code == 400
+        # Missing optional 'normalized' key falls back cleanly without failing.
+        empty_hm = cm.post(
+            f"{_BASE}/mapping/heatmap",
+            json={"activation_map": {"regions": {"left_pfc": {}}}, "resolution": 10},
+        )
+        assert empty_hm.status_code == 200
+        # Absent 'regions' key also succeeds cleanly.
+        no_regions = cm.post(
+            f"{_BASE}/mapping/heatmap",
+            json={"activation_map": {}, "resolution": 10},
+        )
+        assert no_regions.status_code == 200
 
 
 class TestAuthContract:

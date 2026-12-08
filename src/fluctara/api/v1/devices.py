@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+from threading import RLock
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,16 +31,18 @@ if TYPE_CHECKING:
 router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
 logger = logging.getLogger(__name__)
 
+_MANAGER_LOCK = RLock()
 _manager: DeviceOrchestrator | None = None
 
 
 def _lazy_manager() -> DeviceOrchestrator:
     global _manager
-    if _manager is None:
-        from fluctara.devices.orchestrator import DeviceOrchestrator
+    with _MANAGER_LOCK:
+        if _manager is None:
+            from fluctara.devices.orchestrator import DeviceOrchestrator
 
-        _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
-    return _manager
+            _manager = DeviceOrchestrator(biometric_consent_checker=biometric_choice_given)
+        return _manager
 
 
 class ConnectRequest(BaseModel):
@@ -80,7 +83,6 @@ def connect_device(
     db: Session = Depends(get_db),
 ) -> Any:
     """Connect a synthetic source or a capability-discovered physical device."""
-
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.errors import (
         DEVICE_CONNECT_UNAVAILABLE,
@@ -167,7 +169,6 @@ def connect_device(
 
 def disconnect_physical_devices(user_id: str) -> int:
     """Stop physical-device processing after a purpose withdrawal."""
-
     return _lazy_manager().disconnect_physical(user_id)
 
 
@@ -178,9 +179,11 @@ def forget_device_biometrics(user_id: str, db: Session) -> int:
     so withdrawing ``PUR-BIOMETRIC`` or erasing an account clears device caches.
     """
     del db
-    if _manager is None:
+    with _MANAGER_LOCK:
+        manager = _manager
+    if manager is None:
         return 0
-    return _manager.forget_biometrics(user_id)
+    return manager.forget_biometrics(user_id)
 
 
 @router.post("/disconnect")

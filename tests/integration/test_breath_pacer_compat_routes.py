@@ -389,6 +389,14 @@ def test_breath_pacer_hrv_streams_into_a_rolling_window(client: TestClient) -> N
 
 
 def test_breath_pacer_hrv_refuses_non_positive_intervals(client: TestClient) -> None:
+    # Non-finite session configuration values are refused as finite_number errors (422).
+    for bad_cfg in (
+        {"pattern_id": "coherence", "duration_minutes": "NaN"},
+        {"pattern_id": "coherence", "custom_inhale": "Infinity"},
+    ):
+        resp = client.post("/api/v2/breath-pacer/session/start", json=bad_cfg)
+        assert resp.status_code == 422
+        assert resp.json()["detail"][0]["type"] == "finite_number"
     start = client.post(
         "/api/v2/breath-pacer/session/start",
         json={"pattern_id": "coherence", "duration_minutes": 5.0},

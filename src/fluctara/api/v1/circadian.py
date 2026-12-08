@@ -162,14 +162,20 @@ def _profile_from_meq(score: float) -> dict[str, Any]:
 
 
 def classify_meq_score(score: float | int | None) -> dict[str, Any]:
+    """Classify a numeric Morningness-Eveningness Questionnaire score into a profile."""
     if score is None:
         raise ValueError("MEQ score is required")
+    if isinstance(score, bool):
+        raise ValueError("MEQ score must be numeric")
     return _profile_from_meq(float(score))
 
 
 def phase_for_hour(hour: float | int | None) -> dict[str, Any]:
+    """Estimate circadian phase, alertness, sleep pressure, and frequencies for ``hour``."""
     if hour is None:
         raise ValueError("Hour is required")
+    if isinstance(hour, bool):
+        raise ValueError("Hour must be numeric")
     numeric = float(hour)
     if not math.isfinite(numeric):
         raise ValueError("Hour must be finite")
@@ -244,17 +250,20 @@ def _phases() -> list[dict[str, Any]]:
 
 @router.get("/chronotypes")
 def chronotypes() -> Any:
+    """List reference MEQ chronotype ranges and sample wake/sleep schedules."""
     items = _chronotypes()
     return {"chronotypes": items, "count": len(items)}
 
 
 @router.get("/meq-questions")
 def meq_questions() -> Any:
+    """List the 19 Morningness-Eveningness Questionnaire prompt items."""
     items = _meq_questions()
     return {"questions": items, "count": len(items)}
 
 
 @router.get("/phases")
 def phases() -> Any:
+    """List the eight circadian phases with frequency recommendations and descriptions."""
     items = _phases()
     return {"phases": items, "count": len(items)}

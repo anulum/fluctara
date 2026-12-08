@@ -142,9 +142,16 @@ def test_module_performance_budget(client: TestClient) -> None:
 
 
 def test_meq_and_phase_helpers_enforce_finiteness_and_return_valid_phase() -> None:
-    """Non-finite MEQ/hour and missing hour raise ValueError; a valid hour returns phase data."""
+    """Booleans, non-finite or out-of-range MEQ/hour raise ValueError; valid hour returns data."""
     from fluctara.api.v1 import circadian as mod
 
+    for bad_bool in (True, False):
+        with pytest.raises(ValueError, match="numeric"):
+            mod.classify_meq_score(bad_bool)
+        with pytest.raises(ValueError, match="numeric"):
+            mod.phase_for_hour(bad_bool)
+    with pytest.raises(ValueError, match="out of range"):
+        mod.classify_meq_score(90)
     with pytest.raises(ValueError, match="finite"):
         mod.classify_meq_score(float("nan"))
     with pytest.raises(ValueError, match="required"):

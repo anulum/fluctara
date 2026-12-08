@@ -7,12 +7,16 @@
 # Fluctara — Test Device Routes
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
+from threading import RLock
+from types import TracebackType
 from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 import fluctara.api.v1.devices as devices_mod
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
@@ -22,6 +26,31 @@ from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
+
+_FIXTURES = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "capability_descriptor_v1_examples.json"
+)
+
+
+class _HoldTrackingRLock:
+    """RLock wrapper counting acquisitions to pin lock-guarded manager paths."""
+
+    def __init__(self) -> None:
+        self._lock = RLock()
+        self.hold_count = 0
+
+    def __enter__(self) -> _HoldTrackingRLock:
+        self._lock.acquire()
+        self.hold_count += 1
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._lock.release()
 
 
 def _fresh_client() -> TestClient:
@@ -46,7 +75,15 @@ def test_get_catalog() -> None:
 
 def test_connect_synthetic_eeg() -> None:
     client = _fresh_client()
-    r = client.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    # Before any sample arrives, /data returns the empty placeholder fields.
+    empty = client.get("/api/v1/devices/data")
+    assert empty.status_code == 200
+    assert empty.json() == {"eeg_channels": None, "hr_rr_ms": None, "timestamp": None}
+
+    r = client.post(
+        "/api/v1/devices/connect",
+        json={"device_type": "synthetic_eeg", "eeg_frequency_hz": 10.0},
+    )
     assert r.status_code == 200
     assert r.json()["status"] == "connected"
     assert "device_id" in r.json()
@@ -54,7 +91,17 @@ def test_connect_synthetic_eeg() -> None:
     assert r.json()["capability_device_id"] is None
     mgr = devices_mod._manager
     assert mgr is not None
-    mgr.disconnect(r.json()["device_id"])
+    device_id = r.json()["device_id"]
+    mgr._store_and_dispatch(
+        device_id,
+        None,
+        {"eeg_channels": [[1.0, 2.0]], "hr_rr_ms": None, "timestamp": 123.0},
+    )
+    sample = client.get("/api/v1/devices/data")
+    assert sample.status_code == 200
+    assert sample.json()["device_id"] == device_id
+    assert sample.json()["timestamp"] == 123.0
+    mgr.disconnect(device_id)
 
 
 def test_connect_unknown_device_returns_400() -> None:
@@ -108,8 +155,17 @@ def test_connect_physical_requires_consent_then_discovered_descriptor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_LOCAL_HARDWARE_ENABLED", "0")
     reset_rights_store()
     client = _fresh_client()
+    # Non-server-connectable catalogue entries fail fast with 409 before consent/discovery.
+    unconnectable = client.post("/api/v1/devices/connect", json={"device_type": "oura_ring"})
+    assert unconnectable.status_code == 409
+    assert (
+        "oura_ring" in unconnectable.json()["detail"].lower()
+        or "oura" in unconnectable.json()["detail"].lower()
+    )
+
     r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
     assert r.status_code == 403
     assert r.json()["detail"]["reason"] == "missing_grant"
@@ -124,6 +180,35 @@ def test_connect_physical_requires_consent_then_discovered_descriptor(
     r = client.post("/api/v1/devices/connect", json={"device_type": "muse_2"})
     assert r.status_code == 409
     assert "discovered capability descriptor" in r.json()["detail"]
+
+    # Unknown discovery_device_id returns 404.
+    missing_desc = client.post(
+        "/api/v1/devices/connect",
+        json={"device_type": "muse_2", "discovery_device_id": "missing_device"},
+    )
+    assert missing_desc.status_code == 404
+    assert missing_desc.json()["detail"] == "capability device not found"
+
+    # Register a real muse_2 capability descriptor for this user.
+    descriptor = json.loads(_FIXTURES.read_text(encoding="utf-8"))["known"]
+    reg = client.post("/api/v1/capabilities/devices", json=descriptor)
+    assert reg.status_code in {200, 201}
+
+    # Mismatched catalogue device_type against the discovered descriptor returns 409.
+    mismatch = client.post(
+        "/api/v1/devices/connect",
+        json={"device_type": "muse_s", "discovery_device_id": descriptor["descriptor_id"]},
+    )
+    assert mismatch.status_code == 409
+    assert "does not match" in mismatch.json()["detail"]
+
+    # Matching descriptor passes capability validation and reaches the local-hardware guard (409).
+    local_only = client.post(
+        "/api/v1/devices/connect",
+        json={"device_type": "muse_2", "discovery_device_id": descriptor["descriptor_id"]},
+    )
+    assert local_only.status_code == 409
+    assert "local" in local_only.json()["detail"].lower()
     reset_rights_store()
 
 
@@ -149,13 +234,45 @@ def test_get_status() -> None:
     assert "connections" in r.json()
 
 
-def test_lazy_manager_initialises_when_unset() -> None:
+def test_lazy_manager_initialises_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    tracker = _HoldTrackingRLock()
+    monkeypatch.setattr(devices_mod, "_MANAGER_LOCK", tracker)
     devices_mod._manager = None
+    # Erasing biometrics while _manager is None returns 0 and acquires _MANAGER_LOCK.
+    assert devices_mod.forget_device_biometrics("test", Session()) == 0
+    assert tracker.hold_count == 1
+
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test', _AUTH_SECRET)}"
     r = c.get("/api/v1/devices/catalog")
     assert r.status_code == 200
     assert devices_mod._manager is not None
+    assert tracker.hold_count >= 2
+
+    # disconnect_physical_devices delegates through _lazy_manager under _MANAGER_LOCK.
+    before_disconnect = tracker.hold_count
+    assert devices_mod.disconnect_physical_devices("test") == 0
+    assert tracker.hold_count == before_disconnect + 1
+
+    # Seed a cached sample, then verify forget_device_biometrics acquires
+    # _MANAGER_LOCK and clears it.
+    conn = c.post("/api/v1/devices/connect", json={"device_type": "synthetic_eeg"})
+    assert conn.status_code == 200
+    device_id = conn.json()["device_id"]
+    devices_mod._manager._store_and_dispatch(
+        device_id,
+        None,
+        {"eeg_channels": [[0.5, 0.7]], "hr_rr_ms": None, "timestamp": 456.0},
+    )
+    before_forget = tracker.hold_count
+    assert devices_mod.forget_device_biometrics("test", Session()) == 1
+    assert tracker.hold_count == before_forget + 1
+    assert c.get("/api/v1/devices/data").json() == {
+        "eeg_channels": None,
+        "hr_rr_ms": None,
+        "timestamp": None,
+    }
+    devices_mod._manager.disconnect(device_id)
 
 
 def test_connect_synthetic_hr_with_bpm() -> None:

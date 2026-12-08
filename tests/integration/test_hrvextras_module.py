@@ -87,7 +87,14 @@ def test_scan_leaves_out_metrics_that_were_not_supplied(client: TestClient) -> N
 
 
 def test_adjust_answers_501(client: TestClient) -> None:
-    """No protocol adjustment is derived from space weather."""
+    """No protocol adjustment is derived from space weather; non-finite wind speed is 422."""
+    for bad_wind in ("NaN", "Infinity"):
+        bad = client.post(
+            "/api/v1/hrv/adjust",
+            json={"samples": _samples(), "solar_wind_speed": bad_wind},
+        )
+        assert bad.status_code == 422
+        assert bad.json()["detail"][0]["type"] == "finite_number"
     response = client.post(
         "/api/v1/hrv/adjust", json={"samples": _samples(), "solar_wind_speed": 700.0}
     )

@@ -57,6 +57,7 @@ def test_quick_estimate_roundtrip_focus_with_traits(client: TestClient) -> None:
         "&meditation_experience=true"
         "&cognitive_state=focus"
         "&traits=athlete"
+        "&traits="
         "&traits=high_cognitive"
     )
     assert response.status_code == 200

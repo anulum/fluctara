@@ -32,6 +32,7 @@ module-global in-memory suite is gone.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -66,11 +67,15 @@ def _suite(db: Session = Depends(get_db)) -> FNIRSSuite:
 
 
 class ConnectDeviceRequest(BaseModel):
+    """Parameters for registering an owner-bound fNIRS device record."""
+
     device: str = FNIRSDevice.GENERIC
     port: str | None = None
 
 
 class StartSessionRequest(BaseModel):
+    """Parameters for starting a persisted fNIRS recording session."""
+
     device: str = FNIRSDevice.GENERIC
     protocol: str | None = None
 
@@ -86,12 +91,16 @@ class HemodynamicsRequest(BaseModel):
 
 
 class SignalQualityRequest(BaseModel):
+    """Raw optical intensity trace and positive sampling rate for quality grading."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     raw_data: list[float]
-    sampling_rate: float = 10.0
+    sampling_rate: float = Field(10.0, gt=0.0)
 
 
 class ActivationRequest(BaseModel):
+    """Baseline and current hemodynamic values for activation z-score testing."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     baseline: float
     current: float
@@ -99,12 +108,16 @@ class ActivationRequest(BaseModel):
 
 
 class LateralityRequest(BaseModel):
+    """Left and right hemispheric values for laterality index calculation."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     left: float
     right: float
 
 
 class StartTrainingRequest(BaseModel):
+    """Parameters for starting a persisted fNIRS neurofeedback training."""
+
     session_id: str
     protocol: str = NeurofeedbackProtocol.FOCUS_TRAINING
     difficulty: int = Field(3, ge=1, le=6)
@@ -133,8 +146,35 @@ class ActivationMapRequest(BaseModel):
 
 
 class HeatmapRequest(BaseModel):
+    """Cortical activation map payload and square grid resolution."""
+
     activation_map: dict[str, Any]
     resolution: int = Field(50, ge=10, le=200)
+
+
+def _coerce_dict_float(mapping: dict[str, Any], key: str, label: str) -> float:
+    """Coerce ``mapping[key]`` to a finite float, refusing booleans and bad types with 400."""
+    raw = mapping[key]
+    if isinstance(raw, bool):
+        raise HTTPException(400, f"{label}[{key!r}] must be numeric")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"{label}[{key!r}] must be numeric") from exc
+    if not math.isfinite(value):
+        raise HTTPException(400, f"{label}[{key!r}] must be finite")
+    return value
+
+
+def _validate_numeric_keys(
+    mapping: dict[str, Any], keys: tuple[str, ...], label: str
+) -> dict[str, Any]:
+    """Return a shallow copy of ``mapping`` with consumed numeric keys validated finite."""
+    cleaned = dict(mapping)
+    for key in keys:
+        if key in cleaned:
+            cleaned[key] = _coerce_dict_float(cleaned, key, label)
+    return cleaned
 
 
 def _require_biometric_choice(user_id: str) -> None:
@@ -155,6 +195,7 @@ def connect_device(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Register an owner-bound fNIRS device record in the persistent store."""
     return suite.connect_device(req.device, user_id, req.port)
 
 
@@ -164,6 +205,7 @@ def disconnect_device(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Disconnect an owned fNIRS device record, or return 404 when absent."""
     try:
         return suite.disconnect_device(device_id, user_id=user_id)
     except KeyError:
@@ -189,6 +231,7 @@ def device_status(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Return status for one owned fNIRS device record, or 404 when absent."""
     devices = {d["id"]: d for d in suite.list_devices(user_id=user_id)}
     if device_id not in devices:
         raise HTTPException(404, "Device not found")
@@ -200,6 +243,7 @@ def list_connected_devices(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """List persisted fNIRS device records owned by the authenticated caller."""
     return {"devices": suite.list_devices(user_id=user_id)}
 
 
@@ -214,6 +258,7 @@ def list_connected_devices_alias(
 
 @router.get("/device/supported")
 def supported_devices() -> Any:
+    """Return the reference catalogue of supported fNIRS device specifications."""
     return {
         "devices": [
             {"id": d.value, "name": d.name, "config": _DEVICE_CONFIGS.get(d.value, {})}
@@ -265,6 +310,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Start a persisted fNIRS recording session after verifying biometric choice."""
     _require_biometric_choice(user_id)
     return suite.start_session(user_id, req.device, req.protocol)
 
@@ -274,6 +320,7 @@ def list_active_sessions(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """List open fNIRS recording sessions owned by the authenticated caller."""
     active = [s for s in suite.list_sessions(user_id=user_id) if not s.get("ended_at")]
     return {"sessions": active}
 
@@ -294,6 +341,7 @@ def stop_session(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Stop an owned fNIRS recording session, or return 404 when absent."""
     try:
         return suite.stop_session(session_id, user_id=user_id)
     except KeyError:
@@ -306,6 +354,7 @@ def get_session(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Return one owned fNIRS recording session, or 404 when absent."""
     try:
         return suite.get_session(session_id, user_id=user_id)
     except KeyError:
@@ -333,6 +382,7 @@ def analyze_hemodynamics(
 
 @router.get("/analyze/hemodynamics")
 def analyze_hemodynamics_for_frontend() -> Any:
+    """Return reference MBLL hemodynamic output for the frontend demo fixture."""
     req = HemodynamicsRequest(
         raw_intensities=[1.0, 1.1, 1.2, 1.0],
         baseline_intensities=[1.0, 1.0, 1.0, 1.0],
@@ -358,26 +408,31 @@ def analyze_signal_quality(
 
 @router.get("/analyze/signal-quality")
 def analyze_signal_quality_for_frontend() -> Any:
+    """Return reference signal-quality output for the frontend demo fixture."""
     return _signal_quality(SignalQualityRequest(raw_data=[1.0] * 100, sampling_rate=10.0))
 
 
 @router.post("/analyze/activation")
 def analyze_activation(req: ActivationRequest) -> Any:
+    """Evaluate cortical activation or deactivation relative to baseline."""
     return _STATELESS.analyzer.detect_activation(req.baseline, req.current, req.threshold_sd)
 
 
 @router.get("/analyze/activation")
 def analyze_activation_for_frontend() -> Any:
+    """Return reference cortical activation output for the frontend demo fixture."""
     return analyze_activation(ActivationRequest(baseline=1.0, current=1.5, threshold_sd=2.0))
 
 
 @router.post("/analyze/laterality")
 def analyze_laterality(req: LateralityRequest) -> Any:
+    """Compute hemispheric laterality index and dominance label."""
     return _STATELESS.analyzer.calculate_laterality_index(req.left, req.right)
 
 
 @router.get("/analyze/laterality")
 def analyze_laterality_for_frontend() -> Any:
+    """Return reference hemispheric laterality output for the frontend demo fixture."""
     return analyze_laterality(LateralityRequest(left=0.6, right=0.4))
 
 
@@ -390,6 +445,7 @@ def start_training(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Start a persisted fNIRS neurofeedback training after verifying biometric choice."""
     _require_biometric_choice(user_id)
     return suite.neurofeedback.start_training(req.session_id, req.protocol, user_id, req.difficulty)
 
@@ -401,6 +457,7 @@ def process_feedback(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Submit a hemodynamic sample to an owned fNIRS training, or return 404."""
     _require_biometric_choice(user_id)
     try:
         return suite.neurofeedback.process_feedback(training_id, req.values, user_id=user_id)
@@ -414,6 +471,7 @@ def end_training(
     user_id: str = Depends(get_current_user_id),
     suite: FNIRSSuite = Depends(_suite),
 ) -> Any:
+    """Finish an owned fNIRS training and return its summary, or 404 when absent."""
     try:
         return suite.neurofeedback.end_training(training_id, user_id=user_id)
     except KeyError:
@@ -425,11 +483,13 @@ def end_training(
 
 @router.get("/protocols")
 def list_protocols() -> Any:
+    """List reference fNIRS neurofeedback protocol definitions."""
     return {"protocols": _STATELESS.list_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
 def get_protocol(protocol_id: str) -> Any:
+    """Return one fNIRS neurofeedback protocol definition, or 404 when absent."""
     cfg = _PROTOCOL_CONFIGS.get(protocol_id)
     if not cfg:
         raise HTTPException(404, "Protocol not found")
@@ -443,7 +503,14 @@ def get_protocol(protocol_id: str) -> Any:
 def fuse_modalities(req: FusionRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Fuse the caller's fNIRS, EEG and HRV readings; needs the biometric choice."""
     _require_biometric_choice(user_id)
-    return _STATELESS.fuse_modalities(req.fnirs, req.eeg, req.hrv)
+    fnirs_clean = _validate_numeric_keys(req.fnirs, ("hbo", "hbr", "hbt"), "fnirs")
+    eeg_clean = (
+        _validate_numeric_keys(req.eeg, ("alpha_power", "frontal_asymmetry"), "eeg")
+        if req.eeg is not None
+        else None
+    )
+    hrv_clean = _validate_numeric_keys(req.hrv, ("rmssd",), "hrv") if req.hrv is not None else None
+    return _STATELESS.fuse_modalities(fnirs_clean, eeg_clean, hrv_clean)
 
 
 @router.post("/fusion/validate")
@@ -469,21 +536,36 @@ def validate_fusion(req: FusionRequest, user_id: str = Depends(get_current_user_
 
 @router.post("/mapping/activation")
 def create_activation_map(req: ActivationMapRequest) -> Any:
+    """Build a normalised cortical activation map from regional channel values."""
     return _STATELESS.mapper.create_activation_map(req.channel_values)
 
 
 @router.get("/mapping/activation")
 def create_activation_map_for_frontend() -> Any:
+    """Return a reference cortical activation map for the frontend demo fixture."""
     return create_activation_map(ActivationMapRequest(channel_values={"ch1": 0.5, "ch2": 0.7}))
 
 
 @router.post("/mapping/heatmap")
 def create_heatmap(req: HeatmapRequest) -> Any:
-    return _STATELESS.mapper.create_heatmap(req.activation_map, req.resolution)
+    """Render a signed 2D cortical heatmap from a validated activation map."""
+    regions = req.activation_map.get("regions", {})
+    if not isinstance(regions, dict):
+        raise HTTPException(400, "activation_map['regions'] must be a mapping")
+    clean_regions: dict[str, dict[str, Any]] = {}
+    for region, data in regions.items():
+        if not isinstance(data, dict):
+            raise HTTPException(400, f"activation_map['regions'][{region!r}] must be a mapping")
+        clean_regions[region] = _validate_numeric_keys(
+            data, ("normalized",), f"activation_map['regions'][{region!r}]"
+        )
+    activation_map = {**req.activation_map, "regions": clean_regions}
+    return _STATELESS.mapper.create_heatmap(activation_map, req.resolution)
 
 
 @router.get("/mapping/heatmap")
 def create_heatmap_for_frontend() -> Any:
+    """Return a reference 50x50 cortical heatmap for the frontend demo fixture."""
     return create_heatmap(HeatmapRequest(activation_map={"ch1": 0.5}, resolution=50))
 
 
@@ -492,11 +574,13 @@ def create_heatmap_for_frontend() -> Any:
 
 @router.get("/regions")
 def list_regions() -> Any:
+    """List supported cortical region identifiers and display names."""
     return {"regions": [{"id": r.value, "name": r.name} for r in BrainRegion]}
 
 
 @router.get("/info")
 def fnirs_info() -> Any:
+    """Return optical DPF tables, extinction coefficients, and catalogue counts."""
     return {
         "dpf_values": __import__("fluctara.fnirs.suite", fromlist=["DPF_VALUES"]).DPF_VALUES,
         "extinction_coefficients": __import__(

@@ -59,6 +59,7 @@ def _state_enum(cognitive_state: str) -> Any:
 
 @router.get("/cognitive-states")
 def cognitive_states() -> Any:
+    """Return reference IAF target recommendations for every cognitive state."""
     iaf_mod = _iaf_module()
     items = [_state_payload(state) for state in iaf_mod.CognitiveState]
     return {"cognitive_states": items, "states": items, "count": len(items)}
@@ -73,6 +74,7 @@ def quick_estimate(
     cognitive_state: str = Query("relaxation"),
     traits: list[str] | None = Query(default=None),
 ) -> Any:
+    """Estimate individual alpha frequency from age and traits and return a target."""
     iaf_mod = _iaf_module()
     trait_list = _normalise_traits(traits, meditation_experience or meditation_experienced)
     if adhd:

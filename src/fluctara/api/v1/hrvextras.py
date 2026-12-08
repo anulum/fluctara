@@ -51,12 +51,14 @@ class HRVPairInput(BaseModel):
 class HRVScanRequest(BaseModel):
     """At least three readings to correlate."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
     samples: list[HRVPairInput] = Field(..., min_length=3)
 
 
 class HRVAdjustRequest(BaseModel):
     """Readings and a solar-wind speed, as the standalone client sends them."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
     samples: list[HRVPairInput] = Field(..., min_length=3)
     solar_wind_speed: float = Field(400.0, ge=0.0, le=1500.0)
 
