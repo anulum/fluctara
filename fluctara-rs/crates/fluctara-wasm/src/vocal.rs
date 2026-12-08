@@ -240,10 +240,10 @@ mod tests {
         while offset < total {
             let chunk = (total - offset).min(128);
             with_vocal_slot(h, |s| {
-                for i in 0..chunk {
+                for (i, sample) in s.input_staging[..chunk].iter_mut().enumerate() {
                     let t = (offset + i) as f64 / sr;
                     let w = std::f64::consts::TAU * 65.0 * t;
-                    s.input_staging[i] = 0.35 * w.sin() + 0.15 * (2.0 * w).sin();
+                    *sample = 0.35 * w.sin() + 0.15 * (2.0 * w).sin();
                 }
             })
             .expect("valid slot");

@@ -144,12 +144,11 @@ impl StochasticSCPN {
             return Err(StochasticError::DimensionMismatch);
         }
         let mut max_abs = 0.0_f64;
-        for i in 0..n {
-            for j in 0..n {
+        for (i, row) in self.coupling_matrix.iter().enumerate() {
+            for (j, &k) in row.iter().enumerate() {
                 if i == j {
                     continue;
                 }
-                let k = self.coupling_matrix[i][j];
                 if !k.is_finite() {
                     return Err(StochasticError::NonFiniteCoupling(k));
                 }

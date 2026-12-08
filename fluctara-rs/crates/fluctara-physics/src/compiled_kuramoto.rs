@@ -1033,14 +1033,16 @@ impl CompiledKuramotoV1 {
         if self.meta_count < 2 {
             return 0.0;
         }
+        // Same order as an index loop over 0..meta_count, so the sums are bit-identical.
+        let window = &self.meta_ring[..self.meta_count];
         let mut sum = 0.0;
-        for idx in 0..self.meta_count {
-            sum += self.meta_ring[idx];
+        for &value in window {
+            sum += value;
         }
         let mean = sum / (self.meta_count as f64);
         let mut sq = 0.0;
-        for idx in 0..self.meta_count {
-            let d = self.meta_ring[idx] - mean;
+        for &value in window {
+            let d = value - mean;
             sq += d * d;
         }
         sq / (self.meta_count as f64)

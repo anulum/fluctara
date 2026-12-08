@@ -202,10 +202,10 @@ Fluctara ships two WebAssembly binaries compiled from `fluctara-rs/`:
 - `fluctara_worklet_wasm_bg.wasm` (`crates/fluctara-worklet-wasm`, strictly `< 120 KB`, zero JavaScript imports): real-time `AudioWorklet` closed-loop engine (`closedloop_worklet_*` numeric ABI) compiled with `opt-level = "z"`, `panic = "abort"`, and `wasm-opt -Oz`.
 - `fluctara_wasm_bg.wasm` (`crates/fluctara-wasm`, plus `fluctara_wasm.js`, `fluctara_wasm.d.ts`, and `fluctara_wasm_bg.wasm.d.ts`): main-thread browser engine for calibration loopback qualification, synthesis, Kuramoto twins, artifact conditioning, and partitioned-FFT convolution.
 
-Rebuild both binaries reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`, on the toolchain the manifest records (the bytes depend on the rustc version; the engine now shipped was built with 1.98.1):
+Rebuild both binaries reproducibly (stripping local `rust-src` sysroot paths) from `fluctara-rs/`, on the toolchain the manifest records (the bytes depend on the rustc version; the engine now shipped was built with 1.100.1):
 
 ```bash
-export RUSTUP_TOOLCHAIN=1.98.1  # before the remap below reads the sysroot
+export RUSTUP_TOOLCHAIN=1.100.1  # before the remap below reads the sysroot
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=z
 export CARGO_PROFILE_RELEASE_PANIC=abort
 RUSTFLAGS="--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | awk '/commit-hash/{print $2}') --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src=/cargo/registry/src" \
@@ -219,7 +219,7 @@ Copy the resulting `fluctara_wasm_bg.wasm`, `fluctara_wasm.js`, `fluctara_wasm.d
 The shipped binaries are tied to the Rust sources they compile by `src/fluctara/static/wasm/PROVENANCE.json`: the digest of each artefact, the toolchain that built them, and a fingerprint of every input of `fluctara-wasm` and `fluctara-worklet-wasm` — both crates and their non-dev path dependencies (followed through the workspace), the workspace manifest, and the `Cargo.lock` entries they can reach. Tests, benches, examples and build output are not inputs. After a rebuild, record it from the repository root, writing the app's copy too:
 
 ```bash
-python tools/wasm_provenance.py record --rustc 1.98.1 --wasm-pack 0.15.1 --app ../fluctara-app
+python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.1 --app ../fluctara-app
 ```
 
 `python tools/wasm_provenance.py check` fails when an artefact differs from its record, when `fluctara_worklet_wasm_bg.wasm` exceeds its `120,000`-byte budget, or when any input changed since the binaries were built; `tests/unit/test_wasm_provenance.py` runs it on every test run, and the app's `src/lib/wasm-provenance.test.ts` checks both `public/fluctara_wasm_bg.wasm` and `public/fluctara_worklet_wasm_bg.wasm` against `config/wasm-provenance.json`. `python tools/wasm_provenance.py rebuild` runs the recipe above with the recorded toolchain, in a copy of `fluctara-rs/` with a new target directory so no earlier build is reused, and fails unless every artefact it produces is byte-identical to the shipped one (`--workdir` keeps that copy and target off `TMPDIR`). A manifest that leaves out any artefact, its inputs or its toolchain is refused rather than compared partially.

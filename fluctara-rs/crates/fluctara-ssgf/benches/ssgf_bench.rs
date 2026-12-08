@@ -451,9 +451,7 @@ fn bench_engine_outer_step_apply_l16_weights(c: &mut Criterion) {
             ..SSGFConfig::default()
         },
     );
-    for i in 0..8 {
-        engine.ns.protected_mask[i] = true;
-    }
+    engine.ns.protected_mask[..8].fill(true);
     c.bench_function("engine_outer_step_apply_l16_weights", |b| {
         b.iter(|| black_box(engine.outer_step()))
     });

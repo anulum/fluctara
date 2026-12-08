@@ -1163,9 +1163,7 @@ mod tests {
             );
             // Large cross-boundary coupling so c10_boundary starts high and L16 lambda10 responds strongly.
             eng.ns.z.fill(2.0);
-            for i in 0..8 {
-                eng.ns.protected_mask[i] = true;
-            }
+            eng.ns.protected_mask[..8].fill(true);
             eng
         };
 
@@ -1263,9 +1261,7 @@ mod tests {
                 ..SSGFConfig::default()
             },
         );
-        for i in 0..4 {
-            engine.ns.protected_mask[i] = true;
-        }
+        engine.ns.protected_mask[..4].fill(true);
         // Plant non-zero Fiedler target & phase spread so c7, c8, c10 are all strictly positive.
         for row in 0..n {
             engine.ns.phi_target[row * n + 1] = if row < 4 { 0.5 } else { -0.5 };

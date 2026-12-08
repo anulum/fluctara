@@ -1,6 +1,6 @@
 # Stage 1: the pinned Rust toolchain. The wheel builder below copies it, so the
 # extension compiles against the same CPython as the runtime.
-FROM rust:1.98.1-slim AS rust-toolchain
+FROM rust:1.100.1-slim AS rust-toolchain
 
 # Stage 2: build the native engine wheel for CPython 3.12 from the locked crate graph.
 FROM python:3.12.16-slim AS wheel-builder

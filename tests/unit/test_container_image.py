@@ -67,7 +67,7 @@ def test_the_build_has_three_stages_and_the_wheel_builder_uses_the_runtime_pytho
     """Toolchain, wheel builder, runtime: the wheel is built on the runtime's Python image."""
     stages = _stages()
     assert [stage.splitlines()[0] for stage in stages] == [
-        "FROM rust:1.98.1-slim AS rust-toolchain",
+        "FROM rust:1.100.1-slim AS rust-toolchain",
         "FROM python:3.12.16-slim AS wheel-builder",
         "FROM python:3.12.16-slim",
     ]

@@ -23,6 +23,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The comparison reports a renamed, dropped or retyped key by name.
 - **The current stub and engine agree:** all 42 `TypedDict`s that results can contain match. The 43rd, `_LoopbackReportOptions`, types keyword parameters and is not returned.
 
+### Changed (2026-12-08 — Rust 1.100.1 for CI, the container and the WebAssembly engine)
+
+- Every CI Rust toolchain pin (15 in 8 workflows) and the container's `rust:` base image move from 1.98.1 to 1.100.1, the current stable release (2026-11-25). The workspace minimum (`rust-version = "1.98"`) is unchanged.
+- **Clippy 1.100 lints.** Its `needless_range_loop` flags five index loops. They now iterate the slice directly:
+  - `fluctara-sc` Kuramoto coupling scan;
+  - `fluctara-physics` metastability window;
+  - two SSGF tests and one benchmark, which fill the protected mask;
+  - the vocal WASM test's input staging.
+  - The metastability sums keep their summation order, so they stay bit-identical.
+- **Both WebAssembly binaries** are rebuilt reproducibly with 1.100.1 and wasm-pack 0.15.1, using the recipe in the closed-loop API guide, and recorded in `src/fluctara/static/wasm/PROVENANCE.json`. `fluctara_wasm_bg.wasm` goes from 581,567 to 579,993 bytes. `fluctara_worklet_wasm_bg.wasm` goes from 113,631 to 112,009 bytes, still inside its 120,000-byte budget. The JavaScript glue and type declarations are byte-identical. The guide's rebuild instructions name the new toolchain.
+- **New Cargo 1.100 manifest warnings, left in place for review:**
+  - 18 crates do not inherit `[workspace.lints]`, so `unsafe_code = "forbid"` applies to only 2 of 20 crates;
+  - three crates declare an unused `fluctara-types`;
+  - `fluctara-core` is an unused workspace dependency;
+  - `authors` and `repository` in `workspace.package` are unused.
+  - These are recorded for a decision, not changed here: some crates need `unsafe` for their foreign-function bindings, and unused dependencies are reviewed before removal.
+
 ### Changed (2026-12-08 — Behavioural test contracts)
 
 - Require successful fNIRS metadata lifecycles, explicit validation errors and persisted account preferences instead of accepting unrelated error responses or skipping checks when identifiers are absent.
