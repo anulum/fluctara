@@ -2271,6 +2271,28 @@
   }
 }
 
+/* Below 420 px, expand the anatomy card slightly within the 14 px page gutter and
+   trim the SVG frame padding so 10–20 montage labels remain at 12 px or larger down
+   to 360 px while the figure stays strictly inside its card border. */
+@media (max-width: 420px) {
+  #anatomy-reference.guide-band {
+    margin-inline: -8px;
+    padding-inline: 14px;
+  }
+
+  .eeg-svg {
+    padding: 2px;
+    width: calc(100% + 20px);
+    max-width: 372px;
+    margin-inline: max(-10px, calc((100% - 372px) / 2));
+  }
+
+  .eeg-lbl-active,
+  .eeg-lbl-ref {
+    letter-spacing: -0.04em;
+  }
+}
+
 /* ── Interactive Sensory Laboratory (5 progressive panels) ── */
 .site-marker.in-rig .marker-ring {
   stroke: var(--dir-loop);

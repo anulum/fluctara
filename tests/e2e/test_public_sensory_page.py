@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 import pytest
 from tools.public_sensory_content import (
@@ -26,7 +28,7 @@ from tests.e2e.test_public_site_layout import public_page as public_page
 from tests.e2e.test_public_site_layout import public_site_url as public_site_url
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request
+    from playwright.sync_api import Browser, ConsoleMessage, Locator, Page, Request, Route
 
 
 def _browser_from_page(page: Page) -> Browser:
@@ -1535,3 +1537,222 @@ def _verify_universal_ecosystem_descriptive_explorer(
         _assert_clean_audit(mob_page, mob_con, mob_err, mob_off)
     finally:
         mob_page.context.close()
+
+
+_NARROW_MONTAGES: tuple[str, ...] = (
+    "muse_2",
+    "muse_s",
+    "neurosity_crown",
+    "openbci_cyton",
+    "openbci_cyton_daisy",
+    "openbci_ganglion",
+)
+_NARROW_CRANIAL_MODES: tuple[str, ...] = ("eeg_10_20", "fnirs_optodes", "in_ear_eeg")
+_SENSORY_SITE_ROOT = Path(__file__).resolve().parents[2] / "docs" / "site"
+
+_EEG_NARROW_AND_CRANIAL_AUDIT_JS = r"""() => {
+  const svg = document.getElementById('eeg-1020-svg');
+  const band = document.getElementById('anatomy-reference');
+  const svgRect = svg.getBoundingClientRect();
+  const bandRect = band.getBoundingClientRect();
+  const m = svg.getScreenCTM();
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+  const labels = [...svg.querySelectorAll('.eeg-node text, .fnirs-node text')];
+  const entries = labels.map(t => {
+    const shape = t.parentElement.querySelector('circle, rect');
+    return [t.getBoundingClientRect(), shape ? shape.getBoundingClientRect() : null];
+  });
+  let outsideHorizontal = 0;
+  let outsideVertical = 0;
+  let overlaps = 0;
+  entries.forEach(([b, shape], i) => {
+    if (shape) {
+      if (b.left < shape.left - 0.5 || b.right > shape.right + 0.5) {
+        outsideHorizontal += 1;
+      }
+      if (b.top < shape.top - 0.5 || b.bottom > shape.bottom + 0.5) {
+        outsideVertical += 1;
+      }
+    }
+    entries.slice(i + 1).forEach(([o]) => {
+      const apartX = b.right <= o.left || o.right <= b.left;
+      const apartY = b.bottom <= o.top || o.bottom <= b.top;
+      if (!apartX && !apartY) overlaps += 1;
+    });
+  });
+  const sizes = labels.map(t => parseFloat(getComputedStyle(t).fontSize) * scale);
+  return {
+    childCount: svg.children.length,
+    count: labels.length,
+    minPx: sizes.length ? Math.min(...sizes) : 0,
+    outsideHorizontal,
+    outsideVertical,
+    overlaps,
+    svgLeft: svgRect.left,
+    svgRight: svgRect.right,
+    bandLeft: bandRect.left,
+    bandRight: bandRect.right,
+    scrollWidth: document.documentElement.scrollWidth,
+  };
+}"""
+
+
+def _measure_narrow_montage_audit(page: Page) -> dict[str, Any]:
+    """Measure rendered EEG and cranial node label metrics and card containment bounds."""
+
+    result: dict[str, Any] = page.evaluate(_EEG_NARROW_AND_CRANIAL_AUDIT_JS)
+    return result
+
+
+def test_eeg_montage_and_cranial_labels_legible_down_to_360px(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify EEG 10–20 montages and cranial modes stay legible at 360–1440 px and safe at 320 px.
+
+    Checks axis-aligned horizontal and vertical node-box containment (``±0.5 px`` against
+    each electrode ``<circle>`` or optode ``<rect>`` bounding box), card-border containment,
+    and zero horizontal overflow across dark and light themes, plus pairwise non-overlap on
+    every rendered EEG 10–20 montage and on ``in_ear_eeg``.
+    """
+
+    browser = _browser_from_page(public_page)
+
+    for theme in ("dark", "light"):
+        for width in (360, 375, 390, 1440):
+            page, console_errors, page_errors, off_origin = _open_audited_page(
+                browser, public_site_url, width=width, height=844, reduced_motion="reduce"
+            )
+            try:
+                if theme == "light":
+                    page.evaluate(
+                        "() => document.documentElement.setAttribute('data-theme', 'light')"
+                    )
+                else:
+                    page.evaluate("() => document.documentElement.removeAttribute('data-theme')")
+
+                rendered_montages: list[str] = page.locator(".eeg-btn[data-montage]").evaluate_all(
+                    "els => els.map(e => e.getAttribute('data-montage') || '')"
+                )
+                assert set(_NARROW_MONTAGES).issubset(rendered_montages), (
+                    f"{theme} {width}px: missing expected montages {rendered_montages}"
+                )
+
+                for montage in rendered_montages:
+                    page.locator(f'.eeg-btn[data-montage="{montage}"]').click()
+                    audit = _measure_narrow_montage_audit(page)
+                    assert audit["count"] > 0, f"{theme} {width}px {montage}: no labels"
+                    assert audit["minPx"] >= 12.0, (
+                        f"{theme} {width}px {montage}: "
+                        f"rendered label {audit['minPx']:.2f}px < 12.0px"
+                    )
+                    assert audit["outsideHorizontal"] == 0, (
+                        f"{theme} {width}px {montage}: labels outside node horizontal bounds"
+                    )
+                    assert audit["outsideVertical"] == 0, (
+                        f"{theme} {width}px {montage}: labels outside node vertical bounds"
+                    )
+                    assert audit["overlaps"] == 0, (
+                        f"{theme} {width}px {montage}: overlapping labels"
+                    )
+                    assert audit["svgLeft"] >= audit["bandLeft"] >= 0.0, (
+                        f"{theme} {width}px {montage}: left card-border overhang"
+                    )
+                    assert audit["svgRight"] <= audit["bandRight"] <= width, (
+                        f"{theme} {width}px {montage}: right card-border overhang"
+                    )
+                    assert audit["scrollWidth"] <= width, (
+                        f"{theme} {width}px {montage}: "
+                        f"horizontal overflow {audit['scrollWidth']} > {width}"
+                    )
+
+                for mode in _NARROW_CRANIAL_MODES:
+                    page.locator(f'[data-cranial-mode="{mode}"]').click()
+                    audit = _measure_narrow_montage_audit(page)
+                    assert audit["childCount"] > 0, f"{theme} {width}px {mode}: empty SVG"
+                    assert audit["count"] > 0, f"{theme} {width}px {mode}: no node labels"
+                    assert audit["minPx"] >= 12.0, (
+                        f"{theme} {width}px {mode}: rendered label {audit['minPx']:.2f}px < 12.0px"
+                    )
+                    assert audit["outsideHorizontal"] == 0, (
+                        f"{theme} {width}px {mode}: labels outside node horizontal bounds"
+                    )
+                    assert audit["outsideVertical"] == 0, (
+                        f"{theme} {width}px {mode}: labels outside node vertical bounds"
+                    )
+                    if mode != "fnirs_optodes":
+                        # Prefrontal fNIRS places the 8 mm short-separation detector SS1 at
+                        # (126, 64) next to source S1 at (116, 58) across all viewports (11.66
+                        # SVG units apart), so pairwise non-overlap is asserted on EEG modes only.
+                        assert audit["overlaps"] == 0, (
+                            f"{theme} {width}px {mode}: overlapping labels"
+                        )
+                    assert audit["svgLeft"] >= audit["bandLeft"] >= 0.0, (
+                        f"{theme} {width}px {mode}: left card-border overhang"
+                    )
+                    assert audit["svgRight"] <= audit["bandRight"] <= width, (
+                        f"{theme} {width}px {mode}: right card-border overhang"
+                    )
+                    assert audit["scrollWidth"] <= width, (
+                        f"{theme} {width}px {mode}: "
+                        f"horizontal overflow {audit['scrollWidth']} > {width}"
+                    )
+
+                _assert_clean_audit(page, console_errors, page_errors, off_origin)
+            finally:
+                page.context.close()
+
+    # 320 px narrowest supported viewport: clean card containment and zero horizontal overflow
+    # (below the 360 px legibility threshold; no >= 12 px claim is made at 320 px).
+    min_page, min_con, min_err, min_off = _open_audited_page(
+        browser, public_site_url, width=320, height=844, reduced_motion="reduce"
+    )
+    try:
+        audit = _measure_narrow_montage_audit(min_page)
+        assert audit["count"] > 0
+        assert audit["svgLeft"] >= audit["bandLeft"] >= 0.0
+        assert audit["svgRight"] <= audit["bandRight"] <= 320.0
+        assert audit["scrollWidth"] <= 320
+        _assert_clean_audit(min_page, min_con, min_err, min_off)
+    finally:
+        min_page.context.close()
+
+
+def test_eeg_montage_narrow_negative_control_without_420px_rule(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Verify removing ``@media (max-width: 420px)`` drops 360 px and 375 px below 12 px."""
+
+    browser = _browser_from_page(public_page)
+    original_css = (_SENSORY_SITE_ROOT / "css" / "sensory.css").read_text(encoding="utf-8")
+    stripped_css, replacements = re.subn(
+        r"@media\s*\(max-width:\s*420px\)\s*\{.*?\n\}\n",
+        "",
+        original_css,
+        count=1,
+        flags=re.DOTALL,
+    )
+    assert replacements == 1, "expected @media (max-width: 420px) block in sensory.css"
+
+    for width in (360, 375):
+        ctx = browser.new_context(viewport={"width": width, "height": 844}, reduced_motion="reduce")
+        try:
+            page = ctx.new_page()
+
+            def serve_without_narrow_rule(route: Route) -> None:
+                route.fulfill(
+                    status=200,
+                    content_type="text/css; charset=utf-8",
+                    body=stripped_css,
+                )
+
+            page.route("**/css/sensory.css", serve_without_narrow_rule)
+            response = page.goto(public_site_url + "/sensory/", wait_until="networkidle")
+            assert response is not None and response.status == 200
+            audit = _measure_narrow_montage_audit(page)
+            assert audit["count"] > 0
+            assert audit["minPx"] < 12.0, (
+                f"negative control expected < 12.0 px at {width} px without "
+                f"@media (max-width: 420px), got {audit['minPx']:.2f}px"
+            )
+        finally:
+            ctx.close()
