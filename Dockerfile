@@ -6,9 +6,17 @@ FROM rust:1.100.1-slim AS rust-toolchain
 FROM python:3.12.16-slim AS wheel-builder
 
 # The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
-# OpenSSL headers for the crates that link it.
+# OpenSSL headers for the crates that link it. Debian 13 (trixie) versions are pinned,
+# so a rebuild installs the same packages. A Debian point release removes superseded
+# versions from the archive; refresh the pins with `apt-cache policy <package>` in the
+# base image then.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc g++ libc6-dev libssl-dev pkg-config \
+    && apt-get install -y --no-install-recommends \
+        gcc=4:14.2.0-1 \
+        g++=4:14.2.0-1 \
+        libc6-dev=2.41-12+deb13u6 \
+        libssl-dev=3.5.10-1~deb13u1 \
+        pkg-config=1.8.1-4 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=rust-toolchain /usr/local/rustup /usr/local/rustup
@@ -29,12 +37,15 @@ RUN pip install --no-cache-dir maturin==1.15.0 \
 # dependencies pinned and hash-checked by the lock the runtime SBOM describes.
 FROM python:3.12.16-slim
 
-# FFmpeg encodes Studio audio and video exports.
+# FFmpeg encodes Studio audio and video exports. Pinned like the builder's packages.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg=7:7.1.6-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd -r fluctara && useradd -r -g fluctara fluctara
+# A fixed numeric identity, so USER resolves without the image's passwd file. 999:999
+# is what `useradd -r` assigned in earlier images, so an existing /data volume keeps
+# its owner.
+RUN groupadd -r -g 999 fluctara && useradd -r -u 999 -g fluctara fluctara
 
 WORKDIR /app
 
@@ -80,9 +91,10 @@ ENV FLUCTARA_PRODUCTION=true \
 
 VOLUME ["/data"]
 
+# Exec form: an unready service raises in urlopen, so python exits 1 (unhealthy).
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')" || exit 1
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
 
-USER fluctara
+USER 999:999
 
 CMD ["sh", "/app/deploy/container-start.sh"]

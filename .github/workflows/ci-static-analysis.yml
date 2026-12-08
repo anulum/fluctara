@@ -130,3 +130,21 @@ jobs:
           components: clippy, rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
+
+  dockerfile-lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install hadolint 2.16.1 at its release checksum
+        # The release binary, verified against the SHA-256 that the v2.16.1 release's
+        # checksums.sha256 lists for hadolint-linux-x86_64.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hadolint" \
+            https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          echo "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  $RUNNER_TEMP/hadolint" \
+            | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/hadolint"
+      - name: Lint the Dockerfile
+        # Every finding fails, down to the informational level; the Dockerfile fixes
+        # findings instead of ignoring rules.
+        run: '"$RUNNER_TEMP/hadolint" --failure-threshold info Dockerfile'

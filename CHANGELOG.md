@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-08 — hadolint for the Dockerfile)
+
+- **New `dockerfile-lint` job.** It runs in the static-analysis workflow: it downloads the hadolint 2.16.1 release binary, verifies it against the SHA-256 in the release's checksum file, and fails on every finding down to the informational level. No rule is ignored.
+- **Dockerfile fixes for the findings.**
+  - The Debian 13 (trixie) packages are installed at pinned versions (DL3008): gcc, g++, libc6-dev, libssl-dev, pkg-config, and FFmpeg 7.1.6. A comment explains how to refresh them after a Debian point release.
+  - The health check runs in exec form (DL3025); an unready service still makes Python exit 1.
+  - The service user has the fixed numeric identity 999:999, which `USER` names by number (DL3066). Earlier images assigned that identity, so an existing `/data` volume keeps its owner.
+- **Tests.** Container tests require every Debian package to be pinned, the exec-form health check, and the numeric user. The workflow policy now counts 31 jobs.
+
 ### Fixed (2026-12-08 — operator tools build SQLite URLs from paths the same way)
 
 - **Same fix, four operator paths.** Four places still formatted a database path into `sqlite:///{path}`, which opens a truncated path when the path holds `?` or `#`. They now use `fluctara.db.engine.sqlite_url_for_path`:

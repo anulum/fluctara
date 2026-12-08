@@ -45,7 +45,7 @@
       "taxonomy_category": 2,
       "workflow": ".github/workflows/ci-static-analysis.yml",
       "caller_needs": [],
-      "jobs": ["workflow-policy", "python-lint", "mypy", "licence", "rust-lint"]
+      "jobs": ["workflow-policy", "python-lint", "mypy", "licence", "rust-lint", "dockerfile-lint"]
     },
     {
       "id": "compiler-ffi",
@@ -108,6 +108,7 @@
     "security-python",
     "licence",
     "rust-lint",
+    "dockerfile-lint",
     "rust",
     "native-runtime",
     "python-with-rust",

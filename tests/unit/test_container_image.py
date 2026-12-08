@@ -119,10 +119,48 @@ def test_the_runtime_installs_the_hash_pinned_set_the_runtime_sbom_describes() -
 
 
 def test_ffmpeg_ships_for_studio_exports_and_the_service_runs_unprivileged() -> None:
-    """FFmpeg is installed for Studio exports and the service starts as the unprivileged user."""
+    """FFmpeg is installed for Studio exports and the service starts as the unprivileged user.
+
+    The user has a fixed numeric identity, and ``USER`` names it by number, so it resolves
+    without the image's passwd file. 999:999 is what ``useradd -r`` assigned in earlier
+    images, so an existing ``/data`` volume keeps its owner.
+    """
     runtime = _instructions(_stages()[2])
-    assert any("apt-get install -y --no-install-recommends ffmpeg" in line for line in runtime)
-    assert runtime[-2:] == ["USER fluctara", 'CMD ["sh", "/app/deploy/container-start.sh"]']
+    assert any("apt-get install -y --no-install-recommends ffmpeg=" in line for line in runtime)
+    user = "RUN groupadd -r -g 999 fluctara && useradd -r -u 999 -g fluctara fluctara"
+    assert user in runtime
+    assert runtime[-2:] == ["USER 999:999", 'CMD ["sh", "/app/deploy/container-start.sh"]']
+
+
+def test_every_debian_package_is_installed_at_a_pinned_version() -> None:
+    """Each ``apt-get install`` names its packages as ``name=version`` (hadolint DL3008).
+
+    A rebuild then installs the packages the qualification build used, or fails loudly
+    once a Debian point release has removed a pinned version from the archive.
+    """
+    installs = [
+        instruction
+        for stage in _stages()
+        for instruction in _instructions(stage)
+        if "apt-get install" in instruction
+    ]
+    assert len(installs) == 2
+    for instruction in installs:
+        command = instruction.split("apt-get install", 1)[1].split("&&", 1)[0].split()
+        packages = [word for word in command if not word.startswith("-")]
+        assert packages, instruction
+        for package in packages:
+            assert re.fullmatch(r"[a-z0-9][a-z0-9+.-]*=[0-9][A-Za-z0-9.+:~-]*", package), package
+
+
+def test_the_health_check_runs_in_exec_form() -> None:
+    """The health check is an exec-form command (hadolint DL3025); an unready service fails it."""
+    runtime = _instructions(_stages()[2])
+    (check,) = [instruction for instruction in runtime if instruction.startswith("HEALTHCHECK")]
+    assert check.endswith(
+        """CMD ["python", "-c", "import urllib.request; """
+        """urllib.request.urlopen('http://localhost:8000/ready')"]"""
+    )
 
 
 def test_the_container_migrates_before_it_serves() -> None:
