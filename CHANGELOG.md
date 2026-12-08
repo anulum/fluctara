@@ -14,6 +14,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-07 — Disposable purchase-to-download backend runtime for Chain C4)
+
+- Added the self-contained Chain C4 disposable real-backend runtime (`tests/e2e/serve_purchase_to_download_runtime.py`) for purchase-to-download browser chains, reusing `isolate_runtime_environment()` from `tests/e2e/disposable_runtime.py` so all inherited `FLUCTARA_*`, `POLAR_*`, `STRIPE_*`, `TERRA_*`, and `EMOTIV_*` provider, telemetry, breach-screening, and shared-store settings are removed before start.
+- Serves the built `docs/site` storefront read-only on loopback, intercepts Polar sandbox API calls over loopback (`_LoopbackPolarTransport` + `_PolarSandboxBoundary`), seeds verified buyer, bystander, and operator accounts plus the Instant Calm catalogue offer and paid audio asset with zero pre-seeded commerce rows, and isolates all runtime SQLite stores and paid-custody files inside its temporary root.
+- Exposed public `payment_provider` FastAPI dependencies in `src/fluctara/api/v1/order_checkout.py` and `src/fluctara/api/v1/purchase_access.py` (updating route integration tests and the Chain C4 runtime override) so checkout and purchase-access runtimes override the payment provider without private-member access or lint suppression markers.
+- Added unit and real-subprocess coverage for environment isolation, storefront and leftover-state preflight refusals, seeding, and `SIGTERM` cleanup in `tests/unit/test_serve_purchase_to_download_runtime.py`.
+
 ### Added (2026-12-07 — Disposable listening-session backend runtime for Chain C2 and shared runtime environment isolation)
 
 - Added `isolate_runtime_environment()` in `tests/e2e/disposable_runtime.py` to strip all inherited `FLUCTARA_*`, `POLAR_*`, `STRIPE_*`, `TERRA_*`, and `EMOTIV_*` provider, telemetry, breach-screening, and shared-store environment variables before applying a disposable runtime's explicit isolated store settings, and adopted it in Chain C1 (`tests/e2e/serve_account_lifecycle_runtime.py`) and Chain C2 (`tests/e2e/serve_listening_session_runtime.py`).

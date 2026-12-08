@@ -770,7 +770,7 @@ def test_public_route_dependencies_build_only_from_complete_configuration(
             assert conflicting_delivery.value.detail == DELIVERY_UNAVAILABLE
             monkeypatch.delenv("FLUCTARA_COMMERCE_ASSET_ROOT")
 
-        provider = purchase_api._provider()
+        provider = purchase_api.payment_provider()
         fulfilment = purchase_api._fulfilment(routes.db, store, provider, access)
         assert isinstance(fulfilment, CommerceFulfilment)
         request = PublicPurchaseCreate(
@@ -817,7 +817,7 @@ def test_public_route_dependencies_fail_closed_when_incomplete(
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing_provider:
-        purchase_api._provider()
+        purchase_api.payment_provider()
     assert (missing_provider.value.status_code, missing_provider.value.detail) == (
         503,
         CHECKOUT_UNAVAILABLE,
@@ -827,7 +827,7 @@ def test_public_route_dependencies_fail_closed_when_incomplete(
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", SECRET)
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "http://unsafe.test")
     with pytest.raises(HTTPException) as unsafe_provider:
-        purchase_api._provider()
+        purchase_api.payment_provider()
     assert unsafe_provider.value.status_code == 503
     assert unsafe_provider.value.detail == CHECKOUT_UNAVAILABLE
 
@@ -1284,7 +1284,9 @@ def test_guest_checkout_rejects_ambiguous_provider_map(
     assert isinstance(app, FastAPI)
     monkeypatch.delitem(app.dependency_overrides, purchase_api._fulfilment)
     monkeypatch.setitem(app.dependency_overrides, get_db, lambda: routes.db)
-    monkeypatch.setitem(app.dependency_overrides, purchase_api._provider, lambda: routes.provider)
+    monkeypatch.setitem(
+        app.dependency_overrides, purchase_api.payment_provider, lambda: routes.provider
+    )
     monkeypatch.setenv(
         "FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON",
         json.dumps({SKU_ID: "polar-product-one", "other-sku": "polar-product-one"}),

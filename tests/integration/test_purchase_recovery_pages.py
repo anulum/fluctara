@@ -185,7 +185,7 @@ def test_checkout_dependency_error_is_html_but_json_api_stays_json(
     monkeypatch.delitem(recovery.app.dependency_overrides, api._fulfilment)
     monkeypatch.setitem(recovery.app.dependency_overrides, get_db, lambda: recovery.purchase.db)
     monkeypatch.setitem(
-        recovery.app.dependency_overrides, api._provider, lambda: recovery.purchase.provider
+        recovery.app.dependency_overrides, api.payment_provider, lambda: recovery.purchase.provider
     )
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_PRODUCTS_JSON", "invalid-private-config")
     response = recovery.client.post("/api/v1/public-purchases/checkout", data=_form_data())

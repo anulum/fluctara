@@ -459,17 +459,17 @@ def test_route_configuration_and_error_mapping_fail_closed(
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing_provider:
-        checkout_api._provider()
+        checkout_api.payment_provider()
     assert missing_provider.value.status_code == 503
 
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", "token")
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", SECRET)
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "http://unsafe.test")
     with pytest.raises(HTTPException) as unsafe_url:
-        checkout_api._provider()
+        checkout_api.payment_provider()
     assert unsafe_url.value.status_code == 503
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "https://fluctara.com/success")
-    assert isinstance(checkout_api._provider(), PolarSandboxProvider)
+    assert isinstance(checkout_api.payment_provider(), PolarSandboxProvider)
 
     monkeypatch.delenv("FLUCTARA_COMMERCE_TOKEN_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing_token:

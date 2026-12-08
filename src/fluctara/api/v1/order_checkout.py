@@ -63,7 +63,7 @@ def _merchant_id() -> str:
     return commerce_merchant_id(surface="order checkout")
 
 
-def _provider() -> CommerceProvider:
+def payment_provider() -> CommerceProvider:
     """Build the checkout provider; missing or invalid settings are a caller-safe 503."""
     token = commerce_polar_access_token()
     secret = commerce_polar_webhook_secret()
@@ -85,7 +85,7 @@ def _provider() -> CommerceProvider:
 
 def _fulfilment(
     db: Session = Depends(get_db),
-    provider: CommerceProvider = Depends(_provider),
+    provider: CommerceProvider = Depends(payment_provider),
     purchase_access: PurchaseAccessService = Depends(_purchase_access),
 ) -> CommerceFulfilment:
     """Assemble checkout fulfilment; missing custody or product mapping is a caller-safe 503."""

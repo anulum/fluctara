@@ -55,7 +55,7 @@ from sqlalchemy.pool import StaticPool
 from fluctara.api.v1 import billing as billing_mod
 from fluctara.api.v1.claims import reset_claim_lifecycle_store
 from fluctara.api.v1.evidence_graph import reset_evidence_graph_store
-from fluctara.api.v1.order_checkout import _provider as checkout_provider_dep
+from fluctara.api.v1.order_checkout import payment_provider as checkout_provider_dep
 from fluctara.api.v1.registry import ROUTERS
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.commerce.provider import PolarSandboxProvider

@@ -27,7 +27,7 @@ from sqlalchemy.pool import StaticPool
 from standardwebhooks import Webhook
 
 from fluctara.api.v1.commerce_unavailable import CHECKOUT_UNAVAILABLE
-from fluctara.api.v1.order_checkout import _provider
+from fluctara.api.v1.order_checkout import payment_provider
 from fluctara.commerce.provider import CheckoutEnvironment, PolarProvider, PolarSandboxProvider
 from fluctara.contracts.programme_catalogue import (
     AssetRole,
@@ -102,7 +102,7 @@ _provider_instance = PolarSandboxProvider(
 )
 _app = create_app()
 _app.dependency_overrides[get_db] = _override_db
-_app.dependency_overrides[_provider] = lambda: _provider_instance
+_app.dependency_overrides[payment_provider] = lambda: _provider_instance
 
 
 @pytest.fixture(autouse=True)
@@ -555,7 +555,7 @@ def test_checkout_environment_survives_read_and_replay(
             client=http,
             environment=environment,
         )
-        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        monkeypatch.setitem(_app.dependency_overrides, payment_provider, lambda: provider)
         with _as("alice") as client:
             order_id, checkout_id = _start(client, environment=environment.value)
             read = client.get(f"{API}/{checkout_id}")
@@ -725,7 +725,7 @@ def test_checkout_rejects_invalid_provider_session_before_redirect(
             return_url="https://fluctara.com/programmes",
             client=http,
         )
-        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        monkeypatch.setitem(_app.dependency_overrides, payment_provider, lambda: provider)
         with _as("alice") as client:
             order = client.post(
                 "/api/v1/orders", json={"idempotency_key": "price.order", "sku_id": SKU}
@@ -760,7 +760,7 @@ def test_expired_checkout_requires_explicit_new_request(monkeypatch: pytest.Monk
             return_url="https://fluctara.com/programmes",
             client=http,
         )
-        monkeypatch.setitem(_app.dependency_overrides, _provider, lambda: provider)
+        monkeypatch.setitem(_app.dependency_overrides, payment_provider, lambda: provider)
         with _as("alice") as client:
             order_id, checkout_id = _start(client)
             with _Session() as db:
@@ -829,7 +829,7 @@ def test_checkout_provider_settings_refuse_with_the_fixed_sentence(
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.delenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", raising=False)
     with pytest.raises(HTTPException) as missing:
-        _provider()
+        payment_provider()
     assert (missing.value.status_code, missing.value.detail) == (503, CHECKOUT_UNAVAILABLE)
     assert "order checkout unavailable: provider checkout is not configured" in caplog.text
 
@@ -837,6 +837,6 @@ def test_checkout_provider_settings_refuse_with_the_fixed_sentence(
     monkeypatch.setenv("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET", "whsec_" + "a" * 32)
     monkeypatch.setenv("FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL", "http://unsafe.test")
     with pytest.raises(HTTPException) as unsafe:
-        _provider()
+        payment_provider()
     assert (unsafe.value.status_code, unsafe.value.detail) == (503, CHECKOUT_UNAVAILABLE)
     assert "order checkout unavailable: checkout return URLs must use HTTPS" in caplog.text
