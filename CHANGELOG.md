@@ -27,6 +27,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`docs/manual/llms.txt`** indexes the manual in the llms.txt form: a title, a one-line summary and one link list per navigation section. Each of the manual's pages appears once, with its first sentence, linked to its Markdown source on the main branch. Per the owner's decision it covers the manual only: fluctara.com keeps its AI-crawler block in `robots.txt` and its TDM reservation.
 - **`tools/manual_llms_txt.py`** generates the file from the `mkdocs.yml` navigation. `--check` runs after the strict manual build in CI and in `preflight`.
 - **`tests/unit/test_manual_llms_txt.py`** covers the committed file against a fresh generation, every navigation page listed once and nothing outside the manual, the first-sentence extraction, a stale file failing `--check`, and a missing page as an error.
+- **REUSE.** The first-sentence test's sample page uses a neutral HTML comment. A literal licence tag inside a test string was read by REUSE as an invalid SPDX expression and failed the licence job.
 
 ### Added (2026-12-08 — Repository metadata: codemeta, Security Insights and maintainers)
 

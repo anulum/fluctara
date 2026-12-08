@@ -54,7 +54,7 @@ def test_every_manual_page_is_listed_once_and_nothing_else() -> None:
 def test_first_sentence_skips_comments_headings_lists_and_markup() -> None:
     """Licence comments, headings and lists are skipped; links keep their text."""
     page = (
-        "<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->\n"
+        "<!-- a licence header comment -->\n"
         "# Title\n\n- a list\n\n"
         "Fluctara **computes** a [protocol](x.md). It then scores it.\n"
     )
