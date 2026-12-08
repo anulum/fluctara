@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-06. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-08. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -78,6 +78,19 @@ A safety and multi-device release:
 - Error tracking on `sentry-sdk` 3 with explicit zero-PII data collection; webhook replay guards and passkey fixes
 - The backend type-checks under mypy --strict with no suppressions, and the compiled engine ships a complete type stub; the combined coverage floor is 99.40 %
 - fluctara.com: the `/sensory/` laboratory, atlas and device guide, and a public `/statistics/` page
+
+## v0.3.2 — Released 2026-12-08
+
+A sensors, privacy and verification release:
+
+- Three serde_json advisories closed (RUSTSEC-2026-0649, -0650, -0659) by moving to 1.0.157; the WebAssembly engine is rebuilt with it
+- Open Bluetooth decoders: greenTEG CORE and Cosinuss core temperature, and the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles
+- More research hardware: Polar Verity Sense optical PPG and PPI, the Polar H10 breathing surrogate, g.tec Unicorn Hybrid Black and Shimmer3 GSR+ through BrainFlow, research LSL profiles with bounded XML auto-mapping, surface EMG, Movella DOT motion, baropodometry, a 4-minute electrogastrography analysis and sweat microfluidics
+- Privacy: the safety-flight export needs the biometric choice, every consent-gated socket gives the same refusal reason as REST, billing grants and passkey recovery handoffs fall under the privacy rights, and e-mail verification tokens are consumed atomically
+- Each closed-loop EEG stream keeps its own sample rate through artefact conditioning
+- End-to-end chains for account lifecycle, listening sessions, biometric consent and purchase-to-download run against disposable real backends
+- Rust 1.100.1 for CI, the container and the WebAssembly engine, rebuilt reproducibly
+- fluctara.com: language editions, share images and release discovery checks
 
 ## Next
 

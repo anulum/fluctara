@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.2] — 2026-12-08
+
+A sensors, privacy and verification release. It closes three serde_json advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) by moving to 1.0.157. Open Bluetooth decoders arrive for core temperature (greenTEG CORE, Cosinuss) and for the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles, with more research hardware: Polar Verity Sense PPG and PPI, g.tec Unicorn Hybrid Black and Shimmer3 GSR+ through BrainFlow, research LSL profiles, surface EMG, Movella DOT, baropodometry, electrogastrography and sweat microfluidics. Consent-gated sockets now refuse with the same reasons as REST, the safety-flight export needs the biometric choice, and more stores fall under the privacy rights. Each EEG stream keeps its own sample rate through artefact conditioning. Four end-to-end chains run against disposable real backends, CI and the WebAssembly engine move to Rust 1.100.1, and fluctara.com gains language editions.
+
 ### Security (2026-12-08 — serde_json 1.0.157)
 
 - **Three serde_json advisories closed.** RUSTSEC-2026-0649 (a `RawValue` deserialised from a map skips JSON validation), RUSTSEC-2026-0650 (parsing a `Value` from untrusted input can overflow the stack) and RUSTSEC-2026-0659 (a `bool` map key can give a non-UTF-8 error message), published 2026-12-06, affect 1.0.154. `Cargo.lock` moves to 1.0.157, the first release that fixes all three; `cargo audit` reports no vulnerability.
