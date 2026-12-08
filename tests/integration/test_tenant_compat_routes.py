@@ -518,6 +518,83 @@ class TestDomainsAndExport:
         assert len(body["members"]) == 1
         assert "acme.example" in body["domains"]
 
+        alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
+        bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
+        t_full = client.post(
+            "/api/v3/tenant/tenants",
+            json={"name": "Alice Full", "contact_email": "a@acme.test", "tier": "professional"},
+            headers=alice_headers,
+        ).json()["tenant"]["id"]
+        assert (
+            client.put(
+                f"/api/v3/tenant/tenants/{t_full}/branding",
+                json={"organization_name": "Alice Org", "theme_mode": "dark"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.put(
+                f"/api/v3/tenant/tenants/{t_full}/settings",
+                json={"settings": {"locale": "en-GB"}},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/tenant/tenants/{t_full}/domains",
+                json={"domain": "alpha.acme.example"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/tenant/tenants/{t_full}/domains",
+                json={"domain": "beta.acme.example"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        mid_alice = client.post(
+            f"/api/v3/tenant/tenants/{t_full}/members",
+            json={"email": "m@alice.test", "display_name": "Alice Member", "role": "staff"},
+            headers=alice_headers,
+        ).json()["member"]["id"]
+        t_bare = client.post(
+            "/api/v3/tenant/tenants",
+            json={"name": "Alice Bare", "contact_email": "b@acme.test", "tier": "basic"},
+            headers=alice_headers,
+        ).json()["tenant"]["id"]
+        tenant_module._owners["tnt_dangling"] = "erase_alice"
+
+        t_bob = client.post(
+            "/api/v3/tenant/tenants",
+            json={"name": "Bob Clinic", "contact_email": "bob@acme.test", "tier": "professional"},
+            headers=bob_headers,
+        ).json()["tenant"]["id"]
+        mid_bob = client.post(
+            f"/api/v3/tenant/tenants/{t_bob}/members",
+            json={"email": "m@bob.test", "display_name": "Bob Member", "role": "staff"},
+            headers=bob_headers,
+        ).json()["member"]["id"]
+
+        removed = tenant_module.erase_user_data("erase_alice")
+        assert removed > 0
+        assert "tnt_dangling" not in tenant_module._owners
+        assert t_full not in tenant_module._tenants
+        assert t_bare not in tenant_module._tenants
+        assert t_full not in tenant_module._branding
+        assert t_full not in tenant_module._settings
+        assert t_full not in tenant_module._domains
+        assert mid_alice not in tenant_module._members
+        assert t_bob in tenant_module._tenants
+        assert mid_bob in tenant_module._members
+        assert all(e["tenant_id"] not in {t_full, t_bare} for e in tenant_module._audit_log)
+        assert any(e["tenant_id"] == t_bob for e in tenant_module._audit_log)
+        assert tenant_module.erase_user_data("erase_alice") == 0
+
     def test_export_unknown(self, client: TestClient) -> None:
         r = client.post("/api/v3/tenant/tenants/nope/export")
         assert r.status_code == 404

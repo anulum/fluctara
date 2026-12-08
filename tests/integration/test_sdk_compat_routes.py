@@ -699,3 +699,79 @@ class TestProtocolsAndCatalogues:
         body = client.get("/api/v3/sdk/license-tiers").json()
         tiers = {t["tier"] for t in body["tiers"]}
         assert {"trial", "basic", "professional", "enterprise", "unlimited"} <= tiers
+
+        alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
+        bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
+
+        alice_org = client.post(
+            "/api/v3/sdk/organizations",
+            json={"name": "Alice SDK", "type": "clinic", "contact_email": "a@sdk.test"},
+            headers=alice_headers,
+        ).json()["organization_id"]
+        assert (
+            client.put(
+                f"/api/v3/sdk/organizations/{alice_org}/branding",
+                json={"organization_name": "Alice SDK", "theme_mode": "dark"},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        alice_lic = client.post(
+            "/api/v3/sdk/licenses",
+            json={"organization_id": alice_org, "tier": "professional"},
+            headers=alice_headers,
+        ).json()["license_id"]
+        alice_cln = client.post(
+            f"/api/v3/sdk/organizations/{alice_org}/clinicians",
+            json={"name": "Dr Alice", "email": "dr@alice.test", "role": "clinician"},
+            headers=alice_headers,
+        ).json()["clinician_id"]
+        alice_pat = client.post(
+            f"/api/v3/sdk/organizations/{alice_org}/patients",
+            json={"clinician_id": alice_cln},
+            headers=alice_headers,
+        ).json()["patient_id"]
+        sdk_module._org_owner["org_dangling"] = "erase_alice"
+
+        bob_org = client.post(
+            "/api/v3/sdk/organizations",
+            json={"name": "Bob SDK", "type": "clinic", "contact_email": "b@sdk.test"},
+            headers=bob_headers,
+        ).json()["organization_id"]
+        assert (
+            client.put(
+                f"/api/v3/sdk/organizations/{bob_org}/branding",
+                json={"organization_name": "Bob SDK", "theme_mode": "light"},
+                headers=bob_headers,
+            ).status_code
+            == 200
+        )
+        bob_lic = client.post(
+            "/api/v3/sdk/licenses",
+            json={"organization_id": bob_org, "tier": "professional"},
+            headers=bob_headers,
+        ).json()["license_id"]
+        bob_cln = client.post(
+            f"/api/v3/sdk/organizations/{bob_org}/clinicians",
+            json={"name": "Dr Bob", "email": "dr@bob.test", "role": "clinician"},
+            headers=bob_headers,
+        ).json()["clinician_id"]
+        bob_pat = client.post(
+            f"/api/v3/sdk/organizations/{bob_org}/patients",
+            json={"clinician_id": bob_cln},
+            headers=bob_headers,
+        ).json()["patient_id"]
+
+        assert sdk_module.erase_user_data("erase_alice") == 5
+        assert "org_dangling" not in sdk_module._org_owner
+        assert alice_org not in sdk_module._organizations
+        assert alice_org not in sdk_module._branding
+        assert alice_lic not in sdk_module._licenses
+        assert alice_cln not in sdk_module._clinicians
+        assert alice_pat not in sdk_module._patients
+        assert bob_org in sdk_module._organizations
+        assert bob_org in sdk_module._branding
+        assert bob_lic in sdk_module._licenses
+        assert bob_cln in sdk_module._clinicians
+        assert bob_pat in sdk_module._patients
+        assert sdk_module.erase_user_data("erase_alice") == 0

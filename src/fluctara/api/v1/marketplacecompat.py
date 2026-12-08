@@ -170,6 +170,13 @@ def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in developer.items() if k not in _PRIVATE_DEVELOPER_FIELDS}
 
 
+def _public_review(review: dict[str, Any], caller_id: str) -> dict[str, Any]:
+    """Return a public review view with the reviewer account id stripped."""
+    view = {k: v for k, v in review.items() if k != "user_id"}
+    view["is_you"] = review["user_id"] == caller_id
+    return view
+
+
 def _plugin_owner(plugin: dict[str, Any]) -> str | None:
     """Resolve the user account that owns ``plugin`` via its developer.
 
@@ -683,10 +690,16 @@ def add_review(
 
 
 @router.get("/plugins/{plugin_id}/reviews")
-def get_reviews(plugin_id: str, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
-    """List up to ``limit`` reviews submitted for one plugin."""
+def get_reviews(
+    plugin_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """List up to ``limit`` public review views submitted for one plugin."""
     with _LOCK:
-        items = [dict(r) for r in _reviews.values() if r["plugin_id"] == plugin_id]
+        items = [
+            _public_review(r, user_id) for r in _reviews.values() if r["plugin_id"] == plugin_id
+        ]
     return {"reviews": items[:limit]}
 
 

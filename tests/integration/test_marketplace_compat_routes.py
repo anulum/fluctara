@@ -538,19 +538,38 @@ class TestInstalls:
         assert body["installs"][0]["plugin_id"] == p1
 
     def test_user_installs_empty(self, client: TestClient) -> None:
-        body = client.get("/api/v3/marketplace/users/alice/installs").json()
-        assert body == {"installs": []}
+        dev = _register_dev(client)
+        pid = _publish(client, dev)
+        assert (
+            _as("other_installer").post(f"/api/v3/marketplace/plugins/{pid}/install").status_code
+            == 200
+        )
+        assert client.get("/api/v3/marketplace/users/test_user/installs").json() == {"installs": []}
+        assert client.get("/api/v3/marketplace/users/other_installer/installs").json() == {
+            "installs": []
+        }
 
     def test_user_installs_filters_uninstalled(self, client: TestClient) -> None:
         dev = _register_dev(client)
         p1 = _publish(client, dev, slug="a", name="A")
         p2 = _publish(client, dev, slug="b", name="B")
+        p3 = _publish(client, dev, slug="c", name="C")
+        other = _as("other_installer")
         client.post(f"/api/v3/marketplace/plugins/{p1}/install", json={"user_id": "alice"})
         client.post(f"/api/v3/marketplace/plugins/{p2}/install", json={"user_id": "alice"})
+        other.post(f"/api/v3/marketplace/plugins/{p3}/install")
         client.post(f"/api/v3/marketplace/plugins/{p1}/uninstall", json={"user_id": "alice"})
-        body = client.get("/api/v3/marketplace/users/alice/installs").json()
-        assert len(body["installs"]) == 1
-        assert body["installs"][0]["plugin_id"] == p2
+        own_path = client.get("/api/v3/marketplace/users/test_user/installs").json()["installs"]
+        assert [i["plugin_id"] for i in own_path] == [p2]
+        assert all(i["user_id"] == "test_user" for i in own_path)
+        other_path = client.get("/api/v3/marketplace/users/other_installer/installs").json()[
+            "installs"
+        ]
+        assert [i["plugin_id"] for i in other_path] == [p2]
+        assert all(i["user_id"] == "test_user" for i in other_path)
+        other_view = other.get("/api/v3/marketplace/users/test_user/installs").json()["installs"]
+        assert [i["plugin_id"] for i in other_view] == [p3]
+        assert all(i["user_id"] == "other_installer" for i in other_view)
 
 
 class TestReviews:
@@ -614,12 +633,23 @@ class TestReviews:
             json={"rating": 5},
         )
         # A second, distinct reviewer (different token) so both reviews land.
-        _as("second_reviewer").post(
+        second = _as("second_reviewer")
+        second.post(
             f"/api/v3/marketplace/plugins/{pid}/reviews",
             json={"rating": 3},
         )
-        body = client.get(f"/api/v3/marketplace/plugins/{pid}/reviews").json()
-        assert len(body["reviews"]) == 2
+        observer = _as("someone_else")
+        own_body = client.get(f"/api/v3/marketplace/plugins/{pid}/reviews").json()
+        second_body = second.get(f"/api/v3/marketplace/plugins/{pid}/reviews").json()
+        observer_body = observer.get(f"/api/v3/marketplace/plugins/{pid}/reviews").json()
+        for resp_body in (own_body, second_body, observer_body):
+            assert len(resp_body["reviews"]) == 2
+            assert all("user_id" not in rev for rev in resp_body["reviews"])
+            assert "test_user" not in str(resp_body)
+            assert "second_reviewer" not in str(resp_body)
+        assert [rev["is_you"] for rev in own_body["reviews"]] == [True, False]
+        assert [rev["is_you"] for rev in second_body["reviews"]] == [False, True]
+        assert [rev["is_you"] for rev in observer_body["reviews"]] == [False, False]
         plugin = client.get(f"/api/v3/marketplace/plugins/{pid}").json()
         assert plugin["avg_rating"] == 4.0
 
@@ -714,6 +744,169 @@ class TestCollections:
         )
         col = client.get(f"/api/v3/marketplace/collections/{cid}").json()
         assert col["plugin_ids"].count(pid) == 1
+
+        alice_headers = {"Authorization": f"Bearer {create_token('erase_alice', _AUTH_SECRET)}"}
+        bob_headers = {"Authorization": f"Bearer {create_token('erase_bob', _AUTH_SECRET)}"}
+        carol_headers = {"Authorization": f"Bearer {create_token('erase_carol', _AUTH_SECRET)}"}
+
+        alice_dev = client.post(
+            "/api/v3/marketplace/developers",
+            json={"display_name": "Alice Dev"},
+            headers=alice_headers,
+        ).json()["id"]
+        alice_p1 = client.post(
+            "/api/v3/marketplace/plugins",
+            json={
+                "name": "Alice One",
+                "slug": "alice-p1",
+                "developer_id": alice_dev,
+                "category": "audio",
+            },
+            headers=alice_headers,
+        ).json()["id"]
+        alice_p2 = client.post(
+            "/api/v3/marketplace/plugins",
+            json={
+                "name": "Alice Two",
+                "slug": "alice-p2",
+                "developer_id": alice_dev,
+                "category": "audio",
+            },
+            headers=alice_headers,
+        ).json()["id"]
+        mp_module._slug_index.pop("alice-p2", None)
+
+        bob_dev = client.post(
+            "/api/v3/marketplace/developers",
+            json={"display_name": "Bob Dev"},
+            headers=bob_headers,
+        ).json()["id"]
+        bob_p1 = client.post(
+            "/api/v3/marketplace/plugins",
+            json={
+                "name": "Bob One",
+                "slug": "bob-p1",
+                "developer_id": bob_dev,
+                "category": "audio",
+            },
+            headers=bob_headers,
+        ).json()["id"]
+        bob_p2 = client.post(
+            "/api/v3/marketplace/plugins",
+            json={
+                "name": "Bob Two",
+                "slug": "bob-p2",
+                "developer_id": bob_dev,
+                "category": "audio",
+            },
+            headers=bob_headers,
+        ).json()["id"]
+        orphan_pid = "plg_orphan_dev"
+        mp_module._plugins[orphan_pid] = {
+            "id": orphan_pid,
+            "name": "Orphan Plugin",
+            "slug": "orphan-plugin",
+            "developer_id": "dev_missing",
+            "category": "audio",
+            "status": "published",
+            "current_version": "1.0.0",
+            "install_count": 0,
+            "avg_rating": 0.0,
+            "rating_count": 0,
+        }
+
+        mix_col_id = client.post(
+            "/api/v3/marketplace/collections",
+            json={"name": "Mixed", "plugin_ids": [alice_p1, bob_p1]},
+        ).json()["id"]
+
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{alice_p1}/install", headers=bob_headers
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{bob_p1}/install", headers=bob_headers
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{alice_p1}/reviews",
+                json={"rating": 4},
+                headers=bob_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{bob_p1}/reviews",
+                json={"rating": 5},
+                headers=carol_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{bob_p1}/install", headers=alice_headers
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{orphan_pid}/install", headers=alice_headers
+            ).status_code
+            == 200
+        )
+        mp_module._installs["ins_vanished"] = {
+            "id": "ins_vanished",
+            "plugin_id": "plg_vanished",
+            "user_id": "erase_alice",
+            "version": "1.0.0",
+            "status": "installed",
+            "installed_at": "2026-01-01T00:00:00+00:00",
+        }
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{bob_p1}/reviews",
+                json={"rating": 1},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v3/marketplace/plugins/{bob_p2}/reviews",
+                json={"rating": 4},
+                headers=alice_headers,
+            ).status_code
+            == 200
+        )
+        mp_module._reviews["rev_vanished"] = {
+            "id": "rev_vanished",
+            "plugin_id": "plg_vanished",
+            "user_id": "erase_alice",
+            "rating": 3,
+        }
+
+        removed = mp_module.erase_user_data("erase_alice")
+        assert removed > 0
+        assert alice_dev not in mp_module._developers
+        assert alice_p1 not in mp_module._plugins
+        assert alice_p2 not in mp_module._plugins
+        assert "alice-p1" not in mp_module._slug_index
+        assert client.get("/api/v3/marketplace/plugins/slug/alice-p1").status_code == 404
+        assert mp_module._collections[mix_col_id]["plugin_ids"] == [bob_p1]
+        assert mp_module._plugins[bob_p1]["install_count"] == 1
+        assert mp_module._developers[bob_dev]["total_installs"] == 1
+        assert mp_module._plugins[orphan_pid]["install_count"] == 0
+        assert mp_module._plugins[bob_p1]["rating_count"] == 1
+        assert mp_module._plugins[bob_p1]["avg_rating"] == 5.0
+        assert mp_module._plugins[bob_p2]["rating_count"] == 0
+        assert mp_module._plugins[bob_p2]["avg_rating"] == 0.0
+        assert mp_module.erase_user_data("erase_alice") == 0
 
     def test_add_to_collection_unknown_collection(self, client: TestClient) -> None:
         r = client.post(
