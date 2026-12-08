@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-05 — The engine's dicts are checked against the stub's TypedDicts at run time)
+
+- `tests/unit/test_engine_typeddict_shapes.py` calls every engine member the stub types with a `TypedDict`, 55 in all, once with valid input. Each result must have exactly the declared keys, recursively, and every value a declared type. `mypy.stubtest` checks names, parameters and defaults, but not these keys, so before this test a binding that added, dropped or renamed a dict key passed CI while the stub was wrong.
+- **What the test also requires.**
+  - Every member typed with a `TypedDict` has a call.
+  - Every `TypedDict` a result can contain is seen with an actual dict. A call that only ever returned `None` or an empty list therefore cannot hide a stale `TypedDict`.
+  - The comparison reports a renamed, dropped or retyped key by name.
+- **The current stub and engine agree:** all 42 `TypedDict`s that results can contain match. The 43rd, `_LoopbackReportOptions`, types keyword parameters and is not returned.
+
 ### Changed (2026-12-08 — Behavioural test contracts)
 
 - Require successful fNIRS metadata lifecycles, explicit validation errors and persisted account preferences instead of accepting unrelated error responses or skipping checks when identifiers are absent.
