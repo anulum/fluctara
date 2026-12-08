@@ -14,6 +14,9 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.measure_qualification_thermal_biochem import (
+    router as thermal_biochem_router,
+)
 from fluctara.contracts.measure_qualification import (
     MeasureQualificationCreate,
     MeasureQualificationEvidenceAppend,
@@ -35,6 +38,7 @@ router = APIRouter(
     prefix="/api/v1/measure-qualifications",
     tags=["measure-qualifications"],
 )
+router.include_router(thermal_biochem_router)
 
 
 def _pipeline(db: Session = Depends(get_db)) -> MeasureQualificationPipeline:

@@ -113,3 +113,49 @@ Python API
 
 .. automodule:: fluctara.api.v1.measure_qualification
    :members:
+
+Open local thermal, EGG and sweat microfluidics: ``/api/v1/measure-qualifications/thermal-biochem``
+---------------------------------------------------------------------------------------------------
+
+**Module:** ``src/fluctara/api/v1/measure_qualification_thermal_biochem.py``
+(library packages ``fluctara.devices.thermal`` and ``fluctara.devices.biochemical``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 10 42 18 30
+
+   * - Method
+     - Path
+     - Request Model
+     - Description
+   * - GET
+     - ``/api/v1/measure-qualifications/thermal-biochem/profiles``
+     - —
+     - Return open BLE GATT thermal profiles (``ADAPTER_IMPLEMENTED_UNQUALIFIED``)
+       and analysis-only epigastric EGG and sweat microfluidic contracts
+       (``NOT_INTEGRATED``).
+   * - POST
+     - ``/api/v1/measure-qualifications/thermal-biochem/egg``
+     - ``EggRequest``
+     - Extract dominant 0.05 Hz (3 cpm) gastric slow-wave frequency and regime
+       over ``>= 240 s`` (4-minute) recordings. Requires ``PUR-BIOMETRIC``.
+   * - POST
+     - ``/api/v1/measure-qualifications/thermal-biochem/sweat``
+     - ``SweatRequest``
+     - Validate microfluidic sweat rate, sodium loss, and electrolyte state.
+       Requires ``PUR-BIOMETRIC``.
+
+.. automodule:: fluctara.devices.thermal.core_temp
+   :members:
+
+.. automodule:: fluctara.devices.thermal.cosinuss
+   :members:
+
+.. automodule:: fluctara.devices.biochemical.egg
+   :members:
+
+.. automodule:: fluctara.devices.biochemical.sweat
+   :members:
+
+.. automodule:: fluctara.api.v1.measure_qualification_thermal_biochem
+   :members:

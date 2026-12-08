@@ -57,3 +57,23 @@ Foreign and missing identifiers are indistinguishable. Stale revisions return `4
 ::: fluctara.qualification.measure_pipeline
 
 ::: fluctara.api.v1.measure_qualification
+
+## Open Local Thermal, EGG & Sweat Microfluidics: `/api/v1/measure-qualifications/thermal-biochem`
+
+**Module:** `src/fluctara/api/v1/measure_qualification_thermal_biochem.py` (library packages `fluctara.devices.thermal` and `fluctara.devices.biochemical`)
+
+| Method | Path | Request Model | Description |
+|--------|------|---------------|-------------|
+| GET | `/api/v1/measure-qualifications/thermal-biochem/profiles` | — | Return open BLE GATT thermal profiles (`greenTEG CORE` Spec V2.2, `Cosinuss c-med alpha` standard BLE SIG `0x1809`/`0x180D`, marked `ADAPTER_IMPLEMENTED_UNQUALIFIED`) alongside analysis-only epigastric EGG and sweat microfluidic contracts (`Epicore`, `Nix`, marked `NOT_INTEGRATED`). |
+| POST | `/api/v1/measure-qualifications/thermal-biochem/egg` | `EggRequest` | Extract dominant `0.05 Hz` (`3 cpm`) gastric slow-wave frequency and bradygastria / normogastria / tachygastria spectral power fractions over `>= 240 s` (4-minute) recordings. Requires `PUR-BIOMETRIC`. |
+| POST | `/api/v1/measure-qualifications/thermal-biochem/sweat` | `SweatRequest` | Validate caller-supplied sweat rate, sodium/potassium concentration, cumulative fluid loss, and estimated sodium loss (`mg`) into hydration/electrolyte balance states. Requires `PUR-BIOMETRIC`. |
+
+::: fluctara.devices.thermal.core_temp
+
+::: fluctara.devices.thermal.cosinuss
+
+::: fluctara.devices.biochemical.egg
+
+::: fluctara.devices.biochemical.sweat
+
+::: fluctara.api.v1.measure_qualification_thermal_biochem

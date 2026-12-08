@@ -284,6 +284,8 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/voiceai/voice/analyze"),
         ("POST", "/api/v1/orchestrator/tick"),
         ("POST", "/api/v1/cgm/adaptation"),
+        ("POST", "/api/v1/measure-qualifications/thermal-biochem/egg"),
+        ("POST", "/api/v1/measure-qualifications/thermal-biochem/sweat"),
         ("POST", "/api/v2/cgm-report/generate-from-data"),
         ("POST", "/api/v1/notifications/rules/evaluate"),
         ("POST", "/api/v3/ai-gen/outcomes"),
