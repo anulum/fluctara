@@ -31,7 +31,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The CI table follows the nine reusable workflows.
   - The API and manual tables drop counts nobody measured.
 - **Brand.**
-  - A new 1920 × 960 header shows the closed loop around the 16 SCPN layers.
+  - A new 1920 × 960 header shows the closed loop around the 16 SCPN layers, with the ANULUM mark in its top-left corner (licensed `AGPL-3.0-or-later AND LicenseRef-Owner-Supplied-Emblem`).
   - The logo block carries the PROTOSCIENCE and ANULUM marks from the shared brand kit, which are licensed as owner-supplied marks (`LicenseRef-Owner-Supplied-Emblem`).
   - The Fortis Studio and ANULUM company logos are replaced by the kit's copies, whose metadata names no editing tool, and the YouTube banner loses its editing-tool text chunk; its pixels are unchanged.
 - **SECURITY.md** no longer names 0.2.x as the supported version; the deployed release is.
