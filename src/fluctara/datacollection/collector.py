@@ -94,12 +94,21 @@ class DataCollector:
         return record
 
     def revoke_consent(self, user_id: str, purpose: str) -> bool:
+        """Revoke every active grant of ``purpose``; return whether any was active.
+
+        A purpose granted more than once has several active records, and
+        :meth:`has_consent` reads the newest. Revoking only the oldest would leave
+        the consent in force, so every active grant is revoked, as
+        ``ORMDataCollectionStore.revoke_consent_by_purpose`` does.
+        """
+        revoked_at = datetime.now(UTC).isoformat()
+        revoked_any = False
         for c in self._consents.get(user_id, []):
             if c.purpose == purpose and c.granted and not c.revoked_at:
                 c.granted = False
-                c.revoked_at = datetime.now(UTC).isoformat()
-                return True
-        return False
+                c.revoked_at = revoked_at
+                revoked_any = True
+        return revoked_any
 
     def get_consents(self, user_id: str) -> list[dict[str, Any]]:
         return [asdict(c) for c in self._consents.get(user_id, [])]

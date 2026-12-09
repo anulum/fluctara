@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — revoking a twice-granted purpose in the in-memory data collector)
+
+- **A revocation now ends consent granted more than once.** `DataCollector.revoke_consent`, the in-memory collector, revoked only the oldest active grant of a purpose, while `has_consent` reads the newest. After two grants and one revocation the purpose therefore still counted as consented. Every active grant is now revoked, as `ORMDataCollectionStore.revoke_consent_by_purpose` (the store the API uses) already did. The regression test fails before the fix.
+
 ### Changed (2026-12-09 — the combined coverage floor rises to 99.87 %)
 
 - The combined coverage gate rises from 99.40 % to 99.87 %, the total the green CI run 48231763832 measured at `3b8b2673` (99.8705 %, floored), under the ratchet rule: raise a floor whenever a run measures more, never lower it. Coverage rounds the total to the two decimals of the floor before comparing, so the 99.8697 % of the four green runs before it also passes. `pyproject.toml`, the coverage-evidence workflow and the documented metric follow.

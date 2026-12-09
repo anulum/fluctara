@@ -35,6 +35,22 @@ def test_revoke_consent() -> None:
     assert eng.revoke_consent("u1", "research") is False
 
 
+def test_revoke_consent_revokes_every_active_grant() -> None:
+    """A purpose granted twice is no longer consented after one revocation."""
+    eng = DataCollector()
+    eng.grant_consent("u1", "analytics")
+    eng.grant_consent("u1", "analytics")
+    eng.grant_consent("u1", "research")
+    assert eng.revoke_consent("u1", "analytics") is True
+    assert eng.has_consent("u1", "analytics") is False
+    assert eng.has_consent("u1", "research") is True
+    analytics = [c for c in eng.get_consents("u1") if c["purpose"] == "analytics"]
+    assert len(analytics) == 2
+    assert all(not c["granted"] and c["revoked_at"] for c in analytics)
+    assert len({c["revoked_at"] for c in analytics}) == 1
+    assert eng.revoke_consent("u1", "analytics") is False
+
+
 def test_get_consents() -> None:
     eng = DataCollector()
     eng.grant_consent("u1", "analytics")
