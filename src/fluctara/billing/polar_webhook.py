@@ -199,6 +199,7 @@ class PolarWebhookProcessor:
     """Map verified Polar events onto the durable billing notification flow."""
 
     def __init__(self, notification_flow: PolarNotificationFlow, users: UserLookup) -> None:
+        """Queue notices through ``notification_flow`` and resolve users through ``users``."""
         self._flow = notification_flow
         self._users = users
 

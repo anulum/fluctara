@@ -28,6 +28,10 @@ class SQLiteBillingStore:
     """Persist billing state in a dedicated SQLite database file."""
 
     def __init__(self, path: str) -> None:
+        """Open the billing database at ``path`` and bring its schema to the current version.
+
+        The parent directory is created for a file path.
+        """
         self._path = path
         self._lock = threading.RLock()
         if path != ":memory:":

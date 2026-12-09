@@ -113,6 +113,15 @@ class CommerceDelivery:
         asset_root: Path | None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Deliver from ``asset_root`` against grants in ``store``, signing with ``token_key``.
+
+        ``now`` replaces the UTC clock in tests.
+
+        Raises
+        ------
+        ValueError
+            When ``token_key`` is shorter than 32 bytes.
+        """
         if len(token_key) < 32:
             raise ValueError("delivery token key must contain at least 32 bytes")
         self._db = db

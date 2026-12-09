@@ -102,6 +102,7 @@ class PolarProvider:
         api_base: str,
         products: dict[tuple[Tier, BillingInterval], str],
     ) -> None:
+        """Hold the token, the API root without its trailing slash, and the product map."""
         self._token = token
         self._api_base = api_base.rstrip("/")
         self._products = products

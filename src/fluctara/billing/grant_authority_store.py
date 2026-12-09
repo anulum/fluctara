@@ -39,6 +39,7 @@ class GrantAuthorityStore:
     """Use the billing store's lock and connection for one atomic grant action."""
 
     def __init__(self, billing_store: SQLiteBillingStore) -> None:
+        """Act through ``billing_store``, sharing its lock and connection."""
         self._billing = billing_store
 
     def read_grant(self, email: str) -> dict[str, Any] | None:

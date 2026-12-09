@@ -62,6 +62,7 @@ class ORMPrivacyStore:
     """Drop-in for PrivacySuite with SQLAlchemy persistence."""
 
     def __init__(self, db: Session, hmac_key: bytes | None = None):
+        """Persist through ``db``; ``hmac_key`` is used as in ``PrivacySuite``."""
         self._db = db
         self._hmac_key = hmac_key or _default_hmac_key()
 
@@ -73,6 +74,12 @@ class ORMPrivacyStore:
         consent_text: str | None = None,
         ip_address: str | None = None,
     ) -> ConsentStatus:
+        """Store a consent decision as a new row, audit it, and return its status.
+
+        Rows are never updated: the newest row for a purpose is the decision in force. The subject
+        is first anchored in the ORM user table, so the row's foreign key resolves whatever the
+        connection's foreign-key setting. ``consent_text`` is hashed as in ``PrivacySuite``.
+        """
         consent_hash = None
         if consent_text:
             consent_hash = hashlib.sha256(consent_text.encode()).hexdigest()[:16]
@@ -101,6 +108,7 @@ class ORMPrivacyStore:
         )
 
     def check_consent(self, user_id: str, purpose: str) -> bool:
+        """Return whether the newest row for ``purpose`` grants it; no row means no consent."""
         record = (
             self._db.query(ConsentORM)
             .filter(ConsentORM.user_id == user_id, ConsentORM.purpose == purpose)
@@ -110,6 +118,10 @@ class ORMPrivacyStore:
         return record.granted if record else False
 
     def withdraw_consent(self, user_id: str, purpose: str) -> bool:
+        """Append and audit a withdrawal row for ``purpose``.
+
+        Return ``False``, and write nothing, when the subject has no row for ``purpose``.
+        """
         record = (
             self._db.query(ConsentORM)
             .filter(ConsentORM.user_id == user_id, ConsentORM.purpose == purpose)
@@ -126,6 +138,7 @@ class ORMPrivacyStore:
         return True
 
     def get_consents(self, user_id: str) -> list[ConsentStatus]:
+        """Return the decision in force for each purpose, the most recently decided first."""
         records = (
             self._db.query(ConsentORM)
             .filter(ConsentORM.user_id == user_id)
@@ -150,6 +163,11 @@ class ORMPrivacyStore:
         return result
 
     def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
+        """Audit and assemble the subject's data-access export (GDPR Art. 15 and 20).
+
+        Without an explicit ``profile`` the subject's profile row is loaded, so the export holds the
+        personal data processed and not only the consent ledger.
+        """
         self._log("data_exported", user_id, "user", user_id)
         # When the caller does not supply a profile section, load it from the
         # subject's own profile row so the access export actually contains the
@@ -184,6 +202,11 @@ class ORMPrivacyStore:
         return section
 
     def delete_user_data(self, user_id: str) -> dict[str, Any]:
+        """Delete the subject's consent and audit rows; return the counts deleted.
+
+        The erasure is then audited without a subject id. The erased id stays only as that entry's
+        resource id.
+        """
         consents = self._db.query(ConsentORM).filter(ConsentORM.user_id == user_id).all()
         count_c = len(consents)
         for c in consents:
@@ -197,6 +220,7 @@ class ORMPrivacyStore:
         return {"consents": count_c, "audit_entries": count_a}
 
     def anonymize_record(self, record: dict[str, Any], level: AnonymizationLevel) -> dict[str, Any]:
+        """Return a protected copy of ``record``, as ``PrivacySuite.anonymize_record`` does."""
         if level == AnonymizationLevel.IDENTIFIED:
             return dict(record)
         result = dict(record)
@@ -210,6 +234,7 @@ class ORMPrivacyStore:
         return result
 
     def get_audit_log(self, user_id: str | None = None, limit: int = 100) -> list[AuditRecord]:
+        """Return the newest ``limit`` audit rows, oldest first, for one subject or for all."""
         q = self._db.query(AuditORM)
         if user_id:
             q = q.filter(AuditORM.user_id == user_id)

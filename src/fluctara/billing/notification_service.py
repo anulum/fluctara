@@ -37,6 +37,9 @@ class BillingNotificationFlow:
         mail_store: SQLiteMailStore,
         mail_service: MailService,
     ) -> None:
+        """Queue notices through ``mail_service``, first ensuring each notice's mail contract in
+        ``mail_store``.
+        """
         self._mail_store = mail_store
         self._mail_service = mail_service
 

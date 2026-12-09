@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-12-09 — the privacy, data-collection, billing and commerce packages are documented)
+
+- **The 60 undocumented public items of these packages now carry docstrings.** That covers the privacy suite and its ORM store, the in-memory data collector, the billing records and stores, and the constructors of the commerce services. The docstrings name what each validates and refuses, for example the 32-byte token keys and the HTTPS-only download and access bases. They also say where the in-memory model and the ORM store agree.
+- The recorded Python documentation ceilings fall to the measured counts, src from 1,279 to 818 and tests from 10,894 to 10,355, under the rule that a ceiling falls and never rises.
+
 ### Fixed (2026-12-09 — revoking a twice-granted purpose in the in-memory data collector)
 
 - **A revocation now ends consent granted more than once.** `DataCollector.revoke_consent`, the in-memory collector, revoked only the oldest active grant of a purpose, while `has_consent` reads the newest. After two grants and one revocation the purpose therefore still counted as consented. Every active grant is now revoked, as `ORMDataCollectionStore.revoke_consent_by_purpose` (the store the API uses) already did. The regression test fails before the fix.

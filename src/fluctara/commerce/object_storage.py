@@ -97,6 +97,16 @@ class ObjectStorageSettings:
     authorization_seconds: int = 300
 
     def __post_init__(self) -> None:
+        """Validate the settings and normalise ``prefix`` without its outer slashes.
+
+        Raises
+        ------
+        ValueError
+            For a region that is not a lowercase provider-neutral identifier, an endpoint origin
+            :func:`validate_s3_endpoint_origin` refuses, an empty or over-long bucket, an empty
+            prefix or one with a ``..`` segment, missing credentials, or a signing lifetime outside
+            60 to 900 seconds.
+        """
         if _REGION_PATTERN.fullmatch(self.region) is None:
             raise ValueError(
                 "object-storage region must be a lowercase provider-neutral identifier"
@@ -126,6 +136,12 @@ class PrivateObjectDelivery:
     """Verify private object metadata before issuing a bounded signed GET URL."""
 
     def __init__(self, settings: ObjectStorageSettings) -> None:
+        """Create the S3 client for ``settings``.
+
+        The client signs with SigV4 and never signs payloads. It uses path-style addressing only for
+        a local endpoint, makes one attempt, and times out after three seconds. boto3 is imported
+        here, so surfaces without private delivery run without the object-storage extra.
+        """
         # S3 support is optional for application surfaces that do not configure
         # private delivery. Import the adapter only when this concrete runtime
         # is constructed so the API server can start without the object-storage

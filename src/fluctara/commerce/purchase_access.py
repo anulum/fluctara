@@ -117,6 +117,18 @@ class PurchaseAccessService:
         file_delivery: ProtectedFileDelivery | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Wire guest access to ``store``, the mail queue, and the optional delivery back ends.
+
+        ``object_delivery`` serves purchases held in private object storage, and ``file_delivery``
+        serves those held in protected files. ``now`` replaces the UTC clock in tests.
+
+        Raises
+        ------
+        ValueError
+            When ``token_key`` is shorter than 32 bytes, or ``access_base_url`` is not an HTTPS
+            directory (ending in ``/``, with no credentials, query or fragment). Plain HTTP is
+            accepted only for ``localhost`` and ``127.0.0.1``.
+        """
         if len(token_key) < 32:
             raise ValueError("purchase-access token key must contain at least 32 bytes")
         parsed = urlparse(access_base_url)

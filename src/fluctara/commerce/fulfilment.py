@@ -84,6 +84,12 @@ class CommerceFulfilment:
         purchase_access: PurchaseAccessEvents | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Bind checkouts from ``provider`` to grants in ``store``.
+
+        ``product_map`` maps each catalogue item to its provider product. ``purchase_access``, when
+        given, receives the verified payer, then each capture or refund. ``now`` replaces the UTC
+        clock in tests.
+        """
         self._db = db
         self._store = store
         self._provider = provider

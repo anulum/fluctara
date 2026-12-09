@@ -112,6 +112,15 @@ class ProtectedFileDelivery:
     """Sign and open guest downloads from a non-public content-addressed root."""
 
     def __init__(self, *, root: Path, token_key: bytes, download_base_url: str) -> None:
+        """Serve from ``root`` and sign download links under ``download_base_url``.
+
+        Raises
+        ------
+        ValueError
+            When ``token_key`` is shorter than 32 bytes, ``root`` is not absolute, or
+            ``download_base_url`` is not an HTTPS directory (ending in ``/``, with no credentials,
+            query or fragment). Plain HTTP is accepted only for ``localhost`` and ``127.0.0.1``.
+        """
         if len(token_key) < 32:
             raise ValueError("protected-file token key must contain at least 32 bytes")
         resolved = root.resolve()

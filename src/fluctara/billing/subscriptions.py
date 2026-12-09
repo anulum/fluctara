@@ -97,6 +97,11 @@ __all__ = [
 
 @dataclass
 class Subscription:
+    """A subscription as the billing store holds it: tier, interval, status and paid period.
+
+    The ``stripe_*`` ids are set only for subscriptions managed through Stripe.
+    """
+
     subscription_id: str
     user_id: str
     tier: str
@@ -112,6 +117,8 @@ class Subscription:
 
 @dataclass
 class CheckoutSession:
+    """A checkout started for one tier and interval; ``url`` is where the payer completes it."""
+
     session_id: str
     user_id: str
     tier: str
@@ -125,6 +132,8 @@ class CheckoutSession:
 
 @dataclass
 class Invoice:
+    """A charge against a subscription for one billing period, in the smallest currency unit."""
+
     invoice_id: str
     user_id: str
     subscription_id: str
@@ -570,9 +579,11 @@ class SubscriptionBilling:
         )
 
     def get_invoices(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        """Return the subject's newest ``limit`` invoices from the billing store."""
         return self._store.list_invoices(user_id, limit)
 
     def get_checkout_session(self, session_id: str) -> dict[str, Any] | None:
+        """Return the stored checkout session, or ``None`` when the id is unknown."""
         return self._store.get_checkout_session(session_id)
 
     def user_tier(self, user_id: str) -> str:

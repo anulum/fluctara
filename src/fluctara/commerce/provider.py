@@ -92,6 +92,14 @@ class PolarProvider:
         environment: CheckoutEnvironment = CheckoutEnvironment.SANDBOX,
         api_base: str | None = None,
     ) -> None:
+        """Bind the adapter to one checkout environment and its endpoints.
+
+        Raises
+        ------
+        CommerceProviderError
+            When the access token or webhook secret is blank, the environment is unknown,
+            ``api_base`` belongs to another environment, or either return URL is not HTTPS.
+        """
         if not access_token.strip() or not webhook_secret.strip():
             raise CommerceProviderError("Polar credentials are not configured")
         try:

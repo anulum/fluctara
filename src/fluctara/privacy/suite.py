@@ -20,6 +20,8 @@ from fluctara.config import require_privacy_hmac_key
 
 
 class ConsentPurpose(StrEnum):
+    """Purposes a subject grants or withdraws consent for in the privacy suite."""
+
     DATA_PROCESSING = "data_processing"
     BIOMETRIC_COLLECTION = "biometric_collection"
     RESEARCH_PARTICIPATION = "research_participation"
@@ -28,6 +30,8 @@ class ConsentPurpose(StrEnum):
 
 
 class AnonymizationLevel(StrEnum):
+    """How far :meth:`PrivacySuite.anonymize_record` strips the fields in :data:`PII_FIELDS`."""
+
     IDENTIFIED = "identified"
     PSEUDONYMIZED = "pseudonymized"
     ANONYMIZED = "anonymized"
@@ -67,6 +71,12 @@ PII_FIELDS = frozenset(
 
 @dataclass
 class ConsentStatus:
+    """The consent decision in force for one subject and one purpose.
+
+    ``consent_hash`` holds the first 16 hex digits of the SHA-256 of the consent text that was
+    shown, when one was given, so the wording can be proven later.
+    """
+
     user_id: str
     purpose: str
     granted: bool
@@ -76,6 +86,8 @@ class ConsentStatus:
 
 @dataclass
 class DataExport:
+    """A subject's data-access export: the sections assembled at ``exported_at``."""
+
     user_id: str
     exported_at: str
     sections: dict[str, Any]
@@ -84,6 +96,8 @@ class DataExport:
 
 @dataclass
 class AuditRecord:
+    """One privacy audit entry: the action, its subject, and the resource it touched."""
+
     action: str
     user_id: str | None
     resource_type: str | None
@@ -112,6 +126,11 @@ class PrivacySuite:
     """In-memory privacy suite. Production should wire to SQLAlchemy models."""
 
     def __init__(self, hmac_key: bytes | None = None) -> None:
+        """Start with no consents and an empty audit log.
+
+        ``hmac_key`` keys the pseudonymisation. Without one the configured key is used, which
+        production requires to be set (:func:`fluctara.config.require_privacy_hmac_key`).
+        """
         self._consents: dict[str, dict[str, ConsentStatus]] = {}
         self._audit_log: list[AuditRecord] = []
         self._hmac_key = hmac_key or _default_hmac_key()
@@ -124,6 +143,11 @@ class PrivacySuite:
         consent_text: str | None = None,
         ip_address: str | None = None,
     ) -> ConsentStatus:
+        """Record a consent decision, audit it, and return the new status.
+
+        The decision replaces the subject's earlier one for the same purpose. With ``consent_text``
+        the status carries the hash described in :class:`ConsentStatus`.
+        """
         consent_hash = None
         if consent_text:
             consent_hash = hashlib.sha256(consent_text.encode()).hexdigest()[:16]
@@ -139,11 +163,16 @@ class PrivacySuite:
         return status
 
     def check_consent(self, user_id: str, purpose: str) -> bool:
+        """Return whether the decision in force grants ``purpose``; no decision means no consent."""
         user_consents = self._consents.get(user_id, {})
         status = user_consents.get(purpose)
         return status.granted if status else False
 
     def withdraw_consent(self, user_id: str, purpose: str) -> bool:
+        """Withdraw consent for ``purpose`` and audit it.
+
+        Return ``False``, and record nothing, when the subject never decided on ``purpose``.
+        """
         user_consents = self._consents.get(user_id, {})
         if purpose in user_consents:
             user_consents[purpose] = ConsentStatus(
@@ -157,9 +186,14 @@ class PrivacySuite:
         return False
 
     def get_consents(self, user_id: str) -> list[ConsentStatus]:
+        """Return the subject's decision in force for each purpose."""
         return list(self._consents.get(user_id, {}).values())
 
     def export_user_data(self, user_id: str, profile: dict[str, Any] | None = None) -> DataExport:
+        """Assemble and audit the subject's data-access export.
+
+        The export holds the subject's consents and, when given, ``profile``.
+        """
         sections: dict[str, Any] = {
             "consents": [asdict(c) for c in self.get_consents(user_id)],
         }
@@ -173,6 +207,11 @@ class PrivacySuite:
         )
 
     def delete_user_data(self, user_id: str) -> dict[str, int]:
+        """Erase the subject's consents and audit entries; return the counts erased.
+
+        The erasure is then audited without a subject id. The erased id stays only as that entry's
+        resource id.
+        """
         deleted = {"consents": 0, "audit_entries": 0}
         if user_id in self._consents:
             deleted["consents"] = len(self._consents.pop(user_id))
@@ -183,6 +222,12 @@ class PrivacySuite:
         return deleted
 
     def anonymize_record(self, record: dict[str, Any], level: AnonymizationLevel) -> dict[str, Any]:
+        """Return a copy of ``record`` with the fields in :data:`PII_FIELDS` protected.
+
+        ``IDENTIFIED`` returns an unchanged copy. ``PSEUDONYMIZED`` replaces each field with the
+        first 12 hex digits of its keyed HMAC-SHA256, so equal values still match one another.
+        ``ANONYMIZED`` replaces each with ``[REDACTED]``.
+        """
         if level == AnonymizationLevel.IDENTIFIED:
             return dict(record)
         result = dict(record)
@@ -196,6 +241,7 @@ class PrivacySuite:
         return result
 
     def get_audit_log(self, user_id: str | None = None, limit: int = 100) -> list[AuditRecord]:
+        """Return the newest ``limit`` audit entries, oldest first, for one subject or for all."""
         entries = self._audit_log
         if user_id:
             entries = [a for a in entries if a.user_id == user_id]

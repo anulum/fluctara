@@ -69,6 +69,10 @@ class ListeningStore:
     """
 
     def __init__(self, path: str) -> None:
+        """Open the database at ``path`` and create the admission tables when missing.
+
+        The parent directory is created for a file path.
+        """
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()

@@ -17,6 +17,8 @@ from typing import Any
 
 
 class ConsentPurpose(StrEnum):
+    """Purposes a subject can consent to for collected data."""
+
     ANALYTICS = "analytics"
     RESEARCH = "research"
     PERSONALIZATION = "personalization"
@@ -25,6 +27,8 @@ class ConsentPurpose(StrEnum):
 
 
 class ExportFormat(StrEnum):
+    """Formats a data export can be requested in."""
+
     JSON = "json"
     CSV = "csv"
     FHIR = "fhir"
@@ -32,6 +36,8 @@ class ExportFormat(StrEnum):
 
 @dataclass
 class ConsentRecord:
+    """One grant of consent for one purpose; revocation sets ``revoked_at``."""
+
     consent_id: str
     user_id: str
     purpose: str
@@ -44,6 +50,8 @@ class ConsentRecord:
 
 @dataclass
 class OutcomeRecord:
+    """A session's outcome: scores before and after and their difference."""
+
     outcome_id: str
     user_id: str
     session_id: str
@@ -58,6 +66,8 @@ class OutcomeRecord:
 
 @dataclass
 class SelfReport:
+    """A subject's self-report; mood, stress, energy and sleep run 1 to 10, pain 0 to 10."""
+
     report_id: str
     user_id: str
     session_id: str | None = None
@@ -74,6 +84,7 @@ class DataCollector:
     """In-memory GDPR data collection: consents, outcomes, self-reports, export/erasure."""
 
     def __init__(self) -> None:
+        """Start with no consents, outcomes or self-reports."""
         self._consents: dict[str, list[ConsentRecord]] = {}
         self._outcomes: dict[str, list[OutcomeRecord]] = {}
         self._reports: dict[str, list[SelfReport]] = {}
@@ -81,6 +92,10 @@ class DataCollector:
     # --- Consent ---
 
     def grant_consent(self, user_id: str, purpose: str, ip_address: str = "") -> ConsentRecord:
+        """Record a new grant of ``purpose`` and return it.
+
+        A repeated grant adds a record; it does not replace the earlier one.
+        """
         cid = uuid.uuid4().hex[:12]
         record = ConsentRecord(
             consent_id=cid,
@@ -111,9 +126,11 @@ class DataCollector:
         return revoked_any
 
     def get_consents(self, user_id: str) -> list[dict[str, Any]]:
+        """Return every consent record of the subject, granted and revoked, in grant order."""
         return [asdict(c) for c in self._consents.get(user_id, [])]
 
     def has_consent(self, user_id: str, purpose: str) -> bool:
+        """Return whether the subject's newest record for ``purpose`` is granted."""
         for c in reversed(self._consents.get(user_id, [])):
             if c.purpose == purpose:
                 return c.granted
@@ -130,6 +147,11 @@ class DataCollector:
         post_score: float | None = None,
         biometrics: dict[str, Any] | None = None,
     ) -> OutcomeRecord:
+        """Record a session outcome and return it.
+
+        ``improvement`` is ``post_score - pre_score`` when both scores are given, otherwise
+        ``None``.
+        """
         oid = uuid.uuid4().hex[:12]
         improvement = None
         if pre_score is not None and post_score is not None:
@@ -149,6 +171,7 @@ class DataCollector:
         return record
 
     def get_outcomes(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the subject's newest ``limit`` outcomes, oldest first."""
         return [asdict(o) for o in self._outcomes.get(user_id, [])[-limit:]]
 
     # --- Self Reports ---
@@ -164,6 +187,7 @@ class DataCollector:
         pain_level: int | None = None,
         notes: str = "",
     ) -> SelfReport:
+        """Record a self-report and return it."""
         rid = uuid.uuid4().hex[:12]
         report = SelfReport(
             report_id=rid,
@@ -181,11 +205,16 @@ class DataCollector:
         return report
 
     def get_reports(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Return the subject's newest ``limit`` self-reports, oldest first."""
         return [asdict(r) for r in self._reports.get(user_id, [])[-limit:]]
 
     # --- Export ---
 
     def export_user_data(self, user_id: str, fmt: str = "json") -> dict[str, Any]:
+        """Return everything held about the subject, labelled with the requested ``fmt``.
+
+        The sections are always plain dictionaries; ``fmt`` is recorded, not applied.
+        """
         return {
             "user_id": user_id,
             "format": fmt,
@@ -196,6 +225,7 @@ class DataCollector:
         }
 
     def delete_user_data(self, user_id: str) -> dict[str, Any]:
+        """Erase the subject's consents, outcomes and self-reports; return the counts erased."""
         counts = {
             "consents_deleted": len(self._consents.pop(user_id, [])),
             "outcomes_deleted": len(self._outcomes.pop(user_id, [])),

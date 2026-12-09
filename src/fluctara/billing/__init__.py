@@ -6,6 +6,12 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Billing
 # License: GNU AGPL v3 | Commercial licensing available
+"""Subscription billing, grants and listening admission.
+
+``SubscriptionBilling`` resolves lazily, so workers that only touch the ledger skip the HTTP billing
+imports.
+"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any

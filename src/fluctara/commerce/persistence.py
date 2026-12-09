@@ -73,6 +73,14 @@ class CommercePersistence:
         token_key: bytes,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Persist through ``db`` and sign tokens with ``token_key``; ``now`` replaces the UTC clock
+        in tests.
+
+        Raises
+        ------
+        ValueError
+            When ``token_key`` is shorter than 32 bytes.
+        """
         if len(token_key) < 32:
             raise ValueError("commerce token key must contain at least 32 bytes")
         self._db = db
