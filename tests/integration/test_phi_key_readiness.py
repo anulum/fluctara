@@ -52,7 +52,7 @@ def test_existing_sealed_row_decrypts_without_emitting_sensitive_data(
     sealed = seal(patient)
     path = tmp_path / "phi.db"
     _database(path, sealed)
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{path}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(path))
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     before = path.read_bytes()
 
@@ -69,7 +69,7 @@ def test_missing_key_fails_before_database_access(
 ) -> None:
     """A missing key cannot create an absent SQLite database or report readiness."""
     path = tmp_path / "absent.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{path}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(path))
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
 
@@ -86,7 +86,7 @@ def test_wrong_key_reports_only_fixed_failure(
     sealed = seal("private-record")
     path = tmp_path / "phi.db"
     _database(path, sealed)
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{path}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(path))
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "wrong-key")
 
@@ -105,7 +105,7 @@ def test_no_sealed_row_is_unverified(
     """Presence alone is not reported as successful decryptability."""
     path = tmp_path / "phi.db"
     _database(path, None)
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{path}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(path))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "test-key")
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
 

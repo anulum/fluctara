@@ -20,6 +20,7 @@ from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import seal
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.platform.auth import create_token
@@ -76,7 +77,7 @@ def test_owner_revision_export_import_delete_and_write_rollback(
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-api-key")
     monkeypatch.setenv("FLUCTARA_STUDIO_WRITES_ENABLED", "true")
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'api.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "api.db"), connect_args={"check_same_thread": False}
     )
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
@@ -174,7 +175,7 @@ def test_library_cursor_traverses_large_library_after_anchor_deletion(
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-pagination")
     monkeypatch.setenv("FLUCTARA_STUDIO_WRITES_ENABLED", "true")
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'pages.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "pages.db"), connect_args={"check_same_thread": False}
     )
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)

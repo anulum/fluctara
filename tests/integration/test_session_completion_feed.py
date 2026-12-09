@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 import fluctara.api.v1.intelligence as intel
 import fluctara.api.v1.sessions as sessions_module
 import fluctara.intelligence.arsis as arsis
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.intelligence.session_feed import band_to_goal
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -50,7 +50,7 @@ def client(
 ) -> Iterator[TestClient]:
     """Keep every case's durable session and intelligence stores isolated."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     intel._optimizer = None
     intel._tracker = None
     intel._hydrated.clear()

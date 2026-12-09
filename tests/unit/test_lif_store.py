@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.lif_contracts import LIFEntrainmentRequest, LIFWorkspacePreferences
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.lif_store import LIFWorkspaceStore, LIFWorkspaceUnavailable
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -29,7 +30,7 @@ def test_restart_replacement_owner_scope_and_privacy(
 ) -> None:
     """A committed maximum seed survives restart, export and owner-only erasure."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "lif-workspace-disposable-test-key")
-    url = f"sqlite:///{tmp_path / 'preferences.db'}"
+    url = sqlite_url_for_path(tmp_path / "preferences.db")
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     prefs = LIFWorkspacePreferences(
@@ -81,7 +82,7 @@ def test_restart_replacement_owner_scope_and_privacy(
 )
 def test_corrupt_stored_document_is_unavailable(tmp_path: Path, raw: str) -> None:
     """Corrupt JSON, stale schemas and broken seals cannot become absent/default settings."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'corrupt.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "corrupt.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.add(
@@ -107,7 +108,7 @@ def test_no_memory_success_and_readmission_before_write(tmp_path: Path) -> None:
     """Mandatory SQL and re-admission reject an invalid document without replacing a row."""
     with pytest.raises(LIFWorkspaceUnavailable):
         LIFWorkspaceStore(cast(Session, None))
-    engine = create_engine(f"sqlite:///{tmp_path / 'admission.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "admission.db"))
     Base.metadata.create_all(engine)
     prefs = LIFWorkspacePreferences(simulation=LIFEntrainmentRequest(entrainment_freq_hz=10.0))
     with Session(engine) as db:

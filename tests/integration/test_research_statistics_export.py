@@ -23,7 +23,7 @@ from collections.abc import Iterator, Mapping
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.research.orm_store import EXPORT_FIELDS, ORMResearchStore
@@ -35,7 +35,7 @@ _BASE = "/api/v1/research"
 @pytest.fixture(scope="module")
 def alice(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
     db_path = tmp_path_factory.mktemp("research-statistics") / "research.sqlite"
-    init_db(f"sqlite:///{db_path}")
+    init_db(sqlite_url_for_path(db_path))
     client = TestClient(create_app())
     client.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
     try:

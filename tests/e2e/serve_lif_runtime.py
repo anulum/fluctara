@@ -16,6 +16,8 @@ import secrets
 import sys
 from pathlib import Path
 
+from fluctara.db.engine import sqlite_url_for_path
+
 
 def main() -> None:
     """Create isolated real accounts and serve the complete actual application.
@@ -43,7 +45,7 @@ def main() -> None:
                 "FLUCTARA_AUTH_DB_PATH": str(temp / "auth.db"),
                 "FLUCTARA_RIGHTS_DB_PATH": str(temp / "rights.db"),
                 "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
-                "FLUCTARA_DB_URL": f"sqlite:///{temp / 'runtime.db'}",
+                "FLUCTARA_DB_URL": sqlite_url_for_path(temp / "runtime.db"),
                 "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
                 # Browser suites open sockets through the Vitest browser server (port 63315),
                 # which forwards the page origin as the production reverse proxy does; the

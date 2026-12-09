@@ -25,6 +25,7 @@ from fluctara.context.contracts import ContextEventCreate
 from fluctara.context.policy import CONTEXT_SCHEMA_VERSION
 from fluctara.context.store import ContextConflictError, ContextProfileStore
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
@@ -40,7 +41,7 @@ def context_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-api-test-key")
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     try:
         yield create_app(), database
     finally:
@@ -201,7 +202,7 @@ def test_replay_offline_conflict_and_restart_are_exact(
 
     second = _request(key="event-2", revision=1, observed=observed + timedelta(seconds=1))
     assert owner.post("/api/v1/context-profile/events", json=second).status_code == 201
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app(), "owner-a")
     snapshot = restarted.get("/api/v1/context-profile/snapshot")
     assert snapshot.status_code == 200

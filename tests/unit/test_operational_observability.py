@@ -32,6 +32,7 @@ from fluctara.contracts.operations import (
     ProjectionFact,
     ReconciliationRequest,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     OperationalAlertRecord,
@@ -491,7 +492,7 @@ def test_reconciliation_integrity_failure_rolls_back_projection_and_receipt(
 def test_reconciliation_connection_loss_rolls_back_all_state(tmp_path: Path) -> None:
     """Loss of the live database connection returns a store failure with no partial state."""
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'connection-loss.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "connection-loss.db"))
     Base.metadata.create_all(engine)
     try:
         with Session(engine) as db:
@@ -538,7 +539,7 @@ def test_cross_worker_observation_races_replay_exact_match_and_conflict_on_diver
 ) -> None:
     """Concurrent SQLite WAL inserts resolve to replay when identical or conflict when diverged."""
 
-    db_url = f"sqlite:///{tmp_path / 'obs-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "obs-race.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:
@@ -615,7 +616,7 @@ def test_cross_worker_reconciliation_races_replay_exact_match_and_conflict_on_di
 ) -> None:
     """Concurrent reconciliation commits replay identical snapshots and reject diverged ones."""
 
-    db_url = f"sqlite:///{tmp_path / 'reconcile-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "reconcile-race.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.cymatics.store import CymaticsWorkspaceStore, CymaticsWorkspaceUnavailable
 from fluctara.cymatics.workspace import CymaticsWorkspacePreferences
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 
 
@@ -26,7 +27,7 @@ def test_mandatory_sql_and_readmission_before_atomic_write(tmp_path: Path) -> No
     """A bypassed invalid model cannot destroy previously committed admitted controls."""
     with pytest.raises(CymaticsWorkspaceUnavailable):
         CymaticsWorkspaceStore(cast(Session, None))
-    engine = create_engine(f"sqlite:///{tmp_path / 'workspace.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "workspace.db"))
     Base.metadata.create_all(engine)
     controls = CymaticsWorkspacePreferences.model_validate(
         {

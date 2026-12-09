@@ -28,6 +28,7 @@ from fluctara.contracts.studio_project import (
     StudioProjectContent,
 )
 from fluctara.contracts.studio_timeline import StudioTimelineContent
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.studio.export_manifest import freeze_studio_export
 from fluctara.studio.store import StudioConflict, StudioRevision, StudioStore
@@ -39,7 +40,7 @@ SavedRevision = Callable[[StudioDocument], StudioRevision]
 def save_revision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SavedRevision]:
     """Persist each input with actual encrypted custody and the owning normalization."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-export-manifest")
-    engine = create_engine(f"sqlite:///{tmp_path / 'studio.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "studio.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
 

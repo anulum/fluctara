@@ -19,6 +19,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, ConsentRecord, GenericStore, User
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.privacy.adapters import (
@@ -44,7 +45,7 @@ EMAIL = "subject-cp@example.test"
 def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     """Open a file-backed application database with a real seal key."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "consent-proof-capture-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.add(User(id=SUBJECT, email=EMAIL, display_name="s", password_hash="h"))

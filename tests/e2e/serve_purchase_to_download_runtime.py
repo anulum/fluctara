@@ -34,6 +34,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from fluctara.db.engine import sqlite_url_for_path
+
 DEFAULT_API_PORT = 8821
 DEFAULT_APP_ORIGIN = "http://localhost:3121"
 MERCHANT_ID = "merchant.c4.fluctara"
@@ -534,7 +536,7 @@ def configure_runtime_environment(
             "FLUCTARA_ENV": "development",
             "FLUCTARA_AUTH_SECRET": secrets.token_urlsafe(32),
             "FLUCTARA_AUTH_DB_PATH": str(paths["auth_db"]),
-            "FLUCTARA_DB_URL": f"sqlite:///{paths['runtime_db']}",
+            "FLUCTARA_DB_URL": sqlite_url_for_path(paths["runtime_db"]),
             "FLUCTARA_ORM_DB_PATH": str(paths["runtime_db"]),
             "FLUCTARA_BILLING_DB_PATH": str(paths["billing_db"]),
             "FLUCTARA_SHARED_COUNTERS_DB_PATH": str(paths["webhook_replay_db"]),

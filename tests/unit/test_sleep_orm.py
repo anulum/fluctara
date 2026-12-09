@@ -27,6 +27,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.sleep.orm_store import ORMSleepStore
 from tests.unit._optional import must
@@ -36,7 +37,7 @@ from tests.unit._perf_budget import perf_budget
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[ORMSleepStore]:
     """Own and close a disposable real SQLite session for each store workflow."""
-    url = os.environ.get("FLUCTARA_SLEEP_TEST_DB_URL", f"sqlite:///{tmp_path / 'sleep.db'}")
+    url = os.environ.get("FLUCTARA_SLEEP_TEST_DB_URL", sqlite_url_for_path(tmp_path / "sleep.db"))
     if url.startswith("postgresql"):
         assert (make_url(url).database or "").startswith("sleep_observation_"), (
             "Owned test DB required"
@@ -175,7 +176,7 @@ def test_real_worker_compare_and_swap_preserves_the_winning_report(tmp_path: Pat
     from fluctara.sleep.observations import SleepRecordConflict
 
     database_url = os.environ.get(
-        "FLUCTARA_SLEEP_TEST_DB_URL", f"sqlite:///{tmp_path / 'workers.db'}"
+        "FLUCTARA_SLEEP_TEST_DB_URL", sqlite_url_for_path(tmp_path / "workers.db")
     )
     if database_url.startswith("postgresql"):
         assert (make_url(database_url).database or "").startswith("sleep_observation_")
@@ -237,7 +238,7 @@ def test_store_restarts_preserves_snapshots_legacy_fields_and_limits(tmp_path: P
     from fluctara.sleep.observations import MAX_STAGE_RECORDS, SleepRecordConflict
     from fluctara.sleep.suite import SleepSuite
 
-    url = f"sqlite:///{tmp_path / 'restart.db'}"
+    url = sqlite_url_for_path(tmp_path / "restart.db")
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     with Session(engine) as db:
@@ -381,7 +382,7 @@ def test_reused_sql_session_reads_committed_records_with_retained_orm_rows(tmp_p
 
     from fluctara.db.models import GenericStore
 
-    engine = create_engine(f"sqlite:///{tmp_path / 'retained.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "retained.db"))
     Base.metadata.create_all(engine)
     try:
         with Session(engine, expire_on_commit=False) as db:

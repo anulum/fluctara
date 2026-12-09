@@ -39,6 +39,7 @@ from fluctara.contracts.qualification import (
     QualificationTransitionRequest,
 )
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import SessionHistoryAnnotationRecord
 from fluctara.devices.capability import CapabilityDiscoveryService
 from fluctara.platform.auth import create_token
@@ -78,7 +79,7 @@ def history_runtime(
     monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", OWNER)
     reset_delivery_store()
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     compile_at = datetime.now(UTC).replace(microsecond=0)
     capability_payload = deepcopy(examples["capability"])
     capability_payload["channels"][0]["calibration"] = {
@@ -430,7 +431,7 @@ def test_history_is_persisted_paginated_reconstructable_and_owner_scoped(
 
     reset_delivery_store()
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app())
     after_restart = restarted.get(f"{API}/{first['history_id']}")
     assert after_restart.status_code == 200, after_restart.text

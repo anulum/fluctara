@@ -28,6 +28,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -46,7 +47,7 @@ def _headers(user_id: str) -> dict[str, str]:
 
 def _engine(path: Path) -> Engine:
     """An engine on the SQLite file at ``path``."""
-    return create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+    return create_engine(sqlite_url_for_path(path), connect_args={"check_same_thread": False})
 
 
 def _app(engine: Engine) -> FastAPI:

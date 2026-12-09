@@ -35,6 +35,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.marketplace.orm_store import ORMPluginStore
 from tests.unit._optional import must
@@ -54,7 +55,7 @@ def _engine() -> ORMPluginStore:
 def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
     """WAL file-backed session factory for one engine instance per thread."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'marketplace.db'}",
+        sqlite_url_for_path(tmp_path / "marketplace.db"),
         connect_args={"check_same_thread": False},
         poolclass=NullPool,
     )

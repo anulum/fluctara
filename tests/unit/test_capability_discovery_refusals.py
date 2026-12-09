@@ -35,6 +35,7 @@ from fluctara.contracts.capability import (
     DiscoveryEvent,
     DiscoveryEventType,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.devices.capability import (
     CapabilityConflictError,
@@ -56,7 +57,7 @@ Services = Callable[[], CapabilityDiscoveryService]
 def database(tmp_path: Path) -> Iterator[Engine]:
     """A file database that separate sessions, like separate requests, share."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'capability.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "capability.db"), connect_args={"check_same_thread": False}
     )
     Base.metadata.create_all(engine)
     yield engine

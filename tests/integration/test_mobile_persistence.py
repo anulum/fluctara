@@ -37,6 +37,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.mobile.suite import MobileSuite
 from fluctara.platform.auth import create_token
@@ -282,7 +283,7 @@ class TestConcurrentQueueAppends:
         # per-key stripe lock, so eight concurrent offline edits serialise and
         # every one of them survives — the former dict `setdefault().append()`
         # under no lock could lose items.
-        engine = create_engine(f"sqlite:///{tmp_path}/mobile.db")
+        engine = create_engine(sqlite_url_for_path(f"{tmp_path}/mobile.db"))
         Base.metadata.create_all(bind=engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

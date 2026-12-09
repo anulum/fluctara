@@ -17,6 +17,8 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 
+from fluctara.db.engine import sqlite_url_for_path
+
 
 def main() -> None:
     """Seed explicitly synthetic evidence in three isolated actual owner accounts.
@@ -45,7 +47,7 @@ def main() -> None:
                 "FLUCTARA_BILLING_DB_PATH": str(temp / "billing.db"),
                 "FLUCTARA_EVIDENCE_GRAPH_DB_PATH": str(temp / "graphs.db"),
                 "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
-                "FLUCTARA_DB_URL": f"sqlite:///{temp / 'runtime.db'}",
+                "FLUCTARA_DB_URL": sqlite_url_for_path(temp / "runtime.db"),
                 "FLUCTARA_PRIVACY_HMAC_KEY": secrets.token_urlsafe(48),
                 "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
                 "FLUCTARA_CORS_ORIGINS": "http://127.0.0.1:3117",

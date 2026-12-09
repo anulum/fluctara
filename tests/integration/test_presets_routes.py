@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -29,7 +30,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
     saved_factory = engine_mod._SessionLocal
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     provider.reset_user_store()
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    engine_mod.init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     try:

@@ -23,6 +23,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.health_data.store import HealthDataStore
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -40,7 +41,7 @@ def _moment(hours_ago: float = 0.0) -> str:
 @pytest.fixture
 def db(tmp_path: Any) -> Iterator[Session]:
     """Open a file-backed application database created from the ORM metadata."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         yield session

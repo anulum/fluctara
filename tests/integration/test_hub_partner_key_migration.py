@@ -25,6 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.cli import main
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.hub.integrations import IntegrationHub
 
@@ -36,7 +37,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[sessio
     """A file-backed application database the CLI resolves through ``FLUCTARA_DB_URL``."""
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "partner-key-migration-test-secret")
     monkeypatch.delenv("FLUCTARA_AUTH_SECRET_PREVIOUS", raising=False)
-    url = f"sqlite:///{tmp_path / 'app.db'}"
+    url = sqlite_url_for_path(tmp_path / "app.db")
     monkeypatch.setenv("FLUCTARA_DB_URL", url)
     engine = create_engine(url)
     Base.metadata.create_all(engine)

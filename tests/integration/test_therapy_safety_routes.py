@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -33,7 +33,7 @@ V3 = "/api/v3/therapy"
 @pytest.fixture(scope="module", autouse=True)
 def _database(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Give the module its own SQLite file."""
-    init_db(f"sqlite:///{tmp_path_factory.mktemp('therapy-safety') / 'therapy.sqlite'}")
+    init_db(sqlite_url_for_path(tmp_path_factory.mktemp("therapy-safety") / "therapy.sqlite"))
     yield
 
 

@@ -41,6 +41,7 @@ from fluctara.context.store import (
     ContextPolicyError,
     ContextProfileStore,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     ContextEventRecord,
@@ -112,7 +113,7 @@ def context_store(
     """Return a real encrypted SQLite context store with a fixed clock."""
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-unit-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'context.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "context.db"))
     Base.metadata.create_all(engine)
     session = Session(engine)
     return ContextProfileStore(session, now=lambda: NOW), session
@@ -456,7 +457,7 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
     """A direct store caller cannot persist transient context as plaintext."""
 
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
-    engine = create_engine(f"sqlite:///{tmp_path / 'plain.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "plain.db"))
     Base.metadata.create_all(engine)
     with pytest.raises(ContextPolicyError, match="encryption key"):
         ContextProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
@@ -557,7 +558,7 @@ def test_active_purposes_partial_redaction_missing_events_and_delete_key(
 ) -> None:
     """active_purposes, partial redaction, unset delete key and missing events behave cleanly."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-profile-unit-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'context_edges.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "context_edges.db"))
     Base.metadata.create_all(engine)
     session = Session(engine)
     store = ContextProfileStore(session, now=lambda: NOW)
@@ -620,7 +621,7 @@ def test_cross_worker_races_on_context_append_and_delete_roll_back_with_conflict
 ) -> None:
     """Interleaved commits from a second worker raise ContextConflictError cleanly."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "context-profile-unit-key")
-    db_url = f"sqlite:///{tmp_path / 'context_races.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "context_races.db")
     engine1 = create_engine(db_url)
     engine2 = create_engine(db_url)
     with engine1.begin() as conn:

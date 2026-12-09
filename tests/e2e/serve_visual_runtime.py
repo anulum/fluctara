@@ -18,6 +18,8 @@ from pathlib import Path
 from runpy import run_path
 from typing import Any
 
+from fluctara.db.engine import sqlite_url_for_path
+
 
 def _require(response: Any, status: int) -> dict[str, Any]:
     if response.status_code != status:
@@ -89,7 +91,7 @@ def main() -> None:
         visual_package = compiler_support["_visual_package"]
         visual_qualification = compiler_support["_visual_qualification"]
 
-        engine_mod.init_db(f"sqlite:///{temp / 'runtime.db'}")
+        engine_mod.init_db(sqlite_url_for_path(temp / "runtime.db"))
         user = get_user_store().create_user(
             "visual-real@fluctara.test",
             "Visual Runtime Owner",

@@ -26,6 +26,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import fluctara.ws.group_session as ws_group
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -745,7 +746,7 @@ def test_stale_socket_blocked_from_sending_and_receiving_after_missed_leave_pubs
     """Removed sockets cannot send or receive protected traffic even when leave pub/sub is lost."""
     db_path = tmp_path / "group_missed_leave.sqlite"
     engine = create_engine(
-        f"sqlite:///{db_path}",
+        sqlite_url_for_path(db_path),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(bind=engine)
@@ -1032,7 +1033,7 @@ def test_deleted_room_member_lookup_and_chat_rejection(
 
     db_path = tmp_path / "group_deleted_room.sqlite"
     engine = create_engine(
-        f"sqlite:///{db_path}",
+        sqlite_url_for_path(db_path),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(bind=engine)

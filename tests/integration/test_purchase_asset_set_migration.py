@@ -15,12 +15,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.migration_support import REVERSIBLE_HEAD
 
 
 def test_legacy_purchase_is_preserved_across_asset_set_round_trip(tmp_path: Path) -> None:
     repository = Path(__file__).resolve().parents[2]
-    database_url = f"sqlite:///{tmp_path / 'purchase-assets.db'}"
+    database_url = sqlite_url_for_path(tmp_path / "purchase-assets.db")
     config = Config(str(repository / "alembic.ini"))
     config.set_main_option("script_location", str(repository / "src/fluctara/db/migrations"))
     config.attributes["fluctara_explicit_database_url"] = database_url

@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -39,7 +40,7 @@ def data_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     saved_factory = engine_mod._SessionLocal
     app_db = tmp_path / "data.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield create_app()
     finally:

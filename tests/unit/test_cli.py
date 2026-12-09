@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from fluctara.cli import main
+from fluctara.db.engine import sqlite_url_for_path
 
 
 def test_no_command_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
@@ -162,7 +163,7 @@ def test_ops_missing_subcommand_evidence_export_validation_and_mail_intake_gate(
         == 1
     )
 
-    monkeypatch.setenv("FLUCTARA_TEST_SET_EVIDENCE_URL", f"sqlite:///{tmp_path / 'ev.db'}")
+    monkeypatch.setenv("FLUCTARA_TEST_SET_EVIDENCE_URL", sqlite_url_for_path(tmp_path / "ev.db"))
     assert (
         main(
             [

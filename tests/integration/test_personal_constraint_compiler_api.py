@@ -40,6 +40,7 @@ from fluctara.contracts.qualification import (
     QualificationTransitionRequest,
 )
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.devices.capability import CapabilityDiscoveryService
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
@@ -120,7 +121,7 @@ def constraint_runtime(
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "constraint-api-test-key")
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     compile_at = datetime.now(UTC).replace(microsecond=0)
     visual_package = _visual_package(examples)
     capability_payload = deepcopy(examples["capability"])
@@ -451,7 +452,7 @@ def test_real_api_is_private_deterministic_restart_safe_and_owner_scoped(
     )
 
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app())
     after_restart = restarted.post(API, json=command)
     assert after_restart.status_code == 200, after_restart.text
@@ -500,7 +501,7 @@ def test_registered_compile_keeps_packages_server_side_and_survives_restart(
     )
 
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app())
     assert restarted.get(CANDIDATE_API).json() == [created.json()]
     after_restart = restarted.post(REGISTERED_API, json=command)

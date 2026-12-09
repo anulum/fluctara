@@ -29,6 +29,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.personalization.profile_store import UserPersonalizationStore
 from fluctara.platform.auth import create_token
@@ -172,7 +173,7 @@ class TestConcurrentUpdateAtomicity:
         # stripe lock, so the module's shared-single-connection StaticPool is
         # the wrong oracle here — production hands every request its own pooled
         # connection, and this arrangement reproduces that.
-        engine = create_engine(f"sqlite:///{tmp_path / 'race.db'}")
+        engine = create_engine(sqlite_url_for_path(tmp_path / "race.db"))
         Base.metadata.create_all(bind=engine)
         race_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

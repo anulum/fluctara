@@ -30,6 +30,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.db.persistent import NestedStripeLockError, PersistentEngineMixin
 from tests.unit._optional import must
@@ -53,7 +54,7 @@ def _mem_db() -> Session:
 def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
     """Build a WAL file-backed session factory safe for multi-threaded writers."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'mutate.db'}",
+        sqlite_url_for_path(tmp_path / "mutate.db"),
         connect_args={"check_same_thread": False},
         poolclass=NullPool,
     )

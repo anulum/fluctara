@@ -36,6 +36,7 @@ from sentry_sdk.data_collection import _resolve as resolve_data_collection
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 from sentry_sdk.integrations.starlette import StarletteIntegration
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.telemetry import errors as errors_module
 from fluctara.telemetry.errors import (
     RESTRICTED_DATA_COLLECTION,
@@ -523,14 +524,14 @@ def test_a_route_error_is_sent_as_the_allowlisted_event(
     saved_sessions = engine_mod._SessionLocal
     previous_client = sentry_sdk.get_client()
     monkeypatch.delenv("FLUCTARA_SENTRY_DSN", raising=False)
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{database}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(database))
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(database))
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
     engine_mod._engine = None
     engine_mod._SessionLocal = None
     reset_user_store()
     try:
-        engine_mod.init_db(f"sqlite:///{database}")
+        engine_mod.init_db(sqlite_url_for_path(database))
         app = create_app()
         # A SingletonThreadPool connection left by an earlier test is finalized
         # on whichever thread next collects it. Collect it here, before Sentry

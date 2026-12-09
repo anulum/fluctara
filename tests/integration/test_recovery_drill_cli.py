@@ -55,6 +55,7 @@ from fluctara.contracts.recovery import (
     S3ResourceSource,
     SQLiteDatabaseSource,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     ProgrammeAssetRecord,
@@ -80,7 +81,7 @@ def _seed_commerce(
     include_rights_table: bool = True,
 ) -> str:
     now = datetime.now(UTC).replace(microsecond=0)
-    engine = create_engine(f"sqlite:///{path}")
+    engine = create_engine(sqlite_url_for_path(path))
     Base.metadata.create_all(engine)
     sku = ProgrammeSku(
         sku_id="sku-recovery-chf",
@@ -758,8 +759,8 @@ def test_postgres_custom_adapter_runs_complete_provider_exit_drill(
     entitlement = _seed_commerce(source, pending_tombstone=False)
     dump_tool, restore_tool = _write_database_adapter_tools(tmp_path)
     target = tmp_path / "restored-postgres-compatible.db"
-    monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", f"sqlite:///{source}")
-    monkeypatch.setenv("FLUCTARA_RESTORE_PG_URL", f"sqlite:///{target}")
+    monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", sqlite_url_for_path(source))
+    monkeypatch.setenv("FLUCTARA_RESTORE_PG_URL", sqlite_url_for_path(target))
     plan = _postgres_adapter_plan(tmp_path, entitlement, dump_tool, restore_tool)
     _, manifest = _create_bundle(plan, tmp_path)
     report = run_recovery_drill(plan, manifest, tmp_path / "drill")
@@ -777,11 +778,11 @@ def test_postgres_custom_restore_fails_closed(
     entitlement = _seed_commerce(source, pending_tombstone=False)
     mode = failure if failure != "missing-url" else "pass"
     dump_tool, restore_tool = _write_database_adapter_tools(tmp_path, restore_mode=mode)
-    monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", f"sqlite:///{source}")
+    monkeypatch.setenv("FLUCTARA_SOURCE_PG_URL", sqlite_url_for_path(source))
     if failure != "missing-url":
         monkeypatch.setenv(
             "FLUCTARA_RESTORE_PG_URL",
-            f"sqlite:///{tmp_path / 'restore-target.db'}",
+            sqlite_url_for_path(tmp_path / "restore-target.db"),
         )
     plan = _postgres_adapter_plan(tmp_path, entitlement, dump_tool, restore_tool)
     _, manifest = _create_bundle(plan, tmp_path)

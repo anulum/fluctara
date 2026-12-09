@@ -28,6 +28,7 @@ from fluctara.contracts.outcome_registry import (
     RegistryContent,
     build_outcome_registry_revision,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, OutcomeRegistryRevisionRecord
 from fluctara.outcomes.registry import (
     OutcomeRegistry,
@@ -142,7 +143,7 @@ def test_registry_identifier_is_unique_per_owner_and_isolated_between_owners(db:
 
 
 def test_cross_process_create_race_returns_one_conflict(tmp_path: Path) -> None:
-    db_url = f"sqlite:///{tmp_path / 'registry-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "registry-race.db")
     engine = create_engine(db_url)
     Base.metadata.create_all(engine)
     engine.dispose()

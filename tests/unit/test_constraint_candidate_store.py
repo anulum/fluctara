@@ -27,6 +27,7 @@ from fluctara.contracts.protocol_package import (
     LegacyProtocolPackageV0,
     migrate_protocol_package_v0,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, ConstraintCandidateRecord
 from fluctara.personalization.constraint_candidate_store import (
     PLAYBACK_TEMPLATE_MEDIA_TYPE,
@@ -545,7 +546,7 @@ def test_register_surfaces_integrity_conflict_when_concurrent_worker_commits_fir
     examples: dict[str, Any],
 ) -> None:
     """A cross-worker SQLite unique-constraint race rolls back and raises conflict."""
-    db_url = f"sqlite:///{tmp_path / 'candidate-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "candidate-race.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:

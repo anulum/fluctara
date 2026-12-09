@@ -37,6 +37,7 @@ import fluctara.db.engine as engine_mod
 import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.registry import ROUTERS
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.ops.service_health import database_state, service_health
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -107,7 +108,7 @@ def test_health_and_routes_stay_responsive_when_db_pool_is_exhausted(
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "2")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'exhausted_pool.db'}")
+    engine_mod.init_db(sqlite_url_for_path(tmp_path / "exhausted_pool.db"))
     engine = engine_mod.get_engine()
 
     token = create_token("pool-exhausted-user", _AUTH_SECRET)
@@ -156,7 +157,7 @@ def test_health_and_waiting_pool_request_never_deadlock_event_loop(
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "1")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'release_midflight.db'}")
+    engine_mod.init_db(sqlite_url_for_path(tmp_path / "release_midflight.db"))
     engine = engine_mod.get_engine()
     app = create_app()
     token = create_token("pool-smoke-user", _AUTH_SECRET)
@@ -209,7 +210,7 @@ def test_unreachable_queue_pool_database_degrades_health_fast(
 
     bad_path = tmp_path / "missing_dir" / "nested" / "nope.db"
     broken_engine = sqlalchemy.create_engine(
-        f"sqlite:///{bad_path}",
+        sqlite_url_for_path(bad_path),
         connect_args={"check_same_thread": False},
         pool_size=2,
         max_overflow=0,
@@ -335,7 +336,7 @@ async def test_group_session_create_does_not_block_health_when_pool_is_held(
     monkeypatch.setenv("FLUCTARA_DB_POOL_SIZE", "1")
     monkeypatch.setenv("FLUCTARA_DB_MAX_OVERFLOW", "0")
     monkeypatch.setenv("FLUCTARA_DB_POOL_TIMEOUT_S", "5.0")
-    engine_mod.init_db(f"sqlite:///{db_file}")
+    engine_mod.init_db(sqlite_url_for_path(db_file))
     Base.metadata.create_all(engine_mod.get_engine())
 
     # Hold the sole pool connection on the test side for 0.25 s.
@@ -404,8 +405,8 @@ def test_ws_group_create_feeling_and_rest_checkin_run_zero_sql_on_event_loop(
     from fluctara.db.models import Base
 
     db_file = tmp_path / "ws_zero_onloop_sql.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{db_file}")
-    engine_mod.init_db(f"sqlite:///{db_file}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(db_file))
+    engine_mod.init_db(sqlite_url_for_path(db_file))
     engine = engine_mod.get_engine()
     Base.metadata.create_all(engine)
 

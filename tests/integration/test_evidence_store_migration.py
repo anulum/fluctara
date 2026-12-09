@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from fluctara.cli import main
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
 from fluctara.db import engine as db_engine
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     EvidenceFrameKeyRecord,
     EvidenceFrameRecord,
@@ -46,7 +47,7 @@ def _examples() -> list[FrameEnvelope]:
 
 
 def _url(path: Path) -> str:
-    return f"sqlite:///{path}"
+    return sqlite_url_for_path(path)
 
 
 def _seed(path: Path, owner_id: str = "owner-a") -> None:

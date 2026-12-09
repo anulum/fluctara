@@ -34,6 +34,7 @@ from fluctara.contracts.programme_catalogue import (
     TaxBehaviour,
 )
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     CommerceDeliveryRecord,
@@ -469,7 +470,7 @@ def test_cross_worker_delivery_races_and_inactive_completion_guard(tmp_path: Pat
     asset_path.write_bytes(CONTENT)
     token_key = b"delivery-race-key-material-at-least-32-bytes"
 
-    db_url = f"sqlite:///{tmp_path / 'delivery_races.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "delivery_races.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:

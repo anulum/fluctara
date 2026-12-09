@@ -24,6 +24,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db import field_seal
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
@@ -47,7 +48,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[sessio
     """A file-backed application database with no PHI key and production mode off."""
     monkeypatch.delenv(KEY_ENV, raising=False)
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     try:
         yield sessionmaker(bind=engine, expire_on_commit=False)

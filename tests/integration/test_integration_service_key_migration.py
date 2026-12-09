@@ -15,13 +15,14 @@ import pytest
 from alembic import command
 from sqlalchemy import create_engine, inspect
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
 
 
 def test_existing_database_adds_service_identity_without_key_loss(tmp_path: Path) -> None:
     """Upgrade from the preceding head and refuse a destructive downgrade."""
     database = tmp_path / "integration-migration.sqlite"
-    url = f"sqlite:///{database}"
+    url = sqlite_url_for_path(database)
     config = alembic_config(url)
 
     command.upgrade(config, "c0d1e2f3a4b5")

@@ -19,10 +19,12 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, event, inspect
 
+from fluctara.db.engine import sqlite_url_for_path
+
 
 def test_alembic_online_environment_upgrades_sqlite_head(tmp_path: Path) -> None:
     database = tmp_path / "online.db"
-    database_url = f"sqlite:///{database}"
+    database_url = sqlite_url_for_path(database)
     config = Config("alembic.ini")
     config.attributes["fluctara_explicit_database_url"] = database_url
 
@@ -40,7 +42,7 @@ def test_alembic_sqlite_connection_enforces_foreign_keys(tmp_path: Path) -> None
     """Migration connections reject an orphan before any revision can write one."""
     database = tmp_path / "foreign-keys.db"
     config = Config("alembic.ini")
-    config.attributes["fluctara_explicit_database_url"] = f"sqlite:///{database}"
+    config.attributes["fluctara_explicit_database_url"] = sqlite_url_for_path(database)
     observed: list[int] = []
 
     def inspect_migration_connection(connection: Connection) -> None:

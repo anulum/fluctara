@@ -23,6 +23,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -42,7 +43,9 @@ def sleep_database(
 ) -> Iterator[sessionmaker[Session]]:
     """Create an actual sealed SQL runtime, with no production or shared fixture DB."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "sleep-observation-disposable-fixture-key")
-    url = os.environ.get("FLUCTARA_SLEEP_TEST_DB_URL", f"sqlite:///{tmp_path / 'sleep.sqlite'}")
+    url = os.environ.get(
+        "FLUCTARA_SLEEP_TEST_DB_URL", sqlite_url_for_path(tmp_path / "sleep.sqlite")
+    )
     if url.startswith("postgresql"):
         assert (make_url(url).database or "").startswith("sleep_observation_"), (
             "Owned test DB required"

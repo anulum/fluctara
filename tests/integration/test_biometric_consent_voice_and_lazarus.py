@@ -24,6 +24,7 @@ from fluctara.coherencehealing.persistence import (
     PersistedHealingSessions,
 )
 from fluctara.coherencehealing.simulator import reset_shared_engine, shared_engine
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
 )
@@ -38,7 +39,7 @@ from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_require
 @pytest.fixture
 def orm_db(tmp_path: Path) -> Iterator[Session]:
     """Provide an isolated SQLAlchemy SQLite session with all ORM tables created."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "orm.db"))
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:

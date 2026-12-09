@@ -37,6 +37,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -208,7 +209,7 @@ class TestConcurrentMessages:
         # session's stripe lock, so eight concurrent messages serialise and
         # every one of them lands — the former in-memory `list.append` on a
         # shared dataclass could lose messages under a race.
-        engine = create_engine(f"sqlite:///{tmp_path}/therapy.db")
+        engine = create_engine(sqlite_url_for_path(f"{tmp_path}/therapy.db"))
         Base.metadata.create_all(bind=engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

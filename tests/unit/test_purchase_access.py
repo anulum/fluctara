@@ -60,6 +60,7 @@ from fluctara.contracts.purchase_access import (
     PurchaseRecoveryRequest,
     PurchaseSession,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     CommerceEntitlementRecord,
@@ -104,7 +105,7 @@ class PurchaseHarness:
 
 @pytest.fixture()
 def purchase(tmp_path: Path) -> PurchaseHarness:
-    engine = create_engine(f"sqlite:///{tmp_path / 'purchase.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "purchase.db"))
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine, expire_on_commit=False)()
     asset = _seed_catalogue(db)

@@ -29,6 +29,8 @@ from types import FrameType
 from typing import Protocol
 from uuid import uuid4
 
+from fluctara.db.engine import sqlite_url_for_path
+
 # The durability rule is the production one, so the harness cannot select scratch
 # storage that the Studio export runtime would refuse.
 from fluctara.studio.export_runtime import durable_device_ids, on_durable_storage, read_mountinfo
@@ -297,7 +299,7 @@ def main() -> None:
             FLUCTARA_PRODUCTION="false",
             FLUCTARA_AUTH_SECRET=secrets.token_hex(32),
             FLUCTARA_PHI_ENCRYPTION_KEY=secrets.token_hex(32),
-            FLUCTARA_DB_URL=f"sqlite:///{root}/main.db",
+            FLUCTARA_DB_URL=sqlite_url_for_path(f"{root}/main.db"),
             FLUCTARA_MAIL_TRANSPORT="sink",
             FLUCTARA_MAIL_ALLOW_REAL_SEND="false",
             FLUCTARA_CORS_ORIGINS="https://app.fluctara.com",

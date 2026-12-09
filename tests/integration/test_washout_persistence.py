@@ -30,6 +30,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.intelligence.washout_persistence import WashoutStore
 from fluctara.platform.auth import create_token
@@ -156,7 +157,7 @@ class TestAtomicMutation:
         # writers use independent connections.
         db_file = tmp_path / "washout.db"
         file_engine = create_engine(
-            f"sqlite:///{db_file}", connect_args={"check_same_thread": False}
+            sqlite_url_for_path(db_file), connect_args={"check_same_thread": False}
         )
         Base.metadata.create_all(bind=file_engine)
         file_session = sessionmaker(bind=file_engine, autoflush=False, expire_on_commit=False)

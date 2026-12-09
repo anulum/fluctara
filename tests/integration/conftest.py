@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.orm_tenant_support import OrmTenantStorage
 
 
@@ -23,7 +24,7 @@ from tests.orm_tenant_support import OrmTenantStorage
 def studio_database_url(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
     """Provide isolated storage; PostgreSQL requires the explicit disposable test URL."""
     if request.param == "sqlite":
-        yield f"sqlite:///{tmp_path / 'processes.db'}"
+        yield sqlite_url_for_path(tmp_path / "processes.db")
         return
     configured = os.environ.get("FLUCTARA_TEST_PG_URL")
     if not configured:
@@ -54,6 +55,6 @@ def orm_tenant_storage(
     monkeypatch.setattr(db_engine, "_SessionLocal", db_engine._SessionLocal)
     path = tmp_path / "orm.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(path))
-    db_engine.init_db(f"sqlite:///{path}")
+    db_engine.init_db(sqlite_url_for_path(path))
     yield OrmTenantStorage(path)
     db_engine.get_engine().dispose()

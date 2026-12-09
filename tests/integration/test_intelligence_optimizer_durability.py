@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.intelligence as intel
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -38,7 +38,7 @@ def _biometric_choice_granted(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture()
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    init_db(f"sqlite:///{tmp_path / 'durability.sqlite'}")
+    init_db(sqlite_url_for_path(tmp_path / "durability.sqlite"))
     intel._optimizer = None
     intel._hydrated.clear()
     c = TestClient(create_app())

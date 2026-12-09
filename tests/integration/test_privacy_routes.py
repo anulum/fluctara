@@ -38,6 +38,7 @@ from fluctara.api.v1.evidence_graph import (
 from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofeedback
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Profile
 from fluctara.entrainment.runner import _HAS_RUST as _HAS_PROTOCOL_RUNNER
 from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
@@ -84,7 +85,7 @@ def privacy_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any
     reset_outcome_tracker()
     reset_arsis_service()
     _reset_evidence_stores()
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield create_app()
     finally:

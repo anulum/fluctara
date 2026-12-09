@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from fluctara.db.engine import sqlite_url_for_path
+
 DEFAULT_API_PORT = 8818
 DEFAULT_APP_ORIGIN = "http://localhost:3118"
 
@@ -249,7 +251,7 @@ def configure_runtime_environment(
             "FLUCTARA_PRODUCTION": "false",
             "FLUCTARA_AUTH_DB_PATH": stores["auth_db"],
             "FLUCTARA_DB_PATH": stores["runtime_db"],
-            "FLUCTARA_DB_URL": f"sqlite:///{stores['runtime_db']}",
+            "FLUCTARA_DB_URL": sqlite_url_for_path(stores["runtime_db"]),
             "FLUCTARA_RIGHTS_DB_PATH": stores["rights_db"],
             "FLUCTARA_MAIL_DB_PATH": stores["mail_db"],
             "FLUCTARA_BILLING_DB_PATH": stores["billing_db"],

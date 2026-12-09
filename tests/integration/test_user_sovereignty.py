@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.context.policy import CONTEXT_SCHEMA_VERSION
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
@@ -42,7 +43,7 @@ def sovereignty_runtime(
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "sovereignty-test-key")
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     try:
         yield create_app(), database
     finally:
@@ -234,7 +235,7 @@ def test_sovereignty_is_owner_scoped_and_restart_safe(
     )
     assert deleted.status_code == 200, deleted.text
 
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app(), "owner-a")
     state = restarted.get("/api/v1/privacy/sovereignty")
     assert state.status_code == 200, state.text

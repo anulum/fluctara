@@ -24,6 +24,7 @@ from fluctara.contracts.protocol_package import (
     migrate_protocol_package_v0,
 )
 from fluctara.contracts.qualification import QualificationClaim, qualification_claim_digest
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.personalization.constraint_compiler import (
     PersonalConstraintCompilationError,
     compile_personal_constraints,
@@ -864,7 +865,7 @@ def test_legacy_stored_inverted_candidate_normalises_safely_in_store_while_fresh
     with pytest.raises(ValueError, match="conservative_value must not exceed standard_value"):
         ConstraintCandidateRegistration.model_validate(inverted_payload)
 
-    init_db(f"sqlite:///{tmp_path / 'legacy_unit.db'}")
+    init_db(sqlite_url_for_path(tmp_path / "legacy_unit.db"))
     raw_json = json.dumps(inverted_payload, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
     db = get_session()

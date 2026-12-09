@@ -27,6 +27,7 @@ from fluctara.contracts.consumer_output import (
     ConsumerOutputObservation,
 )
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.devices.compatibility_feedback import (
     ConsumerOutputCompatibilityService,
@@ -568,7 +569,7 @@ def test_blocked_route_stays_blocked_across_contradictory_facts() -> None:
 
 def test_correct_feedback_cross_worker_races_replay_conflict_and_missing(tmp_path: Path) -> None:
     """SQLite WAL correction races replay exact input, reject conflicts, or 404 on erasure."""
-    db_url = f"sqlite:///{tmp_path / 'feedback-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "feedback-race.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:

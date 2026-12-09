@@ -51,6 +51,7 @@ from fluctara.contracts.programme_catalogue import (
     ProgrammeSku,
     TaxBehaviour,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     CommerceEntitlementRecord,
@@ -82,7 +83,7 @@ class Clock:
 def commerce(tmp_path: Path) -> tuple[sessionmaker[Session], CommerceStore, Clock, Path]:
     path = tmp_path / "commerce.db"
     engine = create_engine(
-        f"sqlite:///{path}",
+        sqlite_url_for_path(path),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)

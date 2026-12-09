@@ -28,6 +28,7 @@ from fluctara.contracts.self_tracking_study import (
     FrozenOutcomeRegistry,
     FrozenProgramme,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
 from fluctara.db.models import (
     Base,
@@ -71,7 +72,7 @@ _EXPLICIT_NON_PHI_ENGINES: frozenset[str] = frozenset(
 @pytest.fixture
 def orm_db(tmp_path: Path) -> Iterator[Session]:
     """Provide an isolated SQLAlchemy SQLite session with all ORM tables created."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "orm.db"))
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:
@@ -147,9 +148,9 @@ def test_bounded_restartable_phi_reseal_migrates_legacy_generic_and_experiment_r
     app_db = tmp_path / "legacy_app.db"
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{app_db}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(app_db))
 
-    engine = create_engine(f"sqlite:///{app_db}", connect_args={"check_same_thread": False})
+    engine = create_engine(sqlite_url_for_path(app_db), connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -350,7 +351,7 @@ def test_phi_reseal_reports_wal_contention_vacuum_error_and_retires_sqlite_plain
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
 
-    bind = _sa_create_engine(f"sqlite:///{db_path}")
+    bind = _sa_create_engine(sqlite_url_for_path(db_path))
     try:
         Base.metadata.create_all(bind)
         with sqlite3.connect(db_path) as raw:
@@ -531,7 +532,7 @@ def test_phi_reseal_edges_non_sqlite_delete_journal_missing_tables_and_validatio
 
     # 3. Missing tables skip cleanly and invalid batch_size / engines refuse.
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "test-phi-reseal-edge-key-32-bytes!!")
-    empty_engine = _create_engine(f"sqlite:///{tmp_path / 'empty_tables.db'}", future=True)
+    empty_engine = _create_engine(sqlite_url_for_path(tmp_path / "empty_tables.db"), future=True)
     try:
         with _SaSession(empty_engine) as db:
             with pytest.raises(ResealRefused, match="batch_size"):

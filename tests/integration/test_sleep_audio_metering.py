@@ -28,6 +28,7 @@ from starlette.responses import PlainTextResponse, Response
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.listening_store import ListeningStore
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.middleware.quota_manager import (
     LISTENING_ADMISSION_HEADER,
@@ -164,7 +165,7 @@ def test_real_wav_slice_metering_accounts_exact_duration_clipped_tail_and_zero_o
     db_file = tmp_path / "sleep_meter_e2e.db"
     lstore = ListeningStore(str(tmp_path / "listening_meter_e2e.db"))
     engine = create_engine(
-        f"sqlite:///{db_file}",
+        sqlite_url_for_path(db_file),
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
@@ -310,7 +311,7 @@ def test_sub_millisecond_clipped_tail_matches_wav_header_and_ledger(
 
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'sleep_tail.db'}",
+        sqlite_url_for_path(tmp_path / "sleep_tail.db"),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)

@@ -18,6 +18,7 @@ import numpy.typing as npt
 import pytest
 from fluctara_engine import py_analyze_voice
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.voiceai import acoustics
 from fluctara.voiceai.suite import VoiceAI
 
@@ -585,9 +586,9 @@ def test_voiceai_http_route_compiled_single_pass_60hz(
     from fluctara.voiceai import suite as suite_mod
 
     db_file = tmp_path / "voiceai_single_pass.db"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{db_file}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(db_file))
     monkeypatch.setenv("FLUCTARA_PRIVACY_DB_PATH", str(tmp_path / "privacy.db"))
-    engine_mod.init_db(f"sqlite:///{db_file}")
+    engine_mod.init_db(sqlite_url_for_path(db_file))
     Base.metadata.create_all(engine_mod.get_engine())
 
     def _forbid_py_analyze(*_args: object, **_kwargs: object) -> Any:

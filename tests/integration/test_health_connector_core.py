@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.health_data.connectors.core import (
@@ -37,7 +38,7 @@ from fluctara.privacy.rights import RightsOperation
 
 @pytest.fixture
 def db(tmp_path: Any) -> Iterator[Session]:
-    engine = create_engine(f"sqlite:///{tmp_path / 'connectors.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "connectors.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         yield session
@@ -292,7 +293,7 @@ def test_bind_refuses_empty_oversized_malformed_expiry_and_concurrent_removal(
     tmp_path: Any,
 ) -> None:
     """Empty/oversized tokens, malformed expiry, and concurrent removal during bind fail closed."""
-    db_url = f"sqlite:///{tmp_path / 'bind_edges.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "bind_edges.db")
     engine1 = create_engine(db_url)
     engine2 = create_engine(db_url)
     with engine1.begin() as conn:

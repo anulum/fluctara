@@ -18,6 +18,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import REPOSITORY, alembic_config
 from tests.conftest import _sqlite_database_url
 
@@ -68,7 +69,8 @@ def test_sqlalchemy_url_alone_loses_to_the_session_url(
     target = tmp_path / "target.db"
     config = Config(str(REPOSITORY / "alembic.ini"))
     config.set_main_option("script_location", str(REPOSITORY / "src/fluctara/db/migrations"))
-    config.set_main_option("sqlalchemy.url", f"sqlite:///{target}")
+    # ConfigParser interpolates "%"; an escaped path delimiter in the URL must be doubled.
+    config.set_main_option("sqlalchemy.url", sqlite_url_for_path(target).replace("%", "%%"))
 
     command.upgrade(config, "head")
 

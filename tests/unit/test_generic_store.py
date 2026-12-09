@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
@@ -268,7 +269,7 @@ def test_concurrent_store_same_key_yields_exactly_one_row(tmp_path: Path) -> Non
     The pre-fix query-then-add let concurrent sessions both miss the lookup and
     insert; the unique index plus upsert make every writer converge on one row.
     """
-    engine = create_engine(f"sqlite:///{tmp_path / 'gs.db'}", connect_args={"timeout": 15})
+    engine = create_engine(sqlite_url_for_path(tmp_path / "gs.db"), connect_args={"timeout": 15})
     Base.metadata.create_all(engine)
     make_session = sessionmaker(bind=engine)
 

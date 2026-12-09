@@ -17,6 +17,7 @@ from sqlalchemy import Table, create_engine, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 
 
@@ -82,7 +83,7 @@ def test_studio_migration_retains_rows_on_refused_downgrade_and_reopens(
 
 def test_database_enforces_revision_owner_and_replay_uniqueness(tmp_path: Path) -> None:
     """Independent sessions cannot insert a foreign root or reuse an owner's replay key."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'constraints.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "constraints.db"))
     projects = StudioProjectRecord.__table__
     revisions = StudioRevisionRecord.__table__
     assert isinstance(projects, Table) and isinstance(revisions, Table)

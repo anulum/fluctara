@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 
-from fluctara.db.engine import get_engine, get_session, init_db
+from fluctara.db.engine import get_engine, get_session, init_db, sqlite_url_for_path
 from fluctara.db.orm.integration_identity import IntegrationServiceKeyRecord
 from fluctara.multitenant.orm_tenants import ORMTenantStore
 from fluctara.platform import service_keys
@@ -28,7 +28,7 @@ from fluctara.platform.service_keys import ServiceKeyRefusal
 @pytest.fixture
 def tenant_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     """Provide a file-backed database shared across independent sessions."""
-    url = f"sqlite:///{tmp_path / 'service-keys.sqlite'}"
+    url = sqlite_url_for_path(tmp_path / "service-keys.sqlite")
     monkeypatch.setenv("FLUCTARA_DB_URL", url)
     init_db(url)
     monkeypatch.setattr(service_keys, "time", types.SimpleNamespace(time=lambda: 1_789_828_800.0))

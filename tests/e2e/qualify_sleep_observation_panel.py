@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import APIResponse, Page, Route, expect, sync_playwright
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 
 
@@ -40,7 +41,7 @@ def sleep_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str
     environment = {
         **os.environ,
         "FLUCTARA_AUTH_SECRET": secret,
-        "FLUCTARA_DB_URL": f"sqlite:///{directory / 'sleep.sqlite'}",
+        "FLUCTARA_DB_URL": sqlite_url_for_path(directory / "sleep.sqlite"),
         "FLUCTARA_PHI_ENCRYPTION_KEY": "sleep-browser-disposable-sealing",
     }
     with (directory / "server.log").open("wb") as log:

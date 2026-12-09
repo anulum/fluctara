@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import EvidenceMigrationRecord
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.evidence.store import EvidenceFrameStore
@@ -312,7 +313,7 @@ class TestEvidenceFrameStoreOnTimescale:
         """A source commit made while the real target copies invalidates the cutover."""
 
         source = tmp_path / "concurrent-source.db"
-        source_url = f"sqlite:///{source}"
+        source_url = sqlite_url_for_path(source)
         upgrade_database(source_url)
         owner = f"concurrent-source-{uuid.uuid4().hex}"
         frame = self._frame().model_copy(update={"frame_id": f"frame-{uuid.uuid4().hex}"})
@@ -408,7 +409,7 @@ class TestEvidenceFrameStoreOnTimescale:
                 tenant_id="tenant",
                 received_at=datetime(2026, 8, 9, 11, 0, tzinfo=UTC),
             )
-        target_url = f"sqlite:///{tmp_path / 'postgres-source-target.db'}"
+        target_url = sqlite_url_for_path(tmp_path / "postgres-source-target.db")
         migration_id = f"postgres-source-{uuid.uuid4().hex}"
         receipt = migrate_evidence_store(PG_URL, target_url, migration_id)
         assert receipt.backup_manifest is None

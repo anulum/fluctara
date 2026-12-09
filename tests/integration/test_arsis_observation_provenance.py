@@ -28,7 +28,7 @@ from fluctara.closedloop.compat import (
     EntrainmentParameters,
     get_closedloop_compat_orchestrator,
 )
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.intelligence import arsis
 from fluctara.intelligence.arsis_closedloop_compat import (
     ARSISClosedLoopBridge,
@@ -55,7 +55,7 @@ def observation_client(
 ) -> Iterator[TestClient]:
     """Exercise the running server over per-case isolated durable SQL and ARSIS databases."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     arsis._service = None
     intelligence._tracker = None
     clinical._tracker = None

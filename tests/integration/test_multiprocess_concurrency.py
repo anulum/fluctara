@@ -52,6 +52,7 @@ from fluctara.closedloop.provider import (
 )
 from fluctara.closedloop.state_mirror import ClosedLoopStateMirror
 from fluctara.contracts.frames import AuthorizationReference
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import ConcurrentMutationError, PersistentEngineMixin
@@ -98,7 +99,7 @@ class _DeterministicLoopEngine:
 def _make_wal_sessionmaker(db_path: Path) -> sessionmaker[Session]:
     """Open a WAL SQLite engine with NullPool suitable for multi-process workers."""
     engine = create_engine(
-        f"sqlite:///{db_path}",
+        sqlite_url_for_path(db_path),
         connect_args={"check_same_thread": False, "timeout": 15.0},
         poolclass=NullPool,
     )
@@ -1812,7 +1813,7 @@ def test_ws_remote_stop_before_dispatch_suppresses_frequency_update(
     mirror_db = tmp_path / "closedloop_ws_pre.sqlite"
     auth_db = tmp_path / "auth_ws_pre.sqlite"
     monkeypatch.setenv("FLUCTARA_CLOSEDLOOP_STATE_DB_PATH", str(mirror_db))
-    monkeypatch.setenv("FLUCTARA_DATABASE_URL", f"sqlite:///{auth_db}")
+    monkeypatch.setenv("FLUCTARA_DATABASE_URL", sqlite_url_for_path(auth_db))
     cl_provider.reset_coordinators()
     reset_rights_store()
 
@@ -1938,7 +1939,7 @@ def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
     mirror_db = tmp_path / "closedloop_ws_inflight.sqlite"
     auth_db = tmp_path / "auth_ws_inflight.sqlite"
     monkeypatch.setenv("FLUCTARA_CLOSEDLOOP_STATE_DB_PATH", str(mirror_db))
-    monkeypatch.setenv("FLUCTARA_DATABASE_URL", f"sqlite:///{auth_db}")
+    monkeypatch.setenv("FLUCTARA_DATABASE_URL", sqlite_url_for_path(auth_db))
     cl_provider.reset_coordinators()
     reset_rights_store()
 

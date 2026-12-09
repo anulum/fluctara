@@ -76,6 +76,7 @@ from fluctara.contracts.purchase_access import (
     PurchaseAccessState,
     PurchaseAsset,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     CommerceCheckoutRecord,
@@ -118,7 +119,7 @@ class RouteHarness:
 
 @pytest.fixture()
 def routes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RouteHarness]:
-    engine = create_engine(f"sqlite:///{tmp_path / 'routes.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "routes.db"))
     Base.metadata.create_all(engine)
     db = sessionmaker(bind=engine, expire_on_commit=False)()
     asset = _seed_catalogue(db)

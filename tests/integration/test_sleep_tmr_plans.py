@@ -21,6 +21,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import sessionmaker
 
 from fluctara.audio.quality import decode_wav
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
 from fluctara.db.models import Base, GenericStore
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -460,7 +461,7 @@ def test_tmr_store_memory_validation_and_conflict_edges(
 
     # SQLite DB CAS conflict on concurrent mutation of a TMR plan.
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'cas.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "cas.db"), connect_args={"check_same_thread": False}
     )
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)

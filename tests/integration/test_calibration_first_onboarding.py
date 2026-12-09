@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
@@ -38,7 +39,7 @@ def onboarding_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Itera
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "onboarding-profile-test-key")
     user_store_provider.reset_user_store()
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     try:
         yield create_app()
     finally:

@@ -17,6 +17,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.migration_support import REVERSIBLE_HEAD
 
 
@@ -30,7 +31,7 @@ def _config(database_url: str) -> Config:
 
 def test_exact_schema_empty_downgrade_and_reupgrade(tmp_path: Path) -> None:
     """The two tables and five indexes survive a reversible empty round trip."""
-    database_url = f"sqlite:///{tmp_path / 'findings.db'}"
+    database_url = sqlite_url_for_path(tmp_path / "findings.db")
     config = _config(database_url)
     command.upgrade(config, "e7f8a9b0c1d2")
     engine = create_engine(database_url)
@@ -91,7 +92,7 @@ def test_exact_schema_empty_downgrade_and_reupgrade(tmp_path: Path) -> None:
 
 def test_populated_downgrade_refuses_data_loss(tmp_path: Path) -> None:
     """A populated head or revision prevents destructive migration rollback."""
-    database_url = f"sqlite:///{tmp_path / 'populated.db'}"
+    database_url = sqlite_url_for_path(tmp_path / "populated.db")
     config = _config(database_url)
     command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(database_url)

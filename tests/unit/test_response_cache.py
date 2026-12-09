@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.types import Message, Receive, Scope, Send
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.middleware.response_cache import DEFAULT_MAX_CACHE_BYTES, ResponseCacheMiddleware
 
 
@@ -540,7 +541,7 @@ def test_production_app_caches_eligible_get_and_bypasses_real_audio_export(
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-response-cache-phi-key")
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.sqlite"))
-    monkeypatch.setenv("FLUCTARA_DATABASE_URL", f"sqlite:///{tmp_path / 'app.sqlite'}")
+    monkeypatch.setenv("FLUCTARA_DATABASE_URL", sqlite_url_for_path(tmp_path / "app.sqlite"))
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "test-response-cache-prod-secret-0123456789")
 
     app = create_app()

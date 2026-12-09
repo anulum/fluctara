@@ -28,6 +28,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import AuditEntry, Base, GenericStore
 from fluctara.sdk.orm_store import ORMSDKSuiteStore
 from fluctara.sdk.suite import TIER_FEATURES
@@ -41,7 +42,7 @@ OTHER = "other-account"
 def sessions(tmp_path: Path) -> Iterator[sessionmaker[Session]]:
     """Sessions on one WAL SQLite file; each session stands for one worker."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'sdk.db'}",
+        sqlite_url_for_path(tmp_path / "sdk.db"),
         connect_args={"check_same_thread": False},
         poolclass=NullPool,
     )
@@ -97,7 +98,7 @@ class TestPersistence:
             t = _tenant(ORMSDKSuiteStore(db=db))
 
         # Another engine on the same file: a restarted process or a second worker.
-        engine = create_engine(f"sqlite:///{tmp_path / 'sdk.db'}")
+        engine = create_engine(sqlite_url_for_path(tmp_path / "sdk.db"))
         try:
             with Session(engine) as other:
                 store = ORMSDKSuiteStore(db=other)

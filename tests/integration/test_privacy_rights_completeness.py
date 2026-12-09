@@ -29,6 +29,7 @@ from fluctara.contracts.self_tracking_study import (
     FrozenOutcomeRegistry,
     FrozenProgramme,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
 from fluctara.db.models import (
     Base,
@@ -89,7 +90,7 @@ _NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 @pytest.fixture
 def orm_db(tmp_path: Path) -> Iterator[Session]:
     """Provide an isolated SQLAlchemy SQLite session with all ORM tables created."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'orm.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "orm.db"))
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:
@@ -592,7 +593,7 @@ def test_resumed_erasure_with_fresh_coordinator_retains_email_keyed_billing_gran
         )
         bconn.commit()
 
-    engine = create_engine(f"sqlite:///{app_db}", connect_args={"check_same_thread": False})
+    engine = create_engine(sqlite_url_for_path(app_db), connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 

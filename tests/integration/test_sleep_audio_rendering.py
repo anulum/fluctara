@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.quality import decode_wav
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
 from fluctara.sleep.sleep_audio import (
     SleepStage as AudioSleepStage,
@@ -434,7 +435,7 @@ def test_cross_origin_app_can_read_every_sleep_render_header(
 
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'sleep_cors.db'}",
+        sqlite_url_for_path(tmp_path / "sleep_cors.db"),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)

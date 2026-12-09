@@ -14,6 +14,7 @@ from pathlib import Path
 from alembic import command
 from sqlalchemy import create_engine, inspect
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
@@ -22,7 +23,7 @@ def test_personal_field_tombstone_upgrade_downgrade_reupgrade(tmp_path: Path) ->
     """The sovereignty migration owns only its tombstone table and indexes."""
 
     database = tmp_path / "sovereignty-migration.db"
-    url = f"sqlite:///{database}"
+    url = sqlite_url_for_path(database)
     config = alembic_config(url)
 
     command.upgrade(config, "d5e6f7a8b9c0")

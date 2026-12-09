@@ -45,7 +45,7 @@ def test_the_command_writes_the_day_into_the_application_database(
 ) -> None:
     """The real entry point counts the configured stores and stores one snapshot row."""
     auth, billing = _stores(tmp_path)
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine)
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth))

@@ -37,6 +37,7 @@ from httpx2 import Response
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -62,7 +63,7 @@ def isolated_notification_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
     provider.reset_user_store()
     notifications._inmem = None
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield create_app()
     finally:

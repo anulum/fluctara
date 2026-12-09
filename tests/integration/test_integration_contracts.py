@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from fluctara.api.v1 import integration_contracts
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.orm.integration_identity import IntegrationServiceKeyRecord
 from fluctara.platform import service_keys
 from fluctara.platform.auth import create_token
@@ -34,8 +34,8 @@ def contract_app(
 ) -> Iterator[tuple[TestClient, Path]]:
     """Mount the production router against an isolated durable SQLite file."""
     database = tmp_path / "integration.sqlite"
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{database}")
-    init_db(f"sqlite:///{database}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(database))
+    init_db(sqlite_url_for_path(database))
     monkeypatch.setattr(service_keys, "time", types.SimpleNamespace(time=lambda: 1_789_828_800.0))
     with TestClient(create_app()) as client:
         yield client, database
@@ -123,7 +123,7 @@ def test_two_consumer_versions_negotiate_and_key_survives_restart(
     assert new.json()["qualification"] == "not_clinically_qualified"
     assert new.json()["data_ownership"] == "tenant_scoped_contract_metadata_only"
 
-    init_db(f"sqlite:///{database}")
+    init_db(sqlite_url_for_path(database))
     with TestClient(create_app()) as restarted:
         retained = _resolve(restarted, raw, tenant_id, ["2"])
     assert retained.status_code == 200

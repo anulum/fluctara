@@ -20,6 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.db.engine as engine_module
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider
 from fluctara.server import create_app
 
@@ -28,7 +29,7 @@ from fluctara.server import create_app
 def probe_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Isolate SQLite and the security-notice storage before starting the real app."""
     monkeypatch.setenv("FLUCTARA_PRODUCTION", "false")
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", "0.02")
@@ -75,7 +76,7 @@ def test_missing_sqlite_path_blocks_readiness_without_stopping_liveness(
     probe_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A bad real SQLite path returns readiness 503 and preserves the old health report."""
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{probe_home / 'absent' / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(probe_home / "absent" / "app.db"))
     with TestClient(create_app()) as client:
         response = client.get("/ready")
         assert response.status_code == 503

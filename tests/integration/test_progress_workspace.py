@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.orm.base import Base
 from fluctara.db.orm.shared import GenericStore
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -32,7 +33,9 @@ from fluctara.server import create_app
 @pytest.fixture
 def database(tmp_path: Path) -> Iterator[Session]:
     """Provide actual isolated SQLite or explicitly owned PostgreSQL persistence."""
-    url = os.environ.get("FLUCTARA_PROGRESS_TEST_DB_URL", f"sqlite:///{tmp_path / 'progress.db'}")
+    url = os.environ.get(
+        "FLUCTARA_PROGRESS_TEST_DB_URL", sqlite_url_for_path(tmp_path / "progress.db")
+    )
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     with Session(engine) as db:

@@ -21,6 +21,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
@@ -47,7 +48,7 @@ def durable_ws_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     reset_rights_store()
     ws_notifications._engine = None
     ws_notifications._subscribers.clear()
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield TestClient(create_app())
     finally:

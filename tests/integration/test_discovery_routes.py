@@ -15,7 +15,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -37,7 +37,7 @@ def _isolated_discovery_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator
     afterwards so no other module inherits this one.
     """
     db_path = tmp_path_factory.mktemp("discovery-db") / "discovery.sqlite"
-    init_db(f"sqlite:///{db_path}")
+    init_db(sqlite_url_for_path(db_path))
     try:
         yield
     finally:

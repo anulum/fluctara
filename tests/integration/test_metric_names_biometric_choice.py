@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient
 import fluctara.api.v1.notifications as notifications
 import fluctara.db.engine as engine_mod
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.privacy.biometric_routes import is_biometric_name
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
@@ -46,7 +47,7 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
     notifications._inmem = None
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield create_app()
     finally:

@@ -29,6 +29,7 @@ from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 
 import fluctara.platform.user_store_provider as provider
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.mail.provider import reset_mail_provider
 from fluctara.platform.account_recovery_service import PASSKEY_RECOVERY_PURPOSE
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -1824,7 +1825,7 @@ def test_orm_tenant_membership_enforces_mds3_and_survives_mid_ceremony_removal(
     monkeypatch.setenv("FLUCTARA_WEBAUTHN_MDS3_REQUIRED_TENANTS", "clinical")
     orm_db_path = tmp_path / "orm.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(orm_db_path))
-    init_db(f"sqlite:///{orm_db_path}")
+    init_db(sqlite_url_for_path(orm_db_path))
 
     client = TestClient(create_app(), base_url=_ORIGIN)
     mail_db = tmp_path / "mail.db"

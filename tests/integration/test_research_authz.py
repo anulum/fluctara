@@ -30,7 +30,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.research.orm_store import ORMResearchStore
@@ -55,7 +55,7 @@ def _as(user_id: str) -> TestClient:
 @pytest.fixture(scope="module")
 def db_url(tmp_path_factory: pytest.TempPathFactory) -> str:
     db_path = tmp_path_factory.mktemp("research-authz") / "research.sqlite"
-    return f"sqlite:///{db_path}"
+    return sqlite_url_for_path(db_path)
 
 
 @pytest.fixture(scope="module")

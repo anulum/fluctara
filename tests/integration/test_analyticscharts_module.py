@@ -21,6 +21,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.orm.base import Base
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -94,8 +95,8 @@ def test_user_aliases(client: Any, tmp_path: Path) -> None:
     # Each charts/alias request must bind a fresh request-scoped DB session rather
     # than pinning the first request's closed SQLAlchemy session in a module global.
     account = f"iso_{uuid4().hex[:8]}"
-    db_a = create_engine(f"sqlite:///{tmp_path / 'a.db'}")
-    db_b = create_engine(f"sqlite:///{tmp_path / 'b.db'}")
+    db_a = create_engine(sqlite_url_for_path(tmp_path / "a.db"))
+    db_b = create_engine(sqlite_url_for_path(tmp_path / "b.db"))
     Base.metadata.create_all(db_a)
     Base.metadata.create_all(db_b)
     try:

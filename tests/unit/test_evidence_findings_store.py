@@ -31,6 +31,7 @@ from fluctara.contracts.evidence_findings import (
     FindingLifecycle,
     FindingLifecycleChange,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     EvidenceFindingHeadRecord,
@@ -320,7 +321,7 @@ def test_history_and_owner_scan_limits_fail_closed(
 
 def test_real_sqlite_threads_return_one_revision_winner(tmp_path: Path) -> None:
     """Two real sessions racing one revision produce one successor and one conflict."""
-    db_url = f"sqlite:///{tmp_path / 'finding-race.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "finding-race.db")
     engine = create_engine(db_url, connect_args={"check_same_thread": False, "timeout": 10})
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -359,7 +360,7 @@ def test_real_sqlite_threads_return_one_revision_winner(tmp_path: Path) -> None:
 def test_real_sqlite_external_create_writer_returns_authenticated_replay(tmp_path: Path) -> None:
     """A committed external winner is returned after the local unique collision."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'finding-create-race.db'}",
+        sqlite_url_for_path(tmp_path / "finding-create-race.db"),
         connect_args={"check_same_thread": False, "timeout": 10},
     )
     Base.metadata.create_all(engine)

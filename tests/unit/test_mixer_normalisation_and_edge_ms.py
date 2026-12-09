@@ -35,6 +35,7 @@ from fluctara.audio.synthesizer import (
     IsochronicParams,
     MixerParams,
 )
+from fluctara.db.engine import sqlite_url_for_path
 
 # Exact pre-change SHA-256 digests of default /isochronic, /isochronic/chaos, and /mix WAV outputs.
 _GOLDEN_ISOCHRONIC_44100 = "312a3ff92a610fdb3efcbb03f7615202238eb7ac013136e47355352c91e65d34"
@@ -60,7 +61,7 @@ def audio_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Te
 
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-audio-regression-key")
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
     monkeypatch.setenv("FLUCTARA_AUDIO_RENDER_STORE_DIR", str(tmp_path / "renders"))
     monkeypatch.setenv("FLUCTARA_RENDER_QUEUE_MAX_CONCURRENT", "4")
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)

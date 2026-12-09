@@ -28,6 +28,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Profile
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
@@ -45,7 +46,7 @@ def onboarding_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(app_db))
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
     provider.reset_user_store()
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     try:
         yield create_app()
     finally:

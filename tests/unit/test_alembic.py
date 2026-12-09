@@ -16,6 +16,7 @@ from alembic import command
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import DatabaseError
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
@@ -24,7 +25,7 @@ def test_upgrade_creates_tables() -> None:
     """Alembic head creates the expected production tables."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, "head")
     engine = create_engine(db_url)
@@ -61,7 +62,7 @@ def test_downgrade_and_upgrade() -> None:
     """Alembic can return to base and re-apply head on a clean database."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, REVERSIBLE_HEAD)
     command.downgrade(cfg, "base")
@@ -85,7 +86,7 @@ def test_self_tracking_study_migration_is_reversible() -> None:
 
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, "d6e7f8a9b0c1")
     engine = create_engine(db_url)
@@ -122,7 +123,7 @@ def test_generic_store_dedup_migration_keeps_newest_and_adds_unique_index() -> N
     """The generic_store migration collapses duplicates (newest wins) + locks uniqueness."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     # Stop one revision before the unique index so duplicates can be seeded.
     command.upgrade(cfg, "e5f6a7b8c9d0")
@@ -164,7 +165,7 @@ def test_questionnaire_session_fk_dropped_but_user_fk_kept() -> None:
     """
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
 
     # One revision before the FK drop: both FKs are present.
@@ -206,7 +207,7 @@ def test_qualification_registry_migration_is_reversible() -> None:
     """The qualification revision creates and cleanly removes only its two tables."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, "a7b8c9d0e1f2")
     engine = create_engine(db_url)
@@ -239,7 +240,7 @@ def test_programme_catalogue_migration_is_reversible() -> None:
     """The catalogue revision creates and cleanly removes its normalized tables."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, "b8c9d0e1f2a3")
     engine = create_engine(db_url)
@@ -282,7 +283,7 @@ def test_passwordless_purchase_access_migration_is_exact_and_reversible() -> Non
     """Purchase custody owns an access row plus its immutable normalized asset set."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     config = alembic_config(db_url)
     command.upgrade(config, "b1c2d3e4f5a6")
     engine = create_engine(db_url)
@@ -358,7 +359,7 @@ def test_signed_payer_digest_migration_is_exact_and_reversible() -> None:
     """The signed payer lookup can be added and removed without losing access rows."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     config = alembic_config(db_url)
     command.upgrade(config, "a9b0c1d2e3f4")
     engine = create_engine(db_url)
@@ -396,7 +397,7 @@ def test_outcome_registry_migration_is_exact_and_reversible() -> None:
     """The outcome registry owns one immutable revision table and two indexes."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     config = alembic_config(db_url)
     command.upgrade(config, "c2d3e4f5a6b7")
     engine = create_engine(db_url)
@@ -437,7 +438,7 @@ def test_measure_qualification_migration_is_exact_and_reversible() -> None:
     """The measure pipeline owns one immutable revision table and three indexes."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     config = alembic_config(db_url)
     command.upgrade(config, "c5d6e7f8a9b0")
     engine = create_engine(db_url)
@@ -488,7 +489,7 @@ def test_generic_store_version_migration_is_exact_and_reversible() -> None:
     """The GenericStore version revision backfills existing rows to 1 and reverses cleanly."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as file:
         db_path = file.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     config = alembic_config(db_url)
     command.upgrade(config, "d1e2f3a4b5c6")
     engine = create_engine(db_url)
@@ -543,7 +544,7 @@ def test_user_statistics_migration_is_append_only_and_reversible() -> None:
     """The snapshot revision adds a table whose rows SQLite refuses to change, and removes it."""
     with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
         db_path = f.name
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     cfg = alembic_config(db_url)
     command.upgrade(cfg, "e2f3a4b5c6d7")
     engine = create_engine(db_url)

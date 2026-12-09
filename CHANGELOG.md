@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-09 — every test SQLite URL comes from `sqlite_url_for_path`)
+
+- **One function builds the URLs.** 243 places in 150 test and e2e runtime files formatted a temporary path into `sqlite:///{path}`. Under a `TMPDIR` holding `?` or `#` such a URL cut the path short, so tests wrote databases outside their temporary directory. They now build the URL with `fluctara.db.engine.sqlite_url_for_path`, as the service does.
+- **Alembic.** Its ConfigParser interpolates `%`, so the two `sqlalchemy.url` options that receive escaped URLs double the `%`.
+- **Verified.** Two consecutive runs of the 135 changed test modules under a delimited `TMPDIR` leave no stray file.
+
 ### Fixed (2026-12-09 — the statistics snapshot reads its stores at their real paths)
 
 - **The read-only URI was built by hand.** `fluctara ops user-statistics-snapshot` opened the auth and billing stores through `file:<path>?mode=ro`. A `?` or `#` in the path began the URI's query or fragment, so SQLite opened a truncated path. Because `mode=ro` was then lost, it also created that file.

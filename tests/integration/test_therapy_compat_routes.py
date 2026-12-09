@@ -22,7 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.therapycompat as th_module
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -42,7 +42,7 @@ def _therapy_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     # Sessions/profiles now persist in the sealed GenericStore; give this module
     # its own SQLite file so its rows never collide with other integration suites.
     db_path = tmp_path_factory.mktemp("therapy-compat") / "therapy.sqlite"
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     init_db(db_url)
     yield db_url
 

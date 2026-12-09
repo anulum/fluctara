@@ -31,6 +31,7 @@ from fluctara.api.v1 import billing
 from fluctara.billing.subscriptions import SubscriptionBilling
 from fluctara.contracts.studio_export import StudioExportJob
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.privacy.adapters import SQLiteBillingRightsAdapter
@@ -57,7 +58,7 @@ def export_client(
     # Bind the supported local provider, not an invented entitlement or response mock.
     monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'projects.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "projects.db"), connect_args={"check_same_thread": False}
     )
     for model in (StudioProjectRecord, StudioRevisionRecord):
         table = model.__table__

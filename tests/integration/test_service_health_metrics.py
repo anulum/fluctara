@@ -29,6 +29,7 @@ from fluctara.contracts.studio_export import (
 )
 from fluctara.contracts.studio_project import StudioProjectContent, portable_studio_document
 from fluctara.db import engine as db_engine_module
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.studio.export_lifecycle import open_studio_export_stores, studio_export_worker
@@ -81,7 +82,7 @@ def test_metrics_disabled_degrades_all_new_collectors_to_noop(
     registry.set_db_pool_state(checked_out=1, overflow=0)
     registry.observe_db_pool_wait(0.05)
 
-    eng = create_engine(f"sqlite:///{tmp_path / 'disabled.db'}", poolclass=QueuePool)
+    eng = create_engine(sqlite_url_for_path(tmp_path / "disabled.db"), poolclass=QueuePool)
     try:
         detach = instrument_db_engine(eng, registry)
         detach()
@@ -140,7 +141,7 @@ def test_db_pool_instrumentation_measures_checked_out_overflow_and_wait(tmp_path
         mem_engine.dispose()
 
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'pool.db'}",
+        sqlite_url_for_path(tmp_path / "pool.db"),
         connect_args={"check_same_thread": False},
         poolclass=QueuePool,
         pool_size=1,
@@ -195,8 +196,8 @@ def test_metrics_endpoint_tracks_ws_connections_export_queue_and_db_pool(
         "FLUCTARA_PHI_ENCRYPTION_KEY", "ZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmY="
     )
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
-    db_engine_module.init_db(f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
+    db_engine_module.init_db(sqlite_url_for_path(tmp_path / "app.db"))
     app = create_app()
     token = create_token("metrics-ws-user", _AUTH_SECRET)
 
@@ -288,7 +289,7 @@ def test_metrics_endpoint_tracks_ws_connections_export_queue_and_db_pool(
 
         # 5. Re-initialising DB engine cleanly swaps the attached collector without leaks.
         eng2 = create_engine(
-            f"sqlite:///{tmp_path / 'app2.db'}",
+            sqlite_url_for_path(tmp_path / "app2.db"),
             connect_args={"check_same_thread": False},
             poolclass=QueuePool,
         )
@@ -311,8 +312,8 @@ def test_unknown_http_methods_share_one_bounded_label(
 ) -> None:
     """Arbitrary method tokens on the real app fold into ``OTHER`` instead of new series."""
     monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
-    db_engine_module.init_db(f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
+    db_engine_module.init_db(sqlite_url_for_path(tmp_path / "app.db"))
     app = create_app()
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
         for method in ("BREW", "PROPFIND", "PURGE"):
@@ -338,8 +339,8 @@ def test_unmatched_websocket_path_leaves_no_endpoint_series(
 ) -> None:
     """A WebSocket path that matches no route is refused without creating a gauge series."""
     monkeypatch.setenv("FLUCTARA_METRICS_ENABLED", "1")
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
-    db_engine_module.init_db(f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
+    db_engine_module.init_db(sqlite_url_for_path(tmp_path / "app.db"))
     app = create_app()
     with TestClient(app, client=("127.0.0.1", 50000)) as client:
         for path in ("/ws/no-such-endpoint", "/ws/group/extra/segments"):

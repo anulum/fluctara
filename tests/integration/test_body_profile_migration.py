@@ -14,6 +14,7 @@ from pathlib import Path
 from alembic import command
 from sqlalchemy import create_engine, inspect
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
@@ -22,7 +23,7 @@ def test_body_profile_revision_upgrade_downgrade_reupgrade(tmp_path: Path) -> No
     """The profile revision adds and cleanly removes only its owned tables."""
 
     database = tmp_path / "profile-migration.db"
-    url = f"sqlite:///{database}"
+    url = sqlite_url_for_path(database)
     config = alembic_config(url)
 
     command.upgrade(config, "b4c5d6e7f8a9")

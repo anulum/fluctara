@@ -30,6 +30,7 @@ from sqlalchemy import create_engine, delete
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -39,7 +40,7 @@ from fluctara.server import _AUTH_SECRET, create_app
 def sessions(tmp_path_factory: pytest.TempPathFactory) -> Iterator[sessionmaker[Session]]:
     """A database file of this module's own for the persistent SDK store."""
     engine = create_engine(
-        f"sqlite:///{tmp_path_factory.mktemp('sdk') / 'app.db'}",
+        sqlite_url_for_path(tmp_path_factory.mktemp("sdk") / "app.db"),
         connect_args={"check_same_thread": False},
     )
     Base.metadata.create_all(engine)

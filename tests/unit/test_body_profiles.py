@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.profiles import policy as policy_mod
@@ -84,7 +85,7 @@ def profile_store(
     """Return a real encrypted SQLite store with a deterministic clock."""
 
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'profiles.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "profiles.db"))
     Base.metadata.create_all(engine)
     session = Session(engine)
     return BodyProfileStore(session, now=lambda: NOW), session
@@ -255,7 +256,7 @@ def test_store_requires_encryption_key(tmp_path: Path, monkeypatch: pytest.Monke
     """A direct store caller cannot bypass mandatory at-rest encryption."""
 
     monkeypatch.delenv("FLUCTARA_PHI_ENCRYPTION_KEY", raising=False)
-    engine = create_engine(f"sqlite:///{tmp_path / 'plain.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "plain.db"))
     Base.metadata.create_all(engine)
     with pytest.raises(ProfilePolicyError, match="encryption key"):
         BodyProfileStore(Session(engine), now=lambda: NOW).append("owner", _request())
@@ -381,7 +382,7 @@ def test_missing_profile_revisions_key_and_partial_redaction(
 ) -> None:
     """Missing profiles/revisions, unset keys on deletion, and partial redaction fail or count."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
-    db_url = f"sqlite:///{tmp_path / 'edge.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "edge.db")
     engine = create_engine(db_url)
     Base.metadata.create_all(engine)
     session = Session(engine)
@@ -459,7 +460,7 @@ def test_cross_worker_races_on_append_and_delete_roll_back_with_conflict(
 ) -> None:
     """Interleaved commits from a second worker raise ProfileConflictError cleanly."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "body-profile-unit-key")
-    db_url = f"sqlite:///{tmp_path / 'races.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "races.db")
     engine1 = create_engine(db_url)
     engine2 = create_engine(db_url)
     with engine1.begin() as conn:

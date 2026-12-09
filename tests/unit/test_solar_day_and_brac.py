@@ -23,7 +23,7 @@ from fluctara.cosmic.solar_day import (
     build_brac_ultradian_day,
     compute_solar_day,
 )
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.intelligence import arsis
 from fluctara.intelligence.arsis_closedloop_compat import _bridges
 from fluctara.intelligence.arsis_observations import ScoreSource
@@ -246,7 +246,7 @@ def test_arsis_session_evs_learning_sensitivity_profile_and_non_leaking_status(
 ) -> None:
     """Verify SESSION_EVS ranking, sensitivity_profile demotion, and read-only bridge status."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     arsis._service = None
     user_id = f"t36_user_{uuid.uuid4().hex}"
     headers = {"Authorization": f"Bearer {create_token(user_id, get_auth_secret())}"}
@@ -369,7 +369,7 @@ def test_audio_schedule_week_includes_solar_day_and_brac_blocks(
 ) -> None:
     """Verify optional paired lat/lon and 7-day solar/BRAC output on /api/v1/schedule/week."""
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
-    init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     account = f"brac_sched_{uuid.uuid4().hex}"
     headers = {"Authorization": f"Bearer {create_token(account, get_auth_secret())}"}
 

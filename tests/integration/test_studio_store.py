@@ -24,6 +24,7 @@ from fluctara.contracts.studio_project import (
     StudioProjectContent,
     StudioSettings,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealCorruption
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.studio.store import (
@@ -50,7 +51,7 @@ def test_encrypted_restart_readback_and_idempotent_revisions(
 ) -> None:
     """Stored ciphertext survives restart; a repeated request cannot append another revision."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-test-key")
-    url = f"sqlite:///{tmp_path / 'store.db'}"
+    url = sqlite_url_for_path(tmp_path / "store.db")
     engine = create_engine(url)
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
@@ -93,7 +94,7 @@ def test_delayed_identical_revision_replays_the_committed_competing_writer(
 ) -> None:
     """A real stale compare-and-swap replays an identical intent committed during its SQL wait."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-delayed-replay")
-    engine = create_engine(f"sqlite:///{tmp_path / 'delayed-replay.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "delayed-replay.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:
@@ -147,7 +148,7 @@ def test_creation_cursor_retains_ties_and_refuses_missing_or_foreign_roots(
 ) -> None:
     """Actual tied creation rows paginate once within the owner namespace."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-tied-cursor")
-    engine = create_engine(f"sqlite:///{tmp_path / 'tied-cursor.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "tied-cursor.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     try:
@@ -177,7 +178,7 @@ def test_native_revision_refusal_replays_an_identical_retry_after_rollback(
 ) -> None:
     """A real SQL refusal cannot hide an identical retry committed before recovery readback."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-refusal-retry")
-    engine = create_engine(f"sqlite:///{tmp_path / 'refusal-retry.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "refusal-retry.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:
@@ -257,7 +258,7 @@ def test_two_independent_sessions_cannot_overwrite_same_revision(
 ) -> None:
     """Database compare-and-swap admits one writer and leaves the original revision intact."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'race.db'}", connect_args={"timeout": 10})
+    engine = create_engine(sqlite_url_for_path(tmp_path / "race.db"), connect_args={"timeout": 10})
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:
@@ -294,7 +295,7 @@ def test_failed_insert_rolls_back_head_and_tampered_custody_is_refused(
 ) -> None:
     """Actual database refusal cannot advance a head; encrypted content cannot move owners."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'refusal.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "refusal.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:
@@ -337,7 +338,7 @@ def test_reordered_json_keys_replay_and_foreign_revision_is_refused(
 ) -> None:
     """JSON object ordering cannot duplicate an operation or bypass the owner namespace."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'order.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "order.db"))
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:
@@ -366,7 +367,9 @@ def test_simultaneous_identical_requests_return_one_committed_revision(
 ) -> None:
     """Pause actual SQL reads so both writers observe the same absent replay record."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-studio-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'duplicate.db'}", connect_args={"timeout": 10})
+    engine = create_engine(
+        sqlite_url_for_path(tmp_path / "duplicate.db"), connect_args={"timeout": 10}
+    )
     StudioProjectRecord.metadata.tables[StudioProjectRecord.__tablename__].create(engine)
     StudioRevisionRecord.metadata.tables[StudioRevisionRecord.__tablename__].create(engine)
     with Session(engine) as db:

@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 import fluctara.api.v1.healthanalyticscompat as ha_module
 from fluctara.analytics.metric_categories import CATEGORIES, RISK_BASIS
 from fluctara.analytics.orm_compat_store import ORMHealthAnalyticsCompatStore
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
@@ -39,7 +39,7 @@ def _ha_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     # Metrics/risk/cohorts/interventions/forecasts now persist in the sealed
     # GenericStore; give this module its own SQLite file to avoid cross-suite bleed.
     db_path = tmp_path_factory.mktemp("healthanalytics-compat") / "ha.sqlite"
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     init_db(db_url)
     yield db_url
 

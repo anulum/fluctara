@@ -45,6 +45,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from fluctara.db.engine import sqlite_url_for_path
+
 DEFAULT_API_PORT = 8820
 DEFAULT_APP_ORIGIN = "http://localhost:3120"
 SUBJECT_EMAIL = "c3-subject@fluctara.test"
@@ -202,7 +204,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "FLUCTARA_PRODUCTION": "false",
                     "FLUCTARA_AUTH_DB_PATH": stores["auth_db"],
                     "FLUCTARA_DB_PATH": stores["runtime_db"],
-                    "FLUCTARA_DB_URL": f"sqlite:///{stores['runtime_db']}",
+                    "FLUCTARA_DB_URL": sqlite_url_for_path(stores["runtime_db"]),
                     "FLUCTARA_RIGHTS_DB_PATH": stores["rights_db"],
                     "FLUCTARA_SHARED_COUNTERS_DB_PATH": stores["shared_db"],
                     "FLUCTARA_CLOSEDLOOP_STATE_DB_PATH": stores["closedloop_state_db"],

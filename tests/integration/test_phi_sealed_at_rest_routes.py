@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.cli import main
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import SEALED_PAYLOAD_PREFIX
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
@@ -42,7 +43,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[sessio
     monkeypatch.delenv(KEY_ENV, raising=False)
     monkeypatch.delenv("FLUCTARA_PRODUCTION", raising=False)
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'app.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(tmp_path / "app.db"), connect_args={"check_same_thread": False}
     )
     Base.metadata.create_all(engine)
     try:
@@ -105,7 +106,7 @@ def test_the_operator_command_counts_then_seals_stored_rows(
         session = therapy.start_session("owner-a", "cbt")
         therapy.process_message(session["id"], NOTE, "owner-a")
     stored = len(_therapy_payloads(database))
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{tmp_path / 'app.db'}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(tmp_path / "app.db"))
 
     assert main(["ops", "phi-reseal", "--receipt", str(tmp_path / "dry.json")]) == 0
     assert f"plaintext_rows={stored} sealed_rows=0" in capsys.readouterr().out

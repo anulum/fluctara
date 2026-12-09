@@ -35,7 +35,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
@@ -55,7 +55,7 @@ def _ha_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     # State persists in the sealed GenericStore; isolate this suite in its own
     # SQLite file so ownership checks run against real rows.
     db_path = tmp_path_factory.mktemp("healthanalytics-compat-authz") / "ha.sqlite"
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     init_db(db_url)
     yield db_url
 

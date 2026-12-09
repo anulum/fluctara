@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.notificationscompat as notif_module
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
@@ -50,7 +51,7 @@ def reset_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Non
     # Templates and escalation policies are tenant-global operator configuration.
     monkeypatch.setenv(OPERATOR_ENV, _OPERATOR)
     provider.reset_user_store()
-    engine_mod.init_db(f"sqlite:///{app_db}")
+    engine_mod.init_db(sqlite_url_for_path(app_db))
     notif_module._templates.clear()
     notif_module._notifications.clear()
     notif_module._rules.clear()

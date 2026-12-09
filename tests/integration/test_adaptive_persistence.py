@@ -35,6 +35,7 @@ from sqlalchemy.pool import StaticPool
 
 import fluctara.intelligence.adaptive_compat as adaptive_compat
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.intelligence.adaptive import OptimizationGoal
 from fluctara.intelligence.adaptive_compat import (
@@ -363,7 +364,7 @@ class TestBoundaries:
     def test_concurrent_appends_all_survive(self, tmp_path: Path) -> None:
         db_file = tmp_path / "adaptive.db"
         file_engine = create_engine(
-            f"sqlite:///{db_file}", connect_args={"check_same_thread": False}
+            sqlite_url_for_path(db_file), connect_args={"check_same_thread": False}
         )
         Base.metadata.create_all(bind=file_engine)
         file_session = sessionmaker(bind=file_engine, autoflush=False, expire_on_commit=False)

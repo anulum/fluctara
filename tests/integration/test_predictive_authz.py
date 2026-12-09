@@ -30,7 +30,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
@@ -59,7 +59,7 @@ def _as(user_id: str) -> TestClient:
 def db_url(tmp_path_factory: pytest.TempPathFactory) -> str:
     """Return a file database URL private to this module."""
     db_path = tmp_path_factory.mktemp("predictive-authz") / "predictive.sqlite"
-    return f"sqlite:///{db_path}"
+    return sqlite_url_for_path(db_path)
 
 
 @pytest.fixture(scope="module")

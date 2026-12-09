@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import User as ORMUser
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.orm_identity import ensure_orm_user
@@ -28,7 +29,7 @@ def db(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     saved_factory = engine_mod._SessionLocal
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "fluctara.db"))
     provider.reset_user_store()
-    engine_mod.init_db(f"sqlite:///{tmp_path / 'fluctara.db'}")
+    engine_mod.init_db(sqlite_url_for_path(tmp_path / "fluctara.db"))
     session = engine_mod.get_session()
     try:
         yield session

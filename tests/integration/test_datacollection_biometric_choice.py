@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_module
-from fluctara.db.engine import init_db
+from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
@@ -36,7 +36,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setattr(engine_module, "_engine", engine_module._engine)
     monkeypatch.setattr(engine_module, "_SessionLocal", engine_module._SessionLocal)
-    init_db(f"sqlite:///{tmp_path / 'data.sqlite'}")
+    init_db(sqlite_url_for_path(tmp_path / "data.sqlite"))
     reset_rights_store()
     yield
     reset_rights_store()

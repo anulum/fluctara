@@ -24,6 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, OperationalObservationRecord, OperationalPageRecord
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -298,14 +299,15 @@ def test_operational_migration_upgrade_downgrade_reupgrade(
 ) -> None:
     """Round-trip the exact SQLite target without migrating a real ambient database."""
 
-    ambient_url = f"sqlite:///{tmp_path / 'ambient.db'}"
+    ambient_url = sqlite_url_for_path(tmp_path / "ambient.db")
     monkeypatch.setenv("FLUCTARA_DB_URL", ambient_url)
     database = tmp_path / "operations.db"
-    url = f"sqlite:///{database}"
+    url = sqlite_url_for_path(database)
     repo_root = Path(__file__).resolve().parents[2]
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
-    config.set_main_option("sqlalchemy.url", url)
+    # ConfigParser interpolates "%"; an escaped path delimiter in the URL must be doubled.
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     config.attributes["fluctara_explicit_database_url"] = url
     command.upgrade(config, REVERSIBLE_HEAD)
     engine = create_engine(url)

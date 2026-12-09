@@ -31,6 +31,7 @@ from fluctara.claims.policy import (
     evidence_class_for_claim,
     evidence_contract_table,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.i18n.suite import (
     AccessibilityProfile,
     I18nAccessibilitySuite,
@@ -280,7 +281,7 @@ class TestPresentationLensProfilePersistence:
         from fluctara.db import engine as engine_mod
 
         database = tmp_path / "prebound.db"
-        url = f"sqlite:///{database}"
+        url = sqlite_url_for_path(database)
         monkeypatch.setenv("FLUCTARA_DB_URL", url)
         saved_engine = engine_mod._engine
         saved_factory = engine_mod._SessionLocal
@@ -323,7 +324,7 @@ class TestPresentationLensProfilePersistence:
         saved_factory = engine_mod._SessionLocal
         saved_ready = set(engine_mod._schema_ready)
         first = create_engine(
-            f"sqlite:///{tmp_path / 'first.db'}",
+            sqlite_url_for_path(tmp_path / "first.db"),
             connect_args={"check_same_thread": False},
         )
         engine_mod._schema_ready.add(first)
@@ -331,7 +332,7 @@ class TestPresentationLensProfilePersistence:
         del first
         gc.collect()
         second = create_engine(
-            f"sqlite:///{tmp_path / 'second.db'}",
+            sqlite_url_for_path(tmp_path / "second.db"),
             connect_args={"check_same_thread": False},
         )
         engine_mod._engine = second
@@ -365,7 +366,7 @@ class TestPresentationLensProfilePersistence:
         saved_factory = engine_mod._SessionLocal
         saved_ready = set(engine_mod._schema_ready)
         bare = create_engine(
-            f"sqlite:///{tmp_path / 'threaded.db'}",
+            sqlite_url_for_path(tmp_path / "threaded.db"),
             connect_args={"check_same_thread": False},
         )
         engine_mod._engine = bare

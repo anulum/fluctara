@@ -31,6 +31,7 @@ from sqlalchemy.pool import NullPool
 
 from fluctara.community.orm_store import ORMCommunityStore
 from fluctara.community.suite import protocol_visible_to
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
@@ -49,7 +50,7 @@ def _engine() -> ORMCommunityStore:
 def _file_sessionmaker(tmp_path: Path) -> sessionmaker[Session]:
     """WAL file-backed session factory for multi-threaded engine instances."""
     engine = create_engine(
-        f"sqlite:///{tmp_path / 'comm.db'}",
+        sqlite_url_for_path(tmp_path / "comm.db"),
         connect_args={"check_same_thread": False},
         poolclass=NullPool,
     )

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from tools import import_offer_catalogue as catalogue
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     ProgrammeAssetRecord,
@@ -274,7 +275,7 @@ def test_main_imports_and_checks(
     monkeypatch: pytest.MonkeyPatch,
     capsys: Any,
 ) -> None:
-    database_url = f"sqlite:///{tmp_path / 'catalogue.db'}"
+    database_url = sqlite_url_for_path(tmp_path / "catalogue.db")
     monkeypatch.setattr(
         sys,
         "argv",

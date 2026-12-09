@@ -22,6 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from fluctara.db import field_seal
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.sessions import RecordingSample, SessionStore
 from fluctara.privacy import registry as registry_mod
@@ -669,7 +670,7 @@ def test_mail_adapter_erases_messages_but_retains_minimal_suppression(tmp_path: 
 
 def test_generic_store_adapter_never_crosses_owner_boundary(tmp_path: Path) -> None:
     """Generic-store export and erasure touch only the subject's own rows."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         db.add_all(
@@ -711,7 +712,7 @@ def test_generic_store_adapter_covers_the_subjects_seats_in_other_hosts_rooms(
     """
     families = next(c.families for c in COMPONENTS if c.id == "CMP-GENERIC")
     assert "group_room_seats_in_rooms_hosted_by_others" in families
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         mgr = GroupRoomManager(db)
@@ -751,7 +752,7 @@ def test_a_hosts_export_shows_its_rooms_only_as_the_host_may_see_them(
     ``b`` keeps everything private, ``c`` shares only into the averages, ``d`` shares the
     score with the room and self-report with the host: only ``d``'s values may appear.
     """
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         mgr = GroupRoomManager(db)
@@ -791,7 +792,7 @@ def test_generic_store_access_unseals_payload_and_redacts_credentials(
 ) -> None:
     """Sealed generic-store payloads are exported unsealed with credential fields removed."""
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "test-phi-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     sealed = field_seal.seal(
         json.dumps(

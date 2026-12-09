@@ -17,6 +17,7 @@ import pytest
 from redis import asyncio as aioredis
 
 from fluctara.db import engine as db_engine
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.server import create_app
 from fluctara.ws import backplane, group_session, notifications
 from tests.asgi_websocket_support import JsonSocket, json_socket
@@ -51,7 +52,7 @@ async def exercise_dispatch_guard(
     monkeypatch.setattr(group_session, "_room_clients", {})
     database = tmp_path / "dispatch.db"
     monkeypatch.setenv("FLUCTARA_DB_PATH", str(database))
-    monkeypatch.setenv("FLUCTARA_DB_URL", f"sqlite:///{database}")
+    monkeypatch.setenv("FLUCTARA_DB_URL", sqlite_url_for_path(database))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-backplane-lifespan-key")
     for store in (
         "AUTH",
@@ -63,7 +64,7 @@ async def exercise_dispatch_guard(
         "CLAIM_LIFECYCLE",
     ):
         monkeypatch.setenv(f"FLUCTARA_{store}_DB_PATH", str(tmp_path / (store.lower() + ".db")))
-    db_engine.init_db(f"sqlite:///{database}")
+    db_engine.init_db(sqlite_url_for_path(database))
     delivery_kind = "user" if kind == "malformed" else kind
     endpoint = "/ws/notifications" if delivery_kind == "user" else "/ws/group"
     channel = backplane.CHANNEL

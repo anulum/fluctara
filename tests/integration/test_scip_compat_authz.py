@@ -24,7 +24,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from fluctara.db.engine import get_session, init_db
+from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -37,7 +37,7 @@ def _scip_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     # The clinical state now persists in the sealed GenericStore; isolate this
     # module in its own SQLite file.
     db_path = tmp_path_factory.mktemp("scip-compat-authz") / "scip.sqlite"
-    db_url = f"sqlite:///{db_path}"
+    db_url = sqlite_url_for_path(db_path)
     init_db(db_url)
     yield db_url
 

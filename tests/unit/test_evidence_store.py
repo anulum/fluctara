@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, EvidenceFrameRecord
 from fluctara.evidence.store import (
@@ -43,7 +44,7 @@ def database(tmp_path: Path) -> Path:
     """Create one file-backed SQLite database through production metadata."""
 
     path = tmp_path / "evidence.db"
-    engine = create_engine(f"sqlite:///{path}")
+    engine = create_engine(sqlite_url_for_path(path))
     Base.metadata.create_all(engine)
     engine.dispose()
     return path
@@ -51,7 +52,7 @@ def database(tmp_path: Path) -> Path:
 
 def _session(database: Path) -> Session:
     engine = create_engine(
-        f"sqlite:///{database}",
+        sqlite_url_for_path(database),
         connect_args={"check_same_thread": False, "timeout": 5},
     )
     return Session(engine)

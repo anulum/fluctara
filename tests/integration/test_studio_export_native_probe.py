@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from fluctara.api.v1.studio_exports import router as exports
 from fluctara.api.v1.studio_projects import router as projects
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import StudioProjectRecord, StudioRevisionRecord
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.platform.auth import create_token, get_auth_secret
@@ -54,7 +55,7 @@ def probe_native_absence(root: Path) -> None:
     os.environ["FLUCTARA_STUDIO_WRITES_ENABLED"] = "true"
     os.environ["FLUCTARA_PHI_ENCRYPTION_KEY"] = "synthetic-studio-export-key"
     engine = create_engine(
-        f"sqlite:///{root / 'projects.db'}", connect_args={"check_same_thread": False}
+        sqlite_url_for_path(root / "projects.db"), connect_args={"check_same_thread": False}
     )
     for model in (StudioProjectRecord, StudioRevisionRecord):
         table = model.__table__

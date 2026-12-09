@@ -17,6 +17,8 @@ import socket
 import sys
 from pathlib import Path
 
+from fluctara.db.engine import sqlite_url_for_path
+
 
 def main() -> None:
     """Create three isolated real accounts and serve the complete actual application.
@@ -48,7 +50,7 @@ def main() -> None:
                 "FLUCTARA_AUTH_DB_PATH": str(temp / "auth.db"),
                 "FLUCTARA_RIGHTS_DB_PATH": str(temp / "rights.db"),
                 "FLUCTARA_DB_PATH": str(temp / "runtime.db"),
-                "FLUCTARA_DB_URL": f"sqlite:///{temp / 'runtime.db'}",
+                "FLUCTARA_DB_URL": sqlite_url_for_path(temp / "runtime.db"),
                 "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
                 "FLUCTARA_CORS_ORIGINS": "http://127.0.0.1:3117",
             }

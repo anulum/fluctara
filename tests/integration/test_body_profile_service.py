@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.profiles.contracts import ProfileRevisionCreate
@@ -42,7 +43,7 @@ def profile_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "profile-test-key-material")
     reset_rights_store()
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     try:
         yield create_app(), database
     finally:
@@ -198,7 +199,7 @@ def test_revision_conflicts_corrections_and_restart_survive(
     conflict = _request(key="profile-3", revision=1, value="high")
     assert client.post("/api/v1/body-profile/revisions", json=conflict).status_code == 409
 
-    engine_mod.init_db(f"sqlite:///{database}")
+    engine_mod.init_db(sqlite_url_for_path(database))
     restarted = _client(create_app(), "owner-a")
     disclosure = restarted.get(
         "/api/v1/body-profile/disclosure", params={"purpose_id": "PUR-PERSONALISE"}

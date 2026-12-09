@@ -41,6 +41,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.federated.orm_compat_store import ORMFederatedCompatStore
 from fluctara.federated.orm_registry import ORMFederatedRegistry
@@ -172,7 +173,7 @@ class TestRegistryRestartSurvival:
         # thread: the submission append runs under the per-key stripe lock,
         # so eight concurrent workers serialise and every update survives —
         # the former bare `list.append` on a shared dict could lose one.
-        engine = create_engine(f"sqlite:///{tmp_path}/federated.db")
+        engine = create_engine(sqlite_url_for_path(f"{tmp_path}/federated.db"))
         Base.metadata.create_all(bind=engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
@@ -293,7 +294,7 @@ class TestCompatRestartSurvival:
         assert owner.get(f"{_V3}/experiments").json()["experiments"] == []
 
     def test_concurrent_updates_all_land(self, tmp_path: Path) -> None:
-        engine = create_engine(f"sqlite:///{tmp_path}/federated_compat.db")
+        engine = create_engine(sqlite_url_for_path(f"{tmp_path}/federated_compat.db"))
         Base.metadata.create_all(bind=engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

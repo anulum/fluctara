@@ -32,6 +32,7 @@ from fluctara.contracts.programme_catalogue import (
     ProgrammeVersionCreate,
     ProgrammeVersionTransition,
 )
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     Base,
     ProgrammeAuditRecord,
@@ -534,7 +535,7 @@ def test_cross_worker_optimistic_revision_races_raise_conflict(
 ) -> None:
     """Concurrent cross-worker commits before optimistic UPDATEs fail with conflict."""
 
-    db_url = f"sqlite:///{tmp_path / 'programme_races.db'}"
+    db_url = sqlite_url_for_path(tmp_path / "programme_races.db")
     engine_a = create_engine(db_url, connect_args={"check_same_thread": False})
     engine_b = create_engine(db_url, connect_args={"check_same_thread": False})
     try:

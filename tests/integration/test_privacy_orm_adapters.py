@@ -29,6 +29,7 @@ from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.context.contracts import ContextEventCreate
 from fluctara.context.policy import CONTEXT_SCHEMA_VERSION
 from fluctara.context.store import ContextProfileStore
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import (
     AuditEntry,
     Base,
@@ -71,7 +72,7 @@ FOREIGN = "subject-b"
 @pytest.fixture
 def db(tmp_path: Path) -> Iterator[Session]:
     """Open a file-backed application database created from the ORM metadata."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'app.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         yield session

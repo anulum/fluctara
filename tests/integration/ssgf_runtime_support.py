@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.server import create_app
@@ -90,7 +91,7 @@ def runtime(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SSGFRuntime]:
             "FLUCTARA_AUTH_DB_PATH": str(directory / "auth.db"),
             "FLUCTARA_RIGHTS_DB_PATH": str(directory / "rights.db"),
             "FLUCTARA_DB_PATH": str(directory / "runtime.db"),
-            "FLUCTARA_DB_URL": f"sqlite:///{directory / 'runtime.db'}",
+            "FLUCTARA_DB_URL": sqlite_url_for_path(directory / "runtime.db"),
             "FLUCTARA_PHI_ENCRYPTION_KEY": secrets.token_urlsafe(48),
         }.items():
             environment.setenv(key, value)

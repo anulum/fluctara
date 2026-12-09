@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -163,7 +164,7 @@ def test_preferences_sealed_exported_and_erased_by_owner(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "audio-schedule-test-key")
-    engine = create_engine(f"sqlite:///{tmp_path / 'schedule.db'}")
+    engine = create_engine(sqlite_url_for_path(tmp_path / "schedule.db"))
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         owner, other = "schedule-owner", "schedule-other"

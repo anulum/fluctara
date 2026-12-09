@@ -43,6 +43,7 @@ from sqlalchemy.pool import StaticPool
 
 import fluctara.api.v1.temporal as temporal
 from fluctara.db.deps import get_db
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.adapters import GenericStoreRightsAdapter
@@ -414,7 +415,7 @@ class TestConcurrentIngest:
         # append + counter + boundary snapshot run under the channel lock, so
         # eight writers serialise and every sample lands in exactly one
         # segment — an unlocked counter could skip or double a boundary.
-        engine = create_engine(f"sqlite:///{tmp_path}/temporal.db")
+        engine = create_engine(sqlite_url_for_path(f"{tmp_path}/temporal.db"))
         Base.metadata.create_all(bind=engine)
         session_factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

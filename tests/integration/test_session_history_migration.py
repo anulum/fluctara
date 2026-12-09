@@ -14,6 +14,7 @@ from pathlib import Path
 from alembic import command
 from sqlalchemy import create_engine, inspect
 
+from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
 from tests.migration_support import REVERSIBLE_HEAD
 
@@ -22,7 +23,7 @@ def test_session_history_upgrade_downgrade_reupgrade(tmp_path: Path) -> None:
     """The history revision adds and removes only its three owned tables."""
 
     database = tmp_path / "history-migration.db"
-    url = f"sqlite:///{database}"
+    url = sqlite_url_for_path(database)
     config = alembic_config(url)
 
     command.upgrade(config, "f3b4c5d6e7f8")
