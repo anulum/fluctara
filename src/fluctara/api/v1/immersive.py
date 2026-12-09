@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from threading import Lock
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -71,8 +71,13 @@ def erase_user_data(user_id: str) -> int:
     return removed
 
 
+#: The colours ``ImmersiveSuite.generate_noise`` shapes, spelt out so that this module
+#: keeps the suite's numerical imports lazy; a test holds it equal to ``NoiseColour``.
+NoiseColourName = Literal["white", "pink", "brown", "blue", "violet", "grey"]
+
+
 class NoiseRequest(BaseModel):
-    color: str = "pink"
+    color: NoiseColourName = "pink"
     duration_s: float = Field(10.0, gt=0, le=300)
     amplitude: float = Field(0.3, ge=0, le=1)
 

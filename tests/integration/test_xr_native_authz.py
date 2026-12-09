@@ -139,6 +139,36 @@ class TestImmersiveStateless:
         assert r.status_code == 200
         assert r.json()["types"]
 
+    def test_noise_generate_refuses_an_unknown_colour(self, client: TestClient) -> None:
+        """An unknown colour is a 422, not white noise reported under its name."""
+        r = client.post(
+            "/api/v1/immersive/noise/generate",
+            json={"color": "purple", "duration_s": 0.1},
+            headers=ALICE,
+        )
+        assert r.status_code == 422
+
+    def test_noise_generate_serves_every_listed_colour(self, client: TestClient) -> None:
+        """Every colour the catalogue lists is accepted and echoed by the generator."""
+        types = client.get("/api/v1/immersive/noise/types", headers=ALICE).json()["types"]
+        for entry in types:
+            r = client.post(
+                "/api/v1/immersive/noise/generate",
+                json={"color": entry["color"], "duration_s": 0.05},
+                headers=ALICE,
+            )
+            assert r.status_code == 200, entry
+            assert r.json()["color"] == entry["color"]
+
+    def test_noise_request_colours_equal_the_renderer(self) -> None:
+        """The request model's literal stays equal to the renderer's colours."""
+        from typing import get_args
+
+        from fluctara.api.v1.immersive import NoiseColourName
+        from fluctara.immersive.immersive_audio import NoiseColour
+
+        assert list(get_args(NoiseColourName)) == [c.value for c in NoiseColour]
+
     def test_spatial_compute(self, client: TestClient) -> None:
         r = client.post("/api/v1/immersive/spatial/compute", json={"azimuth": 90.0}, headers=ALICE)
         assert r.status_code == 200

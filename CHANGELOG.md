@@ -14,6 +14,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — immersive noise: every listed colour is generated, unknown colours are refused, and the catalogue makes no health claims)
+
+- **Violet and grey noise are now generated.** `GET /api/v1/immersive/noise/types` lists six colours, but `POST /noise/generate` shaped only white, pink, brown and blue. Violet, grey and any unknown name silently produced white noise, and its statistics were reported under the requested colour. The generator now uses the immersive renderer's own layer for each colour (`immersive_audio.noise_layer`: differenced noise for blue and violet, inverse A-weighting for grey), so the catalogue, the statistics and the rendered audio share one spectrum per colour.
+- **An unknown colour is now a 422.** The request model only accepts the six colours, and a test keeps it equal to the renderer's list. A duration shorter than one sample returns silent statistics instead of an error.
+- **The catalogue describes spectra, not effects.** Descriptions such as "tinnitus relief", "ADHD focus" and "headache relief" made health claims the product does not make. Each description now states the spectral slope (or the inverse A-weighting for grey).
+
 ### Documentation (2026-12-09 — the personalization package is documented)
 
 - **The 29 undocumented public items of `fluctara.personalization` now carry docstrings.** They cover the questionnaire model and manager, the research-parameter helpers, the SCIP recommender, and five constructors. The docstrings state the carrier selection bands, the limits `validate_carrier_beat` checks (with no lower bound on the beat), how contraindication screening stops at the first absolute one, and how SCIP weighs recent sessions.

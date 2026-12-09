@@ -10,9 +10,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import numpy as np
+import pytest
 
+import fluctara.immersive.suite as suite_module
+from fluctara.immersive.immersive_audio import NoiseColour
 from fluctara.immersive.suite import ImmersiveSuite, NoiseColor
 from fluctara.temporal.analyzer import TemporalAnalyzer
 
@@ -260,10 +264,52 @@ def test_immersive_get_noise_types() -> None:
     assert "pink" in colors and "brown" in colors
 
 
-def test_immersive_generate_noise_falls_back_to_white_spectrum() -> None:
-    # violet / grey have no dedicated shaping branch and use the white fallback.
-    eng = ImmersiveSuite()
-    out = eng.generate_noise("violet", duration_s=0.05, amplitude=0.2)
-    assert out["color"] == "violet"
-    assert out["samples"] > 0
-    assert out["peak"] <= 0.2 + 1e-6
+def test_immersive_generate_noise_shapes_every_catalogued_colour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each catalogued colour is shaped by the renderer's own layer for that colour.
+
+    Violet and grey used to fall through to white noise while the catalogue
+    advertised them; the statistics then described white noise under their name.
+    """
+    shaped: list[NoiseColour] = []
+    real_layer = suite_module.noise_layer
+
+    def spy(colour: NoiseColour, *args: Any) -> Any:
+        shaped.append(colour)
+        return real_layer(colour, *args)
+
+    monkeypatch.setattr(suite_module, "noise_layer", spy)
+    eng = ImmersiveSuite(sample_rate=32000)
+    for entry in eng.get_noise_types():
+        out = eng.generate_noise(entry["color"], duration_s=0.05, amplitude=0.2)
+        assert out["color"] == entry["color"]
+        assert out["samples"] == 1600
+        assert out["peak"] == pytest.approx(0.2)
+    assert shaped == list(NoiseColour)
+
+
+def test_immersive_noise_catalogue_matches_the_renderer() -> None:
+    """The suite's colours are exactly the renderer's."""
+    assert [c.value for c in NoiseColor] == [c.value for c in NoiseColour]
+
+
+def test_immersive_generate_noise_refuses_an_unknown_colour() -> None:
+    """An unknown colour is refused, not rendered as white noise under its name."""
+    with pytest.raises(ValueError, match="purple"):
+        ImmersiveSuite().generate_noise("purple", duration_s=0.05)
+
+
+def test_immersive_generate_noise_of_no_samples_is_silent() -> None:
+    """A duration shorter than one sample yields empty, silent statistics."""
+    out = ImmersiveSuite(sample_rate=32000).generate_noise("pink", duration_s=1e-6)
+    assert out["samples"] == 0
+    assert out["rms"] == 0.0 and out["peak"] == 0.0
+
+
+def test_immersive_noise_catalogue_makes_no_health_claims() -> None:
+    """The descriptions describe spectra, not therapeutic effects."""
+    claims = ("relief", "adhd", "focus", "sleep", "tinnitus", "headache", "alertness", "relax")
+    for entry in ImmersiveSuite().get_noise_types():
+        text = entry["description"].lower()
+        assert not any(word in text for word in claims), entry

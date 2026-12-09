@@ -17,6 +17,8 @@ from typing import Any
 
 import numpy as np
 
+from fluctara.immersive.immersive_audio import NoiseColour, noise_layer
+
 
 class NoiseColor(StrEnum):
     WHITE = "white"
@@ -157,34 +159,29 @@ class ImmersiveSuite:
     def generate_noise(
         self, color: str = "pink", duration_s: float = 10.0, amplitude: float = 0.3
     ) -> dict[str, Any]:
+        """Generate ``duration_s`` of noise peaking at ``amplitude``; return its statistics.
+
+        Every colour of :class:`NoiseColor` is shaped by the renderer's own layer,
+        :func:`fluctara.immersive.immersive_audio.noise_layer`, so the catalogue,
+        these statistics and the rendered audio share one spectrum per colour.
+
+        Raises
+        ------
+        ValueError
+            For a colour that is not in :class:`NoiseColor`.
+        """
+        colour = NoiseColour(color)
         n = int(self._sr * duration_s)
-        white = np.random.randn(n)
-
-        if color == "white":
-            signal = white
-        elif color == "pink":
-            fft = np.fft.rfft(white)
-            freqs = np.fft.rfftfreq(n, 1.0 / self._sr)
-            freqs[0] = 1.0
-            fft /= np.sqrt(freqs)
-            signal = np.fft.irfft(fft, n)
-        elif color == "brown":
-            signal = np.cumsum(white) / np.sqrt(n)
-        elif color == "blue":
-            fft = np.fft.rfft(white)
-            freqs = np.fft.rfftfreq(n, 1.0 / self._sr)
-            fft *= np.sqrt(freqs + 1)
-            signal = np.fft.irfft(fft, n)
-        else:
-            signal = white
-
-        signal = amplitude * signal / (np.max(np.abs(signal)) + 1e-12)
+        layer = noise_layer(colour, np.random.SeedSequence(), n, self._sr)
+        signal = layer(0, n) if n else np.zeros(0)
+        if n:
+            signal = amplitude * signal / (np.max(np.abs(signal)) + 1e-12)
         return {
-            "color": color,
+            "color": colour.value,
             "duration_s": duration_s,
             "samples": n,
-            "rms": float(np.sqrt(np.mean(signal**2))),
-            "peak": float(np.max(np.abs(signal))),
+            "rms": float(np.sqrt(np.mean(signal**2))) if n else 0.0,
+            "peak": float(np.max(np.abs(signal))) if n else 0.0,
         }
 
     def compute_spatial(
@@ -260,12 +257,12 @@ class ImmersiveSuite:
 
     def get_noise_types(self) -> list[dict[str, Any]]:
         descriptions = {
-            "white": "Equal power across frequencies — masking, tinnitus relief",
-            "pink": "1/f spectrum — natural, balanced — sleep, relaxation",
-            "brown": "1/f² spectrum — deep, warm — deep sleep, concentration",
-            "blue": "Rising spectrum — alertness, ADHD focus",
-            "violet": "Steep rising — headache relief, hearing tests",
-            "grey": "Perceptually flat — reference noise",
+            "white": "Flat spectrum: equal power per hertz",
+            "pink": "Power falls 3 dB per octave (1/f): equal power per octave",
+            "brown": "Power falls 6 dB per octave (1/f²): weighted to the lows",
+            "blue": "Power rises 3 dB per octave (f): weighted to the highs",
+            "violet": "Power rises 6 dB per octave (f²): weighted to the top octaves",
+            "grey": "Inverse A-weighting: lifts the bands the ear hears faintly",
         }
         return [
             {"color": c.value, "description": descriptions.get(c.value, "")} for c in NoiseColor
