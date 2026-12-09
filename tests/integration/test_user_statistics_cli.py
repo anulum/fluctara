@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.cli import main
+from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, UserStatisticsSnapshotRecord
 
 
@@ -75,3 +77,34 @@ def test_the_command_fails_closed_without_its_stores(
 
     assert main(["ops", "user-statistics-snapshot"]) == 2
     assert "store not found" in capsys.readouterr().err
+
+
+def test_stores_in_a_directory_with_url_delimiters_are_read_where_they_are(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A ``?`` or ``#`` in the store paths neither truncates them nor creates a stray file.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Parent of a directory whose name carries URL delimiters (no ``?`` on Windows).
+    monkeypatch : pytest.MonkeyPatch
+        Fixture that points the command at the stores.
+    capsys : pytest.CaptureFixture[str]
+        Captures the printed counts.
+    """
+    stores = tmp_path / ("stores %3F#" + ("?" if os.name != "nt" else ""))
+    stores.mkdir()
+    auth, billing = _stores(stores)
+    engine = create_engine(sqlite_url_for_path(tmp_path / "app.db"))
+    Base.metadata.create_all(engine)
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth))
+    monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(billing))
+    monkeypatch.setattr("fluctara.db.engine.get_session", sessionmaker(bind=engine))
+
+    assert main(["ops", "user-statistics-snapshot"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["accounts_external"] == 1
+    engine.dispose()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["app.db", stores.name]
+    assert sorted(path.name for path in stores.iterdir()) == ["auth.db", "billing.db"]

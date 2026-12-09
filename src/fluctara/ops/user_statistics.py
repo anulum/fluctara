@@ -66,8 +66,13 @@ class UserStatisticsCounts:
 
 
 def _read_only_uri(path: Path) -> str:
-    """Return a SQLite URI that opens ``path`` read-only and never creates it."""
-    return f"file:{path.resolve().as_posix()}?mode=ro"
+    """Return a SQLite URI that opens ``path`` read-only and never creates it.
+
+    :meth:`pathlib.Path.as_uri` percent-encodes the path. Formatted as ``file:<path>`` a ``?``
+    or ``#`` in the path would start the URI's query or fragment, so SQLite would open, and
+    with ``mode=ro`` lost even create, a truncated path.
+    """
+    return path.resolve().as_uri() + "?mode=ro"
 
 
 # Fixed statements: the only values that vary are bound parameters.

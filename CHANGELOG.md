@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the statistics snapshot reads its stores at their real paths)
+
+- **The read-only URI was built by hand.** `fluctara ops user-statistics-snapshot` opened the auth and billing stores through `file:<path>?mode=ro`. A `?` or `#` in the path began the URI's query or fragment, so SQLite opened a truncated path. Because `mode=ro` was then lost, it also created that file.
+- **The fix and its test.** The URI is now built with `Path.as_uri()`, which percent-encodes the path. A test with stores in a delimited directory checks the counts and that no stray file appears.
+
 ### Fixed (2026-12-09 — a manifest pin in the SDK persistence test)
 
 - `test_the_rights_manifest_names_the_sdk_records` checks the manifest from 2026-11-26.1 onwards instead of exactly that version, which the consent-proof manifest 2026-12-09.1 had broken on main.
