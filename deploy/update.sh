@@ -77,6 +77,8 @@ main() {
   source "${STAGED_TREE}/deploy/env_file.sh"
   # shellcheck source=deploy/user_statistics_units.sh
   source "${STAGED_TREE}/deploy/user_statistics_units.sh"
+  # shellcheck source=deploy/consent_proof_units.sh
+  source "${STAGED_TREE}/deploy/consent_proof_units.sh"
   load_systemd_env_file "${ENV_FILE}"
 
   APP_DB="${FLUCTARA_DB_PATH:?FLUCTARA_DB_PATH must be set}"
@@ -165,8 +167,10 @@ main() {
   # The daily statistics snapshot units: written from this release, so an existing
   # host gets them on update as a fresh host gets them on setup.
   write_user_statistics_units "${SYSTEMD_DIR}" "${APP_DIR}" "${ENV_FILE}" "$(dirname "${APP_DB}")"
+  write_consent_proof_units "${SYSTEMD_DIR}" "${APP_DIR}" "${ENV_FILE}" "$(dirname "${APP_DB}")"
   systemctl daemon-reload
   systemctl enable --now fluctara-user-statistics.timer
+  systemctl enable --now fluctara-consent-proof-retention.timer
 
   # The tree now on disk is the release: record it before the restart.
   printf '%s\n' "${release_sha}" | run_as_app tee "${APP_DIR}/DEPLOYED_SHA" >/dev/null

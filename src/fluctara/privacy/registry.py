@@ -14,8 +14,8 @@ from enum import StrEnum
 from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
-RETENTION_REGISTRY_VERSION = "2026-11-24.1"
-MANIFEST_VERSION = "2026-11-26.1"
+RETENTION_REGISTRY_VERSION = "2026-12-09.1"
+MANIFEST_VERSION = "2026-12-09.1"
 
 
 class ProcessingAction(StrEnum):
@@ -324,6 +324,17 @@ RETENTION_PROFILES: dict[str, RetentionDefinition] = {
         _retention(
             "RET-RIGHTS", "request_close", "owner_decision_required", "owner_decision_required"
         ),
+        # Owner decision 2026-12-03 (blocked rows, batch 1, #5): an erasure keeps a minimised
+        # proof of each consent decision for accountability (GDPR Art. 7(1)): a keyed account
+        # hash, the purpose, the decision times and the notice version, with no personal
+        # content. The proof is deleted three years after the erasure.
+        _retention(
+            "RET-CONSENT-PROOF",
+            "account_closure_or_valid_erasure",
+            "retain_minimised_consent_proof_then_delete",
+            "three_years_after_erasure",
+            approved=True,
+        ),
         # Owner decision 2026-11-24: the authenticated evidence stores (delivery receipts,
         # evidence graphs, claim lifecycles) are retained under a stated legal basis rather
         # than deleted, since their records are HMAC-chained. The basis text and the period
@@ -475,7 +486,9 @@ COMPONENTS: tuple[ComponentDefinition, ...] = (
     ComponentDefinition(
         "CMP-RIGHTS",
         "CTX-RIGHTS",
-        ("purpose_grants", "restrictions_objections", "request_evidence"),
+        # Since manifest 2026-12-09.1: an erasure retains the minimised consent proofs
+        # (RET-CONSENT-PROOF) that the coordinator captured before any component deleted.
+        ("purpose_grants", "restrictions_objections", "request_evidence", "consent_proofs"),
         "CentralRightsAdapter",
         _STANDARD_RIGHTS,
     ),

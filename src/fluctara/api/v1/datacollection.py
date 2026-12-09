@@ -9,15 +9,18 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import get_rights_store, require_biometric_choice
 from fluctara.datacollection.orm_store import ORMDataCollectionStore
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.consent_proof import datacollection_proof
+from fluctara.privacy.rights import RightsJobStore
 
 router = APIRouter(prefix="/api/v1/data", tags=["data"])
 
@@ -158,5 +161,17 @@ def export_data(
 def delete_user_data(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
+    rights: RightsJobStore = Depends(get_rights_store),
 ) -> Any:
-    return eng.delete_user_data(user_id)
+    """Erase the caller's data-collection records, keeping a minimised proof of each consent.
+
+    Before the consents are deleted, each decision is kept as a consent proof (keyed account
+    hash, purpose, notice version, decision and withdrawal times; no IP address) for three years
+    (``RET-CONSENT-PROOF``), as an account erasure does.
+    """
+    proofs = [datacollection_proof(consent) for consent in eng.get_consents(user_id)]
+    kept = rights.retain_consent_proofs(
+        user_id, f"datacollection-delete-{uuid.uuid4().hex}", proofs
+    )
+    result = eng.delete_user_data(user_id)
+    return {**result, "consent_proofs_retained": kept}

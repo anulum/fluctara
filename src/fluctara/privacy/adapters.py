@@ -93,6 +93,7 @@ from fluctara.db.models import (
     User,
 )
 from fluctara.platform.erasure_tombstones import account_epoch, record_erasure
+from fluctara.privacy.consent_proof import ConsentProof, as_code, as_time, datacollection_proof
 from fluctara.privacy.integrity_adapter import build_integrity_adapter
 from fluctara.privacy.registry import MANIFEST_VERSION
 from fluctara.privacy.rights import (
@@ -411,6 +412,35 @@ class SQLAlchemyRightsAdapter:
         self._db = db
         self._rights_store = rights_store
 
+    def consent_proofs(self, subject_id: str) -> list[ConsentProof]:
+        """Return the subject's ``consent_records`` decisions as proofs, before erasure.
+
+        Parameters
+        ----------
+        subject_id : str
+            The account being erased.
+
+        Returns
+        -------
+        list[ConsentProof]
+            Purpose, consent-text hash as the notice version, decision and withdrawal times;
+            the record's IP address is not kept.
+        """
+        records = self._db.execute(
+            select(ConsentRecord).where(ConsentRecord.user_id == subject_id)
+        ).scalars()
+        return [
+            ConsentProof(
+                component_id=self.component_id,
+                purpose_id=as_code(record.purpose, missing="purpose.unknown"),
+                notice_version=as_code(record.consent_text_hash, missing="notice.unversioned"),
+                granted=bool(record.granted),
+                decided_at=as_time(record.created_at) or "time.unknown",
+                withdrawn_at=as_time(record.withdrawn_at),
+            )
+            for record in records
+        ]
+
     def process(
         self,
         operation: RightsOperation,
@@ -579,6 +609,38 @@ class GenericStoreRightsAdapter:
     def __init__(self, db: Session) -> None:
         """Bind the ORM session that owns GenericStore rows."""
         self._db = db
+
+    def consent_proofs(self, subject_id: str) -> list[ConsentProof]:
+        """Return the subject's data-collection consents as proofs, before erasure.
+
+        Parameters
+        ----------
+        subject_id : str
+            The account being erased.
+
+        Returns
+        -------
+        list[ConsentProof]
+            One proof per sealed ``datacollection`` consent entity. A row that cannot be
+            unsealed or parsed yields no proof: the erasure, which deletes the row without
+            reading it, must not fail for the sake of the controller's evidence.
+        """
+        rows: Iterable[str] = self._db.execute(
+            select(GenericStore.__table__.c.data_json).where(
+                GenericStore.user_id == subject_id,
+                GenericStore.engine == "datacollection",
+                GenericStore.entity_type == "consent",
+            )
+        ).scalars()
+        proofs: list[ConsentProof] = []
+        for raw in rows:
+            try:
+                data = json.loads(field_seal.unseal(str(raw)))
+            except (PHISealError, PHISealKeyUnset, ValueError):
+                continue
+            if isinstance(data, dict):
+                proofs.append(datacollection_proof(data))
+        return proofs
 
     def process(
         self,
@@ -970,6 +1032,48 @@ class SQLiteMailRightsAdapter(SQLiteRightsAdapter):
             "DELETE FROM mail_outbox WHERE user_id=?",
         ),
     )
+
+    def consent_proofs(self, subject_id: str) -> list[ConsentProof]:
+        """Return the subject's ``mail_consents`` decisions as proofs, before erasure.
+
+        Parameters
+        ----------
+        subject_id : str
+            The account being erased.
+
+        Returns
+        -------
+        list[ConsentProof]
+            Purpose, consent-text hash as the notice version, decision and withdrawal times;
+            the e-mail address, IP address and user agent are not kept. Empty when the mail
+            store is not active.
+        """
+        conn = self._connect()
+        if conn is None:
+            return []
+        try:
+            if "mail_consents" not in self._tables(conn):
+                return []
+            rows = conn.execute(
+                """
+                SELECT purpose, granted, consent_text_hash, created_at, withdrawn_at
+                FROM mail_consents WHERE user_id=? ORDER BY created_at
+                """,
+                (subject_id,),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [
+            ConsentProof(
+                component_id=self.component_id,
+                purpose_id=as_code(row["purpose"], missing="purpose.unknown"),
+                notice_version=as_code(row["consent_text_hash"], missing="notice.unversioned"),
+                granted=bool(row["granted"]),
+                decided_at=as_time(row["created_at"]) or "time.unknown",
+                withdrawn_at=as_time(row["withdrawn_at"]),
+            )
+            for row in rows
+        ]
 
     def process(
         self,
@@ -1780,6 +1884,21 @@ class CentralRightsAdapter:
         """Bind the durable rights journal."""
         self._store = store
 
+    def consent_proofs(self, subject_id: str) -> list[ConsentProof]:
+        """Return every purpose decision of the subject as a proof, before erasure.
+
+        Parameters
+        ----------
+        subject_id : str
+            The account being erased.
+
+        Returns
+        -------
+        list[ConsentProof]
+            One proof per recorded decision in ``rights_grants``.
+        """
+        return self._store.grant_decisions(subject_id)
+
     def process(
         self,
         operation: RightsOperation,
@@ -1799,9 +1918,11 @@ class CentralRightsAdapter:
             )
         if operation == RightsOperation.ERASURE:
             deleted = self._store.purge_subject_choices(subject_id)
+            # The coordinator kept the minimised consent proofs (RET-CONSENT-PROOF) before
+            # any component erased; the request evidence still awaits its retention decision.
             return AdapterResult(
                 ComponentStatus.RETAINED,
-                "rights.choices_erased_request_evidence_retained",
+                "rights.choices_erased_consent_proofs_and_request_evidence_retained",
                 deleted + 1,
                 next_review_at="rights_evidence_owner_decision_required",
             )

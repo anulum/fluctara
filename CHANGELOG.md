@@ -14,6 +14,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-09 — a minimised consent proof outlives an erasure for three years)
+
+- **A proof of each consent decision outlives the erasure.** An account erasure, and `DELETE /api/v1/data/user`, still delete the consent records. Before they do, they now keep a minimised proof of each decision for accountability (GDPR Art. 7(1)), as the owner decided.
+  - **What the proof holds:** the keyed account hash the rights journal uses for tombstones, the component, the purpose, the notice version or consent-text hash, whether consent was given, and the decision and withdrawal times.
+  - **What it never holds:** an e-mail address, IP address, user agent, region or free text. A value that is not a short code is kept only as a digest.
+  - **Where it comes from:** the rights coordinator collects the proofs from every component before any component erases: `rights_grants` (`CMP-RIGHTS`), `consent_records` (`CMP-ORM`), the sealed data-collection consents (`CMP-GENERIC`) and `mail_consents` (`CMP-MAIL`).
+- **Storage and retention.**
+  - Proofs go into the new `rights_consent_proofs` table of the rights journal (schema 4), once per decision, so a retried job keeps nothing twice.
+  - The new approved retention profile `RET-CONSENT-PROOF` (retention registry `2026-12-09.1`) deletes each proof three calendar years after the erasure.
+  - The deletion runs through the new daily `fluctara ops consent-proof-retention` sweep. Its systemd units come from `deploy/consent_proof_units.sh` and are installed by `setup.sh` and `update.sh`.
+- **Visible changes.**
+  - Component manifest `2026-12-09.1`: the `CMP-RIGHTS` receipt now reads `rights.choices_erased_consent_proofs_and_request_evidence_retained`.
+  - `DELETE /api/v1/data/user` reports `consent_proofs_retained`.
+  - The privacy policy states what the proof holds and how long it is kept.
+
 ### Added (2026-12-08 — hadolint for the Dockerfile)
 
 - **New `dockerfile-lint` job.** It runs in the static-analysis workflow: it downloads the hadolint 2.16.1 release binary, verifies it against the SHA-256 in the release's checksum file, and fails on every finding down to the informational level. No rule is ignored.

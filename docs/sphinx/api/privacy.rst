@@ -255,6 +255,23 @@ Erasure removes no billing row. When the account has any, the component is
 accounting and result retention. Its count equals the rows an export returns,
 and erasure does not need the encryption key.
 
+**Consent proofs (``CMP-RIGHTS``, since component manifest ``2026-12-09.1``).**
+An erasure deletes the consent records with everything else. Before any component
+deletes, the coordinator keeps a minimised proof of each consent decision (GDPR
+Art. 7(1)): the keyed account hash used for tombstones, the component, the
+purpose, the notice version or consent-text hash, whether consent was given,
+and the decision and withdrawal times. No e-mail address, IP address, user
+agent, region or free text is kept; a value that is not a short code is kept
+only as a digest. The decisions come from ``rights_grants`` (``CMP-RIGHTS``),
+``consent_records`` (``CMP-ORM``), the sealed data-collection consents
+(``CMP-GENERIC``) and ``mail_consents`` (``CMP-MAIL``). ``DELETE
+/api/v1/data/user`` keeps the same proofs for the data-collection consents it
+deletes and reports ``consent_proofs_retained``. The retention profile
+``RET-CONSENT-PROOF`` (retention registry ``2026-12-09.1``) deletes each proof
+three calendar years after the erasure, through the daily ``fluctara ops
+consent-proof-retention`` sweep. The ``CMP-RIGHTS`` receipt reads
+``rights.choices_erased_consent_proofs_and_request_evidence_retained``.
+
 **Evidence stores (``CMP-INTEGRITY``, since component manifest
 ``2026-11-24.4``).** Delivery receipts (``delivery.db``), evidence graphs
 (``evidence-graph.db``) and claim lifecycles (``claim-lifecycle.db``) are

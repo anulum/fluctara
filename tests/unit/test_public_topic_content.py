@@ -133,7 +133,10 @@ def test_collective_sessions_and_privacy_copy_match_shipped_rules() -> None:
     assert data_html == (SITE / "data-and-privacy/index.html").read_text(encoding="utf-8")
 
     policy_html = (SITE / "privacy-policy.html").read_text(encoding="utf-8")
-    assert "Last updated: 3 December 2026" in policy_html
+    assert "Last updated: 9 December 2026" in policy_html
+    # RET-CONSENT-PROOF: the policy names what the kept consent proof holds and for how long.
+    assert "a minimised proof of each decision is kept for three years" in policy_html
+    assert "no e-mail address, IP address, browser details or other content" in policy_html
     assert "fluctara-sensory-figure" in policy_html
     assert "Collective listening rooms" in policy_html
     assert "defaults to private" in policy_html

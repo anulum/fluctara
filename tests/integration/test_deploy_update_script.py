@@ -25,6 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SH = REPO_ROOT / "deploy" / "update.sh"
 ENV_FILE_SH = REPO_ROOT / "deploy" / "env_file.sh"
 STATS_UNITS_SH = REPO_ROOT / "deploy" / "user_statistics_units.sh"
+CONSENT_UNITS_SH = REPO_ROOT / "deploy" / "consent_proof_units.sh"
 
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
@@ -51,6 +52,7 @@ def _write_tree(root: Path, files: dict[str, str]) -> None:
     (root / "deploy").mkdir(exist_ok=True)
     shutil.copyfile(ENV_FILE_SH, root / "deploy" / "env_file.sh")
     shutil.copyfile(STATS_UNITS_SH, root / "deploy" / "user_statistics_units.sh")
+    shutil.copyfile(CONSENT_UNITS_SH, root / "deploy" / "consent_proof_units.sh")
 
 
 def manifest_of(root: Path) -> str:
@@ -212,6 +214,12 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
     assert "systemctl enable --now fluctara-user-statistics.timer" in harness.calls
     timer_enabled = harness.calls.index("fluctara-user-statistics.timer")
     assert timer_enabled < harness.calls.index("systemctl restart")
+    # The consent-proof retention sweep arrives the same way (RET-CONSENT-PROOF).
+    sweep = (harness.systemd_dir / "fluctara-consent-proof-retention.service").read_text()
+    assert "fluctara ops consent-proof-retention" in sweep
+    assert f"ReadWritePaths={harness.tmp / 'db'}" in sweep
+    sweep_enabled = harness.calls.index("fluctara-consent-proof-retention.timer")
+    assert sweep_enabled < harness.calls.index("systemctl restart")
     calls = harness.calls
     assert "fluctara ops sqlite-backup" in calls
     for name in ("auth", "billing", "mail", "rights", "delivery", "evidence-graph"):

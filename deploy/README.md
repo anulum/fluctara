@@ -23,6 +23,7 @@ user, application tree, data, environment file and systemd units.
 | Resource limits | `MemoryHigh=2600M`, `MemoryMax=3G`, `CPUQuota=300%`, `CPUWeight=80`, `IOWeight=60` |
 | Mail drain | `fluctara-mail-deliver.timer` (every minute) |
 | User statistics | `fluctara-user-statistics.timer` (daily, 00:15 UTC) |
+| Consent-proof retention | `fluctara-consent-proof-retention.timer` (daily, 00:45 UTC) |
 | TLS proxy site | the frontend repository's `operations/caddy/fluctara.caddy`, installed by the host operator |
 | Release record | `/opt/fluctara/app/DEPLOYED_SHA` |
 
@@ -234,6 +235,18 @@ billing stores read-only and prints counts only.
 
 Both `setup.sh` and `update.sh` write the two units from `deploy/user_statistics_units.sh`
 and enable the timer, so an existing host receives them with its next update.
+
+An erasure keeps a minimised proof of each consent decision for three years
+(`RET-CONSENT-PROOF`). A second oneshot service deletes the proofs whose period has ended
+from the rights journal and prints only the count.
+
+| Unit | Role |
+| --- | --- |
+| `fluctara-consent-proof-retention.service` | Runs `fluctara ops consent-proof-retention` once |
+| `fluctara-consent-proof-retention.timer` | Triggers the sweep daily at 00:45 UTC (`Persistent=true`) |
+
+`setup.sh` and `update.sh` write these units from `deploy/consent_proof_units.sh` and enable
+the timer in the same way.
 See [Public Statistics API](../docs/manual/api/public-statistics.md).
 
 Inspect or run it manually:

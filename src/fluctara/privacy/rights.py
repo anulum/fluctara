@@ -26,6 +26,8 @@ from typing import Any, Protocol, runtime_checkable
 
 from fluctara.config import is_production, privacy_hmac_key
 from fluctara.db import field_seal
+from fluctara.privacy import consent_proof
+from fluctara.privacy.consent_proof import ConsentProof
 from fluctara.privacy.processing_retirement import retire_processing_under_hold
 from fluctara.privacy.registry import (
     COMPONENT_BY_ID,
@@ -39,7 +41,7 @@ from fluctara.privacy.registry import (
 )
 from fluctara.privacy.suite import _default_hmac_key
 
-RIGHTS_SCHEMA_VERSION = 3
+RIGHTS_SCHEMA_VERSION = 4
 RECEIPT_SCHEMA_VERSION = "fluctara.rights.receipt.v1"
 _TERMINAL_COMPONENT_STATES = frozenset(
     {"completed", "retained", "delayed", "failed", "not_applicable"}
@@ -413,6 +415,8 @@ class RightsJobStore:
             }
             if "reconciled_by" not in tombstone_columns:
                 self._conn.execute("ALTER TABLE rights_tombstones ADD COLUMN reconciled_by TEXT")
+            # Schema 4: minimised consent proofs kept after an erasure (RET-CONSENT-PROOF).
+            self._conn.executescript(consent_proof.CONSENT_PROOF_DDL)
             self._conn.execute(
                 """
                 INSERT INTO rights_schema(component, version, applied_at)
@@ -428,6 +432,75 @@ class RightsJobStore:
     def subject_ref(self, subject_id: str) -> str:
         """Derive the stable pseudonymous reference for a data subject."""
         return hmac.new(self._hmac_key, subject_id.encode(), hashlib.sha256).hexdigest()[:32]
+
+    def retain_consent_proofs(
+        self, subject_id: str, job_id: str, proofs: Sequence[ConsentProof]
+    ) -> int:
+        """Keep the minimised proof of each consent decision before an erasure deletes it.
+
+        Parameters
+        ----------
+        subject_id : str
+            The account being erased; only its keyed hash is stored.
+        job_id : str
+            The erasure job capturing the proofs.
+        proofs : Sequence[ConsentProof]
+            The decisions one component held.
+
+        Returns
+        -------
+        int
+            How many proofs were newly kept. A repeated capture of the same decision, as in a
+            retried job, keeps nothing twice.
+        """
+        if not proofs:
+            return 0
+        subject_ref = self.subject_ref(subject_id)
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                stored = consent_proof.insert_proofs(
+                    self._conn, subject_ref, job_id, self._current_time(), proofs
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return stored
+
+    def consent_proofs(self, subject_id: str) -> list[dict[str, object]]:
+        """Return the consent proofs kept for ``subject_id``, oldest decision first.
+
+        Parameters
+        ----------
+        subject_id : str
+            The erased account.
+
+        Returns
+        -------
+        list[dict[str, object]]
+            The stored proof columns.
+        """
+        with self._lock:
+            return consent_proof.proofs_for(self._conn, self.subject_ref(subject_id))
+
+    def purge_expired_consent_proofs(self) -> int:
+        """Delete every consent proof whose three-year retention period has ended.
+
+        Returns
+        -------
+        int
+            How many proofs were deleted.
+        """
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                deleted = consent_proof.delete_expired(self._conn, self._current_time())
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return deleted
 
     def create_job(
         self,
@@ -985,6 +1058,38 @@ class RightsJobStore:
                 return GrantStatus.EXPIRED
         return GrantStatus.GRANTED if bool(row["granted"]) else GrantStatus.WITHDRAWN
 
+    def grant_decisions(self, subject_id: str) -> list[ConsentProof]:
+        """Return every recorded purpose decision of ``subject_id`` as a consent proof.
+
+        Parameters
+        ----------
+        subject_id : str
+            The data subject.
+
+        Returns
+        -------
+        list[ConsentProof]
+            One proof per decision row, oldest first, attributed to ``CMP-RIGHTS``.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT purpose_id, notice_version, granted, created_at
+                FROM rights_grants WHERE subject_id=? ORDER BY sequence
+                """,
+                (subject_id,),
+            ).fetchall()
+        return [
+            ConsentProof(
+                component_id="CMP-RIGHTS",
+                purpose_id=str(row["purpose_id"]),
+                notice_version=str(row["notice_version"]),
+                granted=bool(row["granted"]),
+                decided_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
+
     def latest_grants(self, subject_id: str) -> list[dict[str, Any]]:
         """Return one value-free current decision per declared purpose."""
         with self._lock:
@@ -1458,6 +1563,20 @@ class RightsCoordinator:
             return None
         operation = RightsOperation(job["operation"])
         if operation == RightsOperation.ERASURE:
+            # Capture every component's consent proofs first: once any component erases,
+            # the decisions it held are gone (RET-CONSENT-PROOF). A component whose records
+            # cannot be read yields no proofs instead of stopping the erasure: the subject's
+            # right to erasure outranks the controller's evidence. A failure to store the
+            # proofs is not caught; it stops the job like any rights-journal failure.
+            for adapter in self._adapters.values():
+                collect = getattr(adapter, "consent_proofs", None)
+                if not callable(collect):
+                    continue
+                try:
+                    proofs = list(collect(subject_id))
+                except Exception:  # adapter boundary, as for process(); nothing is persisted
+                    proofs = []
+                self.store.retain_consent_proofs(subject_id, job_id, proofs)
             for adapter in self._adapters.values():
                 prepare = getattr(adapter, "prepare_erasure", None)
                 if callable(prepare):

@@ -152,7 +152,7 @@ def test_the_collective_room_retention_decision_is_recorded_and_approved() -> No
     assert group.approved and group.action == "delete"
     assert group.period == "kept_until_the_host_deletes_the_room"
     assert RETENTION_PROFILES["RET-SESSION"].approved is False
-    assert registry_projection()["retention_registry_version"] == "2026-11-24.1"
+    assert registry_projection()["retention_registry_version"] == "2026-12-09.1"
     integrity = RETENTION_PROFILES["RET-INTEGRITY"]
     assert (integrity.action, integrity.period, integrity.approved) == (
         "retain_under_stated_legal_basis",
@@ -190,7 +190,7 @@ def test_idempotency_keys_are_opaque_controlled_identifiers(tmp_path: Path) -> N
 
 
 def test_schema_upgrade_adds_rights_and_consent_authority_columns(tmp_path: Path) -> None:
-    """Opening a legacy journal adds every later column and records schema version 3."""
+    """Opening a legacy journal adds every later column and table and records schema version 4."""
     path = tmp_path / "rights.db"
     conn = sqlite3.connect(path)
     conn.executescript(
@@ -216,9 +216,22 @@ def test_schema_upgrade_adds_rights_and_consent_authority_columns(tmp_path: Path
     assert "prior_artifact_digest" in component_columns
     assert "reconciled_by" in tombstone_columns
     assert {"policy_region", "decision_source", "expires_at"} <= grant_columns
+    proof_columns = {row[1] for row in conn.execute("PRAGMA table_info(rights_consent_proofs)")}
+    assert proof_columns == {
+        "proof_id",
+        "subject_ref",
+        "component_id",
+        "purpose_id",
+        "notice_version",
+        "granted",
+        "decided_at",
+        "withdrawn_at",
+        "source_job_id",
+        "retained_until",
+    }
     assert conn.execute(
         "SELECT version FROM rights_schema WHERE component='rights'"
-    ).fetchone() == (3,)
+    ).fetchone() == (4,)
     conn.close()
 
 

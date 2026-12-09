@@ -158,7 +158,8 @@ class TestExportAndDelete:
 
         deleted = alice.request("DELETE", f"{_BASE}/user")
         assert deleted.status_code == 200
-        assert deleted.json() == {"deleted": True, "user_id": "alice"}
+        # The one consent decision is kept as a minimised proof (RET-CONSENT-PROOF).
+        assert deleted.json() == {"deleted": True, "user_id": "alice", "consent_proofs_retained": 1}
 
         # Every record of alice is gone while bob's records remain untouched.
         alice_export = alice.get(f"{_BASE}/export").json()

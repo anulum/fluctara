@@ -25,7 +25,13 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEPLOY_FILES = ("release.sh", "update.sh", "env_file.sh", "user_statistics_units.sh")
+DEPLOY_FILES = (
+    "release.sh",
+    "update.sh",
+    "env_file.sh",
+    "user_statistics_units.sh",
+    "consent_proof_units.sh",
+)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -267,6 +273,12 @@ def test_published_commit_is_staged_verified_and_applied(tmp_path: Path) -> None
     assert f"ExecStart={harness.app_dir}/.venv/bin/fluctara ops user-statistics-snapshot" in service
     assert "OnCalendar=*-*-* 00:15:00 UTC" in timer
     assert "systemctl enable --now fluctara-user-statistics.timer" in harness.calls
+    # ... and the daily consent-proof retention sweep (RET-CONSENT-PROOF).
+    sweep = (harness.systemd_dir / "fluctara-consent-proof-retention.service").read_text()
+    sweep_timer = (harness.systemd_dir / "fluctara-consent-proof-retention.timer").read_text()
+    assert f"ExecStart={harness.app_dir}/.venv/bin/fluctara ops consent-proof-retention" in sweep
+    assert "OnCalendar=*-*-* 00:45:00 UTC" in sweep_timer
+    assert "systemctl enable --now fluctara-consent-proof-retention.timer" in harness.calls
 
 
 def test_release_runs_the_committed_updater_not_the_working_copy(tmp_path: Path) -> None:

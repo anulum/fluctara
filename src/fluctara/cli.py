@@ -303,6 +303,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Record today's aggregate account counts (once per UTC day, counts only)",
     )
 
+    ops_sub.add_parser(
+        "consent-proof-retention",
+        help="Delete the consent proofs whose three years after an erasure have ended",
+    )
+
     phi_reseal = ops_sub.add_parser(
         "phi-reseal",
         help="Seal stored plaintext rows of every store that seals PHI at rest",
@@ -752,6 +757,19 @@ def _ops(args: argparse.Namespace) -> int:
             from fluctara.ops.user_statistics import run_snapshot_command
 
             return run_snapshot_command()
+        if args.ops_command == "consent-proof-retention":
+            from fluctara.config import rights_db_path
+            from fluctara.privacy.rights import RightsJobStore
+
+            # RET-CONSENT-PROOF: an erasure keeps a minimised proof of each consent decision
+            # for three years; this sweep deletes the proofs past that period. Counts only.
+            rights = RightsJobStore(rights_db_path())
+            try:
+                deleted_proofs = rights.purge_expired_consent_proofs()
+            finally:
+                rights.close()
+            print(f"Consent proofs past their retention deleted: {deleted_proofs}")
+            return 0
         if args.ops_command == "mail-deliver":
             from fluctara.mail.delivery import MailDeliveryWorker
             from fluctara.mail.provider import get_mail_store, get_mail_transport
