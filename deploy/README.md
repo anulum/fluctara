@@ -275,6 +275,7 @@ report.
    internal evidence file (gitignored, e.g.
    `docs/internal/seed_send_evidence_<date>.md`).
 3. **Readiness report.** Generate the deploy gate report:
+
    ```bash
    FLUCTARA_MAIL_ALLOW_REAL_SEND=true \
    fluctara ops mail-readiness \
@@ -284,6 +285,7 @@ report.
      --require-real-send-ready \
      --output /var/backups/fluctara/evidence/mail-readiness.json --json
    ```
+
    It must print `real_send_ready=true` and exit 0.
 4. **Flip the gate.** Only then set in `/etc/fluctara/fluctara.env`:
    `FLUCTARA_MAIL_TRANSPORT=smtp` and `FLUCTARA_MAIL_ALLOW_REAL_SEND=true`,

@@ -14,10 +14,10 @@ This tutorial demonstrates real-time closed-loop entrainment — the system read
 
 The closed-loop pipeline has four stages:
 
-1.  **Biometrics Engine** — processes raw EEG/HRV data into band powers, coherence metrics, and HRV indices.
-2.  **EVS Engine** — scores how well the target frequency is entrained in the EEG signal (0–100).
-3.  **Closed-Loop Engine** — evaluates adaptation rules against current metrics, decides whether to adjust frequency, switch protocol, or hold steady.
-4.  **Audio Engine** — applies the adaptation (e.g., shift carrier frequency, adjust modulation depth).
+1. **Biometrics Engine** — processes raw EEG/HRV data into band powers, coherence metrics, and HRV indices.
+2. **EVS Engine** — scores how well the target frequency is entrained in the EEG signal (0–100).
+3. **Closed-Loop Engine** — evaluates adaptation rules against current metrics, decides whether to adjust frequency, switch protocol, or hold steady.
+4. **Audio Engine** — applies the adaptation (e.g., shift carrier frequency, adjust modulation depth).
 
 The full pipeline runs at the EVS update interval (default 500 ms).
 
@@ -137,9 +137,11 @@ Returns the full timeline of state changes, metric snapshots, and adaptation eve
 
 ## Session State Machine
 
-    calibration (30s) → active → cooldown (10s) → ended
-                         ↕
-                       paused
+```text
+calibration (30s) → active → cooldown (10s) → ended
+                     ↕
+                   paused
+```
 
 - **Calibration:** Baseline recording, no audio adaptation.
 - **Active:** Full closed-loop operation. PID controller enabled.

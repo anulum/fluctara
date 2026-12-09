@@ -91,15 +91,15 @@ The `UsageSummary` includes:
 
 The portal exposes 10 documentation sections in order:
 
-1.  Getting Started
-2.  Authentication
-3.  Sessions API
-4.  Protocols API
-5.  EVS Scoring
-6.  Biometrics API
-7.  Webhooks
-8.  Error Handling
-9.  Rate Limits
+1. Getting Started
+2. Authentication
+3. Sessions API
+4. Protocols API
+5. EVS Scoring
+6. Biometrics API
+7. Webhooks
+8. Error Handling
+9. Rate Limits
 10. Embeddable Widgets
 
 Each section has a `slug` (URL-friendly identifier), `title`, and `content_url` pointing to the rendered documentation.

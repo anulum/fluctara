@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — ADR 0001: repository boundary
 -->
+
 # ADR 0001 — Backend and frontend live in separate repositories
 
 - **Status:** accepted (records the existing structure, 2026-11-18)

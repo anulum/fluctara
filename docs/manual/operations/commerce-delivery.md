@@ -8,12 +8,12 @@ Set `FLUCTARA_COMMERCE_ASSET_ROOT` to an absolute protected directory. Store eac
 
 Before enabling delivery:
 
-1.  Restore the application database and asset root from independent backups.
-2.  Run `alembic upgrade head`.
-3.  For every orderable passport, assert regular-file status, exact byte length, and SHA-256. Missing or corrupt bytes must keep delivery unavailable.
-4.  Verify the service account can read but cannot rewrite the asset root.
-5.  Exercise an account-bound partial range, resume with the remaining range, full digest verification, and completed-ticket replay rejection.
-6.  Exercise a passwordless guest purchase with every purchased format, a signed file URL, a partial range, a refund revocation, and recovery without creating an account.
+1. Restore the application database and asset root from independent backups.
+2. Run `alembic upgrade head`.
+3. For every orderable passport, assert regular-file status, exact byte length, and SHA-256. Missing or corrupt bytes must keep delivery unavailable.
+4. Verify the service account can read but cannot rewrite the asset root.
+5. Exercise an account-bound partial range, resume with the remaining range, full digest verification, and completed-ticket replay rejection.
+6. Exercise a passwordless guest purchase with every purchased format, a signed file URL, a partial range, a refund revocation, and recovery without creating an account.
 
 ## Interruption and account recovery
 
@@ -23,12 +23,12 @@ The app downloads fixed ranges and retains only a verified prefix checkpoint in 
 
 ## Backup and restore drill
 
-1.  Back up the database and digest-addressed root as separate encrypted sets.
-2.  Restore them into isolated paths and point an isolated service at both.
-3.  Verify the export digest and all restored asset passports.
-4.  Confirm a foreign account, wrong token, expired ticket, repeated completed range, and completed ticket all fail.
-5.  Confirm a two-range download reconstructs the exact catalogue digest.
-6.  Record counts and digests, never bearer values or raw customer data.
+1. Back up the database and digest-addressed root as separate encrypted sets.
+2. Restore them into isolated paths and point an isolated service at both.
+3. Verify the export digest and all restored asset passports.
+4. Confirm a foreign account, wrong token, expired ticket, repeated completed range, and completed ticket all fail.
+5. Confirm a two-range download reconstructs the exact catalogue digest.
+6. Record counts and digests, never bearer values or raw customer data.
 
 ## Offline-vault limits
 

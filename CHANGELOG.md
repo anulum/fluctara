@@ -7,12 +7,26 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Changelog
 -->
+
 # Changelog
 
 All notable changes to Fluctara are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Added (2026-12-09 — YAML, Markdown and TOML are linted before each commit and in CI)
+
+- **A new `config-lint` CI job** runs three linters, each at the release the pre-commit hook pins:
+  - yamllint 1.38.0 over every tracked YAML file;
+  - pymarkdownlnt 0.9.42 over every tracked Markdown file;
+  - taplo 0.10.0, which checks TOML formatting.
+- **How the tools are installed:** the Python linters are hash-locked (`requirements-ci-lint-py3.12.txt`), and the taplo binary is verified against the SHA-256 recorded at its first download, because its release publishes none. A test keeps the hook and CI releases equal.
+- **Rules:** `.yamllint.yaml` sets 120 columns, single-document files, true/false values and the `on:` trigger key. `[tool.pymarkdown]` in `pyproject.toml` lists each rule it changes and why. `.taplo.toml` keeps four-space indentation, so the Rust manifests, which feed the reproducible WebAssembly build's fingerprint, keep their bytes.
+- **Workflows:** the long command lines wrap at 120 columns without changing a command. A trace of every changed run block shows the same programs with the same arguments, before and after. The two inline Python checks became here-documents with the same code.
+- **Documents:** blank lines around headings, lists and code blocks; bold lines that served as headings became headings; heading levels follow the outline; every code block names its language; a bare link and a `<name>` placeholder (which rendered as nothing) are escaped. The contributors file's licence header is a comment, as in every other document.
+- **Ecosystem map:** the domain titles are level-4 headings, regenerated from the code. The map also picks up the package summaries written on 2026-12-09.
+- **Results:** 7,999 Markdown, 556 YAML and 8 TOML findings before (with Markdown at its default rules), none now.
 
 ### Added (2026-12-09 — spelling is checked before each commit and in CI)
 
@@ -178,6 +192,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [0.3.2] — 2026-12-08
 
 A sensors, privacy and verification release. It closes three serde_json advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) by moving to 1.0.157. Open Bluetooth decoders arrive for core temperature (greenTEG CORE, Cosinuss) and for the Bluetooth SIG pulse oximeter, health thermometer, battery and device information profiles, with more research hardware: Polar Verity Sense PPG and PPI, g.tec Unicorn Hybrid Black and Shimmer3 GSR+ through BrainFlow, research LSL profiles, surface EMG, Movella DOT, baropodometry, electrogastrography and sweat microfluidics. Consent-gated sockets now refuse with the same reasons as REST, the safety-flight export needs the biometric choice, and more stores fall under the privacy rights. Each EEG stream keeps its own sample rate through artefact conditioning. Four end-to-end chains run against disposable real backends, CI and the WebAssembly engine move to Rust 1.100.1, and fluctara.com gains language editions.
+
 - **The coverage-shard completeness test follows the same exclusion.** `tests/unit/test_coverage_shards.py` compared every tracked test-named file with the planner's inventory, so the site modules, now outside the shards on purpose, failed it in the first CI run after the fix. Its module list leaves out `NON_PYTEST_TEST_DIRS`, and a new test pins that the only tracked files outside the shards are under `tests/website/`.
 
 ### Security (2026-12-08 — serde_json 1.0.157)
@@ -504,6 +519,7 @@ A safety and multi-device release. The closed-loop runtime gains a physiological
 ### Changed (2026-12-05 — No `cast(Any, ...)` hides a type from mypy any more)
 
 All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three lines. Each now has a real type:
+
 - **`jsonschema` validators.** Twelve casts in eight contract tests loaded `jsonschema` through `importlib` and cast it to `Any`. They now import `Draft202012Validator`, its `ValidationError`, and `referencing`'s `Registry` and `Resource` directly, typed by the `types-jsonschema` stubs the CI typing lock already installs.
 - **Deliberately invalid inputs.** A test that passes an unknown enum value, a wrong literal, or a list where a mapping belongs now calls the function through an explicitly untyped view (`Callable[..., T]`), with a comment saying why. That covers the email-change authorities, the carrier-balance policy, the WAV bit depth, the Kuramoto compiler's refusals, the render-failure detail, and an unknown SCPN bridge. The device-rights test plants wrong-typed stand-ins through the service's instance dictionary, with the same comment.
 - **Values that were never invalid.**
@@ -536,8 +552,6 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 ### Added (2026-12-06 — Optional `sample_rate` with lock-until-reset on REST EVS routes)
 
 - **`POST /api/v1/evs/sample`, `/api/v1/evs/samples`, and `/api/v1/evs/baseline/sample` accept an optional `sample_rate` (64–4 096 Hz).** Omitted or `null` rates continue to default to 256 Hz for full backward compatibility. The first sample request retunes the account's empty `EVSScorer` to the declared rate (preserving target frequency and active baseline collection) and locks that rate until `POST /api/v1/evs/reset`; later requests declaring a different rate (or omitting `sample_rate` after locking a non-256 Hz rate) fail closed with HTTP 409 without mutating the scorer or baseline.
-
-
 
 ### Changed (2026-12-06 — `/ws/evs` requires an explicit `sample_rate`)
 
@@ -687,11 +701,10 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
   - `tests/unit/test_engine_stub.py` also checks that the stub has no catch-all.
   - `mypy --strict` on the CI scope reports nothing it did not report before.
 
-
-
 ### Fixed (2026-12-05 — TCBO current_kappa stays the fixed baseline)
 
 - `TCBOController::step` and `RustTCBOController.step` take `current_kappa` as the fixed baseline on every call. The result is `baseline + kp * e + ki * integral`, clamped. The tests no longer pass the previous output back in, which integrated the integral term a second time. There is no production caller.
+
 ### Fixed (2026-12-05 — The closed loop and a session's EVS read each EEG stream at its own sample rate)
 
 - **The defect.** The closed loop computed every EEG window's band powers as if the stream ran at 256 Hz, whatever its rate.
@@ -803,6 +816,7 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 - The `/sensory/` layers script stops its organ animation either when the page sets `data-motion="reduced"` or, when nothing has set that attribute, when the operating system asks for reduced motion. With `sensory-map.js` loaded, the map always sets the attribute first, so no test reached the second path.
 - `test_atlas_motion_follows_the_os_preference_without_the_sensory_map` blocks `sensory-map.js` and checks that nothing sets `data-motion`. The layers script must then stay still under a reduced-motion preference, with the diaphragm at rest, and animate without one. There must be no page error.
 - With the media-query fallback removed from `sensory-layers.js`, the reduced-motion case fails, while the existing atlas test still passes.
+
 ### Fixed (2026-12-05 — A replayed device session never drives closed-loop commands)
 
 - A recording replayed through `BrainFlowPlayback` (source kind `brainflow.playback.*`) may be viewed, recorded and qualified, but never commanded. Commands must reflect measured state.
@@ -854,6 +868,7 @@ All 49 `cast(Any, ...)` sites are gone: 48 single-line and one split over three 
 
 - The opt-in carrier gain mode added on 2026-12-04 is now `normalisation_mode` on `POST /api/v1/audio/mix`, `MultiCarrierMixer`, `AudioSynthesizer`, the generator streams and the LUT mixer. In Rust it is `MixerConfig::normalisation_mode` with `MixNormalisationMode`, and in the PyO3 engine the keyword is `normalisation_mode`. This matches the project's British spelling, which the same mixer already uses for `loudness_normalise`. The American spelling was never released, so no alias is kept. A request that still sends it is not refused yet: the field is ignored, like any unknown `MixRequest` field, and the request runs in the default `rms` mode.
 - The WebAssembly artefacts rebuilt from the renamed sources are byte-identical to the shipped ones. Only the input fingerprint in `src/fluctara/static/wasm/PROVENANCE.json` changes.
+
 ### Added (2026-12-04 — Device bench qualification: record, replay, evaluate and rank physical units)
 
 - `fluctara device-bench` records a session from a physical unit through the production BrainFlow adapter, replays it, evaluates it against a versioned procedure whose every limit cites a primary document, and derives each device path's qualification rung from committed evidence. The subcommands are `procedures`, `inventory`, `capture`, `replay`, `evaluate`, `verify` and `ladder`. Every artefact is written to a new file and never overwrites one; a raw capture is written readable by its owner only and is never committed.
@@ -1190,6 +1205,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
 
 - `src/fluctara/api/v1/app_api_consumption.json` is synchronised with the web app's snapshot: 342 operations. The new ones are the six `/api/v1/discovery/*` operations of the app's Discovery Intelligence panel.
 - The surface ledger records `fluctara.api.v1.discovery` as `in_app` now that the app calls it. `fluctara.ws.group_session` was already `in_app`. `fluctara.ws.cymatics` stays `finish_then_port` until the app streams over it.
+
 ### Added (2026-12-03 — Research exports as validated BIDS-EEG v1.9.0 datasets)
 
 - `POST /api/v2/research-export/export` with `format="bids"` writes BrainVision 1.0 recordings (`.vhdr`, `.vmrk`, little-endian `IEEE_FLOAT_32` `.eeg`) with their sidecars, channel and event tables, and a typed telemetry companion under `derivatives/fluctara-telemetry/`. Before anything is published, the dataset is validated against the BIDS rules, scanned for personal data, and passed through the official `bids-validator` when it is installed or required.
@@ -1252,6 +1268,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
 - Moved all synchronous SQLAlchemy `GroupRoomManager` work and `biometric_choice_given` lookups in `fluctara.ws.group_session` off the asyncio event loop onto a dedicated dialect-sized `ThreadPoolExecutor` (1 worker on SQLite to avoid multi-thread write-lock contention and connection-pool file-descriptor growth, 4 workers on client-server databases), folded redundant create/join/start/refresh/end database round-trips in `fluctara.sessions.group`, kept `ping` heartbeats session-free, and enforced authoritative fail-closed off-loop DB room-membership checks on both protected sends and local/remote deliveries even across Redis pub/sub interruptions.
 
 ### Fixed
+
 - **Explicit server language preference semantics**: `AccessibilityProfile.language`
   now defaults to `None` when unset instead of synthesising `"en"`, preserving a
   user's local browser language choice on sign-in until a language is explicitly saved
@@ -1411,10 +1428,12 @@ A consolidation release. Production refuses to start without its PHI key, readin
 - Aligned reward daily caps and streak day boundaries to the account's shared IANA time zone (`time_zone` preference), with an explicit per-rewards override (`PUT /api/v1/gamification/streak/settings`, or `{"time_zone": null}` to follow the account clock), schedule fallback, and `UTC` default.
 - Added deterministic time-zone transition reconciliation (`reconcile_time_zone`) so switching time zones re-buckets retained 48-hour listening intervals, updates recent daily cap buckets, excises future active days or out-of-window rest markers, and preserves earned XP, coins, session counts, and pre-window historical streaks.
 - Added non-punitive weekly rest/grace days (`POST /api/v1/gamification/streak/rest-day`) supporting yesterday (grace), today, and tomorrow (planned) up to 2 per ISO calendar week without adding XP, coins, or active-day counts, and updated both API manuals (`docs/manual/api/gamification.md` and `docs/sphinx/api/gamification.rst`).
+
 ### Added (2026-11-28 — Signed cymatic resonance cards with visible PNG footer and unified UTF-8 limits)
 
 - Added Ed25519-signed Cymatic Resonance Card minting (`POST /api/v1/cymatics/cards`) and unauthenticated public key-set publishing (`GET /api/v1/cymatics/cards/keys`), rendering a visible 5×7 bitmap typography footer (title, duration, evidence tier, study kind, card/key ID, verifier URL, and full case-exact verification code) alongside a pure-Python QR tile inside every exported PNG.
 - Unified canonical UTF-8 payload byte budgets (`80` bytes title, `100` bytes note) across schema validation, compact UTF-8 JSON encoding (`ensure_ascii=False`), and QR Version 20 ECC-M capacity so localised scripts round-trip cleanly without escaping overflow.
+
 ### Added (2026-11-28 — Solar-day timing, 90-minute BRAC ultradian schedule & ARSIS EVS/sensitivity ranking)
 
 - Added Meeus/NOAA apparent solar-day timing (`fluctara.cosmic.solar_day`: apparent sunrise, solar noon, sunset at `90.833°` zenith, daylight minutes, and polar regimes) and Kleitman 90-minute BRAC ultradian focus/recovery/wind-down scheduling integrated into `GET /api/v1/schedule/week` (supporting optional `include_brac`, paired `latitude`/`longitude` query overrides, and unified nonexistent DST wall-time skipping alongside exact autumn-fold elapsed durations).
@@ -1433,7 +1452,6 @@ A consolidation release. Production refuses to start without its PHI key, readin
 - **Immediate global session revocation and WebSocket token expiry.** `POST /api/v1/auth/logout-all` now advances `users.security_epoch` in addition to revoking refresh tokens, immediately rejecting previously issued access tokens and closing open WebSockets (`1008`). `WebSocketEpochGuard` now enforces JWT `exp` on every WebSocket frame (closing expired connections with `4401`) and offloads SQLite epoch lookups through `anyio.to_thread.run_sync`.
 - **Recovery-code entropy, single-use MFA challenge replay defence, and constant-work login verification.** Recovery codes now use 80-bit Crockford Base32 (`XXXX-XXXX-XXXX-XXXX`) stored as keyed HMAC-SHA256 digests (`v2:`) with atomic `BEGIN IMMEDIATE` single-use consumption (retaining backward verification for legacy rows). `fl_mfa` challenge cookies embed a unique `jti` recorded in `mfa_used_challenges` (covered by GDPR export and erasure) on TOTP, recovery, or passkey completion. `UserStore.verify_password` now runs a cached dummy PBKDF2 hash on unknown emails to eliminate timing-based account enumeration.
 - **Rate-limiting, transport body capping, and SQLite WAL resilience.** Tight authentication rate limits now cover `/api/v1/auth/mfa`, `/api/v1/auth/refresh`, and `/api/v1/auth/email/verify`, and `LoginGuard` protects password reauthentication on passkey registration, passkey deletion, MFA enrollment, and email-change requests. `InputValidatorMiddleware` now normalises `Content-Type` case-insensitively and enforces `max_body_bytes` across all non-streamed media types (including chunked requests). `MFAStore` and `RefreshStore` now configure SQLite WAL mode, `busy_timeout=5000`, `foreign_keys=ON`, and explicit `close()`.
-
 
 ### Fixed (2026-11-27 — Public static site defects, preview safety & gate hardening)
 
@@ -1480,7 +1498,9 @@ A consolidation release. Production refuses to start without its PHI key, readin
   23:30 and 00:30 averaged to 12:00. A mid-sleep before midnight also counted 20 hours late.
   - It now uses the circular mean (`circular_mean_hour`) and the short way round the clock from the neutral 04:00.
   - A non-finite hour is refused. Before, a NaN bedtime silently gave a definite morning type.
+
 ### Added
+
 - Guided 3-second complementary Golay (`L = 2048`) and 11-stage MLS (`L = 2047`) acoustic round-trip loopback qualification in `fluctara-signal`, `fluctara-python`, and `fluctara-wasm` (`<= -20 dBFS` stimulus, sub-0.5 ms parabolic peak detection, `>= 18 dB` PSLR and `<= 5 ms` jitter gates, `< 40 ms` conservative upper-bound admission), canonical `EvidencePhase.LOOPBACK` `TimingQualificationReport` builder (`build_loopback_upper_bound_report`), and `AudioLoopbackComponent` (`provenance = "user_attested_loopback"`) in `CalibrationPassport`.
 
 ### Added (2026-11-26 — Online ASR (`>= 8 ch`), 4-channel micro-veto fallback, constant-trace IMU-RLS/NLMS & adaptive 50/60 Hz notch)
@@ -1621,13 +1641,15 @@ A consolidation release. Production refuses to start without its PHI key, readin
 
 - `fluctara.clinical.terminology` no longer keeps a second CPT table. It had invented `rate_usd` values (45, 75, 95, 55, 25, 40), the deleted code 97532 and two health-behaviour codes, and `applicable_cpt_codes` assigned codes by session length alone (90901 from 15 minutes, 90875 and 96158 from 30, 90876 from 45). `CPT_CODES` and `applicable_cpt_codes` are removed, also from `fluctara.clinical.__all__`.
 - `fluctara.clinical.reports.ReportGenerator` now gives a report with sessions 90901 only, whatever their length: a Fluctara session is biofeedback training and the record shows nothing else. No sessions, no code.
-- The reference list (`fluctara.clinicalcert.reference.PROCEDURE_CODES`) now says that 90875 and 90876 are psychophysiological therapy incorporating biofeedback *with psychotherapy*, and each code carries `also_requires` (`""` or `"psychotherapy"`). The paraphrases were checked on 2026-11-26 against the descriptors reproduced in a published payer policy (Anthem Clinical UM Guideline, https://www.anthem.com/medpolicies/abcbs/active/gl_pw_e003054.html); no coverage is stated.
+- The reference list (`fluctara.clinicalcert.reference.PROCEDURE_CODES`) now says that 90875 and 90876 are psychophysiological therapy incorporating biofeedback *with psychotherapy*, and each code carries `also_requires` (`""` or `"psychotherapy"`). The paraphrases were checked on 2026-11-26 against the descriptors reproduced in a published payer policy (Anthem Clinical UM Guideline, <https://www.anthem.com/medpolicies/abcbs/active/gl_pw_e003054.html>); no coverage is stated.
 - New `procedure_codes_naming` (lookup: the codes whose descriptor names a service) and `procedure_codes_for_record` (a record carries a code only when it also shows what the descriptor needs). `InsuranceCodeLibrary.get_applicable_codes` uses the lookup.
 - `/api/v3/clinical-cert/insurance/codes` drops its own table (`biofeedback` → 90901 and 90875, `neurofeedback` → 90876), which had no source. It applies the same lookup as `/api/v1`: `biofeedback` gives 90901, 90875 and 90876, and `neurofeedback` gives none.
+
 ### Fixed (2026-11-26 — Phase-amplitude coupling uses scale-invariant Tort et al. (2010) Modulation Index and sideband-safe default gamma band)
 
 - Replaced the amplitude-dependent Canolty MVL clamp (`min(raw_mvl * 10, 1.0)`, which saturated to `1.0` even on uncoupled `50 µV` EEG white noise) in `fluctara_protocols::pac::measure_pac`, `fluctara_engine.py_measure_pac`, `fluctara.protocols.theta_gamma.measure_pac`, and `POST /api/v1/protocols/theta-gamma/{pac,demo/pac}` with the strictly scale-invariant 18-bin Kullback–Leibler Modulation Index of Tort et al. (*J. Neurophysiol.* 104(2):1195–1210, 2010) in `[0, 1]` rounded to 6 decimals for `modulation_index` and `coupling_strength`, while retaining Canolty et al. (2006) unnormalised Mean Vector Length under `raw_mvl`. Rust and NumPy fallback match exact analytic 18-bin Tort MI ground truth across `50e-6 V`, unit, and `50 µV` scales, report `0.0` when gamma power is numerical dust or phase bins are incomplete, and keep `50 µV` white noise (`n = 2048`) well below `0.002`.
 - Added optional `gamma_bandwidth` (amplitude half-width, defaulting to `theta_hz + 4.0` Hz so `gamma_hz ± theta_hz` modulation sidebands are preserved while keeping theta at `theta_hz ± bandwidth`) to `PACRequest` on `POST /api/v1/protocols/theta-gamma/pac`, refusing with HTTP 422 any explicit `gamma_bandwidth <= theta_hz`.
+
 ### Fixed (2026-11-26 — Stochastic-computing coupling refuses zero seeds, non-finite state, and silent clamping)
 
 - Hardened `fluctara-sc` (`Bitstream`, `StochasticSCPN`, `StochasticError`), `RustStochasticSCPN`, and `StochasticSCPNBridge` against silent failure modes: xorshift64 generators now guarantee non-zero state (`NONZERO_DEFAULT_SEED` fallback in unseeded draws and explicit `StochasticError::ZeroSeed` / `ValueError` refusal in `Bitstream::from_f64_seeded`, `Bitstream::add_scaled_seeded`, `StochasticSCPN::new_seeded`, and `StochasticSCPNBridge(..., seed=...)`); `StochasticSCPN::new_seeded` and `try_step` validate `dt` (`InvalidTimeStep` on non-finite or non-positive `dt`), `phases`, `omegas` (`NonFiniteState`), off-diagonal couplings (`NonFiniteCoupling`), and dimensions (`DimensionMismatch`) before mutating state; and `try_step` / `step` explicitly rescale off-diagonal couplings with `|K_ij| > 1.0` by `coupling_scale = max_{i != j} |K_ij|` into the closed bipolar interval `[-1.0, 1.0]` and restore `coupling_scale` on decode (exposing `last_coupling_scale` and documenting that decoded coupling noise scales proportionally with `coupling_scale`). Added `Bitstream::try_from_f64` refusing values outside `[-1.0, 1.0]` and `# Panics` documentation on `StochasticSCPN::step`.
@@ -4065,7 +4087,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
 - Short page titles now say what the page holds: the programmes index ("Structured
   Audio Sessions to Download"), collections ("Programme Bundles in Preparation"), the
   Evidence Lens ("Claim States, Results, and Limitations"), the terms of sale ("Buying
-  Fluctara Audio Sessions") and every programme page ("<name> — Audio Programme —
+  Fluctara Audio Sessions") and every programme page ("`<name>` — Audio Programme —
   Fluctara"). The collections description now states what the page offers (158
   characters). Generators, structured data and social tags follow the titles.
 
@@ -5914,6 +5936,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   is preserved in `tests/fixtures/retired_compatibility_routes.json`.
 
 ### Added — Reviewed accessibility substitution atlas (2026-08-28)
+
 - Added a versioned, content-addressed server-held atlas for explicit visual,
   tactile, and non-stimulatory text alternatives, with time-bounded review,
   lifecycle moderation and Draft 2020-12 schema validation.
@@ -5925,6 +5948,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   declared goals and make no experiential, physiological or outcome claim.
 
 ### Added — Measured physical multichannel routing (2026-08-28)
+
 - Added strict 2-, 4-, and 8-route PipeWire inventory, low-level full-duplex
   probing and digest-bound receipts for channel identity, latency, skew, gain,
   SNR, headroom, crosstalk, disconnects, fallback and downmix state.
@@ -5936,6 +5960,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   contracts, measurement engine and physical PipeWire adapter.
 
 ### Added — Portable disaster recovery and provider exit (2026-08-27)
+
 - Added encrypted, authenticated recovery bundles spanning databases, private
   object masters, passports, receipts, evidence, catalogue/site builds, queues,
   user exports and value-free secret/configuration references.
@@ -5948,6 +5973,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   100 percent statement-and-branch coverage.
 
 ### Added — Privacy-sovereign edge runtime (2026-08-27)
+
 - Added authenticated, expiring and monotonic local protocol-package custody
   with pinned Ed25519 release keys, exact optional attestation tuples and the
   same capability, qualification and safety compiler used by the server.
@@ -5959,6 +5985,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   interface and an exact 100 percent statement-and-branch coverage ratchet.
 
 ### Added — N-of-1 Experiment Studio (2026-08-27)
+
 - Added owner-scoped, content-addressed personal A/B studies that freeze exact
   active and qualified programme versions, a prespecified primary outcome,
   deterministic paired assignment, washout, early-period exclusion, adherence,
@@ -5973,6 +6000,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   percent statement/line, branch and function coverage ratchets.
 
 ### Changed — Honest exposure projection and carryover labels (2026-08-27)
+
 - Reframed fixed ceiling, half-maximum exposure, decay-rate and half-life
   parameters as explicitly uncalibrated population priors with bounded,
   unquantified or undefined uncertainty instead of personal estimates.
@@ -5985,6 +6013,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   exact 100 percent line-and-branch coverage gates for every changed owner.
 
 ### Added — End-to-end timing truth qualification (2026-08-27)
+
 - Added a digest-bound, setup-specific timing contract for the complete path
   from sensor-to-frame capture through clock correction, controller, compiler,
   scheduler, actuator, physical output, and delivery receipt.
@@ -5998,6 +6027,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   and instruments are available.
 
 ### Added — Independent V3 measure qualification (2026-08-27)
+
 - Added owner-scoped verification, analytical-validation, and
   clinical-validation states for one exact base qualification, with no
   composite validated flag and no promotion from engineering evidence to a
@@ -6012,6 +6042,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   qualification owners.
 
 ### Added — Outcome and endpoint registry (2026-08-27)
+
 - Added authenticated owner-scoped outcome registries with immutable,
   predecessor-linked revisions, canonical SHA-256 receipts, exact history,
   optimistic revision checks, and fail-closed integrity verification.
@@ -6023,6 +6054,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   non-clinical claim ceiling. A Draft 2020-12 JSON Schema is included.
 
 ### Added — Private COSMIC Experimental Lab workspace (2026-08-26)
+
 - Added encrypted owner-scoped custody for bounded hypotheses, exact COSMIC
   source snapshots, datasets, mappings and annotations with immutable optimistic
   revisions and value-free deletion evidence.
@@ -6034,6 +6066,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   the accessible workspace never autoplays.
 
 ### Changed — PyO3 binding ownership decomposition (2026-08-26)
+
 - Replaced the 3,358-line compiled-extension GODFILE with a 67-line top-level
   initializer and cohesive engine, physics, audio, signal/control, protocol,
   intelligence, and scientific/analytics binding modules.
@@ -6042,6 +6075,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   contract changed.
 
 ### Added — Provenance-preserving COSMIC sonification compiler (2026-08-26)
+
 - Added a Rust-owned, Python-mirrored phase-continuous sinusoidal renderer and
   authenticated compiler API for bounded, versioned datasets with embedded
   COSMIC provenance snapshots.
@@ -6054,6 +6088,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   biological or therapeutic influence.
 
 ### Added — Public reliability and correction ledger (2026-08-26)
+
 - Added a fail-closed static ``/reliability/`` trust surface for reviewed
   aggregate release quality, known issues, corrections, withdrawals,
   compatibility, recovery status, and evidence changes.
@@ -6064,6 +6099,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   incident, operational detail, or reliability claim.
 
 ### Added — Calibration-first onboarding (2026-08-26)
+
 - Replaced the one-screen health-oriented setup with a progressive, fully
   skippable comfort and accessibility journey covering audio, motion, tactile
   support, devices, accessibility, goals, consent, and uncertainty.
@@ -6077,6 +6113,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   test. Calibration is explicitly not medical testing.
 
 ### Added — Curated creator/studio programme pipeline (2026-08-26)
+
 - Added an invitation-bound offline intake that verifies bounded regular source
   and rights-evidence files against an already verified programme candidate.
 - Independent rights and programme reviewers must be distinct from the creator,
@@ -6088,6 +6125,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   provider, payment, upload, publication, or sale operation.
 
 ### Changed — Evidence-led landing and signal showcase (2026-08-26)
+
 - The zero-offer landing now leads with an honest first-release availability
   action and a release-standard preview; approved catalogue input switches the
   same generated CTA surface back to direct programme discovery.
@@ -6100,6 +6138,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   byte budget.
 
 ### Added — Local bring-your-own-track analysis (2026-08-26)
+
 - Added a bounded, upload-free WAVE analyser for objective loudness, peak, DC,
   silence, spectrum, channel and caller-declared seam observations, with an
   optional local comparison to an authenticated programme reference.
@@ -6110,6 +6149,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   IEEE-float32 files only; it invokes no external codec or subprocess.
 
 ### Added — PostgreSQL support for the ORM layer (2026-07-22)
+
 - The GenericStore upsert now dispatches the INSERT flavour by the bound
   dialect (SQLite and PostgreSQL share the `on_conflict_do_update` API;
   any other dialect raises loudly instead of emitting foreign syntax).
@@ -6122,6 +6162,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   (`tests/integration/test_postgres_parity.py`, hermetic elsewhere).
 
 ### Added — Cold-start route warm-up (2026-07-22)
+
 - `fluctara.platform.route_warmup`: FastAPI 0.139 defers `include_router`
   flattening to the first matching request, which stalled a cold server's
   event loop (~16 s dev, far longer on 2-vCPU prod) while the first request
@@ -6130,6 +6171,7 @@ A consolidation release. Production refuses to start without its PHI key, readin
   open port again means "ready to serve".
 
 ### Fixed — E2E lane rot + CI wiring (2026-07-22)
+
 - `tests/e2e` now runs in CI (both plain Python lanes, the Rust lane, and the
   coverage shards); it had been `--ignore`d everywhere and rotted: four tests
   asserted pre-hardening contracts (fabricated voice biomarkers, non-owner
@@ -6150,8 +6192,9 @@ First tagged release. Everything below accumulated on top of the 0.1.0
 foundation; the entries dated 2026-07-21 are new in this release.
 
 ### Added — Observability (2026-07-21)
+
 - `fluctara.telemetry`: Prometheus metrics (`MetricsRegistry` + `MetricsMiddleware`
-  + a `/metrics` endpoint), a Sentry-compatible error sink
+  - a `/metrics` endpoint), a Sentry-compatible error sink
   (`init_error_tracking`, `send_default_pii=False`), and OpenTelemetry OTLP
   tracing (`init_tracing` + `TracingMiddleware`). All three are import-guarded,
   gated on config (`FLUCTARA_METRICS_ENABLED`, `FLUCTARA_SENTRY_DSN`,
@@ -6159,6 +6202,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   is unchanged unless enabled. New optional `observability` extra.
 
 ### Added — Device ingestion & embeddable SDK (2026-07-21)
+
 - Raw-signal device sources: an EDF replay device and a Lab Streaming Layer
   (LSL) adapter mirroring the BrainFlow adapter contract, both import-guarded.
 - `fluctara.embed.RegulationSession` — an embeddable closed-loop SDK that runs
@@ -6167,12 +6211,14 @@ foundation; the entries dated 2026-07-21 are new in this release.
   `observe_stream` (quality-weighted phase-coherence from raw EEG channels).
 
 ### Added — WebSocket Redis backplane (2026-07-21)
+
 - `fluctara.ws.backplane` relays WebSocket broadcasts across workers through a
   Redis pub/sub channel (gated on `FLUCTARA_REDIS_URL`, import-guarded); the
   sessions, notifications, and group-session fan-outs deliver locally then relay.
   Default behaviour (no URL) stays in-process. New optional `backplane` extra.
 
 ### Changed — CI coverage matrix sharded (2026-07-21)
+
 - The pure-Python coverage run is split three ways on 3.12 (round-robin over the
   sorted test-file list); `coverage-gate` combines the shard partials and
   enforces the 90 % floor on the union, cutting the coverage critical path from
@@ -6180,6 +6226,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   `main-protection` ruleset now requires `coverage-gate`.
 
 ### Changed — Documentation & dependencies (2026-07-21)
+
 - README, ARCHITECTURE, VALIDATION, ROADMAP and the Sphinx docs gained a clearer
   "what is this / who for / what you can build" narrative, a getting-started
   overview page, and a runnable quickstart notebook; all counts refreshed to
@@ -6189,6 +6236,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   Dependabot bumps.
 
 ### Fixed — Non-finite request-model sweep closed (2026-07-18)
+
 - Final batch of the non-finite sweep: every remaining request model across the
   API surface whose float fields were neither already bounded nor a
   server-output `*Response` now carries `ConfigDict(allow_inf_nan=False)` — 52
@@ -6201,6 +6249,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   import by each module's existing tests
 
 ### Fixed — Finite-only spatial/federated/control request models (2026-07-18)
+
 - The non-finite model sweep reaches the spatial-state, federated-learning and
   control surfaces: 14 request models across `webxrcompat` (pose/hand/eye/
   biometric samples — spatial state, including nested `list[list[float]]`
@@ -6215,6 +6264,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   modules
 
 ### Fixed — Finite-only session/clinical/control request models (2026-07-17)
+
 - The non-finite model sweep continues into the data-ingest surface, where
   client floats are stored as session telemetry or fed into clinical/control
   maths: 14 request models across `sessions` (recording telemetry — 13
@@ -6228,6 +6278,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   gate across all five modules
 
 ### Fixed — Finite-only signal/compute request models (2026-07-17)
+
 - The non-finite model sweep continues into the signal/compute request surface,
   where client floats flow into real DSP / PLL control / spectral maths: 17
   request models across `fnirs`, `crossmodal`, `cymatics`, `voiceai` and
@@ -6239,6 +6290,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   `test_nonfinite_compute_requests` pins the gate across all five modules
 
 ### Fixed — Finite-only protocol-generation request models (2026-07-17)
+
 - The non-finite model sweep reaches the clinical-protocol generation surface,
   whose request floats feed real audio/DSP synthesis: nine `/api/v1/protocols/*`
   request models (Gamma/Vagus/HRV/Tinnitus generate, PAC, IAF-from-EEG,
@@ -6250,6 +6302,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   the gate; `protocols.py` changed lines are covered at import
 
 ### Security — Operator role gate on globalexp operational records (2026-07-17)
+
 - Extends the operator-role authorisation (introduced for monitoring and
   `/api/v3/global/*`) to the second global-expansion surface,
   `/api/v1/globalexp/*`: the residency policies, regional partners, regulatory
@@ -6265,6 +6318,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   the catalogues staying open; `globalexp.py` is at 100% line+branch
 
 ### Security — Operator role gate on operator-shaped compat routes (2026-07-17)
+
 - New function-level authorisation layer (`fluctara.platform.roles` +
   `deps.require_operator`) closes a broken-function-level-authorisation
   (BFLA) gap: monitoring telemetry and tenant-global expansion configuration
@@ -6286,6 +6340,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   instance tracked as a follow-up
 
 ### Fixed — Finite-only control-path and persistence models (2026-07-17)
+
 - The non-finite sweep extended to the models that drive device frequencies,
   closed loops, DSP synthesis and persisted session records — 17 models
   across 12 modules now carry `ConfigDict(allow_inf_nan=False)`:
@@ -6300,6 +6355,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   plain float admitted NaN
 
 ### Fixed — Non-finite input echoes no longer crash 422 responses (2026-07-17)
+
 - App-wide pre-existing defect: FastAPI's default validation-error handler
   echoes the offending input in the 422 detail, and Starlette's
   `JSONResponse` (`json.dumps` with `allow_nan=False`) refuses to serialise a
@@ -6319,6 +6375,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
   AdaptationRequest — list elements are validated too)
 
 ### Fixed — Non-finite client numerics rejected (2026-07-17)
+
 - Every free-form-dict numeric coercion behind the compat surface now rejects
   JSON `NaN`/`Infinity` with a 400 naming the field. `float()` accepts
   non-finite values without raising, so the existing `(TypeError, ValueError)`
@@ -6345,47 +6402,57 @@ foundation; the entries dated 2026-07-21 are new in this release.
   cross-user 403
 
 ### Changed — Documentation counts and CI-gate tables (2026-07-17)
+
 - Regenerated every codebase count in README, ROADMAP, VALIDATION, ARCHITECTURE and PIPELINE from `tools/repo_metrics.py` (16 crates / 152 modules / 610 Rust tests, 560 Python modules, 175 REST routers / 2,083 operations, 15 WebSocket routers / 25 endpoints, 9,578 Python + 610 Rust test functions, 55 Sphinx pages, 30 catalogued devices, 37 PyClasses + 76 PyFunctions)
 - ROADMAP gains a delivered-since-April section (database-backed persistence for the 16 module stores, fidelity upgrades, live NOAA SWPC feed, hardening) and folds the completed WebXR/Federated item out of v0.2.0
 - VALIDATION and the README CI table now match `ci.yml` as it runs: bandit medium+ gate, hash-locked installs, the `python-with-rust` full-suite job, mypy and security jobs as required gates, and the e2e suite labelled as local Playwright tests excluded from CI
 - `repo_metrics.py`: the dead `orm_engines` counter (its `orm_engine.py` naming no longer exists, so it silently reported 0) is replaced by `persistent_stores`, counting `PersistentEngineMixin` subclasses (54), with floor-contract tests so a future rename cannot silently zero the figure again
 
 ### Added — Cosmic catalogue (2026-06-30)
+
 - Extended cosmic-body catalogue (`fluctara.cosmic.catalogue`) porting the standalone cosmic map: galactic features, Local Group galaxies, open clusters and the Orion nebula, the seven principal Pleiades, supercluster reference points, timed pulsars and an extended fixed-star catalogue with the four Royal Watchers
 - Ecliptic longitudes (and zodiac binning) are computed from each body's J2000 equatorial coordinates through the Rust-accelerated transform, rather than tabulated as constants
 - Query surface: bodies by type and by scale, cosmic-metronome pulsar frequencies, zodiac positions, catalogue statistics and the Sun's galactic position
 - New routes under `/api/v1/cosmic/catalogue/{bodies,body/{key},metronome,zodiac,statistics,galactic-position}`
 
 ### Fixed — Cosmic ecliptic normalisation (2026-06-30)
+
 - The Rust `equatorial_to_ecliptic` path returned the ecliptic longitude unwrapped; it is now normalised to `[0, 360)` to match the NumPy fallback
 - `EclipticCoord.zodiac_sign` now floor-divides a normalised longitude, so a negative longitude no longer selects the adjacent sign
 
 ### Changed — Documentation counts (2026-06-30)
+
 - Reconciled stale and self-contradicting codebase counts in README, ARCHITECTURE and PIPELINE against the working tree and the live router registry (16 crates, 548 Python modules, 175 REST routers / 2,075 operations, 15 WebSocket routers / 25 endpoints, 8,929 Python + 545 Rust tests)
 - Corrected the web platform reference from SvelteKit to Next.js and the `cd fluctura-rs` quick-start typo
 - Added `tools/repo_metrics.py` as the single regenerable source of truth for these counts
 
 ### Security — IDOR hardening (2026-04-17)
+
 - Predictive `user_id` routes now require token-bound identity; unauthenticated or mismatched callers are rejected
 - Integration coverage at `tests/integration/test_user_path_isolation.py`
 
 ### Changed — Repository hygiene (2026-04-17)
+
 - Dead `user_id` alias handlers removed across analytics, billing, community, developercompat, notifications, personalization, privacy, therapy
 - Helper identifiers normalised to British English
 - `.githooks/pre-push` enforces `Co-Authored-By: Arcane Sapience` trailer on every commit
 
 ### Fixed — CI (2026-04-17)
+
 - `fluctara-analytics::biometric_goal_bonus` rewritten with match guards; resolves 5 × `collapsible_match` lint errors under Rust 1.95 `-D warnings`
 
 ### Changed — Actions infrastructure (2026-04-18)
+
 - `actions/upload-pages-artifact` bumped from v4 to v5
 
 ### Added — Wave 3 Cross-Domain Discovery (2026-03-29)
+
 - **Discovery Engine** — automated cross-domain correlation finder: spacing effect, circadian response, HRV stratification, habituation curves, frequency response
 - **Session Context Model** — pre-session readiness score (0–100) from sleep, HRV, circadian, stress, spacing, experience
 - **Heart-Brain Coherence** — HRV×EEG alpha coupling with lagged analysis (Park et al. 2014)
 
 ### Added — Wave 1 Unprecedented Features (2026-03-29)
+
 - **Heun stochastic trapezoidal integrator** for UPDE — O(dt) convergence replacing Euler-Maruyama O(√dt)
 - **Welch's averaged periodogram** — variance-reduced spectral estimation for EVS and EEG
 - **Non-linear HRV metrics**: sample entropy (Richman & Moorman 2000) + DFA scaling exponent α (Peng et al. 1995)
@@ -6399,6 +6466,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
 - **Ultradian BRAC attention cycles** (Kleitman 1982) — evidence-based replacement for biorhythm
 
 ### Added — Wave 2 Unprecedented Features (2026-03-29)
+
 - **Spectral entropy** — consciousness complexity proxy from normalised power spectrum (BIS grade)
 - **Permutation entropy** — ordinal pattern complexity (Bandt & Pompe 2002)
 - **1/f spectral slope** — power-law exponent tracking (Voytek et al. 2015)
@@ -6413,6 +6481,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
 - **Neural efficiency index** — EVS per unit audio power × duration (novel)
 
 ### Security (2026-03-29)
+
 - WebSocket token authentication on all 10 endpoints (query param + HMAC verification)
 - Removed hardcoded dev secret — ephemeral fallback with warning
 - Auth rate limiting (10 req/5 min per IP)
@@ -6422,6 +6491,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
 - Coverage gate raised to 90% (was 75%)
 
 ### Performance (2026-03-29)
+
 - DB indexes on protocol_id, device_type, instrument
 
 ### Added
@@ -6454,6 +6524,7 @@ foundation; the entries dated 2026-07-21 are new in this release.
 ## [0.1.0] — 2026-03-24
 
 ### Added
+
 - Full feature parity with predecessor engine (all 10 porting batches)
 - 11 Rust crates (347 tests): types, physics, consciousness, core, ssgf, audio, signal, closedloop, entrainment, evs, python
 - 60+ Python domain modules (~1,041 tests) covering audio, biometrics, clinical, devices, entrainment, EVS, intelligence, personalization, protocols, therapy, and more

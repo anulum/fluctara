@@ -14,10 +14,10 @@ build-backend = "hatchling.build"
 name = "fluctara"
 version = "0.3.2"
 description = "Rust-first SCPN audio engine with biometric feedback and Python"
-license = {text = "AGPL-3.0-or-later"}
+license = { text = "AGPL-3.0-or-later" }
 requires-python = ">=3.11"
 authors = [
-    {name = "Miroslav Sotek", email = "miroslav@fluctara.com"},
+    { name = "Miroslav Sotek", email = "miroslav@fluctara.com" },
 ]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
@@ -39,15 +39,15 @@ dependencies = [
     "starlette>=1.3.1",
     "uvicorn[standard]>=0.44.0",
     "pydantic>=2.10.0",
-    "pyotp>=2.9.0",  # TOTP multi-factor authentication
+    "pyotp>=2.9.0",              # TOTP multi-factor authentication
     "numpy>=1.26.0",
     "structlog>=24.0.0",
     "httpx>=0.28.0",
     "cryptography>=43.0.0",
-    "sqlalchemy>=2.0.0",  # persistence imports it; a default install must include it
-    "webauthn>=3.0.0,<4",  # server-side FIDO2/passkey ceremony verification
-    "standardwebhooks>=1.0.0",  # Polar billing webhook signature verification
-    "boto3>=1.43.0,<2",  # S3-compatible private paid-asset delivery and recovery export
+    "sqlalchemy>=2.0.0",         # persistence imports it; a default install must include it
+    "webauthn>=3.0.0,<4",        # server-side FIDO2/passkey ceremony verification
+    "standardwebhooks>=1.0.0",   # Polar billing webhook signature verification
+    "boto3>=1.43.0,<2",          # S3-compatible private paid-asset delivery and recovery export
     "skyfield>=1.49",
     # Security-advisory floors for transitive dependencies (pip-audit):
     "aiohttp>=3.14.5",
@@ -60,11 +60,11 @@ all = [
     "scipy>=1.17.1",
     "soundfile>=0.12.0",
     "alembic>=1.14.0",
-    "mako>=1.3.12",  # security floor (CVE-2026-44307), pulled via alembic
+    "mako>=1.3.12",              # security floor (CVE-2026-44307), pulled via alembic
     "websockets>=14.0",
     "bleak>=0.22.0",
     "brainflow==5.24.0",
-    "setuptools>=83",  # Avoid vulnerable transitive BrainFlow dependency
+    "setuptools>=83",            # Avoid vulnerable transitive BrainFlow dependency
     "pylsl>=1.18.2",
     "prometheus-client>=0.25.0",
     # Sentry 3 uses explicit zero-PII data_collection and allowlisted envelopes.
@@ -81,7 +81,7 @@ backplane = [
 ]
 devices = [
     "brainflow==5.24.0",
-    "setuptools>=83",  # Avoid vulnerable transitive BrainFlow dependency
+    "setuptools>=83",    # Avoid vulnerable transitive BrainFlow dependency
     "pylsl>=1.18.2",
 ]
 observability = [
@@ -92,22 +92,22 @@ observability = [
     "opentelemetry-exporter-otlp-proto-http>=1.44.0",
 ]
 dev = [
-    "pytest>=9.0.3",  # security floor (GHSA for <9.0.3)
+    "pytest>=9.0.3",              # security floor (GHSA for <9.0.3)
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0",
     "pytest-benchmark>=5.0",
-    "pytest-timeout>=2.3",  # per-test --timeout=30 in CI and tools/preflight.py
+    "pytest-timeout>=2.3",        # per-test --timeout=30 in CI and tools/preflight.py
     "ruff>=0.17.6",
-    "mypy==2.3.1",  # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
-    "boto3-stubs[s3]>=1.43.0,<2",  # typed private object-delivery boundary
-    "bandit==1.9.4",  # fleet-standard pin; security static-analysis (P3 baseline)
+    "mypy==2.3.1",                # fleet-standard pin; mypy 2.x flips disallow_untyped_decorators on and floods the FastAPI route layer
+    "boto3-stubs[s3]>=1.43.0,<2", # typed private object-delivery boundary
+    "bandit==1.9.4",              # fleet-standard pin; security static-analysis (P3 baseline)
     "httpx>=0.28.0",
-    "httpx2>=2.17.0",  # Starlette TestClient transport
-    "jsonschema>=4.23.0",  # Draft 2020-12 contract fixtures (tests only)
-    "pyswisseph>=2.10.3",  # Swiss Ephemeris — house/ascendant validation oracle (tests only)
+    "httpx2>=2.17.0",             # Starlette TestClient transport
+    "jsonschema>=4.23.0",         # Draft 2020-12 contract fixtures (tests only)
+    "pyswisseph>=2.10.3",         # Swiss Ephemeris — house/ascendant validation oracle (tests only)
 ]
 parity = [
-    "httpx2>=2.17.0",  # optional SCPN comparison CLI
+    "httpx2>=2.17.0", # optional SCPN comparison CLI
 ]
 docs = [
     # The manual is MkDocs Material with mkdocstrings in place of Sphinx autodoc;
@@ -136,7 +136,7 @@ postgres = [
     "psycopg[binary]>=3.3.4",
 ]
 rust = [
-    "maturin==1.15.0",  # keep the Rust FFI builder in lockstep with the CI Python locks
+    "maturin==1.15.0", # keep the Rust FFI builder in lockstep with the CI Python locks
 ]
 hdf5 = [
     "h5py>=3.16.0",
@@ -171,7 +171,7 @@ extend-exclude = ["src/fluctara/db/migrations/versions/"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
-ignore = ["B008"]  # Depends() in FastAPI defaults is standard pattern
+ignore = ["B008"]                               # Depends() in FastAPI defaults is standard pattern
 
 [tool.bandit]
 # Security static-analysis baseline (P3, reviewed 2026-10-08). The CI security
@@ -256,6 +256,22 @@ branch = true
 # CI runners combine cleanly (the sharded `coverage` matrix in ci.yml writes
 # `.coverage.shard0/1/2`; `coverage-gate` downloads and combines them).
 relative_files = true
+
+[tool.pymarkdown]
+# Markdown lint rules (pymarkdownlnt), read from here by the hook and the config-lint CI job.
+# Prose is written one paragraph per line (over 1,200 lines pass 300 characters), so no fixed
+# width fits it; line length is left to the renderer.
+plugins.md013.enabled = false
+# The changelog repeats "### Added" and "### Fixed" under every release; duplicate headings
+# only matter among siblings.
+plugins.md024.siblings_only = true
+# HTML the documents use on purpose: comments (licence headers, generated-block markers),
+# anchors, line breaks inside table cells, and the README's centred header.
+plugins.md033.allowed_elements = "!--,a,br,div,p"
+# Code blocks are fenced, so each one can name its language.
+plugins.md046.style = "fenced"
+# Underscores inside LaTeX math are subscripts, which the linter misreads as emphasis.
+plugins.md049.enabled = false
 
 [tool.coverage.report]
 # Ratchet (owner decision 2026-11-18): the floor equals the combined total the

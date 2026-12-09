@@ -24,3 +24,25 @@ repos:
       # Checks the staged files' spelling against .typos.toml; findings are reported, not rewritten.
       - id: typos
         args: [--force-exclude]
+  - repo: https://github.com/adrienverge/yamllint
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0, the release CI installs
+    hooks:
+      # Lints YAML with .yamllint.yaml; warnings fail as in CI.
+      - id: yamllint
+        args: [--strict]
+  - repo: https://github.com/jackdewinter/pymarkdown
+    rev: 4b13b0235c9921966e8093b46948041075c80460  # frozen: v0.9.42, the release CI installs
+    hooks:
+      # Lints Markdown with the [tool.pymarkdown] rules in pyproject.toml; the pull request
+      # template is a GitHub form whose headings sit under the request's title.
+      - id: pymarkdown
+        exclude: ^\.github/pull_request_template\.md$
+  - repo: local
+    hooks:
+      # taplo has no pinned pre-commit release here; the machines carry the release CI installs
+      # (taplo 0.10.0, the Tier 0 lint bundle), and the hook checks formatting without rewriting.
+      - id: taplo
+        name: taplo (TOML formatting)
+        entry: taplo fmt --check
+        language: system
+        types: [toml]

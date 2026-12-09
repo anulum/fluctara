@@ -108,7 +108,9 @@ class TestGateRoster:
     def test_browser_files_are_the_files_the_ci_browser_job_runs(self) -> None:
         """The browser gate runs exactly the CI browser-smoke command's files and flags."""
         workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-product-validation.yml").read_text()
-        command = next(line for line in workflow.splitlines() if "pytest tests/e2e/" in line)
+        # Join backslash continuations first, as the shell (and the command-parity audit) does.
+        joined = re.sub(r"\\\n\s*", " ", workflow)
+        command = next(line for line in joined.splitlines() if "pytest tests/e2e/" in line)
         files = [*preflight.BROWSER_TEST_FILES, *preflight.BROWSER_QUALIFICATION_FILES]
         assert re.findall(r"tests/e2e/\w+\.py", command) == files
         _, cmd, _ = preflight.BROWSER_GATE

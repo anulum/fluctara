@@ -14,12 +14,12 @@ measurement_state = "disabled"
 allowed_observation_dimensions = ["day", "page_id", "event_id"]
 allowed_observation_sources = ["approved_first_party_daily_aggregate"]
 prohibited_join_classes = [
-  "account or profile identity",
-  "browser or device identity",
-  "health or clinical data",
-  "physiology or sensor signal",
-  "audio-session history",
-  "payment or support record",
+    "account or profile identity",
+    "browser or device identity",
+    "health or clinical data",
+    "physiology or sensor signal",
+    "audio-session history",
+    "payment or support record",
 ]
 experiments = []
 
@@ -208,7 +208,11 @@ id = "statutory-rights"
 path = "/statutory-rights/"
 indexable = true
 content_owner = "FLUCTARA editorial owner"
-query_groups = ["digital download refund right", "14 day withdrawal digital content", "immediate delivery statutory rights"]
+query_groups = [
+    "digital download refund right",
+    "14 day withdrawal digital content",
+    "immediate delivery statutory rights",
+]
 last_reviewed = 2026-12-03
 review_interval_days = 90
 

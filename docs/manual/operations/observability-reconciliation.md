@@ -48,12 +48,12 @@ The reconciler inserts missing facts, repairs changed facts, removes ghost facts
 
 ## Triage and recovery
 
-1.  Confirm the operator route is intentionally enabled and the configured owner is correct. Do not bypass a disabled or unconfigured response.
-2.  Read `/dashboard` and `/alerts`. Compare the affected domain's durable observation/failure, open-alert, pending-page and projection counts with the authoritative producer.
-3.  Contain the source fault under its own runbook. A local page is evidence, not authority to mutate production sale, download, device or safety controls.
-4.  Supply a complete digest-only snapshot to `/reconcile`. Retry with the same idempotency key only when its bytes are identical.
-5.  Confirm a second exact reconciliation is unchanged, then resolve the alert. If the alert has no page row or a commit fails, keep the incident open and treat the control plane as unhealthy.
-6.  Use `/retention` in bounded batches. Expired observations, resolved alert/page pairs and old reconciliation receipts are eligible. Open alerts, pending pages and current projections are retained.
+1. Confirm the operator route is intentionally enabled and the configured owner is correct. Do not bypass a disabled or unconfigured response.
+2. Read `/dashboard` and `/alerts`. Compare the affected domain's durable observation/failure, open-alert, pending-page and projection counts with the authoritative producer.
+3. Contain the source fault under its own runbook. A local page is evidence, not authority to mutate production sale, download, device or safety controls.
+4. Supply a complete digest-only snapshot to `/reconcile`. Retry with the same idempotency key only when its bytes are identical.
+5. Confirm a second exact reconciliation is unchanged, then resolve the alert. If the alert has no page row or a commit fails, keep the incident open and treat the control plane as unhealthy.
+6. Use `/retention` in bounded batches. Expired observations, resolved alert/page pairs and old reconciliation receipts are eligible. Open alerts, pending pages and current projections are retained.
 
 ## Qualification
 

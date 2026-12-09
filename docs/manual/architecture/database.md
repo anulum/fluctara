@@ -4,7 +4,7 @@ Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined
 
 ## Models
 
-**User & Profile**
+### User & Profile
 
 | Model     | Fields                                                                                                                                                    |
 |-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -12,7 +12,7 @@ Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined
 | `Profile` | `id` (UUID), `user_id` (FK), `birth_date`, `birth_time`, `birth_lat`, `birth_lon`, `iaf` (Individual Alpha Frequency), `chronotype`, `preferences` (JSON) |
 | `Preset`  | `id` (UUID), `user_id` (FK), `name`, `carrier_hz`, `beat_hz`, `noise_type`, `noise_amp`, `params` (JSON)                                                  |
 
-**Session & Biometrics**
+### Session & Biometrics
 
 | Model             | Fields                                                                                                                                                                |
 |-------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -20,14 +20,14 @@ Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined
 | `BiometricRecord` | `id` (UUID), `session_id` (FK), `timestamp`, `hr` (bpm), `hrv_rmssd` (ms), `eeg_delta`, `eeg_theta`, `eeg_alpha`, `eeg_beta`, `eeg_gamma`, `evs_score`, `device_type` |
 | `GroupSession`    | `id` (UUID), `host_id`, `title`, `max_participants`, `status`, `started_at`, `ended_at`                                                                               |
 
-**Clinical**
+### Clinical
 
 | Model             | Fields                                                                                                    |
 |-------------------|-----------------------------------------------------------------------------------------------------------|
 | `ClinicalOutcome` | `id` (UUID), `user_id` (FK), `instrument` (PHQ-9, GAD-7, ISI), `score`, `severity`, `recorded_at`         |
 | `ResearchStudy`   | `id` (UUID), `title`, `pi` (principal investigator), `irb_number`, `phase`, `config` (JSON), `created_at` |
 
-**Privacy & Admin**
+### Privacy & Admin
 
 | Model           | Fields                                                                                                 |
 |-----------------|--------------------------------------------------------------------------------------------------------|
@@ -35,14 +35,14 @@ Fluctara uses SQLAlchemy 2.0 ORM with Alembic migrations. All models are defined
 | `AuditEntry`    | `id` (UUID), `user_id`, `action`, `resource`, `details` (JSON), `ip_address`, `timestamp`              |
 | `Notification`  | `id` (UUID), `user_id` (FK), `channel` (in_app, email, push), `title`, `body`, `is_read`, `created_at` |
 
-**Multi-Tenant**
+### Multi-Tenant
 
 | Model          | Fields                                                                             |
 |----------------|------------------------------------------------------------------------------------|
 | `Tenant`       | `id` (UUID), `slug`, `name`, `plan`, `branding` (JSON), `is_active`, `created_at`  |
 | `TenantMember` | `id` (UUID), `tenant_id` (FK), `user_id` (FK), `role` (member, admin), `joined_at` |
 
-**Analytics & Reporting**
+### Analytics & Reporting
 
 | Model            | Fields                                                                                                    |
 |------------------|-----------------------------------------------------------------------------------------------------------|
@@ -65,7 +65,7 @@ The `GenericStore` table is the backbone of the ORM engines. It provides engine-
 | `created_at`  | DateTime (UTC)     | Creation timestamp                                           |
 | `updated_at`  | DateTime (UTC)     | Last modification timestamp                                  |
 
-**Indices:**
+### Indices
 
 - `(engine, entity_type, entity_id)` — unique lookup, and the target of the upsert
 - `(engine, entity_type)` — listing within an engine

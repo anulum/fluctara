@@ -8,48 +8,48 @@
 
 [files]
 extend-exclude = [
-  # Translations: typos checks English, and these files hold the other languages.
-  "operations/locales/",
-  "src/fluctara/i18n/locales/",
-  # Generated third-party inventories: package, file and licence texts are not ours to spell.
-  "docs/trust/sbom/",
+    # Translations: typos checks English, and these files hold the other languages.
+    "operations/locales/",
+    "src/fluctara/i18n/locales/",
+    # Generated third-party inventories: package, file and licence texts are not ours to spell.
+    "docs/trust/sbom/",
 ]
 
 [default]
 extend-ignore-re = [
-  # Masked secrets in test expectations keep their first characters, e.g. "oaut****".
-  "[A-Za-z]{2,8}\\*{4}",
+    # Masked secrets in test expectations keep their first characters, e.g. "oaut****".
+    "[A-Za-z]{2,8}\\*{4}",
 ]
 
 [default.extend-words]
 # Standards and protocol names.
-COSE = "COSE"  # CBOR Object Signing and Encryption (WebAuthn keys)
-ehr = "ehr"  # electronic health record
-oru = "oru"  # HL7 v2 ORU (observation result) messages
-rto = "rto"  # recovery time objective
-thi = "thi"  # Tinnitus Handicap Inventory
+COSE = "COSE" # CBOR Object Signing and Encryption (WebAuthn keys)
+ehr = "ehr"   # electronic health record
+oru = "oru"   # HL7 v2 ORU (observation result) messages
+rto = "rto"   # recovery time objective
+thi = "thi"   # Tinnitus Handicap Inventory
 # Science and measurement terms.
-hed = "hed"  # Hierarchical Event Descriptors (BIDS)
-plas = "plas"  # SwsPlas, slow-wave-sleep plasticity stimulation
-clas = "clas"  # closed-loop acoustic stimulation
-iit = "iit"  # Integrated Information Theory
-hpe = "hpe"  # Hunt–Pointer–Estévez cone fundamentals
-hsi = "hsi"  # heat strain index
-eit = "eit"  # electrical impedance tomography
-acn = "acn"  # anatomical label in the sensory atlas data
-formant = "formant"  # a vocal-tract resonance
-precessed = "precessed"  # astronomy: moved by precession
+hed = "hed"             # Hierarchical Event Descriptors (BIDS)
+plas = "plas"           # SwsPlas, slow-wave-sleep plasticity stimulation
+clas = "clas"           # closed-loop acoustic stimulation
+iit = "iit"             # Integrated Information Theory
+hpe = "hpe"             # Hunt–Pointer–Estévez cone fundamentals
+hsi = "hsi"             # heat strain index
+eit = "eit"             # electrical impedance tomography
+acn = "acn"             # anatomical label in the sensory atlas data
+formant = "formant"     # a vocal-tract resonance
+precessed = "precessed" # astronomy: moved by precession
 precesses = "precesses"
-ttest = "ttest"  # scipy.stats ttest_* functions
-arange = "arange"  # numpy.arange
-loca = "loca"  # the TrueType 'loca' (glyph location) table
+ttest = "ttest"         # scipy.stats ttest_* functions
+arange = "arange"       # numpy.arange
+loca = "loca"           # the TrueType 'loca' (glyph location) table
 # Devices, coordinate systems and products.
-callibri = "callibri"  # BrainFlow Callibri board
-brite = "brite"  # Artinis Brite fNIRS device
-trak = "trak"  # BIDS CapTrak coordinate system
-certifi = "certifi"  # the Python CA bundle package
-anc = "anc"  # BrainFlow file_anc preset (ancillary channels)
-vai = "vai"  # voice-AI element id prefix in the static console
+callibri = "callibri" # BrainFlow Callibri board
+brite = "brite"       # Artinis Brite fNIRS device
+trak = "trak"         # BIDS CapTrak coordinate system
+certifi = "certifi"   # the Python CA bundle package
+anc = "anc"           # BrainFlow file_anc preset (ancillary channels)
+vai = "vai"           # voice-AI element id prefix in the static console
 # Names in citations, catalogues and bibliographies.
 winn = "winn"
 lins = "lins"
@@ -57,19 +57,19 @@ linz = "linz"
 tennant = "tennant"
 virginis = "virginis"
 scandinavica = "scandinavica"
-numer = "numer"  # Numer. (journal abbreviation)
-comput = "comput"  # Comput. (journal abbreviation)
-portugues = "portugues"  # ASCII native name of Portuguese in the language table
+numer = "numer"               # Numer. (journal abbreviation)
+comput = "comput"             # Comput. (journal abbreviation)
+portugues = "portugues"       # ASCII native name of Portuguese in the language table
 # Short identifiers and fragments with a fixed meaning here.
-iy = "iy"  # y index beside ix and iz
-iz = "iz"  # z index
-pn = "pn"  # tokenised from "PNGs"
-nd = "nd"  # citation id ND_2011
-mis = "mis"  # the prefix in "mis-normalised"
-ba = "ba"  # AB/BA crossover design
-caf = "caf"  # "café" (café) written with an escape
-nore = "nore"  # "ig" + "nore": a marker split on purpose so scanners do not match it
-unparseable = "unparseable"  # an accepted spelling of unparsable
+iy = "iy"                   # y index beside ix and iz
+iz = "iz"                   # z index
+pn = "pn"                   # tokenised from "PNGs"
+nd = "nd"                   # citation id ND_2011
+mis = "mis"                 # the prefix in "mis-normalised"
+ba = "ba"                   # AB/BA crossover design
+caf = "caf"                 # "café" (café) written with an escape
+nore = "nore"               # "ig" + "nore": a marker split on purpose so scanners do not match it
+unparseable = "unparseable" # an accepted spelling of unparsable
 # German in quoted titles and locale strings.
 ist = "ist"
 sie = "sie"

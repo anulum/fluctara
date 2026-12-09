@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Editorial listening workspace guide
 -->
+
 # ARSIS editorial listening
 
 Open **Listen → ARSIS suggestions** (`/arsis`) and sign in. The interface follows your English or Slovak preference. Choose an editorial goal, or leave the goal automatic to use the server's UTC scheduling policy. Optional context starts blank; only values you supply are sent. RMSSD/SDNN use milliseconds, heart rate uses BPM, and the other context inputs use 0–100. A supplied zero remains zero.

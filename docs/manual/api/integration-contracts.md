@@ -5,6 +5,7 @@
 <!-- ORCID: 0009-0009-3560-0851 -->
 <!-- Contact: www.anulum.li | protoscience@anulum.li -->
 <!-- Fluctara — Tenant-bound service integration contracts -->
+
 # Service integration contracts
 
 This API negotiates a read-only contract for an account-owned tenant. It does

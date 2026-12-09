@@ -2,7 +2,7 @@
 
 Fluctara is a dual-language system: **Rust** handles all numerical computation (audio synthesis, signal processing, SCPN physics), while **Python** provides the API layer, device integrations, and orchestration logic. The two are bridged via PyO3/maturin.
 
-**System Statistics**
+## System Statistics
 
 |                 |                                                           |
 |-----------------|-----------------------------------------------------------|
@@ -28,10 +28,10 @@ This separation means the Rust core can be tested independently with `cargo test
 
 A typical API request flows through:
 
-1.  **FastAPI middleware stack** (security headers → input validation → rate limiting → CORS → access logging → request ID injection)
-2.  **Route handler** in `src/fluctara/api/v1/<domain>.py` — validates Pydantic request model, calls the appropriate engine
-3.  **Engine** — either in-memory (`<domain>/engine.py`) or ORM-backed (`<domain>/orm_engine.py`). May invoke Rust via the PyO3 bridge for computation-heavy operations.
-4.  **Response** — Pydantic response model serialised to JSON
+1. **FastAPI middleware stack** (security headers → input validation → rate limiting → CORS → access logging → request ID injection)
+2. **Route handler** in `src/fluctara/api/v1/<domain>.py` — validates Pydantic request model, calls the appropriate engine
+3. **Engine** — either in-memory (`<domain>/engine.py`) or ORM-backed (`<domain>/orm_engine.py`). May invoke Rust via the PyO3 bridge for computation-heavy operations.
+4. **Response** — Pydantic response model serialised to JSON
 
 For real-time streaming, the WebSocket handlers in `src/fluctara/ws/` maintain persistent connections with JSON message frames.
 
@@ -50,24 +50,26 @@ This design ensures the system can run in minimal environments (e.g., CI, Docker
 
 The Python package follows domain-driven design. Each domain gets its own package under `src/fluctara/`:
 
-    src/fluctara/
-    ├── server.py              # FastAPI app factory
-    ├── config.py              # Runtime configuration
-    ├── cli.py                 # CLI entry point
-    ├── api/v1/                # API modules
-    │   ├── registry.py        # LazyRouter registry (REST + WS)
-    │   ├── auth.py
-    │   ├── audio.py
-    │   └── ...
-    ├── ws/                    # WebSocket handlers (15 files)
-    ├── db/                    # SQLAlchemy models + migrations
-    ├── middleware/             # Security, rate limiting, CORS
-    ├── devices/               # device catalogue and adapters
-    ├── <domain>/              # One per domain (60+ packages)
-    │   ├── engine.py          # In-memory engine
-    │   ├── orm_engine.py      # ORM-backed persistent engine
-    │   └── ...
-    └── static/                # Landing page assets
+```text
+src/fluctara/
+├── server.py              # FastAPI app factory
+├── config.py              # Runtime configuration
+├── cli.py                 # CLI entry point
+├── api/v1/                # API modules
+│   ├── registry.py        # LazyRouter registry (REST + WS)
+│   ├── auth.py
+│   ├── audio.py
+│   └── ...
+├── ws/                    # WebSocket handlers (15 files)
+├── db/                    # SQLAlchemy models + migrations
+├── middleware/             # Security, rate limiting, CORS
+├── devices/               # device catalogue and adapters
+├── <domain>/              # One per domain (60+ packages)
+│   ├── engine.py          # In-memory engine
+│   ├── orm_engine.py      # ORM-backed persistent engine
+│   └── ...
+└── static/                # Landing page assets
+```
 
 Each domain package typically contains:
 
@@ -79,8 +81,8 @@ Each domain package typically contains:
 
 `create_app()` in `src/fluctara/server.py` builds the FastAPI application:
 
-1.  Instantiates `FastAPI` with project metadata
-2.  Assembles the [HTTP middleware stack](middleware.md), with authentication before account quota enforcement.
-3.  Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
-4.  Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report
-5.  Mounts static files at `/static` if available
+1. Instantiates `FastAPI` with project metadata
+2. Assembles the [HTTP middleware stack](middleware.md), with authentication before account quota enforcement.
+3. Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
+4. Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report
+5. Mounts static files at `/static` if available

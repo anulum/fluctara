@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — TOML formatting (taplo): its default style, wrapped at 120 columns
+
+[formatting]
+# Four-space indentation, as the Cargo and Python manifests are written. The Rust manifests are
+# inputs to the reproducible WebAssembly build's recorded fingerprint, so they keep their bytes.
+indent_string = "    "
+# Arrays wrap past 120 columns, the limit the YAML and the docs keep.
+column_width = 120
+# A multi-line array, such as one workspace member per line, stays multi-line.
+array_auto_collapse = false

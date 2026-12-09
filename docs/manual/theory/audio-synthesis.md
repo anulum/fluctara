@@ -31,10 +31,10 @@ Isochronic tones use amplitude modulation rather than binaural interference. A c
 
 **Envelope construction:**
 
-1.  Compute the pulse period: $T = 1 / f_{\text{pulse}}$.
-2.  The "on" fraction is the duty cycle $d \in [0, 1]$.
-3.  During the "on" phase, the envelope ramps up with a raised cosine over `edge_samples`, holds at 1.0, then ramps down.
-4.  During the "off" phase, the envelope is 0.
+1. Compute the pulse period: $T = 1 / f_{\text{pulse}}$.
+2. The "on" fraction is the duty cycle $d \in [0, 1]$.
+3. During the "on" phase, the envelope ramps up with a raised cosine over `edge_samples`, holds at 1.0, then ramps down.
+4. During the "off" phase, the envelope is 0.
 
 **Parameters:**
 
@@ -86,10 +86,10 @@ This reaches $\pm 655.82\;\mu\text{s}$ at $\theta = \pm 90^\circ$ and $0\;\mu\te
 
 The final audio output combines multiple layers:
 
-1.  **Carrier tone** (binaural or isochronic)
-2.  **Noise layer** (selected colour, mixed at `noise_amp`)
-3.  **Optional spatial processing** (Woodworth spherical ITD fractional-delay ring and frequency-dependent ILD)
-4.  **Ramp envelope** (fade-in at session start, fade-out at end)
+1. **Carrier tone** (binaural or isochronic)
+2. **Noise layer** (selected colour, mixed at `noise_amp`)
+3. **Optional spatial processing** (Woodworth spherical ITD fractional-delay ring and frequency-dependent ILD)
+4. **Ramp envelope** (fade-in at session start, fade-out at end)
 
 Mixing produces floating-point PCM; master gain and relative loudness compensation are not peak limiters. The route layer validates and encodes supported output as WAV at 8–192 kHz in 16-bit or 24-bit PCM or 32-bit float. The `/api/v1/audio` generators render and encode one block of 65 536 frames at a time, so their memory does not grow with the duration; a render whose data would exceed the 4 GiB size field of a WAV file is refused before admission.
 

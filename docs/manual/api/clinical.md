@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Clinical API
 -->
+
 # Clinical Outcomes, Certification & Validation
 
 This page documents three related API modules that cover clinical functionality: outcome tracking, regulatory certification, and study-level validation with statistical analysis.

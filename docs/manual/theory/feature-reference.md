@@ -141,11 +141,11 @@ Factors (Klimesch 1999):
 
 `FrequencyController` adjusts the beat frequency mid-session from measured biometrics:
 
-1.  Measure HRV coherence (0–1) every 5 seconds
-2.  Compute error: `target_coherence − measured`
-3.  PID controller with anti-windup → frequency delta
-4.  Clamp each PID step to ±2 Hz and the resulting beat to 0.5–40 Hz
-5.  Apply to beat frequency in real time
+1. Measure HRV coherence (0–1) every 5 seconds
+2. Compute error: `target_coherence − measured`
+3. PID controller with anti-windup → frequency delta
+4. Clamp each PID step to ±2 Hz and the resulting beat to 0.5–40 Hz
+5. Apply to beat frequency in real time
 
 The same controller is also used by `ClosedLoopCoordinator` when the Rust-backed rule engine emits an explicit frequency outcome (`param_index = 0`). That keeps biometric PID adaptation and rule-driven adaptation on one clamped, recorded path instead of maintaining a separate inline coordinator clamp.
 
@@ -185,9 +185,9 @@ where $t_{min}$ = minutes since wake, and $C(t)$ is a circadian envelope peaking
 
 **Reference:** Kleitman, N. "Basic rest-activity cycle — 22 years later," *Sleep*, 1982.
 
-# Wave 2: Advanced Signal Metrics
+## Wave 2: Advanced Signal Metrics
 
-## Spectral Entropy — Power Distribution
+### Spectral Entropy — Power Distribution
 
 **Module:** `fluctara-signal/eeg.rs`
 
@@ -197,7 +197,7 @@ $$H_s = -\sum_{k} p_k \log_2 p_k, \quad p_k = \frac{P(f_k)}{\sum_j P(f_j)}$$
 
 **Reference:** Viertio-Oja, H. et al. "Description of the Entropy algorithm as applied in the Datex-Ohmeda S/5 Entropy Module," *Acta Anaesthesiologica Scandinavica*, 2004.
 
-## Permutation Entropy — Ordinal Complexity
+### Permutation Entropy — Ordinal Complexity
 
 **Module:** `fluctara-signal/eeg.rs`
 
@@ -209,7 +209,7 @@ where $\pi$ are ordinal patterns of order m, normalised to \[0, 1\].
 
 **Reference:** Bandt, C. & Pompe, B. "Permutation entropy: A natural complexity measure for time series," *Physical Review Letters*, 2002.
 
-## 1/f Spectral Slope — Power-Law Exponent
+### 1/f Spectral Slope — Power-Law Exponent
 
 **Module:** `fluctara-signal/eeg.rs`
 
@@ -217,7 +217,7 @@ Log-log regression over inclusive 1–40 Hz with power>1e-30. Fewer than three b
 
 **Reference:** Voytek, B. et al. "Age-related changes in 1/f neural electrophysiological noise," *Journal of Neuroscience*, 2015.
 
-## Phase-Locking Value (PLV)
+### Phase-Locking Value (PLV)
 
 **Module:** `fluctara-signal/coherence.rs`
 
@@ -229,7 +229,7 @@ For finite aligned phase samples, constant phase offset gives PLV=1; a balanced 
 
 **Reference:** Lachaux, J.-P. et al. "Measuring phase synchrony in brain signals," *Human Brain Mapping*, 1999.
 
-## Respiratory Sinus Arrhythmia (RSA)
+### Respiratory Sinus Arrhythmia (RSA)
 
 **Module:** `fluctara-signal/hrv.rs`
 
@@ -237,7 +237,7 @@ Here RSA is sample SD in ms after linear 4 Hz RR resampling and forward/backward
 
 **Reference:** Porges, S.W. "The polyvagal perspective," *Biological Psychology*, 2007.
 
-## Multi-Type EEG Artifact Classifier
+### Multi-Type EEG Artifact Classifier
 
 **Module:** `fluctara-signal/eeg.rs`
 
@@ -250,9 +250,9 @@ Classifies EEG segments as Clean, Blink, Muscle, or Movement:
 
 Movement has priority. Below 32 samples or at non-radix-2 lengths, the remaining classifier uses only peak-to-peak>150 µV for Blink. Empty data is Clean; spectral Blink uses inclusive 0.5–4 Hz and Muscle inclusive 30–100 Hz. Clean means no rule triggered, not qualified acquisition.
 
-# Wave 2: Domain Intelligence
+## Wave 2: Domain Intelligence
 
-## Population-Prior Exposure Projection
+### Population-Prior Exposure Projection
 
 **Module:** `intelligence/dose_response.py`
 
@@ -262,7 +262,7 @@ where D is model-defined exposure (observed response score × duration), and D�
 
 Early-versus-recent response comparison is exposed as an uncontrolled carryover diagnostic. A reduced recent mean may reflect context, adherence, noise, regression to the mean, habituation, or carryover; it is not a causal tolerance result.
 
-## Washout Period Tracker
+### Washout Period Tracker
 
 **Module:** `intelligence/washout.py`
 
@@ -270,13 +270,13 @@ Estimates personal entrainment half-life from post-session baseline decay measur
 
 This observation-fitted washout estimate is separate from the exposure projection's unfitted population-prior decay interval.
 
-## Reproducibility Coefficient
+### Reproducibility Coefficient
 
 **Module:** `intelligence/reproducibility.py`
 
 Inverted coefficient of variation: R = 1 − CV. Range 0–1 where 1 = perfectly consistent response. Recommends protocol rotation when R \< 0.4.
 
-## HRV-derived autonomic-state estimation
+### HRV-derived autonomic-state estimation
 
 **Module:** `protocols/polyvagal.py`
 
@@ -290,13 +290,13 @@ The state labels follow the polyvagal frame, but the estimate is defined by the 
 
 **Reference:** Porges, S.W. *The Polyvagal Theory*, Norton, 2011.
 
-## Sleep Debt Accumulator
+### Sleep Debt Accumulator
 
 **Module:** `sleep/suite.py`
 
 Borbély two-process inspired tracker. Deficits accumulate, recovery is partial (70% of surplus sleep counts). Adjusts entrainment intensity for sleep-deprived users.
 
-## Neural Efficiency Index
+### Neural Efficiency Index
 
 **Module:** `intelligence/effectiveness.py`
 
@@ -304,19 +304,19 @@ $$\text{NEI} = \frac{\text{EVS}}{P_{rms} \times (t / 60)} \times 10$$
 
 Higher = user needs less stimulus for same effect. Tracks learning progression over sessions.
 
-# Wave 3: Cross-Domain Discovery
+## Wave 3: Cross-Domain Discovery
 
-## Insight Discovery
+### Insight Discovery
 
 **Module:** `intelligence/discovery.py`
 
 Automated cross-domain correlation analysis across five dimensions simultaneously:
 
-1.  **Session spacing × benefit** — applies learning science's spacing effect (Cepeda et al. 2006) to entrainment. Finds optimal inter-session interval per user.
-2.  **Time-of-day × EVS response** — builds per-user circadian entrainment acrophase. Fits hour → EVS surface to find peak and trough times.
-3.  **Pre-session HRV × outcome** — stratifies dose-response by autonomic baseline. Tests if vagal tone gates entrainment effectiveness (Thayer & Lane 2000).
-4.  **Streak habituation** — detects declining EVS within consecutive session streaks. Recommends rest days when cortical following response decays.
-5.  **Frequency response** — identifies user's best-responding brainwave band. Maps beat_hz → EVS to find personal sweet spot.
+1. **Session spacing × benefit** — applies learning science's spacing effect (Cepeda et al. 2006) to entrainment. Finds optimal inter-session interval per user.
+2. **Time-of-day × EVS response** — builds per-user circadian entrainment acrophase. Fits hour → EVS surface to find peak and trough times.
+3. **Pre-session HRV × outcome** — stratifies dose-response by autonomic baseline. Tests if vagal tone gates entrainment effectiveness (Thayer & Lane 2000).
+4. **Streak habituation** — detects declining EVS within consecutive session streaks. Recommends rest days when cortical following response decays.
+5. **Frequency response** — identifies user's best-responding brainwave band. Maps beat_hz → EVS to find personal sweet spot.
 
 Each analysis yields a `DiscoveryInsight` with:
 
@@ -325,7 +325,7 @@ Each analysis yields a `DiscoveryInsight` with:
 - `actionable` flag
 - `recommendation` (natural language)
 
-## Session Context Model
+### Session Context Model
 
 **Module:** `intelligence/session_context.py`
 
@@ -342,7 +342,7 @@ Pre-session readiness score (0–100) from six weighted dimensions:
 
 Readiness score maps to five recommendation tiers from "Excellent conditions" through "Not recommended — significant fatigue detected."
 
-## Heart-Brain Coherence
+### Heart-Brain Coherence
 
 **Module:** `fluctara-signal/coherence.rs`
 
@@ -356,7 +356,7 @@ where $r_{\tau} = \text{Pearson}(\text{RR}[:-\tau],\, \alpha[\tau:])$.
 
 **Reference:** Park, H.-D. et al. "Spontaneous fluctuations in neural responses to heartbeats predict visual detection," *Nature Neuroscience*, 2014.
 
-# Summary: Feature Count by Wave
+## Summary: Feature Count by Wave
 
 | Wave      | Features | Rust                                                                            | Python                                                                            | Tests               |
 |-----------|----------|---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|---------------------|

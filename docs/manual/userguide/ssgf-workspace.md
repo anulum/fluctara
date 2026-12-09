@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Experimental geometry workbench guide
 -->
+
 # Geometry lab
 
 Sign in and open **Practice → Geometry lab** (`/ssgf`). The compiled SSGF

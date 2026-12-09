@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Native audio contracts
 -->
+
 # Native audio contracts
 
 `fluctara-audio` owns deterministic synthesis, ambient rendering, signal-quality

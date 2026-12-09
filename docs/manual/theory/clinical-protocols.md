@@ -33,10 +33,10 @@ These protocols target vagal afferent pathways through specific audio frequency 
 
 **Modes:**
 
-1.  **SSP-inspired** — Safe and Sound Protocol–inspired listening therapy using frequency-modulated carriers that emphasise the speech prosody range (250–1000 Hz), targeting the ventral vagal complex.
-2.  **Low frequency** — Sub-40 Hz modulation targeting the auricular branch of the vagus nerve.
-3.  **Anti-stress** — Emphasis on parasympathetic activation via slow modulation (0.1 Hz) synchronised with resonance breathing.
-4.  **Anti-inflammatory** — Targeting the cholinergic anti-inflammatory pathway through specific pulse-rate modulation.
+1. **SSP-inspired** — Safe and Sound Protocol–inspired listening therapy using frequency-modulated carriers that emphasise the speech prosody range (250–1000 Hz), targeting the ventral vagal complex.
+2. **Low frequency** — Sub-40 Hz modulation targeting the auricular branch of the vagus nerve.
+3. **Anti-stress** — Emphasis on parasympathetic activation via slow modulation (0.1 Hz) synchronised with resonance breathing.
+4. **Anti-inflammatory** — Targeting the cholinergic anti-inflammatory pathway through specific pulse-rate modulation.
 
 **API endpoint:** `POST /api/v1/protocols/vagus/start`
 

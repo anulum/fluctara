@@ -27,10 +27,10 @@ Body/sensory corrections use `POST /api/v1/body-profile/revisions`. A correction
 
 `POST /api/v1/privacy/sovereignty/field-deletions` accepts one domain, `body_profile` or `context_profile`, an idempotency key, the exact expected revision, and one or more reviewed field identifiers. In one database transaction the service:
 
-1.  removes each selected value from every retained encrypted revision or event;
-2.  recomputes the digest chain;
-3.  advances the source revision with a reset record; and
-4.  writes a value-free tombstone binding the previous and resulting digests.
+1. removes each selected value from every retained encrypted revision or event;
+2. recomputes the digest chain;
+3. advances the source revision with a reset record; and
+4. writes a value-free tombstone binding the previous and resulting digests.
 
 An exact replay returns the original result. Reusing an idempotency key with different input, submitting a stale revision, or naming an unknown field fails closed. Tombstones keep field identifiers and integrity metadata, never the deleted values.
 

@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Service Health Metrics and Service-Level Objectives
 -->
+
 # Service Health Metrics and SLOs
 
 When `FLUCTARA_METRICS_ENABLED=1` is set and the optional `prometheus-client` dependency is installed, Fluctara exposes a Prometheus exposition payload on `GET /metrics` backed by a private `MetricsRegistry` (`src/fluctara/telemetry/metrics.py`), a pure-ASGI `MetricsMiddleware` (`src/fluctara/telemetry/http_middleware.py`), and runtime health collectors (`src/fluctara/telemetry/collectors.py`).

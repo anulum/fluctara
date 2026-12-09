@@ -71,9 +71,10 @@ A snapshot appears only when the window is full, the update interval has elapsed
 ## Composite score
 
 $$\text{EVS} = 40 \cdot \min(\text{relative\_increase}, 1)
-  + 30 \cdot \text{peak\_alignment}
-  + 20 \cdot \min(\text{band\_dominance}, 1)
-  + 10 \cdot \text{temporal\_consistency}$$
+
++ 30 \cdot \text{peak\_alignment}
++ 20 \cdot \min(\text{band\_dominance}, 1)
++ 10 \cdot \text{temporal\_consistency}$$
 
 clamped to [0, 100]. Signal quality does not enter the score; it lowers `confidence` and therefore `is_verified`. Without a baseline the relative-increase term is zero and the score cannot exceed 60.
 

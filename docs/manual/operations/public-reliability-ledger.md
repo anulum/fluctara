@@ -16,10 +16,12 @@ Revision one has no predecessor. Every later revision supplies the previous revi
 
 Build and validate the exact static output with:
 
-    python tools/public_reliability_site.py build \
-      --publication docs/site/data/public_reliability.json --site docs/site
-    python tools/public_reliability_site.py validate \
-      --publication docs/site/data/public_reliability.json --site docs/site
-    python tools/public_site_gate.py --site docs/site
+```bash
+python tools/public_reliability_site.py build \
+  --publication docs/site/data/public_reliability.json --site docs/site
+python tools/public_reliability_site.py validate \
+  --publication docs/site/data/public_reliability.json --site docs/site
+python tools/public_site_gate.py --site docs/site
+```
 
 Schema validation uses `schemas/fluctara.public-reliability-publication.v1.schema.json`. Enabling a projection, publishing incident content, deploying the site, or changing the repository's visibility remains a separate owner-authorised action.

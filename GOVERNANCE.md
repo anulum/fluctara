@@ -11,6 +11,7 @@ External contributions are welcome via pull requests. All PRs require review and
 ## Licensing
 
 Fluctara is dual-licensed:
+
 - **Open source**: AGPL-3.0-or-later (see [LICENSE](LICENSE))
 - **Commercial**: Available for proprietary use — contact protoscience@anulum.li
 

@@ -144,6 +144,7 @@ Required under Art. 12 nDSG (Swiss Federal Act on Data Protection).
 ## Data Protection Impact Assessment (DPIA)
 
 A DPIA is recommended under Art. 22 nDSG due to:
+
 - Large-scale processing of health data (besonders schützenswerte Personendaten)
 - Biometric data processing (EEG, heart rate, HRV)
 - Profiling for personalisation (chronotype, IAF calibration)
@@ -155,6 +156,7 @@ A DPIA is recommended under Art. 22 nDSG due to:
 ## Review Schedule
 
 This record is reviewed and updated:
+
 - When new data categories are introduced
 - When new sub-processors are added
 - At minimum every 12 months

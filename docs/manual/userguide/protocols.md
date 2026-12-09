@@ -93,20 +93,20 @@ Returns the detected peak alpha frequency for the individual user.
 
 **Morning focus protocol:**
 
-1.  Breath pacer (5 min, 6 bpm) — parasympathetic activation
-2.  Alpha entrainment (10 min, IAF) — calm alertness
-3.  Beta entrainment (15 min, 16 Hz) — active focus
+1. Breath pacer (5 min, 6 bpm) — parasympathetic activation
+2. Alpha entrainment (10 min, IAF) — calm alertness
+3. Beta entrainment (15 min, 16 Hz) — active focus
 
 **Evening wind-down:**
 
-1.  Alpha entrainment (10 min) — transition from work
-2.  Theta entrainment (10 min, 6 Hz) — deep relaxation
-3.  Delta entrainment (10 min, 2 Hz) — sleep preparation
+1. Alpha entrainment (10 min) — transition from work
+2. Theta entrainment (10 min, 6 Hz) — deep relaxation
+3. Delta entrainment (10 min, 2 Hz) — sleep preparation
 
 **Clinical session:**
 
-1.  HRV coherence training (10 min) — establish baseline coherence
-2.  Gamma protocol (60 min) — clinical stimulation
-3.  Post-session PHQ-9 assessment
+1. HRV coherence training (10 min) — establish baseline coherence
+2. Gamma protocol (60 min) — clinical stimulation
+3. Post-session PHQ-9 assessment
 
 See [Tutorial: Clinical Protocol Session](../tutorials/clinical-protocol.md) for the full clinical workflow.

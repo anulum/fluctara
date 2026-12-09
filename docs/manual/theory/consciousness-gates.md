@@ -14,53 +14,53 @@ The TCBO computes the H1 persistence of the EEG phase-space embedding — a meas
 
 ### Pipeline
 
-1.  **Delay embedding** (Takens' theorem):
+1. **Delay embedding** (Takens' theorem):
 
-    Multi-channel EEG signals are embedded into a higher-dimensional phase space using time-delay coordinates:
+   Multi-channel EEG signals are embedded into a higher-dimensional phase space using time-delay coordinates:
 
-    $$\mathbf{x}(t) = \bigl[s(t),\; s(t - \tau),\; s(t - 2\tau),\; \ldots,\; s(t - (d-1)\tau)\bigr]$$
+   $$\mathbf{x}(t) = \bigl[s(t),\; s(t - \tau),\; s(t - 2\tau),\; \ldots,\; s(t - (d-1)\tau)\bigr]$$
 
-    Default parameters:
+   Default parameters:
 
-    - Embedding dimension $d = 3$
-    - Time delay $\tau = 1$ sample
+   - Embedding dimension $d = 3$
+   - Time delay $\tau = 1$ sample
 
-2.  **Sliding window extraction:**
+2. **Sliding window extraction:**
 
-    A window of embedded points forms the input point cloud for topological analysis.
+   A window of embedded points forms the input point cloud for topological analysis.
 
-3.  **H1 persistence:**
+3. **H1 persistence:**
 
-    The engine computes exact Vietoris–Rips persistent homology of the embedded window (`vietoris_rips.rs`): H0 bars from Kruskal's minimum spanning tree, H1 pairs from the standard column reduction of the dimension-2 boundary matrix over $\mathbb{Z}/2$ (the clearing / twist argument of Chen & Kerber 2011 makes the standalone reduction yield the full filtration's pairs). The score is the lifetime of the most persistent loop:
+   The engine computes exact Vietoris–Rips persistent homology of the embedded window (`vietoris_rips.rs`): H0 bars from Kruskal's minimum spanning tree, H1 pairs from the standard column reduction of the dimension-2 boundary matrix over $\mathbb{Z}/2$ (the clearing / twist argument of Chen & Kerber 2011 makes the standalone reduction yield the full filtration's pairs). The score is the lifetime of the most persistent loop:
 
-    $$s_{H1} = \max_{(b,d) \,\in\, \mathrm{Dgm}_1} (d - b)$$
+   $$s_{H1} = \max_{(b,d) \,\in\, \mathrm{Dgm}_1} (d - b)$$
 
-    with $s_{H1} = 0$ when no loop exists or none outlives the `persistence_threshold`. A loop-shaped limit cycle scores high; a filled noise blob scores near zero. Clouds larger than `subsample_max` (default 100) are uniformly subsampled first — the exact reduction is $O(n^3)$ and fills in on loop-dense data. (Earlier releases used a radial-spread proxy here; it is gone.)
+   with $s_{H1} = 0$ when no loop exists or none outlives the `persistence_threshold`. A loop-shaped limit cycle scores high; a filled noise blob scores near zero. Clouds larger than `subsample_max` (default 100) are uniformly subsampled first — the exact reduction is $O(n^3)$ and fills in on loop-dense data. (Earlier releases used a radial-spread proxy here; it is gone.)
 
-4.  **Logistic gate function:**
+4. **Logistic gate function:**
 
-    The H1 persistence score is squashed through a logistic sigmoid:
+   The H1 persistence score is squashed through a logistic sigmoid:
 
-    $$p_{H1}(t) = \frac{1}{1 + \exp\!\bigl(-\beta \cdot (s_{H1} - s_0)\bigr)}$$
+   $$p_{H1}(t) = \frac{1}{1 + \exp\!\bigl(-\beta \cdot (s_{H1} - s_0)\bigr)}$$
 
-    Parameters:
+   Parameters:
 
-    | Symbol      | Value | Meaning                          |
-    |-------------|-------|----------------------------------|
-    | $\beta$     | 8.0   | Steepness of the gate transition |
-    | $s_0$       | 0.0   | Threshold centre                 |
-    | $\tau_{H1}$ | 0.72  | Consciousness gate threshold     |
+   | Symbol      | Value | Meaning                          |
+   |-------------|-------|----------------------------------|
+   | $\beta$     | 8.0   | Steepness of the gate transition |
+   | $s_0$       | 0.0   | Threshold centre                 |
+   | $\tau_{H1}$ | 0.72  | Consciousness gate threshold     |
 
-5.  **Gate decision:**
+5. **Gate decision:**
 
-    $$\begin{aligned}
-    \text{gate\_open} = \begin{cases}
-      \textbf{true}  & \text{if } p_{H1} > 0.72 \\
-      \textbf{false} & \text{otherwise}
-    \end{cases}
-    \end{aligned}$$
+   $$\begin{aligned}
+   \text{gate\_open} = \begin{cases}
+     \textbf{true}  & \text{if } p_{H1} > 0.72 \\
+     \textbf{false} & \text{otherwise}
+   \end{cases}
+   \end{aligned}$$
 
-    When the gate opens, the SCPN system enters a regime where higher-order feedback loops (L16 closure, PGBO geometry writes) are activated.
+   When the gate opens, the SCPN system enters a regime where higher-order feedback loops (L16 closure, PGBO geometry writes) are activated.
 
 ## PGBO — Phase → Geometry Bridge Operator
 
@@ -93,7 +93,8 @@ Properties of $h_{\mu\nu}$:
 An optional **traceless projection** isolates shear effects from volumetric changes:
 
 $$h^{\text{TL}}_{\mu\nu} = h_{\mu\nu}
-  - \frac{1}{N} \text{tr}(h) \cdot \delta_{\mu\nu}$$
+
+- \frac{1}{N} \text{tr}(h) \cdot \delta_{\mu\nu}$$
 
 ### Parameters
 

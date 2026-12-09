@@ -35,6 +35,7 @@ These are accepted, tracked, and owner-gated — not silently absent:
 ## Adversaries and controls
 
 ### A1 — Anonymous internet caller
+
 Controls: the global `AuthMiddleware` rejects any request to a non-exempt
 path without a valid bearer/cookie token with 401 before it reaches a
 handler — the primary control (exempt set is small and deliberate: health,
@@ -56,6 +57,7 @@ that declares no length is refused at the cap instead of being buffered whole); 
 (HSTS on); TLS via Caddy with automatic ACME certificates.
 
 ### A2 — Authenticated cross-tenant abuser (BOLA/IDOR)
+
 Controls: owner-scoped reads/writes (foreign or unknown ids are
 indistinguishable 404s), per-caller namespaces for caller-chosen ids (keyed
 `(user_id, resource_id)` — kills squatting and existence oracles), OAuth
@@ -63,12 +65,14 @@ callbacks are refused with 501 and create no token. Regression-pinned by dedicat
 suites per module. Residual: G3 candidates above.
 
 ### A3 — Webhook forger / machine ingress
+
 Controls: Terra webhook is fail-closed — absent signing secret raises
 `WebhookConfigurationError` → 503 (server misconfig), present secret
 requires a matching HMAC-SHA256 or the payload is rejected 400 before any
 processing. Pinned by unit + integration tests with genuine HMACs.
 
 ### A4 — Supply-chain (compromised dependency or action)
+
 Controls: every GitHub Action SHA-pinned (tag-resolved and verified at
 source); CI installs are hash-locked (`requirements-ci-py3.{11,12,13}.txt`,
 `--require-hashes`); `Cargo.lock` committed; `pip-audit` + `cargo audit` +
@@ -78,11 +82,13 @@ auto-merged; fleet Tier-0 rule: version pins/digests verified at source
 before landing.
 
 ### A5 — Network MitM
+
 Controls: TLS enforced (HSTS), Caddy-managed ACME certificates, webhook HMAC
 independent of transport. Internal traffic is same-host (uvicorn on 127.0.0.1
 behind Caddy).
 
 ### A6 — Host compromise / operational failure
+
 Controls: root-only env file for secrets, non-root service user
 (`fluctara`), a manual host snapshot before risky deploys while the
 scheduled dump is paused, Alembic run only under the service environment and
@@ -92,6 +98,7 @@ live mail). Residual: single-host deployment — availability is best-effort
 (one VPS, no HA), accepted at this stage.
 
 ### A7 — Malicious or careless contributor
+
 Controls: trunk-based with local gate chain (`tools/preflight.py` mirrors
 CI: pre-commit, ruff, mypy src-strict, bandit, pytest including the TestClient
 end-to-end files, the real-browser smoke with skips treated as failures, cargo
@@ -103,6 +110,7 @@ gitleaks v8.30.1 on every push and proves a planted token still fails it, and
 the tracked pre-commit hook scans each staged change with the same rules.
 
 ### A8 — Client-local opt-in acoustic breath capture (`/breathe`)
+
 - **Covert or lingering microphone capture during navigation/errors:** Mitigated
   by explicit opt-in activation (`video: false`) and a single `AbortSignal`-backed
   startup/session lifetime across `getUserMedia`, `AudioContext` construction,
@@ -121,6 +129,7 @@ the tracked pre-commit hook scans each staged change with the same rules.
   pacer cadence adaptation to ±15% macro tempo only.
 
 ## Out of scope
+
 Frontend repo internals beyond documented client-backend and SensorBus trust
 boundaries, user-device OS security, third-party device-cloud breaches
 (no device-cloud client is wired today: OAuth callbacks are refused with 501,
@@ -128,5 +137,6 @@ no provider token is exchanged or held, and Dexcom credentials are never
 accepted; Terra reaches the server only through signed inbound webhooks).
 
 ## Review cadence
+
 Re-review on: any new ingress (webhook/OAuth provider), any change to auth
 middleware or deps, the mock-PHI capstone landing, first public release.

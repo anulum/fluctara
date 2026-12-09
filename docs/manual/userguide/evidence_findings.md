@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Finding workspace user guide
 -->
+
 # Finding Workspace
 
 Open **Evidence findings** from Create & explore or Discover and sign in. This

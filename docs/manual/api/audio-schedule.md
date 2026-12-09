@@ -15,7 +15,6 @@ The app exports the returned week as an iCalendar file with `VALARM` entries. Th
 
 Preferences live in owner-scoped, sealed `GenericStore` rows. The generic rights adapter exports and erases them with the account's other records. Tracker readings are read from that same caller only and are not copied into the schedule store.
 
-
-### Solar day timing & Kleitman 90-minute BRAC ultradian blocks
+## Solar day timing & Kleitman 90-minute BRAC ultradian blocks
 
 `SchedulePreferences` accepts optional paired geographic coordinates (`latitude` in `[-90, 90]`, `longitude` in `[-180, 180]`; supplying only one is rejected with `422`). `GET /api/v1/schedule/week` accepts optional `include_brac` (default `true`; `false` returns `ultradian_days: []`) and optional paired `latitude`/`longitude` query overrides (unpaired rejected with `422`). When enabled, `ultradian_days` spans seven local-timezone days with deterministic Kleitman 90-minute Basic Rest-Activity Cycle (`70 min` focus / `20 min` recovery / `60 min` pre-sleep wind-down) blocks and, when coordinates are provided, apparent sunrise, solar noon, sunset, and daylight windows computed by `fluctara.cosmic.solar_day` (Meeus/NOAA `90.833°` apparent zenith; civil twilight is not emitted). Both ordinary listening slots and BRAC blocks follow the same DST rule: nonexistent spring-forward wall times are skipped rather than silently shifted, while autumn fall-back transitions preserve exact elapsed durations.

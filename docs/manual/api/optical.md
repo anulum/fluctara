@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Optical fNIRS and HD-DOT API Reference
 -->
+
 # Optical fNIRS and HD-DOT
 
 **Modules:** `src/fluctara/devices/optical/`, `src/fluctara/research/bids_nirs.py`, `src/fluctara/research/bids_nirs_validation.py`, `src/fluctara/api/v1/optical.py`

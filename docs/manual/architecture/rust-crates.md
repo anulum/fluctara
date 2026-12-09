@@ -37,31 +37,33 @@ Shared dependencies: `libm`, `num-complex`, `rand`, `serde`, `serde_json`, `this
 
 ## Dependency Graph
 
-    fluctara-python ─┬── fluctara-physics ────── fluctara-types
-                     ├── fluctara-signal ─────── num-complex
-                     ├── fluctara-audio ──────── fluctara-onnx (feature native) ── ort
-                     ├── fluctara-entrainment (standard library only)
-                     ├── fluctara-evs ─────────┬─ fluctara-signal
-                     │                         └─ fluctara-types
-                     ├── fluctara-ssgf ────────┬─ fluctara-physics
-                     │                         └─ fluctara-types
-                     ├── fluctara-consciousness ── fluctara-types
-                     ├── fluctara-closedloop ──┬─ fluctara-signal
-                     │                         ├─ fluctara-entrainment
-                     │                         └─ fluctara-types
-                     ├── fluctara-sc ──────────── fluctara-types
-                     ├── fluctara-llm ─────────┬─ fluctara-types
-                     │                         └─ fluctara-onnx ── ort
-                     └── fluctara-core ────────── fluctara-types
+```text
+fluctara-python ─┬── fluctara-physics ────── fluctara-types
+                 ├── fluctara-signal ─────── num-complex
+                 ├── fluctara-audio ──────── fluctara-onnx (feature native) ── ort
+                 ├── fluctara-entrainment (standard library only)
+                 ├── fluctara-evs ─────────┬─ fluctara-signal
+                 │                         └─ fluctara-types
+                 ├── fluctara-ssgf ────────┬─ fluctara-physics
+                 │                         └─ fluctara-types
+                 ├── fluctara-consciousness ── fluctara-types
+                 ├── fluctara-closedloop ──┬─ fluctara-signal
+                 │                         ├─ fluctara-entrainment
+                 │                         └─ fluctara-types
+                 ├── fluctara-sc ──────────── fluctara-types
+                 ├── fluctara-llm ─────────┬─ fluctara-types
+                 │                         └─ fluctara-onnx ── ort
+                 └── fluctara-core ────────── fluctara-types
 
-    fluctara-wasm ──────┬── fluctara-audio
-                        ├── fluctara-closedloop
-                        ├── fluctara-dsp-core
-                        ├── fluctara-physics
+fluctara-wasm ──────┬── fluctara-audio
+                    ├── fluctara-closedloop
+                    ├── fluctara-dsp-core
+                    ├── fluctara-physics
+                    └── fluctara-signal
+
+fluctara-worklet-wasm ──┬── fluctara-closedloop
                         └── fluctara-signal
-
-    fluctara-worklet-wasm ──┬── fluctara-closedloop
-                            └── fluctara-signal
+```
 
 Most crates use `fluctara-types` for shared type definitions; `fluctara-entrainment` defines its own catalogue types without runtime dependencies. The `conformance` module validates replay-only suites and hash-bound receipts against the shared Python fixture; it cannot promote replay evidence into hardware qualification. The `device_bench` module validates session captures, bench records and unit inventory entries against the shared Python fixtures, reproducing their digests; it re-derives every check outcome and verdict and refuses a synthetic capture that claims a pass. The `edge_sync` module validates the official-source platform matrix, versioned edge-node replay suites and hash-bound receipts against the shared Python fixture. It keeps exact-device qualification false. The `edge_runtime` module owns monotonic package-update, selective-disclosure batch and exact acknowledgement records. It validates closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities. Encryption, platform attestation verification and I/O remain in the approved edge client; Rust contract validity cannot authorize physical output or widen data purpose. The `fluctara-python` crate aggregates the entire workspace for the Python bridge. The `fluctara-wasm` crate provides browser-side bindings via `wasm-bindgen`.
 

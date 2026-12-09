@@ -7,7 +7,7 @@ This document covers the backend's internal design. For how the whole system fit
 
 Rust-first SCPN audio engine with biometric feedback and Python orchestration.
 
-```
+```text
 fluctara-rs/              Rust workspace
   crates/
     fluctara-types          Shared types, config, error
@@ -62,7 +62,7 @@ Counts at this revision: <!-- metric:rust_crates -->20<!-- /metric --> Rust crat
 
 ## Data Flow
 
-```
+```text
 User Request → FastAPI → Middleware Stack → API Route
                                               ↓
                                     Python Engine (orchestration)

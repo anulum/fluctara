@@ -120,7 +120,6 @@ Shared projections and input contracts live in `sleep/observations.py`; explicit
 clock-only rules in `sleep/clock_rules.py`. The direct memory facade and SQL API
 share the same recording semantics. This repair requires no stored-data migration.
 
-
 ## Sleep audio synthesis and 24-hour Targeted Memory Reactivation (TMR)
 
 `POST /api/v1/sleep/audio/render` streams bounded phase-continuous 16-bit stereo WAV

@@ -55,10 +55,13 @@ jobs:
         # The coverage leg gets fourteen shards: tracing makes it the critical path, and
         # the planner projected 23.6 min on eight against its 15 min target.
         run: |
-          python tools/ci_test_shards.py plan --lane py311 --lane py313 --count 8 --timings-dir shard-timings --output shard-plan
+          python tools/ci_test_shards.py plan --lane py311 --lane py313 --count 8 --timings-dir shard-timings --output \
+            shard-plan
           python tools/ci_test_shards.py plan --lane coverage --count 14 --timings-dir shard-timings --output shard-plan
-          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python --count 8
-          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job coverage --count 14
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python \
+            --count 8
+          python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job coverage \
+            --count 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-shard-plan
@@ -68,12 +71,14 @@ jobs:
       - name: Build the host-core artifacts once
         run: |
           cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked
-          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
+          cargo build --manifest-path fluctara-rs/Cargo.toml -p fluctara-host-core --profile host-core-release \
+            --locked --features bindgen-cli --bin fluctara-uniffi-bindgen
           mkdir -p host-core
           cp fluctara-rs/target/host-core-release/libfluctara_host_core.a \
             fluctara-rs/target/host-core-release/libfluctara_host_core.so \
             fluctara-rs/target/host-core-release/fluctara-uniffi-bindgen host-core/
-          (cd host-core && sha256sum libfluctara_host_core.a libfluctara_host_core.so fluctara-uniffi-bindgen > SHA256SUMS)
+          (cd host-core && sha256sum libfluctara_host_core.a libfluctara_host_core.so fluctara-uniffi-bindgen > \
+            SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-host-core
@@ -216,7 +221,8 @@ jobs:
           test "${#FILES[@]}" -gt 0
           mkdir -p "shard-report/$LANE"
           cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
-          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=30 \
+            --junitxml="shard-report/$LANE/junit-$SHARD.xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-shard-report-${{ matrix.lane }}-${{ matrix.shard }}
@@ -332,8 +338,10 @@ jobs:
           COVERAGE_FILE: /tmp/fluctara-offer-videos-coverage/.coverage
         run: |
           mkdir -p /tmp/fluctara-offer-videos-coverage
+          sources="src/fluctara/audiovisual,tools.offer_video_catalogue,tools.build_offer_videos"
+          sources="$sources,tools.verify_offer_video_release"
           coverage run --branch \
-            --source=src/fluctara/audiovisual,tools.offer_video_catalogue,tools.build_offer_videos,tools.verify_offer_video_release \
+            --source="$sources" \
             -m pytest \
             tests/unit/test_programme_video_plan_visuals.py \
             tests/unit/test_programme_video_audio.py \
@@ -343,8 +351,10 @@ jobs:
             tests/unit/test_offer_video_builder.py \
             tests/unit/test_offer_video_release_verifier.py \
             -q --timeout=120
+          includes="src/fluctara/audiovisual/programme_video_*.py,tools/offer_video_catalogue.py"
+          includes="$includes,tools/build_offer_videos.py,tools/verify_offer_video_release.py"
           coverage report \
-            --include='src/fluctara/audiovisual/programme_video_*.py,tools/offer_video_catalogue.py,tools/build_offer_videos.py,tools/verify_offer_video_release.py' \
+            --include="$includes" \
             --show-missing --precision=2 --fail-under=100
       - name: Enforce exact paid-asset projection and custody coverage
         env:
@@ -365,13 +375,18 @@ jobs:
           COVERAGE_FILE: /tmp/fluctara-recovery-coverage/.coverage
         run: |
           mkdir -p /tmp/fluctara-recovery-coverage
+          sources="fluctara.contracts.recovery,fluctara.ops.recovery_bundle,fluctara.ops.recovery_sources"
+          sources="$sources,fluctara.ops.recovery_restore,fluctara.ops.recovery_reconciliation"
           coverage run --branch \
-            --source=fluctara.contracts.recovery,fluctara.ops.recovery_bundle,fluctara.ops.recovery_sources,fluctara.ops.recovery_restore,fluctara.ops.recovery_reconciliation \
+            --source="$sources" \
             -m pytest tests/unit/test_recovery_contracts.py \
             tests/unit/test_recovery_bundle.py \
             tests/integration/test_recovery_drill_cli.py -q --timeout=90
+          includes="src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py"
+          includes="$includes,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py"
+          includes="$includes,src/fluctara/ops/recovery_reconciliation.py"
           coverage report \
-            --include='src/fluctara/contracts/recovery.py,src/fluctara/ops/recovery_bundle.py,src/fluctara/ops/recovery_sources.py,src/fluctara/ops/recovery_restore.py,src/fluctara/ops/recovery_reconciliation.py' \
+            --include="$includes" \
             --show-missing --precision=2 --fail-under=100
 
   # Python 3.11 tracing misses executed lines after the recovery body's async
@@ -500,7 +515,8 @@ jobs:
           test "${#FILES[@]}" -gt 0
           mkdir -p "shard-report/$LANE"
           cp "shard-plan/$LANE/shard-$SHARD.txt" "shard-report/$LANE/"
-          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
+          pytest "${FILES[@]}" --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 \
+            --cov=src/fluctara --cov-report= --cov-fail-under=0 --junitxml="shard-report/$LANE/junit-$SHARD.xml"
           mv .coverage .coverage.shard${{ matrix.shard }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -544,8 +560,10 @@ jobs:
           merge-multiple: true
       - name: Verify the executed shards and record the measured durations
         run: |
-          python tools/ci_test_shards.py record --lane py311 --lane py313 --count 8 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
-          python tools/ci_test_shards.py record --lane coverage --count 14 --plan-dir shard-plan --reports-dir shard-reports --output-dir shard-timings
+          python tools/ci_test_shards.py record --lane py311 --lane py313 --count 8 --plan-dir shard-plan \
+            --reports-dir shard-reports --output-dir shard-timings
+          python tools/ci_test_shards.py record --lane coverage --count 14 --plan-dir shard-plan --reports-dir \
+            shard-reports --output-dir shard-timings
       - name: Retain the py311 durations measured on main
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

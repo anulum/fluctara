@@ -59,13 +59,17 @@ jobs:
         env:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
         run: |
+          sources="tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate"
+          sources="$sources,tools.audit_ci_command_parity,tools.ci_test_shards"
           python -m coverage run --branch \
-            --source=tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate,tools.audit_ci_command_parity,tools.ci_test_shards \
+            --source="$sources" \
             -m pytest tests/unit/test_ci_workflow_modularity.py \
             tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py \
             tests/unit/test_ci_test_shards.py -q --timeout=30
+          includes="tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py"
+          includes="$includes,tools/audit_ci_command_parity.py,tools/ci_test_shards.py"
           python -m coverage report \
-            --include='tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py,tools/audit_ci_command_parity.py,tools/ci_test_shards.py' \
+            --include="$includes" \
             --show-missing --precision=2 --fail-under=100
 
   python-lint:
@@ -165,3 +169,35 @@ jobs:
       - name: Check spelling
         # .typos.toml holds the scope and the domain vocabulary; findings are fixed, not ignored.
         run: '"$RUNNER_TEMP/typos" --format brief'
+
+  config-lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - run: pip install --require-hashes -r requirements-ci-lint-py3.12.txt
+      - name: Install taplo 0.10.0 at its pinned checksum
+        # The release publishes no digest; the SHA-256 is the one recorded at first download for the
+        # Tier 0 lint bundle, the same binary every development machine runs.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/taplo.gz" \
+            https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz
+          echo "8fe196b894ccf9072f98d4e1013a180306e17d244830b03986ee5e8eabeb6156  $RUNNER_TEMP/taplo.gz" \
+            | sha256sum -c -
+          gunzip -c "$RUNNER_TEMP/taplo.gz" > "$RUNNER_TEMP/taplo"
+          chmod 0755 "$RUNNER_TEMP/taplo"
+      - name: Lint YAML
+        # .yamllint.yaml sets the rules; --strict fails on warnings too.
+        run: git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict
+      - name: Lint Markdown
+        # [tool.pymarkdown] in pyproject.toml sets the rules. Every tracked Markdown file is scanned,
+        # in parallel batches because the linter is pure Python and the changelog alone is large;
+        # the pull request template is a GitHub form whose headings sit under the request's title.
+        run: >-
+          git ls-files -z '*.md' ':!.github/pull_request_template.md'
+          | xargs -0 -n 8 -P "$(nproc)" pymarkdown scan
+      - name: Check TOML formatting
+        # .taplo.toml sets the style; a file taplo would rewrite fails the check.
+        run: git ls-files -z '*.toml' | xargs -0 "$RUNNER_TEMP/taplo" fmt --check

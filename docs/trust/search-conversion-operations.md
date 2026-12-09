@@ -164,18 +164,21 @@ Provider references: [Google sitemap submission](https://support.google.com/webm
 and [IndexNow receipt semantics](https://www.indexnow.org/documentation).
 
 <a id="alert-crawl-failure"></a>
+
 ## Alert: crawl failure
 
 Owner: FLUCTARA web owner. Stop publication, reproduce with `public_site_gate.py`, repair
 the exact broken route/resource contract, and rerun SEO plus site validation.
 
 <a id="alert-indexability-drift"></a>
+
 ## Alert: indexability drift
 
 Owner: FLUCTARA web owner. Compare the built HTML inventory with the generated sitemap,
 robots rules, canonical URLs, and noindex set. Do not submit an unverified sitemap.
 
 <a id="alert-not-found-drift"></a>
+
 ## Alert: not-found drift
 
 Owner: FLUCTARA web owner. Confirm the custom 404 remains noindex, absent from the
@@ -183,12 +186,14 @@ sitemap, free of canonical/structured data, and served with the intended status 
 authorised host.
 
 <a id="alert-structured-data-drift"></a>
+
 ## Alert: structured-data drift
 
 Owner: FLUCTARA evidence owner. Stop publication when structured data differs from visible
 content, claims an unavailable offer, or adds review/rating evidence that does not exist.
 
 <a id="alert-content-review-due"></a>
+
 ## Alert: content review due
 
 Owner: FLUCTARA editorial owner. Review the named page against current product, evidence,
@@ -196,6 +201,7 @@ privacy, legal, accessibility, and support truth. Update `last_reviewed` only af
 content itself is checked; never silence the alert by changing the date alone.
 
 <a id="alert-external-data-unavailable"></a>
+
 ## Alert: external data unavailable
 
 Owner: FLUCTARA owner. Treat unavailable Search Console or Bing data as unknown. Do not

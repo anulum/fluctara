@@ -25,27 +25,27 @@ The test budget is 30 seconds for 1,000 SQLite inserts and 5 seconds for the ind
 
 Provider provisioning, extension installation, production credentials, backup policy and HA topology require separate owner/operator approval. The migration CLI only configures a hypertable when the `timescaledb` extension already exists. It uses one-day chunks and leaves compression/retention policy unset.
 
-1.  Freeze frame writes at the source. There is no dual-write mode: two writable authorities would make deletion, correction and provenance ambiguous.
+1. Freeze frame writes at the source. There is no dual-write mode: two writable authorities would make deletion, correction and provenance ambiguous.
 
-2.  Prove the existing SQLite safety gate and provision PostgreSQL backups/PITR.
+2. Prove the existing SQLite safety gate and provision PostgreSQL backups/PITR.
 
-3.  Put the source and target SQLAlchemy URLs in protected environment variables. Do not pass credentials in command arguments or write them into receipts.
+3. Put the source and target SQLAlchemy URLs in protected environment variables. Do not pass credentials in command arguments or write them into receipts.
 
-4.  Run the cutover into a fresh append-only backup and receipt path:
+4. Run the cutover into a fresh append-only backup and receipt path:
 
-    ``` bash
-    export FLUCTARA_EVIDENCE_SOURCE_DB_URL='sqlite:////var/lib/fluctara/app.db'
-    export FLUCTARA_EVIDENCE_TARGET_DB_URL='postgresql+psycopg://...'
-    fluctara ops evidence-migrate \
-      --migration-id 2026-08-09-production-1 \
-      --backup-root /var/backups/fluctara/evidence/20260809T000000Z \
-      --require-timescale \
-      --receipt /var/backups/fluctara/evidence/20260809T000000Z/cutover.json
-    ```
+   ``` bash
+   export FLUCTARA_EVIDENCE_SOURCE_DB_URL='sqlite:////var/lib/fluctara/app.db'
+   export FLUCTARA_EVIDENCE_TARGET_DB_URL='postgresql+psycopg://...'
+   fluctara ops evidence-migrate \
+     --migration-id 2026-08-09-production-1 \
+     --backup-root /var/backups/fluctara/evidence/20260809T000000Z \
+     --require-timescale \
+     --receipt /var/backups/fluctara/evidence/20260809T000000Z/cutover.json
+   ```
 
-5.  Require `state=complete`, equal source/target SHA-256 values and equal row counts. The command snapshots the source again after copying; any concurrent source write fails the cutover and removes rows introduced by that attempt.
+5. Require `state=complete`, equal source/target SHA-256 values and equal row counts. The command snapshots the source again after copying; any concurrent source write fails the cutover and removes rows introduced by that attempt.
 
-6.  Exercise owner isolation, export, retention, deletion and application smoke on the target before changing `FLUCTARA_DB_URL`. Only the operator changes the production URL and unfreezes writes.
+6. Exercise owner isolation, export, retention, deletion and application smoke on the target before changing `FLUCTARA_DB_URL`. Only the operator changes the production URL and unfreezes writes.
 
 ## Rollback and recovery
 

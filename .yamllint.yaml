@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — YAML lint configuration (yamllint)
+
+extends: default
+
+rules:
+  # 120 columns, as the workflows are written; a long command wraps with a continuation,
+  # and a single unbreakable token (a URL, a pinned digest) may run past it.
+  line-length:
+    max: 120
+  # Workflow and configuration files are single documents and do not open with "---".
+  document-start: disable
+  # Values are true/false only; GitHub Actions' trigger key is spelt "on", so keys are not checked.
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+  # One space before an inline comment, as the files are written ("uses: …@sha # v7").
+  comments:
+    min-spaces-from-content: 1

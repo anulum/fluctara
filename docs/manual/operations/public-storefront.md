@@ -29,33 +29,37 @@ A dedicated video channel is preparatory only until the owner separately approve
 
 ## Activation sequence
 
-1.  Complete the product definition, proprietary media licence, tax, refund, withdrawal, support, privacy, and customer-communication review. Do not state an absolute no-refund rule: record the immediate-delivery request and notice, preserve mandatory statutory rights, and have the final customer wording reviewed for every offered territory.
+1. Complete the product definition, proprietary media licence, tax, refund, withdrawal, support, privacy, and customer-communication review. Do not state an absolute no-refund rule: record the immediate-delivery request and notice, preserve mandatory statutory rights, and have the final customer wording reviewed for every offered territory.
 
-2.  Build or verify the fifteen audiovisual files with `tools/build_offer_videos.py`. The video manifest binds every MP4 to its exact source audio, programme plan, renderer sources, codec contract, safety report, byte length, and SHA-256. Verify every final audio and video format outside the provider: regular-file status, byte length, media contract, and SHA-256 must match its catalogue asset passport. Run `python tools/verify_offer_video_release.py` as the final identity gate; it recomputes every build identity from the current plan, WAV digest, safety report, and renderer-source digests after the media checks pass.
+2. Build or verify the fifteen audiovisual files with `tools/build_offer_videos.py`. The video manifest binds every MP4 to its exact source audio, programme plan, renderer sources, codec contract, safety report, byte length, and SHA-256. Verify every final audio and video format outside the provider: regular-file status, byte length, media contract, and SHA-256 must match its catalogue asset passport. Run `python tools/verify_offer_video_release.py` as the final identity gate; it recomputes every build identity from the current plan, WAV digest, safety report, and renderer-source digests after the media checks pass.
 
-3.  Stage the complete set with `tools/stage_release_custody.py` into a service-readable, non-public filesystem root under the content-addressed path `<root>/<sha256[0:2]>/<sha256>`. Verify the staged set with `--check` and back it up independently from the application database. A complete shelf contains sixty assets: forty-five audio files and fifteen MP4 files.
+3. Stage the complete set with `tools/stage_release_custody.py` into a service-readable, non-public filesystem root under the content-addressed path `<root>/<sha256[0:2]>/<sha256>`. Verify the staged set with `--check` and back it up independently from the application database. A complete shelf contains sixty assets: forty-five audio files and fifteen MP4 files.
 
-4.  Create the Polar product and fixed price under the approved merchant account. Map the reviewed local `sku_id` to that exact provider product. Do not add a provider-hosted downloadable benefit or durable Checkout Link.
+4. Create the Polar product and fixed price under the approved merchant account. Map the reviewed local `sku_id` to that exact provider product. Do not add a provider-hosted downloadable benefit or durable Checkout Link.
 
-5.  Configure the server-only absolute asset root, webhook secret, Polar token, product map, complete SKU-to-asset-set map, access URL, download URL, and dedicated commerce custody key. Never place these values in the public manifest or generated site. The service account may read but not rewrite the asset root, and nginx must not expose it through an alias. The delivery map is derived without transcription from `offer_skus.json`:
+5. Configure the server-only absolute asset root, webhook secret, Polar token, product map, complete SKU-to-asset-set map, access URL, download URL, and dedicated commerce custody key. Never place these values in the public manifest or generated site. The service account may read but not rewrite the asset root, and nginx must not expose it through an alias. The delivery map is derived without transcription from `offer_skus.json`:
 
-        jq -c '[.skus[] | {key: .sku_id, value: .entitles}] | from_entries' \
-          operations/catalogue/offer_skus.json
+   ```bash
+   jq -c '[.skus[] | {key: .sku_id, value: .entitles}] | from_entries' \
+     operations/catalogue/offer_skus.json
+   ```
 
-    Store that exact output as `FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON`. Import the exact reviewed programme, asset and SKU projections through the append-only domain store, then prove database parity before enabling checkout:
+   Store that exact output as `FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON`. Import the exact reviewed programme, asset and SKU projections through the append-only domain store, then prove database parity before enabling checkout:
 
-        python tools/import_offer_catalogue.py
-        python tools/import_offer_catalogue.py --check
+   ```bash
+   python tools/import_offer_catalogue.py
+   python tools/import_offer_catalogue.py --check
+   ```
 
-    The command reads `FLUCTARA_DB_URL` and `FLUCTARA_COMMERCE_OWNER_ID`. It is replay-safe and refuses orphaned assets, incomplete SKU pairs, inactive versions, or any database drift from the reviewed source projections.
+   The command reads `FLUCTARA_DB_URL` and `FLUCTARA_COMMERCE_OWNER_ID`. It is replay-safe and refuses orphaned assets, incomplete SKU pairs, inactive versions, or any database drift from the reviewed source projections.
 
-6.  Add the complete v3 approval block to the public manifest and rebuild with `python tools/public_catalogue_site.py build` using the exact projection and review time.
+6. Add the complete v3 approval block to the public manifest and rebuild with `python tools/public_catalogue_site.py build` using the exact projection and review time.
 
-7.  Run the catalogue validator, public-site gate, and a browser journey through guest checkout, signed paid webhook, one-use email link, vault session, digest-verified full and range download, recovery, and optional account claim. Confirm that no app login is required and that raw email does not enter the provider event journal.
+7. Run the catalogue validator, public-site gate, and a browser journey through guest checkout, signed paid webhook, one-use email link, vault session, digest-verified full and range download, recovery, and optional account claim. Confirm that no app login is required and that raw email does not enter the provider event journal.
 
-8.  Set `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL` to the API-hosted one-use exchange directory `https://api.fluctara.com/api/v1/public-purchases/access-link/` (also the code default), and keep `FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL` on a page that exists — by default the API confirmation page `https://api.fluctara.com/api/v1/public-purchases/confirmation`. Earlier defaults pointed both at website pages that were never built. The bearer is immediately exchanged for a 30-minute `HttpOnly`, `Secure`, `SameSite=Lax` vault cookie and removed from the browser URL. Lax rather than Strict, because the link is opened from a mail client: browsers withhold a Strict cookie from the redirect that follows a cross-site navigation, so the vault would find no session. Ensure both nginx and application access logs redact or suppress the bearer path.
+8. Set `FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL` to the API-hosted one-use exchange directory `https://api.fluctara.com/api/v1/public-purchases/access-link/` (also the code default), and keep `FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL` on a page that exists — by default the API confirmation page `https://api.fluctara.com/api/v1/public-purchases/confirmation`. Earlier defaults pointed both at website pages that were never built. The bearer is immediately exchanged for a 30-minute `HttpOnly`, `Secure`, `SameSite=Lax` vault cookie and removed from the browser URL. Lax rather than Strict, because the link is opened from a mail client: browsers withhold a Strict cookie from the redirect that follows a cross-site navigation, so the vault would find no session. Ensure both nginx and application access logs redact or suppress the bearer path.
 
-9.  Publish only under separate deployment authority. Verify the exact deployed revision and complete one approved end-to-end delivery check.
+9. Publish only under separate deployment authority. Verify the exact deployed revision and complete one approved end-to-end delivery check.
 
 ## Customer journey and recovery
 

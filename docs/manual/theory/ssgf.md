@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — SSGF native computation and transport
 -->
+
 # SSGF — Spectral Sampling Gradient Field
 
 SSGF is an experimental compiled 16-layer numerical model linking fast phase

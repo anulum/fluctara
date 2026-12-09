@@ -91,6 +91,9 @@ database, authentication implementation or numerical engine is substituted.
 
 ## Pre-push Preflight
 
+`pre-commit install` enables the tracked hooks in `.pre-commit-config.yaml`: ruff, gitleaks, typos, yamllint,
+pymarkdown and taplo, at the releases CI runs. The taplo hook uses the `taplo` binary on your PATH (0.10.0, as in CI).
+
 ```bash
 make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
 make coverage     # the same, with the suite under CI's 99.73 % unit-lane coverage floor

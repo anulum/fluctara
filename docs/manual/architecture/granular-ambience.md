@@ -18,7 +18,7 @@ This is why the lattice is fixed rather than jittered. Randomised onsets are the
 
 Grains cut from unrelated places in a library are mutually incoherent, so their **powers** add rather than their amplitudes. The condition that must hold is therefore on the squared window, not on the window:
 
-```
+```text
 Σ_k w²(x − k/D) = D/2      for every integer D ≥ 2 and every x
 ```
 
@@ -44,7 +44,7 @@ No grain crosses from one recording into the next. A clip shorter than the grain
 
 A grain library is one immutable directory:
 
-```
+```text
 manifest.json   schema, identity, sample rate, clip table
 samples.f32     every clip's audio, mono, little-endian float32, back to back
 ```

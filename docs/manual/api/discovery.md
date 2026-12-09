@@ -69,11 +69,11 @@ Run all discovery analyses for a user. Returns insights sorted by effect size (l
 
 **Discovery dimensions:**
 
-1.  `spacing_effect` — session interval × improvement correlation
-2.  `circadian_response` — time-of-day × EVS surface
-3.  `hrv_stratification` — pre-session HRV × outcome
-4.  `habituation` — consecutive streak decline detection
-5.  `frequency_response` — beat frequency band × EVS
+1. `spacing_effect` — session interval × improvement correlation
+2. `circadian_response` — time-of-day × EVS surface
+3. `hrv_stratification` — pre-session HRV × outcome
+4. `habituation` — consecutive streak decline detection
+5. `frequency_response` — beat frequency band × EVS
 
 ## Dose-Response Model
 
@@ -154,7 +154,9 @@ Predict remaining effect at given hours since last session.
 
 All 10 WebSocket endpoints require token authentication via query parameter:
 
-    ws://host:8000/ws/evs?token=<HMAC_TOKEN>
+```text
+ws://host:8000/ws/evs?token=<HMAC_TOKEN>
+```
 
 The token is the same Bearer token used for REST endpoints (HMAC-SHA256 signed, 24h TTL). Connections without a valid token are immediately closed with status 1008 (Policy Violation).
 

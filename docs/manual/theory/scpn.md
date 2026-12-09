@@ -7,9 +7,10 @@ The Self-Consistent Phenomenological Network is a 16-layer coupled oscillator fr
 Each layer's phase evolves according to the **Unified Phase Dynamics Equation (UPDE)**, a stochastic Kuramoto-type ODE:
 
 $$\frac{d\theta_n}{dt} = \Omega_n
-  + \sum_{m=1}^{16} K_{nm} \sin(\theta_m - \theta_n)
-  + F \cos(\theta_n)
-  + \eta_n(t)$$
+
++ \sum_{m=1}^{16} K_{nm} \sin(\theta_m - \theta_n)
++ F \cos(\theta_n)
++ \eta_n(t)$$
 
 where:
 
@@ -84,8 +85,8 @@ $$R \, e^{i\Psi} = \frac{1}{N} \sum_{n=1}^{N} e^{i\theta_n}$$
 
 where $R \in [0, 1]$ is the **coherence magnitude**:
 
-- $R \approx 0$: Incoherent — phases are uniformly distributed.
-- $R \approx 1$: Fully synchronised — all layers phase-locked.
++ $R \approx 0$: Incoherent — phases are uniformly distributed.
++ $R \approx 1$: Fully synchronised — all layers phase-locked.
 
 Fluctara treats $R > 0.95$ as **theurgic mode** — the system has achieved maximal entrainment coherence.
 
@@ -94,7 +95,8 @@ Fluctara treats $R > 0.95$ as **theurgic mode** — the system has achieved maxi
 The Sustainable Ethical Coherence (SEC) functional provides a Lyapunov stability guarantee for the SCPN dynamics. It is computed in `fluctara-rs/crates/fluctara-physics/src/sec_functional.rs`.
 
 $$V(\boldsymbol{\theta}) = V_{\text{coupling}}
-  + V_{\text{frequency}} + V_{\text{entropy}}$$
+
++ V_{\text{frequency}} + V_{\text{entropy}}$$
 
 **Coupling potential:**
 
@@ -131,9 +133,9 @@ Integral is clamped to $[-10, +10]$; output bounded to $[0.01, 10.0]$. For the w
 
 **H_rec Lyapunov candidate** monitors attractor alignment + predictive error + entropy flux. If $H_{\text{rec}}$ rises for $K$ consecutive steps, the Director applies **refusal rules**:
 
-1.  Learning rate $\text{lr}_z \leftarrow 0.5 \cdot \text{lr}_z$
-2.  Step size $D_\theta \leftarrow 0.8 \cdot D_\theta$
-3.  Delay $\tau_d \leftarrow 1.2 \cdot \tau_d$
+1. Learning rate $\text{lr}_z \leftarrow 0.5 \cdot \text{lr}_z$
+2. Step size $D_\theta \leftarrow 0.8 \cdot D_\theta$
+3. Delay $\tau_d \leftarrow 1.2 \cdot \tau_d$
 
 A **PLV (Phase Locking Value) gate** prevents L7/L9 writes unless sustained PLV exceeds the configured threshold (default window: 60–120 samples).
 
@@ -154,10 +156,10 @@ Alongside the unforced 16-layer UPDE, Fluctara provides a data-compiled oscillat
 
 $$\mathrm{d}\theta_i = \Biggl[\omega_i + \sum_{e \in \mathcal{E}_i} K_e \sin\bigl(\theta_{j(e)}(t - \tau_e) - \theta_i(t) - \alpha_e^0\bigr) + \sum_{m=1}^{M} 2\,u_m(t)\,g_{im}\,\mathcal{Z}_i(\theta_i)\,\cos\bigl(\psi_m(t) - \phi_{im}\bigr) + \sum_{k=1}^{K_{\text{obs}}} H_{ik}\,q_k(t)\,\sin\bigl(\hat{\theta}_k(t) + \omega_k \hat{\tau}_{\text{lat},k} - \theta_i(t)\bigr)\Biggr]\mathrm{d}t + \sigma_i\,\mathrm{d}W_i$$
 
-- **Winfree infinitesimal Phase Response Curves (iPRCs):** External periodic perturbations $2\,u_m(t)\cos(\psi_m(t) - \phi_{im})$ enter multiplicatively through $\mathcal{Z}_i(\theta_i)$ (Winfree, *J. Theor. Biol.* 16:15–45, 1967; Tass, *Biol. Cybern.* 89:81–88, 2003), supporting both non-negative monophasic Type-I SNIC excitability $\mathcal{Z}_{\text{I}}(\theta_i) = 1 - \cos\theta_i \ge 0$ (Ermentrout, *Neural Comput.* 8:979–1001, 1996) and biphasic Type-II resonator sensitivity $\mathcal{Z}_{\text{II}}(\theta_i) = -\sin\theta_i \in [-1, 1]$ (Hansel, Mato & Meunier, *Neural Comput.* 7:307–337, 1995), each normalised to unit first-order secular locking gain $u_m g_{im}$.
-- **Exact circular delay ring, linear interpolation bound & CSR sweep:** Each oscillator maintains a bounded circular history of $(\sin\theta_j, \cos\theta_j)$ samples, so delayed interactions read $\theta_j(t - \tau_e)$ even when external actuation locks node $j$ away from $\omega_j$. Fractional-step delays linearly interpolate adjacent unit-circle samples without per-edge `hypot` renormalisation, introducing a bounded chord shrinkage of at most $1 - \cos(\omega_j \Delta t / 2)$ (about $0.79\,\%$ at $40\text{ Hz}$ and $\Delta t = 1\text{ ms}$). With precomputed $(A_e, B_e) = K_e(\cos\alpha_e^0, \sin\alpha_e^0)$, one stochastic Heun step evaluates drift twice ($2N$ `libm::sincos` evaluations plus $\mathcal{O}(|\mathcal{E}|)$ arithmetic).
-- **Cross-target bit determinism:** Pure-Rust `libm` operations combined with a seeded 128-bit `Pcg64Mcg` generator and Marsaglia polar normal sampler produce identical IEEE-754 `f64` phase vectors across native `x86_64`, PyO3, and `wasm32-unknown-unknown`.
-- **Provenance and scope boundary:** Default compilations load the SHA-256-verified 16-parcel cortico-thalamo-autonomic prior (`src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json`, flagged `illustrative: true`) and versioned frequency recipe (`klimesch-1999-genus-smr-hrv.v1`). Typed frequency numbers remain user-entered model anchors (`calibrated: false`); `calibrated: true` is attested in `program_sha256` only when the server binds an account-owned `CalibrationPassport` (`passport_sha256`) carrying both `measured_eeg` IAF (`iaf_source_record_id`) and `measured_hrv_sweep` breathing resonance (`breath_resonance_source_record_id`). Undirected connectivity estimators (`wpli`, `icoh`) enforce symmetric empirical shrinkage, whereas Phase Slope Index (`psi`) permits directed coupling. Objectives (`phase_synchronisation`, `cluster_desynchronisation` with bounded STDP) describe mathematical oscillator dynamics only and do not constitute physiological measurements or clinical treatments.
++ **Winfree infinitesimal Phase Response Curves (iPRCs):** External periodic perturbations $2\,u_m(t)\cos(\psi_m(t) - \phi_{im})$ enter multiplicatively through $\mathcal{Z}_i(\theta_i)$ (Winfree, *J. Theor. Biol.* 16:15–45, 1967; Tass, *Biol. Cybern.* 89:81–88, 2003), supporting both non-negative monophasic Type-I SNIC excitability $\mathcal{Z}_{\text{I}}(\theta_i) = 1 - \cos\theta_i \ge 0$ (Ermentrout, *Neural Comput.* 8:979–1001, 1996) and biphasic Type-II resonator sensitivity $\mathcal{Z}_{\text{II}}(\theta_i) = -\sin\theta_i \in [-1, 1]$ (Hansel, Mato & Meunier, *Neural Comput.* 7:307–337, 1995), each normalised to unit first-order secular locking gain $u_m g_{im}$.
++ **Exact circular delay ring, linear interpolation bound & CSR sweep:** Each oscillator maintains a bounded circular history of $(\sin\theta_j, \cos\theta_j)$ samples, so delayed interactions read $\theta_j(t - \tau_e)$ even when external actuation locks node $j$ away from $\omega_j$. Fractional-step delays linearly interpolate adjacent unit-circle samples without per-edge `hypot` renormalisation, introducing a bounded chord shrinkage of at most $1 - \cos(\omega_j \Delta t / 2)$ (about $0.79\,\%$ at $40\text{ Hz}$ and $\Delta t = 1\text{ ms}$). With precomputed $(A_e, B_e) = K_e(\cos\alpha_e^0, \sin\alpha_e^0)$, one stochastic Heun step evaluates drift twice ($2N$ `libm::sincos` evaluations plus $\mathcal{O}(|\mathcal{E}|)$ arithmetic).
++ **Cross-target bit determinism:** Pure-Rust `libm` operations combined with a seeded 128-bit `Pcg64Mcg` generator and Marsaglia polar normal sampler produce identical IEEE-754 `f64` phase vectors across native `x86_64`, PyO3, and `wasm32-unknown-unknown`.
++ **Provenance and scope boundary:** Default compilations load the SHA-256-verified 16-parcel cortico-thalamo-autonomic prior (`src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json`, flagged `illustrative: true`) and versioned frequency recipe (`klimesch-1999-genus-smr-hrv.v1`). Typed frequency numbers remain user-entered model anchors (`calibrated: false`); `calibrated: true` is attested in `program_sha256` only when the server binds an account-owned `CalibrationPassport` (`passport_sha256`) carrying both `measured_eeg` IAF (`iaf_source_record_id`) and `measured_hrv_sweep` breathing resonance (`breath_resonance_source_record_id`). Undirected connectivity estimators (`wpli`, `icoh`) enforce symmetric empirical shrinkage, whereas Phase Slope Index (`psi`) permits directed coupling. Objectives (`phase_synchronisation`, `cluster_desynchronisation` with bounded STDP) describe mathematical oscillator dynamics only and do not constitute physiological measurements or clinical treatments.
 
 ### Non-Isolated Polyglot Smoke & Parity Timings (`physics_bench` & WebAssembly)
 

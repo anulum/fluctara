@@ -90,151 +90,151 @@ validation:
 nav:
   - Home: index.md
   - "Getting Started":
-    - "Overview \u2014 What Fluctara Is and Who It's For": getting-started/overview.md
-    - "Installation": getting-started/installation.md
-    - "Quickstart": getting-started/quickstart.md
-    - "Your First Scored Session": getting-started/first-session.md
+      - "Overview \u2014 What Fluctara Is and Who It's For": getting-started/overview.md
+      - "Installation": getting-started/installation.md
+      - "Quickstart": getting-started/quickstart.md
+      - "Your First Scored Session": getting-started/first-session.md
   - "Theory & Science":
-    - "SCPN \u2014 Self-Consistent Phenomenological Network": theory/scpn.md
-    - "Clinical Protocols": theory/clinical-protocols.md
-    - "EVS \u2014 Entrainment Verification Score": theory/evs.md
-    - "SSGF \u2014 Spectral Sampling Gradient Field": theory/ssgf.md
-    - "Consciousness Gates \u2014 TCBO & PGBO": theory/consciousness-gates.md
-    - "Audio Synthesis": theory/audio-synthesis.md
-    - "Normalised LIF model": theory/lif.md
-    - "Feature Reference": theory/feature-reference.md
+      - "SCPN \u2014 Self-Consistent Phenomenological Network": theory/scpn.md
+      - "Clinical Protocols": theory/clinical-protocols.md
+      - "EVS \u2014 Entrainment Verification Score": theory/evs.md
+      - "SSGF \u2014 Spectral Sampling Gradient Field": theory/ssgf.md
+      - "Consciousness Gates \u2014 TCBO & PGBO": theory/consciousness-gates.md
+      - "Audio Synthesis": theory/audio-synthesis.md
+      - "Normalised LIF model": theory/lif.md
+      - "Feature Reference": theory/feature-reference.md
   - "Architecture":
-    - "System Overview": architecture/overview.md
-    - "Rust Workspace": architecture/rust-crates.md
-    - "Native Audio Contracts": architecture/audio-contracts.md
-    - "Native Entrainment Contracts": architecture/entrainment-contracts.md
-    - "Native SSGF Contracts": architecture/ssgf-contracts.md
-    - "Native Signal Contracts": architecture/signal-contracts.md
-    - "Native Physics Contracts": architecture/physics-contracts.md
-    - "Python Packages": architecture/python-packages.md
-    - "Database Layer": architecture/database.md
-    - "Middleware Stack": architecture/middleware.md
-    - "Lazy Router Registry": architecture/lazy-registry.md
-    - "API Surface Ledger": architecture/api-surface-ledger.md
-    - "Granular Ambience": architecture/granular-ambience.md
-    - "Native documentation contract": architecture/native-documentation.md
-    - "Native interchange types": architecture/type-contracts.md
+      - "System Overview": architecture/overview.md
+      - "Rust Workspace": architecture/rust-crates.md
+      - "Native Audio Contracts": architecture/audio-contracts.md
+      - "Native Entrainment Contracts": architecture/entrainment-contracts.md
+      - "Native SSGF Contracts": architecture/ssgf-contracts.md
+      - "Native Signal Contracts": architecture/signal-contracts.md
+      - "Native Physics Contracts": architecture/physics-contracts.md
+      - "Python Packages": architecture/python-packages.md
+      - "Database Layer": architecture/database.md
+      - "Middleware Stack": architecture/middleware.md
+      - "Lazy Router Registry": architecture/lazy-registry.md
+      - "API Surface Ledger": architecture/api-surface-ledger.md
+      - "Granular Ambience": architecture/granular-ambience.md
+      - "Native documentation contract": architecture/native-documentation.md
+      - "Native interchange types": architecture/type-contracts.md
   - "API Reference":
-    - "Authentication & User Management": api/authentication.md
-    - "Audio Generation": api/audio.md
-    - "Personal Audio Schedule": api/audio-schedule.md
-    - "Biometrics & Closed-Loop Control": api/biometrics.md
-    - "Personal Wellness Tracker": api/wellness-tracker.md
-    - "Clinical Outcomes, Certification & Validation": api/clinical.md
-    - "Clinical Protocols": api/protocols.md
-    - "Entrainment Sessions": api/entrainment.md
-    - "Closed-Loop Coordinator": api/closedloop.md
-    - "Entrainment Verification Score (EVS)": api/evs.md
-    - "SCPN \u2014 Live Physics Bridge": api/scpn.md
-    - "Devices & Hardware Integration": api/devices.md
-    - "Capability Discovery": api/capabilities.md
-    - "Active Sensing": api/active_sensing.md
-    - "Adapter Replay Conformance": api/device_conformance.md
-    - "Device Bench Qualification": api/device_bench.md
-    - "Acquisition Provenance and Quality": api/acquisition.md
-    - "Optical fNIRS and HD-DOT": api/optical.md
-    - "Closed-Loop Admission and Shadow Qualification": api/closed-loop-shadow.md
-    - "Embeddable Regulation SDK": api/embed.md
-    - "Privacy-Sovereign Edge Runtime": api/edge_runtime.md
-    - "Smartwatch Edge Sync": api/edge_sync.md
-    - "Qualification Registry": api/qualification.md
-    - "Measure and Setup Qualification": api/measure_qualification.md
-    - "End-to-End Timing Truth Qualification": api/timing_qualification.md
-    - "Outcome and Endpoint Registry": api/outcome_registry.md
-    - "N-of-1 Experiment Studio": api/self_tracking_studies.md
-    - "Causal Adaptation and Randomisation": api/causal_adaptation.md
-    - "Programme Catalogue": api/programmes.md
-    - "Public Catalogue Projection": api/catalogue.md
-    - "One-Time Commerce": api/commerce.md
-    - "Commerce Checkout and Fulfilment": api/commerce-checkout.md
-    - "Secure Commerce Delivery": api/commerce-delivery.md
-    - "Protocol Packages": api/protocol_packages.md
-    - "Sessions & Orchestrator": api/sessions.md
-    - "Analytics, Reporting & Data Collection": api/analytics.md
-    - "Intelligence, Advanced AI, Personalisation & Predictive Health": api/intelligence.md
-    - "Sleep, Circadian & Dream Protocols": api/sleep.md
-    - "Community & Social": api/community.md
-    - "Rewards": api/gamification.md
-    - "Progress overview": api/progress.md
-    - "Plugin Marketplace": api/marketplace.md
-    - "Enterprise, Multi-Tenant & Membership": api/enterprise.md
-    - "Research Platform": api/research.md
-    - "Privacy & Notifications": api/privacy.md
-    - "Body and Sensory Profiles": api/body-profiles.md
-    - "Calibration Passport": api/calibration-passport.md
-    - "Time-varying Context Profiles": api/context-profiles.md
-    - "Profile Export and Import": api/profile-io.md
-    - "Personal Constraint Compiler": api/personal-constraint-compiler.md
-    - "Accessibility Substitution Atlas": api/accessibility-substitution-atlas.md
-    - "User Sovereignty": api/user-sovereignty.md
-    - "Delivery Receipts": api/delivery.md
-    - "Session History and Recovery": api/session-history.md
-    - "Workspace References": api/workspace-references.md
-    - "Intervention Evidence Graph API": api/evidence_graph.md
-    - "Evidence Findings": api/evidence_findings.md
-    - "Accountable Claim Lifecycle": api/claim-lifecycle.md
-    - "Mail Preferences": api/mail.md
-    - "Billing & Subscriptions": api/billing.md
-    - "Visual Capability Gallery": api/visual-gallery.md
-    - "Membership Access and Navigation": api/membership-access.md
-    - "Space Weather & HRV Correlation": api/spaceweather.md
-    - "COSMIC Ephemeris": api/cosmic-ephemeris.md
-    - "COSMIC Sonification Compiler": api/cosmic-sonification.md
-    - "COSMIC Experimental Lab": api/cosmic-lab.md
-    - "Learn Library": api/learn.md
-    - "White-Label SDK & Developer Portal": api/sdk.md
-    - "Service Integration Contracts": api/integration-contracts.md
-    - "Internationalization & Accessibility": api/i18n.md
-    - Cymatics: api/cymatics.md
-    - "Single-neuron simulation": api/lif.md
-    - "WebSocket Endpoints": api/websockets.md
-    - "Additional API Domains": api/remaining-endpoints.md
-    - "Discovery API": api/discovery.md
-    - "Public Statistics API": api/public-statistics.md
+      - "Authentication & User Management": api/authentication.md
+      - "Audio Generation": api/audio.md
+      - "Personal Audio Schedule": api/audio-schedule.md
+      - "Biometrics & Closed-Loop Control": api/biometrics.md
+      - "Personal Wellness Tracker": api/wellness-tracker.md
+      - "Clinical Outcomes, Certification & Validation": api/clinical.md
+      - "Clinical Protocols": api/protocols.md
+      - "Entrainment Sessions": api/entrainment.md
+      - "Closed-Loop Coordinator": api/closedloop.md
+      - "Entrainment Verification Score (EVS)": api/evs.md
+      - "SCPN \u2014 Live Physics Bridge": api/scpn.md
+      - "Devices & Hardware Integration": api/devices.md
+      - "Capability Discovery": api/capabilities.md
+      - "Active Sensing": api/active_sensing.md
+      - "Adapter Replay Conformance": api/device_conformance.md
+      - "Device Bench Qualification": api/device_bench.md
+      - "Acquisition Provenance and Quality": api/acquisition.md
+      - "Optical fNIRS and HD-DOT": api/optical.md
+      - "Closed-Loop Admission and Shadow Qualification": api/closed-loop-shadow.md
+      - "Embeddable Regulation SDK": api/embed.md
+      - "Privacy-Sovereign Edge Runtime": api/edge_runtime.md
+      - "Smartwatch Edge Sync": api/edge_sync.md
+      - "Qualification Registry": api/qualification.md
+      - "Measure and Setup Qualification": api/measure_qualification.md
+      - "End-to-End Timing Truth Qualification": api/timing_qualification.md
+      - "Outcome and Endpoint Registry": api/outcome_registry.md
+      - "N-of-1 Experiment Studio": api/self_tracking_studies.md
+      - "Causal Adaptation and Randomisation": api/causal_adaptation.md
+      - "Programme Catalogue": api/programmes.md
+      - "Public Catalogue Projection": api/catalogue.md
+      - "One-Time Commerce": api/commerce.md
+      - "Commerce Checkout and Fulfilment": api/commerce-checkout.md
+      - "Secure Commerce Delivery": api/commerce-delivery.md
+      - "Protocol Packages": api/protocol_packages.md
+      - "Sessions & Orchestrator": api/sessions.md
+      - "Analytics, Reporting & Data Collection": api/analytics.md
+      - "Intelligence, Advanced AI, Personalisation & Predictive Health": api/intelligence.md
+      - "Sleep, Circadian & Dream Protocols": api/sleep.md
+      - "Community & Social": api/community.md
+      - "Rewards": api/gamification.md
+      - "Progress overview": api/progress.md
+      - "Plugin Marketplace": api/marketplace.md
+      - "Enterprise, Multi-Tenant & Membership": api/enterprise.md
+      - "Research Platform": api/research.md
+      - "Privacy & Notifications": api/privacy.md
+      - "Body and Sensory Profiles": api/body-profiles.md
+      - "Calibration Passport": api/calibration-passport.md
+      - "Time-varying Context Profiles": api/context-profiles.md
+      - "Profile Export and Import": api/profile-io.md
+      - "Personal Constraint Compiler": api/personal-constraint-compiler.md
+      - "Accessibility Substitution Atlas": api/accessibility-substitution-atlas.md
+      - "User Sovereignty": api/user-sovereignty.md
+      - "Delivery Receipts": api/delivery.md
+      - "Session History and Recovery": api/session-history.md
+      - "Workspace References": api/workspace-references.md
+      - "Intervention Evidence Graph API": api/evidence_graph.md
+      - "Evidence Findings": api/evidence_findings.md
+      - "Accountable Claim Lifecycle": api/claim-lifecycle.md
+      - "Mail Preferences": api/mail.md
+      - "Billing & Subscriptions": api/billing.md
+      - "Visual Capability Gallery": api/visual-gallery.md
+      - "Membership Access and Navigation": api/membership-access.md
+      - "Space Weather & HRV Correlation": api/spaceweather.md
+      - "COSMIC Ephemeris": api/cosmic-ephemeris.md
+      - "COSMIC Sonification Compiler": api/cosmic-sonification.md
+      - "COSMIC Experimental Lab": api/cosmic-lab.md
+      - "Learn Library": api/learn.md
+      - "White-Label SDK & Developer Portal": api/sdk.md
+      - "Service Integration Contracts": api/integration-contracts.md
+      - "Internationalization & Accessibility": api/i18n.md
+      - Cymatics: api/cymatics.md
+      - "Single-neuron simulation": api/lif.md
+      - "WebSocket Endpoints": api/websockets.md
+      - "Additional API Domains": api/remaining-endpoints.md
+      - "Discovery API": api/discovery.md
+      - "Public Statistics API": api/public-statistics.md
   - "User Guide":
-    - "CLI Reference": userguide/cli.md
-    - "Configuration": userguide/configuration.md
-    - "Audio Studio projects": userguide/studio.md
-    - "Saved Studio audio export API": api/studio-exports.md
-    - "Portable experience bundle API": api/experience-bundles.md
-    - "Single-neuron workspace": userguide/neuron-model.md
-    - "ARSIS editorial listening": userguide/arsis.md
-    - "SSGF geometry lab": userguide/ssgf-workspace.md
-    - "Sleep and dream journal": userguide/sleep-journal.md
-    - "Progress overview": userguide/progress.md
-    - "Evidence findings": userguide/evidence_findings.md
-    - "Device Integration": userguide/devices.md
-    - "Protocol Reference": userguide/protocols.md
+      - "CLI Reference": userguide/cli.md
+      - "Configuration": userguide/configuration.md
+      - "Audio Studio projects": userguide/studio.md
+      - "Saved Studio audio export API": api/studio-exports.md
+      - "Portable experience bundle API": api/experience-bundles.md
+      - "Single-neuron workspace": userguide/neuron-model.md
+      - "ARSIS editorial listening": userguide/arsis.md
+      - "SSGF geometry lab": userguide/ssgf-workspace.md
+      - "Sleep and dream journal": userguide/sleep-journal.md
+      - "Progress overview": userguide/progress.md
+      - "Evidence findings": userguide/evidence_findings.md
+      - "Device Integration": userguide/devices.md
+      - "Protocol Reference": userguide/protocols.md
   - "Operations":
-    - "Commerce Fulfilment Recovery Runbook": operations/commerce-fulfilment.md
-    - "Secure Delivery Recovery Runbook": operations/commerce-delivery.md
-    - "Direct-download Public Storefront": operations/public-storefront.md
-    - "Evidence-store migration": operations/evidence-store-migration.md
-    - "Operational observability and reconciliation": operations/observability-reconciliation.md
-    - "Service Health Metrics and SLOs": operations/service-level-objectives.md
-    - "Product-grant operator recovery": operations/product-grants.md
-    - "Public reliability and correction ledger": operations/public-reliability-ledger.md
-    - "Disaster recovery and provider exit": operations/disaster-recovery.md
-    - "Audio render capacity and result storage": operations/audio-render-capacity.md
-    - "Physical Multichannel Audio Routing Calibration": operations/audio-routing-calibration.md
-    - "Building and Auditioning Ambient Grain Libraries": operations/ambient-grain-libraries.md
+      - "Commerce Fulfilment Recovery Runbook": operations/commerce-fulfilment.md
+      - "Secure Delivery Recovery Runbook": operations/commerce-delivery.md
+      - "Direct-download Public Storefront": operations/public-storefront.md
+      - "Evidence-store migration": operations/evidence-store-migration.md
+      - "Operational observability and reconciliation": operations/observability-reconciliation.md
+      - "Service Health Metrics and SLOs": operations/service-level-objectives.md
+      - "Product-grant operator recovery": operations/product-grants.md
+      - "Public reliability and correction ledger": operations/public-reliability-ledger.md
+      - "Disaster recovery and provider exit": operations/disaster-recovery.md
+      - "Audio render capacity and result storage": operations/audio-render-capacity.md
+      - "Physical Multichannel Audio Routing Calibration": operations/audio-routing-calibration.md
+      - "Building and Auditioning Ambient Grain Libraries": operations/ambient-grain-libraries.md
   - "Tutorials":
-    - "Tutorial: Binaural Beat Session": tutorials/binaural-session.md
-    - "Tutorial: Closed-Loop Feedback": tutorials/closed-loop.md
-    - "Tutorial: Clinical Protocol Session": tutorials/clinical-protocol.md
-    - "Tutorial: SCPN Exploration": tutorials/scpn-exploration.md
+      - "Tutorial: Binaural Beat Session": tutorials/binaural-session.md
+      - "Tutorial: Closed-Loop Feedback": tutorials/closed-loop.md
+      - "Tutorial: Clinical Protocol Session": tutorials/clinical-protocol.md
+      - "Tutorial: SCPN Exploration": tutorials/scpn-exploration.md
   - "Performance":
-    - "Benchmark Coverage": benchmarks/coverage.md
-    - "Startup Performance": benchmarks/startup.md
-    - "Audio Generation Performance": benchmarks/audio-generation.md
-    - "Cosmic Kernel Backends": benchmarks/cosmic-backends.md
-    - "Protocol Engine Performance": benchmarks/protocol-engine.md
-    - "Consciousness Gate Performance": benchmarks/consciousness-gate.md
-    - "Closed-Loop Control Performance": benchmarks/closed-loop.md
-    - "Contract Types Performance": benchmarks/contract-types.md
-    - "Load Baseline": benchmarks/load-baseline.md
+      - "Benchmark Coverage": benchmarks/coverage.md
+      - "Startup Performance": benchmarks/startup.md
+      - "Audio Generation Performance": benchmarks/audio-generation.md
+      - "Cosmic Kernel Backends": benchmarks/cosmic-backends.md
+      - "Protocol Engine Performance": benchmarks/protocol-engine.md
+      - "Consciousness Gate Performance": benchmarks/consciousness-gate.md
+      - "Closed-Loop Control Performance": benchmarks/closed-loop.md
+      - "Contract Types Performance": benchmarks/contract-types.md
+      - "Load Baseline": benchmarks/load-baseline.md

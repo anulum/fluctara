@@ -294,14 +294,13 @@ def render_domains(units: dict[str, BackendUnit]) -> str:
     """
     lines: list[str] = []
     for domain, names in DOMAINS:
-        lines.extend([f"**{domain}**", "", "| Package | Summary |", "| --- | --- |"])
+        lines.extend(["", f"#### {domain}", "", "| Package | Summary |", "| --- | --- |"])
         for name in names:
             unit = units.get(name)
             if unit is None:
                 continue
             label = f"`{name}`" if name.endswith(".py") else f"`{name}/`"
             lines.append(f"| {label} | {_cell(unit.summary)} |")
-        lines.append("")
     return "\n".join(lines).rstrip("\n")
 
 

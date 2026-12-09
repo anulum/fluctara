@@ -17,8 +17,8 @@ Fluctara's startup performance is tested via subprocess-isolated benchmarks in `
 
 The primary optimisation is the lazy router registry (see [Lazy Router Registry](../architecture/lazy-registry.md)). Before its introduction, `import fluctara.server` eagerly loaded all 60+ route modules and their transitive dependencies (~500 modules). After:
 
-- **Module count at import dropped from 60+ to 11** (fluctara-specific)
-- **Total new sys.modules dropped from 500+ to 349**
+- **Module count at import** dropped from 60+ to 11 (fluctara-specific)
+- **Total new sys.modules** dropped from 500+ to 349
 - **Route count unchanged** — all 748 routes still register correctly
 
 ## Test Design

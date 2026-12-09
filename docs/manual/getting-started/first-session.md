@@ -2,13 +2,13 @@
 
 This walkthrough takes you from zero to a complete scored entrainment session with EVS grading. You will:
 
-1.  Start the server
-2.  Set a target frequency
-3.  Run baseline calibration
-4.  Start an entrainment session
-5.  Feed EEG samples
-6.  Receive real-time EVS scores
-7.  Review the session grade
+1. Start the server
+2. Set a target frequency
+3. Run baseline calibration
+4. Start an entrainment session
+5. Feed EEG samples
+6. Receive real-time EVS scores
+7. Review the session grade
 
 ## Prerequisites
 

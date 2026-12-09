@@ -8,11 +8,11 @@ Query `GET /api/v1/order-checkout/operations/events` with an operator token. Inv
 
 ## Recovery
 
-1.  Confirm the referenced local order and checkout belong to the configured merchant and that the local SKU still maps to the same pre-existing sandbox product.
-2.  Confirm Polar sandbox service health and the webhook endpoint configuration outside application logs. Do not print secrets.
-3.  Call `POST /api/v1/order-checkout/operations/recover` with a limit between 1 and 200. Due retries are replayed from the verified projection. Dead letters are reconciled by reading the current sandbox order.
-4.  Re-query the journal. `processed` means the required state transition was reached; `ignored` is expected for `order.created`. A remaining `dead_letter` requires inspection of immutable terms or provider metadata.
-5.  Verify the account's `GET /api/v1/orders/{order_id}` response. Entitlement must exist only after a matching paid event, and it must be refunded after a matching full-refund event.
+1. Confirm the referenced local order and checkout belong to the configured merchant and that the local SKU still maps to the same pre-existing sandbox product.
+2. Confirm Polar sandbox service health and the webhook endpoint configuration outside application logs. Do not print secrets.
+3. Call `POST /api/v1/order-checkout/operations/recover` with a limit between 1 and 200. Due retries are replayed from the verified projection. Dead letters are reconciled by reading the current sandbox order.
+4. Re-query the journal. `processed` means the required state transition was reached; `ignored` is expected for `order.created`. A remaining `dead_letter` requires inspection of immutable terms or provider metadata.
+5. Verify the account's `GET /api/v1/orders/{order_id}` response. Entitlement must exist only after a matching paid event, and it must be refunded after a matching full-refund event.
 
 ## Failure classes
 

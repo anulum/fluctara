@@ -93,7 +93,6 @@ holding EEG/EVS/rule adaptation while preserving cardiac RR intervals. Incoming 
 
 The Rust `ClosedLoopController` evaluates four rules, each against one 0–1 estimate:
 
-
 ### Concurrent headsets: one combined estimate per adaptation tick (since 2026-12-06)
 
 **Behaviour change, also for one headset.** The rules now run once per tick, and focus is computed from relative
@@ -129,9 +128,9 @@ band powers pooled over every usable channel of every contributing headset:
   150 µV peak-to-peak heuristic (eyes-closed alpha does). An attached artefact pipeline rejects blinks and movement,
   and its vetoed blocks never reach the windows.
 - **Who contributes.** With two or more headsets, a headset contributes when its window:
-    - ended within 1.5 s of the tick (otherwise `stale`);
-    - overlaps the newest window by half the shorter one (otherwise `unaligned`);
-    - was anchored to within a quarter of its window (otherwise `clock_uncertain`).
+  - ended within 1.5 s of the tick (otherwise `stale`);
+  - overlaps the newest window by half the shorter one (otherwise `unaligned`);
+  - was anchored to within a quarter of its window (otherwise `clock_uncertain`).
 
   A lone headset defines the clock. A headset with no usable channel is excluded as `quality_no_usable_channels`.
   An excluded headset contributes again after two good ticks.
@@ -143,26 +142,26 @@ band powers pooled over every usable channel of every contributing headset:
 - **Regional telemetry** (since 2026-12-06). The tick's `eeg_combination` also carries `regions`. Each contributing
   channel whose electrode site is known joins its scalp region, using the 10-10 labels of Oostenveld & Praamstra
   (2001), doi:10.1016/S1388-2457(00)00527-7:
-    - frontal: Fp, AF and F;
-    - central: FC and C;
-    - temporal: FT, T and TP;
-    - parietal: CP and P;
-    - occipital: PO, O and I.
+  - frontal: Fp, AF and F;
+  - central: FC and C;
+  - temporal: FT, T and TP;
+  - parietal: CP and P;
+  - occipital: PO, O and I.
 
   Each region reports its channel count, its streams and its pooled relative profile, and only when it has at least
   one usable channel. Channels without a known site stay in the global estimate and are counted under `unknown`.
   **No rule reads the regions**: they are telemetry.
-    - **Where sites come from.** A frame's `body_site`, which BrainFlow frames carry for the fixed-montage boards (see
-      the devices page), or a 10-10 label in the channel name, as EDF and LSL labels are.
-    - **What real EEG shows** (PhysioNet EEGMMIDB S001): the occipital alpha share is 0.11 with eyes open and 0.60
-      with eyes closed.
+  - **Where sites come from.** A frame's `body_site`, which BrainFlow frames carry for the fixed-montage boards (see
+    the devices page), or a 10-10 label in the channel name, as EDF and LSL labels are.
+  - **What real EEG shows** (PhysioNet EEGMMIDB S001): the occipital alpha share is 0.11 with eyes open and 0.60
+    with eyes closed.
 - **Provenance.** Every adaptation event carries `eeg_combination`, the same object `eeg_combination()` returns:
-    - the rule and the denominator band;
-    - each contributor's stream, source kind, rate, channels, weight, window end, timing uncertainty and relative
-      profile;
-    - the combined profile and focus;
-    - each excluded stream with its reason. A replayed session seen beside live headsets is listed as
-      `replay_not_commandable` and never combined.
+  - the rule and the denominator band;
+  - each contributor's stream, source kind, rate, channels, weight, window end, timing uncertainty and relative
+    profile;
+  - the combined profile and focus;
+  - each excluded stream with its reason. A replayed session seen beside live headsets is listed as
+    `replay_not_commandable` and never combined.
 
   `evs_score` is the contributors' latest EVS scores weighted by channel share. The status reports `eeg_session_s`,
   `eeg_streams` (each stream's membership) and `eeg_membership_log` (the last 50 joins, exclusions, rejoins,
@@ -277,7 +276,6 @@ python tools/wasm_provenance.py record --rustc 1.100.1 --wasm-pack 0.15.1 --app 
 - **Immediate `30.0 s` micro-arousal veto:** immediately refuses cues (and publishes `RouteRefusalCode::SleepGateVetoed = 6` on `SwsPlas`, smoothly slewing output to silence) on `8–13 Hz` alpha bursts, `18–30 Hz` high-beta arousals, IMU motion `>= 0.15 g`, or any non-finite input sample while tolerating `15 Hz` N2 sigma spindles.
 - **Fail-closed ONNX weight integrity (`fluctara-onnx`):** `verify_model_sha256`, `load_verified_session`, and `resolve_biosignal_backend` (PyO3 `py_verify_onnx_model_sha256` / `py_resolve_biosignal_backend`) verify bounded regular files against pinned 64-hex SHA-256 digests in memory (eliminating TOCTOU races), refuse any single-byte tamper or unpinned model path fail-closed, and resolve cleanly to deterministic rule-based DSP fallback when no ONNX model is configured.
 - **Scope boundary:** all sleep-gate outputs are deterministic DSP gating signals for cue safety and do not constitute clinical polysomnography, medical sleep staging, or therapeutic efficacy.
-
 
 ## Native Host Core (`fluctara-host-core`)
 

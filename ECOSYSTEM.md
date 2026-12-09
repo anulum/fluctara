@@ -7,6 +7,7 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Ecosystem map
 -->
+
 # The Fluctara Ecosystem
 
 Fluctara turns named, inspectable audio parameters into listening sessions and
@@ -261,7 +262,8 @@ summaries are the packages' own docstrings; a dash marks a package that has
 none yet.
 
 <!-- ecosystem:begin domains -->
-**Service core and API surface**
+
+#### Service core and API surface
 
 | Package | Summary |
 | --- | --- |
@@ -279,14 +281,14 @@ none yet.
 | `i18n/` | — |
 | `webhooks/` | Shared webhook replay records. |
 
-**Accounts, commerce and platform**
+#### Accounts, commerce and platform
 
 | Package | Summary |
 | --- | --- |
 | `platform/` | Accounts and access: users, tokens, MFA, passkeys, tiers, presets, onboarding. |
 | `multitenant/` | — |
 | `enterprise/` | — |
-| `billing/` | — |
+| `billing/` | Subscription billing, grants and listening admission. |
 | `commerce/` | Provider-independent one-time commerce domain. |
 | `licensing/` | What a buyer may do with a delivered file, stated once and carried in it. |
 | `marketplace/` | Plugin catalogues, developer terms and installation records. |
@@ -298,7 +300,7 @@ none yet.
 | `catalogue/` | Deterministic public-safe catalogue projection. |
 | `hub/` | — |
 
-**Audio, studio and sensory output**
+#### Audio, studio and sensory output
 
 | Package | Summary |
 | --- | --- |
@@ -314,7 +316,7 @@ none yet.
 | `voiceai/` | — |
 | `sacredgeometry/` | — |
 
-**Sessions, protocols and personalisation**
+#### Sessions, protocols and personalisation
 
 | Package | Summary |
 | --- | --- |
@@ -339,7 +341,7 @@ none yet.
 | `normalisation/` | Map any device stream into one quality-weighted entrainment-control space. |
 | `advancedai/` | — |
 
-**Devices, biosignals and personal data**
+#### Devices, biosignals and personal data
 
 | Package | Summary |
 | --- | --- |
@@ -355,9 +357,9 @@ none yet.
 | `context/` | Short-lived owner context events and readiness-input projections. |
 | `health_data/` | A person's own wellness record: what an observation is, and what permits keeping it. |
 | `profiles/` | Versioned, purpose-bound Body and Sensory Profile domain. |
-| `datacollection/` | — |
+| `datacollection/` | Research data collection: consents, data points, session outcomes and self-reports. |
 
-**Science, evidence and research**
+#### Science, evidence and research
 
 | Package | Summary |
 | --- | --- |
@@ -386,7 +388,7 @@ none yet.
 | `analytics/` | — |
 | `reporting/` | — |
 
-**Learning, history and community**
+#### Learning, history and community
 
 | Package | Summary |
 | --- | --- |
@@ -402,7 +404,7 @@ none yet.
 | `globalexp/` | — |
 | `expansion/` | — |
 
-**Privacy, persistence and operations**
+#### Privacy, persistence and operations
 
 | Package | Summary |
 | --- | --- |

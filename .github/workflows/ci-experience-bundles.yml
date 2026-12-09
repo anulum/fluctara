@@ -81,8 +81,12 @@ jobs:
             tests/unit/test_studio_export_audiovisual_frames.py \
             --basetemp=/mnt/fluctara-experience-tests/pytest -q --timeout=90
           coverage combine --rcfile="$RUNNER_TEMP/experience.coveragerc"
+          include="src/fluctara/contracts/experience_bundle.py,src/fluctara/studio/experience_*.py"
+          include="$include,src/fluctara/api/v1/experience_bundles.py,src/fluctara/studio/export_encoder.py"
+          include="$include,src/fluctara/studio/export_audiovisual_process.py"
+          include="$include,src/fluctara/studio/export_audiovisual_frames.py"
           coverage report --rcfile="$RUNNER_TEMP/experience.coveragerc" \
-            --include='src/fluctara/contracts/experience_bundle.py,src/fluctara/studio/experience_*.py,src/fluctara/api/v1/experience_bundles.py,src/fluctara/studio/export_encoder.py,src/fluctara/studio/export_audiovisual_process.py,src/fluctara/studio/export_audiovisual_frames.py' \
+            --include="$include" \
             --show-missing --fail-under=100
       - name: Release only the owned disposable volume
         if: always()

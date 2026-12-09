@@ -174,5 +174,4 @@ Passkey-only accounts can register without setting a password (`POST /passkeys/s
 }
 ```
 
-
 Security factor mutations (``/mfa/enable``, ``/mfa/disable``, ``/mfa/recovery-codes/regenerate``, and ``DELETE /passkeys/{credential_id}``) persist their chained ``auth_audit_events`` entry and durable ``security_notice_outbox`` intent inside the same ``BEGIN IMMEDIATE`` SQLite transaction as session-epoch rotation and refresh-token revocation. ``/mfa/enable`` requires the server-issued ``enrollment_id`` and supports idempotent lost-response recovery within a short sealed handoff window.

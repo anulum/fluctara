@@ -4,7 +4,7 @@
 
 Fluctara computes personalised binaural and isochronic audio protocols from a 16-layer coupled oscillator model (SCPN), measures the response with the EVS engine, and closes the loop with real-time biometric feedback. The compute core is Rust; the API layer is Python/FastAPI. New here? Start with [Overview — What Fluctara Is and Who It's For](getting-started/overview.md).
 
-**At a Glance**
+## At a Glance
 
 |                     |                                                           |
 |---------------------|-----------------------------------------------------------|

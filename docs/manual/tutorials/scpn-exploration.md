@@ -33,8 +33,9 @@ curl -X POST http://localhost:8000/api/v1/scpn/step
 Each step advances the Euler–Maruyama integrator by $dt = 0.01$ seconds:
 
 $$\theta_n(t + dt) = \theta_n(t) + \left[\Omega_n
-  + \sum_m K_{nm} \sin(\theta_m - \theta_n) + F\cos(\theta_n)
-  + \eta_n \right] \cdot dt$$
+
+- \sum_m K_{nm} \sin(\theta_m - \theta_n) + F\cos(\theta_n)
+- \eta_n \right] \cdot dt$$
 
 Step 100 times to observe the system evolving:
 
@@ -161,9 +162,9 @@ These are set during initialisation via the API request body.
 
 ## What to Look For
 
-1.  **Coherence buildup:** Over many steps, $R$ should gradually increase as the Kuramoto coupling drives synchronisation.
-2.  **Stability:** `dv_dt` should be consistently negative or near zero.
-3.  **Theurgic mode:** If $R$ exceeds 0.95, the system enters a special high-coherence regime. This is rare and indicates exceptional synchronisation.
+1. **Coherence buildup:** Over many steps, $R$ should gradually increase as the Kuramoto coupling drives synchronisation.
+2. **Stability:** `dv_dt` should be consistently negative or near zero.
+3. **Theurgic mode:** If $R$ exceeds 0.95, the system enters a special high-coherence regime. This is rare and indicates exceptional synchronisation.
 
 ## Next Steps
 

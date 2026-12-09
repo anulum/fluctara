@@ -86,14 +86,14 @@ drives the full session lifecycle: IDLE → BASELINE → ADAPTING → ENTRAINING
 
 ## Middleware Pipeline (per-request)
 
-```
+```text
 → RequestID → AccessLog → QuotaManager → CORS → RateLimiter(auth)
 → RateLimiter(audio) → Auth → InputValidator → SecurityHeaders → Handler
 ```
 
 ## Data Flow
 
-```
+```text
  SpaceWeather ──────┐
  (storm override)   │    ┌─────────────┐
      VoiceAI ───────┼───▶│  Protocol   │

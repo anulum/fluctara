@@ -2,16 +2,16 @@
 
 Fluctara exposes 10 WebSocket endpoints for real-time streaming. All endpoints follow the same connection pattern:
 
-1.  Client opens a WebSocket connection to the endpoint path.
-2.  Server calls `accept()` on the connection.
-3.  Client and server exchange JSON messages. The client sends a JSON object with an `"action"` field; the server responds with a JSON object containing a `"type"` field.
-4.  Connection remains open until the client disconnects or an error occurs.
+1. Client opens a WebSocket connection to the endpoint path.
+2. Server calls `accept()` on the connection.
+3. Client and server exchange JSON messages. The client sends a JSON object with an `"action"` field; the server responds with a JSON object containing a `"type"` field.
+4. Connection remains open until the client disconnects or an error occurs.
 
 All endpoints return `{"type": "error", "msg": "..."}` for unknown actions.
 
 **Module directory:** `src/fluctara/ws/`
 
-**WebSocket Endpoints**
+## Endpoints
 
 | Path                | Module             | Purpose                             |
 |---------------------|--------------------|-------------------------------------|
@@ -315,7 +315,7 @@ An EVS score is computed from EEG, so `evs_update` needs the explicit `PUR-BIOME
 
 | Action | Client sends | Server responds |
 |---|---|---|
-| `create` | <div id="cb1" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "create",<br>  "user_id": "host1",<br>  "protocol_id": "alpha",<br>  "max_participants": 10,<br>  "display_name": "Host"<br>}<br></div> | `{"type": "room_created", "room_id": "abc123", "protocol_id": "alpha", "max_participants": 10}`. The host is automatically added as a participant. |
+| `create` | <div id="cb1" class="sourceCode"><br>```sourceCode<br>{<br>  "action": "create",<br>  "user_id": "host1",<br>  "protocol_id": "alpha",<br>  "max_participants": 10,<br>  "display_name": "Host"<br>}<br></div> | `{"type": "room_created", "room_id": "abc123", "protocol_id": "alpha", "max_participants": 10}`. The host is automatically added as a participant. |
 | `join` | <div id="cb2" class="sourceCode"><br>``` sourceCode<br>{<br>  "action": "join",<br>  "user_id": "u2",<br>  "room_id": "abc123",<br>  "display_name": "Alice"<br>}<br></div> | `{"type": "joined", "room_id": "abc123"}` to the joiner. Broadcasts `{"type": "participant_joined", "user_id": "u2", "display_name": "Alice"}` to all other room members. |
 | `start` | `{"action": "start", "lead_seconds": 5}` | Host only, on a waiting room; `lead_seconds` 2–30 (default 5). Every member gets `{"type": "session_started", "room_id": …, "protocol_id": …, "server_ms": …, "starts_at_ms": …, "countdown_ms": …, "position_ms": 0, "paused_ms": 0, "paused_at_ms": null}`: playback begins at `starts_at_ms` on the server clock. The same timing fields come with `joined` (which also carries the room's `status`), `status` and the pause frames, so a late joiner starts at `position_ms` — or waits while `paused_at_ms` is set. A pause during the countdown holds it and moves `starts_at_ms` later by the pause; a pause after playback began adds to `paused_ms`. Also `POST …/rooms/{room_id}/start` with `{"lead_seconds": …}`. |
 | `ping` | `{"action": "ping", "t0": 1795385396000}` | `{"type": "pong", "t0": …, "server_ms": …}`: with the client's send and receive times, an NTP-style estimate of the offset to the server clock. Works outside a room too. |
@@ -325,7 +325,7 @@ An EVS score is computed from EEG, so `evs_update` needs the explicit `PUR-BIOME
 | `feeling` | `{"action": "feeling", "calm": 4, "alert": 2}` | Either may be left out; whole numbers from 1 to 5 (else an error naming the rule). `feeling_update` to the sender and whom they share self-report with, `group_feeling` to the others when a band is announced (see *Self-report* above). After the end: `{"type": "error", "msg": "the room has ended"}`. |
 | `adapt` | `{"action": "adapt", "protocol_id": "focus", "intensity": 0.9, "lead_seconds": 5}` | Host only, while the room runs or is paused; at least one of `protocol_id` (non-empty) and `intensity` (0.5–1.5; 1.0 is as made). A new protocol restarts playback from its beginning `lead_seconds` (2–30, default 5) from now with no paused time carried over — a paused room stays paused and counts down once resumed; an intensity alone keeps playback where it is. Every member gets `{"type": "session_adapted", "room_id": …, "status": …, "protocol_id": …, "intensity": …, …timing}`; `joined` and `status` carry `protocol_id` and `intensity` for late joiners. Others: `{"type": "error", "msg": "only the host can adapt a running room"}`. Also `POST …/rooms/{room_id}/adapt` (`{"adapted": true, …}`, `false` for anyone else or a room not running; 422 for a bad body). |
 | `delete` | `{"action": "delete"}` | Host only, a waiting or ended room (end a running one first): deletes it whole — seats, scores, self-report, notes, its join code and invitations. Every connected member gets `{"type": "room_deleted", "room_id": …}` and no socket stays in the room. Others: `{"type": "error", "msg": "only the host can delete a waiting or ended room"}`. Also `DELETE …/rooms/{room_id}`. |
-| `evs_update` | `{"action": "evs_update", "evs_score": 75}` | To the sender and whom they share with (the others get `group_update` when it meets a band the room was not told of yet and they may have it); `group_avg` is the viewer's released band:<br><div id="cb3" class="sourceCode"><br>``` sourceCode<br>{<br>  "type": "evs_update",<br>  "user_id": "u2",<br>  "evs_score": 75,<br>  "group_avg": 70<br>}<br></div> |
+| `evs_update` | `{"action": "evs_update", "evs_score": 75}` | To the sender and whom they share with (the others get `group_update` when it meets a band the room was not told of yet and they may have it); `group_avg` is the viewer's released band:<br><div id="cb3" class="sourceCode"><br>```sourceCode<br>{<br>  "type": "evs_update",<br>  "user_id": "u2",<br>  "evs_score": 75,<br>  "group_avg": 70<br>}<br></div> |
 | `chat` | `{"action": "chat", "text": "Great session!"}` | Broadcasts `{"type": "chat", "user_id": "u2", "text": "Great session!"}` to all room members. |
 | `status` | `{"action": "status"}` | <div id="cb4" class="sourceCode"><br>``` sourceCode<br>{<br>  "type": "room_status",<br>  "room_id": "abc123",<br>  "status": "active",<br>  "participants": [<br>    {"user_id": "host1", "display_name": "Host", "evs_score": 68},<br>    {"user_id": "u2", "display_name": "Alice", "evs_score": 75}<br>  ],<br>  "group_avg": 70<br>}<br></div> |
 | `end` | `{"action": "end"}` | Host only (others: `{"type": "error", "msg": "only the host can end the room; leave instead"}`). Every member gets `{"type": "session_ended", "room_id": "abc123", "group_avg": …}` with their own average. Also `POST /api/v1/sessions/group/rooms/{room_id}/end`. |

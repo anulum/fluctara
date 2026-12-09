@@ -18,11 +18,11 @@ Each declared output is observed by a named microphone position. This adds room 
 
 ## Prepare the setup
 
-1.  Disconnect or mute paths that must not receive the probe. Begin with the downstream amplifier or monitor gain at minimum.
-2.  Connect and name every physical output-to-capture route. Do not reuse one microphone or loopback identity for multiple simultaneous route claims.
-3.  Set the interface to the plan's sample rate and raw channel layout. Disable automatic gain control, effects, monitor remixing and operating-system spatialisation.
-4.  Use `exclusive` mode for qualification. The inventory command fails the probe when another active playback stream owns the endpoint.
-5.  Start with a probe level no higher than `-48 dBFS`. Increase analogue gain only when the capture remains below the planned minimum route gain and the physical setup is known to be safe.
+1. Disconnect or mute paths that must not receive the probe. Begin with the downstream amplifier or monitor gain at minimum.
+2. Connect and name every physical output-to-capture route. Do not reuse one microphone or loopback identity for multiple simultaneous route claims.
+3. Set the interface to the plan's sample rate and raw channel layout. Disable automatic gain control, effects, monitor remixing and operating-system spatialisation.
+4. Use `exclusive` mode for qualification. The inventory command fails the probe when another active playback stream owns the endpoint.
+5. Start with a probe level no higher than `-48 dBFS`. Increase analogue gain only when the capture remains below the planned minimum route gain and the physical setup is known to be safe.
 
 ## Plan contract
 
