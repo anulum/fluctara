@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — a manifest pin in the SDK persistence test)
+
+- `test_the_rights_manifest_names_the_sdk_records` checks the manifest from 2026-11-26.1 onwards instead of exactly that version, which the consent-proof manifest 2026-12-09.1 had broken on main.
+
 ### Added (2026-12-09 — a minimised consent proof outlives an erasure for three years)
 
 - **A proof of each consent decision outlives the erasure.** An account erasure, and `DELETE /api/v1/data/user`, still delete the consent records. Before they do, they now keep a minimised proof of each decision for accountability (GDPR Art. 7(1)), as the owner decided.

@@ -195,7 +195,13 @@ def test_rights_export_and_erasure_cover_the_account_sdk_rows(db_file: Path) -> 
         engine.dispose()
 
 
+def _manifest_order(version: str) -> tuple[str, int]:
+    """Return a manifest version ``YYYY-MM-DD.N`` as a sortable (date, revision) pair."""
+    day, _, revision = version.partition(".")
+    return day, int(revision)
+
+
 def test_the_rights_manifest_names_the_sdk_records() -> None:
-    """The generic rights component names the SDK records in manifest 2026-11-26.1."""
+    """The generic rights component names the SDK records since manifest 2026-11-26.1."""
     assert "sdk_white_label_suite_records" in COMPONENT_BY_ID["CMP-GENERIC"].families
-    assert MANIFEST_VERSION == "2026-11-26.1"
+    assert _manifest_order(MANIFEST_VERSION) >= _manifest_order("2026-11-26.1")
