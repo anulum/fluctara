@@ -8,7 +8,12 @@
 
 from __future__ import annotations
 
+import math
+
+import pytest
+
 from fluctara.personalization.research_params import (
+    BEAT_MIN,
     EVIDENCE_PRESETS,
     check_contraindications,
     select_optimal_carrier,
@@ -66,6 +71,40 @@ def test_validate_carrier_too_high() -> None:
 def test_validate_beat_too_high() -> None:
     valid, warnings = validate_carrier_beat(300.0, 50.0)
     assert valid is False
+
+
+@pytest.mark.parametrize("beat_hz", [-5.0, 0.0, 0.05])
+def test_validate_beat_below_the_generators_minimum(beat_hz: float) -> None:
+    """A beat under 0.1 Hz, zero or negative, is a pure carrier, not a valid beat."""
+    valid, warnings = validate_carrier_beat(300.0, beat_hz)
+    assert valid is False
+    assert warnings == [f"Beat {beat_hz} Hz below the 0.1 Hz minimum: a pure carrier with no beat"]
+
+
+def test_validate_beat_at_the_generators_minimum() -> None:
+    """The lowest beat the generators render is valid with an optimal carrier."""
+    assert validate_carrier_beat(300.0, BEAT_MIN) == (True, [])
+
+
+@pytest.mark.parametrize(
+    ("carrier_hz", "beat_hz"), [(math.nan, 10.0), (300.0, math.inf), (-math.inf, 10.0)]
+)
+def test_validate_refuses_non_finite_frequencies(carrier_hz: float, beat_hz: float) -> None:
+    """A non-finite frequency is refused outright, whatever the other one is."""
+    assert validate_carrier_beat(carrier_hz, beat_hz) == (
+        False,
+        ["Carrier and beat must be finite frequencies"],
+    )
+
+
+def test_beat_minimum_equals_the_generators_lower_bound() -> None:
+    """The validator's minimum is the lowest beat the binaural generator accepts."""
+    from annotated_types import Ge
+
+    from fluctara.api.v1.audio import BinauralRequest
+
+    bounds = [m.ge for m in BinauralRequest.model_fields["beat_hz"].metadata if isinstance(m, Ge)]
+    assert bounds == [BEAT_MIN]
 
 
 def test_contraindications_safe() -> None:

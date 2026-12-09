@@ -93,9 +93,11 @@ class ProfileUpdate(BaseModel):
 
 
 class ValidateRequest(BaseModel):
+    """A carrier and beat pair to check; negative or non-finite frequencies are a 422."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    carrier_hz: float
-    beat_hz: float
+    carrier_hz: float = Field(ge=0.0)
+    beat_hz: float = Field(ge=0.0)
 
 
 class ContraindicationRequest(BaseModel):

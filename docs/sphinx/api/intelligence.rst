@@ -343,7 +343,9 @@ REST Endpoints
      - ``ValidateRequest``
      - Validate a ``carrier_hz`` and ``beat_hz`` combination against
        safety and efficacy bounds. Returns ``valid`` flag and any
-       ``warnings``.
+       ``warnings``. Negative or non-finite frequencies are refused
+       with 422; a beat below 0.1 Hz, the generators' minimum, is
+       reported invalid.
    * - POST
      - ``/contraindications``
      - ``ContraindicationRequest``

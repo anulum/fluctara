@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -51,6 +52,9 @@ SESSION_MAXIMUM = 120.0
 DAILY_MAXIMUM = 180.0
 
 # Beat perception limits
+#: The lowest beat the generators render (``beat_hz`` ``ge=0.1`` in ``api/v1/audio.py``); below it
+#: a binaural pair is a pure carrier with no perceptible beat.
+BEAT_MIN = 0.1
 BEAT_MAX_PERCEPTUAL = 30.0
 BEAT_MAX_ABSOLUTE = 40.0
 
@@ -237,14 +241,21 @@ def validate_carrier_beat(carrier_hz: float, beat_hz: float) -> tuple[bool, list
     """Check a carrier and beat pair against the recorded limits; return ``(ok, warnings)``.
 
     A warning is raised for a carrier outside 100 to 1000 Hz or outside the 200 to 500 Hz optimal
-    range, and for a beat above the 30 Hz perceptual or 40 Hz absolute limit. ``ok`` is true only
-    when there is no warning. The beat has no lower bound here.
+    range, for a beat below :data:`BEAT_MIN` (the generators' lowest beat), and for a beat above
+    the 30 Hz perceptual or 40 Hz absolute limit. A non-finite frequency is refused outright.
+    ``ok`` is true only when there is no warning.
     """
+    if not (math.isfinite(carrier_hz) and math.isfinite(beat_hz)):
+        return False, ["Carrier and beat must be finite frequencies"]
     warnings: list[str] = []
     if carrier_hz < CARRIER_ABS_MIN:
         warnings.append(f"Carrier {carrier_hz} Hz below minimum {CARRIER_ABS_MIN}")
     if carrier_hz > CARRIER_ABS_MAX:
         warnings.append(f"Carrier {carrier_hz} Hz above maximum {CARRIER_ABS_MAX}")
+    if beat_hz < BEAT_MIN:
+        warnings.append(
+            f"Beat {beat_hz} Hz below the {BEAT_MIN} Hz minimum: a pure carrier with no beat"
+        )
     if beat_hz > BEAT_MAX_ABSOLUTE:
         warnings.append(f"Beat {beat_hz} Hz exceeds absolute max {BEAT_MAX_ABSOLUTE}")
     if beat_hz > BEAT_MAX_PERCEPTUAL:

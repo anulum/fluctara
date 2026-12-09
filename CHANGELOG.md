@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the parameter validator agrees with the generators)
+
+- **`POST /api/v1/personalization/validate` no longer approves frequencies the generators refuse.** It reported a −5 Hz or 0 Hz beat as `valid: true`, and a negative carrier came back as 200 with warnings. By the owner's decision it now matches the generators:
+  - a negative carrier or beat is a 422 (NaN and infinity already were);
+  - a beat below 0.1 Hz, the lowest beat the generators render, is reported `valid: false` as a pure carrier with no beat.
+  - `research_params.BEAT_MIN` holds that minimum, and a test keeps it equal to the binaural generator's lower bound.
+  - `validate_carrier_beat` itself refuses non-finite frequencies for direct callers.
+  - The API manual and the Sphinx page say so.
+
 ### Removed (2026-12-09 — the unused in-memory data collector)
 
 - **`fluctara.datacollection.collector.DataCollector` is retired, by the owner's decision, together with its unit tests.**

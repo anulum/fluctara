@@ -486,6 +486,37 @@ def test_validate_invalid_params() -> None:
     assert resp.json()["valid"] is False
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"carrier_hz": 300, "beat_hz": -5}',
+        '{"carrier_hz": -300, "beat_hz": 10}',
+        '{"carrier_hz": 300, "beat_hz": NaN}',
+        '{"carrier_hz": Infinity, "beat_hz": 10}',
+    ],
+)
+def test_validate_refuses_negative_and_non_finite_frequencies(body: str) -> None:
+    """A negative or non-finite frequency is a 422, never a ``valid`` verdict."""
+    resp = _fresh_client().post(
+        "/api/v1/personalization/validate",
+        content=body,
+        headers={"content-type": "application/json"},
+    )
+    assert resp.status_code == 422
+
+
+def test_validate_reports_a_zero_beat_as_a_pure_carrier() -> None:
+    """A 0 Hz beat is accepted as input but is not a valid beat setting."""
+    resp = _fresh_client().post(
+        "/api/v1/personalization/validate", json={"carrier_hz": 300.0, "beat_hz": 0.0}
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "valid": False,
+        "warnings": ["Beat 0.0 Hz below the 0.1 Hz minimum: a pure carrier with no beat"],
+    }
+
+
 def test_contraindications_check() -> None:
     client = _fresh_client()
     resp = client.post(
