@@ -25,7 +25,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 def _ci_release() -> str:
     """Return the typos release the CI job downloads."""
     workflow = (_ROOT / ".github" / "workflows" / "ci-static-analysis.yml").read_text()
-    releases = set(re.findall(r"crate-ci/typos/releases/download/v([0-9.]+)/", workflow))
+    releases: set[str] = set(re.findall(r"crate-ci/typos/releases/download/v([0-9.]+)/", workflow))
     assert len(releases) == 1, releases
     return releases.pop()
 

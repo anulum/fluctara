@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — two new tests type-check under mypy --strict)
+
+- The spelling-gate test names the type of the releases it collects, and the immersive noise test patches the suite's `noise_layer` by its import path instead of reading an attribute the module does not export. CI's `mypy --strict` over the test tree reported both (2 errors in 2 of 2,646 files) and passes again.
+
 ### Fixed (2026-12-09 — the configuration lint lock carries its licence)
 
 - `requirements-ci-lint-py3.12.txt`, added with the YAML, Markdown and TOML lint gate, is listed in `REUSE.toml` like the other generated locks, so the REUSE compliance check passes again.

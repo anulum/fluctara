@@ -15,8 +15,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-import fluctara.immersive.suite as suite_module
 from fluctara.immersive.immersive_audio import NoiseColour
+from fluctara.immersive.immersive_audio import noise_layer as real_layer
 from fluctara.immersive.suite import ImmersiveSuite, NoiseColor
 from fluctara.temporal.analyzer import TemporalAnalyzer
 
@@ -273,13 +273,12 @@ def test_immersive_generate_noise_shapes_every_catalogued_colour(
     advertised them; the statistics then described white noise under their name.
     """
     shaped: list[NoiseColour] = []
-    real_layer = suite_module.noise_layer
 
     def spy(colour: NoiseColour, *args: Any) -> Any:
         shaped.append(colour)
         return real_layer(colour, *args)
 
-    monkeypatch.setattr(suite_module, "noise_layer", spy)
+    monkeypatch.setattr("fluctara.immersive.suite.noise_layer", spy)
     eng = ImmersiveSuite(sample_rate=32000)
     for entry in eng.get_noise_types():
         out = eng.generate_noise(entry["color"], duration_s=0.05, amplitude=0.2)
