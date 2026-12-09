@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed (2026-12-09 — the unused in-memory data collector)
+
+- **`fluctara.datacollection.collector.DataCollector` is retired, by the owner's decision, together with its unit tests.**
+  - It came over in February's module migration and held consents, outcomes and self-reports in process memory only.
+  - Since March the data-collection API has used `ORMDataCollectionStore`, which keeps them in the database: consent evidence and erasure must reach stored data. Nothing in the backend imported the old class since.
+  - It had already drifted once from the store the API uses (the revocation fix of the same day).
+  - `ORMDataCollectionStore` also runs without a database, so it covers the in-memory use as well.
+  - Its tests now also check that a revocation leaves other purposes untouched and that a second revocation finds nothing active, the two checks only the retired tests made.
+
 ### Fixed (2026-12-09 — immersive noise: every listed colour is generated, unknown colours are refused, and the catalogue makes no health claims)
 
 - **Violet and grey noise are now generated.** `GET /api/v1/immersive/noise/types` lists six colours, but `POST /noise/generate` shaped only white, pink, brown and blue. Violet, grey and any unknown name silently produced white noise, and its statistics were reported under the requested colour. The generator now uses the immersive renderer's own layer for each colour (`immersive_audio.noise_layer`: differenced noise for blue and violet, inverse A-weighting for grey), so the catalogue, the statistics and the rendered audio share one spectrum per colour.

@@ -119,8 +119,6 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/content/library.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/datacollection/collector.py' \
-            --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/__init__.py' \
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/db/migrations/env.py' \

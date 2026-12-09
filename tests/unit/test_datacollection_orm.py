@@ -55,10 +55,14 @@ class TestORMDataCollectionConsent:
         eng = _engine()
         eng.grant_consent("u1", "research", ip_address="1.2.3.4")
         eng.grant_consent("u1", "research", ip_address="1.2.3.5")
+        eng.grant_consent("u1", "analytics")
         assert eng.has_consent("u1", "research") is True
         assert eng.revoke_consent_by_purpose("u1", "research") is True
         assert eng.has_consent("u1", "research") is False
-        assert len(eng.get_consents("u1")) == 2
+        # A revocation leaves other purposes alone, and a second one finds nothing active.
+        assert eng.has_consent("u1", "analytics") is True
+        assert eng.revoke_consent_by_purpose("u1", "research") is False
+        assert len(eng.get_consents("u1")) == 3
 
     def test_revoke_by_purpose_no_match(self) -> None:
         eng = _engine()

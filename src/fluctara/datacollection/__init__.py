@@ -5,8 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
-"""Research data collection: consents, session outcomes and self-reports.
+"""Research data collection: consents, data points, session outcomes and self-reports.
 
-The API persists through :mod:`fluctara.datacollection.orm_store`.
-:mod:`fluctara.datacollection.collector` holds the in-memory model of the same contract.
+:mod:`fluctara.datacollection.orm_store` is the one store. Given no database
+session it keeps its records in memory, which is how the unit tests use it.
 """
