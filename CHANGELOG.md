@@ -15,6 +15,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-09 — new commit subjects follow Conventional Commits)
+
+- **The `commit-msg` hook now also checks the subject form.**
+  - The form is `type(scope)!: description`, at most 100 characters, with no final full stop.
+  - The type comes from a fixed list: bench, build, chore, ci, docs, feat, fix, perf, refactor, revert, style, test.
+  - Subjects Git writes (merges, reverts, autosquash markers) pass unchanged.
+  - The check runs in the attribution tool's message mode, which the installed hook already calls, so no hook file changes and existing installations take it up at once.
+  - The pre-push audit still checks attribution only, so published history keeps its subjects.
+- **Tests:** they cover every accepted and refused form, and the hook tools stay at 100 % coverage.
+
 ### Added (2026-12-09 — YAML, Markdown and TOML are linted before each commit and in CI)
 
 - **A new `config-lint` CI job** runs three linters, each at the release the pre-commit hook pins:

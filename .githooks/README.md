@@ -73,6 +73,17 @@ Seat: a123
 It validates message shape, not identity registration, owner authority, source
 quality, staged headers, secrets or review. The normal commit gates still apply.
 
+## Subject form
+
+Beside the attribution, `commit-msg` holds a new subject to Conventional Commits:
+`type(scope)!: description`, at most 100 characters, with no final full stop or
+trailing whitespace. The type is one of `bench`, `build`, `chore`, `ci`, `docs`,
+`feat`, `fix`, `perf`, `refactor`, `revert`, `style` or `test`; the scope and the
+breaking-change mark are optional. Subjects Git writes itself (merges, reverts,
+`fixup!`, `squash!` and `amend!`) pass unchanged. The form applies only to the
+message being written: the pre-push audit checks attribution, and published
+history keeps its original subjects.
+
 ## Outbound ancestry
 
 `pre-push` reads every native four-field stdin record. Existing refs inspect all

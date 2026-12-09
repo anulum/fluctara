@@ -7,6 +7,9 @@
 # Fluctara — Native Git commit attribution gate
 """Check local messages and complete outbound Git ancestry without mutation.
 
+A new message must also have a Conventional Commits subject (``check_subject``); that
+form check applies to the message being written, never to published history.
+
 Outbound rejection is a publication review hold, including historical or human
 messages lacking current attribution. It does not diagnose past authorship or
 policy violations, exempt history, fetch objects or rewrite messages.
@@ -23,6 +26,28 @@ from collections.abc import Sequence
 from pathlib import Path
 
 _AUTHORSHIP = "Authored by Anulum Fortis & Arcane Sapience (protoscience@anulum.li)"
+#: Conventional Commits types a new subject may use.
+SUBJECT_TYPES = (
+    "bench",
+    "build",
+    "chore",
+    "ci",
+    "docs",
+    "feat",
+    "fix",
+    "perf",
+    "refactor",
+    "revert",
+    "style",
+    "test",
+)
+#: Longest subject line accepted, as Conventional Commits tooling commonly sets.
+SUBJECT_LIMIT = 100
+_SUBJECT = re.compile(
+    r"(?P<type>[a-z]+)(?:\((?P<scope>[a-z0-9][a-z0-9.,/_-]*)\))?!?: (?P<description>\S.*)"
+)
+#: Subjects Git writes itself: merges, reverts and the autosquash markers.
+_GENERATED = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
 # Prohibited attribution tokens, rather than contributor identities.
 _SEAT_TOKENS = ("codex", "claude", "gemini", "openai", "gpt")
 
@@ -58,6 +83,43 @@ def check_message(message: str) -> None:
     nonempty = [i for i, line in enumerate(lines) if line.strip()]
     if len(nonempty) < 3 or set(nonempty[-2:]) != {authors[0], seats[0]}:
         raise ValueError("a subject must precede the final adjacent attribution pair")
+
+
+def check_subject(message: str) -> None:
+    """Require a Conventional Commits subject on a new message.
+
+    Parameters
+    ----------
+    message : str
+        Complete decoded message. The subject is its first non-empty line that is
+        not a Git comment; subjects Git generates (merges, reverts, autosquash
+        markers) pass unchanged.
+
+    Raises
+    ------
+    ValueError
+        No subject, a subject longer than ``SUBJECT_LIMIT``, one not of the form
+        ``type(scope)!: description``, a type outside ``SUBJECT_TYPES``, or a
+        description with trailing whitespace or a final full stop.
+    """
+    subject = next(
+        (line for line in message.splitlines() if line.strip() and not line.startswith("#")), ""
+    )
+    if not subject:
+        raise ValueError("the message has no subject")
+    if subject.startswith(_GENERATED):
+        return
+    if len(subject) > SUBJECT_LIMIT:
+        raise ValueError(f"the subject is longer than {SUBJECT_LIMIT} characters")
+    match = _SUBJECT.fullmatch(subject)
+    if match is None:
+        raise ValueError("the subject must read 'type(scope): description' (Conventional Commits)")
+    if match["type"] not in SUBJECT_TYPES:
+        raise ValueError(
+            f"unknown commit type {match['type']!r}; use one of {', '.join(SUBJECT_TYPES)}"
+        )
+    if match["description"] != match["description"].rstrip() or subject.endswith("."):
+        raise ValueError("the description must not end in whitespace or a full stop")
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -182,7 +244,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.mode == "message":
-            check_message(args.path.read_text(encoding="utf-8"))
+            text = args.path.read_text(encoding="utf-8")
+            check_message(text)
+            check_subject(text)
         else:
             commits = audit_updates(args.repo, sys.stdin.buffer.read().decode("utf-8"))
             print(f"Validated {len(commits)} outbound commits")

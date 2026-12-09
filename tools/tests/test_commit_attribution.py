@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 AUTHOR = "Authored by Anulum Fortis & Arcane Sapience (protoscience@anulum.li)"
 GOOD = "fix(hooks): preserve native attribution\n\n" + AUTHOR + "\nSeat: a123\n"
@@ -461,3 +463,65 @@ def test_outbound_trailing_blank_lines_preserve_valid_attribution(tmp_path: Path
     result = _audit(repo, _record(tip))
     assert result.returncode == 0, result.stderr
     assert "Validated 1 outbound commits" in result.stdout
+
+
+ATTRIBUTION = "\n\nSeat: a123\n" + AUTHOR + "\n"
+
+
+@pytest.mark.parametrize(
+    "subject",
+    [
+        "feat!: drop the legacy route",
+        "docs(privacy,billing): document the stores",
+        "revert: undo the cache change",
+        "Merge branch 'release' into main",
+        'Revert "fix(hooks): retain attribution"',
+        "fixup! fix(hooks): retain attribution",
+    ],
+)
+def test_conventional_and_git_generated_subjects_pass(tmp_path: Path, subject: str) -> None:
+    """Conventional subjects, with a scope or a breaking mark, and Git's own subjects pass."""
+    assert _message(tmp_path, subject + ATTRIBUTION).returncode == 0
+
+
+def test_git_comment_lines_are_not_the_subject(tmp_path: Path) -> None:
+    """Comment lines Git strips are skipped when the subject is found."""
+    assert (
+        _message(
+            tmp_path, "# Please enter the message\nfix(hooks): skip comments" + ATTRIBUTION
+        ).returncode
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("subject", "reason"),
+    [
+        ("Harden the hook installer", "Conventional Commits"),
+        ("feature(hooks): add the subject check", "unknown commit type 'feature'"),
+        ("fix(hooks): end with a full stop.", "full stop"),
+        ("fix(hooks): end with a space ", "whitespace"),
+        ("fix: " + "x" * 100, "longer than 100"),
+    ],
+)
+def test_nonconforming_new_subjects_are_held(tmp_path: Path, subject: str, reason: str) -> None:
+    """A new subject outside the form is a review hold that says why."""
+    result = _message(tmp_path, subject + ATTRIBUTION)
+    assert result.returncode == 2
+    assert reason in result.stderr
+
+
+def test_a_message_without_a_subject_has_no_form(tmp_path: Path) -> None:
+    """The form check refuses a message with nothing but comments and blank lines."""
+    from tools.check_commit_attribution import check_subject
+
+    with pytest.raises(ValueError, match="no subject"):
+        check_subject("# only a comment\n\n")
+
+
+def test_published_history_is_not_held_to_the_subject_form(tmp_path: Path) -> None:
+    """The pre-push audit checks attribution only; an older free-form subject still passes."""
+    repo = _repo(tmp_path)
+    tip = _object(repo, "Harden the hook installer" + ATTRIBUTION)
+    result = _audit(repo, _record(tip))
+    assert result.returncode == 0, result.stderr
