@@ -1,6 +1,6 @@
 # Roadmap
 
-> Last updated: 2026-12-08. Milestones list what each release delivered; current codebase counts are in
+> Last updated: 2026-12-09. Milestones list what each release delivered; current codebase counts are in
 > the README status line, bound to `python tools/repo_metrics.py`.
 
 ## v0.1.0 — Foundation ✓
@@ -91,6 +91,17 @@ A sensors, privacy and verification release:
 - End-to-end chains for account lifecycle, listening sessions, biometric consent and purchase-to-download run against disposable real backends
 - Rust 1.100.1 for CI, the container and the WebAssembly engine, rebuilt reproducibly
 - fluctara.com: language editions, share images and release discovery checks
+
+## v0.3.3 — Released 2026-12-09
+
+A privacy, correctness and repository-hygiene release:
+
+- A minimised proof of each consent decision outlives an account erasure for three years, as consent evidence requires
+- Immersive noise generates every colour it lists and makes no health claims; the parameter validator agrees with the generators
+- The unused in-memory data collector is retired; SQLite paths with URL delimiters work in operator tools and tests
+- Coverage floor 99.87 %, with a unit-lane gate; six more packages fully documented
+- Linters in CI and pre-commit: hadolint, OSV-Scanner, typos, yamllint, pymarkdown and taplo, plus a Conventional Commits subject check
+- Repository metadata (codemeta, Security Insights, maintainers) and an `llms.txt` for the manual
 
 ## Next
 
