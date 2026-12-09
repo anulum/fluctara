@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-09 — the combined coverage floor rises to 99.87 %)
+
+- The combined coverage gate rises from 99.40 % to 99.87 %, the total the green CI run 48231763832 measured at `3b8b2673` (99.8705 %, floored), under the ratchet rule: raise a floor whenever a run measures more, never lower it. Coverage rounds the total to the two decimals of the floor before comparing, so the 99.8697 % of the four green runs before it also passes. `pyproject.toml`, the coverage-evidence workflow and the documented metric follow.
+- The coverage gate also holds the union of the fourteen unit shards to its own floor, 99.73 %, the 99.737 % that run measured for them. These shards are the suite a local `make coverage` runs, so `tools/preflight.py` now carries this unit-lane floor and its test ties it to the workflow. The combined floor also counts the PostgreSQL, Studio and Rust runtime lanes, which a plain local run lacks; at 99.87 % it would refuse every local run. CONTRIBUTING, the Makefile comment, the README job table and the command-parity record follow.
+
 ### Fixed (2026-12-09 — the custom PostgreSQL recovery test tools decode their database path)
 
 - **The stand-in tools now decode the path.** The stand-in `pg_dump` and `pg_restore` of the recovery drill tests read their SQLite path by stripping `sqlite:///` from `PGDATABASE`. Since test URLs come from `sqlite_url_for_path`, a `?` or `#` in the path arrives percent-encoded, and the four custom-PostgreSQL drill tests failed under such a `TMPDIR`. They now decode the path with `urllib.parse.unquote` and pass under a delimited and a plain `TMPDIR`.

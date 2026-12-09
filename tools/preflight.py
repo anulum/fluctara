@@ -219,6 +219,9 @@ PYTEST_GATE: tuple[str, list[str], Path] = (
     ROOT,
 )
 
+# The floor is the unit-lane floor of ci-coverage-evidence.yml: the fourteen
+# unit shards run this suite. The combined floor there also counts the
+# PostgreSQL, Studio and Rust runtime lanes, which a plain local run lacks.
 COVERAGE_GATE: tuple[str, list[str], Path] = (
     "pytest (coverage floor)",
     [
@@ -231,7 +234,7 @@ COVERAGE_GATE: tuple[str, list[str], Path] = (
         "--timeout=30",
         "--cov=src/fluctara",
         "--cov-report=term-missing",
-        "--cov-fail-under=99.40",
+        "--cov-fail-under=99.73",
         "--cov-precision=2",
         *_WITHOUT_BROWSER_TESTS,
     ],

@@ -39,6 +39,11 @@ _COMBINED_GATE = re.compile(
     r"--fail-under=(?P<floor>\d+\.\d+)\s*$",
     re.MULTILINE,
 )
+_UNIT_LANE_GATE = re.compile(
+    r"^\s*coverage report --data-file=\.coverage-unit-lanes --format=total "
+    r"--precision=(?P<precision>\d+) --fail-under=(?P<floor>\d+\.\d+)\s*$",
+    re.MULTILINE,
+)
 
 
 def _fake_run(record: list[dict[str, Any]], returncodes: dict[str, int] | None = None) -> Any:
@@ -120,9 +125,9 @@ class TestGateRoster:
         assert driving == sorted(preflight.BROWSER_TEST_FILES)
 
     def test_coverage_gate_carries_the_ci_floor(self) -> None:
-        """The coverage gate enforces the CI floor at two decimals."""
+        """The coverage gate enforces the CI unit-lane floor at two decimals."""
         _, cmd, _ = preflight.COVERAGE_GATE
-        assert "--cov-fail-under=99.40" in cmd
+        assert "--cov-fail-under=99.73" in cmd
         assert "--cov-precision=2" in cmd
 
 
@@ -135,6 +140,14 @@ class TestCoverageFloorAgreement:
         workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-coverage-evidence.yml").read_text()
         matches = list(_COMBINED_GATE.finditer(workflow))
         assert len(matches) == 1, "expected exactly one whole-package coverage report"
+        return int(matches[0]["precision"]), float(matches[0]["floor"])
+
+    @staticmethod
+    def _unit_lane_ci_gate() -> tuple[int, float]:
+        """Return the precision and floor of the CI report on the unit shards alone."""
+        workflow = (_REPO_ROOT / ".github" / "workflows" / "ci-coverage-evidence.yml").read_text()
+        matches = list(_UNIT_LANE_GATE.finditer(workflow))
+        assert len(matches) == 1, "expected exactly one unit-lane coverage report"
         return int(matches[0]["precision"]), float(matches[0]["floor"])
 
     @staticmethod
@@ -151,12 +164,18 @@ class TestCoverageFloorAgreement:
         assert report["precision"] == precision
         assert report["fail_under"] == floor
 
-    def test_preflight_flags_match_the_combined_ci_gate(self) -> None:
-        """The preflight coverage flags equal the combined CI report's precision and floor."""
-        precision, floor = self._combined_ci_gate()
+    def test_preflight_flags_match_the_unit_lane_ci_gate(self) -> None:
+        """The preflight coverage flags equal the CI unit-lane report's precision and floor.
+
+        The local run is the suite of the fourteen unit shards; the combined floor
+        also counts the PostgreSQL, Studio and Rust runtime lanes, so it can only
+        be equal or higher.
+        """
+        precision, floor = self._unit_lane_ci_gate()
         _, cmd, _ = preflight.COVERAGE_GATE
         assert f"--cov-precision={precision}" in cmd
         assert f"--cov-fail-under={floor:.2f}" in cmd
+        assert floor <= self._combined_ci_gate()[1]
 
     def test_configured_precision_compares_the_exact_total(self) -> None:
         """The configured precision gives the exact verdict at every total near the floor.
@@ -338,7 +357,7 @@ class TestMain:
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
         assert len(pytest_calls) == 2
-        assert "--cov-fail-under=99.40" in pytest_calls[0]
+        assert "--cov-fail-under=99.73" in pytest_calls[0]
         assert pytest_calls[1].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(

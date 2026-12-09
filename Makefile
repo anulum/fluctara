@@ -41,7 +41,7 @@ alignment:
 preflight:
 	python tools/preflight.py
 
-# The same chain with the suite under CI's combined coverage floor.
+# The same chain with the suite under the floor CI measures for the same unit lanes.
 coverage:
 	python tools/preflight.py --coverage
 

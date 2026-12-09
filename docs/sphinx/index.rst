@@ -243,4 +243,4 @@ Indices and tables
 .. |metric:device_adapters_unqualified| replace:: 17
 .. |metric:total_tests| replace:: 18,000+
 .. |metric:python_tests| replace:: 16,000+
-.. |metric:coverage_floor| replace:: 99.40 %
+.. |metric:coverage_floor| replace:: 99.87 %
