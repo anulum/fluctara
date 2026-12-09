@@ -14,6 +14,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-09 — spelling is checked before each commit and in CI)
+
+- **A spelling gate** runs typos 1.53.0 in the new `spelling` CI job (the release archive verified at its SHA-256) and in the pre-commit hook, at the same frozen release. A test keeps the two pinned to one release.
+- **`.typos.toml` defines the scope and the domain vocabulary.**
+  - Out of scope: the translations (not English) and the generated SBOMs.
+  - The vocabulary lists the standards, science terms, device names and citation names the checker does not know (HED, EHR, HL7 ORU, SwsPlas, Callibri, Winn, *Numer.*, …), each with its meaning. Every entry accepts a word as spelt and never rewrites one.
+- **Real misspellings fixed:** a possessive in two test names, a pluralised SQL keyword in a docstring and a hyphenated compound in a comment. Two terse test identifiers were also renamed.
+- **Result:** 4,349 findings on the previous tree, 0 now.
+
 ### Fixed (2026-12-09 — the parameter validator agrees with the generators)
 
 - **`POST /api/v1/personalization/validate` no longer approves frequencies the generators refuse.** It reported a −5 Hz or 0 Hz beat as `valid: true`, and a negative carrier came back as 200 with warnings. By the owner's decision it now matches the generators:

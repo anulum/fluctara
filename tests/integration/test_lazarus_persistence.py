@@ -250,13 +250,13 @@ class TestRestartSurvival:
 
 
 class TestOwnerIsolation:
-    def test_one_owner_cannot_see_anothers_session(self) -> None:
+    def test_one_owner_cannot_see_another_owners_session(self) -> None:
         _run_session(_as("iso_a"), "longevity", updates=3)
         _restart()
         # B, over a fresh process, has no session of its own and cannot read A's.
         assert _as("iso_b").get(f"{_BASE}/session").json() == {"active": False}
 
-    def test_one_owner_cannot_stop_anothers_session(self) -> None:
+    def test_one_owner_cannot_stop_another_owners_session(self) -> None:
         _run_session(_as("iso2_a"), "longevity", updates=3)
         _restart()
         stop = _as("iso2_b").post(f"{_BASE}/sessions/stop").json()

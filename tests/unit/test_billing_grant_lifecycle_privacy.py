@@ -835,8 +835,8 @@ def test_holding_window_helpers_orm_fallback_and_corrupt_timestamps_fail_closed(
     # Serialise / deserialise helpers including corrupt start and end timestamps
     t0 = datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
     t1 = datetime(2026, 12, 1, 0, 0, tzinfo=UTC)
-    ser = _serialise_holding_windows({"a@example.test": [(t0, t1), (t1, None)]})
-    assert _deserialise_holding_windows(ser) == {"a@example.test": [(t0, t1), (t1, None)]}
+    serialised = _serialise_holding_windows({"a@example.test": [(t0, t1), (t1, None)]})
+    assert _deserialise_holding_windows(serialised) == {"a@example.test": [(t0, t1), (t1, None)]}
     assert _deserialise_holding_windows({"a@example.test": [("bad-start", None)]}) == {}
     assert _deserialise_holding_windows({"a@example.test": [(t0.isoformat(), "bad-end")]}) == {}
 

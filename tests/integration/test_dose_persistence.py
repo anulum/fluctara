@@ -175,9 +175,9 @@ class TestRestartSurvival:
         assert state.projected_current_response_units < state.projected_peak_response_units
 
     def test_population_prior_timing_survives_a_restart(self) -> None:
-        client = _as("dose_ot")
+        client = _as("dose_other")
         client.post(_BASE, json={"evs_score": 60, "duration_min": 20})
-        r = _as("dose_ot").get(f"{_BASE}/prior-timing")
+        r = _as("dose_other").get(f"{_BASE}/prior-timing")
         assert r.status_code == 200
         assert r.json()["population_prior_next_session_interval_hours"] > 0
         assert r.json()["basis"] == "uncalibrated_population_prior"

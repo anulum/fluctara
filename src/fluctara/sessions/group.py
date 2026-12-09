@@ -353,7 +353,7 @@ def _announce(data: dict[str, Any], metric: ReleasedMetric, writer: dict[str, An
     return True
 
 
-#: Join-code characters: upper-case letters and digits without the look-alikes I, O, 0, 1.
+#: Join-code characters: upper-case letters and digits without the lookalikes I, O, 0, 1.
 JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 #: Join-code length; six of 32 characters is about 30 bits.
 JOIN_CODE_LENGTH = 6
