@@ -60,6 +60,7 @@ path = [
     "requirements-ci-hdf5-py3.12.txt",
     "requirements-ci-hdf5-py3.13.txt",
     "requirements-ci-licence-py3.12.txt",
+    "requirements-ci-lint-py3.12.txt",
     "requirements-ci-parquet-py3.11.txt",
     "requirements-ci-parquet-py3.12.txt",
     "requirements-ci-parquet-py3.13.txt",

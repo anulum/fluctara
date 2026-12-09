@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the configuration lint lock carries its licence)
+
+- `requirements-ci-lint-py3.12.txt`, added with the YAML, Markdown and TOML lint gate, is listed in `REUSE.toml` like the other generated locks, so the REUSE compliance check passes again.
+
 ## [0.3.3] — 2026-12-09
 
 A privacy, correctness and repository-hygiene release. A minimised proof of each consent decision now outlives an account erasure for three years, under the rights journal's retention schedule. Immersive noise generates every colour its catalogue lists, refuses unknown colours and makes no health claims. The parameter validator agrees with the generators. The unused in-memory data collector is retired after its consent revocation was fixed for parity. SQLite paths containing URL delimiters work in the operator tools, the statistics snapshot and every test. The combined coverage floor rises to 99.87 %, with a unit-lane floor that the local preflight mirrors, and six more packages are fully documented. The Dockerfile is linted (hadolint), dependencies are scanned (OSV-Scanner), and spelling, YAML, Markdown and TOML are checked in CI and before each commit, as is the Conventional Commits form of new subjects. Repository metadata (codemeta, Security Insights, maintainers) and an `llms.txt` for the manual are added, and rustix moves to 1.1.6.
