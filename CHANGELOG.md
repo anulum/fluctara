@@ -15,6 +15,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (2026-12-09 — the README shows the REUSE status)
+
+- The repository is registered with the REUSE API, which reports it compliant at the current `main`. The README badge links the API's evidence page for `github.com/anulum/fluctara`.
+
 ### Changed (2026-12-09 — the README is rewritten for every reader and checked against the code)
 
 - **For every reader.** The README now opens with the accepted one-line identity and links to the website, the web app, the developer, evidence and safety pages, the manual, the system map, the changelog and the roadmap.

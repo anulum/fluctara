@@ -8,6 +8,7 @@
 [![Version](https://img.shields.io/badge/version-0.3.3-blue)](https://github.com/anulum/fluctara/releases)
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
