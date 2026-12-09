@@ -20,6 +20,8 @@ from typing import Any
 
 @dataclass
 class SessionOutcome:
+    """One session's result: its EVS average and peak, its length, and the user's rating."""
+
     session_id: str
     protocol_id: str
     evs_avg: float
@@ -46,6 +48,8 @@ class SensitivityProfile:
 
 @dataclass
 class ProtocolRecommendation:
+    """A recommended protocol with its predicted EVS, confidence and runners-up."""
+
     protocol_id: str
     predicted_evs: float
     confidence: float
@@ -57,14 +61,17 @@ class SCIPRecommender:
     """Adaptive protocol selection from session history."""
 
     def __init__(self) -> None:
+        """Start with no session history and no profiles."""
         self._history: dict[str, list[SessionOutcome]] = {}
         self._profiles: dict[str, SensitivityProfile] = {}
 
     def record_outcome(self, user_id: str, outcome: SessionOutcome) -> None:
+        """Append a session outcome to the user's history and refresh their profile."""
         self._history.setdefault(user_id, []).append(outcome)
         self._update_profile(user_id)
 
     def get_profile(self, user_id: str) -> SensitivityProfile:
+        """Return the user's sensitivity profile, creating an empty one on first use."""
         if user_id not in self._profiles:
             self._profiles[user_id] = SensitivityProfile(user_id=user_id)
         return self._profiles[user_id]
@@ -75,6 +82,13 @@ class SCIPRecommender:
         intent: str = "relaxation",
         available_protocols: list[str] | None = None,
     ) -> ProtocolRecommendation:
+        """Recommend the protocol with the best recency-weighted EVS average.
+
+        Each session weighs 0.1 more than the one before it. When ``available_protocols`` is given,
+        only those are considered; with no usable history the intent's default applies. Confidence
+        grows with the number of sessions and reaches 1 at 20. Up to three runners-up are returned
+        as alternatives.
+        """
         self.get_profile(user_id)
         history = self._history.get(user_id, [])
 
@@ -113,6 +127,7 @@ class SCIPRecommender:
         )
 
     def get_learning_curve(self, user_id: str) -> list[dict[str, Any]]:
+        """Return each session's EVS average with the running mean, in session order."""
         history = self._history.get(user_id, [])
         curve = []
         running_sum = 0.0

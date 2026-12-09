@@ -50,6 +50,7 @@ class PersonalConstraintCompilationError(ValueError):
     """No safe deterministic personal constraint result can be emitted."""
 
     def __init__(self, code: str, detail: str) -> None:
+        """Carry the machine-readable ``code`` and the human-readable ``detail``."""
         super().__init__(detail)
         self.code = code
 

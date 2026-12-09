@@ -14,6 +14,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Documentation (2026-12-09 — the personalization package is documented)
+
+- **The 29 undocumented public items of `fluctara.personalization` now carry docstrings.** They cover the questionnaire model and manager, the research-parameter helpers, the SCIP recommender, and five constructors. The docstrings state the carrier selection bands, the limits `validate_carrier_beat` checks (with no lower bound on the beat), how contraindication screening stops at the first absolute one, and how SCIP weighs recent sessions.
+- The recorded Python documentation ceiling for `src` falls to the measured count.
+
 ### Documentation (2026-12-09 — the privacy, data-collection, billing and commerce packages are documented)
 
 - **The 60 undocumented public items of these packages now carry docstrings.** That covers the privacy suite and its ORM store, the in-memory data collector, the billing records and stores, and the constructors of the commerce services. The docstrings name what each validates and refuses, for example the 32-byte token keys and the HTTPS-only download and access bases. They also say where the in-memory model and the ORM store agree.

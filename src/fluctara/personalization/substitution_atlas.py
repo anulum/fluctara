@@ -26,6 +26,7 @@ class SubstitutionAtlasError(ValueError):
     """The requested recipe is absent, unapproved, or outside its review window."""
 
     def __init__(self, code: str, detail: str) -> None:
+        """Carry the machine-readable ``code`` and the human-readable ``detail``."""
         super().__init__(detail)
         self.code = code
 

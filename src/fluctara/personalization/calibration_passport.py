@@ -65,6 +65,7 @@ class CalibrationPassportService(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Persist through ``db``; without one, keep revisions in memory."""
         self._init_persistent(db)
 
     @staticmethod

@@ -17,6 +17,8 @@ from typing import Any
 
 
 class QuestionType(StrEnum):
+    """Answer formats a questionnaire question can take."""
+
     SCALE = "scale"
     BOOLEAN = "boolean"
     MULTIPLE_CHOICE = "multiple_choice"
@@ -24,12 +26,20 @@ class QuestionType(StrEnum):
 
 
 class Timing(StrEnum):
+    """Whether a questionnaire is answered before or after a session."""
+
     PRE = "pre"
     POST = "post"
 
 
 @dataclass
 class Question:
+    """One questionnaire item.
+
+    Scale questions run from ``scale_min`` to ``scale_max`` (1 to 10 by default), with optional end
+    labels. Multiple-choice questions list their ``options``.
+    """
+
     id: str
     text: str
     question_type: QuestionType
@@ -42,6 +52,8 @@ class Question:
 
 @dataclass
 class QuestionnaireTemplate:
+    """A versioned set of questions answered at one timing."""
+
     id: str
     name: str
     timing: Timing
@@ -51,6 +63,8 @@ class QuestionnaireTemplate:
 
 @dataclass
 class QuestionnaireResponse:
+    """One submitted questionnaire: the answers keyed by question id."""
+
     id: str
     template_id: str
     session_id: str | None
@@ -172,12 +186,15 @@ class QuestionnaireManager:
     """In-memory questionnaire response storage."""
 
     def __init__(self) -> None:
+        """Start with no responses."""
         self._responses: dict[str, QuestionnaireResponse] = {}
 
     def get_template(self, template_id: str) -> QuestionnaireTemplate | None:
+        """Return the built-in template with ``template_id``, or ``None``."""
         return TEMPLATES.get(template_id)
 
     def list_templates(self) -> list[QuestionnaireTemplate]:
+        """Return the built-in pre-session and post-session templates."""
         return list(TEMPLATES.values())
 
     def submit(
@@ -188,6 +205,11 @@ class QuestionnaireManager:
         user_id: str | None = None,
         timing: Timing | None = None,
     ) -> QuestionnaireResponse:
+        """Store a response and return it.
+
+        The timing defaults to the template's, or to ``PRE`` for an unknown template id. Neither the
+        template id nor the answers are validated here.
+        """
         template = TEMPLATES.get(template_id)
         if timing is None:
             timing = template.timing if template else Timing.PRE
@@ -204,12 +226,21 @@ class QuestionnaireManager:
         return qr
 
     def get_response(self, response_id: str) -> QuestionnaireResponse | None:
+        """Return the stored response with ``response_id``, or ``None``."""
         return self._responses.get(response_id)
 
     def get_for_session(self, session_id: str) -> list[QuestionnaireResponse]:
+        """Return every response submitted for ``session_id``."""
         return [r for r in self._responses.values() if r.session_id == session_id]
 
     def compute_statistics(self, session_ids: list[str]) -> dict[str, Any]:
+        """Summarise the responses submitted for ``session_ids``.
+
+        ``changes`` holds, for mood, stress, alertness and focus, the mean post-session answer minus
+        the mean baseline, where both exist. ``avg_session_quality`` is the mean session-quality
+        answer. ``would_repeat_pct`` is the share of 'Definitely yes' and 'Probably yes' among the
+        would-repeat answers. Non-numeric answers are skipped.
+        """
         pre_responses = [
             r
             for r in self._responses.values()

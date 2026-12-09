@@ -14,6 +14,8 @@ from enum import StrEnum
 
 
 class EvidenceLevel(StrEnum):
+    """Strength of the published evidence behind a parameter or preset."""
+
     STRONG = "strong"
     MODERATE = "moderate"
     LOW_MODERATE = "low-moderate"
@@ -22,6 +24,8 @@ class EvidenceLevel(StrEnum):
 
 
 class BrainwaveBand(StrEnum):
+    """EEG frequency bands a preset targets."""
+
     DELTA = "delta"
     THETA = "theta"
     ALPHA = "alpha"
@@ -215,6 +219,11 @@ RELATIVE_CONTRAINDICATIONS = {
 
 
 def select_optimal_carrier(beat_hz: float) -> float:
+    """Return the carrier frequency for a beat of ``beat_hz``.
+
+    Beats above 25 Hz get the gamma carrier (340 Hz), and beats from 4 Hz up to 8 Hz get the theta
+    carrier (250 Hz). All others get the 300 Hz default.
+    """
     if beat_hz > 25.0:
         return CARRIER_GAMMA
     if beat_hz < 4.0:
@@ -225,6 +234,12 @@ def select_optimal_carrier(beat_hz: float) -> float:
 
 
 def validate_carrier_beat(carrier_hz: float, beat_hz: float) -> tuple[bool, list[str]]:
+    """Check a carrier and beat pair against the recorded limits; return ``(ok, warnings)``.
+
+    A warning is raised for a carrier outside 100 to 1000 Hz or outside the 200 to 500 Hz optimal
+    range, and for a beat above the 30 Hz perceptual or 40 Hz absolute limit. ``ok`` is true only
+    when there is no warning. The beat has no lower bound here.
+    """
     warnings: list[str] = []
     if carrier_hz < CARRIER_ABS_MIN:
         warnings.append(f"Carrier {carrier_hz} Hz below minimum {CARRIER_ABS_MIN}")
@@ -242,6 +257,11 @@ def validate_carrier_beat(carrier_hz: float, beat_hz: float) -> tuple[bool, list
 def check_contraindications(
     conditions: dict[str, bool],
 ) -> tuple[bool, list[str]]:
+    """Screen self-reported ``conditions``; return ``(safe, warnings)``.
+
+    The first absolute contraindication present returns ``False`` with that warning alone. Otherwise
+    each relative contraindication present adds a warning, and the result stays safe.
+    """
     warnings: list[str] = []
     for key, msg in ABSOLUTE_CONTRAINDICATIONS.items():
         if conditions.get(key, False):

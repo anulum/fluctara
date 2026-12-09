@@ -52,6 +52,7 @@ class UserPersonalizationStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Persist through ``db``; without one, keep profiles in memory."""
         self._init_persistent(db)
 
     def load_profile(self, user_id: str) -> dict[str, Any] | None:

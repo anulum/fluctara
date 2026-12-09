@@ -69,6 +69,7 @@ class ConstraintCandidateStore:
         *,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Persist through ``db``; ``now`` replaces the UTC clock in tests."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
