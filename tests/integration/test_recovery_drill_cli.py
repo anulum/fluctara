@@ -725,9 +725,10 @@ def _write_database_adapter_tools(
     dump_tool = tmp_path / "portable-pg-dump"
     dump_tool.write_text(
         "#!/usr/bin/env python3\n"
-        "import os, pathlib, shutil, sys\n"
+        "import os, pathlib, shutil, sys, urllib.parse\n"
         "assert os.environ['PGDATABASE'] not in ' '.join(sys.argv)\n"
-        "source = pathlib.Path(os.environ['PGDATABASE'].removeprefix('sqlite:///'))\n"
+        "url = os.environ['PGDATABASE'].removeprefix('sqlite:///')\n"
+        "source = pathlib.Path(urllib.parse.unquote(url))\n"
         "argument = next(x for x in sys.argv if x.startswith('--file='))\n"
         "target = pathlib.Path(argument.split('=', 1)[1])\n"
         "shutil.copyfile(source, target)\n"
@@ -736,7 +737,7 @@ def _write_database_adapter_tools(
     restore_tool = tmp_path / "portable-pg-restore"
     restore_tool.write_text(
         "#!/usr/bin/env python3\n"
-        "import os, pathlib, shutil, sys\n"
+        "import os, pathlib, shutil, sys, urllib.parse\n"
         f"mode = {restore_mode!r}\n"
         "if '--list' in sys.argv:\n"
         "    print('portable database archive') if mode != 'list-fail' else None\n"
@@ -744,7 +745,8 @@ def _write_database_adapter_tools(
         "if mode == 'restore-fail': raise SystemExit(5)\n"
         "assert os.environ['PGDATABASE'] not in ' '.join(sys.argv)\n"
         "source = pathlib.Path(sys.argv[-1])\n"
-        "target = pathlib.Path(os.environ['PGDATABASE'].removeprefix('sqlite:///'))\n"
+        "url = os.environ['PGDATABASE'].removeprefix('sqlite:///')\n"
+        "target = pathlib.Path(urllib.parse.unquote(url))\n"
         "shutil.copyfile(source, target)\n"
     )
     restore_tool.chmod(0o700)

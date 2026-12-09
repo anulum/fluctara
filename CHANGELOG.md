@@ -14,6 +14,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (2026-12-09 — the custom PostgreSQL recovery test tools decode their database path)
+
+- **The stand-in tools now decode the path.** The stand-in `pg_dump` and `pg_restore` of the recovery drill tests read their SQLite path by stripping `sqlite:///` from `PGDATABASE`. Since test URLs come from `sqlite_url_for_path`, a `?` or `#` in the path arrives percent-encoded, and the four custom-PostgreSQL drill tests failed under such a `TMPDIR`. They now decode the path with `urllib.parse.unquote` and pass under a delimited and a plain `TMPDIR`.
+
 ### Changed (2026-12-09 — every test SQLite URL comes from `sqlite_url_for_path`)
 
 - **One function builds the URLs.** 243 places in 150 test and e2e runtime files formatted a temporary path into `sqlite:///{path}`. Under a `TMPDIR` holding `?` or `#` such a URL cut the path short, so tests wrote databases outside their temporary directory. They now build the URL with `fluctara.db.engine.sqlite_url_for_path`, as the service does.
