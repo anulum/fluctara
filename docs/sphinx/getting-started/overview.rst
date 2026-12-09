@@ -18,14 +18,18 @@ Three principles distinguish Fluctara from a frequency-table player:
    "10 Hz = relaxation" mappings. See :doc:`../theory/scpn`.
 
 **Measured, not assumed.**
-   The Evoked Vibrational State (EVS) engine scores each session from the
-   spectral response of the biometric signal, so entrainment depth is a number
-   you can track over time. See :doc:`../theory/evs`.
+   The Entrainment Verification Score (EVS) engine compares how much of the
+   recorded EEG spectrum sits at and around the target frequency with a resting
+   baseline, so entrainment depth is a number you can track over time. A score
+   on its own is not evidence that entrainment occurred or that a session had
+   any effect. See :doc:`../theory/evs`.
 
 **Closed-loop, not open-loop.**
-   Real-time EEG / HRV / fNIRS feedback drives a PID controller that adjusts
-   frequency, intensity, and modality within clinically safe bounds — the
-   session responds to the person, not a fixed timer. See
+   Real-time EEG and heart-rate feedback drives a PID controller that adjusts
+   frequency, intensity, and modality — the session responds to the person,
+   not a fixed timer. A separate comfort and signal supervisor stops the output
+   when heart rate leaves its range, heart-rate variability falls below its
+   floor or the sensor signal fails; it makes no medical diagnosis. See
    :doc:`../tutorials/closed-loop`.
 
 How the pieces fit

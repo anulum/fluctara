@@ -12,7 +12,7 @@ Fluctara — Backend security policy
 
 ## Supported versions
 
-Only the release deployed at api.fluctara.com (version 0.2.x, the current `main`) receives security fixes. Earlier
+Only the release deployed at api.fluctara.com (the latest tagged release, cut from `main`) receives security fixes. Earlier
 releases are replaced by the next release, never patched in place.
 
 ## Reporting a vulnerability

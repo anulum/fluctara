@@ -15,6 +15,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-09 — the README is rewritten for every reader and checked against the code)
+
+- **For every reader.** The README now opens with the accepted one-line identity and links to the website, the web app, the developer, evidence and safety pages, the manual, the system map, the changelog and the roadmap.
+  - **New sections:** how a session works, evidence and limitations, privacy and data protection, security and supply chain, a section for partners and investors, releases and versioning, and support and governance.
+- **Corrected against the code.**
+  - **CLI examples.** The Quick start listed `fluctara evs` and `fluctara health`, which do not exist, and a `generate --protocol` option the CLI does not have. It now shows `generate`, `calibrate` and `--version` as they run.
+  - **EVS name.** EVS is expanded as Entrainment Verification Score, the name the manual, the crate and the code use, in place of "Evoked Vibrational State". The manual and Sphinx overviews say the same, and they state that a score is not evidence of an effect.
+  - **Closed-loop safety.** The closed loop is described with its comfort and signal supervisor instead of "clinically safe bounds".
+  - **CGP.** The Cosmic Geometry Protocol is marked speculative, and its unsupported precision claim is removed.
+- **Counts and tables now match the tree.**
+  - All 20 Rust crates are listed.
+  - The database models and stores carry measured markers (76 and 66).
+  - The device table lists all 17 device types with an implemented adapter; it had missed g.tec Unicorn Hybrid Black, the Bluetooth pulse oximeter and thermometer profiles, Polar Verity Sense and Shimmer3 GSR+.
+  - The CI table follows the nine reusable workflows.
+  - The API and manual tables drop counts nobody measured.
+- **Brand.**
+  - A new 1920 × 960 header shows the closed loop around the 16 SCPN layers.
+  - The logo block carries the PROTOSCIENCE and ANULUM marks from the shared brand kit, which are licensed as owner-supplied marks (`LicenseRef-Owner-Supplied-Emblem`).
+  - The Fortis Studio and ANULUM company logos are replaced by the kit's copies, whose metadata names no editing tool, and the YouTube banner loses its editing-tool text chunk; its pixels are unchanged.
+- **SECURITY.md** no longer names 0.2.x as the supported version; the deployed release is.
+
 ### Fixed (2026-12-09 — two new tests type-check under mypy --strict)
 
 - The spelling-gate test names the type of the releases it collects, and the immersive noise test patches the suite's `noise_layer` by its import path instead of reading an attribute the module does not export. CI's `mypy --strict` over the test tree reported both (2 errors in 2 of 2,646 files) and passes again.
