@@ -10,12 +10,17 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
+from contextlib import closing
 from datetime import UTC, datetime
+from itertools import islice
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.self_tracking_study import adverse_severity_label
+from fluctara.db.models import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.research.export import ExportResult, ResearchExporter
 from fluctara.research.summary import summarise_metric
@@ -33,6 +38,51 @@ class ORMResearchStore(PersistentEngineMixin):
     def __init__(self, db: Session | None = None):
         """Bind the store to ``db``, or keep records in memory without one."""
         self._init_persistent(db)
+
+    def _matching_records(
+        self,
+        entity_type: str,
+        user_id: str | None,
+        limit: int | None,
+        **criteria: str | None,
+    ) -> list[dict[str, Any]]:
+        """Take the newest matching records, applying ownership before decoding.
+
+        Study, metric and other attributes can be sealed. Stream the owned payloads
+        in batches until the requested number of matches is available. A missing
+        limit selects every match for statistics and exports.
+        """
+        filters = {key: value for key, value in criteria.items() if value is not None}
+
+        def collect(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+            """Stop reading as soon as the page is full."""
+            matches = (
+                record
+                for record in records
+                if all(record.get(key) == value for key, value in filters.items())
+            )
+            return list(islice(matches, limit))
+
+        if self._db is None:
+            prefix = f"{entity_type}:"
+            return collect(
+                self._mem[key]
+                for key in reversed(self._mem)
+                if key.startswith(prefix)
+                and (user_id is None or self._mem_owner.get(key) == user_id)
+            )
+
+        query = select(GenericStore.data_json).where(
+            GenericStore.engine == self._engine_name,
+            GenericStore.entity_type == entity_type,
+        )
+        if user_id is not None:
+            query = query.where(GenericStore.user_id == user_id)
+        query = query.order_by(GenericStore.created_at.desc(), GenericStore.id.desc())
+        if not filters:
+            query = query.limit(limit)
+        with closing(self._db.scalars(query.execution_options(yield_per=128))) as rows:
+            return collect(self._decode_payload(payload) for payload in rows)
 
     def create_study(
         self,
@@ -68,9 +118,11 @@ class ORMResearchStore(PersistentEngineMixin):
             return self._load_owned("study", study_id, user_id)
         return self._load("study", study_id)
 
-    def list_studies(self, user_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
-        """Return up to ``limit`` studies, only ``user_id``'s when given."""
-        return self._list_entities("study", user_id=user_id, limit=limit)
+    def list_studies(
+        self, user_id: str | None = None, limit: int = 50, *, status: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Return the newest studies matching the optional owner and status."""
+        return self._matching_records("study", user_id, limit, status=status or None)
 
     def add_participant(
         self,
@@ -109,10 +161,10 @@ class ORMResearchStore(PersistentEngineMixin):
         return self._load("participant", participant_id)
 
     def list_participants(
-        self, user_id: str | None = None, limit: int = 100
+        self, user_id: str | None = None, limit: int = 100, *, study_id: str | None = None
     ) -> list[dict[str, Any]]:
-        """Return up to ``limit`` participants, only those ``user_id`` enrolled when given."""
-        return self._list_entities("participant", user_id=user_id, limit=limit)
+        """Return the newest registrations matching the optional owner and study."""
+        return self._matching_records("participant", user_id, limit, study_id=study_id)
 
     def create_protocol(
         self, study_id: str, name: str, parameters: dict[str, Any] | None = None
@@ -151,7 +203,7 @@ class ORMResearchStore(PersistentEngineMixin):
 
     def list_institutions(self) -> list[dict[str, Any]]:
         """Return up to 100 institutions."""
-        return self._list_entities("institution", limit=100)
+        return self._matching_records("institution", None, 100)
 
     def register_researcher(
         self, name: str, email: str, institution_id: str, orcid: str = "", role: str = ""
@@ -171,11 +223,10 @@ class ORMResearchStore(PersistentEngineMixin):
         return data
 
     def list_researchers(self, institution_id: str | None = None) -> list[dict[str, Any]]:
-        """Return up to 200 researchers, or those of one institution among them."""
-        researchers = self._list_entities("researcher", limit=200)
-        if institution_id:
-            researchers = [r for r in researchers if r.get("institution_id") == institution_id]
-        return researchers
+        """Return up to 200 researchers after applying the institution filter."""
+        return self._matching_records(
+            "researcher", None, 200, institution_id=institution_id or None
+        )
 
     def advance_status(
         self, study_id: str, new_status: str, user_id: str | None = None
@@ -285,15 +336,10 @@ class ORMResearchStore(PersistentEngineMixin):
     def get_study_data(
         self, study_id: str, metric: str | None = None, user_id: str | None = None
     ) -> list[dict[str, Any]]:
-        """Return a study's data points (of one ``metric`` if given), ``user_id``'s when given.
-
-        Only 500 stored points are looked at — with a database the newest 500 of any study.
-        """
-        dps = self._list_entities("datapoint", user_id=user_id, limit=500)
-        dps = [d for d in dps if d.get("study_id") == study_id]
-        if metric:
-            dps = [d for d in dps if d.get("metric") == metric]
-        return dps
+        """Return up to 500 points for the selected owner, study and optional metric."""
+        return self._matching_records(
+            "datapoint", user_id, 500, study_id=study_id, metric=metric or None
+        )
 
     def _records_of_study(
         self, entity_type: str, study_id: str, user_id: str | None
@@ -302,8 +348,7 @@ class ORMResearchStore(PersistentEngineMixin):
 
         Unbounded: a statistic or an export over a capped sample would silently drop rows.
         """
-        records = self._list_entities(entity_type, user_id=user_id, limit=None)
-        return [r for r in records if r.get("study_id") == study_id]
+        return self._matching_records(entity_type, user_id, None, study_id=study_id)
 
     def get_study_statistics(self, study_id: str, user_id: str | None = None) -> dict[str, Any]:
         """Return a study's participant, adverse-event and data-point counts and metric summaries.
@@ -373,21 +418,20 @@ class ORMResearchStore(PersistentEngineMixin):
     def list_publications(
         self, study_id: str | None = None, user_id: str | None = None
     ) -> list[dict[str, Any]]:
-        """Return up to 200 publications (``user_id``'s when given), or one study's among them."""
-        pubs = self._list_entities("publication", user_id=user_id, limit=200)
-        if study_id:
-            pubs = [p for p in pubs if p.get("study_id") == study_id]
-        return pubs
+        """Return up to 200 publications matching the optional owner and study."""
+        return self._matching_records("publication", user_id, 200, study_id=study_id or None)
 
     def list_templates(self) -> list[dict[str, Any]]:
         """Return up to 50 stored templates; none are seeded here."""
-        return self._list_entities("template", limit=50)
+        return self._matching_records("template", None, 50)
 
     def get_template(self, template_id: str) -> dict[str, Any] | None:
         """Return a stored template, or ``None``."""
         return self._load("template", template_id)
 
     def get_dashboard(self, user_id: str | None = None) -> dict[str, Any]:
-        """Return the number and list of studies (``user_id``'s when given)."""
-        studies = self.list_studies(user_id=user_id)
-        return {"total_studies": len(studies), "studies": studies}
+        """Count all studies in scope and return the newest 50 in the preview."""
+        return {
+            "total_studies": self._count_entities("study", user_id=user_id),
+            "studies": self.list_studies(user_id=user_id),
+        }

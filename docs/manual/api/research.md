@@ -22,21 +22,25 @@ The default is 1.0. Values outside 0–1 return HTTP 422. Older measurements can
 lack this field. Quality does not weight the statistics or change the six
 columns in the JSON and CSV exports. Publication records retain DOI and PMID.
 
+Lists show the newest matching records first. When creation times tie,
+the higher database row ID comes first. Filters apply before the size
+limits below. Study statistics and exports include every matching record.
+
 ### Institutions & Researchers
 
 | Method | Path            | Request Model        | Description                                                                                                           |
 |--------|-----------------|----------------------|-----------------------------------------------------------------------------------------------------------------------|
 | POST   | `/institutions` | `InstitutionRequest` | Register a research institution. Accepts name, country, and optional IRB contact information.                         |
-| GET    | `/institutions` | ---                  | List all registered institutions.                                                                                     |
+| GET    | `/institutions` | ---                  | List up to 100 institutions. |
 | POST   | `/researchers`  | `ResearcherRequest`  | Register a researcher and link them to an institution. Accepts name, email, institution ID, optional ORCID, and role. |
-| GET    | `/researchers`  | ---                  | List researchers. Accepts optional `institution_id` query parameter to filter by institution.                         |
+| GET    | `/researchers`  | ---                  | List up to 200 researchers matching the optional `institution_id`. |
 
 ### Studies
 
 | Method | Path                         | Request Model          | Description                                                                                                                |
 |--------|------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies`                   | `StudyRequest`         | Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrollment. |
-| GET    | `/studies`                   | ---                    | List all studies. Accepts optional `status` query parameter to filter (e.g., `active`, `completed`, `draft`).              |
+| GET    | `/studies`                   | ---                    | List up to 50 owned studies matching the optional `status`. |
 | GET    | `/studies/{study_id}`        | ---                    | Retrieve a study by ID. Returns 404 if not found.                                                                          |
 | POST   | `/studies/{study_id}/status` | `StatusAdvanceRequest` | Advance the study lifecycle status. Returns 400 if the transition is invalid or the study is not found.                    |
 | POST   | `/studies/{study_id}/irb`    | `IRBRequest`           | Attach IRB approval to a study. Accepts protocol number, approved date, and expiry date.                                   |
@@ -47,7 +51,7 @@ columns in the JSON and CSV exports. Publication records retain DOI and PMID.
 | Method | Path                                           | Request Model         | Description                                                                                                                    |
 |--------|------------------------------------------------|-----------------------|--------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/participants`             | `EnrollRequest`       | Enroll a participant in a study. Accepts an optional demographic group designation.                                            |
-| GET    | `/studies/{study_id}/participants`             | ---                   | List all participants enrolled in a study.                                                                                     |
+| GET    | `/studies/{study_id}/participants`             | ---                   | List up to 100 registrations in this study, including withdrawn participants. |
 | POST   | `/participants/{participant_id}/withdraw`      | ---                   | Withdraw a participant from their study. Updates status and records the withdrawal timestamp.                                  |
 | POST   | `/participants/{participant_id}/adverse-event` | `AdverseEventRequest` | Record an adverse event for a participant with a description and a required severity (`mild`, `moderate`, `severe`, `urgent_help_suggested`); 422 otherwise. |
 
@@ -56,7 +60,7 @@ columns in the JSON and CSV exports. Publication records retain DOI and PMID.
 | Method | Path                             | Request Model      | Description                                                                                                                              |
 |--------|----------------------------------|--------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/data`       | `DataPointRequest` | Record a data point for a study. Accepts participant ID, metric name, numeric value, and optional quality score (0.0--1.0, default 1.0). |
-| GET    | `/studies/{study_id}/data`       | ---                | Retrieve collected data for a study. Accepts optional `metric` query parameter to filter by metric name.                                 |
+| GET    | `/studies/{study_id}/data`       | ---                | List up to 500 points from this study matching the optional `metric`. |
 | GET    | `/studies/{study_id}/statistics` | ---                | Count the study's participants (enrolled, withdrawn), adverse events and data points, and summarise each metric: count, distinct participants, mean, sample standard deviation (`null` for one value), minimum, maximum. Every recorded data point counts. |
 | GET    | `/studies/{study_id}/export`     | ---                | Download every data point of the study, oldest first, as a file named after the study. `format` is `json` (default) or `csv`; any other value is refused with 422. CSV columns: `datapoint_id, study_id, participant_id, metric, value, recorded_at`. |
 | POST   | `/bids-export`                   | `MultimodalBidsExportRequest` | Export consented BrainVision EEG, continuous physiological (`*_physio.tsv.gz`, `PhysioType: "generic"`), and BIDS v1.11.1 eye-tracking (`*_recording-<label>_physio.tsv.gz`, `PhysioType: "eyetrack"`) recordings with HED v8.3.0 event annotations as a validated BIDS v1.11.1 ZIP archive. Requires bearer authentication and `PUR-BIOMETRIC`, charges one durable export unit on delivery, and retains zero server residue. |
@@ -66,10 +70,10 @@ columns in the JSON and CSV exports. Publication records retain DOI and PMID.
 | Method | Path                               | Request Model        | Description                                                                                                                |
 |--------|------------------------------------|----------------------|----------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/publications` | `PublicationRequest` | Create a publication record linked to a study. Accepts title, journal name, DOI, and PubMed ID.                            |
-| GET    | `/publications`                    | ---                  | List publications. Accepts optional `study_id` query parameter to filter by study.                                         |
-| GET    | `/templates`                       | ---                  | List available study templates (pre-configured study designs for common entrainment research protocols).                   |
+| GET    | `/publications`                    | ---                  | List up to 200 owned publications matching the optional `study_id`. |
+| GET    | `/templates`                       | ---                  | List up to 50 stored templates. |
 | GET    | `/templates/{template_id}`         | ---                  | Retrieve a study template by ID. Returns 404 if not found.                                                                 |
-| GET    | `/dashboard`                       | ---                  | Retrieve the research dashboard with aggregate metrics across all studies (active count, total participants, data points). |
+| GET    | `/dashboard`                       | ---                  | Return the full count of owned studies in `total_studies` and the newest 50 in `studies`. |
 
 ### Research Request Models
 

@@ -157,6 +157,7 @@ def list_researchers(
     institution_id: str | None = None,
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """List the latest 200 researchers matching the optional institution."""
     return {"researchers": eng.list_researchers(institution_id)}
 
 
@@ -187,10 +188,8 @@ def list_studies(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
-    studies = eng.list_studies(user_id=user_id)
-    if status:
-        studies = [s for s in studies if s.get("status") == status]
-    return {"studies": studies}
+    """List the 50 newest owned studies matching the optional status."""
+    return {"studies": eng.list_studies(user_id=user_id, status=status)}
 
 
 @router.get("/studies/{study_id}")
@@ -270,9 +269,9 @@ def list_participants(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """List the latest 100 participant registrations for the requested study."""
     _require_study(eng, study_id, user_id)
-    roster = [p for p in eng.list_participants(user_id=user_id) if p.get("study_id") == study_id]
-    return {"participants": roster}
+    return {"participants": eng.list_participants(user_id=user_id, study_id=study_id)}
 
 
 @router.post("/participants/{participant_id}/withdraw")
@@ -330,6 +329,7 @@ def get_data(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """List the latest 500 matching points from this study, optionally by metric."""
     _require_study(eng, study_id, user_id)
     return {"data": eng.get_study_data(study_id, metric, user_id=user_id)}
 
@@ -386,6 +386,7 @@ def list_publications(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """List the latest 200 owned publications matching the optional study."""
     return {"publications": eng.list_publications(study_id, user_id=user_id)}
 
 
@@ -410,4 +411,5 @@ def dashboard(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Count all owned studies and show the latest 50."""
     return eng.get_dashboard(user_id=user_id)

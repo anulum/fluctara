@@ -26,6 +26,10 @@ The default is 1.0. Values outside 0–1 return HTTP 422. Older measurements can
 lack this field. Quality does not weight the statistics or change the six
 columns in the JSON and CSV exports. Publication records retain DOI and PMID.
 
+Lists show the newest matching records first. When creation times tie,
+the higher database row ID comes first. Filters apply before the size
+limits below. Study statistics and exports include every matching record.
+
 Institutions & Researchers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -45,7 +49,7 @@ Institutions & Researchers
    * - GET
      - ``/institutions``
      - ---
-     - List all registered institutions.
+     - List up to 100 institutions.
    * - POST
      - ``/researchers``
      - ``ResearcherRequest``
@@ -54,8 +58,7 @@ Institutions & Researchers
    * - GET
      - ``/researchers``
      - ---
-     - List researchers. Accepts optional ``institution_id`` query
-       parameter to filter by institution.
+     - List up to 200 researchers matching the optional ``institution_id``.
 
 Studies
 ~~~~~~~
@@ -76,8 +79,7 @@ Studies
    * - GET
      - ``/studies``
      - ---
-     - List all studies. Accepts optional ``status`` query parameter
-       to filter (e.g., ``active``, ``completed``, ``draft``).
+     - List up to 50 owned studies matching the optional ``status``.
    * - GET
      - ``/studies/{study_id}``
      - ---
@@ -117,7 +119,8 @@ Participants
    * - GET
      - ``/studies/{study_id}/participants``
      - ---
-     - List all participants enrolled in a study.
+     - List up to 100 registrations in this study, including withdrawn
+       participants.
    * - POST
      - ``/participants/{participant_id}/withdraw``
      - ---
@@ -150,8 +153,8 @@ Data Collection & Analysis
    * - GET
      - ``/studies/{study_id}/data``
      - ---
-     - Retrieve collected data for a study. Accepts optional
-       ``metric`` query parameter to filter by metric name.
+     - List up to 500 points from this study matching the optional
+       ``metric``.
    * - GET
      - ``/studies/{study_id}/statistics``
      - ---
@@ -194,13 +197,11 @@ Publications & Templates
    * - GET
      - ``/publications``
      - ---
-     - List publications. Accepts optional ``study_id`` query
-       parameter to filter by study.
+     - List up to 200 owned publications matching the optional ``study_id``.
    * - GET
      - ``/templates``
      - ---
-     - List available study templates (pre-configured study designs
-       for common entrainment research protocols).
+     - List up to 50 stored templates.
    * - GET
      - ``/templates/{template_id}``
      - ---
@@ -208,8 +209,8 @@ Publications & Templates
    * - GET
      - ``/dashboard``
      - ---
-     - Retrieve the research dashboard with aggregate metrics across
-       all studies (active count, total participants, data points).
+     - Return the full count of owned studies in ``total_studies`` and the
+       newest 50 in ``studies``.
 
 Research Request Models
 ~~~~~~~~~~~~~~~~~~~~~~~
