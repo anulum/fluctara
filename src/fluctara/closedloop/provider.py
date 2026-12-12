@@ -107,10 +107,12 @@ def forget_coordinator(user_id: str, db: Session) -> int:
     """
     del db
     coordinator = _coordinators.pop(user_id)
-    if coordinator is not None:
-        coordinator.stop(sync_mirror=False)
-    mirror = get_state_mirror()
-    mirrored = mirror.delete(user_id) if mirror is not None else False
+    try:
+        mirror = get_state_mirror()
+        mirrored = mirror.delete(user_id) if mirror is not None else False
+    finally:
+        if coordinator is not None:
+            coordinator.erase_local_state()
     return 1 if (coordinator is not None or mirrored) else 0
 
 

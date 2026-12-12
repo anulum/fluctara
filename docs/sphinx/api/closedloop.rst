@@ -19,6 +19,17 @@ frames and adaptation history; the REST routes and the WebSocket look the
 coordinator up for every request and message, so a socket opened before the
 withdrawal continues from a new, stopped loop.
 
+Stopping a loop preserves its adaptation history. Withdrawing biometric
+consent also clears the account’s history, buffered samples and last
+command acknowledgement. A retained coordinator returns to its configured
+base frequency. Other accounts and the demo loop keep their own state.
+
+Other workers discard stale adjustments when they next read the shared
+state. If a worker missed multiple session transitions, it discards its
+local adjustments because a withdrawal may have occurred between sessions.
+A restart loads history from the shared store. Direct callers must
+configure fresh processing engines after withdrawal.
+
 REST Endpoints
 --------------
 

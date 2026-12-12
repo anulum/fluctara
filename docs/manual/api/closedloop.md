@@ -4,6 +4,10 @@
 
 Each account has its own closed-loop coordinator, created on first use and bounded like the other live signal state: the REST routes, the WebSocket and that account's session orchestrator all drive the same loop, and no other account's. Withdrawing `PUR-BIOMETRIC` stops and drops the account's coordinator with its ingested frames and adaptation history; the REST routes and the WebSocket look the coordinator up for every request and message, so a socket opened before the withdrawal continues from a new, stopped loop. The coordinator orchestrates real-time feedback between biometric signal processing and entrainment parameter adaptation. It wraps the Rust-backed `ClosedLoopController` and manages the control loop lifecycle: start, monitor, and stop. Adaptation events — parameter changes triggered by incoming biometrics — are recorded in an event history for post-session analysis.
 
+Stopping a loop preserves its adaptation history. Withdrawing biometric consent also clears the account’s history, buffered samples and last command acknowledgement. A retained coordinator returns to its configured base frequency. Other accounts and the demo loop keep their own state.
+
+Other workers discard stale adjustments when they next read the shared state. If a worker missed multiple session transitions, it discards its local adjustments because a withdrawal may have occurred between sessions. A restart loads history from the shared store. Direct callers must configure fresh processing engines after withdrawal.
+
 ## REST Endpoints
 
 | Method | Path       | Request Model | Description                                                                                                                                                                               |

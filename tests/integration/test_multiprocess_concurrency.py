@@ -1647,7 +1647,9 @@ def test_closedloop_inflight_publish_fenced_against_remote_stop_and_withdrawal(
         assert data_results_w == [None]
         assert coord_a.is_running is False
         assert coord_a.history(10) == []
-        assert coord_a._local_status_unlocked()["target_frequency"] == 10.5
+        # The prior committed delta is also derived from the withdrawn readings.
+        assert coord_a.status()["target_frequency"] == 10.0
+        assert coord_a.status()["frequency_adjustment_count"] == 0
 
         # Neither Worker A nor an idle Worker C (revision 0) can recreate the withdrawn record.
         monkeypatch.setattr(mirror_a, "publish", orig_publish_a)
@@ -2129,7 +2131,7 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
             started = ws.receive_json()
             assert started["type"] == "started"
 
-            holder = subprocess.Popen(
+            with subprocess.Popen(
                 [
                     sys.executable,
                     "-c",
@@ -2141,8 +2143,7 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-            )
-            try:
+            ) as holder:
                 assert holder.stdout is not None
                 assert holder.stdout.readline().strip() == "held"
 
@@ -2189,9 +2190,8 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
                 assert max(health_latencies) < 0.75, (
                     f"/health stalled during flock hold: max={max(health_latencies):.3f}s"
                 )
-            finally:
                 holder.wait(timeout=30)
-                assert holder.returncode == 0
+            assert holder.returncode == 0
     finally:
         reset_coordinators()
         reset_rights_store()

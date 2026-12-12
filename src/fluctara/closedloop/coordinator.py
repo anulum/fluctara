@@ -297,73 +297,62 @@ class ClosedLoopCoordinator:
             "replay_command_refusals": self._replay_command_refusals,
         }
 
-    def _reset_erased_local(
-        self,
-        *,
-        revision: int = 0,
-        command_generation: int = 0,
-    ) -> None:
-        """Clear local runtime state after another worker erased this account's loop."""
-        with self._lock:
-            self._running = False
-            self._start_time = None
-            self._local_generation += 1
-            self._history.clear()
-            self._trust_events.clear()
-            self._eeg_rings.clear()
-            self._evs_streams.clear()
-            self._evs_primary = _PRIMARY_UNSET
-            self._reset_eeg_ticks_unlocked()
-            self._rr_window.clear()
-            self._clear_artifact_streams_unlocked()
-            if self._artifact_pipeline is not None and not callable(self._artifact_pipeline):
-                self._artifact_pipeline.reset()
-            self._last_artifact_report = None
-            self._last_published_revision = revision
-            self._mirror_generation = command_generation
+    def _reset_adaptation_unlocked(self) -> None:
+        """Return to the configured baseline without retaining samples or command responses."""
+        self._frequency_controller.reset()
+        self._last_acknowledged_generation = None
+        self._last_acknowledged_target_hz = None
+        self._trust_events.clear()
+        self._eeg_rings.clear()
+        self._evs_streams.clear()
+        self._evs_primary = _PRIMARY_UNSET
+        self._reset_eeg_ticks_unlocked()
+        self._rr_window.clear()
+        self._replay_command_refusals = 0
+        if self._sensor_bus is not None:
+            self._sensor_bus.reset()
+        self._clear_artifact_streams_unlocked()
+        if self._artifact_pipeline is not None and not callable(self._artifact_pipeline):
+            self._artifact_pipeline.reset()
+        self._last_artifact_report = None
 
-    def _reconcile_mirror_barrier(
-        self,
-        barrier: ClosedLoopBarrier,
-        *,
-        expected_generation: int | None = None,
-    ) -> None:
-        """Reconcile local running and erased state with an authoritative mirror barrier."""
-        if barrier.withdrawn:
-            self._reset_erased_local(
-                revision=barrier.revision,
-                command_generation=barrier.command_generation,
-            )
-            return
+    def erase_local_state(self) -> None:
+        """Forget the local loop even if a caller still holds a reference after withdrawal."""
+        self._reset_erased_local()
+
+    def _reset_erased_local(self) -> None:
+        """Discard local data when no mirror record exists."""
         with self._lock:
-            if not barrier.running or (
-                expected_generation is not None
-                and barrier.command_generation != expected_generation
-            ):
+            self._erase_unlocked()
+            self._last_published_revision = self._mirror_generation = 0
+
+    def _erase_unlocked(self) -> None:
+        """Drop data from a retired loop, keeping the configured base frequency."""
+        self._running = False
+        self._start_time = None
+        self._local_generation += 1
+        self._history.clear()
+        self._reset_adaptation_unlocked()
+        # Engine instances can hold physiological windows and learned baselines.
+        self._evs = self._bio = self._loop = self._entrainment = None
+        self._acquisition = AcquisitionMonitor()
+
+    def _reconcile_mirror_barrier(self, barrier: ClosedLoopBarrier | MirrorPublishResult) -> None:
+        """Retire local data on withdrawal, even if another worker has already restarted."""
+        with self._lock:
+            previous = self._mirror_generation
+            # Re-reading a tombstone must not erase a fresh configuration.
+            if barrier.withdrawn and barrier.revision == self._last_published_revision:
+                return
+            # A single stop retains its history. Two or more unseen transitions
+            # can hide a withdrawal followed by a start, so discard local data.
+            if barrier.withdrawn or (previous > 0 and barrier.command_generation > previous + 1):
+                self._erase_unlocked()
+            elif not barrier.running or barrier.command_generation != previous:
                 self._running = False
                 self._start_time = None
             self._last_published_revision = barrier.revision
             self._mirror_generation = barrier.command_generation
-
-    def _reconcile_publish_rejection(
-        self,
-        outcome: MirrorPublishResult,
-        *,
-        expected_generation: int,
-    ) -> None:
-        """Apply local stop or erasure immediately when a fenced mirror write is rejected."""
-        if outcome.withdrawn:
-            self._reset_erased_local(
-                revision=outcome.revision,
-                command_generation=outcome.command_generation,
-            )
-            return
-        with self._lock:
-            if not outcome.running or outcome.command_generation != expected_generation:
-                self._running = False
-                self._start_time = None
-            self._last_published_revision = outcome.revision
-            self._mirror_generation = outcome.command_generation
 
     def _publish_mirror_snapshot(self, *, require_running: bool = False) -> bool:
         """Publish a revision-fenced snapshot to the attached mirror, if any."""
@@ -385,7 +374,7 @@ class ClosedLoopCoordinator:
             require_running=require_running,
         )
         if not outcome.committed:
-            self._reconcile_publish_rejection(outcome, expected_generation=expected_gen)
+            self._reconcile_mirror_barrier(outcome)
             return False
         with self._lock:
             if (
@@ -396,8 +385,8 @@ class ClosedLoopCoordinator:
                 self._mirror_generation = outcome.command_generation
         return True
 
-    def _sync_mirror_before_ingest(self) -> None:
-        """Honour a cross-worker stop, newer generation, or biometric erasure before ingesting."""
+    def _sync_mirror(self) -> None:
+        """Honour a cross-worker stop, newer generation, or biometric erasure."""
         with self._lock:
             mirror = self._state_mirror
             account_id = self._mirror_account_id
@@ -411,14 +400,14 @@ class ClosedLoopCoordinator:
                 self._reset_erased_local()
             return
         if barrier.withdrawn:
-            self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
+            self._reconcile_mirror_barrier(barrier)
             return
         if (
             snap is None
             or not snap.running
             or (expected_gen > 0 and barrier.command_generation != expected_gen)
         ):
-            self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
+            self._reconcile_mirror_barrier(barrier)
 
     def _clear_artifact_streams_unlocked(self) -> None:
         """Drop cached per-stream artefact pipelines; caller holds ``self._lock``."""
@@ -598,7 +587,8 @@ class ClosedLoopCoordinator:
         entrainment: Any = None,
         base_frequency: float | None = None,
     ) -> None:
-        """Attach engines and optional base frequency to the coordinator."""
+        """Attach fresh engines after reconciling any pending withdrawal."""
+        self._sync_mirror()
         with self._lock:
             if evs is not None:
                 self._evs = evs
@@ -614,38 +604,39 @@ class ClosedLoopCoordinator:
     def start(self) -> None:
         """Start the closed-loop session and reset frequency adaptation state."""
         with self._lock:
-            self._running = True
-            self._start_time = time.monotonic()
-            self._local_generation += 1
-            # Each session adapts outward from the configured base frequency.
-            self._frequency_controller.reset()
-            self._sync_evs_target()
-            # A new session never computes bands from the previous session's samples.
-            self._eeg_rings.clear()
-            self._evs_streams.clear()
-            self._evs_primary = _PRIMARY_UNSET
-            self._reset_eeg_ticks_unlocked()
-            self._rr_window.clear()
-            # A new session re-establishes trust; a latched refusal must not
-            # survive into a session the operator has deliberately started.
-            self._trust.reset()
-            self._trust_events.clear()
-            self._replay_command_refusals = 0
-            if self._sensor_bus is not None:
-                self._sensor_bus.reset()
-            self._clear_artifact_streams_unlocked()
-            if self._artifact_pipeline is not None and not callable(self._artifact_pipeline):
-                self._artifact_pipeline.reset()
-            self._last_artifact_report = None
             mirror = self._state_mirror
-            account_id = self._mirror_account_id
-            local_status = self._local_status_unlocked()
-            local_history = list(self._history)
-        if mirror is not None and account_id is not None:
-            started = mirror.start_session(account_id, local_status, local_history)
+            account = self._mirror_account_id
+        if mirror is None or account is None:
+            with self._lock:
+                self._start_unlocked()
+            return
+
+        # A restart may be the first operation after a withdrawal. Read the
+        # authoritative history and publish the new session under one guard.
+        with mirror.side_effect_guard(account):
+            snapshot, barrier = mirror.load_state(account)
+            with self._lock:
+                revision = self._last_published_revision
+            if barrier is not None and barrier.revision != revision:
+                self._reconcile_mirror_barrier(barrier)
+            with self._lock:
+                self._history = list(snapshot.history) if snapshot is not None else []
+                self._start_unlocked()
+                status = self._local_status_unlocked()
+                history = list(self._history)
+            started = mirror.start_session(account, status, history)
             with self._lock:
                 self._last_published_revision = started.revision
                 self._mirror_generation = started.command_generation
+
+    def _start_unlocked(self) -> None:
+        """Begin a deliberate session and re-establish trust under the coordinator lock."""
+        self._running = True
+        self._start_time = time.monotonic()
+        self._local_generation += 1
+        self._reset_adaptation_unlocked()
+        self._sync_evs_target()
+        self._trust.reset()
 
     def stop(self, *, sync_mirror: bool = True) -> None:
         """Stop the closed-loop session without clearing recorded events."""
@@ -666,15 +657,7 @@ class ClosedLoopCoordinator:
             and fallback_status is not None
         ):
             stopped = mirror.request_stop(account_id, fallback_status)
-            if stopped.withdrawn:
-                self._reset_erased_local(
-                    revision=stopped.revision,
-                    command_generation=stopped.command_generation,
-                )
-            else:
-                with self._lock:
-                    self._last_published_revision = stopped.revision
-                    self._mirror_generation = stopped.command_generation
+            self._reconcile_mirror_barrier(stopped)
 
     @property
     def is_running(self) -> bool:
@@ -692,12 +675,14 @@ class ClosedLoopCoordinator:
     @property
     def last_acknowledged_generation(self) -> int | None:
         """Return the latest client-acknowledged command generation, if any."""
+        self._sync_mirror()
         with self._lock:
             return self._last_acknowledged_generation
 
     @property
     def last_acknowledged_target_hz(self) -> float | None:
         """Return the latest client-acknowledged entrainment frequency, if any."""
+        self._sync_mirror()
         with self._lock:
             return self._last_acknowledged_target_hz
 
@@ -721,14 +706,24 @@ class ClosedLoopCoordinator:
             stop, withdrawal, or newer session generation has superseded
             ``expected_generation``.
         """
+        return self._check_command(expected_generation, None)
+
+    def record_command_ack(self, generation: int, target_hz: float) -> tuple[bool, int]:
+        """Check and record an acknowledgement within the same withdrawal fence."""
+        return self._check_command(generation, target_hz)
+
+    def _check_command(self, expected_generation: int, target_hz: float | None) -> tuple[bool, int]:
+        """Keep validation and the optional acknowledgement atomic with respect to erasure."""
         with self._lock:
             mirror = self._state_mirror
             account_id = self._mirror_account_id
-            local_running = self._running
-            local_gen = self._local_generation
-        if mirror is None or account_id is None:
-            ok = local_running and (expected_generation == 0 or local_gen == expected_generation)
-            return ok, local_gen
+            if mirror is None or account_id is None:
+                current = self._local_generation
+                allowed = self._running and expected_generation in (0, current)
+                if allowed and target_hz is not None:
+                    self._last_acknowledged_generation = expected_generation
+                    self._last_acknowledged_target_hz = target_hz
+                return allowed, current
         with mirror.side_effect_guard(account_id):
             _, active_barrier = mirror.load_state(account_id)
             if active_barrier is None:
@@ -739,22 +734,13 @@ class ClosedLoopCoordinator:
                 or not active_barrier.running
                 or active_barrier.command_generation != expected_generation
             ):
-                self._reconcile_mirror_barrier(
-                    active_barrier,
-                    expected_generation=expected_generation,
-                )
+                self._reconcile_mirror_barrier(active_barrier)
                 return False, active_barrier.command_generation
+            if target_hz is not None:
+                with self._lock:
+                    self._last_acknowledged_generation = expected_generation
+                    self._last_acknowledged_target_hz = target_hz
             return True, active_barrier.command_generation
-
-    def record_command_ack(self, generation: int, target_hz: float) -> tuple[bool, int]:
-        """Record a client command acknowledgement only if ``generation`` is still current."""
-        allowed, authoritative_gen = self.verify_command_delivery(generation)
-        if not allowed:
-            return False, authoritative_gen
-        with self._lock:
-            self._last_acknowledged_generation = generation
-            self._last_acknowledged_target_hz = target_hz
-        return True, authoritative_gen
 
     def _hold_if_latched_off(self) -> bool:
         """Refuse legacy mapping commands once the trust gate has latched ``OFF``."""
@@ -780,7 +766,7 @@ class ClosedLoopCoordinator:
         simulated flag, so offline shadow qualification of a replayed EDF recording
         (``replay.edf``) on its own coordinator still sees what the loop would command.
         """
-        self._sync_mirror_before_ingest()
+        self._sync_mirror()
         admitted, decision = self._judge_frame(frame)
         if not admitted:
             with self._lock:
@@ -955,7 +941,7 @@ class ClosedLoopCoordinator:
         return {**device_data, "eeg_channels": cleaned_eeg}, False
 
     def _feed_and_evaluate(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
-        self._sync_mirror_before_ingest()
+        self._sync_mirror()
         with self._lock:
             if not self._running:
                 return None
@@ -1000,7 +986,7 @@ class ClosedLoopCoordinator:
         dict or None
             The adaptation event when a rule fired, otherwise ``None``.
         """
-        self._sync_mirror_before_ingest()
+        self._sync_mirror()
         if self._hold_if_latched_off():
             return None
         with self._lock:
@@ -1067,6 +1053,13 @@ class ClosedLoopCoordinator:
             mirror = self._state_mirror
             account_id = self._mirror_account_id
             expected_rev = self._last_published_revision
+            if mirror is None or account_id is None:
+                if pending_delta is not None:
+                    self._apply_frequency_delta_unlocked(pending_delta)
+                self._history.append(event)
+                if len(self._history) > self.MAX_HISTORY:
+                    self._history = self._history[-self.MAX_HISTORY :]
+                return event
             expected_gen = self._mirror_generation
             candidate_history = [*self._history, event][-self.MAX_HISTORY :]
             candidate_status = self._local_status_unlocked()
@@ -1078,56 +1071,43 @@ class ClosedLoopCoordinator:
                     int(candidate_status["frequency_adjustment_count"]) + 1,
                 )
 
-        if mirror is not None and account_id is not None:
-            # Fence against remote stop/withdrawal BEFORE applying any command locally.
-            outcome = mirror.publish(
-                account_id,
-                candidate_status,
-                candidate_history,
-                expected_revision=expected_rev,
-                expected_generation=expected_gen,
-                require_running=True,
-            )
-            if not outcome.committed:
-                self._reconcile_publish_rejection(outcome, expected_generation=expected_gen)
+        # Fence against remote stop/withdrawal BEFORE applying any command locally.
+        outcome = mirror.publish(
+            account_id,
+            candidate_status,
+            candidate_history,
+            expected_revision=expected_rev,
+            expected_generation=expected_gen,
+            require_running=True,
+        )
+        if not outcome.committed:
+            self._reconcile_mirror_barrier(outcome)
+            return None
+        with mirror.side_effect_guard(account_id):
+            _, active_barrier = mirror.load_state(account_id)
+            if (
+                active_barrier is None
+                or active_barrier.withdrawn
+                or not active_barrier.running
+                or active_barrier.command_generation != outcome.command_generation
+            ):
+                if active_barrier is not None:
+                    self._reconcile_mirror_barrier(active_barrier)
+                else:
+                    self._reset_erased_local()
                 return None
-            with mirror.side_effect_guard(account_id):
-                _, active_barrier = mirror.load_state(account_id)
-                if (
-                    active_barrier is None
-                    or active_barrier.withdrawn
-                    or not active_barrier.running
-                    or active_barrier.command_generation != outcome.command_generation
-                ):
-                    if active_barrier is not None:
-                        self._reconcile_mirror_barrier(
-                            active_barrier,
-                            expected_generation=outcome.command_generation,
-                        )
-                    else:
-                        self._reset_erased_local()
+            with self._lock:
+                if not self._running:
                     return None
-                with self._lock:
-                    if not self._running:
-                        return None
-                    if pending_delta is not None:
-                        self._apply_frequency_delta_unlocked(pending_delta)
-                    event["command_generation"] = outcome.command_generation
-                    self._history.append(event)
-                    if len(self._history) > self.MAX_HISTORY:
-                        self._history = self._history[-self.MAX_HISTORY :]
-                    self._last_published_revision = outcome.revision
-                    self._mirror_generation = outcome.command_generation
-                return event
-
-        with self._lock:
-            if pending_delta is not None:
-                self._apply_frequency_delta_unlocked(pending_delta)
-            self._history.append(event)
-            if len(self._history) > self.MAX_HISTORY:
-                self._history = self._history[-self.MAX_HISTORY :]
-
-        return event
+                if pending_delta is not None:
+                    self._apply_frequency_delta_unlocked(pending_delta)
+                event["command_generation"] = outcome.command_generation
+                self._history.append(event)
+                if len(self._history) > self.MAX_HISTORY:
+                    self._history = self._history[-self.MAX_HISTORY :]
+                self._last_published_revision = outcome.revision
+                self._mirror_generation = outcome.command_generation
+            return event
 
     def _ingest_eeg(
         self,
@@ -1501,7 +1481,6 @@ class ClosedLoopCoordinator:
             account_id = self._mirror_account_id
             local = self._local_status_unlocked()
             last_rev = self._last_published_revision
-            expected_gen = self._mirror_generation
         if mirror is None or account_id is None:
             return local
         snap, barrier = mirror.load_state(account_id)
@@ -1512,11 +1491,11 @@ class ClosedLoopCoordinator:
                     return self._local_status_unlocked()
             return local
         if barrier.withdrawn or snap is None:
-            self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
+            self._reconcile_mirror_barrier(barrier)
             with self._lock:
                 return self._local_status_unlocked()
         if not snap.running:
-            self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
+            self._reconcile_mirror_barrier(barrier)
         return dict(snap.status)
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:
@@ -1525,7 +1504,6 @@ class ClosedLoopCoordinator:
             mirror = self._state_mirror
             account_id = self._mirror_account_id
             last_rev = self._last_published_revision
-            expected_gen = self._mirror_generation
         if mirror is not None and account_id is not None:
             snap, barrier = mirror.load_state(account_id)
             if barrier is None:
@@ -1533,7 +1511,7 @@ class ClosedLoopCoordinator:
                     self._reset_erased_local()
                     return []
             elif barrier.withdrawn or snap is None:
-                self._reconcile_mirror_barrier(barrier, expected_generation=expected_gen)
+                self._reconcile_mirror_barrier(barrier)
                 return []
             else:
                 return list(snap.history[-n:])
