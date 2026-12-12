@@ -195,6 +195,12 @@ GATE_NAMES = frozenset(
 
 GATED: frozenset[Operation] = frozenset(
     {
+        ("POST", "/api/v1/voiceai/twin"),
+        ("POST", "/api/v1/voiceai/twin/{path_user_id}"),
+        ("GET", "/api/v1/voiceai/twin"),
+        ("GET", "/api/v1/voiceai/twin/{path_user_id}"),
+        ("POST", "/api/v3/ai-voice/digital-twin/create"),
+        ("POST", "/api/v3/ai-voice/digital-twin/{twin_id}/recommend"),
         ("POST", "/api/v1/scpn/compile"),
         ("POST", "/api/v1/fnirs/session/start"),
         ("POST", "/api/v1/fnirs/training/start"),
@@ -322,6 +328,15 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        ("POST", "/api/v1/voiceai/twin"): "Stress, focus and sleep levels are personal reports.",
+        (
+            "POST",
+            "/api/v1/voiceai/twin/{path_user_id}",
+        ): "Stress, focus and sleep levels are personal reports.",
+        ("GET", "/api/v1/voiceai/twin"): "Uses the stored personal levels.",
+        ("GET", "/api/v1/voiceai/twin/{path_user_id}"): "Uses the stored personal levels.",
+        ("POST", "/api/v3/ai-voice/digital-twin/create"): _FREE_FORM,
+        ("POST", "/api/v3/ai-voice/digital-twin/{twin_id}/recommend"): _FREE_FORM,
         ("POST", "/api/v1/closedloop/safety-flight"): (
             "the body is the worklet's sealed flight ring as a free-form dict, which the scan "
             "cannot see; the export is biometric data under RET-BIOMETRIC"
@@ -435,12 +450,6 @@ _PF_PATIENT = (
     "decision."
 )
 
-_PF_TWIN = (
-    "The twin keeps 0–1 levels including coherence, which may be a measured HRV coherence "
-    "rather than a self-report; whether these levels are readings is the owner's and "
-    "DPO's decision."
-)
-
 _FF_PROTOCOL_IR = (
     "The free-form part is the intervention IR's extension keys, part of a protocol package's "
     "description (channels, timing, coupling, policy references); registered candidates are "
@@ -551,8 +560,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/profiles/export"): _PF_STATELESS,
         ("POST", "/api/v1/sync/backup"): _PF_BACKUP,
         ("POST", "/api/v2/research-export/export"): _RESEARCH,
-        ("POST", "/api/v3/ai-voice/digital-twin/create"): _PF_TWIN,
-        ("POST", "/api/v3/ai-voice/digital-twin/{twin_id}/recommend"): _PF_TWIN,
         ("POST", "/api/v3/clinical/participants/enroll"): _RESEARCH,
         ("POST", "/api/v3/cloud/backup"): _PF_BACKUP,
         ("POST", "/api/v3/data/outcomes"): _RESEARCH,

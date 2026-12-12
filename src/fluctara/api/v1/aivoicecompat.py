@@ -24,7 +24,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
+from fluctara.privacy.registry import ProcessingAction
 from fluctara.voiceai.compat import AIVoiceCompatService, get_ai_voice_compat_service
 from fluctara.voiceai.soundscape_audio import (
     SoundscapeMood,
@@ -32,6 +37,7 @@ from fluctara.voiceai.soundscape_audio import (
     render_soundscape,
     soundscape_wav_bytes,
 )
+from fluctara.voiceai.twin_retention import twin_lock
 
 router = APIRouter(prefix="/api/v3/ai-voice", tags=["ai-voice"])
 
@@ -110,8 +116,10 @@ def create_digital_twin(
     user_profile: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, str]:
-    """Create a digital twin in the caller's namespace."""
-    twin_id = _service().create_twin(user_profile, owner=user_id)
+    """Create a private twin with biometric consent. Withdrawal deletes its profile."""
+    with twin_lock(user_id):
+        require_biometric_choice(user_id)
+        twin_id = _service().create_twin(user_profile, owner=user_id)
     return {"twin_id": twin_id, "status": "created"}
 
 
@@ -121,5 +129,10 @@ def get_twin_recommendation(
     context: dict[str, Any] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Recommend a protocol from one of the caller's digital twins."""
-    return _service().recommend(twin_id, context, owner=user_id)
+    """Check consent before collecting context and using or creating the caller's twin."""
+    with twin_lock(user_id):
+        require_biometric_choice(user_id)
+        require_processing_allowed(
+            user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store()
+        )
+        return _service().recommend(twin_id, context, owner=user_id)

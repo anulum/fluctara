@@ -1,6 +1,7 @@
 window.voiceaiPanel = {
     async activate() { await this.loadSoundscapeTypes(); },
-    deactivate() {},
+    deactivate() { this.clearTwin(); },
+    twinRequest: 0,
 
     async analyzeVoice() {
         const uid = document.getElementById('vai-user-id').value || 'default';
@@ -41,31 +42,72 @@ window.voiceaiPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async updateTwin() {
-        const uid = document.getElementById('vai-user-id').value || 'default';
-        const stress = parseFloat(document.getElementById('vai-twin-stress').value);
-        const energy = parseFloat(document.getElementById('vai-twin-energy').value);
-        const focus = parseFloat(document.getElementById('vai-twin-focus').value);
-        try {
-            const d = await api.post(`/api/v1/voiceai/twin/${uid}`, { stress, energy, focus });
-            document.getElementById('vai-twin-result').innerHTML = `
-                <div class="grid-2 text-sm">
-                    <div>Stress: <span class="mono">${(d.stress_level * 100).toFixed(0)}%</span></div>
-                    <div>Energy: <span class="mono">${(d.energy_level * 100).toFixed(0)}%</span></div>
-                    <div>Focus: <span class="mono">${(d.focus_level * 100).toFixed(0)}%</span></div>
-                    <div>Sleep: <span class="mono">${(d.sleep_quality * 100).toFixed(0)}%</span></div>
-                </div>
-                <div style="margin-top:4px">Recommended: <span class="badge badge-blue">${d.recommended_protocol}</span></div>`;
-        } catch (e) { toast(e.message, 'error'); }
+    /** Discard the previous account's levels and invalidate any outstanding response. */
+    clearTwin(message = '') {
+        this.twinRequest++;
+        for (const field of ['stress', 'energy', 'focus']) {
+            const slider = document.getElementById('vai-twin-' + field);
+            slider.value = slider.defaultValue;
+        }
+        document.getElementById('vai-twin-result').textContent = message;
     },
 
-    async loadTwin() {
-        const uid = document.getElementById('vai-user-id').value || 'default';
+    /** Submit personal levels only after a value-free permission check. */
+    async updateTwin() { await this.syncTwin(true); },
+
+    /** Read the signed-in account's twin without sending input values. */
+    async loadTwin() { await this.syncTwin(false); },
+
+    /** Keep the server authoritative and discard late replies after a panel change. */
+    async syncTwin(write) {
+        const request = ++this.twinRequest;
+        const result = document.getElementById('vai-twin-result');
+        result.textContent = '';
+        const choice = 'Biometric consent is required to use your digital twin.';
         try {
-            const d = await api.get(`/api/v1/voiceai/twin/${uid}`);
-            document.getElementById('vai-twin-stress').value = d.stress_level;
-            document.getElementById('vai-twin-energy').value = d.energy_level;
-            document.getElementById('vai-twin-focus').value = d.focus_level;
-        } catch { /* no twin yet */ }
+            const decision = await api.post('/api/v1/privacy/processing/check', {
+                purpose: 'PUR-BIOMETRIC', action: write ? 'collect' : 'use'
+            });
+            if (request !== this.twinRequest) return;
+            if (decision?.allowed !== true) return this.clearTwin(choice);
+            const path = '/api/v1/voiceai/twin';
+            const fields = ['stress', 'energy', 'focus'];
+            const data = write
+                ? await api.post(path, Object.fromEntries(fields.map(field =>
+                    [field, document.getElementById('vai-twin-' + field).valueAsNumber])))
+                : await api.get(path);
+            if (request !== this.twinRequest) return;
+            if (!data) return this.clearTwin('No saved digital twin.');
+            for (const field of fields) {
+                document.getElementById('vai-twin-' + field).value = data[field + '_level'];
+            }
+            const values = [data.stress_level, data.energy_level, data.focus_level, data.sleep_quality];
+            const labels = ['Stress', 'Energy', 'Focus', 'Sleep'];
+            result.textContent = values.map((value, i) =>
+                labels[i] + ': ' + Math.round(value * 100) + '%').join(' · ')
+                + ' · Recommended: ' + data.recommended_protocol;
+        } catch (error) {
+            if (request !== this.twinRequest) return;
+            this.clearTwin(error.message.startsWith('403:') ? choice : 'Unable to access your digital twin.');
+        }
     }
 };
+
+window.addEventListener('auth-expired', () => window.voiceaiPanel.clearTwin());
+window.addEventListener('storage', event => {
+    if (event.key === 'fluctara_token' || event.key === null) window.voiceaiPanel.clearTwin();
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) window.voiceaiPanel.clearTwin();
+});
+
+document.getElementById('vai-twin-update').addEventListener('click', () => window.voiceaiPanel.updateTwin());
+document.getElementById('vai-twin-load').addEventListener('click', () => window.voiceaiPanel.loadTwin());
+
+// The privacy controls announce withdrawals to other tabs on the same origin.
+if (typeof BroadcastChannel !== 'undefined') {
+    const withdrawals = new BroadcastChannel('fluctara:privacy-withdrawal');
+    withdrawals.onmessage = event => {
+        if (event.data === 'PUR-BIOMETRIC') window.voiceaiPanel.clearTwin('Biometric consent withdrawn.');
+    };
+}

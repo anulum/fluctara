@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -183,6 +183,30 @@ def client(app: FastAPI) -> TestClient:
     c = TestClient(app)
     c.headers["Authorization"] = f"Bearer {_test_token()}"
     return c
+
+
+@pytest.fixture
+def grant_biometrics(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Callable[[str], None]]:
+    """Record explicit choices for named test accounts in an isolated rights store."""
+    from fluctara.api.v1.privacy import reset_rights_store
+
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+
+    def grant(user_id: str) -> None:
+        """Exercise the authenticated consent route as this account."""
+        reply = client.post(
+            "/api/v1/privacy/consent",
+            headers={"Authorization": f"Bearer {create_token(user_id, get_auth_secret())}"},
+            json={"purpose": "PUR-BIOMETRIC", "granted": True},
+        )
+        assert reply.status_code == 200
+
+    try:
+        yield grant
+    finally:
+        reset_rights_store()
 
 
 @pytest.fixture

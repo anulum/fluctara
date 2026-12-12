@@ -409,6 +409,19 @@ The following domains also expose REST endpoints. Each follows the standard engi
 | WebXR            | 17    | VR/AR/MR session management, spatial audio, environments           |
 | WellnessAI       | 18    | Wellness recommendations, activity tracking, coaching              |
 
+**Voice digital twins.** An active `PUR-BIOMETRIC` grant is required for these operations.
+The voice panel checks permission before transmitting stress, energy or focus. The server independently
+checks the signed-in account and returns HTTP 403 with `privacy_choice_required` on refusal.
+
+- `POST /api/v1/voiceai/twin` updates the caller's levels, including optional sleep quality and coherence.
+  `GET /api/v1/voiceai/twin` returns the stored state or `null`. Appending `/{path_user_id}` to either
+  path preserves the authenticated owner.
+- `POST /api/v3/ai-voice/digital-twin/create` stores a profile for the caller.
+  `POST /api/v3/ai-voice/digital-twin/{twin_id}/recommend` uses context and updates the caller's
+  recommendation history. With consent, an unknown ID starts a fresh profile in that account.
+- [Withdrawing consent](user-sovereignty.md) clears the stored twin and the serving process's
+  compatibility profiles. A later grant starts without the previous levels or learned recommendations.
+
 **XR gaze and heart readings.** `POST /api/v3/xr/eye-tracking/record` keeps gaze fixations per session, and
 `POST /api/v3/webxr/session/{id}/eye` and `/biometrics` take gaze and heart samples (they count each sample and keep
 no value). All three need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required`

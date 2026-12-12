@@ -22,7 +22,7 @@ survival is pinned in ``test_voiceai_persistence.py``.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -38,9 +38,10 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.voiceai.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Give the test accounts separate, explicit grants for the voice routes."""
+    grant_biometrics("voiceai-user")
+    grant_biometrics("no-twin")
 
 
 _BASE = "/api/v1/voiceai"

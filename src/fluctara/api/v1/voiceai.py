@@ -27,8 +27,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.db.deps import get_db
+from fluctara.privacy.registry import ProcessingAction
+from fluctara.voiceai.twin_retention import twin_lock
 
 if TYPE_CHECKING:
     from fluctara.voiceai.suite import VoiceAI
@@ -124,7 +130,10 @@ def update_twin(
     user_id: str = Depends(get_current_user_id),
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    return _update_twin_state(suite, user_id, req)
+    """Store self-reported levels with explicit biometric consent until withdrawal."""
+    with twin_lock(user_id):
+        require_biometric_choice(user_id)
+        return _update_twin_state(suite, user_id, req)
 
 
 @router.post("/twin/{path_user_id}")
@@ -134,9 +143,11 @@ def update_twin_for_user(
     user_id: str = Depends(get_current_user_id),
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    # The path segment is ignored; a caller only ever updates their own twin.
+    """Update the consenting caller's twin regardless of the legacy path label."""
     del path_user_id
-    return _update_twin_state(suite, user_id, req)
+    with twin_lock(user_id):
+        require_biometric_choice(user_id)
+        return _update_twin_state(suite, user_id, req)
 
 
 @router.get("/twin")
@@ -144,7 +155,12 @@ def get_twin(
     user_id: str = Depends(get_current_user_id),
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    return suite.get_twin(user_id)
+    """Return the caller's current twin or null with active biometric consent."""
+    with twin_lock(user_id):
+        require_processing_allowed(
+            user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store()
+        )
+        return suite.get_twin(user_id)
 
 
 @router.get("/twin/{path_user_id}")
@@ -153,6 +169,10 @@ def get_twin_for_user(
     user_id: str = Depends(get_current_user_id),
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    # The path segment is ignored; a caller only ever reads their own twin.
+    """Read the consenting caller's twin regardless of the legacy path label."""
     del path_user_id
-    return suite.get_twin(user_id)
+    with twin_lock(user_id):
+        require_processing_allowed(
+            user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store()
+        )
+        return suite.get_twin(user_id)

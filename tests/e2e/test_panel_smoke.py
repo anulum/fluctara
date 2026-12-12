@@ -12,8 +12,7 @@ headless Chromium, clicks each panel nav item, and verifies the
 panel section becomes visible without JS errors.
 
 **Caveats:**
-- Smoke tests only — verify panels RENDER, not that data is correct.
-- No authentication tested — the dev server runs without auth guard.
+- Panel navigation checks rendering. The twin test also exercises authenticated consent.
 - API calls from panels may return errors (no seed data) — the test
   only checks that the panel HTML appears, not API success.
 """
@@ -48,7 +47,12 @@ def _free_port() -> int:
 @pytest.fixture(scope="module")
 def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
     port = _free_port()
-    env = {**os.environ, "FLUCTARA_AUTH_SECRET": _SHARED_SECRET}
+    """Start a real application with a private rights ledger for the browser session."""
+    env = {
+        **os.environ,
+        "FLUCTARA_AUTH_SECRET": _SHARED_SECRET,
+        "FLUCTARA_RIGHTS_DB_PATH": str(tmp_path_factory.mktemp("voice") / "rights.db"),
+    }
     # Server logs go to a FILE, never a PIPE: the access log writes a line per
     # request, the browser's first-load storm produces enough of them to fill
     # an undrained 64 KiB pipe buffer, and a blocked write() then freezes the
@@ -203,3 +207,58 @@ def test_panel_renders(loaded_page: Page, panel_id: str) -> None:
     nav_btn.click()
     panel = loaded_page.locator(f"#panel-{panel_id}")
     expect(panel).to_be_visible(timeout=5000)
+
+
+def test_voice_twin_checks_before_upload_and_resets_on_denial(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """Drive the real panel and observe requests before consent and after withdrawal."""
+    page = loaded_page
+    page.locator('button[data-panel="voiceai"]').click()
+    panel = page.locator("#panel-voiceai")
+    result = panel.locator("#vai-twin-result")
+    stress = panel.locator("#vai-twin-stress")
+    update = panel.get_by_role("button", name="Update", exact=True)
+    load = panel.get_by_role("button", name="Load", exact=True)
+    requests: list[str] = []
+    page.on("request", lambda request: requests.append(request.url))
+    twin = server_url + "/api/v1/voiceai/twin"
+    consent = server_url + "/api/v1/privacy/consent"
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    grant = {"purpose": "PUR-BIOMETRIC", "granted": True}
+
+    stress.fill("0.89")
+    update.click()
+    expect(result).to_contain_text("Biometric consent is required")
+    expect(stress).to_have_value("0.5")
+    assert twin not in requests
+    assert page.request.post(consent, headers=headers, data=grant).ok
+    stress.fill("0.89")
+    update.click()
+    expect(result).to_contain_text("Stress: 89%")
+    stress.fill("0.11")
+    load.click()
+    expect(stress).to_have_value("0.89")
+    assert requests.count(twin) == 2
+    withdraw = consent + "/withdraw/PUR-BIOMETRIC"
+    assert page.request.post(withdraw, headers=headers).ok
+    other = page.context.new_page()
+    try:
+        other.goto(server_url + "/health")
+        other.evaluate("""() => {
+            const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+            channel.postMessage('PUR-BIOMETRIC');
+            channel.close();
+        }""")
+        expect(result).to_have_text("Biometric consent withdrawn.")
+        expect(stress).to_have_value("0.5")
+    finally:
+        other.close()
+    load.click()
+    expect(result).to_contain_text("Biometric consent is required")
+    expect(stress).to_have_value("0.5")
+    assert requests.count(twin) == 2
+    assert page.request.post(consent, headers=headers, data=grant).ok
+    load.click()
+    expect(result).to_have_text("No saved digital twin.")
+    assert page.request.post(withdraw, headers=headers).ok

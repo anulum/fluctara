@@ -19,7 +19,7 @@ each user's history and twin live under their own owner-keyed entities.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -36,9 +36,10 @@ from fluctara.voiceai.suite import VoiceAI, forget_voice_biomarkers
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.voiceai.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Give the test accounts separate, explicit grants for the voice routes."""
+    grant_biometrics("alice-v")
+    grant_biometrics("bob-v")
 
 
 _BASE = "/api/v1/voiceai"

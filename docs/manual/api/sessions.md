@@ -49,8 +49,10 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 
 The orchestrator is a state machine for one entrainment session: `idle` → `baseline` → `adapting` → `entraining` → `cooldown` → `complete`, advanced by data ticks. **Each account has its own orchestrator** (`fluctara.sessions.registry`), created on first use and bounded like the other live signal state; the REST router and the WebSocket resolve the same instance for one account, so a session started on either surface is the session the other describes, and no account can see or abort another's. Both surfaces accept ticks. Withdrawing `PUR-BIOMETRIC` ends a running session without summarising or recording it and drops the orchestrator with its samples, telemetry and EVS scores; both surfaces look the orchestrator up for every request and message, so a socket opened before the withdrawal sees an idle orchestrator.
 
-Without a requested `protocol_id`, the protocol comes from the account's digital twin, then the recommender, then the
-goal: `relax` and `custom` → `instant_calm`, `focus` → `deep_focus`, `sleep` → `deep_sleep`, `meditate` →
+Without a requested `protocol_id`, the orchestrator first consults its own account-scoped voice engine if a
+twin is available. The default session registry creates a separate in-memory engine. It does not load the
+[voice panel's stored twin or v3 profiles](remaining-endpoints.md). The next choices are the recommender
+and then the session goal. The goal mapping is `relax` and `custom` → `instant_calm`, `focus` → `deep_focus`, `sleep` → `deep_sleep`, `meditate` →
 `zen_meditation`. The session starts at the protocol's first-phase frequency; the EVS scorer is pointed at the
 frequency being played and follows each closed-loop adjustment, so the session leaves `adapting` once a full EVS
 window is scored. Each sample is counted once.

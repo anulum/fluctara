@@ -10,7 +10,7 @@ cross-endpoint consistency, boundary conditions, state mutations."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from importlib import import_module
 from typing import Any
 from uuid import uuid4
@@ -29,7 +29,6 @@ from fluctara.server import _AUTH_SECRET, create_app
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the calculations; the biometric choice has its own tests."""
     monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.api.v1.voiceai.require_biometric_choice", lambda user_id: None)
     monkeypatch.setattr("fluctara.api.v1.biometrics.require_biometric_choice", lambda user_id: None)
 
 
@@ -1071,6 +1070,11 @@ class TestVoice:
 class TestVoiceAI:
     """Voice analysis, soundscapes and the wellness twin."""
 
+    @pytest.fixture(autouse=True)
+    def _voice_consent(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Give the end-to-end voice account an explicit biometric choice."""
+        grant_biometrics("e2e_user")
+
     def test_analyze_returns_biomarkers(self, client: TestClient) -> None:
         """A 150 Hz tone yields measured voice biomarkers."""
         # 0.2 s of a 150 Hz tone at the suite's 44.1 kHz — a real measurable
@@ -1146,16 +1150,18 @@ class TestVoiceAI:
         assert data["user_id"] == "e2e_user"
         assert abs(data["stress_level"] - 0.65) < 0.01
 
-    def test_twin_missing_for_fresh_user_is_none(self, app: FastAPI) -> None:
+    def test_twin_missing_for_fresh_user_is_none(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A new account has no twin."""
         # A user who never created a twin gets an honest null, whatever the
         # path segment claims.
         import uuid
 
         fresh = TestClient(app)
-        fresh.headers["Authorization"] = (
-            f"Bearer {create_token(f'e2e_twinless_{uuid.uuid4().hex[:10]}', _AUTH_SECRET)}"
-        )
+        account = f"e2e_twinless_{uuid.uuid4().hex[:10]}"
+        grant_biometrics(account)
+        fresh.headers["Authorization"] = f"Bearer {create_token(account, _AUTH_SECRET)}"
         r = fresh.get("/api/v1/voiceai/twin/nonexistent_user_xyz")
         assert r.status_code == 200
         assert r.json() is None

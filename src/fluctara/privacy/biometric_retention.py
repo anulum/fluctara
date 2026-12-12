@@ -100,6 +100,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.sessions.registry:forget_orchestrator",
     # Voice analysis: the measured voice biomarkers of every analysed recording.
     "fluctara.voiceai.suite:forget_voice_biomarkers",
+    # Voice twin self-reports and the compatibility service's learned recommendations.
+    "fluctara.voiceai.twin_retention:forget_voice_twins",
     # EVS socket: the scorer of every open /ws/evs connection with the voltages it received.
     "fluctara.ws.evs:forget_socket_scorers",
     # Compiled Kuramoto program: may carry measured calibration anchors and connectivity weights.

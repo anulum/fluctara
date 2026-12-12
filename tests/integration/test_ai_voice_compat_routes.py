@@ -14,6 +14,7 @@ The generative soundscape passes real admission, the render queue and sealed cus
 from __future__ import annotations
 
 import struct
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -54,12 +55,10 @@ def test_service_owner_scoping_isolates_the_same_twin_id() -> None:
 
 
 def test_ai_voice_status_and_analysis_routes(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
     """Status reports phase 37 and a float32 recording is analysed into bounded indicators."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.aivoicecompat.require_biometric_choice", lambda _user_id: None
-    )
+    grant_biometrics("test_user")
     status = client.get("/api/v3/ai-voice/status")
     assert status.status_code == 200
     status_data = status.json()
@@ -126,8 +125,11 @@ def test_soundscape_requires_an_idempotency_key_and_valid_parameters(
         assert render_client.post(_SOUNDSCAPE, json=body, headers=headers).status_code == 422
 
 
-def test_ai_voice_digital_twin_routes_create_and_recommend(client: TestClient) -> None:
+def test_ai_voice_digital_twin_routes_create_and_recommend(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """A created twin is recommended the relaxation protocol for a stressed relaxation goal."""
+    grant_biometrics("test_user")
     created = client.post(
         "/api/v3/ai-voice/digital-twin/create",
         json={

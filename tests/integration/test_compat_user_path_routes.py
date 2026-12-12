@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -75,8 +75,11 @@ def test_spaceweather_user_paths_answer_501(client: TestClient) -> None:
     assert client.get("/api/v1/spaceweather/recommendations/compat_sw").status_code == 501
 
 
-def test_voiceai_twin_supports_explicit_user_paths(client: TestClient) -> None:
+def test_voiceai_twin_supports_explicit_user_paths(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """The voice twin path alias creates and reads a twin."""
+    grant_biometrics("test_user")
     created = client.post(
         "/api/v1/voiceai/twin/compat_twin",
         json={"stress": 0.8, "energy": 0.3, "focus": 0.4},

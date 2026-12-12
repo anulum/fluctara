@@ -15,7 +15,7 @@ reads, influences, or mutates the other user's twin. Anonymous callers get 401.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import cast
 
 import pytest
@@ -33,6 +33,13 @@ _PROTS = {"available_protocols": ["binaural_relaxation", "gamma_40hz"]}
 @pytest.fixture(scope="module")
 def client() -> TestClient:
     return TestClient(create_app())
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Give the test accounts separate, explicit grants for the voice routes."""
+    grant_biometrics("alice")
+    grant_biometrics("bob")
 
 
 @pytest.fixture(autouse=True)
