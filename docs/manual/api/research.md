@@ -1,6 +1,7 @@
 # Research Platform
 
-This page covers three API groups: core research management, research collaboration, and federated learning with differential privacy.
+This page covers research management, one-way ANOVA, data export,
+research collaboration and federated learning with differential privacy.
 
 ## Research Management
 
@@ -170,6 +171,25 @@ limits below. Study statistics and exports include every matching record.
   "pmid": "39876543"
 }
 ```
+
+## One-way ANOVA
+
+Send `POST /api/v3/research-core/analysis/anova` with at least two independent
+groups of finite measurements. Each group needs at least two observations.
+The classical one-way F test assumes normal populations with equal variance.
+The response includes the between-group and within-group degrees of freedom.
+For finite results, the API rounds F and p to four decimal places and compares
+the unrounded p value with 0.05.
+
+For example, `{"groups": [[5, 5], [5, 5]]}` has no variation at all.
+The ratio is undefined. The API returns `null` for both `f_statistic` and
+`p_value`, with `significant` set to `false`.
+
+If each group is constant but the constants differ, the limiting F statistic
+is infinite. The API represents it as `null` with `p_value` equal to 0 and
+`significant` set to `true`. Check the observations before interpreting this
+degenerate case. Equal means with positive within-group variance give F = 0
+and p = 1.
 
 ## Research Data Export
 

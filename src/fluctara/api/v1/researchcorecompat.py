@@ -107,6 +107,9 @@ class TTestRequest(BaseModel):
 
 
 class AnovaRequest(BaseModel):
+    """Supply at least two groups of finite measurements for one-way ANOVA."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     groups: list[list[float]] = Field(..., min_length=2)
 
 
@@ -160,26 +163,38 @@ def _paired_ttest(pre: list[float], post: list[float]) -> dict[str, Any]:
 
 
 def _one_way_anova(groups: list[list[float]]) -> dict[str, Any]:
+    """Compute the classical F ratio, distinguishing undefined and infinite results."""
     if any(len(g) < 2 for g in groups):
         raise HTTPException(400, "Each group must have at least 2 samples")
-    all_values = [v for g in groups for v in g]
-    grand_mean = _mean(all_values)
-    k = len(groups)
-    n_total = len(all_values)
-    ss_between = sum(len(g) * (_mean(g) - grand_mean) ** 2 for g in groups)
-    ss_within = sum(sum((v - _mean(g)) ** 2 for v in g) for g in groups)
-    df_between = k - 1
-    df_within = n_total - k
-    if ss_within == 0.0 or df_within == 0:
-        f_stat = float("inf")
-        p_value = 0.0
-    else:
-        ms_between = ss_between / df_between
-        ms_within = ss_within / df_within
-        f_stat = ms_between / ms_within if ms_within > 0 else float("inf")
-        # Exact upper-tail p from the F distribution, replacing the former
-        # sigmoid approximation.
-        p_value = stats.f_sf(f_stat, df_between, df_within)
+    n_total = sum(map(len, groups))
+    df_between = len(groups) - 1
+    df_within = n_total - len(groups)
+    if all(value == groups[0][0] for group in groups for value in group):
+        return {
+            "f_statistic": None,
+            "df_between": df_between,
+            "df_within": df_within,
+            "p_value": None,
+            "significant": False,
+        }
+
+    # A common power-of-two rescaling keeps squares in range without changing F.
+    # Center each group locally so repeated decimals have exactly zero residual.
+    exponent = math.frexp(max(abs(x) for group in groups for x in group))[1]
+    origin = math.ldexp(groups[0][0], -exponent)
+    means: list[tuple[int, float]] = []
+    ss_within = 0.0
+    for group in groups:
+        anchor = math.ldexp(group[0], -exponent)
+        offsets = [math.ldexp(x, -exponent) - anchor for x in group]
+        shift = math.fsum(offsets) / len(group)
+        means.append((len(group), (anchor - origin) + shift))
+        ss_within += math.fsum((x - shift) ** 2 for x in offsets)
+    grand_mean = math.fsum(size * mean for size, mean in means) / n_total
+    ss_between = math.fsum(size * (mean - grand_mean) ** 2 for size, mean in means)
+    ms_within = ss_within / df_within
+    f_stat = (ss_between / df_between) / ms_within if ms_within else math.inf
+    p_value = stats.f_sf(f_stat, df_between, df_within)
     return {
         "f_statistic": round(f_stat, 4) if math.isfinite(f_stat) else None,
         "df_between": df_between,
@@ -368,6 +383,12 @@ def run_anova(
     request: AnovaRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Compare group means using the upper tail of the F distribution.
+
+    Each group needs at least two observations. Identical constant samples
+    have no defined F or p value. Both fields are null and significant is false.
+    Distinct constant groups give an infinite F (null in JSON) and p = 0.
+    """
     return _one_way_anova(request.groups)
 
 

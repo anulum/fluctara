@@ -227,14 +227,66 @@ class TestAnalysis:
         )
         assert r.status_code == 400
 
-    def test_anova_identical_groups(self, client: TestClient) -> None:
-        """All within-group variance zero → infinite F path."""
+    @pytest.mark.parametrize("value", [5.0, 0.0, 0.1, -1e308])
+    def test_anova_identical_groups(self, client: TestClient, value: float) -> None:
+        """The ratio 0/0 cannot establish a difference, even for unequal group sizes."""
         r = client.post(
             "/api/v3/research-core/analysis/anova",
-            json={"groups": [[5.0, 5.0], [5.0, 5.0]]},
+            json={"groups": [[value] * 2, [value] * 3, [value] * 4]},
         )
-        body = r.json()
-        assert body["p_value"] == 0.0
+        assert r.status_code == 200
+        assert r.json() == {
+            "f_statistic": None,
+            "df_between": 2,
+            "df_within": 6,
+            "p_value": None,
+            "significant": False,
+        }
+
+    @pytest.mark.parametrize(
+        ("groups", "statistic", "probability", "significant"),
+        [
+            ([[5, 5], [5, 5]], None, None, False),
+            ([[5, 5], [6, 6]], None, 0.0, True),
+            ([[0.1] * 3, [0.2] * 3], None, 0.0, True),
+            ([[5, 6], [5, 6]], 0.0, 1.0, False),
+            ([[5, 5], [4, 6]], 0.0, 1.0, False),
+        ],
+    )
+    def test_anova_variance_cases(
+        self,
+        client: TestClient,
+        groups: list[list[float]],
+        statistic: float | None,
+        probability: float | None,
+        significant: bool,
+    ) -> None:
+        """Separate an undefined statistic, an infinite ratio and equal variable samples."""
+        response = client.post("/api/v3/research-core/analysis/anova", json={"groups": groups})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["f_statistic"] == statistic
+        assert body["p_value"] == probability
+        assert body["significant"] is significant
+
+    @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+    def test_anova_nonfinite(self, client: TestClient, value: str) -> None:
+        """Reject values that cannot enter a finite sample."""
+        response = client.post(
+            "/api/v3/research-core/analysis/anova", json={"groups": [[1, value], [1, 2]]}
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.parametrize("scale", [1e-250, 1e250])
+    def test_anova_unit_invariance(self, client: TestClient, scale: float) -> None:
+        """Changing the measurement unit cannot turn a finite F ratio into zero or infinity."""
+        groups = [
+            [scale * x for x in group] for group in ([1, 2, 3, 4], [3, 4, 5, 6], [6, 7, 8, 9])
+        ]
+        result = client.post("/api/v3/research-core/analysis/anova", json={"groups": groups})
+        assert result.status_code == 200
+        assert result.json()["f_statistic"] == 15.2
+        assert result.json()["p_value"] == 0.0013
 
     def test_ttest_exact_p_value(self, client: TestClient) -> None:
         """The paired-t p-value is the exact Student-t tail, not the old sigmoid.
