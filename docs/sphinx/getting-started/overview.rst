@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — overview documentation
+
 Overview — What Fluctara Is and Who It's For
 ============================================
 
@@ -92,7 +100,7 @@ What you can build
      - Delta-band slow-wave induction with closed-loop depth tracking; circadian
        phase alignment; sleep-debt and chronotype models.
    * - Focus & performance
-     - Beta/gamma protocols with EVS confirming cortical frequency locking;
+     - Beta/gamma protocols with EVS measuring target-band power in input EEG;
        individualised-alpha-frequency (IAF) relative targeting.
    * - Clinical & translational research
      - Parameterised protocols plus PHQ-9 / GAD-7 / ISI outcome tracking,

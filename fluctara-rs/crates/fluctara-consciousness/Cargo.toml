@@ -1,4 +1,5 @@
 [package]
+publish.workspace = true
 name = "fluctara-consciousness"
 version.workspace = true
 edition.workspace = true
@@ -17,3 +18,6 @@ criterion = { workspace = true }
 [[bench]]
 name = "consciousness_bench"
 harness = false
+
+[lints]
+workspace = true

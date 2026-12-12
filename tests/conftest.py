@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 
 import pytest
@@ -36,6 +37,11 @@ if str(SRC_PATH) not in sys.path:
     # Keep tests importable even if the repo was moved after the venv was created.
     sys.path.insert(0, str(SRC_PATH))
 
+# Server import checks its authentication configuration before fixture setup.
+_TEST_AUTH_ENV = pytest.MonkeyPatch()
+if not os.environ.get("FLUCTARA_AUTH_SECRET"):
+    _TEST_AUTH_ENV.setenv("FLUCTARA_AUTH_SECRET", token_urlsafe(32))
+
 import fluctara.audio.synthesizer as _audio_engine  # noqa: E402
 from fluctara.platform.auth import create_token, get_auth_secret  # noqa: E402
 from fluctara.server import create_app  # noqa: E402
@@ -56,13 +62,14 @@ def _sqlite_database_url(database: Path) -> str:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Isolate the implicit application database before test collection.
+    """Isolate application authentication and the implicit test database.
 
     Parameters
     ----------
     config : pytest.Config
         Pytest configuration that owns the directory and environment cleanup.
     """
+    config.add_cleanup(_TEST_AUTH_ENV.undo)
     if os.environ.get("FLUCTARA_DB_URL") or os.environ.get("FLUCTARA_ORM_DB_PATH"):
         return
     directory = TemporaryDirectory(prefix="fluctara-pytest-db-")

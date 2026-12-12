@@ -70,7 +70,7 @@ A complete campaign covers drift, stall, loss, buffering, and clock-reset
 injections. Magnitude and unit are explicit because those faults do not share a
 physical dimension. Every detected injection carries a receipt reference. Any
 undetected injection fails closed; an incomplete fault roster keeps the total
-result inconclusive. This proves detection behavior only for the declared
+result inconclusive. This proves detection behaviour only for the declared
 setup and campaign.
 
 Registry Composition and Custody

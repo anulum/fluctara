@@ -19,22 +19,16 @@ bounds deterministically.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.embed.contract import BiometricReading, RegulationDecision
 from fluctara.embed.session import _MAX_DECISIONS, RegulationSession, _stream_coherence
 from fluctara.intelligence.dose_response import DoseResponseModel
-from fluctara.intelligence.dose_response_advisor import (
-    Advisory,
-    AdvisoryBasis,
-    AdvisoryKind,
-    AdvisorySeverity,
-    DoseResponseAdvisor,
-)
+from fluctara.intelligence.dose_response_advisor import Advisory, DoseResponseAdvisor
 
 
 def _immediate_session(**kwargs: Any) -> RegulationSession:
@@ -47,16 +41,17 @@ def _immediate_session(**kwargs: Any) -> RegulationSession:
     return RegulationSession(controller=controller, **kwargs)
 
 
-class _StubAdvisor:
-    """Advisor double that records the model it was handed."""
+class _RecordingAdvisor(DoseResponseAdvisor):
+    """Record the model while running the actual advisory rules."""
 
-    def __init__(self, advisories: list[Advisory]) -> None:
-        self._advisories = advisories
-        self.seen: object | None = None
+    def __init__(self) -> None:
+        super().__init__()
+        self.seen: DoseResponseModel | None = None
 
-    def advise(self, model: object) -> list[Advisory]:
+    def advise(self, model: DoseResponseModel) -> list[Advisory]:
+        """Record the supplied model and return the base advisor's result."""
         self.seen = model
-        return self._advisories
+        return super().advise(model)
 
 
 class TestConstruction:
@@ -141,20 +136,16 @@ class TestProtocolShift:
 
 class TestGuidance:
     def test_delegates_to_injected_advisor(self) -> None:
-        advisory = Advisory(
-            kind=AdvisoryKind.POPULATION_PRIOR_PROJECTION,
-            severity=AdvisorySeverity.INFO,
-            basis=AdvisoryBasis.UNCALIBRATED_POPULATION_PRIOR,
-            message="stub",
-            evidence=(),
-            claim_boundary="stub boundary",
-        )
-        stub = _StubAdvisor([advisory])
-        session = RegulationSession(advisor=cast(DoseResponseAdvisor, stub))
+        advisor = _RecordingAdvisor()
+        session = RegulationSession(advisor=advisor)
         model = DoseResponseModel()
+        model.add_session(evs_score=70.0, duration_min=30.0)
+
         result = session.guidance(model)
-        assert result == [advisory]
-        assert stub.seen is model
+
+        assert advisor.seen is model
+        assert result
+        assert result == DoseResponseAdvisor().advise(model)
 
     def test_default_advisor_returns_list(self) -> None:
         session = RegulationSession()
@@ -205,7 +196,9 @@ class TestReset:
         assert session.recent() == ()
 
 
-def _phase_locked(freq_hz: Any, sample_rate: Any, n: Any, amp: float = 30.0) -> Any:
+def _phase_locked(
+    freq_hz: float, sample_rate: float, n: int, amp: float = 30.0
+) -> list[NDArray[np.float64]]:
     """Two identical sine channels — maximally phase-coherent."""
     t = np.arange(n) / sample_rate
     wave = amp * np.sin(2 * np.pi * freq_hz * t)
@@ -226,7 +219,7 @@ class TestObserveStream:
         rng = np.random.default_rng(7)
         noise = [rng.standard_normal(512) * 30.0, rng.standard_normal(512) * 30.0]
         locked = _stream_coherence(_phase_locked(10.0, 256.0, 512), 256.0)
-        assert _stream_coherence(cast("Sequence[Sequence[float]]", noise), 256.0) < locked
+        assert _stream_coherence(noise, 256.0) < locked
 
     def test_observe_stream_returns_decision(self) -> None:
         session = _immediate_session()
@@ -241,5 +234,5 @@ class TestObserveStream:
         # All-flat channels get ~zero quality weight; the degenerate-weight guard
         # falls back to uniform weighting rather than dividing by zero.
         flat = [np.full(512, 5.0), np.full(512, 5.0)]
-        c = _stream_coherence(cast("Sequence[Sequence[float]]", flat), 256.0)
+        c = _stream_coherence(flat, 256.0)
         assert 0.0 <= c <= 1.0

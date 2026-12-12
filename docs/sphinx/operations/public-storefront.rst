@@ -146,7 +146,7 @@ The customer enters an email on the public programme page. The backend creates a
 one-time Polar checkout; the public site never handles card data. A verified
 ``order.paid`` webhook activates an encrypted-email, digest-token purchase
 record and queues a one-use vault link. Exchanging that link creates a short
-session listing the complete immutable purchased set. Each authorization verifies
+session listing the complete immutable purchased set. Each authorisation verifies
 that the requested asset belongs to that set. The first access to an unchanged
 protected file in each process verifies its exact length and SHA-256; later
 requests reuse that result only while the device, inode, length, modification

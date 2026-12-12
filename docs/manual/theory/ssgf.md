@@ -211,7 +211,7 @@ service capacity or latency guarantees.
 The native comparison measures the old kernel at 3317169 and the corrected
 kernel, with the same nonconstant decoded RBF fixture in both runs. It covers
 both analytic gradients, finite differences and all seven engine/deadline
-cases. Each run uses an optimized offline locked build, one Cargo worker and
+cases. Each run uses an optimised offline locked build, one Cargo worker and
 Rayon thread, CPU 11, nice 19, ten Criterion samples, a 0.1-second warmup and
 0.1-second measurement target. Criterion can extend the target for slow cases;
 mean confidence intervals and sample hashes are retained in the native JSON.

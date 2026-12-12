@@ -23,6 +23,11 @@
 //! process-wide: installing it here keeps the accounting to this one test
 //! rather than perturbing every other test in the crate.
 
+#![allow(
+    unsafe_code,
+    reason = "test-only instrumentation of the system allocator"
+)]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 

@@ -21,7 +21,9 @@ surfaced through the same object so an app has one regulation entry point.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, TypeAlias
+
+import numpy as np
 
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.embed.contract import BiometricReading, RegulationDecision
@@ -29,6 +31,11 @@ from fluctara.intelligence.dose_response_advisor import Advisory, DoseResponseAd
 
 if TYPE_CHECKING:
     from fluctara.intelligence.dose_response import DoseResponseModel
+
+#: Real-valued samples for one stream channel.
+ChannelSamples: TypeAlias = (
+    Sequence[float] | np.ndarray[tuple[int, ...], np.dtype[np.floating[Any] | np.integer[Any]]]
+)
 
 #: Tolerance for reporting a beat as resting on a safe-band bound.
 _BAND_EPS = 1e-9
@@ -115,7 +122,7 @@ class RegulationSession:
         return self._record(decision)
 
     def observe_stream(
-        self, channels: Sequence[Sequence[float]], sample_rate: float
+        self, channels: Sequence[ChannelSamples], sample_rate: float
     ) -> RegulationDecision:
         """Regulate on raw multi-channel EEG rather than a precomputed coherence.
 
@@ -127,7 +134,7 @@ class RegulationSession:
         Parameters
         ----------
         channels:
-            One sequence of samples per channel, all sharing ``sample_rate``.
+            One sequence or NumPy array per channel, all sharing ``sample_rate``.
         sample_rate:
             Sampling rate of the channels in hertz.
         """
@@ -247,7 +254,7 @@ class RegulationSession:
         return decision
 
 
-def _stream_coherence(channels: Sequence[Sequence[float]], sample_rate: float) -> float:
+def _stream_coherence(channels: Sequence[ChannelSamples], sample_rate: float) -> float:
     """Return the quality-weighted phase-coherence of raw channels in ``[0, 1]``.
 
     Conditions the channels with
@@ -255,7 +262,6 @@ def _stream_coherence(channels: Sequence[Sequence[float]], sample_rate: float) -
     quality-weighted Kuramoto order parameter over the channels' instantaneous
     (Hilbert) phase. Imports are local so the SDK's core stays free of scipy.
     """
-    import numpy as np
     from scipy.signal import hilbert
 
     from fluctara.normalisation import normalise_stream

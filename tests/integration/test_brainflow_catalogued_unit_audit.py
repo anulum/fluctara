@@ -266,6 +266,13 @@ BRAINFLOW_PINNING_FILES = frozenset(
         "requirements-ci-py3.11.txt",
         "requirements-ci-py3.12.txt",
         "requirements-ci-py3.13.txt",
+        "requirements-ci-py3.14.txt",
+        "requirements-ci-py3.15.txt",
+        "pylock.toml",
+        "pylock.ci-py311.toml",
+        "pylock.ci-py313.toml",
+        "pylock.ci-py314.toml",
+        "pylock.ci-py315.toml",
         "requirements-ci-browser-py3.12.txt",
         "requirements-ci-sphinx-py3.12.txt",
         "docs/trust/sbom/requirements-runtime-py3.12.txt",
@@ -275,8 +282,13 @@ _NOT_SOURCE = frozenset({"node_modules", "target", "dist", "build", "__pycache__
 
 
 def _brainflow_pins() -> dict[str, list[str]]:
-    """Every ``brainflow==`` pin in the repository's text files, by repository path."""
+    """Find BrainFlow pins in requirements files and structured Python locks."""
     pins: dict[str, list[str]] = {}
+    for lock in REPO.glob("pylock*.toml"):
+        packages = tomllib.loads(lock.read_text(encoding="utf-8"))["packages"]
+        versions = [pkg["version"] for pkg in packages if pkg["name"] == "brainflow"]
+        if versions:
+            pins[lock.name] = versions
     for root, dirs, names in os.walk(REPO):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _NOT_SOURCE]
         for name in names:

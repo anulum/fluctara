@@ -41,7 +41,7 @@ from fluctara.edge_runtime.sync_contracts import (
     edge_sync_batch_digest,
 )
 from fluctara.embed.contract import BiometricReading, RegulationDecision
-from fluctara.embed.session import RegulationSession
+from fluctara.embed.session import ChannelSamples, RegulationSession
 from fluctara.protocol_compiler.compiler import compile_protocol_package
 
 MAX_SIGNAL_CHANNELS = 32
@@ -147,7 +147,7 @@ class EdgeRuntime:
 
     def observe_stream(
         self,
-        channels: Sequence[Sequence[float]],
+        channels: Sequence[ChannelSamples],
         sample_rate: float,
     ) -> RegulationDecision:
         """Condition bounded transient samples without retaining source values."""

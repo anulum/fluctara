@@ -9,13 +9,12 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterator
+from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any
 
 import pytest
-from fastapi import WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -28,9 +27,6 @@ from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import notifications as ws_notifications
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
 
 
 @pytest.fixture
@@ -65,49 +61,93 @@ def _ws_url(user_id: str) -> str:
     return f"/ws/notifications?token={token}"
 
 
-class _DeadSocket:
-    async def send_json(self, payload: dict[str, Any]) -> None:
-        """Raise like a disconnected WebSocket send."""
-        raise RuntimeError(f"dead socket: {payload['type']}")
-
-
 def test_ws_notifications_reject_missing_auth(durable_ws_client: TestClient) -> None:
     """The notification WebSocket closes unauthenticated upgrades."""
-    with (
-        pytest.raises(WebSocketDisconnect),
-        durable_ws_client.websocket_connect("/ws/notifications"),
-    ):
-        pass
-
-
-def test_broadcast_to_user_removes_dead_subscribers() -> None:
-    """Broadcast cleanup removes sockets that fail during send."""
-    ws_notifications._subscribers["dead_user"] = {cast(WebSocket, _DeadSocket())}
-
-    sent = asyncio.run(ws_notifications.broadcast_to_user("dead_user", {"type": "notification"}))
-
-    assert sent == 0
-    assert ws_notifications._subscribers["dead_user"] == set()
+    with ExitStack() as stack, pytest.raises(WebSocketDisconnect) as rejected:
+        stack.enter_context(durable_ws_client.websocket_connect("/ws/notifications"))
+    assert rejected.value.code == 1008
 
 
 def test_outbound_notification_closes_socket_after_verified_email_change(
     durable_ws_client: TestClient,
 ) -> None:
     """A push cannot deliver private data after an account identity transition."""
-    user = provider.get_user_store().create_user("old@example.test", "Owner", "valid-password")
-    with durable_ws_client.websocket_connect(_ws_url(user.id)) as ws:
-        ws.send_json({"action": "subscribe", "user_id": user.id})
-        assert ws.receive_json()["type"] == "subscribed"
-        proof = provider.get_user_store().request_email_change(user.id, "new@example.test")
+    store = provider.get_user_store()
+    password = "valid-password"
+    user = store.create_user("old@example.test", "Owner", password)
+    with durable_ws_client.websocket_connect(_ws_url(user.id)) as stale:
+        stale.send_json({"action": "subscribe", "user_id": user.id})
+        assert stale.receive_json()["type"] == "subscribed"
+        proof = store.request_email_change(user.id, "new@example.test")
         assert proof is not None
-        assert provider.get_user_store().confirm_email_change(user.id, proof.new_email, proof.token)
-        sent = asyncio.run(
-            ws_notifications._local_broadcast_to_user(user.id, {"type": "private-event"})
+        assert store.confirm_email_change(user.id, proof.new_email, proof.token)
+
+        login = durable_ws_client.post(
+            "/api/v1/auth/login", json={"email": proof.new_email, "password": password}
         )
-        assert sent == 0
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_json()
-        assert closed.value.code == 1008
+        assert login.status_code == 200, login.text
+        fresh_token = login.json()["token"]
+        with durable_ws_client.websocket_connect(f"/ws/notifications?token={fresh_token}") as fresh:
+            fresh.send_json({"action": "subscribe", "user_id": user.id})
+            assert fresh.receive_json()["type"] == "subscribed"
+            fresh.send_json(
+                {
+                    "action": "send",
+                    "template_id": "system_alert",
+                    "context": {"alert_title": "Account notice", "alert_body": "For this session"},
+                }
+            )
+            notification = fresh.receive_json()
+            sent = fresh.receive_json()
+            assert notification["type"] == "notification"
+            assert sent["type"] == "sent"
+            assert notification["data"]["notification_id"] == sent["notification_id"]
+            with pytest.raises(WebSocketDisconnect) as closed:
+                stale.receive_json()
+            assert closed.value.code == 1008
+
+
+@pytest.mark.parametrize("render_before_erasure", [False, True], ids=["cold", "populated"])
+def test_ws_account_erasure_reports_removed_socket_notifications(
+    durable_ws_client: TestClient, render_before_erasure: bool
+) -> None:
+    """The real erasure receipt accounts for notifications held by the socket."""
+    user = provider.get_user_store().create_user("ws-erase@example.test", "Owner", "valid-password")
+    token = create_token(user.id, _AUTH_SECRET)
+    if render_before_erasure:
+        with durable_ws_client.websocket_connect(_ws_url(user.id)) as socket:
+            socket.send_json({"action": "subscribe", "user_id": user.id})
+            assert socket.receive_json()["type"] == "subscribed"
+            socket.send_json(
+                {
+                    "action": "send",
+                    "template_id": "system_alert",
+                    "context": {"alert_title": "Account notice", "alert_body": "A routine notice"},
+                }
+            )
+            pushed = socket.receive_json()
+            sent = socket.receive_json()
+            assert pushed["type"] == "notification"
+            assert sent["type"] == "sent"
+            assert pushed["data"]["notification_id"] == sent["notification_id"]
+
+    erased = durable_ws_client.delete(
+        "/api/v1/privacy/data?idempotency_key=erase-ws-notification-account",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert erased.status_code == 200, erased.text
+    receipt = erased.json()["receipt"]
+    assert receipt["status"] == "completed"
+    memory = next(
+        component
+        for component in receipt["components"]
+        if component["component_id"] == "CMP-COMPAT-MEMORY"
+    )
+    assert memory["record_count"] == int(render_before_erasure)
+
+    with ExitStack() as stack, pytest.raises(WebSocketDisconnect) as rejected:
+        stack.enter_context(durable_ws_client.websocket_connect(f"/ws/notifications?token={token}"))
+    assert rejected.value.code == 1008
 
 
 def test_ws_notification_send_list_and_mark_read_are_durable(
@@ -383,15 +423,6 @@ def test_ws_send_with_biometric_context_needs_choice_and_leaves_with_it(
         refused_send = ws.receive_json()
         assert refused_send == biometric_choice_required_frame("withdrawn")
         assert refused_send["reason"] == "withdrawn"
-
-
-def test_forgetting_socket_notifications_before_any_socket_rendered_one_removes_nothing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """With no socket engine created yet there is nothing in memory to forget."""
-    monkeypatch.setattr(ws_notifications, "_engine", None)
-    nobody = cast("Session", None)
-    assert ws_notifications.forget_socket_biometric_notifications("ws_nobody", nobody) == 0
 
 
 @pytest.mark.parametrize("metric", ["hrv_rmssd", "HRV_RMSSD", "Heart_Rate"])

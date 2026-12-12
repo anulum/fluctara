@@ -1,6 +1,16 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — active sensing documentation
+-->
+
 # Active Sensing
 
-Active sensing is measurement that also emits physical energy. Fluctara therefore admits it as a composition of an existing intervention IR, device capability revision, qualification claim, authorization, consent revision, emission budget, acquisition window, calibration evidence, interference decision, and stop policy. An active sensor cannot enter the runtime as a passive `SignalFrame` alone.
+Active sensing is measurement that also emits physical energy. Fluctara therefore admits it as a composition of an existing intervention IR, device capability revision, qualification claim, authorisation, consent revision, emission budget, acquisition window, calibration evidence, interference decision, and stop policy. An active sensor cannot enter the runtime as a passive `SignalFrame` alone.
 
 ## Wire Contracts
 

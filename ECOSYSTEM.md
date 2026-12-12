@@ -126,7 +126,7 @@ previews, paid assets) and carries control, sensor and evidence data.
 
 | Part | Where | Language and runtime | Ships as |
 | --- | --- | --- | --- |
-| Backend service | this repository, `src/fluctara/` | Python 3.11+ (CI on 3.11, 3.12 and 3.13), FastAPI on Uvicorn | Python wheel `fluctara`, console script `fluctara` |
+| Backend service | this repository, `src/fluctara/` | CPython 3.11–3.15, FastAPI on Uvicorn | Python wheel `fluctara`, console script `fluctara` |
 | Native engine | this repository, `fluctara-rs/` | Rust 2024 workspace | PyO3 module `fluctara_engine`, `fluctara_wasm_bg.wasm`, C-ABI/UniFFI host library |
 | Database migrations | `src/fluctara/db/migrations/` | Alembic | applied by the deploy scripts |
 | Contracts and schemas | `src/fluctara/contracts/`, `schemas/` | Pydantic models, JSON Schema | shared by service, app and SDKs |
@@ -373,7 +373,7 @@ none yet.
 | `evidence/` | Logically isolated intervention evidence authorities. |
 | `evidence_findings/` | Append-only evidence-finding persistence and read-only policy projections. |
 | `claims/` | Evidence-bound claim lifecycle and accountable review. |
-| `clinical/` | — |
+| `clinical/` | Score assessments, track outcomes and export session data for reporting. |
 | `clinicalcert/` | — |
 | `clinicalvalidation/` | Clinical validation: instruments, randomisation, studies, statistics, regulatory, exports. |
 | `research/` | Research studies: in-memory suite, ORM store behind the routes, and data exports. |
@@ -631,7 +631,7 @@ which is how the closed loop is tested.
 ## 9. Quality system
 
 Tests: <!-- metric:python_test_files -->1,300+<!-- /metric --> Python test files with
-<!-- metric:python_tests -->16,000+<!-- /metric --> tests, and
+<!-- metric:python_tests -->17,000+<!-- /metric --> tests, and
 <!-- metric:rust_tests -->1,100+<!-- /metric --> Rust tests. Unit, integration
 (real SQLite and PostgreSQL), end-to-end and cross-runtime parity suites run in
 CI in timed parallel shards.
@@ -647,6 +647,11 @@ flowchart LR
     ci --> ffi[Compiler and FFI<br/>Rust, WASM, C ABI]
     ci --> bundles[Experience bundles]
     ci --> security[Security scans]
+    unit --> compatibility[Public Python compatibility matrix]
+    weekly[Weekly schedule] --> canary[Public Dependency Canary]
+    weekly --> defensive[Public Defensive Testing]
+    weekly --> review[Public Dependency Review]
+    weekly --> rustvalidation[Public Rust Validation]
     unit --> cov[Coverage evidence<br/>combined floors]
     integ --> cov
     ffi --> cov
@@ -671,8 +676,35 @@ flowchart LR
 | `ci-static-analysis.yml` | CI / Static Analysis | `ci.yml` |
 | `ci-unit-quality.yml` | CI / Unit Quality | `ci.yml` |
 | `ci.yml` | CI | push and pull request (coordinator) |
+| `defensive-testing.yml` | Defensive Testing | its own triggers |
+| `dependency-canary.yml` | Dependency Canary | its own triggers |
+| `dependency-review.yml` | Dependency Review | its own triggers |
+| `image-security.yml` | Container Image Security | its own triggers |
 | `pages.yml` | Deploy Site | its own triggers |
+| `rust-validation.yml` | Rust Validation | its own triggers |
 <!-- ecosystem:end workflows -->
+
+The public Python compatibility matrix installs the locked CPython 3.14 and
+3.15 profiles, exercises lowest direct dependencies and free-threaded native
+calls, and covers Linux ARM64. The independently scheduled Dependency Canary
+exercises the latest compatible dependencies and the next CPython prerelease. See the [local replay commands](CONTRIBUTING.md#python-compatibility-lanes).
+
+The scheduled Defensive Testing workflow exercises compiler and decoder
+properties and compares Python and Rust mutation scores with measured
+baselines. See the [local commands](CONTRIBUTING.md#scheduled-defensive-testing).
+
+The static workflow checks API compatibility against the Git base and
+enforces import boundaries, measured Python complexity, and docstring floors.
+The Rust API check runs in the public CI window.
+See the [local quality commands](CONTRIBUTING.md#api-imports-and-quality-ratchets).
+
+The scheduled Dependency Review workflow retains Python dependency and
+unused-code reports and a Rust dependency report. Review findings with
+the corresponding package or interface owner. [Local review commands](CONTRIBUTING.md#dependency-and-unused-code-reports)
+
+The Rust Validation workflow runs the pinned compiler matrix, native
+sanitizers, Loom, Miri, Kani, Cargo Careful and workspace coverage.
+[Local validation commands](CONTRIBUTING.md#scheduled-rust-validation)
 
 Standing gates beyond the tests:
 

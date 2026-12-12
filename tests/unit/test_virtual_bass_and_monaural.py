@@ -15,6 +15,7 @@ import json
 import math
 import shutil
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import fluctara_engine
@@ -236,7 +237,7 @@ process.stdout.write(JSON.stringify({{ monOut, samOut, vbOut, dcOut, limOut }}))
     wasm_out = json.loads(proc.stdout)
 
     def _assert_interleaved_close(
-        wasm_vec: list[float], ref_l: list[float], ref_r: list[float], label: str
+        wasm_vec: list[float], ref_l: Sequence[float], ref_r: Sequence[float], label: str
     ) -> None:
         arr = np.asarray(wasm_vec, dtype=np.float32)
         err_l = float(np.max(np.abs(arr[0::2] - np.asarray(ref_l, dtype=np.float32))))

@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — BritishEnglish prose lint rule
+
+extends: substitution
+message: "Use British spelling '%s' in prose instead of '%s'."
+level: error
+ignorecase: false
+swap:
+  analyze: analyse
+  analyzed: analysed
+  analyzes: analyses
+  analyzing: analysing
+  authorization: authorisation
+  authorize: authorise
+  authorized: authorised
+  behavior: behaviour
+  behavioral: behavioural
+  behaviors: behaviours
+  color: colour
+  colors: colours
+  favorable: favourable
+  labeled: labelled
+  labeling: labelling
+  modeling: modelling
+  optimize: optimise
+  optimized: optimised
+  optimization: optimisation
+  organize: organise
+  organized: organised
+  organization: organisation
+  personalize: personalise
+  personalized: personalised
+  recognize: recognise
+  summarized: summarised
+  synchronization: synchronisation
+  visualization: visualisation

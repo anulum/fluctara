@@ -45,6 +45,8 @@ curl -X POST http://localhost:8000/api/v1/devices/connect \
 
 `serial_port` (Cyton) and `mac_address` are optional adapter settings. A device type without a local adapter answers 409 with its requirement.
 
+For a local BrainFlow device, [ExG montage](../api/devices.md#assigning-shared-exg-rows) can assign a modality to a shared physical row for this connection. An active biometric processing grant is required before the device opens.
+
 **Step 4 — Verify the connection:**
 
 ``` bash

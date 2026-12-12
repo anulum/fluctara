@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — sdk documentation
+
 White-Label SDK & Developer Portal
 ====================================
 
@@ -95,7 +103,7 @@ Eight embeddable widget types are available for licensed integrations:
 - ``biometrics_display`` — Real-time biometric readout
 - ``progress_tracker`` — Session history and streak tracking
 - ``schedule_calendar`` — Session scheduling calendar
-- ``outcomes_chart`` — Clinical outcome visualization
+- ``outcomes_chart`` — Clinical outcome visualisation
 - ``patient_list`` — Patient roster for clinicians
 
 Developer Portal
@@ -130,7 +138,7 @@ creation time and cannot be recovered.
        1000 requests/hour.
    * - ``list_keys(org_id)``
      - ``list[dict]``
-     - Lists all non-revoked keys for an organization.
+     - Lists all non-revoked keys for an organisation.
    * - ``revoke_key(key_id)``
      - ``bool``
      - Marks an existing key revoked in this portal instance. Returns false for

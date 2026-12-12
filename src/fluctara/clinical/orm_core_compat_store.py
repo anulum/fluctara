@@ -68,6 +68,14 @@ class ORMClinicalCoreCompatStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Open a store for studies, consents and audit records.
+
+        Parameters
+        ----------
+        db : Session or None, optional
+            SQLAlchemy session for persistent records. Omitting it keeps
+            records in memory for the lifetime of this store instance.
+        """
         self._init_persistent(db)
 
     # -- studies --------------------------------------------------------------

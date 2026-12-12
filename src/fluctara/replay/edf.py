@@ -168,8 +168,14 @@ class EdfReader:
 
     Examples
     --------
-    >>> with EdfReader(path) as reader:            # doctest: +SKIP
-    ...     window = reader.read_physical(0, start=0, count=256)
+    Read eight physical samples from the packaged synthetic observation.
+
+    >>> from importlib.resources import as_file, files
+    >>> resource = files("fluctara.biometrics").joinpath("data", "synthetic_observation_v1.edf")
+    >>> with as_file(resource) as path, EdfReader(path) as reader:
+    ...     window = reader.read_physical(0, start=0, count=8)
+    >>> window.shape
+    (8,)
     """
 
     def __init__(self, path: str | Path) -> None:

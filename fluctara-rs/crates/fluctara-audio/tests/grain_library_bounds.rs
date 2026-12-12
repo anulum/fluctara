@@ -8,6 +8,11 @@
 
 //! Exercise oversized disk inputs through the public grain-library loader.
 
+#![allow(
+    unsafe_code,
+    reason = "test-only instrumentation of the system allocator"
+)]
+
 use fluctara_audio::grain_library::{GRAIN_LIBRARY_SCHEMA, load_library};
 use serde_json::json;
 use std::alloc::{GlobalAlloc, Layout, System};

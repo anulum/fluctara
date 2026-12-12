@@ -1,4 +1,5 @@
 [package]
+publish.workspace = true
 name = "fluctara-core"
 version.workspace = true
 edition.workspace = true
@@ -17,3 +18,6 @@ criterion = { workspace = true }
 [[bench]]
 name = "core_bench"
 harness = false
+
+[lints.rust]
+unsafe_code = "deny"

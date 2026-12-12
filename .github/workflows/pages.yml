@@ -59,6 +59,11 @@ jobs:
   site-build:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (aligned with ci.yml, was floating v6)
       - name: Validate public catalogue
         run: |
@@ -123,5 +128,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

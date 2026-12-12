@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — edge sync documentation
+
 Smartwatch Edge Sync
 ====================
 
@@ -86,7 +94,7 @@ Official Constraints
 ^^^^^^^^^^^^^^^^^^^^
 
 * Apple documents active workout background execution with constrained CPU,
-  per-type HealthKit authorization, observer notifications that require a
+  per-type HealthKit authorisation, observer notifications that require a
   follow-up query, and incremental anchored queries:
   `workout sessions <https://developer.apple.com/documentation/healthkit/running-workout-sessions>`__,
   `observer queries <https://developer.apple.com/documentation/healthkit/executing-observer-queries>`__,
@@ -104,11 +112,11 @@ Official Constraints
   and `data access <https://developer.samsung.com/health/data/guide/features/data-access.html>`__.
 * Garmin Connect data arrives after a user syncs to Garmin Connect; direct
   real-time access is a separate Health SDK path:
-  `Health API <https://developer.garmin.com/gc-developer-program/health-api/>`__
+  `Health API <https://developer.garmin.com/gc-developer-program/enterprise/health-api/>`__
   and `developer programme <https://developer.garmin.com/gc-developer-program/overview/>`__.
 * Fitbit intraday cloud endpoints require OAuth and may require approval:
   `heart-rate intraday <https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/>`__
-  and `authorization <https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/>`__.
+  and `authorisation <https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/>`__.
 * Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync:
   `V2 API <https://cloud.ouraring.com/v2/docs>`__ and
   `authentication <https://cloud.ouraring.com/docs/authentication>`__.

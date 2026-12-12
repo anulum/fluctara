@@ -42,6 +42,9 @@ jobs:
 
   security:
     uses: ./.github/workflows/ci-security.yml
+    permissions:
+      contents: read
+      security-events: write
 
   coverage-evidence:
     needs: [unit-quality, integration-runtime, compiler-ffi, product-validation]
@@ -61,6 +64,11 @@ jobs:
     runs-on: ubuntu-26.04
     if: always()
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - name: Require every CI category to succeed
         env:
           CATEGORY_RESULTS: ${{ toJSON(needs) }}

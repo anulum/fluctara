@@ -1,4 +1,5 @@
 [package]
+publish.workspace = true
 name = "fluctara-physics"
 version.workspace = true
 edition.workspace = true
@@ -19,3 +20,6 @@ criterion = { workspace = true }
 [[bench]]
 name = "physics_bench"
 harness = false
+
+[lints]
+workspace = true

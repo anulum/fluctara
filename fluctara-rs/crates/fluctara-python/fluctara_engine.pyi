@@ -11,7 +11,8 @@ The names, parameters and defaults follow the built module; the types follow the
 signatures in ``fluctara-rs/crates/fluctara-python/src``. A Rust ``Vec<f64>`` parameter
 accepts any sequence of floats except a string, so it is typed ``Sequence[float]``. A
 long-sample parameter also takes a float64 or float32 NumPy array, which it copies
-directly. A returned ``Vec`` is a ``list``. PyO3 classes cannot be subclassed, so each is
+directly. Long-sample PCM bindings return ``array('d')``. A returned ``Vec`` is a
+``list``. PyO3 classes cannot be subclassed, so each is
 ``@final``. A value the bindings build as a Python ``dict`` is a ``TypedDict`` keyed as its
 ``set_item`` calls are, with each value typed as recorded across the backend test suite
 and checked against the binding source. CI runs ``mypy.stubtest`` against the built
@@ -20,6 +21,7 @@ with the engine, not this file, so run ``maturin develop`` after editing it befo
 stubtest locally.
 """
 
+from array import array
 from collections.abc import Callable, Mapping, Sequence
 from typing import Self, TypedDict, Unpack, final
 
@@ -1281,7 +1283,7 @@ class RustSpatialAmProcessor:
         self,
         left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
         right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
-    ) -> tuple[list[float], list[float]]: ...
+    ) -> tuple[array[float], array[float]]: ...
     def spatialize_and_modulate(
         self,
         mono: Sequence[float],
@@ -1303,7 +1305,7 @@ class RustSpatialProcessor:
         elevation: float,
         distance: float,
         frequency_hz: float,
-    ) -> tuple[list[float], list[float]]: ...
+    ) -> tuple[array[float], array[float]]: ...
     def process(
         self,
         mono: Sequence[float],
@@ -1424,7 +1426,7 @@ class RustSymmetricDcBlocker:
         self,
         left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
         right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
-    ) -> tuple[list[float], list[float]]: ...
+    ) -> tuple[array[float], array[float]]: ...
     @property
     def cutoff_hz(self) -> float: ...
 
@@ -1509,7 +1511,7 @@ class RustVirtualBassProcessor:
         self,
         left: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
         right: Sequence[float] | npt.NDArray[np.float64] | npt.NDArray[np.float32],
-    ) -> tuple[list[float], list[float]]: ...
+    ) -> tuple[array[float], array[float]]: ...
     @property
     def enabled(self) -> bool: ...
     @enabled.setter
@@ -1713,7 +1715,7 @@ def py_limit_stereo_true_peak(
     ceiling_dbtp: float = ...,
     lookahead_ms: float = ...,
     release_ms: float = ...,
-) -> tuple[list[float], list[float]]: ...
+) -> tuple[array[float], array[float]]: ...
 def py_linear_predict(data: Sequence[float], n_ahead: int) -> list[float]: ...
 def py_linear_slope(values: Sequence[float]) -> float: ...
 def py_lissajous_pattern(
@@ -1789,7 +1791,7 @@ def py_render_grains(
     seed: int,
     start_frame: int,
     frame_count: int,
-) -> list[float]: ...
+) -> array[float]: ...
 def py_render_sonification(request_json: str) -> tuple[list[list[float]], str]: ...
 def py_resolve_biosignal_backend(
     model_path: str | None = None, expected_sha256_hex: str | None = None

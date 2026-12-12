@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — protocol packages documentation
+-->
+
 # Protocol Packages
 
 `fluctara.contracts.protocol_package` mirrors the Rust-owned versioned package and compilation records. `fluctara.protocol_compiler` is a pure, fail-closed compiler: a complete package, profile digest, context digest, compile time, capability descriptor, qualification claim, and bounded proposal set produce the same canonical intervention IR for identical inputs. The compilation request's `compile_at` must carry a UTC offset and lie within the representable UTC range; otherwise `POST /api/v1/protocol-packages/compile` answers `422` naming the field.
@@ -9,7 +19,7 @@ A v1 package content-addresses:
 - goals, required inputs, and measures;
 - one already validated `~fluctara.contracts.actuation.InterventionIR` template;
 - scalar adaptation rules tied to exact channel, segment, quantity, unit, and safety-limit bounds;
-- mandatory fallback and stop behavior;
+- mandatory fallback and stop behaviour;
 - immutable asset digests and sizes;
 - an evidence-claim ceiling;
 - exact device, revision, firmware, application, operating-system, qualification, and capability-channel compatibility;
@@ -25,7 +35,7 @@ Compilation fails without an untampered package, current qualified claim, exact 
 
 ## Non-actuating artifacts
 
-A package containing only `non_actuating_artifact` channels declares no capability bindings because it has no live actuator route. The package still requires an authenticated body, a matching qualification tuple, explicit stop and fallback behavior, and normal compiler validation. Personal accessibility recipes use this boundary for non-stimulatory text presentations; compiled route and live-modality outputs remain empty.
+A package containing only `non_actuating_artifact` channels declares no capability bindings because it has no live actuator route. The package still requires an authenticated body, a matching qualification tuple, explicit stop and fallback behaviour, and normal compiler validation. Personal accessibility recipes use this boundary for non-stimulatory text presentations; compiled route and live-modality outputs remain empty.
 
 ## Migration
 

@@ -17,6 +17,11 @@ jobs:
   security-python:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -41,6 +46,11 @@ jobs:
   security-rust:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
@@ -48,9 +58,40 @@ jobs:
       - run: cargo install --locked cargo-audit --version 0.22.2
       - run: cd fluctara-rs && cargo audit
 
+  rust-dependency-policy:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install checksum-verified cargo-deny
+        run: |
+          archive=cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+          curl --proto '=https' --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$archive"
+          digest=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" --strip-components=1 --wildcards '*/cargo-deny'
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check dependencies for the default Rust feature set
+        working-directory: fluctara-rs
+        run: cargo deny --locked check
+
   osv-scan:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install immutable OSV-Scanner revision
         # v2.7.1; the Go checksum database verifies the module, as for gitleaks and Actionlint.
@@ -66,6 +107,11 @@ jobs:
   secret-scan:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The scan reads every commit, not only the checked-out tree.
@@ -82,3 +128,72 @@ jobs:
           "$RUNNER_TEMP/gitleaks-bin/gitleaks" git --no-banner --redact --exit-code 1 --config .gitleaks.toml .
       - name: Prove a planted secret fails the scan
         run: bash tools/secret_scan_negative_control.sh "$RUNNER_TEMP/gitleaks-bin/gitleaks" .gitleaks.toml
+
+  codeql:
+    # Treat an absent repository visibility in the event as private.
+    if: toJSON(github.event.repository.private) == 'false'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            source-root: .
+          - language: rust
+            source-root: fluctara-rs
+          - language: actions
+            source-root: .
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: matrix.language == 'rust'
+        with:
+          toolchain: 1.100.1
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          source-root: ${{ matrix.source-root }}
+          build-mode: none
+      - name: Analyse code
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  dependency-review:
+    # Treat an absent repository visibility in the event as private.
+    if: toJSON(github.event.repository.private) == 'false'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Review pull request dependency changes
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-scopes: runtime, development, unknown
+          show-openssf-scorecard: false
+
+      - name: Review pushed dependency changes
+        if: github.event_name == 'push' && github.event.created == false
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ github.event.before }}
+          head-ref: ${{ github.sha }}
+          fail-on-scopes: runtime, development, unknown
+          show-openssf-scorecard: false

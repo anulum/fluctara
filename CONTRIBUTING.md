@@ -12,7 +12,25 @@ Fluctara — Contributing Guide
 
 Thank you for your interest in Fluctara.
 
-## Dev Setup
+## Development setup
+
+Open the repository with **Dev Containers: Reopen in Container** in VS Code,
+or run `devcontainer up --workspace-folder .` with a Docker Engine and the
+[Development Containers CLI](https://github.com/devcontainers/cli). The container
+uses the Python 3.12.16 and Rust 1.100.1 versions used in CI. It installs the
+hash-locked Python development packages and exposes the editable backend in
+`.venv-devcontainer`. The workspace belongs to the non-root development user.
+
+In a container terminal, run these commands to check the environment.
+
+```bash
+fluctara --version
+ruff --version
+cargo test --locked --manifest-path fluctara-rs/Cargo.toml -p fluctara-types
+```
+
+Port 8000 is forwarded when the backend runs with `make serve`. For a local
+installation outside the container, use the following commands.
 
 ```bash
 git clone https://github.com/anulum/fluctara.git
@@ -23,6 +41,15 @@ pip install -e ".[dev,all]"
 
 ### Optional: Rust Extension
 
+Inside the development container, build and install the native extension from
+the repository root with the pinned Maturin.
+
+```bash
+maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
+```
+
+To build outside the container, activate the local Python environment first.
+
 ```bash
 cd fluctara-rs
 cargo build --release
@@ -31,6 +58,31 @@ maturin develop --release -m crates/fluctara-python/Cargo.toml
 ```
 
 The Python package degrades gracefully without the Rust extension.
+
+## Changelog fragments
+
+Add one `changelog.d/YYYYMMDD_short-slug.md` file for each notable change.
+Use the usual file licence header, one level-one heading such as
+`# Fixed (2026-12-10 — a concise summary)`, and a Markdown list for the
+details. Use a category from Keep a Changelog and the same date in the
+filename and heading. Scriv renders it as a level-three heading under
+`[Unreleased]`.
+
+The development container already provides Scriv. To preview on a local
+checkout, install the same locked tool and run the renderer from the
+repository root.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-changelog-py3.12.txt
+python tools/render_changelog.py --check
+mkdir -p .tmp
+python tools/render_changelog.py > .tmp/CHANGELOG.preview.md
+```
+
+The preview places the pending fragments in `[Unreleased]`, newest date first
+and in filename order for the same date. For a release, review the preview,
+apply the selected entries to `CHANGELOG.md`, and remove the corresponding
+fragments in the same release commit.
 
 ## Running Tests
 
@@ -101,10 +153,10 @@ python tools/preflight.py --no-tests   # the static, documentation and site gate
 ```
 
 Preflight runs CI's own commands, so it needs CI's tools: the `docs` extra (`pip install -e ".[all,dev,docs]"`),
-`reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.12.txt`), `actionlint` on `PATH`, and `cargo`
-for the Rust gates. `tools/audit_ci_command_parity.py` fails when a CI gate command is neither a preflight gate nor
-recorded in `tools/ci_command_parity.json` with the reason it runs only in CI (network audits, service containers,
-the pull request's base commit, CI's own mounts).
+the locked Scriv dependencies, `reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.12.txt`), `actionlint` on `PATH`, and
+`cargo` with `cargo-deny` 0.22.3 for the Rust gates. `tools/audit_ci_command_parity.py` requires every CI gate to run
+in preflight or have a reason in `tools/ci_command_parity.json`. Some gates need network audits, service
+containers, the pull request's base commit or CI mounts.
 
 ## Keeping ECOSYSTEM.md current
 
@@ -120,6 +172,248 @@ Both tools have a `--check` mode, and the unit suite runs it. A new top-level ba
 the check until it is placed in a domain in `DOMAINS` in `tools/ecosystem_inventory.py` and described
 in the document. When a change alters what a diagram shows (a runtime, store, binding, real-time
 channel, CI job or deployment step), update the diagram and its prose in the same commit.
+
+## Runtime test and example checks
+
+Pytest treats warnings as errors. The focused test lane changes the order of
+the embed, edge and EDF contract tests and checks their annotated values at runtime.
+Pytest prints a seed in its header. Supply that value with
+`--randomly-seed=<value>` to reproduce a run.
+
+The development container includes these tools. To run the checks outside
+the container, install the native extension and the locked test tools in
+the Python 3.12 environment.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-test-rigour-py3.12.txt
+python -m pip check
+python -m pytest --randomly-seed=default \
+  --typeguard-packages=fluctara.edge_runtime.runtime,fluctara.embed,fluctara.replay.edf \
+  --typeguard-collection-check-strategy=ALL_ITEMS --tb=short --timeout=30 \
+  tests/unit/test_embed_contract.py tests/unit/test_embed_session.py tests/unit/test_replay_edf.py \
+  tests/unit/test_edge_runtime.py::test_real_local_flow_compiles_conditions_syncs_and_deletes
+python -m pytest --doctest-modules src/fluctara/replay/edf.py --tb=short --timeout=30
+python tools/run_notebook_examples.py
+```
+
+The doctest reads the packaged synthetic EDF. The notebook runner uses the
+current Python in a temporary directory for the examples and their outputs.
+
+## Python compatibility lanes
+
+The stable support policy covers CPython 3.11 through 3.15. CI runs the backend
+correctness suites on 3.11, 3.12 and 3.13. The public matrix installs the
+hash-locked Linux x86-64 profiles on 3.14 and 3.15, runs the CLI and SDK,
+loads the compiled Rust wheel and starts Uvicorn against an isolated SQLite
+database. The live server probes require HTTP 200 from both `/live` and `/ready`.
+
+At each stable CPython feature release, add a profile when the supported
+dependencies and both wheels install and pass the matrix. Use the
+[Scientific Python SPEC 0](https://scientific-python.org/specs/spec-0000/)
+three-year Python window and two-year core dependency window to review minimum
+versions. The project retains CPython 3.11 and some older dependency floors
+for existing callers. Release and security requirements guide floor increases
+with evidence from CI's lowest-direct-dependency lane.
+
+The public matrix also runs the lowest compatible direct dependencies on
+CPython 3.11, exercises the SDK and Rust wheel with the GIL disabled on CPython
+3.14t, and probes the server and native wheel on Linux ARM64. The free-threaded
+lane uses the minimal install because the PostgreSQL binary extra lacks a
+compatible wheel. The public Dependency Canary runs Tuesdays at 05:37 UTC
+and supports manual dispatch. It resolves the latest compatible dependencies
+and reports the separate CPython 3.16 alpha results.
+
+Replay a lane with uv 0.13.8 and the Python interpreter listed in the workflow.
+The stable, free-threaded and ARM64 lanes also require Rust 1.100.1.
+
+```bash
+mkdir -p .tmp
+bash tools/run_python_compatibility.sh lowest "$(command -v python)" .tmp/python-compatibility-lowest
+bash tools/run_python_compatibility.sh stable "$(uv python find 3.15.2)" .tmp/python-compatibility-315
+```
+
+Use a fresh output directory for each run. Compatibility jobs retain the
+interpreter details and the locks used for the run.
+
+### Python dependency groups and locks
+
+`development` includes the PEP 735 `test` and `quality` groups. The published
+`fluctara[dev]` extra has the same dependency set so existing install commands
+continue to work. The CI text locks pin the development, full runtime and Rust
+builder dependencies with distribution hashes. Generate a text lock for the
+target Python version, then export its Linux x86-64 PEP 751 profile with uv
+0.13.8 and Taplo 0.10.0. The 3.14 and 3.15 profiles reuse the 3.13 package pins
+where applicable.
+The default `pylock.toml` targets CI's primary CPython 3.12.
+
+```bash
+uv pip compile pyproject.toml --group development --extra all --extra rust --generate-hashes \
+  --prerelease=if-necessary --constraint requirements-ci-py3.13.txt \
+  --python-version 3.15.2 --output-file requirements-ci-py3.15.txt
+bash tools/export_python_locks.sh --write
+bash tools/export_python_locks.sh --check
+uv pip sync --require-hashes pylock.ci-py315.toml
+```
+
+Use the last command in a fresh matching virtual environment. When changing a
+test or quality dependency, update both its group and the published `dev`
+extra.
+
+## Scheduled defensive testing
+
+The public Defensive Testing workflow runs on Thursdays at 06:23 UTC and
+supports manual dispatch. It generates bounded examples from the real
+Kuramoto compiler and feeds the installed Rust program decoder. The cases
+check Python and Rust trajectory agreement for valid unsigned 64-bit seeds
+and refusal outside the supported range.
+
+Run the property tests with the native wheel and the pinned qualification
+tools installed.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
+  -r requirements-ci-defensive-testing-py3.12.txt
+PYTHONPATH=src:. python -m pytest -q tools/qualification/test_compiled_decoder_properties.py \
+  --hypothesis-show-statistics
+```
+
+The mutation job runs Mutmut on the embedded biometric contract and Cargo
+Mutants on the Rust configuration validator. Use a disposable checkout for
+local replay. The Rust command runs from `fluctara-rs/` with `--in-place`
+because crate tests load fixtures from the repository above it.
+
+```bash
+mutmut run --max-children 2
+mutmut export-cicd-stats
+cargo install --locked cargo-mutants --version 27.1.0
+(cd fluctara-rs && cargo mutants --in-place --cargo-arg=--locked \
+  --package fluctara-types --file 'crates/fluctara-types/src/config.rs' --timeout 40)
+python tools/mutation_ratchet.py tools/mutation_baseline.json mutants/mutmut-cicd-stats.json \
+  fluctara-rs/mutants.out/outcomes.json
+```
+
+Cargo Mutants can return status 2 when mutants survive. The ratchet scores
+those survivors from its report. It compares each run with the observed
+counts in `tools/mutation_baseline.json`, includes Python mutants with no
+covering test among the viable candidates, and reports incomplete results
+as errors. Raise the recorded score when broader tests catch additional
+mutants.
+
+## API, imports and quality ratchets
+
+The static workflow compares the Python public API against the pull request's
+target commit or the preceding push. The public CI window runs the same check
+across all default-feature Rust crates. Pass the same Git revision as
+`API_BASE` to reproduce the comparison locally.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
+  -r requirements-ci-quality-ratchets-py3.12.txt
+griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
+(cd fluctara-rs && cargo semver-checks --workspace --default-features --baseline-rev "$API_BASE" --color never)
+(cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
+python tools/check_complexity.py
+interrogate --config pyproject.toml src/fluctara
+interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
+```
+
+CI pins Cargo SemVer Checks to 0.52.0. Import Linter checks that the canonical
+encoding, contract, embedded SDK and entrainment packages stay independent
+of the service entry points and persistence. The complexity audit reports new
+functions above ten or existing functions above their recorded scores. Use
+`python tools/check_complexity.py --measure` to review a fresh measurement and
+lower recorded limits as functions improve.
+
+Interrogate counts private and public definitions across the production
+Python package. The measured package floor is 14,137 of 17,036 definitions
+(82.983095%). The two WebSocket modules have a 100% gate. The native
+documentation audit also tracks the absolute public docstring debt.
+
+## Dependency and unused-code reports
+
+The public Dependency Review workflow runs on Wednesdays at 05:49 UTC and
+supports a manual run. It saves Deptry and Vulture reports for the Python
+production package and a Cargo Machete report for the Rust workspace.
+Findings are review inputs. A failed scanner remains visible in its workflow
+and diagnostic logs.
+
+Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.12.16
+and Cargo Machete 0.10.1 for the same tool versions as CI.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
+  -r requirements-ci-dependency-review-py3.12.txt
+bash tools/run_dependency_review.sh python "$REVIEW_DIR"
+bash tools/run_dependency_review.sh rust "$REVIEW_DIR"
+```
+
+Check reported imports against installed extras, transitive compatibility
+floors and dynamically loaded entry points before proposing a removal.
+Check Rust findings against Cargo metadata, enabled features and native
+consumers. The scan commands leave source and dependency declarations intact.
+
+The Cargo workspace forbids unsafe Rust in inheriting crates. Packages that
+need allocator instrumentation or a native C boundary deny unsafe Rust by
+default and allow it within the explicitly marked files and modules.
+
+## Scheduled Rust validation
+
+The public Rust Validation workflow runs Fridays at 06:11 UTC and supports
+manual runs. It checks the declared Rust 1.98.0 minimum, workspace feature
+combinations, Miri, Kani, Cargo Careful, and the address, undefined-behavior
+and thread sanitizers. The Loom check explores call orders through the actual
+UniFFI closed-loop engine with its mutex replaced only in the model build.
+The same test uses native threads in the ThreadSanitizer build.
+
+Use nightly-2026-12-06 with `miri`, `rust-src` and `llvm-tools` for the nightly
+checks. The workflow pins the separate Kani and Cargo tool versions.
+ThreadSanitizer needs a runner that supports its shadow-memory layout. The
+full default-feature coverage run uses an x86-64 runner with AVX2 for the
+native ONNX Runtime tests.
+Set `REVIEW_DIR` to a writable directory for local output.
+
+```bash
+rustup run nightly-2026-12-06 bash tools/run_rust_validation.sh miri "$REVIEW_DIR"
+rustup run nightly-2026-12-06 bash tools/run_rust_validation.sh loom "$REVIEW_DIR"
+rustup run nightly-2026-12-06 bash tools/run_rust_validation.sh coverage "$REVIEW_DIR"
+rustup run 1.98.0 bash tools/run_rust_validation.sh msrv "$REVIEW_DIR"
+```
+
+The LLVM JSON report counts covered and total lines and branches. Compare
+both ratios with `tools/rust_coverage_floor.json` and raise a floor when
+the same test profile measures an improvement. The Miri and Cargo Careful
+lanes exercise the public FFT plans. The C sanitizer harness exercises the
+compiled host ABI.
+
+## Documentation checks
+
+Use the hash-locked documentation and versioning environments when building
+release documentation. The local version build takes the version, a new output
+directory and an optional bundle from the previous build. It produces
+`site/manual/` with a stable version and a `latest` alias, plus the bundle for
+subsequent releases. Inspect the output before scheduling a publication.
+
+```bash
+python -m pip install --require-hashes -r requirements-ci-docs-versioning-py3.12.txt
+bash tools/build_versioned_manual.sh 0.3.3 build/manual-release-0.3.3
+bash tools/build_versioned_manual.sh 0.3.4 build/manual-release-0.3.4 \
+  build/manual-release-0.3.3/manual-versions.bundle
+```
+
+The documentation preflight builds the manual and Sphinx reference and checks
+the resulting links, prose and representative browser accessibility routes.
+Install Chromium with `python -m playwright install chromium` in the browser
+environment. The reports list automated violations and findings that need
+manual review.
+
+The HTTP hyperlink audit uses a one-day local cache and reports upstream errors.
+GitHub links to private repositories require public visibility during the audit.
+The offline rendered-link check continues to run during private work.
+
+```bash
+python tools/check_docs_links.py --root build --site docs/site --cache build/docs-link-cache \
+  --lychee build/docs-tools/lychee --external-report build/docs-external-links.json
+```
 
 ## Commit Style
 

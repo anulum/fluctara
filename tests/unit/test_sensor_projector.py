@@ -173,6 +173,62 @@ def test_modality_aware_frame_projection_for_eeg_and_ibi() -> None:
     assert "hr_rr_ms" not in projected_eda
 
 
+@pytest.mark.parametrize("prefer_rust", [False, True], ids=["reference", "compiled"])
+def test_router_keeps_unconfigured_ancillary_channels_out_of_phase_projection(
+    prefer_rust: bool,
+) -> None:
+    """Keep measured and explicitly configured channels at their original indices."""
+    projector = SensorProjectorBridge(prefer_rust=prefer_rust)
+    if prefer_rust and not projector.has_rust:
+        pytest.skip("compiled sensor projector is unavailable")
+    router = SensorBusRouter(projector=projector)
+    descriptors = [
+        ("impedance", "electrode.impedance", "kOhm"),
+        ("eeg", "eeg.potential", "uV"),
+        ("charge", "device.battery_charge", "%"),
+        ("marker", "event.marker", "1"),
+        ("level", "device.battery_level", "%"),
+        ("custom", "anulum.custom_field_sensor", "1"),
+    ]
+    channels = [
+        ChannelDescriptor(index=index, channel_id=name, measure_id=measure, unit_ucum=unit)
+        for index, (name, measure, unit) in enumerate(descriptors)
+    ]
+    values = [
+        value
+        for index in range(250)
+        for value in (
+            0.0,
+            20.0 * math.cos(math.tau * 10.0 * index / 250),
+            80.0,
+            1.0,
+            80.0,
+            20.0 * math.cos(math.tau * 10.0 * index / 250 + 0.4),
+        )
+    ]
+    frame = _frame(channels=channels, values=values, layout=SampleLayout.SAMPLE_MAJOR)
+
+    result = router.project_admitted_frame(frame)
+    assert [channel["channel_index"] for channel in result["channels"]] == [1, 5]
+    assert result["channels"][0]["amplitude"] > 1.0
+    assert len(frame.channels) == len(descriptors)
+    assert router.summary()["streams"][frame.stream_id] == result["channels"]
+
+    router.configure_channel(frame.stream_id, 0, ChannelProjectionConfig(center_hz=1.0))
+    result = router.project_admitted_frame(frame)
+    assert [channel["channel_index"] for channel in result["channels"]] == [0, 1, 5]
+
+    before = projector.empirical_shrinkage_pairs()
+    assert before
+    channels[-1] = ChannelDescriptor(
+        index=5, channel_id="extra-marker", measure_id="event.marker", unit_ucum="1"
+    )
+    updated = _frame(seq=2, channels=channels, values=values, layout=SampleLayout.SAMPLE_MAJOR)
+    result = router.project_admitted_frame(updated)
+    assert [channel["channel_index"] for channel in result["channels"]] == [0, 1]
+    assert projector.empirical_shrinkage_pairs() == before
+
+
 def test_reference_projector_pll_ibi_layouts_missing_quality_and_shrinkage() -> None:
     """ReferenceSensorProjector tracks phase, gates tiers, handles gaps, and computes wPLI."""
     proj = ReferenceSensorProjector()

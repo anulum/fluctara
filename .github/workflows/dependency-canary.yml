@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Floating dependencies and prerelease interpreter monitoring
+name: Dependency Canary
+
+on:
+  schedule:
+    - cron: "37 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-dependency-canary:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: latest
+            python-version: "3.12.16"
+          - lane: prerelease
+            python-version: "3.16.0-alpha.2"
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Test the newly resolved runtime
+        env:
+          LANE: ${{ matrix.lane }}
+          COMPATIBILITY_OUTPUT: ${{ runner.temp }}/fluctara-compatibility
+        run: bash tools/run_python_compatibility.sh "$LANE" "$(command -v python)" "$COMPATIBILITY_OUTPUT"
+      - name: Retain the interpreter and dependency resolution
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dependency-canary-${{ matrix.lane }}
+          path: |
+            ${{ runner.temp }}/fluctara-compatibility/environment.txt
+            ${{ runner.temp }}/fluctara-compatibility/requirements.txt
+          retention-days: 14

@@ -173,7 +173,7 @@ projection. The machine-readable Draft 2020-12 contract is
 Audiovisual and YouTube Boundary
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A public video can identify a FLUCTARA visualization as decorative,
+A public video can identify a FLUCTARA visualisation as decorative,
 explanatory, cymatics, or rhythmic visual stimulus. YouTube is accepted only
 as a ``platform_transcoded_preview`` target: platform output is not the exact
 commercial master and must never be presented as authenticated product bytes.

@@ -57,6 +57,12 @@ def test_a_failing_audit_prints_each_violation_and_fails(
         (["python", "-m", "ruff", "check", "src/"], None, "ruff check src/"),
         (["/usr/bin/python3.12", "-m", "pytest", "tests/"], ".", "pytest tests/"),
         ([".venv/bin/python", "tools/x.py"], None, "python tools/x.py"),
+        (
+            ["bash", "tools/build_versioned_manual.sh", "--verify"],
+            None,
+            "bash tools/build_versioned_manual.sh --verify",
+        ),
+        (["build/docs-tools/vale", "docs/manual"], None, "vale docs/manual"),
         (["python", "-m", "json.tool", "a.json"], None, "python -m json.tool a.json"),
         (["python", "-m"], None, "python -m"),
         (

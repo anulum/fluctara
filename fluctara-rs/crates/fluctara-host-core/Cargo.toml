@@ -7,6 +7,7 @@
 # Fluctara — Native Desktop & Mobile Host Core Manifest
 
 [package]
+publish.workspace = true
 name = "fluctara-host-core"
 version.workspace = true
 edition.workspace = true
@@ -35,3 +36,10 @@ fluctara-signal = { workspace = true }
 fluctara-types = { workspace = true }
 thiserror = { workspace = true }
 uniffi = "0.33.0"
+
+[dev-dependencies]
+loom = "=0.7.3"
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fluctara_loom)"] }

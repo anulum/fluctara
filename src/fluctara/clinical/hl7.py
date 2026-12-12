@@ -48,6 +48,12 @@ def _ts(dt: datetime | None = None) -> str:
 
 @dataclass
 class PatientInfo:
+    """Supply the patient identifier and demographics for the PID segment.
+
+    Pass names as plain text so the segment builder can escape delimiters.
+    Use ``YYYYMMDD`` for the date of birth and ``U`` for unknown sex.
+    """
+
     patient_id: str
     last_name: str = ""
     first_name: str = ""
@@ -57,6 +63,13 @@ class PatientInfo:
 
 @dataclass
 class Observation:
+    """Describe one OBX result with optional units and observation time.
+
+    The builder emits the supplied value as text and selects the numeric
+    field type when Python can parse it as a float. The default status
+    ``F`` marks a final result. An omitted timestamp uses the current UTC time.
+    """
+
     code: str
     display: str
     value: str
@@ -200,6 +213,7 @@ def session_to_observations(
 
 
 def _is_numeric(value: str) -> bool:
+    """Return whether Python can parse the value as a float for the OBX type."""
     try:
         float(value)
         return True

@@ -21,9 +21,9 @@ Minimal Install (Python Only)
    # Install core dependencies
    pip install -e .
 
-This installs the minimal dependency set: ``fastapi``, ``uvicorn``,
-``pydantic``, and ``numpy``. Audio synthesis uses pure NumPy fallbacks
-(slower but functional).
+The minimal install supports the embedded Python SDK and command-line version
+check. Audio synthesis uses pure NumPy fallbacks when the Rust extension is
+absent. Install the full extra before starting the API server.
 
 Full Install (All Features)
 ----------------------------
@@ -86,27 +86,21 @@ physics, and signal processing. It requires:
 The extension is imported automatically when available; the system
 degrades gracefully to NumPy-based fallbacks when it is not.
 
-Verify Installation
---------------------
+Verify the API server
+---------------------
 
 .. code-block:: bash
 
    # Check version
    fluctara --version
 
-   # Run the test suite
-   python -m pytest tests/ -q
+   # Install the API server dependencies
+   pip install -e ".[all]"
 
    # Start the API server
    fluctara serve
 
-Navigate to ``http://localhost:8000/health`` to verify the server is
-running. The response should include:
-
-.. code-block:: json
-
-   {
-     "api": "ok",
-     "version": "0.1.0",
-     "status": "ok"
-   }
+Open ``http://localhost:8000/live`` to verify that the process responds, then
+open ``http://localhost:8000/ready``. Readiness returns HTTP 200 with
+``"status": "ok"`` when the database, background worker and any configured
+Redis backplane are ready.

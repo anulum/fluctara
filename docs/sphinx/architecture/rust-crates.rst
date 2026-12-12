@@ -138,7 +138,7 @@ The ``edge_runtime`` module owns monotonic package-update,
 selective-disclosure batch and exact acknowledgement records. It validates
 closed schemas, identifiers, bounds, ordering and canonical SHA-256 identities.
 Encryption, platform attestation verification and I/O remain in the approved
-edge client; Rust contract validity cannot authorize physical output or widen
+edge client; Rust contract validity cannot authorise physical output or widen
 data purpose.
 The ``fluctara-python`` crate aggregates the entire workspace for the
 Python bridge. The ``fluctara-wasm`` crate provides browser-side

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — public storefront documentation
+-->
+
 # Direct-download Public Storefront
 
 The public storefront sells approved pre-generated audio and audiovisual asset sets without requiring a Fluctara application account. Each of the fifteen programmes has an audio SKU containing WAV, FLAC, and MP3, and an audiovisual SKU containing the same three files plus the 1080p30 H.264/AAC MP4. Fluctara creates a guest Polar checkout, processes only verified provider events, and delivers a passwordless vault link from the purchase email. The authenticated app remains the primary product but is optional for a ready-made purchase; the paid entitlement can be claimed into an account later.
@@ -63,7 +73,7 @@ A dedicated video channel is preparatory only until the owner separately approve
 
 ## Customer journey and recovery
 
-The customer enters an email on the public programme page. The backend creates a one-time Polar checkout; the public site never handles card data. A verified `order.paid` webhook activates an encrypted-email, digest-token purchase record and queues a one-use vault link. Exchanging that link creates a short session listing the complete immutable purchased set. Each authorization verifies that the requested asset belongs to that set. The first access to an unchanged protected file in each process verifies its exact length and SHA-256; later requests reuse that result only while the device, inode, length, modification time, and change time remain identical. The returned guest URL lasts no more than two hours and never beyond the ninety-day purchase-access window measured from the signed paid event. Every request through that URL rechecks purchase, the absolute access window, and entitlement revocation before streaming the requested range. Recovery gives the same public response whether or not an eligible purchase exists and never extends the absolute window.
+The customer enters an email on the public programme page. The backend creates a one-time Polar checkout; the public site never handles card data. A verified `order.paid` webhook activates an encrypted-email, digest-token purchase record and queues a one-use vault link. Exchanging that link creates a short session listing the complete immutable purchased set. Each authorisation verifies that the requested asset belongs to that set. The first access to an unchanged protected file in each process verifies its exact length and SHA-256; later requests reuse that result only while the device, inode, length, modification time, and change time remain identical. The returned guest URL lasts no more than two hours and never beyond the ninety-day purchase-access window measured from the signed paid event. Every request through that URL rechecks purchase, the absolute access window, and entitlement revocation before streaming the requested range. Recovery gives the same public response whether or not an eligible purchase exists and never extends the absolute window.
 
 A non-public root, unlisted content-addressed paths, passwordless sessions, and short signed URLs keep crawlers and harvesters away from the origin. The URLs are bearer credentials and access logs must redact their token path component. These controls do not constitute DRM and cannot prevent an authorised buyer from copying a file after delivery. The service must not claim otherwise.
 

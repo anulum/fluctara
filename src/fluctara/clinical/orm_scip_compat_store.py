@@ -148,6 +148,14 @@ class ORMScipCompatStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Initialise the account-scoped SCIP record store.
+
+        Parameters
+        ----------
+        db : Session or None, optional
+            SQLAlchemy session for persistent records. With ``None``, patient
+            data and audit chains live only in this store instance.
+        """
         self._init_persistent(db)
 
     # -- patients --------------------------------------------------------------
@@ -173,6 +181,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
             return None
 
         def _apply(current: dict[str, Any]) -> dict[str, Any]:
+            """Merge changes into the patient version read under the mutation lock."""
             current.update(changes)
             return current
 
@@ -323,6 +332,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
             return None
 
         def _apply(current: dict[str, Any]) -> dict[str, Any]:
+            """Apply the lifecycle changes to the job held by the mutation lock."""
             current.update(changes)
             return current
 
@@ -347,6 +357,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         """
 
         def _append(current: dict[str, Any]) -> dict[str, Any]:
+            """Link this access to the latest entry or to the genesis hash."""
             entries = current.setdefault("entries", [])
             prev = str(entries[-1]["entry_hash"]) if entries else _CHAIN_GENESIS
             entry = {

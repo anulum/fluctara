@@ -12,7 +12,7 @@ Fluctara — Native audio contracts
 
 `fluctara-audio` owns deterministic synthesis, ambient rendering, signal-quality
 observations and decorative mappings. Rustdoc describes every public field,
-variant and function, including units, caller obligations and failure behavior.
+variant and function, including units, caller obligations and failure behaviour.
 The entire crate enforces `deny(missing_docs)`.
 
 ## Build the reference and exercise the API
@@ -58,7 +58,7 @@ and sample amplitudes are dimensionless linear multipliers.
 `BinauralGenerator::generate_into` **adds** to left and right slices. Clear both
 before a fresh render. `IsochronicGenerator::generate_into` **replaces** its mono
 slice; `generate_add_into` accumulates instead. Debug assertions and release
-behavior differ for malformed buffers, so callers must satisfy the documented
+behaviour differ for malformed buffers, so callers must satisfy the documented
 length obligations. The allocating `generate` methods create fresh buffers.
 
 Oscillator calls do not maintain a session clock. `MultiCarrierMixer::generate_range`

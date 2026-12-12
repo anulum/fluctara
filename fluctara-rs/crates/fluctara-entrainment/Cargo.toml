@@ -1,4 +1,5 @@
 [package]
+publish.workspace = true
 name = "fluctara-entrainment"
 version.workspace = true
 edition.workspace = true
@@ -14,3 +15,6 @@ criterion = { workspace = true }
 [[bench]]
 name = "entrainment_bench"
 harness = false
+
+[lints]
+workspace = true

@@ -1,6 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Python metadata for the native engine
+
 [build-system]
-requires = ["maturin>=1.7,<2.0"]
+requires = ["maturin>=1.9.3,<2.0"]
 build-backend = "maturin"
+
+[project]
+name = "fluctara-python"
+dynamic = ["version", "description"]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 
 [tool.maturin]
 features = ["pyo3/extension-module"]

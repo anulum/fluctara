@@ -30,6 +30,8 @@ from tools.ci_workflow_inventory import (
 
 _PINNED_ACTION = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 _PINNED_IMAGE = re.compile(r"^[^\s]+@sha256:[0-9a-f]{64}$")
+_RUNNER_AUDIT = "step-security/harden-runner@"
+_PUBLIC_EVENT = "toJSON(github.event.repository.private) == 'false'"
 _READ_ONLY_PERMISSIONS = {"contents": "read"}
 
 
@@ -74,7 +76,7 @@ def _job_text(path: Path, job_id: str) -> str:
 
 
 def _check_action_pins(workflow: dict[str, Any], path: Path, errors: list[str]) -> None:
-    """Require immutable SHAs for actions and digests for service images."""
+    """Require public egress auditing and immutable action and service references."""
     jobs = workflow.get("jobs", {})
     if not isinstance(jobs, dict):
         errors.append(f"{path}: jobs must be a mapping")
@@ -86,6 +88,19 @@ def _check_action_pins(workflow: dict[str, Any], path: Path, errors: list[str]) 
         if isinstance(job.get("uses"), str):
             references.append(job["uses"])
         steps = job.get("steps", [])
+        if "runs-on" in job:
+            first = steps[0] if isinstance(steps, list) and steps else None
+            if (
+                not isinstance(first, dict)
+                or not isinstance(first.get("uses"), str)
+                or not first["uses"].startswith(_RUNNER_AUDIT)
+                or first.get("if") != _PUBLIC_EVENT
+                or first.get("with") != {"egress-policy": "audit"}
+                or "continue-on-error" in first
+            ):
+                errors.append(
+                    f"{path}: job {job_id} must start with public-only runner egress auditing"
+                )
         if isinstance(steps, list):
             references.extend(
                 step["uses"]
@@ -308,7 +323,7 @@ def main() -> int:
         "CI workflow modularity passed: "
         f"{len(policy['categories'])} reusable categories, "
         f"{len(policy['job_order'])} exclusively owned CI jobs, "
-        f"{len(policy['standalone_workflows'])} standalone workflow, "
+        f"{len(policy['standalone_workflows'])} standalone workflows, "
         f"stable {policy['required_gate']}"
     )
     return 0

@@ -1,8 +1,18 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — catalogue documentation
+-->
+
 # Public Catalogue Projection
 
 The catalogue projection is an anonymous, read-only view over one explicitly configured programme-catalogue owner. Set `FLUCTARA_CATALOGUE_OWNER_ID` to that owner identity. If it is absent or blank, the API returns an empty projection and does not fall back to another tenant.
 
-This surface does not mutate programme records or a payment provider. It does not activate a pricing experiment, approve a price, create a provider product or price, personalize pricing, issue an entitlement, or charge a customer.
+This surface does not mutate programme records or a payment provider. It does not activate a pricing experiment, approve a price, create a provider product or price, personalise pricing, issue an entitlement, or charge a customer.
 
 ## Projection Rules
 
@@ -12,7 +22,7 @@ Locale resolution uses the requested locale when the version declares it. Otherw
 
 ## Local Price Boundary
 
-An exact-currency local SKU is projected as `experimental_unapproved` with a fixed, non-personalized assignment basis. Every price response keeps these literal boundaries:
+An exact-currency local SKU is projected as `experimental_unapproved` with a fixed, non-personalised assignment basis. Every price response keeps these literal boundaries:
 
 - `owner_approved=false`
 - `local_only=true`

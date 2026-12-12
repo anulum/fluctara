@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — edge sync documentation
+-->
+
 # Smartwatch Edge Sync
 
 The smartwatch edge-sync kit defines a vendor-neutral edge-node architecture, an explicit platform-feasibility matrix, and deterministic recovery replay. It models permissions, bounded offline buffers, phone relay, acknowledgements, opaque cursors, duplicates, corrections, ordering and clock epochs.
@@ -30,11 +40,11 @@ The shared fixture records this conservative official-source matrix as of 2026-0
 
 ### Official Constraints
 
-- Apple documents active workout background execution with constrained CPU, per-type HealthKit authorization, observer notifications that require a follow-up query, and incremental anchored queries: [workout sessions](https://developer.apple.com/documentation/healthkit/running-workout-sessions), [observer queries](https://developer.apple.com/documentation/healthkit/executing-observer-queries), and [queries](https://developer.apple.com/documentation/healthkit/queries).
+- Apple documents active workout background execution with constrained CPU, per-type HealthKit authorisation, observer notifications that require a follow-up query, and incremental anchored queries: [workout sessions](https://developer.apple.com/documentation/healthkit/running-workout-sessions), [observer queries](https://developer.apple.com/documentation/healthkit/executing-observer-queries), and [queries](https://developer.apple.com/documentation/healthkit/queries).
 - Wear OS Health Services separates passive, measure and exercise clients. Health Connect incremental sync uses change tokens that can expire: [Health Services](https://developer.android.com/health-and-fitness/health-services), [permissions](https://developer.android.com/health-and-fitness/health-services/permissions), and [Health Connect sync](https://developer.android.com/health-and-fitness/health-connect/sync-data).
 - Samsung separates its watch Sensor SDK from Samsung Health Data SDK access; both have exact runtime/device constraints and do not support emulator qualification: [Sensor SDK introduction](https://developer.samsung.com/health/sensor/guide/introduction.html), [Data SDK overview](https://developer.samsung.com/health/data/overview.html), and [data access](https://developer.samsung.com/health/data/guide/features/data-access.html).
-- Garmin Connect data arrives after a user syncs to Garmin Connect; direct real-time access is a separate Health SDK path: [Health API](https://developer.garmin.com/gc-developer-program/health-api/) and [developer programme](https://developer.garmin.com/gc-developer-program/overview/).
-- Fitbit intraday cloud endpoints require OAuth and may require approval: [heart-rate intraday](https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/) and [authorization](https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/).
+- Garmin Connect data arrives after a user syncs to Garmin Connect; direct real-time access is a separate Health SDK path: [Health API](https://developer.garmin.com/gc-developer-program/enterprise/health-api/) and [developer programme](https://developer.garmin.com/gc-developer-program/overview/).
+- Fitbit intraday cloud endpoints require OAuth and may require approval: [heart-rate intraday](https://dev.fitbit.com/build/reference/web-api/intraday/get-heartrate-intraday-by-date-range/) and [authorisation](https://dev.fitbit.com/build/reference/web-api/developer-guide/authorization/).
 - Oura V2 is OAuth-scoped cloud access dependent on ring-to-app sync: [V2 API](https://cloud.ouraring.com/v2/docs) and [authentication](https://cloud.ouraring.com/docs/authentication).
 - Polar AccessLink requires OAuth, user registration, consent and resilient webhook handling: [AccessLink API](https://www.polar.com/accesslink-api/).
 

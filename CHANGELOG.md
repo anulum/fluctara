@@ -15,6 +15,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (2026-12-10 — native PCM return buffers)
+
+- The long-sample spatial, stereo effects, true-peak, and grain bindings return native-endian `array('d')` buffers. The audio synthesizer converts these buffers directly to its public NumPy float32 output.
+
+### Added (2026-12-10 — BrainFlow ExG montage)
+
+- Consent-bound local BrainFlow connections can assign the modality of shared physical ExG rows for the life of the connection.
+
+### Changed (2026-12-10 — replay diagnostics)
+
+- The device manual explains when the closed-loop replay refusal counter increments and resets.
+
+### Fixed (2026-12-10 — phase projection of device telemetry)
+
+- Automatic phase projection skips device battery readings, electrode impedance and event markers while preserving the original frame.
+
+### Added (2026-12-10 — runtime container security)
+
+- Public CI builds the runtime container, uploads a CycloneDX SBOM and blocks fixable high and critical vulnerabilities.
+
+### Added (2026-12-10 — public CI runner egress auditing)
+
+- Public workflow events audit outbound connections from the start of each executable job.
+
+### Added (2026-12-10 — public CI security scans)
+
+- CodeQL and dependency review run on public GitHub events. Dependency review checks both pull requests and changes pushed to the default branch.
+
+### Fixed (2026-12-10 — feature reference count)
+
+- The feature reference counts all 12 Wave 1 entries in the manual and Sphinx reference.
+
+### Added (2026-12-10 — Rust dependency policy)
+
+- CI and preflight check the locked default Rust feature set with cargo-deny. The Serde lock entries use version 1.0.230 and the browser binaries carry refreshed build provenance.
+
 ### Added (2026-12-09 — the README shows the REUSE status)
 
 - The repository is registered with the REUSE API, which reports it compliant at the current `main`. The README badge links the API's evidence page for `github.com/anulum/fluctara`.
@@ -47,6 +83,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed (2026-12-09 — the configuration lint lock carries its licence)
 
 - `requirements-ci-lint-py3.12.txt`, added with the YAML, Markdown and TOML lint gate, is listed in `REUSE.toml` like the other generated locks, so the REUSE compliance check passes again.
+
+### Fixed (2026-12-06 — alignment, EDF export and attractor names)
+
+- The L16 controller penalises non-finite inputs and overflowing alignment terms instead of treating them as perfect agreement.
+- Rust callers now use `try_write_edf`. It refuses invalid calibration fields instead of silently writing zero and checks numeric headers against the EDFlib grammar.
+- Python and Rust now accept the same ASCII case variants of chaos attractor names.
 
 ## [0.3.3] — 2026-12-09
 

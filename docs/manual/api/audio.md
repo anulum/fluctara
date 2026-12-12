@@ -320,6 +320,17 @@ The package contains deterministic `wav_pcm_s16le`, `wav_pcm_s24le`, and `wav_ie
 
 ## Python API
 
+### Native PCM buffers
+
+The Python engine returns an owned `array('d')` for each rendered channel from
+`RustSpatialProcessor.spatialize`, the stereo Spatial-AM, virtual bass and DC
+blocker processors, `py_limit_stereo_true_peak`, and `py_render_grains`.
+Stereo calls return a pair of independently writable arrays. Each buffer
+contains the same samples in native-endian double precision. For NumPy
+float32 output, use `numpy.asarray(channel, dtype=numpy.float32)`. For a
+Python list, use `list(channel)`. The `AudioSynthesizer` methods return
+NumPy float32 arrays.
+
 ### EBU Mode Loudness, Per-Channel Spectra and Ultrasonic Guard
 
 The file-based EBU Mode surface and linear loudness normalisation (`normalise_lufs_dbtp`) support every declared native rate profile (`44.1`, `48`, `88.2`, `96` and `192 kHz`) using exact bilinear ITU-R BS.1770 K-weighting and rate-matched true-peak oversampling (`4x` at `44.1 / 48 kHz`, `2x` half-sample FIR at `88.2 / 96 kHz`, and `1x` at `192 kHz` to reach `>= 176.4 kHz`), while rejecting unsupported sample rates. Official v5 EBU test vectors remain bounded to the `48 kHz` corpus; the referenced test sequences are © EBU and FLUCTARA does not distribute the licensed corpus.

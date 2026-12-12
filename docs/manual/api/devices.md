@@ -214,7 +214,7 @@ The BrainFlow adapter reads each board's rows from BrainFlow's own descriptor, p
 | `battery_channel` (cited boards only) | `device.battery_charge` | % | `battery_channels` |
 
 - **ExG units.** BrainFlow returns ExG rows in microvolts "wherever possible" (BrainFlow 5.24.0, `docs/DataFormatDesc.rst:9`).
-- **Shared ExG rows.** BrainFlow lists one physical row under several ExG keys when the electrode's use depends on where it is placed (Cyton, Explore, FreeEEG, the synthetic board). Such a row is EEG, the first key that names it. A row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG rows).
+- **Shared ExG rows.** BrainFlow lists one physical row under several ExG keys when the electrode's use depends on where it is placed (Cyton, Explore, FreeEEG, the synthetic board). By default such a row is EEG, the first key that names it. A [connection montage](#assigning-shared-exg-rows) can select another advertised modality. A row only one key lists keeps that key's modality (Galea's EMG and EOG rows, Callibri's ECG rows).
 - **Impedance and battery units** differ by board, so a row streams only where a primary source states its unit:
 
   | Board | Row | Unit | Source |
@@ -261,6 +261,31 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 
   A BrainFlow upgrade is therefore a deliberate re-audit of the table.
 
+> Automatic phase projection excludes electrode impedance, battery charge or level, and event markers.
+> The original frame retains those channels. Explicit channel configuration can still request projection
+> for a channel at its existing index.
+
+### Assigning shared ExG rows
+
+Local BrainFlow connections accept an optional `brainflow_exg_montage` on
+`POST /api/v1/devices/connect` and the `connect` action on `/ws/devices`.
+An entry such as `{"preset": 0, "row": 1, "modality": "ecg"}` selects ECG for
+physical data row 1 of the default preset on a board that advertises that row under
+both EEG and ECG. Use `eeg`, `emg`, `ecg` or `eog` from the attached board's
+descriptor. Presets 0, 1 and 2 are default, auxiliary and ancillary.
+
+Each row must have an audited or supported ExG sample unit and be shared by at least
+two ExG modalities. The assignment changes its channel descriptor while preserving its
+sample values, unit, timestamp and row order. Unassigned rows follow the board's
+default precedence. The assignment lasts for this connection. Reconnecting without
+an assignment restores the default.
+
+The discovered device remains scoped to the authenticated account. The connection
+requires `PUR-DEVICE` and an active `PUR-BIOMETRIC` grant before hardware is opened.
+Biometric withdrawal closes affected connections and forgets cached samples. Invalid,
+duplicate or unsupported assignments are refused before the transport is opened.
+The Devices page offers the same optional assignments during local BrainFlow connection.
+
 ### Replaying a recording
 
 - **What it does.** `BrainFlowPlayback` replays a recording of a catalogued board through BrainFlow's playback board, with the recorded board as `master_board`.
@@ -269,7 +294,9 @@ The catalogued BrainFlow boards stream a row only in a unit an audit proved (sin
 - **Guards.** The same production-profile refusal as hardware applies, and the `PUR-BIOMETRIC` choice is required.
 - **Always simulated.** Every frame of a replay carries `source.simulated: true`, a synthetic-simulation clock and the source kind `brainflow.playback.*`. The connection reports `qualification: simulated` and `simulated: true`. The closed loop's trust receipts keep each frame's `source_kind` and `source_simulated`, so a replay is never recorded as live device data.
 - **Never commanded.** The closed loop admits and projects a replay's frames, but they never reach its adaptation rules.
-  - Each outcome names `replay_not_commandable`, and `status()` counts refusals as `replay_command_refusals`.
+  - Each admitted replay frame names `replay_not_commandable` in its outcome and increments the
+    `replay_command_refusals` counter in `status()`, including during idle preview. The counter describes admitted
+    frames that cannot command the loop. Starting a session resets it.
   - Offline shadow qualification of a replayed EDF recording (`replay.edf`) still commands its own coordinator, because the rule reads the source kind.
 
 ## Standalone device compatibility routes

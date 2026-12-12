@@ -61,7 +61,7 @@ Choose the record by its responsibility
    * - ``device_bench``
      - Bench captures, derived records and unit inventory; synthetic captures never pass.
    * - ``edge_sync``
-     - Documented platform constraints/replay; provider access and current behavior need separate evidence.
+     - Documented platform constraints/replay; provider access and current behaviour need separate evidence.
    * - ``edge_runtime``
      - Update/disclosure envelopes; clients resolve policy, consent, attestation and cryptographic trust.
    * - ``protocol_package``

@@ -60,3 +60,15 @@ def test_l16_controller_rejects_invalid_windows_and_survives_nan_steps() -> None
     good = ctrl.step([0.1, 0.2, 0.3, 0.4], 0.8, 0.85, 1.0, 0.1, 0.1, 0.8, 0.0, 0.01)
     assert math.isfinite(good["lambda7"]) and good["lambda7"] > 0.0
     assert good["gate_open"] is True
+
+    # Non-finite phase entries must fail closed with a bounded penalty rather than scoring zero.
+    clean_ctrl = fluctara_engine.RustL16Controller(
+        n=4, plv_threshold=0.6, plv_window=5, h_rec_window=3
+    )
+    finite_step = clean_ctrl.step([0.1, 0.2, 0.3, 0.4], 1.0, 0.85, 1.0, 0.1, 0.1, 0.72, 0.0, 0.01)
+    nan_step = clean_ctrl.step(
+        [float("nan"), float("inf"), 0.3, 0.4], 1.0, 0.85, 1.0, 0.1, 0.1, 0.72, 0.0, 0.01
+    )
+    assert math.isfinite(nan_step["h_rec"])
+    assert finite_step["h_rec"] == pytest.approx(0.0)
+    assert nan_step["h_rec"] == pytest.approx(2.0)

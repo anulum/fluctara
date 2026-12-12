@@ -16,8 +16,8 @@
 use std::collections::VecDeque;
 
 #[cfg(not(target_arch = "wasm32"))]
-use super::MAX_FLIGHT_RECORD_ENTRIES;
-use super::{SafetyActuatorScales, SafetySupervisorState, SafetyTriggerReason};
+use super::{MAX_FLIGHT_RECORD_ENTRIES, SafetyActuatorScales};
+use super::{SafetySupervisorState, SafetyTriggerReason};
 
 /// One hash-chained flight entry.
 #[derive(Debug, Clone, Copy, PartialEq)]

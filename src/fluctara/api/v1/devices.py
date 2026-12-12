@@ -19,13 +19,16 @@ from pydantic import BaseModel, ConfigDict
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import (
     biometric_choice_given,
+    biometric_choice_refusal_reason,
     get_rights_store,
     require_processing_allowed,
 )
 from fluctara.db.deps import Session, get_db
-from fluctara.privacy.registry import ProcessingAction
+from fluctara.devices.exg_montage import BrainFlowExgMontage
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
 
 if TYPE_CHECKING:
+    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter(prefix="/api/v1/devices", tags=["devices"])
@@ -58,6 +61,7 @@ class ConnectRequest(BaseModel):
     allow_unqualified_device: bool = False
     lsl_stream_type: str | None = None
     lsl_stream_name: str | None = None
+    brainflow_exg_montage: BrainFlowExgMontage | None = None
 
 
 class DisconnectRequest(BaseModel):
@@ -76,6 +80,23 @@ def get_catalog() -> Any:
     }
 
 
+def _synthetic_configs(
+    req: ConnectRequest,
+) -> tuple[SyntheticEEGConfig | None, SyntheticHRConfig | None]:
+    """Translate the requested synthetic signals without overriding absent defaults."""
+    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+
+    eeg_cfg = None
+    if req.eeg_frequency_hz is not None:
+        eeg_cfg = SyntheticEEGConfig(frequency_hz=req.eeg_frequency_hz)
+
+    hr_cfg = None
+    if req.hr_bpm is not None:
+        hr_cfg = SyntheticHRConfig(bpm=req.hr_bpm)
+
+    return eeg_cfg, hr_cfg
+
+
 @router.post("/connect")
 def connect_device(
     req: ConnectRequest,
@@ -86,10 +107,10 @@ def connect_device(
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.errors import (
         DEVICE_CONNECT_UNAVAILABLE,
+        BiometricChoiceRequiredError,
         DeviceNotIntegratedError,
         LocalHardwareRuntimeRequiredError,
     )
-    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
     try:
         dt = DeviceType(req.device_type)
@@ -134,14 +155,7 @@ def connect_device(
             raise HTTPException(status_code=409, detail=str(exc)) from None
         capability_device_id = descriptor.descriptor_id
 
-    eeg_cfg = None
-    if req.eeg_frequency_hz is not None:
-        eeg_cfg = SyntheticEEGConfig(frequency_hz=req.eeg_frequency_hz)
-
-    hr_cfg = None
-    if req.hr_bpm is not None:
-        hr_cfg = SyntheticHRConfig(bpm=req.hr_bpm)
-
+    eeg_cfg, hr_cfg = _synthetic_configs(req)
     try:
         result = _lazy_manager().connect(
             device_type=dt,
@@ -153,7 +167,19 @@ def connect_device(
             capability_device_id=capability_device_id,
             lsl_stream_type=req.lsl_stream_type or "EEG",
             lsl_stream_name=req.lsl_stream_name,
+            brainflow_exg_montage=req.brainflow_exg_montage,
         )
+    except BiometricChoiceRequiredError:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "privacy_choice_required",
+                "purpose": "PUR-BIOMETRIC",
+                "message": "Allow biometric processing in Privacy settings to use this montage.",
+                "reason": biometric_choice_refusal_reason(user_id) or "missing_grant",
+                "registry_version": PURPOSE_REGISTRY_VERSION,
+            },
+        ) from None
     except LocalHardwareRuntimeRequiredError as exc:
         # Authored: local hardware adapters are disabled on the hosted production service.
         raise HTTPException(409, str(exc)) from None

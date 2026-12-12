@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — edge runtime documentation
+-->
+
 # Privacy-Sovereign Edge Runtime
 
 The edge runtime is an embeddable reference implementation for approved Fluctara clients that must keep signal processing and protocol compilation on the user's device. It installs authenticated protocol packages, compiles them through the same constraint engine as the server, derives local regulation decisions, and synchronises only fields covered by one explicit purpose.
@@ -62,7 +72,9 @@ compiled = runtime.compile(compilation_request)
 decision = runtime.observe_stream(channels, sample_rate=256.0)
 ```
 
-The return values are decisions and receipts, not authorization to bypass an approved host's output, stop, permission or lifecycle controls.
+Pass one sample sequence or NumPy array per channel.
+
+The return values are decisions and receipts, not authorisation to bypass an approved host's output, stop, permission or lifecycle controls.
 
 ## Recovery and Deletion
 

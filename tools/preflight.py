@@ -88,6 +88,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ("evidence contract", [_PY, "tools/check_evidence_contract.py"], ROOT),
     ("ruff check", [_PY, "-m", "ruff", "check", *LINT_PATHS], ROOT),
     ("ruff format", [_PY, "-m", "ruff", "format", "--check", *LINT_PATHS], ROOT),
+    ("complexity ratchet", [_PY, "tools/check_complexity.py"], ROOT),
     (
         "mypy (whole tree)",
         [
@@ -114,9 +115,55 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ("native docs self-test", [_PY, "tools/native_doc_gate.py", "--self-test"], ROOT),
     ("product manual", [_PY, "-m", "mkdocs", "build", "--strict"], ROOT),
     ("manual llms.txt", [_PY, "tools/manual_llms_txt.py", "--check"], ROOT),
+    ("dated changelog preview", [_PY, "tools/render_changelog.py", "--check"], ROOT),
     (
         "Sphinx reference",
         [_PY, "-m", "sphinx", "-W", "--keep-going", "-b", "html", "docs/sphinx", "build/sphinx"],
+        ROOT,
+    ),
+    ("versioned manual", ["bash", "tools/build_versioned_manual.sh", "--verify"], ROOT),
+    (
+        "documentation check tools",
+        ["bash", "tools/install_docs_check_tools.sh", "build/docs-tools"],
+        ROOT,
+    ),
+    (
+        "documentation prose",
+        ["build/docs-tools/vale", "docs/manual", "docs/sphinx", "docs/site"],
+        ROOT,
+    ),
+    (
+        "rendered documentation links",
+        [
+            _PY,
+            "tools/check_docs_links.py",
+            "--root",
+            "build",
+            "--site",
+            "docs/site",
+            "--cache",
+            "build/docs-link-cache",
+            "--lychee",
+            "build/docs-tools/lychee",
+        ],
+        ROOT,
+    ),
+    (
+        "rendered documentation accessibility",
+        [
+            _PY,
+            "tools/check_docs_accessibility.py",
+            "--manual",
+            "build/manual",
+            "--sphinx",
+            "build/sphinx",
+            "--site",
+            "docs/site",
+            "--axe",
+            "build/docs-tools/axe.min.js",
+            "--report",
+            "build/docs-accessibility.json",
+        ],
         ROOT,
     ),
     *(
@@ -257,6 +304,7 @@ BROWSER_GATE: tuple[str, list[str], Path] = (
 )
 
 RUST_GATES: list[tuple[str, list[str], Path]] = [
+    ("Rust dependency policy", ["cargo", "deny", "--locked", "check"], _RUST_WORKSPACE),
     ("cargo fmt", ["cargo", "fmt", "--all", "--", "--check"], _RUST_WORKSPACE),
     (
         "cargo clippy",
@@ -276,6 +324,43 @@ RUST_GATES: list[tuple[str, list[str], Path]] = [
     ("cargo test", ["cargo", "test", "--all"], _RUST_WORKSPACE),
 ]
 
+
+#: Focused Python test and example gates exercised by CI and local preflight.
+PYTHON_RIGOUR_GATES: tuple[tuple[str, list[str], Path], ...] = (
+    ("Python test dependencies", [_PY, "-m", "pip", "check"], ROOT),
+    (
+        "randomized Python contracts with runtime type checking",
+        [
+            _PY,
+            "-m",
+            "pytest",
+            "--randomly-seed=default",
+            "--typeguard-packages=fluctara.edge_runtime.runtime,fluctara.embed,fluctara.replay.edf",
+            "--typeguard-collection-check-strategy=ALL_ITEMS",
+            "--tb=short",
+            "--timeout=30",
+            "tests/unit/test_embed_contract.py",
+            "tests/unit/test_embed_session.py",
+            "tests/unit/test_replay_edf.py",
+            "tests/unit/test_edge_runtime.py::test_real_local_flow_compiles_conditions_syncs_and_deletes",
+        ],
+        ROOT,
+    ),
+    (
+        "EDF reader doctest",
+        [
+            _PY,
+            "-m",
+            "pytest",
+            "--doctest-modules",
+            "src/fluctara/replay/edf.py",
+            "--tb=short",
+            "--timeout=30",
+        ],
+        ROOT,
+    ),
+    ("notebook examples", [_PY, "tools/run_notebook_examples.py"], ROOT),
+)
 
 #: Rust gates that run tests, left out with ``--no-tests`` like the Python suite.
 _RUST_TEST_GATES = frozenset({"cargo doctest", "cargo test"})
@@ -329,6 +414,7 @@ def main() -> int:
 
     gates: list[tuple[str, list[str], Path]] = list(STATIC_GATES)
     if not skip_tests:
+        gates.extend(PYTHON_RIGOUR_GATES)
         gates.append(COVERAGE_GATE if coverage else PYTEST_GATE)
         gates.append(BROWSER_GATE)
     if has_cargo:

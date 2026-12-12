@@ -71,6 +71,70 @@ def test_unknown_attractor_is_rejected() -> None:
         chaos_trajectory("unknown", 0.001, None, 2)
 
 
+def test_attractor_ascii_lowering_matches_rust_and_rejects_non_ascii_casefolds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Python uses ASCII-only lowering, matching Rust and rejecting non-ASCII Unicode folds."""
+    from fluctara.audio import chaos as chaos_module
+    from fluctara.audio import synthesizer
+    from fluctara.audio.chaos import ChaosTrajectory, default_initial_state, max_stable_dt
+
+    ascii_mixed = (
+        ("LORENZ", "lorenz"),
+        ("Rossler", "rossler"),
+        ("ChEn", "chen"),
+        ("SPROTT", "sprott"),
+        ("Chua", "chua"),
+        ("HALVORSEN", "halvorsen"),
+        ("Thomas", "thomas"),
+        ("AiZaWa", "aizawa"),
+    )
+    non_ascii_folds = (
+        "ro\u00dfler",  # Latin small letter sharp s (casefolds to "rossler")
+        "ro\u1e9eler",  # Latin capital letter sharp s (casefolds to "rossler")
+        "\u017fprott",  # Latin small letter long s (casefolds to "sprott")
+        "thoma\u017f",  # Latin small letter long s (casefolds to "thomas")
+        "ro\u017f\u017fler",  # double long s (casefolds to "rossler")
+        "halvor\u017fen",  # long s (casefolds to "halvorsen")
+    )
+
+    for variant, canonical in ascii_mixed:
+        assert default_initial_state(variant) == default_initial_state(canonical)
+        assert max_stable_dt(variant) == max_stable_dt(canonical)
+        assert ChaosTrajectory(variant, 0.001, None).take(2).shape == (2,)
+
+    if synthesizer._HAS_RUST:
+        from fluctara_engine import RustChaosEngine
+
+        for variant, canonical in ascii_mixed:
+            assert RustChaosEngine.default_initial_state(variant) == default_initial_state(
+                canonical
+            )
+            assert RustChaosEngine.max_stable_dt(variant) == max_stable_dt(canonical)
+            RustChaosEngine(variant, 0.001)
+
+        for folded in non_ascii_folds:
+            assert folded.casefold() in chaos_module._ATTRACTORS
+            with pytest.raises(ValueError, match="invalid attractor type"):
+                RustChaosEngine(folded, 0.001)
+            with pytest.raises(ValueError, match="invalid attractor type"):
+                RustChaosEngine.default_initial_state(folded)
+            with pytest.raises(ValueError, match="invalid attractor type"):
+                RustChaosEngine.max_stable_dt(folded)
+
+    # Verify both compiled-delegating and pure-Python fallback paths reject non-ASCII folds.
+    for disable_rust in (False, True):
+        if disable_rust:
+            monkeypatch.setattr(synthesizer, "_HAS_RUST", False)
+        for folded in non_ascii_folds:
+            with pytest.raises(ValueError, match="unknown attractor type"):
+                default_initial_state(folded)
+            with pytest.raises(ValueError, match="unknown attractor type"):
+                max_stable_dt(folded)
+            with pytest.raises(ValueError, match="unknown attractor type"):
+                chaos_trajectory(folded, 0.001, None, 2)
+
+
 def test_modulation_handles_empty_and_constant_trajectories() -> None:
     empty = chaos_modulation("lorenz", 0.001, None, 0)
     constant = chaos_modulation("lorenz", 0.001, None, 1)

@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Scheduled native Rust validation
+name: Rust Validation
+
+on:
+  schedule:
+    - cron: "11 6 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_VALIDATION_NIGHTLY: nightly-2026-12-06
+
+jobs:
+  dynamic-checks:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [miri, loom, asan, tsan]
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ env.RUST_VALIDATION_NIGHTLY }}
+          components: miri, rust-src
+      - name: Exercise the real Rust runtime
+        env:
+          RUST_VALIDATION_MODE: ${{ matrix.mode }}
+        run: bash tools/run_rust_validation.sh "$RUST_VALIDATION_MODE" "$RUNNER_TEMP/fluctara-rust-validation"
+
+  native-checks:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [powerset, ubsan]
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install pinned Cargo Hack
+        if: matrix.mode == 'powerset'
+        run: |
+          archive="$RUNNER_TEMP/cargo-hack.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://github.com/taiki-e/cargo-hack/releases/download/v0.6.48/cargo-hack-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' 8d9e71d81bba44935eaa5fb057528bf8ed6883d43774b19129be28a7c80feaf5 "$archive" \
+            | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" cargo-hack
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check the native package or C ABI
+        env:
+          RUST_VALIDATION_MODE: ${{ matrix.mode }}
+        run: bash tools/run_rust_validation.sh "$RUST_VALIDATION_MODE" "$RUNNER_TEMP/fluctara-rust-validation"
+
+  minimum-rust:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Read the minimum compiler from the workspace manifest
+        id: minimum
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import tomllib
+          with open('fluctara-rs/Cargo.toml', 'rb') as manifest:
+              version = tomllib.load(manifest)['workspace']['package']['rust-version']
+          print(f"toolchain={version}.0" if version.count('.') == 1 else f"toolchain={version}")
+          PY
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ steps.minimum.outputs.toolchain }}
+      - name: Check the locked workspace and run FFT tests at the minimum
+        run: bash tools/run_rust_validation.sh msrv "$RUNNER_TEMP/fluctara-rust-validation"
+
+  careful:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ env.RUST_VALIDATION_NIGHTLY }}
+          components: rust-src
+      - name: Install pinned Cargo Careful
+        run: cargo install --locked cargo-careful --version 0.4.10
+      - name: Run the FFT tests with checked library operations
+        run: bash tools/run_rust_validation.sh careful "$RUNNER_TEMP/fluctara-rust-validation"
+
+  formal-proof:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install pinned Kani
+        env:
+          KANI_HOME: ${{ runner.temp }}/fluctara-kani
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          bundle="$RUNNER_TEMP/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL --retry 3 -o "$bundle" \
+            https://github.com/model-checking/kani/releases/download/kani-0.68.0/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' 32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3 "$bundle" \
+            | sha256sum --check --strict
+          cargo kani setup --use-local-bundle "$bundle"
+      - name: Prove the native generator invariant
+        env:
+          KANI_HOME: ${{ runner.temp }}/fluctara-kani
+        run: bash tools/run_rust_validation.sh kani "$RUNNER_TEMP/fluctara-rust-validation"
+
+  rust-coverage:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: ${{ env.RUST_VALIDATION_NIGHTLY }}
+          components: llvm-tools
+      - name: Install pinned Cargo LLVM Coverage
+        run: |
+          archive="$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267 "$archive" \
+            | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" cargo-llvm-cov
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Enforce the Rust line and branch coverage floors
+        env:
+          CARGO_LLVM_COV_SETUP: 'false'
+        run: bash tools/run_rust_validation.sh coverage "$RUNNER_TEMP/fluctara-rust-validation"
+      - name: Retain measured coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-coverage
+          path: ${{ runner.temp }}/fluctara-rust-validation/rust-coverage.json
+          retention-days: 14

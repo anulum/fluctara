@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — protocol packages documentation
+
 Protocol Packages
 =================
 
@@ -17,7 +25,7 @@ A v1 package content-addresses:
   template;
 * scalar adaptation rules tied to exact channel, segment, quantity, unit, and
   safety-limit bounds;
-* mandatory fallback and stop behavior;
+* mandatory fallback and stop behaviour;
 * immutable asset digests and sizes;
 * an evidence-claim ceiling;
 * exact device, revision, firmware, application, operating-system,
@@ -48,7 +56,7 @@ Non-actuating artifacts
 A package containing only ``non_actuating_artifact`` channels declares no
 capability bindings because it has no live actuator route. The package still
 requires an authenticated body, a matching qualification tuple, explicit stop
-and fallback behavior, and normal compiler validation. Personal accessibility
+and fallback behaviour, and normal compiler validation. Personal accessibility
 recipes use this boundary for non-stimulatory text presentations; compiled
 route and live-modality outputs remain empty.
 

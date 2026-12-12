@@ -596,7 +596,7 @@ Summary: Feature Count by Wave
      - Python
      - Tests
    * - Wave 1
-     - 11
+     - 12
      - Heun, Welch, SampEn, DFA, Chirped, ISO 226, Stochastic Resonance
      - IAF-relative, Closed-loop PID, Sigmoid, Adverse events, Ultradian
      - 46 Rust + 22 Python

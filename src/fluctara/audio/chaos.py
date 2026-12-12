@@ -65,8 +65,15 @@ def _rust_chaos_class() -> Any | None:
 
 
 def _require_attractor(attractor_type: str) -> str:
-    """Normalise (casefold) and validate an attractor identifier or raise ``ValueError``."""
-    normalised = attractor_type.casefold()
+    """Normalise via ASCII-only lowering and validate an attractor name or raise ``ValueError``.
+
+    Matches the compiled ``RustChaosEngine`` parser (``str::to_ascii_lowercase``), so
+    non-ASCII Unicode casefolds such as ``"roßler"`` or ``"ſprott"`` are rejected on both
+    runtimes.
+    """
+    if not attractor_type.isascii():
+        raise ValueError(f"unknown attractor type: {attractor_type!r}")
+    normalised = attractor_type.lower()
     if normalised not in _ATTRACTORS:
         raise ValueError(f"unknown attractor type: {attractor_type!r}")
     return normalised

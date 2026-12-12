@@ -159,8 +159,8 @@ geometry or emit mapped audio.
 ``/ws/ssgf`` owns an independent geometry per authenticated connection,
 including multiple connections belonging to one account. It does not
 share REST state. ``init``, ``step``, ``audio`` and ``reset`` retain
-their existing success frame shapes; see `WebSocket actions and
-examples <../api/websockets.md#wsssgf>`__. ``step`` and ``audio``
+their existing success frame shapes; see :ref:`WebSocket actions and
+examples <ssgf-websocket>`. ``step`` and ``audio``
 require initialisation. Reset, disconnect and reconnect leave no
 initialised connection geometry. Access expiry is checked at upgrade;
 the existing account epoch guard also checks input/output after an
@@ -270,7 +270,7 @@ service capacity or latency guarantees.
 The native comparison measures the old kernel at 3317169 and the corrected
 kernel, with the same nonconstant decoded RBF fixture in both runs. It covers
 both analytic gradients, finite differences and all seven engine/deadline
-cases. Each run uses an optimized offline locked build, one Cargo worker and
+cases. Each run uses an optimised offline locked build, one Cargo worker and
 Rayon thread, CPU 11, nice 19, ten Criterion samples, a 0.1-second warmup and
 0.1-second measurement target. Criterion can extend the target for slow cases;
 mean confidence intervals and sample hashes are retained in the native JSON.

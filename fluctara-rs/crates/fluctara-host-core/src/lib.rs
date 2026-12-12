@@ -25,6 +25,7 @@
 uniffi::setup_scaffolding!();
 
 /// Stable versioned C99 ABI exports (`fluctara_host_*`) with panic firewall.
+#[allow(unsafe_code, reason = "C ABI pointer validation and exported symbols")]
 pub mod c_abi;
 /// Allocation-bounded safe Rust engine wrappers shared by C ABI and UniFFI.
 pub mod engine;
@@ -48,6 +49,10 @@ pub use uniffi_api::{
 };
 
 #[cfg(test)]
+mod closedloop_concurrency;
+
+#[cfg(test)]
+#[allow(unsafe_code, reason = "in-process calls through the public C ABI")]
 mod tests {
     use super::*;
 

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — overview documentation
+-->
+
 # Overview — What Fluctara Is and Who It's For
 
 Most audio-entrainment tools play a fixed frequency from a look-up table and assume the brain follows. Fluctara takes the opposite approach: it **computes** the stimulus from a dynamical model, **measures** whether the brain responded, and **adapts** the protocol to the individual in real time.
@@ -38,7 +48,7 @@ You can consume Fluctara three ways: as a **library** (generate audio in-process
 | Use case                          | How Fluctara supports it                                                                                                                       |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | Sleep & circadian apps            | Delta-band slow-wave induction with closed-loop depth tracking; circadian phase alignment; sleep-debt and chronotype models.                   |
-| Focus & performance               | Beta/gamma protocols with EVS confirming cortical frequency locking; individualised-alpha-frequency (IAF) relative targeting.                  |
+| Focus & performance               | Beta/gamma protocols with EVS measuring target-band power in input EEG; individualised-alpha-frequency (IAF) relative targeting.                  |
 | Clinical & translational research | Parameterised protocols plus PHQ-9 / GAD-7 / ISI outcome tracking, adverse-event capture, FHIR R4 export, dose-response and washout modelling. |
 | Closed-loop neurofeedback         | Live EEG / HRV / fNIRS to PID adaptation of the stimulus, with EVS as the feedback signal.                                                     |
 | Meditation & wellbeing            | Theta/alpha protocols with progressive depth curves and session-over-session personalisation.                                                  |

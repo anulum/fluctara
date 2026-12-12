@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Scheduled dependency and unused-code review
+name: Dependency Review
+
+on:
+  schedule:
+    - cron: "49 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-review:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - name: Install the locked project dependencies and review tools
+        run: >-
+          pip install --require-hashes -r requirements-ci-py3.12.txt
+          -r requirements-ci-dependency-review-py3.12.txt
+      - name: Report Python dependency and unused-code findings
+        run: bash tools/run_dependency_review.sh python "$RUNNER_TEMP/fluctara-dependency-review"
+      - name: Retain Python review reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dependency-review
+          path: ${{ runner.temp }}/fluctara-dependency-review
+          retention-days: 14
+
+  rust-review:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install the pinned Cargo Machete binary
+        run: |
+          release=cargo-machete-v0.10.1-x86_64-unknown-linux-musl
+          archive="$RUNNER_TEMP/$release.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/$release.tar.gz"
+          printf '%s  %s\n' 785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5 "$archive" \
+            | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" --strip-components=1 "$release/cargo-machete"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Report Rust dependency findings
+        run: bash tools/run_dependency_review.sh rust "$RUNNER_TEMP/fluctara-dependency-review"
+      - name: Retain Rust review reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-dependency-review
+          path: ${{ runner.temp }}/fluctara-dependency-review
+          retention-days: 14

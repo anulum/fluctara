@@ -44,7 +44,7 @@ for custody and the [Rust workspace](rust-crates.md) for crate relationships.
 | `active_sensing` | Composition of emission plans, admission results and acquisition/delivery references. |
 | `conformance` | Simulated adapter replay expectations and receipts; replay authority cannot become hardware qualification. |
 | `device_bench` | Bench session captures, evaluated records and unit inventory; verdicts are derived, synthetic captures never pass, and a record is evidence for a claim rather than a qualification. |
-| `edge_sync` | Documented platform constraints and deterministic replay; provider access and current platform behavior require separate evidence. |
+| `edge_sync` | Documented platform constraints and deterministic replay; provider access and current platform behaviour require separate evidence. |
 | `edge_runtime` | Package-update and disclosure envelopes; clients resolve policy, consent, attestation and cryptographic trust. |
 | `protocol_package` | Content-addressed packages, bounded adaptation inputs and migration; compilation and execution are separate. |
 | `programme_passport` | Candidate build identities, exact output metadata and public projections; build evidence grants no publication or safety approval. |

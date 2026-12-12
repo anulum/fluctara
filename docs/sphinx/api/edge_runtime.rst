@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — edge runtime documentation
+
 Privacy-Sovereign Edge Runtime
 ==============================
 
@@ -101,7 +109,9 @@ Keep one runtime instance alive inside the approved client process:
    compiled = runtime.compile(compilation_request)
    decision = runtime.observe_stream(channels, sample_rate=256.0)
 
-The return values are decisions and receipts, not authorization to bypass an
+Pass one sample sequence or NumPy array per channel.
+
+The return values are decisions and receipts, not authorisation to bypass an
 approved host's output, stop, permission or lifecycle controls.
 
 Recovery and Deletion

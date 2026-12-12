@@ -294,10 +294,8 @@ def test_long_sample_bindings_never_hold_the_gil_for_their_whole_input(
     takes many switch intervals to copy in one hold, so a binding that held the GIL
     throughout would pause the main thread far longer than the bound.
 
-    Scope: inputs, as lists, float32 arrays and float64 arrays. Every case returns a short
-    result. A binding that returns a long list (the spatializer, the stereo processors, the
-    limiter, a long grain render) builds that list in one hold, exactly as before the unit,
-    so its whole call is not bounded here. ``samples.rs`` explains why.
+    These short-result cases bound input copying for lists, float32 arrays and float64
+    arrays. The long PCM return paths have separate measured output checks.
     """
     switch_interval = sys.getswitchinterval()
     longest, span = _longest_pause(build())

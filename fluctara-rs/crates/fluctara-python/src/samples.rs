@@ -34,20 +34,18 @@
 //! each container gives the same values the earlier one-hold conversion gave. A `float32`
 //! target narrows each value with `as f32`, as PyO3's own `f32` conversion does.
 //!
-//! **Returning** ([`Hold::list`]): a result list is built in one hold, exactly as PyO3's own
-//! conversion built it before. A binding that returns a long list therefore still holds the
-//! interpreter while it builds that list, as it always did. Building the list in steps would
-//! need every slot to hold an object at every hand-over, since another thread can find the
-//! list through the garbage collector. Without unsafe code that means writing each slot
-//! twice and setting it through one call per item. On the two-socket reference host, that
-//! made list-returning calls up to 4.6 % slower than before, pinned to one CPU.
+//! **Returning** ([`Hold::audio_buffer`]): promote each rendered sample to the same
+//! double-precision value Python previously received as a float. Pack the native-endian
+//! bytes with the interpreter released, then hand the contiguous result to Python's
+//! `array('d')` constructor. The array owns its storage and exposes it through the buffer
+//! protocol, so consumers can cast it directly to a NumPy dtype.
 
 use std::time::{Duration, Instant};
 
 use pyo3::buffer::{Element, PyBuffer};
 use pyo3::marker::Ungil;
 use pyo3::prelude::*;
-use pyo3::types::{PyFloat, PyList, PyMemoryView, PySequence, PySlice, PyString};
+use pyo3::types::{PyBytes, PyFloat, PyList, PyMemoryView, PySequence, PySlice, PyString};
 
 /// How long the interpreter is left free at a hand-over, so a waiting thread can take it.
 ///
@@ -66,14 +64,12 @@ const CHECK_EVERY: usize = 1 << 10;
 /// Items copied from a buffer per memory-view slice.
 const BUFFER_STEP: usize = 1 << 16;
 
-/// A sample type a binding reads from Python and returns to it.
+/// A sample type a binding reads from Python.
 pub(crate) trait Sample: Element + Copy + Default {
     /// Convert a Python `float` value, as PyO3's conversion for this type does.
     fn from_f64(value: f64) -> Self;
     /// Convert one `float32` buffer item.
     fn from_f32(value: f32) -> Self;
-    /// The value of the Python `float` this sample is returned as.
-    fn to_f64(self) -> f64;
     /// Convert one item that is not a `float`, through PyO3's own conversion.
     fn extract_item(item: &Bound<'_, PyAny>) -> PyResult<Self>;
     /// Convert a whole object in one hold, through PyO3's own sequence conversion.
@@ -86,9 +82,6 @@ impl Sample for f64 {
     }
     fn from_f32(value: f32) -> Self {
         Self::from(value)
-    }
-    fn to_f64(self) -> f64 {
-        self
     }
     fn extract_item(item: &Bound<'_, PyAny>) -> PyResult<Self> {
         item.extract()
@@ -104,9 +97,6 @@ impl Sample for f32 {
     }
     fn from_f32(value: f32) -> Self {
         value
-    }
-    fn to_f64(self) -> f64 {
-        f64::from(self)
     }
     fn extract_item(item: &Bound<'_, PyAny>) -> PyResult<Self> {
         item.extract()
@@ -284,12 +274,20 @@ impl<'py> Hold<'py> {
         Ok(samples)
     }
 
-    /// Build the Python list of `samples` in one hold, as PyO3's own conversion did.
+    /// Return an owned Python `array('d')` of the rendered float32 samples.
     ///
-    /// Each sample becomes the same `float` the one-hold conversion made. See the module
-    /// documentation for why a returned list is not built in steps.
-    pub(crate) fn list<T: Sample>(&self, samples: &[T]) -> PyResult<Bound<'py, PyList>> {
-        PyList::new(self.py, samples.iter().map(|&value| value.to_f64()))
+    /// Packing runs outside the interpreter lock. The array constructor copies the
+    /// native-endian doubles into storage that remains valid after this call.
+    pub(crate) fn audio_buffer(&mut self, samples: &[f32]) -> PyResult<Bound<'py, PyAny>> {
+        let bytes = self.detach(|| {
+            let mut bytes = Vec::with_capacity(std::mem::size_of::<f64>() * samples.len());
+            for &sample in samples {
+                bytes.extend_from_slice(&f64::from(sample).to_ne_bytes());
+            }
+            bytes
+        });
+        let array = self.py.import("array")?.getattr("array")?;
+        array.call1(("d", PyBytes::new(self.py, &bytes)))
     }
 }
 

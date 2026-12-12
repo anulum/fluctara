@@ -11,6 +11,11 @@
 //! active blink subspace reconstruction, auto 60 Hz mains lock, IMU-RLS, and micro-veto)
 //! and 4-channel micro-veto fallback.
 
+#![allow(
+    unsafe_code,
+    reason = "test-only instrumentation of the system allocator"
+)]
+
 use core::alloc::{GlobalAlloc, Layout};
 use core::cell::Cell;
 use core::f64::consts::{PI, TAU};

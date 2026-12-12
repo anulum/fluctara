@@ -74,6 +74,7 @@ def _ws_db_session(ws: WebSocket) -> Iterator[Session]:
 
 
 def _positive_integer(message: dict[str, object], name: str, default: int) -> int:
+    """Read a positive integer from the message or use the supplied default."""
     value = message.get(name, default)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"{name} must be a positive integer")
@@ -81,6 +82,7 @@ def _positive_integer(message: dict[str, object], name: str, default: int) -> in
 
 
 def _optional_float(message: dict[str, object], name: str) -> float | None:
+    """Convert an optional numeric field to float and reject invalid types or overflow."""
     value = message.get(name)
     if value is None:
         return None
@@ -95,6 +97,7 @@ def _optional_float(message: dict[str, object], name: str) -> float | None:
 def _compile_from_ws_message(
     ws: WebSocket, user_id: str, msg: dict[str, object]
 ) -> CompiledKuramotoBridge:
+    """Compile the requested program using calibration resolved for the authenticated user."""
     if "calibrated_from_measurement" in msg:
         raise CompiledKuramotoRefusalError(
             "calibrated_from_measurement is server-derived and not accepted from clients"
@@ -143,6 +146,7 @@ def _compile_from_ws_message(
 def _parse_ws_observations(
     msg: dict[str, object],
 ) -> list[tuple[int, float, float, float, float]]:
+    """Extract sensor positions and numeric readings from an observation frame."""
     raw_list = msg.get("observations")
     if not isinstance(raw_list, list):
         raise CompiledKuramotoRefusalError("observations must be a list of sensor entries")
@@ -166,6 +170,7 @@ def _parse_ws_observations(
 
 
 def _snapshot_payload(bridge: SCPNBridge | CompiledKuramotoBridge, n_steps: int) -> dict[str, Any]:
+    """Advance the active solver and serialize its snapshot for the socket."""
     if isinstance(bridge, CompiledKuramotoBridge):
         return bridge.step(n_steps)
     return asdict(bridge.step(n_steps))

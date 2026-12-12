@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — python packages documentation
+-->
+
 # Python Packages
 
 The Python layer at `src/fluctara/` contains 79 domain packages, each encapsulating a self-contained area of functionality. This page provides a complete inventory.
@@ -80,7 +90,7 @@ The first library is repository-owned and procedural-only. It cannot accept an a
 
 `fluctara.contracts.evidence_graph` mirrors the Rust-owned immutable graph revision, object, relation and summary contract. `fluctara.evidence.graph` owns the isolated SQLite authority. It maps raw owner-scoped subject IDs to random pseudonyms outside graph revisions, appends whole-graph corrections, authenticates the revision chain and head, and exports no raw subject identity.
 
-Typed objects retain exact versions and distinguish present, missing and withdrawn evidence. Typed relationships preserve provenance, delivery, observation, authorization, support and contradiction. The vocabulary cannot express causation; every graph, query and export declares `causal_conclusion=not_inferred`.
+Typed objects retain exact versions and distinguish present, missing and withdrawn evidence. Typed relationships preserve provenance, delivery, observation, authorisation, support and contradiction. The vocabulary cannot express causation; every graph, query and export declares `causal_conclusion=not_inferred`.
 
 ## Core Infrastructure
 

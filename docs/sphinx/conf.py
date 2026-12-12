@@ -36,12 +36,14 @@ html_theme_options = {
     "github_user": "anulum",
     "github_repo": "fluctara",
     "github_banner": True,
+    "github_button": False,
+    "footer_text": "#595959",
     "fixed_sidebar": True,
     "show_powered_by": False,
 }
-# No custom static assets: an empty _static directory is not tracked by Git, and listing it
-# makes a clean checkout fail the warnings-as-errors build.
-html_static_path: list[str] = []
+html_static_path = ["_static"]
+html_css_files = ["accessibility.css"]
+html_js_files = ["accessibility.js"]
 html_title = "Fluctara Documentation"
 
 autodoc_member_order = "bysource"

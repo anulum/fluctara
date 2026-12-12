@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — membership access documentation
+-->
+
 # Membership access and navigation
 
 The application groups destinations into Listen, Create & explore, Practice & lab,
@@ -36,12 +46,12 @@ The UI retains membership information only in memory, discards obsolete account/
 responses, and rechecks on navigation, window focus, reconnection, paid expiry and
 the versioned projection’s server-provided freshness boundary.
 Failure displays unverified membership and offers retry; it never invents Free
-membership or persists remembered paid rights as offline authorization.
+membership or persists remembered paid rights as offline authorisation.
 
 ## Compatibility and rollback
 
 The new routes are additive. Existing page URLs, the `/profiles` alias, purchase
-records and download authorization remain intact. Deploy the API before the UI;
+records and download authorisation remain intact. Deploy the API before the UI;
 an older API makes membership unverified while the library and account links remain
 usable. Roll back the UI first if needed, then remove the additive API routes.
 No database migration or customer-data deletion is required.

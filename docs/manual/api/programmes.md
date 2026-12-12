@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — programmes documentation
+-->
+
 # Programme Catalogue
 
 The programme catalogue defines stable programme identity separately from immutable programme versions, technical assets, local SKU metadata, and ordered collections. It is a private product-domain authority, not a public storefront and not a payment-provider integration.
@@ -100,7 +110,7 @@ Use `verify --candidate PATH` to revalidate a candidate and `project-public --ca
 
 ### Audiovisual and YouTube Boundary
 
-A public video can identify a FLUCTARA visualization as decorative, explanatory, cymatics, or rhythmic visual stimulus. YouTube is accepted only as a `platform_transcoded_preview` target: platform output is not the exact commercial master and must never be presented as authenticated product bytes. The passport retains the hash of the exact upload master so the source remains auditable even though the platform transcodes it.
+A public video can identify a FLUCTARA visualisation as decorative, explanatory, cymatics, or rhythmic visual stimulus. YouTube is accepted only as a `platform_transcoded_preview` target: platform output is not the exact commercial master and must never be presented as authenticated product bytes. The passport retains the hash of the exact upload master so the source remains auditable even though the platform transcodes it.
 
 Cymatics content must state whether imagery is a physical measurement, a simulation, or an artistic render. A rhythmic visual stimulus additionally requires a hash-bound visual-dose receipt and a static or non-flicker alternative. Spoken audiovisual content requires both caption and transcript assets. These records preserve provenance and accessibility boundaries; they do not establish display calibration, photosafety, efficacy, publication approval, or human-subject qualification.
 

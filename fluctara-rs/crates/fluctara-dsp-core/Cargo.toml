@@ -7,6 +7,7 @@
 # Fluctara — Real-time no_std DSP Core Manifest
 
 [package]
+publish.workspace = true
 name = "fluctara-dsp-core"
 version.workspace = true
 edition.workspace = true
@@ -22,3 +23,7 @@ alloc = []
 [dependencies]
 libm = "=0.2.16"
 serde = { version = "1", default-features = false, features = ["derive"], optional = true }
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

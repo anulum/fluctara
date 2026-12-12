@@ -134,5 +134,5 @@ exclude codecs, encrypted publication and network work; comparisons disclose
 compiler profiles and concurrent host load. Separate complete local pipeline
 observations exercise 1-, 30- and 300-second WAV/FLAC/MP3 jobs through admission,
 native execution, encrypted publication, renewed permission/download and decode.
-Local measurements establish observed behavior on that host, not hosted capacity
+Local measurements establish observed behaviour on that host, not hosted capacity
 or an unlimited-export promise.

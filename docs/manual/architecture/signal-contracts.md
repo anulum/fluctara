@@ -263,22 +263,24 @@ inference.
 −3200..3200 and full i16 digital range; transducer and prefilter are empty.
 It stores the declared samples-per-record without validation.
 
-`write_edf` returns bytes with a 256+256*channel-count header followed by
-little-endian signed i16 values. Layout is `records[record][channel][sample]`.
-Header duration is fixed at one second. Reserved text is EDF+C, but no
-annotations channel is generated; marking these bytes does not certify EDF+
-interoperability.
+`try_write_edf` is the sole EDF byte serialiser (the former infallible
+`write_edf` path, which wrote silent `"0"` headers on formatting errors, has
+been removed). It returns `Result<Vec<u8>, String>` containing a
+`256 + 256 * channel_count` header followed by little-endian signed `i16`
+samples (`records[record][channel][sample]`). Header duration is fixed at one
+second. Reserved text is `EDF+C`, and no annotations channel is generated;
+marking these bytes does not certify EDF+ interoperability.
 
-Callers supply ASCII identifiers, dd.mm.yy date, hh.mm.ss time and valid
-dimensions/ranges. Fields are byte-truncated and space-padded; physical
-numbers are formatted with six fractional digits then truncated to width.
-Record channels are zipped with metadata: extra channels are ignored,
-missing channels omitted, and actual sample counts are written regardless
-of declarations. Caller-side schema and interoperability checks are required.
-
-Samples scale linearly between physical/digital endpoints, round and clip.
-A near-zero physical span uses gain one. Reversed digital limits panic during
-clamping; nonfinite values/ranges are not returned as checked errors.
+Physical bounds are formatted by `format_edf_number` into 8-byte printable
+ASCII (preferring exact fixed-point and falling back to compact scientific
+notation when strictly more accurate) and verified against `is_edflib_number`,
+which matches Teunis van Beelen's `EDFlib` 1.27 numeric header grammar
+(`edflib_is_number`, supporting scientific `e`/`E` exponents since EDFlib
+1.14). `try_write_edf` fails closed on empty signal lists, header width
+overflows, non-finite or colliding 8-byte physical bounds,
+`digital_min >= digital_max`, channel or `samples_per_record` mismatches, and
+non-finite samples. Samples are calibrated against the exact header-formatted
+physical endpoints, rounded, and clipped to `[digital_min, digital_max]`.
 The function performs no file I/O or filtering.
 
 ## Experimental integrated information

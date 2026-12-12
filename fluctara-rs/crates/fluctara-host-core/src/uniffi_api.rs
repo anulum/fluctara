@@ -13,6 +13,11 @@
 
 use std::sync::Mutex;
 
+#[cfg(all(test, fluctara_loom))]
+use loom::sync::Mutex as ClosedLoopMutex;
+#[cfg(not(all(test, fluctara_loom)))]
+use std::sync::Mutex as ClosedLoopMutex;
+
 use fluctara_closedloop::CLOSEDLOOP_TELEMETRY_LEN;
 use fluctara_signal::SspePhaseForecast;
 use thiserror::Error;
@@ -322,7 +327,7 @@ impl HostDcBlocker {
 /// UniFFI object exposing the real-time closed-loop acoustic engine.
 #[derive(uniffi::Object)]
 pub struct HostClosedLoopEngine {
-    inner: Mutex<CoreClosedLoopEngine>,
+    inner: ClosedLoopMutex<CoreClosedLoopEngine>,
 }
 
 #[uniffi::export]
@@ -331,7 +336,7 @@ impl HostClosedLoopEngine {
     #[uniffi::constructor]
     pub fn new(sample_rate_hz: u32, mode_code: u32) -> Result<Self, HostBindingError> {
         Ok(Self {
-            inner: Mutex::new(CoreClosedLoopEngine::new(sample_rate_hz, mode_code)?),
+            inner: ClosedLoopMutex::new(CoreClosedLoopEngine::new(sample_rate_hz, mode_code)?),
         })
     }
 

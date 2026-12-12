@@ -18,7 +18,18 @@ SPDX-FileCopyrightText = "1996-2026 Miroslav Šotek"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
-path = ["docs/**", "*.md", "*.yml", "*.toml", "*.cfg", "*.ini", "Makefile", "Dockerfile", "docker-compose.yml"]
+path = [
+    "docs/**",
+    "*.md",
+    "*.yml",
+    "*.toml",
+    "*.cfg",
+    "*.ini",
+    "Makefile",
+    "Dockerfile",
+    ".devcontainer/Dockerfile",
+    "docker-compose.yml",
+]
 SPDX-FileCopyrightText = "1996-2026 Miroslav Šotek"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
@@ -43,14 +54,14 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Strict JSON cannot carry comment headers without changing its wire format.
 [[annotations]]
-path = ["schemas/*.json", "tools/documentation-ceiling.json"]
+path = ["schemas/*.json", "tools/documentation-ceiling.json", ".devcontainer/devcontainer.json"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Repository dotfiles and tool configuration. None of these has a comment form
 # the tools that read them will tolerate at the top, or any at all.
 [[annotations]]
-path = [".dockerignore", ".editorconfig", ".gitignore", ".pre-commit-config.yaml"]
+path = [".dockerignore", ".devcontainer/.dockerignore", ".editorconfig", ".gitignore", ".pre-commit-config.yaml"]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
@@ -67,7 +78,16 @@ path = [
     "requirements-ci-py3.11.txt",
     "requirements-ci-py3.12.txt",
     "requirements-ci-py3.13.txt",
+    "requirements-ci-py3.14.txt",
+    "requirements-ci-py3.15.txt",
+    "pylock.toml",
+    "pylock.ci-py*.toml",
     "requirements-ci-audit-py3.12.txt",
+    "requirements-ci-changelog-py3.12.txt",
+    "requirements-ci-defensive-testing-py3.12.txt",
+    "requirements-ci-dependency-review-py3.12.txt",
+    "requirements-ci-quality-ratchets-py3.12.txt",
+    ".devcontainer/requirements-build-py3.12.txt",
     "requirements-ci-browser-py3.12.txt",
     "requirements-ci-docs-py3.12.txt",
     "requirements-ci-hdf5-py3.11.txt",
@@ -80,6 +100,7 @@ path = [
     "requirements-ci-parquet-py3.13.txt",
     "requirements-ci-site-py3.12.txt",
     "requirements-ci-sphinx-py3.12.txt",
+    "requirements-ci-test-rigour-py3.12.txt",
     "requirements-ci-typing-py3.12.txt",
 ]
 SPDX-FileCopyrightText = ["1996-2026 Miroslav Šotek", "2020-2026 Miroslav Šotek"]
@@ -96,7 +117,8 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 # and then states how it applies to this work. LICENSES/ holds the licence text
 # alone, which is the file REUSE reads; neither is the copyright holder's work.
 [[annotations]]
-path = ["LICENSE", "LICENSES/AGPL-3.0-or-later.txt"]
+path = ["LICENSE", "LICENSES/AGPL-3.0-or-later.txt", "fluctara-rs/crates/fluctara-python/LICENSE"]
+precedence = "override"
 SPDX-FileCopyrightText = "2007 Free Software Foundation, Inc. <https://fsf.org/>"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 

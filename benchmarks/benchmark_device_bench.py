@@ -72,6 +72,7 @@ SOURCES = (
     "src/fluctara/devices/bench/evaluate.py",
     "src/fluctara/devices/bench/measure.py",
     "src/fluctara/devices/bench/replay.py",
+    "src/fluctara/devices/exg_montage.py",
     "src/fluctara/devices/neuro/brainflow_adapter.py",
     "fluctara-rs/crates/fluctara-types/src/device_bench.rs",
     "fluctara-rs/crates/fluctara-types/benches/types_bench.rs",

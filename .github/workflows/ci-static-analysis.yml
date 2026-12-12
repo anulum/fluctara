@@ -17,6 +17,11 @@ jobs:
   workflow-policy:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -75,11 +80,18 @@ jobs:
   python-lint:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+      - run: pip install --require-hashes -r requirements-ci-py3.12.txt -r requirements-ci-quality-ratchets-py3.12.txt
       - name: Environment alignment gate
         # Every declaration of one tool must give one answer
         # (BROADCAST_2026-09-20_complete_environment_alignment_not_selective).
@@ -90,9 +102,34 @@ jobs:
       - name: Shared seven-class evidence contract parity
         run: python tools/check_evidence_contract.py
 
+      - name: Compare the public Python API with its Git base
+        env:
+          API_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$API_BASE" || "$API_BASE" == 0000000000000000000000000000000000000000 ]]; then
+            API_BASE=$(git rev-parse HEAD^)
+          fi
+          griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
+      - name: Enforce service import boundaries
+        working-directory: src
+        env:
+          PYTHONPATH: .
+        run: lint-imports ../pyproject.toml --no-cache
+      - name: Enforce the Python complexity ratchet
+        run: python tools/check_complexity.py
+      - name: Enforce the measured docstring floor and full coverage of both WebSocket modules
+        run: |
+          interrogate --config pyproject.toml src/fluctara
+          interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
+
   mypy:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -110,6 +147,11 @@ jobs:
   licence:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -127,17 +169,45 @@ jobs:
       run:
         working-directory: fluctara-rs
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: 1.100.1
           components: clippy, rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
+      - name: Compare public Rust APIs with their Git base
+        if: github.event.repository.visibility == 'public'
+        env:
+          API_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$API_BASE" || "$API_BASE" == 0000000000000000000000000000000000000000 ]]; then
+            API_BASE=$(git rev-parse HEAD^)
+          fi
+          archive="$RUNNER_TEMP/cargo-semver-checks.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v0.52.0/cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' 3240d156a489369b42e17dddced9cb4bb3e976dc4a84ab1d93e46e47115e0e4b "$archive" \
+            | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" cargo-semver-checks
+          export PATH="$RUNNER_TEMP:$PATH"
+          cargo semver-checks --workspace --default-features --baseline-rev "$API_BASE" --color never
 
   dockerfile-lint:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install hadolint 2.16.1 at its release checksum
         # The release binary, verified against the SHA-256 that the v2.16.1 release's
@@ -156,6 +226,11 @@ jobs:
   spelling:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install typos 1.53.0 at its release digest
         # The release archive, verified against the SHA-256 GitHub records for
@@ -173,6 +248,11 @@ jobs:
   config-lint:
     runs-on: ubuntu-26.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -188,6 +268,14 @@ jobs:
             | sha256sum -c -
           gunzip -c "$RUNNER_TEMP/taplo.gz" > "$RUNNER_TEMP/taplo"
           chmod 0755 "$RUNNER_TEMP/taplo"
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Check the Python CI lock exports
+        env:
+          TAPLO_BIN: ${{ runner.temp }}/taplo
+        run: bash tools/export_python_locks.sh --check
       - name: Lint YAML
         # .yamllint.yaml sets the rules; --strict fails on warnings too.
         run: git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict

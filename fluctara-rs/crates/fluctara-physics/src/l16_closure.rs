@@ -321,6 +321,11 @@ pub struct L16ControllerParams {
 }
 
 impl L16Controller {
+    /// Bounded fail-closed penalty added by [`Self::compute_h_rec`] for each
+    /// non-finite eigenvector/target pair, non-finite phase sample, overflowing
+    /// squared alignment term, or non-finite Frobenius-energy input.
+    pub const NONFINITE_ENTRY_PENALTY: f64 = 1.0;
+
     /// Construct a validated L16 closure controller from [`L16ControllerParams`].
     ///
     /// Rejects non-finite scalar parameters, `plv_window == 0`, or `h_rec_window < 2`.
@@ -395,13 +400,29 @@ impl L16Controller {
     }
 
     /// Compute the nonnegative model candidate without updating state.
-    /// Matrix inputs are flattened column-major values. The loop uses the
-    /// smaller column count and min(N,eigvecs.len()/eigvecs_cols) rows; absent
-    /// target entries are skipped. No exact shape or finiteness check occurs.
-    /// The full path sums squared alignment error, 1-clamp(R,0,1), sine/cosine
-    /// phase variance, max(0,0.72-p_h1) and 0.01*h_frob, then floors at zero.
-    /// Empty matrices or zero columns use only 1-clamp(R,0,1) and the H1 deficit;
-    /// theta and h_frob are then ignored. This candidate does not prove stability.
+    ///
+    /// Matrix inputs are flattened column-major values. The full path iterates
+    /// over `k = min(eigvecs_cols, phi_cols)` columns and
+    /// `rows = min(N, eigvecs.len() / eigvecs_cols, phi_target.len() / phi_cols)`
+    /// rows using each matrix's own column-major row stride (permissive
+    /// indexing, not exact shape validation). It sums squared alignment error,
+    /// `1 - clamp(R, 0, 1)`, sine/cosine phase variance over finite phase lanes,
+    /// `max(0, 0.72 - p_h1)`, and `0.01 * max(0, h_frob)`, then floors at zero.
+    /// Every non-finite `(eigvecs, phi_target)` pair, overflowing squared
+    /// alignment difference, non-finite phase lane in `theta`, or non-finite
+    /// `h_frob` fails closed by adding [`Self::NONFINITE_ENTRY_PENALTY`] (`1.0`)
+    /// per corrupted entry instead of scoring as zero error. Non-finite
+    /// `r_global` and `p_h1` fail closed to `r = 0.0` and `h1_deficit = 0.72`.
+    /// If summing finite terms overflows `f64`, the full path saturates to
+    /// `f64::MAX`.
+    ///
+    /// Empty matrices or zero column counts use a fallback consisting of
+    /// `1 - clamp(R, 0, 1)`, the H1 deficit, and `NONFINITE_ENTRY_PENALTY` for
+    /// each non-finite `theta` lane, floored at zero; finite `theta` entries and
+    /// `h_frob` are ignored on that fallback path. Finite inputs whose relevant
+    /// arithmetic does not overflow are preserved bit-identically. This
+    /// candidate is a model-only numerical functional; it does not prove
+    /// stability or authorise physical actuation.
     ///
     /// # Examples
     ///
@@ -409,7 +430,7 @@ impl L16Controller {
     /// use fluctara_physics::L16Controller;
     /// let c = L16Controller::default_params();
     /// let h = c.compute_h_rec(&[], &[], 0, &[], 0, 0.8, 0.5, 100.0);
-    /// assert!((h - 0.42).abs() < 1e-12); // fallback ignores h_frob
+    /// assert!((h - 0.42).abs() < 1e-12); // fallback ignores finite theta and h_frob
     /// ```
     #[allow(clippy::too_many_arguments)]
     pub fn compute_h_rec(
@@ -433,15 +454,18 @@ impl L16Controller {
         } else {
             0.72
         };
+        let nonfinite_theta_penalty = theta.iter().filter(|&&th| !th.is_finite()).count() as f64
+            * Self::NONFINITE_ENTRY_PENALTY;
 
         // Simplified path when eigenvector data is unavailable
         if eigvecs.is_empty() || phi_target.is_empty() || eigvecs_cols == 0 || phi_cols == 0 {
-            return ((1.0 - r) + h1_deficit).max(0.0);
+            return ((1.0 - r) + h1_deficit + nonfinite_theta_penalty).max(0.0);
         }
 
         // Alignment error: Frobenius squared norm of (eigvecs - phi_target) using each
         // matrix's actual column-major row stride so differing row counts or self.n < stride
-        // never mis-index across columns.
+        // never mis-index across columns. Non-finite or overflowing entries fail closed with
+        // NONFINITE_ENTRY_PENALTY instead of reading as zero error.
         let k = eigvecs_cols.min(phi_cols);
         let ev_stride = eigvecs.len() / eigvecs_cols;
         let pt_stride = phi_target.len() / phi_cols;
@@ -453,7 +477,14 @@ impl L16Controller {
                 let pt = phi_target[col * pt_stride + row];
                 if ev.is_finite() && pt.is_finite() {
                     let diff = ev - pt;
-                    alignment_err += diff * diff;
+                    let sq = diff * diff;
+                    alignment_err += if sq.is_finite() {
+                        sq
+                    } else {
+                        Self::NONFINITE_ENTRY_PENALTY
+                    };
+                } else {
+                    alignment_err += Self::NONFINITE_ENTRY_PENALTY;
                 }
             }
         }
@@ -463,10 +494,10 @@ impl L16Controller {
         let pgbo_energy = if h_frob.is_finite() {
             0.01 * h_frob.max(0.0)
         } else {
-            0.0
+            Self::NONFINITE_ENTRY_PENALTY
         };
 
-        // Entropy flux: phase dispersion over finite phase lanes only.
+        // Entropy flux: phase dispersion over finite lanes plus bounded penalty per non-finite lane.
         let mut finite_count = 0usize;
         let mut sum_sin = 0.0;
         let mut sum_cos = 0.0;
@@ -483,7 +514,7 @@ impl L16Controller {
                 finite_count += 1;
             }
         }
-        let phase_var = if finite_count == 0 {
+        let finite_phase_var = if finite_count == 0 {
             0.0
         } else {
             let nf = finite_count as f64;
@@ -493,8 +524,14 @@ impl L16Controller {
             let var_cos = (sum_cos2 / nf - mean_cos * mean_cos).max(0.0);
             var_sin + var_cos
         };
+        let phase_var = finite_phase_var + nonfinite_theta_penalty;
 
-        (alignment_err + pred_err + phase_var + h1_deficit + pgbo_energy).max(0.0)
+        let total = alignment_err + pred_err + phase_var + h1_deficit + pgbo_energy;
+        if total.is_finite() {
+            total.max(0.0)
+        } else {
+            f64::MAX
+        }
     }
 
     /// Append a finite PLV sample, retain at most `plv_window`, and return the mean.
@@ -930,7 +967,7 @@ mod tests {
     #[test]
     fn test_l16_nan_inputs_and_small_refusal_window_fail_safe() {
         let mut ctrl = L16Controller::new(2, 0.6, 5, 1, 0.5, 0.5, 1.5);
-        // NaN in theta must not collapse alignment_err=2.0 to 0.0.
+        // NaN in theta must preserve alignment_err=2.0 and add one fail-closed penalty (1.0).
         let h = ctrl.compute_h_rec(
             &[f64::NAN, 0.0],
             &[1.0, 0.0, 0.0, 1.0],
@@ -941,7 +978,10 @@ mod tests {
             0.72,
             0.0,
         );
-        assert!((h - 2.0).abs() < 1e-12, "expected 2.0, got {h}");
+        assert!(
+            (h - (2.0 + L16Controller::NONFINITE_ENTRY_PENALTY)).abs() < 1e-12,
+            "expected 3.0, got {h}"
+        );
 
         // NaN PLV must not poison the rolling average.
         ctrl.update_plv(0.8);
@@ -985,5 +1025,112 @@ mod tests {
             .is_err()
         );
         assert!(L16Controller::try_new(valid).is_ok());
+    }
+
+    #[test]
+    fn test_compute_h_rec_nonfinite_entries_fail_closed_with_bounded_penalty() {
+        let ctrl = L16Controller::new(2, 0.6, 5, 5, 0.5, 0.5, 1.5);
+        let eye = [1.0, 0.0, 0.0, 1.0];
+
+        // Control: identical finite matrices, R=1, p_h1=0.72, h_frob=0, flat finite theta -> 0.0.
+        let clean = ctrl.compute_h_rec(&[0.0, 0.0], &eye, 2, &eye, 2, 1.0, 0.72, 0.0);
+        assert!(
+            clean.abs() < 1e-12,
+            "clean baseline must be 0.0, got {clean}"
+        );
+
+        // All-NaN eigvecs must fail closed with a bounded penalty per entry (4 * 1.0 = 4.0), never 0.0.
+        let all_nan_ev =
+            ctrl.compute_h_rec(&[0.0, 0.0], &[f64::NAN; 4], 2, &eye, 2, 1.0, 0.72, 0.0);
+        assert!(all_nan_ev.is_finite());
+        assert!(
+            (all_nan_ev - 4.0).abs() < 1e-12,
+            "all-NaN 2x2 eigvecs must incur bounded penalty 4.0, got {all_nan_ev}"
+        );
+
+        // Single non-finite entry in phi_target adds exact penalty 1.0 over clean baseline.
+        let one_inf_pt = ctrl.compute_h_rec(
+            &[0.0, 0.0],
+            &eye,
+            2,
+            &[1.0, f64::INFINITY, 0.0, 1.0],
+            2,
+            1.0,
+            0.72,
+            0.0,
+        );
+        assert!(one_inf_pt.is_finite());
+        assert!(
+            (one_inf_pt - 1.0).abs() < 1e-12,
+            "single +inf target entry must incur bounded penalty 1.0, got {one_inf_pt}"
+        );
+
+        // Non-finite theta lanes add exact penalty 1.0 per lane on both full and simplified paths.
+        let nan_theta_full = ctrl.compute_h_rec(
+            &[f64::NAN, f64::NEG_INFINITY],
+            &eye,
+            2,
+            &eye,
+            2,
+            1.0,
+            0.72,
+            0.0,
+        );
+        assert!(nan_theta_full.is_finite());
+        assert!(
+            (nan_theta_full - 2.0).abs() < 1e-12,
+            "two non-finite theta lanes must incur penalty 2.0, got {nan_theta_full}"
+        );
+
+        let nan_theta_simple = ctrl.compute_h_rec(&[f64::NAN, 0.0], &[], 0, &[], 0, 1.0, 0.72, 0.0);
+        assert!(nan_theta_simple.is_finite());
+        assert!(
+            (nan_theta_simple - 1.0).abs() < 1e-12,
+            "simplified path with one non-finite theta must incur penalty 1.0, got {nan_theta_simple}"
+        );
+
+        // Non-finite h_frob incurs bounded penalty 1.0 instead of 0.0.
+        let nan_hfrob = ctrl.compute_h_rec(&[0.0, 0.0], &eye, 2, &eye, 2, 1.0, 0.72, f64::NAN);
+        assert!(nan_hfrob.is_finite());
+        assert!(
+            (nan_hfrob - 1.0).abs() < 1e-12,
+            "non-finite h_frob must incur bounded penalty 1.0, got {nan_hfrob}"
+        );
+
+        // Overflowing finite difference (1e200 - (-1e200))^2 fails closed to bounded penalty 1.0.
+        let overflow_sq = ctrl.compute_h_rec(
+            &[0.0, 0.0],
+            &[1e200, 0.0, 0.0, 1.0],
+            2,
+            &[-1e200, 0.0, 0.0, 1.0],
+            2,
+            1.0,
+            0.72,
+            0.0,
+        );
+        assert!(overflow_sq.is_finite());
+        assert!(
+            (overflow_sq - L16Controller::NONFINITE_ENTRY_PENALTY).abs() < 1e-12,
+            "overflowing alignment square must incur bounded penalty 1.0, got {overflow_sq}"
+        );
+
+        // Finite squared terms (each 1e308 < f64::MAX) whose sum overflows f64 saturate to f64::MAX.
+        let overflow_sum =
+            ctrl.compute_h_rec(&[0.0, 0.0], &[1e154; 4], 2, &[0.0; 4], 2, 1.0, 0.72, 0.0);
+        assert!(overflow_sum.is_finite());
+        assert_eq!(
+            overflow_sum,
+            f64::MAX,
+            "sum overflow of finite squared alignment terms must saturate to f64::MAX"
+        );
+
+        // Non-finite r_global and p_h1 fail closed to r=0.0 (pred_err=1.0) and h1_deficit=0.72.
+        let nan_scalars =
+            ctrl.compute_h_rec(&[0.0, 0.0], &eye, 2, &eye, 2, f64::NAN, f64::INFINITY, 0.0);
+        assert!(nan_scalars.is_finite());
+        assert!(
+            (nan_scalars - 1.72).abs() < 1e-12,
+            "non-finite r_global and p_h1 must fail closed to 1.0 + 0.72 = 1.72, got {nan_scalars}"
+        );
     }
 }

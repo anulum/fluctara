@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — enterprise documentation
+
 Enterprise, Multi-Tenant & Membership
 ======================================
 
@@ -27,13 +35,13 @@ Organization
    * - POST
      - ``/organization``
      - ``CreateOrgRequest``
-     - Create a new organization (clinic, hospital, research
-       institution). Accepts name, admin email, organization type,
+     - Create a new organisation (clinic, hospital, research
+       institution). Accepts name, admin email, organisation type,
        HIPAA BAA status, and seat count.
    * - GET
      - ``/organization/{org_id}``
      - ---
-     - Retrieve an organization by ID. Returns 404 if not found.
+     - Retrieve an organisation by ID. Returns 404 if not found.
 
 Provider
 ~~~~~~~~
@@ -49,9 +57,9 @@ Provider
    * - POST
      - ``/provider``
      - ``CreateProviderRequest``
-     - Register a healthcare provider within an organization. Accepts
+     - Register a healthcare provider within an organisation. Accepts
        credentials list, optional NPI number, and specialties. Returns
-       404 if the organization is not found.
+       404 if the organisation is not found.
    * - GET
      - ``/provider/{provider_id}``
      - ---
@@ -99,10 +107,10 @@ EHR Integration
    * - POST
      - ``/ehr/connect``
      - ``EHRConnectRequest``
-     - Connect an organization to an external EHR system via FHIR.
+     - Connect an organisation to an external EHR system via FHIR.
        Accepts ``ehr_system`` identifier, OAuth client credentials, and
        FHIR endpoint URL. Returns 400 on invalid configuration, 403
-       if the organization has not signed a HIPAA BAA.
+       if the organisation has not signed a HIPAA BAA.
    * - GET
      - ``/ehr/systems``
      - ---
@@ -128,14 +136,14 @@ HIPAA & Analytics
    * - GET
      - ``/hipaa/compliance-checklist``
      - ---
-     - Retrieve the HIPAA compliance checklist for the organization,
+     - Retrieve the HIPAA compliance checklist for the organisation,
        listing required safeguards and their current status.
    * - GET
      - ``/analytics/dashboard/{org_id}``
      - ---
-     - Retrieve aggregate analytics for an organization including
+     - Retrieve aggregate analytics for an organisation including
        session counts, provider utilization, and patient outcomes.
-       Returns 404 if the organization is not found.
+       Returns 404 if the organisation is not found.
 
 Enterprise Request Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~

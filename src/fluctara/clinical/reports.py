@@ -18,6 +18,12 @@ from fluctara.clinicalcert.reference import procedure_codes_for_record
 
 @dataclass
 class SessionSummary:
+    """Describe one session by protocol, duration in minutes and EVS readings.
+
+    The report generator counts only sessions with a grade when calculating
+    the share of sessions graded A.
+    """
+
     session_id: str
     protocol_id: str
     duration_min: float
@@ -28,6 +34,13 @@ class SessionSummary:
 
 @dataclass
 class OutcomeTrend:
+    """Pair an instrument with dated scores in the order supplied.
+
+    With at least two readings the generator subtracts the first score from
+    the last and rounds to one decimal place. Shorter series have no change
+    and an empty interpretation.
+    """
+
     instrument: str
     scores: list[tuple[str, float]]
     change: float | None = None
@@ -36,6 +49,12 @@ class OutcomeTrend:
 
 @dataclass
 class ClinicalReport:
+    """Collect a user's sessions, outcome trends and codes for display or export.
+
+    The report keeps the supplied patient display name and diagnosis codes
+    alongside the generated recommendations and informational disclaimer.
+    """
+
     report_id: str
     user_id: str
     generated_at: str
@@ -127,11 +146,16 @@ class ReportGenerator:
         )
 
     def to_json(self, report: ClinicalReport) -> str:
+        """Serialise the report and its nested records as indented JSON.
+
+        The output includes the user identifier and patient display name.
+        """
         return json.dumps(asdict(report), indent=2, default=str)
 
     def _recommendations(
         self, sessions: list[SessionSummary], trends: list[OutcomeTrend]
     ) -> list[str]:
+        """Select messages from session count, available grades and worsening trends."""
         recs: list[str] = []
         if not sessions:
             recs.append("Begin entrainment sessions to establish baseline data")

@@ -360,7 +360,7 @@ where $r_{\tau} = \text{Pearson}(\text{RR}[:-\tau],\, \alpha[\tau:])$.
 
 | Wave      | Features | Rust                                                                            | Python                                                                            | Tests               |
 |-----------|----------|---------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|---------------------|
-| Wave 1    | 11       | Heun, Welch, SampEn, DFA, Chirped, ISO 226, Stochastic Resonance                | IAF-relative, Closed-loop PID, Sigmoid, Adverse events, Ultradian                 | 46 Rust + 22 Python |
+| Wave 1    | 12       | Heun, Welch, SampEn, DFA, Chirped, ISO 226, Stochastic Resonance                | IAF-relative, Closed-loop PID, Sigmoid, Adverse events, Ultradian                 | 46 Rust + 22 Python |
 | Wave 2    | 12       | Spectral entropy, Permutation entropy, 1/f slope, PLV, RSA, Artifact classifier | Dose-response, Washout, Reproducibility, Polyvagal, Sleep debt, Neural efficiency | 22 Rust + 27 Python |
 | Wave 3    | 3        | Heart-Brain Coherence                                                           | Discovery Engine, Session Context                                                 | 4 Rust + 12 Python  |
 | **Total** | **27**   | 14 Rust features                                                                | 13 Python features                                                                | **~135 new tests**  |

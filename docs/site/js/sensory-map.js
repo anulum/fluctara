@@ -235,7 +235,10 @@
       }
 
       var breakdownLabel = item.status_breakdown || statusInfo.label;
-      var ariaLabel =
+      var labelId = 'site-marker-label-' + item.id;
+      var statusId = 'site-marker-status-' + item.id;
+      var descriptionId = 'site-marker-description-' + item.id;
+      var description =
         item.site +
         ': ' +
         item.modality +
@@ -251,12 +254,16 @@
         role: 'button',
         'data-site-id': item.id,
         'aria-pressed': state.selectedId === item.id ? 'true' : 'false',
-        'aria-label': ariaLabel,
+        'aria-labelledby': labelId + ' ' + statusId,
+        'aria-describedby': descriptionId,
       });
 
       var titleEl = svgEl('title', {});
       titleEl.textContent = item.site + ' — ' + item.modality + ' (' + breakdownLabel + ')';
       g.appendChild(titleEl);
+      var descEl = svgEl('desc', { id: descriptionId });
+      descEl.textContent = description;
+      g.appendChild(descEl);
 
       var ax = scaleXPos(p.x);
       var ax2 = typeof p.x2 === 'number' ? scaleXPos(p.x2) : null;
@@ -283,6 +290,7 @@
 
       var labelX = p.align === 'end' ? p.lx - 6 : p.lx + 6;
       var lbl = svgEl('text', {
+        id: labelId,
         class: 'callout-label',
         x: labelX,
         y: p.ly - 3,
@@ -292,6 +300,7 @@
       g.appendChild(lbl);
 
       var stText = svgEl('text', {
+        id: statusId,
         class: 'callout-status',
         x: labelX,
         y: p.ly + 12,

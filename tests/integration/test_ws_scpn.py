@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import ExitStack
 from importlib.util import find_spec
 
 import pytest
@@ -51,11 +52,9 @@ def _initialise(ws: WebSocketTestSession) -> None:
 
 
 def test_scpn_websocket_rejects_an_unauthenticated_upgrade(client: TestClient) -> None:
-    with (
-        pytest.raises(WebSocketDisconnect) as rejected,
-        client.websocket_connect("/ws/scpn") as ws,
-    ):
-        ws.receive_json()
+    """Reject an unauthenticated handshake before the client can receive frames."""
+    with ExitStack() as stack, pytest.raises(WebSocketDisconnect) as rejected:
+        stack.enter_context(client.websocket_connect("/ws/scpn"))
 
     assert rejected.value.code == 1008
 
@@ -269,18 +268,9 @@ def test_scpn_websocket_rejects_an_unknown_action(client: TestClient) -> None:
 
 
 def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
 ) -> None:
-    """Exercise compiled Kuramoto-Sakaguchi-PRC compilation and sensor observations over WS."""
-    import fluctara.scpn.bridge as bridge_mod
-    import fluctara.ws.scpn as ws_scpn_mod
-    from fluctara.scpn.bridge import CompiledKuramotoBridge
-    from fluctara.scpn.kuramoto_compiler import CompiledKuramotoRefusalError
-
-    overflow_msg: dict[str, object] = {"v": 10**400}
-    with pytest.raises(CompiledKuramotoRefusalError):
-        ws_scpn_mod._optional_float(overflow_msg, "v")
-
+    """Exercise real Kuramoto-Sakaguchi-PRC compilation, validation and observations."""
     with client.websocket_connect(_url()) as ws:
         ws.send_json([1, 2, 3])
         assert ws.receive_json() == {"type": "error", "msg": "message must be a JSON object"}
@@ -309,6 +299,9 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
         ):
             ws.send_json(bad_compile)
             assert ws.receive_json()["type"] == "error"
+
+        ws.send_json({"action": "compile", "dt_s": 10**400})
+        assert ws.receive_json() == {"type": "error", "msg": "dt_s must be a finite number"}
 
         ws.send_json(
             {
@@ -414,29 +407,26 @@ def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
         ws.send_json({"action": "reset"})
         assert ws.receive_json() == {"type": "reset"}
 
-    # Verify RuntimeError on compile or sec surfaces fixed caller-safe error strings.
-    monkeypatch.setattr(CompiledKuramotoBridge, "evaluate_sec", _raise_runtime)
-    monkeypatch.setattr(bridge_mod, "_HAS_RUST", False)
+
+def test_scpn_websocket_compile_matches_installed_native_capability(client: TestClient) -> None:
+    """A genuine older wheel refuses compilation and leaves the socket usable."""
+    import fluctara_engine
+
     with client.websocket_connect(_url()) as ws:
-        ws.send_json({"action": "compile"})
-        assert ws.receive_json()["type"] == "compiled"
-        ws.send_json({"action": "sec", "dt": 0.01})
-        assert ws.receive_json() == {
-            "type": "error",
-            "msg": "SEC not available for current configuration",
-        }
-
-    monkeypatch.setattr(ws_scpn_mod, "CompiledKuramotoBridge", _raise_runtime)
-    with client.websocket_connect(_url()) as ws:
-        ws.send_json({"action": "compile"})
-        assert ws.receive_json() == {
-            "type": "error",
-            "msg": "Compiled SCPN engine is currently unavailable",
-        }
-
-
-def _raise_runtime(*_args: object, **_kwargs: object) -> object:
-    raise RuntimeError("hidden internal fault")
+        ws.send_json({"action": "compile", "seed": 42})
+        if hasattr(fluctara_engine, "RustCompiledKuramoto"):
+            compiled = ws.receive_json()
+            assert compiled["type"] == "compiled"
+            assert compiled["seed_decimal"] == "42"
+        else:
+            assert ws.receive_json() == {
+                "type": "error",
+                "msg": "Compiled SCPN engine is currently unavailable",
+            }
+            ws.send_json({"action": "step"})
+            assert ws.receive_json() == {"type": "error", "msg": "not initialized"}
+        ws.send_json({"action": "reset"})
+        assert ws.receive_json() == {"type": "reset"}
 
 
 def test_scpn_websocket_passport_calibration_consent_and_custody_errors(

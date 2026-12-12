@@ -37,6 +37,7 @@ _subscribers: dict[str, set[WebSocket]] = {}
 
 
 def _lazy_engine() -> NotificationCenter:
+    """Return the process-wide notification center, creating it on first use."""
     global _engine
     if _engine is None:
         _engine = NotificationCenter()

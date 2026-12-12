@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — websockets documentation
+-->
+
 # WebSocket Endpoints
 
 Fluctara exposes 10 WebSocket endpoints for real-time streaming. All endpoints follow the same connection pattern:
@@ -23,7 +33,7 @@ All endpoints return `{"type": "error", "msg": "..."}` for unknown actions.
 | `/ws/scpn`          | `scpn.py`          | Real-time UPDE phase evolution      |
 | `/ws/ssgf`          | `ssgf.py`          | Real-time SSGF geometry evolution   |
 | `/ws/notifications` | `notifications.py` | Real-time notification delivery     |
-| `/ws/group`         | `group_session.py` | Group session synchronization       |
+| `/ws/group`         | `group_session.py` | Group session synchronisation       |
 | `/ws/cymatics`      | `cymatics.py`      | Cymatics pattern streaming          |
 
 ## Handshake Origin
@@ -301,7 +311,7 @@ Built-in notification templates: `session_complete`, `evs_milestone`, `device_di
 
 ## /ws/group
 
-Real-time group session synchronization. Multiple clients join a shared room, start synchronized entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.
+Real-time group session synchronisation. Multiple clients join a shared room, start synchronized entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.
 
 The `GroupRoomManager` manages room lifecycle: WAITING → ACTIVE → ENDED. Participants join while the room is waiting or active. EVS updates are delivered according to each participant's sharing choice (below), with a group average once at least three participants share.
 

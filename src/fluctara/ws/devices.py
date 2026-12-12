@@ -24,6 +24,7 @@ from fluctara.api.v1.privacy import (
     biometric_choice_refusal_reason,
     device_choice_refusal_reason,
 )
+from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.ws.auth import (
     authenticate_ws,
     biometric_choice_required_frame,
@@ -33,6 +34,7 @@ from fluctara.ws.auth import (
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+    from fluctara.devices.catalog import DeviceType
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
 router = APIRouter()
@@ -233,6 +235,111 @@ def _handle_sensor_bus_action(
     return [{"type": "sensor_bus_summary", "data": summary}], False
 
 
+def _physical_capability(
+    dt: DeviceType, user_id: str, msg: dict[str, Any], capability_service: object | None
+) -> str | dict[str, Any]:
+    """Return the discovered device identifier or a refusal frame before opening hardware."""
+    from fluctara.devices.catalog import DEVICE_CATALOG
+    from fluctara.devices.errors import DeviceNotIntegratedError
+
+    info = DEVICE_CATALOG[dt]
+    if not info.server_connectable:
+        return {"type": "error", "msg": str(DeviceNotIntegratedError(info))}
+    device_refusal = device_choice_refusal_reason(user_id)
+    if device_refusal is not None:
+        return device_choice_required_frame(device_refusal)
+    from fluctara.devices.capability import (
+        CapabilityDiscoveryService,
+        CapabilityNotFoundError,
+        CapabilityUnavailableError,
+    )
+
+    discovery_device_id = msg.get("discovery_device_id")
+    if not isinstance(discovery_device_id, str) or not discovery_device_id:
+        return {
+            "type": "error",
+            "msg": "physical devices require a discovered capability descriptor",
+        }
+    if not isinstance(capability_service, CapabilityDiscoveryService):
+        return {"type": "error", "msg": "capability service unavailable"}
+    try:
+        descriptor = capability_service.require_connectable(
+            user_id,
+            discovery_device_id,
+            dt.value,
+            allow_unqualified_device=bool(msg.get("allow_unqualified_device", False)),
+        )
+    except (CapabilityNotFoundError, CapabilityUnavailableError) as exc:
+        return {"type": "error", "msg": str(exc)}
+    return descriptor.descriptor_id
+
+
+def _connect_device(
+    mgr: DeviceOrchestrator,
+    user_id: str,
+    msg: dict[str, Any],
+    owned_device_ids: set[str],
+    capability_service: object | None,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Validate a connection and register ownership only after a successful start."""
+    from fluctara.devices.catalog import DeviceType
+    from fluctara.devices.errors import (
+        DEVICE_CONNECT_UNAVAILABLE,
+        BiometricChoiceRequiredError,
+        DeviceNotIntegratedError,
+        LocalHardwareRuntimeRequiredError,
+    )
+    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
+
+    raw_type = msg.get("device_type", "")
+    try:
+        dt = DeviceType(raw_type)
+    except ValueError:
+        return [{"type": "error", "msg": f"Unknown device: {raw_type}"}], False
+    synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
+    capability_device_id = None
+    if not synthetic:
+        capability = _physical_capability(dt, user_id, msg, capability_service)
+        if isinstance(capability, dict):
+            return [capability], False
+        capability_device_id = capability
+    eeg_cfg = (
+        SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
+        if msg.get("eeg_frequency_hz") is not None
+        else None
+    )
+    hr_cfg = SyntheticHRConfig(bpm=msg["hr_bpm"]) if msg.get("hr_bpm") is not None else None
+    raw_montage = msg.get("brainflow_exg_montage")
+    try:
+        montage = (
+            BrainFlowExgMontage.model_validate(raw_montage) if raw_montage is not None else None
+        )
+    except ValidationError:
+        return [{"type": "error", "msg": "Invalid BrainFlow ExG montage"}], False
+    try:
+        result = mgr.connect(
+            device_type=dt,
+            serial_port=msg.get("serial_port"),
+            mac_address=msg.get("mac_address"),
+            eeg_config=eeg_cfg,
+            hr_config=hr_cfg,
+            owner=user_id,
+            capability_device_id=capability_device_id,
+            brainflow_exg_montage=montage,
+        )
+    except BiometricChoiceRequiredError:
+        reason = biometric_choice_refusal_reason(user_id) or "missing_grant"
+        return [biometric_choice_required_frame(reason)], False
+    except (DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError, ValueError) as exc:
+        return [{"type": "error", "msg": str(exc)}], False
+    except RuntimeError as exc:
+        # A missing driver or an unusable board names server setup; log it instead.
+        logger.warning("device connect unavailable: %s", exc)
+        return [{"type": "error", "msg": DEVICE_CONNECT_UNAVAILABLE}], False
+    owned_device_ids.add(result["device_id"])
+    return [{"type": "connected", **result}], True
+
+
 def _handle_action(
     mgr: DeviceOrchestrator,
     user_id: str,
@@ -252,80 +359,7 @@ def _handle_action(
     action = msg.get("action")
 
     if action == "connect":
-        from fluctara.devices.catalog import DeviceType
-        from fluctara.devices.errors import (
-            DEVICE_CONNECT_UNAVAILABLE,
-            DeviceNotIntegratedError,
-            LocalHardwareRuntimeRequiredError,
-        )
-        from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
-
-        raw_type = msg.get("device_type", "")
-        try:
-            dt = DeviceType(raw_type)
-        except ValueError:
-            return [{"type": "error", "msg": f"Unknown device: {raw_type}"}], False
-        synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
-        capability_device_id = None
-        if not synthetic:
-            from fluctara.devices.catalog import DEVICE_CATALOG
-
-            info = DEVICE_CATALOG[dt]
-            if not info.server_connectable:
-                return [{"type": "error", "msg": str(DeviceNotIntegratedError(info))}], False
-            device_refusal = device_choice_refusal_reason(user_id)
-            if device_refusal is not None:
-                return [device_choice_required_frame(device_refusal)], False
-            from fluctara.devices.capability import (
-                CapabilityDiscoveryService,
-                CapabilityNotFoundError,
-                CapabilityUnavailableError,
-            )
-
-            discovery_device_id = msg.get("discovery_device_id")
-            if not isinstance(discovery_device_id, str) or not discovery_device_id:
-                return [
-                    {
-                        "type": "error",
-                        "msg": "physical devices require a discovered capability descriptor",
-                    }
-                ], False
-            if not isinstance(capability_service, CapabilityDiscoveryService):
-                return [{"type": "error", "msg": "capability service unavailable"}], False
-            try:
-                descriptor = capability_service.require_connectable(
-                    user_id,
-                    discovery_device_id,
-                    dt.value,
-                    allow_unqualified_device=bool(msg.get("allow_unqualified_device", False)),
-                )
-            except (CapabilityNotFoundError, CapabilityUnavailableError) as exc:
-                return [{"type": "error", "msg": str(exc)}], False
-            capability_device_id = descriptor.descriptor_id
-        eeg_cfg = (
-            SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
-            if msg.get("eeg_frequency_hz") is not None
-            else None
-        )
-        hr_cfg = SyntheticHRConfig(bpm=msg["hr_bpm"]) if msg.get("hr_bpm") is not None else None
-        try:
-            result = mgr.connect(
-                device_type=dt,
-                serial_port=msg.get("serial_port"),
-                mac_address=msg.get("mac_address"),
-                eeg_config=eeg_cfg,
-                hr_config=hr_cfg,
-                owner=user_id,
-                capability_device_id=capability_device_id,
-            )
-        except (DeviceNotIntegratedError, LocalHardwareRuntimeRequiredError, ValueError) as exc:
-            return [{"type": "error", "msg": str(exc)}], False
-        except RuntimeError as exc:
-            # A missing driver or an unusable board names server setup; log it instead.
-            logger.warning("device connect unavailable: %s", exc)
-            return [{"type": "error", "msg": DEVICE_CONNECT_UNAVAILABLE}], False
-        owned_device_ids.add(result["device_id"])
-        return [{"type": "connected", **result}], True
+        return _connect_device(mgr, user_id, msg, owned_device_ids, capability_service)
 
     if action == "disconnect":
         device_id = msg.get("device_id", "")

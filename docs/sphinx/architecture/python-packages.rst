@@ -196,7 +196,7 @@ authenticates the revision chain and head, and exports no raw subject identity.
 
 Typed objects retain exact versions and distinguish present, missing and
 withdrawn evidence. Typed relationships preserve provenance, delivery,
-observation, authorization, support and contradiction. The vocabulary cannot
+observation, authorisation, support and contradiction. The vocabulary cannot
 express causation; every graph, query and export declares
 ``causal_conclusion=not_inferred``.
 

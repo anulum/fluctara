@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — lif documentation
+-->
+
 # Single-neuron simulation
 
 The authenticated `/api/v1/lif` API runs an illustrative Leaky Integrate-and-Fire
@@ -70,7 +80,7 @@ The explicit seed defaults to 0 and reset restores it. Equal requests replay
 in the same Python/random implementation and version. Noise sequences across
 Python versions are not promised to match. The complete final partial
 interval, interval-end spike times and refractory remainder correct historical
-numeric behavior; old response values may therefore change. `recommendations`
+numeric behaviour; old response values may therefore change. `recommendations`
 now describes the model instead of prescribing increased amplitude or exposure.
 See the [numerical contract](../theory/lif.md) for units and approximation.
 

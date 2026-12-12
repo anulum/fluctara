@@ -1,7 +1,15 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — device conformance documentation
+
 Adapter Replay Conformance
 ==========================
 
-The adapter conformance kit validates deterministic replay behavior against
+The adapter conformance kit validates deterministic replay behaviour against
 canonical frames, capability lifecycle events and delivery receipts. A passing
 result is labelled ``replay`` and fixes
 ``qualification_boundary=replay_conformance_only_not_hardware_qualification``.

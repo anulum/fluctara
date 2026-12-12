@@ -94,6 +94,16 @@ while exposing the older channel-major fields alongside auxiliary modality
 channels and timestamp provenance. Adapter replay certification is documented
 in :doc:`device_conformance`; it is not physical device qualification.
 
+For a local BrainFlow connection, the REST and WebSocket connect requests accept
+optional ``brainflow_exg_montage`` assignments. Each entry selects a physical
+``row`` and a modality (``eeg``, ``emg``, ``ecg`` or ``eog``) under preset
+0, 1 or 2. The board descriptor must advertise the chosen modality on a shared
+ExG row already admitted by the unit policy. Reclassifying a row retains its
+samples, unit and order. These settings apply to the current connection and require
+an authenticated account with both device and biometric consent before opening
+the board. On biometric withdrawal the affected connection closes and its cached
+samples are cleared.
+
 A stream that dies ends instead of freezing (since 2026-11-25). When a BrainFlow
 board's transport fails while streaming (a USB or radio drop, or its session
 released), the adapter marks itself disconnected and reports the loss once.

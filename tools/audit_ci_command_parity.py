@@ -19,7 +19,7 @@ Both sides are read from the files and compared after one normalisation:
 
 A CI line counts when its program is a gate program (Python, pytest, ruff, mypy,
 bandit, cargo, maturin, mkdocs, reuse, pip-audit, pip, actionlint, pre-commit,
-sphinx-build). Installation steps (pip installs, virtual environments, maturin
+sphinx-build, Bash and Vale). Installation steps (pip installs, virtual environments, maturin
 builds, cargo and Playwright installs) prepare a runner and are not gates. Checks a
 step writes in shell, and a step's ``env:`` mapping, are not compared.
 
@@ -51,6 +51,9 @@ _GATE_PROGRAMS = frozenset(
         "python",
         "pytest",
         "ruff",
+        "griffe",
+        "interrogate",
+        "lint-imports",
         "mypy",
         "bandit",
         "cargo",
@@ -63,6 +66,8 @@ _GATE_PROGRAMS = frozenset(
         "gitleaks",
         "pre-commit",
         "sphinx-build",
+        "bash",
+        "vale",
     }
 )
 _SETUP = re.compile(
@@ -302,6 +307,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     gates = [
         *preflight.STATIC_GATES,
+        *preflight.PYTHON_RIGOUR_GATES,
         preflight.PYTEST_GATE,
         preflight.COVERAGE_GATE,
         preflight.BROWSER_GATE,

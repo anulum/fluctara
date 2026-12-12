@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — ProductNames prose lint rule
+
+extends: substitution
+message: "Use the documented name '%s' instead of '%s'."
+level: error
+ignorecase: false
+swap:
+  FluctAra|Fluctera: Fluctara
+  Websocket: WebSocket
+  Muses 2: Muse 2
+  Open BCI|OpenBci: OpenBCI
+  Brainflow|Brain Flow: BrainFlow

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — protocols documentation
+-->
+
 # Clinical Protocols
 
 **Module:** `src/fluctara/api/v1/protocols.py` **Prefix:** `/api/v1/protocols`
@@ -18,7 +28,7 @@ For the underlying clinical evidence and protocol design rationale, see [Clinica
 | POST   | `/tinnitus/generate`          | `TinnitusRequest`     | Queued. Mono WAV of notched pink noise, pink masking noise, residual-inhibition bursts or brown noise.                                                                    |
 | GET    | `/info/{protocol_type}`       | —                     | Retrieve protocol metadata: description, parameters, clinical references, and default configuration for the given type.                                                   |
 | GET    | `/types`                      | —                     | List all available protocol types: `gamma`, `vagus`, `hrv`, `tinnitus`, `iaf`, `theta_gamma`, `ans`, `breath_pacer`.                                                      |
-| POST   | `/iaf/estimate`               | `IAFEstimateRequest`  | Estimate individual alpha frequency from age and traits. Returns `iaf_hz`, personalized band boundaries, and an entrainment recommendation for the given cognitive state. |
+| POST   | `/iaf/estimate`               | `IAFEstimateRequest`  | Estimate individual alpha frequency from age and traits. Returns `iaf_hz`, personalised band boundaries, and an entrainment recommendation for the given cognitive state. |
 | POST   | `/iaf/from-eeg`               | `IAFFromEEGRequest`   | Detect IAF from a raw EEG signal of 1–65 536 finite numeric samples with `sample_rate` above 0 and at most 100 000 Hz (default 256 Hz; booleans, empty/oversized signals, or out-of-range rates are 422, since 2026-11-24): the alpha peak above the 1/f background (see Clinical Protocols → IAF). Returns `iaf_hz`, bands, and confidence. Keeps nothing; the recording is biometric, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21). |
 | POST   | `/theta-gamma/pac`            | `PACRequest`          | Measure phase-amplitude coupling (PAC) between theta phase and gamma amplitude via the scale-invariant Tort et al. (2010) 18-bin KL-divergence Modulation Index (`modulation_index` and `coupling_strength` in `[0, 1]`, rounded to 6 decimals) alongside raw Canolty et al. (2006) Mean Vector Length (`raw_mvl`) in an EEG signal of 1–65 536 finite numeric samples with `sample_rate` above 0 and at most 100 000 Hz and `theta_hz`, `gamma_hz`, `bandwidth` (theta half-width, default `2.0` Hz), and optional `gamma_bandwidth` (amplitude half-width, default `theta_hz + 4.0` Hz so `gamma_hz ± theta_hz` modulation sidebands stay inside the band; explicit values `<= theta_hz` are refused with 422) above 0 and at most 50 000 Hz (booleans or out-of-range values are 422, since 2026-11-24). Finite-length uncoupled noise carries a small positive bias (at `n = 1024` samples, white-noise median MI ≈ `0.0014`, 95th percentile ≈ `0.0027`; at `n = 4096`, median ≈ `0.0004`, 95th percentile ≈ `0.0006`), so values near `0.001` on short windows should not be treated as coupling without a longer window or surrogate control. Signed in; the signal is a reading, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-22). |
 | POST   | `/theta-gamma/demo/pac`       | `DemoPACRequest`      | Demonstration: the server makes four seconds of a synthetic theta–gamma signal at 256 Hz from `theta_hz` (≤ 12), `gamma_hz` (≤ 100) and `coupling` (0–1) and measures it with the same estimator, both bands `theta_hz + 4` Hz wide on either side. Returns `source: "synthetic"` with the PAC result. Signed-in callers only; takes no reading (any other field is a 422) and needs no choice (since 2026-11-22). |

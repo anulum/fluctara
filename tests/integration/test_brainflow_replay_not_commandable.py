@@ -112,6 +112,19 @@ def test_a_replayed_frame_is_refused_at_the_command_path_with_a_named_reason() -
         coordinator.stop()
 
 
+def test_admitted_replay_is_counted_during_idle_preview() -> None:
+    """The counter describes admitted non-commandable frames, including idle preview."""
+    coordinator = ClosedLoopCoordinator()
+    outcomes = _theta_outcomes(coordinator, "brainflow.playback.eeg", simulated=True)
+
+    assert coordinator.status()["running"] is False
+    assert all(outcome["admitted"] and outcome["projection"] is not None for outcome in outcomes)
+    assert {outcome["command_refusal"] for outcome in outcomes} == {REPLAY_NOT_COMMANDABLE}
+    assert all(outcome["event"] is None for outcome in outcomes)
+    assert coordinator.status()["replay_command_refusals"] == PACKETS
+    assert coordinator.history() == []
+
+
 def test_a_live_frame_still_drives_the_command_path() -> None:
     """The same theta frames from a live board fire the focus rule."""
     coordinator = _running_loop()

@@ -44,6 +44,7 @@ from fluctara.devices.errors import (
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
 )
+from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.devices.frames import signal_frame_to_device_data
 from fluctara.devices.neuro.brainflow_adapter import BrainFlowAdapter, BrainFlowPlayback
 from fluctara.devices.neuro.lsl_adapter import (
@@ -156,6 +157,41 @@ class DeviceOrchestrator:
             for info in self._catalog.values()
         ]
 
+    def _validate_brainflow_options(
+        self,
+        info: DeviceInfo,
+        owner: str | None,
+        brainflow_playback: BrainFlowPlayback | None,
+        brainflow_exg_montage: BrainFlowExgMontage | None,
+    ) -> None:
+        """Reject unsupported recordings and require biometric consent before opening ExG."""
+        if brainflow_playback is not None and not info.brainflow_connectable:
+            raise ValueError(f"{info.display_name} has no BrainFlow path to replay a recording")
+
+        if brainflow_exg_montage is not None:
+            if not info.brainflow_connectable:
+                raise ValueError("BrainFlow ExG montage requires a local BrainFlow device")
+            if owner is None or self._biometric_consent_checker is None:
+                raise BiometricChoiceRequiredError()
+            if self._is_biometric_refused(owner, is_physical=True):
+                raise BiometricChoiceRequiredError()
+
+    @staticmethod
+    def _brainflow_options(
+        poll_interval_s: float | None,
+        brainflow_playback: BrainFlowPlayback | None,
+        brainflow_exg_montage: BrainFlowExgMontage | None,
+    ) -> dict[str, Any]:
+        """Leave unspecified driver options at their adapter defaults."""
+        options: dict[str, Any] = {}
+        if poll_interval_s is not None:
+            options["poll_interval_s"] = poll_interval_s
+        if brainflow_playback is not None:
+            options["playback"] = brainflow_playback
+        if brainflow_exg_montage is not None:
+            options["exg_montage"] = brainflow_exg_montage
+        return options
+
     def connect(
         self,
         device_type: DeviceType,
@@ -172,6 +208,7 @@ class DeviceOrchestrator:
         lsl_stall_timeout_s: float = 2.0,
         lsl_time_correction_interval_s: float = DEFAULT_TIME_CORRECTION_INTERVAL_S,
         brainflow_playback: BrainFlowPlayback | None = None,
+        brainflow_exg_montage: BrainFlowExgMontage | None = None,
     ) -> dict[str, Any]:
         """Connect a device and route its stream into the pipelines.
 
@@ -186,13 +223,13 @@ class DeviceOrchestrator:
         ``brainflow_playback`` replays a recording of the catalogued BrainFlow board instead
         of opening it, under the same production-profile and ``PUR-BIOMETRIC`` rules. The
         connection then reports itself simulated, as does every frame it delivers.
+        ``brainflow_exg_montage`` is bound to this connection and requires an owner
+        with an active biometric grant before opening the board.
         """
         info = self._catalog.get(device_type)
         if info is None:
             raise ValueError(f"Unknown device type: {device_type}")
-        if brainflow_playback is not None and not info.brainflow_connectable:
-            raise ValueError(f"{info.display_name} has no BrainFlow path to replay a recording")
-
+        self._validate_brainflow_options(info, owner, brainflow_playback, brainflow_exg_montage)
         synthetic_type = device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
         conn = DeviceConnection(
             device_info=info,
@@ -221,7 +258,7 @@ class DeviceOrchestrator:
             if not local_hardware_transports_enabled():
                 raise LocalHardwareRuntimeRequiredError()
             adapter: BrainFlowAdapter | LslAdapter
-            if info.lsl_connectable:
+            if info.lsl_connectable and brainflow_exg_montage is None:
                 adapter = LslAdapter(
                     stream_type=lsl_stream_type,
                     name=lsl_stream_name,
@@ -231,11 +268,9 @@ class DeviceOrchestrator:
                 )
                 adapter.connect()
             else:
-                options: dict[str, Any] = {}
-                if poll_interval_s is not None:
-                    options["poll_interval_s"] = poll_interval_s
-                if brainflow_playback is not None:
-                    options["playback"] = brainflow_playback
+                options = self._brainflow_options(
+                    poll_interval_s, brainflow_playback, brainflow_exg_montage
+                )
                 adapter = BrainFlowAdapter(info, **options)
                 adapter.connect(serial_port=serial_port, mac_address=mac_address)
             conn.adapter = adapter
@@ -245,6 +280,10 @@ class DeviceOrchestrator:
             with self._lock:
                 self._connections[stream_did] = conn
             try:
+                if brainflow_exg_montage is not None and self._is_biometric_refused(
+                    owner, is_physical=True
+                ):
+                    raise BiometricChoiceRequiredError()
                 adapter.start_stream(
                     partial(self._on_device_data, stream_did),
                     on_lost=partial(self._on_device_lost, stream_did),

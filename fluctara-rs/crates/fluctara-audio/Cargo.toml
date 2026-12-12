@@ -1,4 +1,5 @@
 [package]
+publish.workspace = true
 name = "fluctara-audio"
 version.workspace = true
 edition.workspace = true
@@ -36,3 +37,6 @@ harness = false
 [[bench]]
 name = "functional_carriers"
 harness = false
+
+[lints.rust]
+unsafe_code = "deny"

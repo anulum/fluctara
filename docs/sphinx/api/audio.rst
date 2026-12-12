@@ -832,6 +832,18 @@ Schema and Fixture
 Python API
 ----------
 
+Native PCM buffers
+~~~~~~~~~~~~~~~~~~
+
+The Python engine returns an owned ``array('d')`` for each rendered channel
+from ``RustSpatialProcessor.spatialize``, the stereo Spatial-AM, virtual bass
+and DC blocker processors, ``py_limit_stereo_true_peak``, and
+``py_render_grains``. Stereo calls return a pair of independently writable
+arrays. Each buffer contains the same samples in native-endian double
+precision. For NumPy float32 output, use
+``numpy.asarray(channel, dtype=numpy.float32)``. For a Python list, use
+``list(channel)``. The ``AudioSynthesizer`` methods return NumPy float32 arrays.
+
 EBU Mode Loudness, Per-Channel Spectra and Ultrasonic Guard
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

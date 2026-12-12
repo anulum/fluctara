@@ -18,7 +18,7 @@ source .venv/bin/activate    # Linux/macOS
 pip install -e .
 ```
 
-This installs the minimal dependency set: `fastapi`, `uvicorn`, `pydantic`, and `numpy`. Audio synthesis uses pure NumPy fallbacks (slower but functional).
+The minimal install supports the embedded Python SDK and command-line version check. Audio synthesis uses pure NumPy fallbacks when the Rust extension is absent. Install the full extra before starting the API server.
 
 ## Full Install (All Features)
 
@@ -63,14 +63,14 @@ maturin develop --release  # Release build (LTO, optimised)
 
 The extension is imported automatically when available; the system degrades gracefully to NumPy-based fallbacks when it is not.
 
-## Verify Installation
+## Verify the API server
 
 ``` bash
 # Check version
 fluctara --version
 
-# Run the test suite
-python -m pytest tests/ -q
+# Install the API server dependencies
+pip install -e ".[all]"
 
 # Start the API server
 fluctara serve

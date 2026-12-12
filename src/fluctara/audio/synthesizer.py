@@ -13,6 +13,8 @@ produce real audio instead of a disabled API surface. The binaural and
 isochronic generators and the multi-carrier mixer use exact ports of the
 compiled engine (:mod:`fluctara.audio.lut_oscillator`,
 :mod:`fluctara.audio.lut_mixer`), so both backends render the same samples.
+Long native PCM renders expose contiguous sample buffers. This facade uses
+``numpy.asarray`` to present float32 output for both buffer and list inputs.
 """
 
 from __future__ import annotations

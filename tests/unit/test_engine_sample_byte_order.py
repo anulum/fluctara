@@ -16,6 +16,7 @@ for a float64 binding and a float32 binding.
 from __future__ import annotations
 
 import math
+from array import array
 
 import fluctara_engine
 import numpy as np
@@ -58,3 +59,31 @@ def test_a_float32_binding_reads_each_byte_order_as_the_list(dtype: str) -> None
     channel = np.asarray(values, dtype=dtype)
     actual = fluctara_engine.RustSymmetricDcBlocker(48_000, 10.0).process_stereo(channel, channel)
     assert actual == expected
+
+
+def test_long_audio_bindings_return_native_double_buffers() -> None:
+    """Expose the shared mono and stereo returns through the buffer protocol."""
+    samples = np.asarray(_series(), dtype=np.float32)
+    grain = fluctara_engine.py_render_grains(samples, [(0, SAMPLES)], (256, 2), 7, 0, SAMPLES)
+    spatial = fluctara_engine.RustSpatialProcessor(48_000).spatialize(samples, 30, 10, 1.5, 440)
+    am = fluctara_engine.RustSpatialAmProcessor().process_stereo(samples, samples)
+    bass = fluctara_engine.RustVirtualBassProcessor().process_stereo(samples, samples)
+    dc = fluctara_engine.RustSymmetricDcBlocker().process_stereo(samples, samples)
+    peak = fluctara_engine.py_limit_stereo_true_peak(samples, samples)
+    for channel in (grain, *spatial, *am, *bass, *dc, *peak):
+        assert isinstance(channel, array)
+        assert channel.typecode == "d"
+        assert memoryview(channel).contiguous
+        view = np.asarray(channel)
+        assert view.dtype == np.float64
+        assert view.shape == (SAMPLES,)
+
+
+def test_native_audio_channels_own_independent_storage() -> None:
+    """Retain float bits and allow one returned channel to change independently."""
+    samples = np.asarray([-0.0, 0.0, 0.25, -0.125], dtype=np.float32)
+    left, right = fluctara_engine.RustVirtualBassProcessor().process_stereo(samples, samples)
+    expected = samples.astype(np.float64).tobytes()
+    assert left.tobytes() == right.tobytes() == expected
+    left[0] = 1.0
+    assert right.tobytes() == expected

@@ -1,0 +1,24 @@
+/*
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Accessible Sphinx reference navigation
+*/
+
+div.footer a {
+    color: #595959;
+}
+
+.toctree-wrapper li > a,
+.sphinxsidebarwrapper li > a {
+    display: inline-block;
+    min-height: 24px;
+    line-height: max(24px, 1.4em);
+}
+
+.highlight .s2 {
+    color: #326303;
+}

@@ -120,7 +120,8 @@ def test_the_deploy_job_publishes_only_the_finished_build() -> None:
     jobs = _workflow()["jobs"]
     assert jobs["deploy"]["needs"] == "site-build"
     assert [step.get("uses", "").split("@")[0] for step in jobs["deploy"]["steps"]] == [
-        "actions/deploy-pages"
+        "step-security/harden-runner",
+        "actions/deploy-pages",
     ]
     uploads = [step.get("uses", "") for step in jobs["site-build"]["steps"]]
     assert any(use.startswith("actions/upload-pages-artifact@") for use in uploads)

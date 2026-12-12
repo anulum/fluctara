@@ -818,7 +818,20 @@ impl SensorProjector {
 
         for (pos, descriptor) in frame.channels.iter().enumerate() {
             let key = (stream_id.clone(), descriptor.index);
-            let cfg = self.configs.get(&key).cloned().unwrap_or_default();
+            let config = self.configs.get(&key);
+            if config.is_none()
+                && matches!(
+                    descriptor.measure_id.as_str(),
+                    "electrode.impedance"
+                        | "device.battery_charge"
+                        | "device.battery_level"
+                        | "event.marker"
+                )
+            {
+                self.states.remove(&key);
+                continue;
+            }
+            let cfg = config.cloned().unwrap_or_default();
             let (resolved_mode, f0_eff) = resolve_mode_and_center_hz(&cfg, descriptor, rate_hz);
             let (has_invalid, has_warning) = channel_quality_flags(frame, descriptor.index);
 

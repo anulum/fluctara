@@ -24,7 +24,7 @@
       "taxonomy_category": 4,
       "workflow": ".github/workflows/ci-unit-quality.yml",
       "caller_needs": [],
-      "jobs": ["host-core", "native-wheels", "python", "python-gates", "storefront-coverage", "coverage", "shard-timings", "rust"]
+      "jobs": ["host-core", "native-wheels", "python", "python-gates", "test-rigour", "python-compatibility", "storefront-coverage", "coverage", "shard-timings", "rust"]
     },
     {
       "id": "integration-runtime",
@@ -66,7 +66,7 @@
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
       "caller_needs": [],
-      "jobs": ["security-python", "security-rust", "osv-scan", "secret-scan"]
+      "jobs": ["security-python", "security-rust", "rust-dependency-policy", "osv-scan", "secret-scan", "codeql", "dependency-review"]
     },
     {
       "id": "coverage-evidence",
@@ -77,6 +77,41 @@
     }
   ],
   "standalone_workflows": [
+    {
+      "id": "runtime-image-security",
+      "taxonomy_category": 8,
+      "workflow": ".github/workflows/image-security.yml",
+      "triggers": ["push", "workflow_dispatch"],
+      "jobs": ["runtime-image"]
+    },
+    {
+      "id": "dependency-canary",
+      "taxonomy_category": 4,
+      "workflow": ".github/workflows/dependency-canary.yml",
+      "triggers": ["schedule", "workflow_dispatch"],
+      "jobs": ["python-dependency-canary"]
+    },
+    {
+      "id": "dependency-review",
+      "taxonomy_category": 4,
+      "workflow": ".github/workflows/dependency-review.yml",
+      "triggers": ["schedule", "workflow_dispatch"],
+      "jobs": ["python-review", "rust-review"]
+    },
+    {
+      "id": "defensive-testing",
+      "taxonomy_category": 4,
+      "workflow": ".github/workflows/defensive-testing.yml",
+      "triggers": ["schedule", "workflow_dispatch"],
+      "jobs": ["compiled-decoder-properties", "mutation-ratchet"]
+    },
+    {
+      "id": "rust-validation",
+      "taxonomy_category": 4,
+      "workflow": ".github/workflows/rust-validation.yml",
+      "triggers": ["schedule", "workflow_dispatch"],
+      "jobs": ["dynamic-checks", "native-checks", "minimum-rust", "careful", "formal-proof", "rust-coverage"]
+    },
     {
       "id": "site-deployment",
       "taxonomy_category": 10,
@@ -93,6 +128,8 @@
     "native-wheels",
     "python",
     "python-gates",
+    "test-rigour",
+    "python-compatibility",
     "storefront-coverage",
     "coverage",
     "shard-timings",
@@ -117,10 +154,13 @@
     "python-with-rust-suite",
     "rust-shard-timings",
     "security-rust",
+    "rust-dependency-policy",
     "osv-scan",
-    "secret-scan"
+    "secret-scan",
+    "codeql",
+    "dependency-review"
   ],
-  "optional_jobs": [],
+  "optional_jobs": ["codeql", "dependency-review", "python-compatibility"],
   "artifact_flows": [
     {
       "id": "combined-coverage",

@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — catalogue documentation
+
 Public Catalogue Projection
 ===========================
 
@@ -8,7 +16,7 @@ projection and does not fall back to another tenant.
 
 This surface does not mutate programme records or a payment provider. It does
 not activate a pricing experiment, approve a price, create a provider product
-or price, personalize pricing, issue an entitlement, or charge a customer.
+or price, personalise pricing, issue an entitlement, or charge a customer.
 
 Projection Rules
 ----------------
@@ -28,7 +36,7 @@ Local Price Boundary
 --------------------
 
 An exact-currency local SKU is projected as ``experimental_unapproved`` with a
-fixed, non-personalized assignment basis. Every price response keeps these
+fixed, non-personalised assignment basis. Every price response keeps these
 literal boundaries:
 
 * ``owner_approved=false``

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — timing qualification documentation
+-->
+
 # End-to-End Timing Truth Qualification
 
 Timing qualification records what was observed between sensor capture and the delivery receipt for one exact hardware, firmware, operating-system, application, protocol, actuator, and instrument setup. It does not infer a physical effect from software timing and does not create a clinical claim.
@@ -31,7 +41,7 @@ Analysis derives maximum and nearest-rank p95 latency, maximum uncertainty, drif
 
 ## Failure Injection
 
-A complete campaign covers drift, stall, loss, buffering, and clock-reset injections. Magnitude and unit are explicit because those faults do not share a physical dimension. Every detected injection carries a receipt reference. Any undetected injection fails closed; an incomplete fault roster keeps the total result inconclusive. This proves detection behavior only for the declared setup and campaign.
+A complete campaign covers drift, stall, loss, buffering, and clock-reset injections. Magnitude and unit are explicit because those faults do not share a physical dimension. Every detected injection carries a receipt reference. Any undetected injection fails closed; an incomplete fault roster keeps the total result inconclusive. This proves detection behaviour only for the declared setup and campaign.
 
 ## Registry Composition and Custody
 

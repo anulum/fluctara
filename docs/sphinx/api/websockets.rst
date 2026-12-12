@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — WebSocket endpoints
+
 WebSocket Endpoints
 ===================
 
@@ -50,7 +58,7 @@ actions.
      - Real-time notification delivery
    * - ``/ws/group``
      - ``group_session.py``
-     - Group session synchronization
+     - Group session synchronisation
    * - ``/ws/cymatics``
      - ``cymatics.py``
      - Cymatics pattern streaming
@@ -522,14 +530,16 @@ UPDE snapshot data
      }
    }
 
+.. _ssgf-websocket:
+
 /ws/ssgf
 --------
 
 The Spectral Sampling Gradient Field streams an experimental compiled
 16-layer simulation. PGBO means Phase–Geometry Bridge Operator. Logs
 expose spectral, coherence and cost observables; no Ricci curvature,
-geodesic data or phase vector is included in this protocol. See `SSGF
-theory, units and lifetime <../theory/ssgf.md>`__.
+geodesic data or phase vector is included in this protocol. See
+:doc:`SSGF theory, units and lifetime </theory/ssgf>`.
 
 Actions
 ~~~~~~~
@@ -712,7 +722,7 @@ Built-in notification templates: ``session_complete``, ``evs_milestone``,
 /ws/group
 ---------
 
-Real-time group session synchronization. Multiple clients join a shared
+Real-time group session synchronisation. Multiple clients join a shared
 room, start synchronized entrainment sessions, exchange EVS scores, and
 chat. The host creates the room and controls session start/end.
 

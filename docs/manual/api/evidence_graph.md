@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — evidence graph documentation
+-->
+
 # Intervention Evidence Graph API
 
 `fluctara.evidence-graph.v1` records immutable pseudonymous whole-graph revisions. It links exact versions of profiles, contexts, programmes, protocol packages, compiler runs, setup qualifications, delivery receipts, measures, outcomes, adverse events, consent and claim state.
@@ -6,7 +16,7 @@
 
 Object state is one of `present`, `missing` or `withdrawn`. Missing objects omit their digest; present and withdrawn objects require it. Withdrawal remains part of history. Claim support and contradiction can coexist and are reported together rather than resolved.
 
-Relations express provenance, authorization, observation, delivery, support and contradiction. No causal relation exists. Every graph, summary, query and export declares `causal_conclusion=not_inferred`. Traversal is not scientific or causal inference.
+Relations express provenance, authorisation, observation, delivery, support and contradiction. No causal relation exists. Every graph, summary, query and export declares `causal_conclusion=not_inferred`. Traversal is not scientific or causal inference.
 
 ## Privacy and integrity
 

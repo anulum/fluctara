@@ -354,7 +354,7 @@ overridden with the named server-only environment variables:
      - Aggregate guest checkout and recovery budget
    * - ``FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS``
      - 60 req/60s per client
-     - Shared by passwordless download authorization and byte delivery
+     - Shared by passwordless download authorisation and byte delivery
    * - ``FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS``
      - 600 req/60s per process
      - Aggregate protected-delivery budget

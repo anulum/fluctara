@@ -9,6 +9,11 @@
 //! Integration test proving zero heap allocations inside every `fluctara-dsp-core`
 //! `process_block` kernel during steady-state real-time audio rendering.
 
+#![allow(
+    unsafe_code,
+    reason = "test-only instrumentation of the system allocator"
+)]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 

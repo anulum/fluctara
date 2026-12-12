@@ -356,7 +356,16 @@ def test_manufacturer_links_accessible_names_per_device_status_and_nav_links(
             "click"
         )
         scalp_marker = page.locator('#markers-layer .site-marker[data-site-id="scalp-eeg"]')
-        assert "3 planned" in (scalp_marker.get_attribute("aria-label") or "")
+        visible_label = scalp_marker.locator(".callout-label").text_content()
+        visible_status = scalp_marker.locator(".callout-status").text_content()
+        assert visible_label and visible_status
+        marker_button = page.get_by_role(
+            "button", name=f"{visible_label} {visible_status}", exact=True
+        )
+        assert marker_button.and_(scalp_marker).count() == 1
+        description_id = scalp_marker.get_attribute("aria-describedby")
+        assert description_id
+        assert "3 planned" in (page.locator(f"#{description_id}").text_content() or "")
         emotiv_card = page.locator('#insp-devices li[data-device-type="emotiv_epoc_x"]')
         assert emotiv_card.get_attribute("data-public-status") == "planned"
         assert "planned · not integrated yet" in (emotiv_card.text_content() or "")

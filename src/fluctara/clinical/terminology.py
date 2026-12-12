@@ -23,6 +23,8 @@ from typing import Any
 
 @dataclass(frozen=True)
 class LOINCMapping:
+    """Associate a LOINC code with a local metric, SCPN layer and display text."""
+
     loinc_code: str
     metric: str
     scpn_layer: int
@@ -31,6 +33,12 @@ class LOINCMapping:
 
 @dataclass(frozen=True)
 class ICD10Mapping:
+    """Associate an ICD-10 code with Fluctara's model of a condition.
+
+    The primary layer and per-layer offsets are application settings.
+    They do not represent measurements of an individual.
+    """
+
     icd10_code: str
     condition: str
     scpn_layer: int
@@ -65,14 +73,28 @@ ICD10_MAPPINGS: dict[str, ICD10Mapping] = {
 
 
 def map_loinc(code: str) -> LOINCMapping | None:
+    """Look up an exact LOINC code, including its check digit.
+
+    Return the registered metric mapping or ``None`` for an unknown key.
+    """
     return LOINC_MAPPINGS.get(code)
 
 
 def map_icd10(code: str) -> ICD10Mapping | None:
+    """Look up an exact ICD-10 key in the local condition table.
+
+    The lookup is case sensitive and returns ``None`` for unlisted subcodes.
+    """
     return ICD10_MAPPINGS.get(code)
 
 
 def condition_profile(icd10_code: str) -> dict[str, Any] | None:
+    """Return the condition name, primary layer and layer offsets for a code.
+
+    An unknown code returns ``None``. The outer dictionary is new, but
+    ``deficit_pattern`` refers to the registered mapping. Copy it before
+    changing individual offsets.
+    """
     mapping = ICD10_MAPPINGS.get(icd10_code)
     if mapping is None:
         return None

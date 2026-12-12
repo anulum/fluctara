@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — native documentation documentation
+
 Native documentation contract
 =============================
 
@@ -8,8 +16,10 @@ belong in the existing :doc:`overview`, :doc:`rust-crates`,
 pages instead of being copied into every declaration. Runnable Python examples
 also live in the repository ``examples/`` directory.
 
-Gate behavior
--------------
+.. _gate-behavior:
+
+Gate behaviour
+--------------
 
 ``python tools/native_doc_gate.py --base <commit>`` inspects added lines in
 Python and Rust public signatures. A newly added or materially changed public
@@ -26,10 +36,10 @@ Required content
 ----------------
 
 Useful native documentation states the contract needed at the call site:
-units/layout, errors and panics, state mutation, feature/platform behavior,
+units/layout, errors and panics, state mutation, feature/platform behaviour,
 compatibility, and safety/scientific limits where relevant. It links here or to
 the appropriate architecture/tutorial page for broader context. Documentation
-must describe implemented behavior and may not strengthen evidence or product
+must describe implemented behaviour and may not strengthen evidence or product
 claims.
 
 Custody

@@ -54,6 +54,9 @@ MAX_SENSOR_STREAMS: Final = 64
 MAX_KURAMOTO_OBS_CHANNELS: Final = 64
 _MAX_SHRINKAGE_PAIRS: Final = 512
 _SQRT_2: Final = math.sqrt(2.0)
+_ANCILLARY_MEASURES: Final = frozenset(
+    {"electrode.impedance", "device.battery_charge", "device.battery_level", "event.marker"}
+)
 
 EstimatorModeLiteral = Literal["auto", "causal_quadrature_pll", "interval_beat_to_phase"]
 RoutingTierLiteral = Literal[
@@ -284,6 +287,16 @@ class ReferenceSensorProjector:
             raise SensorProjectorRefusalError("invalid signal frame payload") from exc
         return self.ingest_frame(frame)
 
+    @staticmethod
+    def _missing_samples(frame: SignalFrame, sample_count: int) -> tuple[list[bool], int]:
+        """Count each missing sample once even when reported gaps overlap."""
+        missing_mask = [False] * sample_count
+        for span in frame.missing:
+            for idx in range(int(span.offset), int(span.offset + span.length)):
+                missing_mask[idx] = True
+        missing_count = sum(1 for flag in missing_mask if flag)
+        return missing_mask, missing_count
+
     def ingest_frame(self, frame: SignalFrame) -> dict[str, Any]:
         """Validate sampling-rate and stream bounds and causally project ``frame``."""
         rate_hz = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
@@ -304,11 +317,7 @@ class ReferenceSensorProjector:
 
         sample_count = int(frame.sample_count)
         chan_count = len(frame.channels)
-        missing_mask = [False] * sample_count
-        for span in frame.missing:
-            for idx in range(int(span.offset), int(span.offset + span.length)):
-                missing_mask[idx] = True
-        missing_count = sum(1 for flag in missing_mask if flag)
+        missing_mask, missing_count = self._missing_samples(frame, sample_count)
         clock_sigma_s = float(frame.time.uncertainty_ns) * 1.0e-9
         missing_sigma_s = float(missing_count) / rate_hz
 
@@ -319,7 +328,12 @@ class ReferenceSensorProjector:
 
         for pos, descriptor in enumerate(frame.channels):
             key = (stream_id, int(descriptor.index))
-            cfg = self._configs.get(key, ChannelProjectionConfig())
+            cfg = self._configs.get(key)
+            if cfg is None:
+                if descriptor.measure_id in _ANCILLARY_MEASURES:
+                    self._states.pop(key, None)
+                    continue
+                cfg = ChannelProjectionConfig()
             resolved_mode, f0_eff = _resolve_mode_and_center_hz(cfg, descriptor, rate_hz)
             has_invalid, has_warning = _channel_quality_flags(frame, int(descriptor.index))
 

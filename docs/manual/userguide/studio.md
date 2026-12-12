@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — studio documentation
+-->
+
 # Audio Studio projects
 
 Creating or changing saved projects requires Studio writes to be enabled on the server. Existing saved projects remain readable when writes are disabled, provided their storage and encryption key are available. They store generator settings and source references, or independent frame-domain carrier compositions, without generated audio files. Raw generator output and mixed programmes are separate workflows.
@@ -28,9 +38,9 @@ Delete project asks for confirmation and removes the project and saved content f
 
 The Studio migration c0d1e2f3a4b5 creates project roots and encrypted revision rows in the application ORM database. Deploy through the existing migration procedure after validating backups and database compatibility. Set FLUCTARA_STUDIO_WRITES_ENABLED=true only with configured FLUCTARA_PHI_ENCRYPTION_KEY and the intended application database. The default is false. Do not rotate or discard encryption keys without a qualified data migration.
 
-For application rollback, disable Studio writes while retaining the schema and encryption key so previous revisions remain readable. Write blocking also prevents deletion. Schema downgrade is always refused, including when the tables are empty, so an already admitted write cannot lose its schema during rollback. Do not bypass this guard to force rollback. Independent-process revision conflict and exact-retry behavior are locally qualified on SQLite and PostgreSQL 16.14. Verify migration, backup and deployment compatibility for the actual target environment separately.
+For application rollback, disable Studio writes while retaining the schema and encryption key so previous revisions remain readable. Write blocking also prevents deletion. Schema downgrade is always refused, including when the tables are empty, so an already admitted write cannot lose its schema during rollback. Do not bypass this guard to force rollback. Independent-process revision conflict and exact-retry behaviour are locally qualified on SQLite and PostgreSQL 16.14. Verify migration, backup and deployment compatibility for the actual target environment separately.
 
-The authenticated API is /api/v1/studio/projects: create/list, import, and project read/revise/delete/export. Writes carry caller-generated idempotency keys; revisions and deletion compare the expected head. Ownership comes from authentication, never a supplied owner field. Export pins a revision. List uses an owner-scoped creation-order cursor; edits do not move the pagination boundary. A newly created project appears on refresh. Saving settings does not authorize a render.
+The authenticated API is /api/v1/studio/projects: create/list, import, and project read/revise/delete/export. Writes carry caller-generated idempotency keys; revisions and deletion compare the expected head. Ownership comes from authentication, never a supplied owner field. Export pins a revision. List uses an owner-scoped creation-order cursor; edits do not move the pagination boundary. A newly created project appears on refresh. Saving settings does not authorise a render.
 
 ## Render capacity and earlier results
 
@@ -144,4 +154,4 @@ releases this workspace's media and pending actions. Existing project JSON impor
 remains available. These files add no hardware or background execution.
 
 See [the experience bundle API](../api/experience-bundles.md) for file limits,
-issuer trust, retry behavior and read-preserving rollback.
+issuer trust, retry behaviour and read-preserving rollback.

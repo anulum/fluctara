@@ -20,6 +20,11 @@ jobs:
     # every suite shard install exactly these files (verified by SHA256SUMS).
     runs-on: ubuntu-24.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -77,6 +82,11 @@ jobs:
     needs: native-runtime
     runs-on: ubuntu-24.04
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -255,10 +265,6 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/ws/evs.py' \
             --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/ws/scpn.py' \
-            --show-missing --precision=2 --fail-under=100
-          coverage report --include='src/fluctara/scpn/bridge.py' \
-            --show-missing --precision=2 --fail-under=98.41
           coverage run --append --branch --source=src/fluctara,benchmarks.benchmark_ssgf \
             -m pytest tests/integration/test_ssgf_benchmark.py -q --timeout=90
           # Node-id prefixes, so the selected tests below stay within the line limit.
@@ -312,6 +318,34 @@ jobs:
             --show-missing --precision=2 --fail-under=100
           coverage report --include='src/fluctara/audio/track_analysis.py' \
             --show-missing --precision=2 --fail-under=100
+      - name: Qualify SCPN with a genuine older native wheel
+        env:
+          COVERAGE_FILE: .coverage.rust-runtime
+        run: |
+          # This revision exports UPDE and predates the compiled Kuramoto solver.
+          legacy_revision=7ba84b43cfb9cae0d46dc85d0a8525eed5e692c7
+          legacy_root="$RUNNER_TEMP/scpn-legacy"
+          mkdir -p "$legacy_root/source" "$legacy_root/wheels"
+          git fetch --no-tags --depth=1 origin "$legacy_revision"
+          git archive --output="$legacy_root/source.tar" "$legacy_revision"
+          tar -xf "$legacy_root/source.tar" -C "$legacy_root/source"
+          .venv/bin/maturin build --release --locked --interpreter "$PWD/.venv/bin/python" \
+            -m "$legacy_root/source/fluctara-rs/crates/fluctara-python/Cargo.toml" --out "$legacy_root/wheels"
+          .venv/bin/python -m pip install --no-deps --target "$legacy_root/site" "$legacy_root/wheels"/*.whl
+          export PYTHONPATH="$legacy_root/site"
+          .venv-ssgf-python-only/bin/python - <<'PY'
+          import fluctara_engine
+
+          assert callable(fluctara_engine.RustUPDEStepper)
+          assert not hasattr(fluctara_engine, "RustCompiledKuramoto")
+          PY
+          .venv-ssgf-python-only/bin/coverage run --append --branch --source=src/fluctara -m pytest \
+            tests/integration/test_ws_scpn.py::test_scpn_websocket_compile_matches_installed_native_capability \
+            -q --timeout=90
+          .venv/bin/coverage report --include='src/fluctara/ws/scpn.py' \
+            --show-missing --precision=2 --fail-under=100
+          .venv/bin/coverage report --include='src/fluctara/scpn/bridge.py' \
+            --show-missing --precision=2 --fail-under=98.41
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-rust-runtime
@@ -340,6 +374,11 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -427,6 +466,11 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

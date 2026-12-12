@@ -11,7 +11,6 @@
 use super::super::*;
 use crate::samples::{Hold, sample_argument};
 use fluctara_analytics::{FederatedAggregator, ProtocolWeights, dp as rust_dp};
-use pyo3::types::PyList;
 
 // ─── Healing Kuramoto (Lazarus Protocol) ──────────────────────────────────────────────
 
@@ -174,7 +173,7 @@ fn py_mix_environmental_soundscape(
     ))
 }
 
-/// Render one stateless granular ambience span from mono float32 material.
+/// Render a stateless mono granular ambience span into a Python `array('d')`.
 ///
 /// Mirrors `fluctara.audio.ambient_granular.render_grains` bit for bit so
 /// Python and native renders agree on every sample.
@@ -187,7 +186,7 @@ fn py_render_grains<'py>(
     seed: u64,
     start_frame: u64,
     frame_count: usize,
-) -> PyResult<Bound<'py, PyList>> {
+) -> PyResult<Bound<'py, PyAny>> {
     let mut hold = Hold::new(py);
     let samples: Vec<f32> = hold.samples(samples, "samples")?;
     let (grain_frames, overlap) = schedule;
@@ -212,7 +211,7 @@ fn py_render_grains<'py>(
             )
         })
         .map_err(PyValueError::new_err)?;
-    hold.list(&rendered)
+    hold.audio_buffer(&rendered)
 }
 
 /// Mix planar carrier PCM with a verified in-memory granular environmental bed.

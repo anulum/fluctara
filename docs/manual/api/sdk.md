@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — sdk documentation
+-->
+
 # White-Label SDK & Developer Portal
 
 This page describes the legacy white-label SDK suite and developer portal code. These are compatibility surfaces (the developer portal is in memory), not an active third-party clinical integration or a durable service credential authority. For the separate tenant-bound, hash-only service-key contract, see [Service Integration Contracts](integration-contracts.md). A service key from that contract does not authenticate these SDK routes, and an SDK key does not authenticate the service contract.
@@ -37,7 +47,7 @@ Eight embeddable widget types are available for licensed integrations:
 - `biometrics_display` — Real-time biometric readout
 - `progress_tracker` — Session history and streak tracking
 - `schedule_calendar` — Session scheduling calendar
-- `outcomes_chart` — Clinical outcome visualization
+- `outcomes_chart` — Clinical outcome visualisation
 - `patient_list` — Patient roster for clinicians
 
 ## Developer Portal
@@ -53,7 +63,7 @@ Keys are generated with a recognizable prefix (`fl_sand_` for sandbox, `fl_prod_
 | Method                                                      | Returns         | Description                                                                                                                                                                                       |
 |-------------------------------------------------------------|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `create_key(org_id, name, environment, scopes, rate_limit)` | `(APIKey, str)` | Creates a new API key. Returns the key metadata and the raw key string. `environment` is `sandbox` or `production`. `scopes` defaults to `["read"]`. `rate_limit` defaults to 1000 requests/hour. |
-| `list_keys(org_id)`                                         | `list[dict]`    | Lists all non-revoked keys for an organization.                                                                                                                                                   |
+| `list_keys(org_id)`                                         | `list[dict]`    | Lists all non-revoked keys for an organisation.                                                                                                                                                   |
 | `revoke_key(key_id)`                                        | `bool`          | Marks an existing key revoked in this portal instance. Returns false for an unknown key.                                                                                                          |
 | `validate_key(raw_key)`                                     | `APIKey | None` | Validates a raw API key against stored hashes. Updates `last_used_at` on success. Returns `None` for invalid or revoked keys.                                                                     |
 

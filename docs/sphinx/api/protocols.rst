@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — protocols documentation
+
 Clinical Protocols
 ==================
 
@@ -73,7 +81,7 @@ Endpoints
      - ``/iaf/estimate``
      - ``IAFEstimateRequest``
      - Estimate individual alpha frequency from age and traits.
-       Returns ``iaf_hz``, personalized band boundaries, and an
+       Returns ``iaf_hz``, personalised band boundaries, and an
        entrainment recommendation for the given cognitive state.
    * - POST
      - ``/iaf/from-eeg``

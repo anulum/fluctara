@@ -185,6 +185,40 @@ mod tests {
     }
 
     #[test]
+    fn smallest_supported_windows_validate() {
+        let config = FluctaraConfig {
+            window_size: 1,
+            trend_window: 2,
+            ..Default::default()
+        };
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn closest_representable_sums_straddle_weight_tolerance() {
+        // Subtracting 1.0 near this threshold produces multiples of the
+        // spacing immediately below 1.0. That spacing cannot represent 1e-9.
+        let spacing = 1.0_f64 - 1.0_f64.next_down();
+        assert_ne!((1e-9 / spacing).fract(), 0.0);
+        let acceptable = (1.0_f64 + 1e-9).next_down();
+        let rejected = acceptable.next_up();
+        let config = FluctaraConfig {
+            w_logic: acceptable,
+            w_fact: 0.0,
+            ..Default::default()
+        };
+        assert!(config.validate().is_ok());
+        assert!(
+            FluctaraConfig {
+                w_logic: rejected,
+                ..config
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
     fn invalid_window_size() {
         let c = FluctaraConfig {
             window_size: 0,

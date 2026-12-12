@@ -330,8 +330,8 @@ class TestMain:
         rc, record = self._run(monkeypatch, [])
         assert rc == 0
         assert "ALL CLEAR" in capsys.readouterr().out
-        # static gates + the plain pytest and browser gates, no Rust gates without cargo
-        assert len(record) == len(preflight.STATIC_GATES) + 2
+        # Static and focused gates followed by the plain pytest and browser gates.
+        assert len(record) == len(preflight.STATIC_GATES) + len(preflight.PYTHON_RIGOUR_GATES) + 2
         assert record[-1]["cmd"].endswith("--timeout=300")
 
     def test_first_failure_blocks_and_stops_the_chain(
@@ -350,6 +350,7 @@ class TestMain:
         rc, record = self._run(monkeypatch, ["--no-tests"])
         assert rc == 0
         assert not any("pytest" in call["cmd"] for call in record)
+        assert not any("run_notebook_examples.py" in call["cmd"] for call in record)
 
     def test_coverage_flag_swaps_in_the_coverage_gate(
         self, monkeypatch: pytest.MonkeyPatch
@@ -358,9 +359,11 @@ class TestMain:
         rc, record = self._run(monkeypatch, ["--coverage"])
         assert rc == 0
         pytest_calls = [call["cmd"] for call in record if "pytest" in call["cmd"]]
-        assert len(pytest_calls) == 2
-        assert "--cov-fail-under=99.73" in pytest_calls[0]
-        assert pytest_calls[1].endswith("--timeout=300")
+        assert len(pytest_calls) == 4
+        assert "--randomly-seed=default" in pytest_calls[0]
+        assert "--doctest-modules" in pytest_calls[1]
+        assert "--cov-fail-under=99.73" in pytest_calls[2]
+        assert pytest_calls[3].endswith("--timeout=300")
 
     def test_cargo_present_appends_the_rust_gates(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

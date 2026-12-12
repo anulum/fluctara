@@ -147,6 +147,100 @@ fn trim_scientific(s: String) -> String {
     format!("{clean_m}e{exp}")
 }
 
+/// Check whether `field` satisfies Teunis van Beelen's `EDFlib` 1.27 numeric
+/// header grammar (`edflib_is_number`, `edflib.c:2690-2796`).
+///
+/// Accepts optional leading `+`/`-`, ASCII digits with at most one decimal point
+/// and at least one mantissa digit, optional scientific exponent (`e`/`E` with
+/// optional `+`/`-` and at least one exponent digit, supported since EDFlib 1.14
+/// and permitted by the EDF+ programming guidelines), and trailing ASCII spaces
+/// only. Rejects leading or interior spaces, multiple dots or exponents,
+/// non-ASCII bytes, and bare signs or exponents.
+///
+/// ```
+/// use fluctara_signal::edf::is_edflib_number;
+/// assert!(is_edflib_number("-3200   "));
+/// assert!(is_edflib_number("-5e-6   "));
+/// assert!(!is_edflib_number(" 123"));
+/// assert!(!is_edflib_number("1e-"));
+/// ```
+pub fn is_edflib_number(field: &str) -> bool {
+    let bytes = field.as_bytes();
+    if bytes.is_empty() || !bytes.iter().all(|&b| (0x20..=0x7E).contains(&b)) {
+        return false;
+    }
+
+    let mut i = 0usize;
+    let mut has_space = false;
+    let mut digit = false;
+    let mut has_dot = false;
+    let mut has_exp = false;
+
+    if matches!(bytes[0], b'+' | b'-') {
+        i += 1;
+    }
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if matches!(b, b'e' | b'E') {
+            if !digit || has_exp || has_space {
+                return false;
+            }
+            has_exp = true;
+            digit = false;
+            i += 1;
+            break;
+        }
+        if b == b' ' {
+            if !digit {
+                return false;
+            }
+            has_space = true;
+        } else if b == b'.' {
+            if has_space || has_dot {
+                return false;
+            }
+            has_dot = true;
+        } else if b.is_ascii_digit() {
+            if has_space {
+                return false;
+            }
+            digit = true;
+        } else {
+            return false;
+        }
+        i += 1;
+    }
+
+    if has_exp {
+        if i >= bytes.len() {
+            return false;
+        }
+        if matches!(bytes[i], b'+' | b'-') {
+            i += 1;
+        }
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b == b' ' {
+                if !digit {
+                    return false;
+                }
+                has_space = true;
+            } else if b.is_ascii_digit() {
+                if has_space {
+                    return false;
+                }
+                digit = true;
+            } else {
+                return false;
+            }
+            i += 1;
+        }
+    }
+
+    digit
+}
+
 /// Format a finite floating-point scalar into at most `width` EDF ASCII bytes without
 /// truncating leading digits or collapsing small physical units (such as Volt-scale EEG)
 /// to zero.
@@ -154,7 +248,8 @@ fn trim_scientific(s: String) -> String {
 /// Prefers exact or equally-accurate fixed-point notation (for example `-3200`, `1`,
 /// `-0.00005`) for broad EDF reader compatibility, and falls back to compact scientific
 /// notation (for example `-1e7`, `-5e-6`, `-5e-7`) whenever fixed-point would overflow
-/// `width` or lose significant precision.
+/// `width` or lose significant precision. Every returned representation is verified
+/// against [`is_edflib_number`] (`EDFlib` 1.27 `edflib_is_number`).
 ///
 /// Returns an error if `val` is non-finite, `width == 0`, or no valid non-zero ASCII
 /// representation fits within `width` bytes.
@@ -172,7 +267,7 @@ pub fn format_edf_number(val: f64, width: usize) -> Result<String, String> {
 
     let mut best_fixed: Option<(f64, String)> = None;
     let consider = |best: &mut Option<(f64, String)>, cand: String| {
-        if cand.len() > width || cand.is_empty() {
+        if cand.len() > width || cand.is_empty() || !is_edflib_number(&cand) {
             return;
         }
         let Ok(parsed) = cand.parse::<f64>() else {
@@ -233,17 +328,6 @@ fn format_edf_int(val: i64, width: usize) -> Result<Vec<u8>, String> {
     Ok(edf_str(&s, width))
 }
 
-fn edf_num(val: f64, width: usize) -> Vec<u8> {
-    match format_edf_number(val, width) {
-        Ok(s) => edf_str(&s, width),
-        Err(_) => edf_str("0", width),
-    }
-}
-
-fn edf_int(val: i64, width: usize) -> Vec<u8> {
-    edf_str(&val.to_string(), width)
-}
-
 #[inline]
 fn encode_sample(sample: f64, hdr_pmin: f64, gain: f64, dmin: i16, dmax: i16) -> i16 {
     let (lo, hi) = if dmin <= dmax {
@@ -271,11 +355,23 @@ fn encode_sample(sample: f64, hdr_pmin: f64, gain: f64, dmin: i16, dmax: i16) ->
 /// `data_records.len() > 99_999_999`, or `header_bytes > 99_999_999`), non-finite
 /// or colliding `physical_min` / `physical_max` bounds in the 8-byte ASCII header,
 /// `digital_min >= digital_max`, record channel count mismatches, channel
-/// `samples_per_record` mismatches, or non-finite samples.
+/// `samples_per_record` mismatches, or non-finite samples. Never falls back to
+/// silent zero calibration headers.
 ///
-/// Uses [`format_edf_number`] for dynamic 8-byte ASCII precision and calibrates
-/// sample quantisation against the exact header-formatted physical endpoints so
-/// EDF readers round-trip values within half an `i16` LSB.
+/// Uses [`format_edf_number`] (verified against [`is_edflib_number`]) for dynamic
+/// 8-byte ASCII precision and calibrates sample quantisation against the exact
+/// header-formatted physical endpoints so EDF readers round-trip values within
+/// half an `i16` LSB.
+///
+/// ```
+/// use fluctara_signal::edf::{EDFSignal, try_write_edf};
+/// let channel = EDFSignal::new("EEG Fp1", 4);
+/// let records = vec![vec![vec![-3200.0, 0.0, 3200.0, 4000.0]]];
+/// let bytes = try_write_edf(&[channel], &records, "P", "R", "01.01.26", "12.00.00").unwrap();
+/// assert_eq!(bytes.len(), 512 + 8);
+/// assert_eq!(i16::from_le_bytes([bytes[512], bytes[513]]), i16::MIN);
+/// assert_eq!(i16::from_le_bytes([bytes[518], bytes[519]]), i16::MAX);
+/// ```
 pub fn try_write_edf(
     signals: &[EDFSignal],
     data_records: &[Vec<Vec<f64>>],
@@ -426,128 +522,6 @@ pub fn try_write_edf(
     }
 
     Ok(buf)
-}
-
-/// Serialise an EDF-style header and signed little-endian i16 sample bytes.
-///
-/// Layout is `data_records[record][channel][sample]`. Uses dynamic 8-byte ASCII
-/// precision formatting ([`format_edf_number`]) so large ranges (such as `±1e7`)
-/// and Volt-scale EEG ranges (such as `±5e-6 V`) preserve calibration scale without
-/// truncation or zero-collapse, and orders digital bounds safely so reversed endpoints
-/// never panic. Prefer [`try_write_edf`] when fail-closed error diagnostics are needed.
-///
-/// ```
-/// use fluctara_signal::edf::{EDFSignal, write_edf};
-/// let channel = EDFSignal::new("EEG Fp1", 4);
-/// let records = vec![vec![vec![-3200.0, 0.0, 3200.0, 4000.0]]];
-/// let bytes = write_edf(&[channel], &records, "P", "R", "01.01.26", "12.00.00");
-/// assert_eq!(bytes.len(), 512 + 8);
-/// assert_eq!(i16::from_le_bytes([bytes[512], bytes[513]]), i16::MIN);
-/// assert_eq!(i16::from_le_bytes([bytes[518], bytes[519]]), i16::MAX);
-/// ```
-pub fn write_edf(
-    signals: &[EDFSignal],
-    data_records: &[Vec<Vec<f64>>],
-    patient_id: &str,
-    recording_id: &str,
-    start_date: &str,
-    start_time: &str,
-) -> Vec<u8> {
-    if let Ok(bytes) = try_write_edf(
-        signals,
-        data_records,
-        patient_id,
-        recording_id,
-        start_date,
-        start_time,
-    ) {
-        return bytes;
-    }
-
-    let ns = signals.len();
-    let nr = data_records.len();
-    let header_bytes = 256 + ns * 256;
-
-    let mut buf: Vec<u8> = Vec::with_capacity(header_bytes + nr * 1024);
-
-    // Main header (256 bytes)
-    buf.extend_from_slice(&edf_str("0", 8));
-    buf.extend_from_slice(&edf_str(patient_id, 80));
-    buf.extend_from_slice(&edf_str(recording_id, 80));
-    buf.extend_from_slice(&edf_str(start_date, 8));
-    buf.extend_from_slice(&edf_str(start_time, 8));
-    buf.extend_from_slice(&edf_int(header_bytes as i64, 8));
-    buf.extend_from_slice(&edf_str("EDF+C", 44));
-    buf.extend_from_slice(&edf_int(nr as i64, 8));
-    buf.extend_from_slice(&edf_num(1.0, 8));
-    buf.extend_from_slice(&edf_int(ns as i64, 4));
-
-    let hdr_ranges: Vec<(Vec<u8>, Vec<u8>, f64, f64)> = signals
-        .iter()
-        .map(|sig| {
-            let pmin_bytes = edf_num(sig.physical_min, 8);
-            let pmax_bytes = edf_num(sig.physical_max, 8);
-            let hdr_pmin = std::str::from_utf8(&pmin_bytes)
-                .ok()
-                .and_then(|s| s.trim().parse::<f64>().ok())
-                .filter(|v| v.is_finite())
-                .unwrap_or(sig.physical_min);
-            let hdr_pmax = std::str::from_utf8(&pmax_bytes)
-                .ok()
-                .and_then(|s| s.trim().parse::<f64>().ok())
-                .filter(|v| v.is_finite())
-                .unwrap_or(sig.physical_max);
-            (pmin_bytes, pmax_bytes, hdr_pmin, hdr_pmax)
-        })
-        .collect();
-
-    // Signal headers (ns * 256 bytes, interleaved fields)
-    for sig in signals {
-        buf.extend_from_slice(&edf_str(&sig.label, 16));
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_str(&sig.transducer, 80));
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_str(&sig.dimension, 8));
-    }
-    for (pmin_bytes, _, _, _) in &hdr_ranges {
-        buf.extend_from_slice(pmin_bytes);
-    }
-    for (_, pmax_bytes, _, _) in &hdr_ranges {
-        buf.extend_from_slice(pmax_bytes);
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_int(sig.digital_min as i64, 8));
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_int(sig.digital_max as i64, 8));
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_str(&sig.prefilter, 80));
-    }
-    for sig in signals {
-        buf.extend_from_slice(&edf_int(sig.samples_per_record as i64, 8));
-    }
-    for _ in signals {
-        buf.extend_from_slice(&edf_str("", 32));
-    }
-
-    for record in data_records {
-        for ((ch, sig), &(_, _, hdr_pmin, hdr_pmax)) in
-            record.iter().zip(signals.iter()).zip(hdr_ranges.iter())
-        {
-            let gain =
-                EDFSignal::gain_for_range(hdr_pmin, hdr_pmax, sig.digital_min, sig.digital_max);
-            for &sample in ch {
-                let digital =
-                    encode_sample(sample, hdr_pmin, gain, sig.digital_min, sig.digital_max);
-                buf.extend_from_slice(&digital.to_le_bytes());
-            }
-        }
-    }
-
-    buf
 }
 
 #[cfg(test)]
@@ -723,9 +697,37 @@ mod tests {
     }
 
     #[test]
-    fn test_try_write_edf_rejects_invalid_inputs_and_write_edf_never_panics() {
+    fn test_try_write_edf_rejects_invalid_inputs_fail_closed() {
         let base = EDFSignal::new("EEG", 2);
         assert!(try_write_edf(&[], &[], "P", "R", "01.01.26", "12.00.00").is_err());
+
+        let mut nan_phys = base.clone();
+        nan_phys.physical_min = f64::NAN;
+        assert!(
+            try_write_edf(
+                &[nan_phys],
+                &[vec![vec![0.0, 1.0]]],
+                "P",
+                "R",
+                "01.01.26",
+                "12.00.00"
+            )
+            .is_err()
+        );
+
+        let mut inf_phys = base.clone();
+        inf_phys.physical_max = f64::INFINITY;
+        assert!(
+            try_write_edf(
+                &[inf_phys],
+                &[vec![vec![0.0, 1.0]]],
+                "P",
+                "R",
+                "01.01.26",
+                "12.00.00"
+            )
+            .is_err()
+        );
 
         let mut eq_phys = base.clone();
         eq_phys.physical_min = 10.0;
@@ -762,7 +764,7 @@ mod tests {
         rev_dig.digital_max = -100;
         assert!(
             try_write_edf(
-                &[rev_dig.clone()],
+                &[rev_dig],
                 &[vec![vec![0.0, 1.0]]],
                 "P",
                 "R",
@@ -771,16 +773,6 @@ mod tests {
             )
             .is_err()
         );
-        // Infallible write_edf must not panic on reversed digital bounds.
-        let fallback_bytes = write_edf(
-            &[rev_dig],
-            &[vec![vec![0.0, 1.0]]],
-            "P",
-            "R",
-            "01.01.26",
-            "12.00.00",
-        );
-        assert_eq!(fallback_bytes.len(), 512 + 4);
 
         // Non-finite sample, wrong channel count, wrong sample count rejected.
         assert!(
@@ -818,31 +810,192 @@ mod tests {
         );
     }
 
+    /// Exact test-only port of EDFlib 1.27 `edflib_atof_nonlocalized` (`edflib.c:6611-6730`)
+    /// used to verify scientific-exponent and decimal header interoperability.
+    fn edflib_atof_nonlocalized(s: &str) -> f64 {
+        fn edflib_atoi(bytes: &[u8]) -> i32 {
+            let mut i = 0usize;
+            let mut sign = 1i32;
+            let mut value = 0i32;
+            while i < bytes.len() && bytes[i] == b' ' {
+                i += 1;
+            }
+            if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+                if bytes[i] == b'-' {
+                    sign = -1;
+                }
+                i += 1;
+            }
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                value = value * 10 + ((bytes[i] - b'0') as i32) * sign;
+                i += 1;
+            }
+            value
+        }
+
+        let bytes = s.as_bytes();
+        let mut value = edflib_atoi(bytes) as f64;
+        let mut i = 0usize;
+        let mut sign = 1i32;
+        let mut dot_pos: Option<usize> = None;
+        let mut decimals = 0usize;
+        let mut exp_pos: Option<usize> = None;
+
+        while i < bytes.len() && bytes[i] == b' ' {
+            i += 1;
+        }
+        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+            if bytes[i] == b'-' {
+                sign = -1;
+            }
+            i += 1;
+        }
+        while i < bytes.len() {
+            let b = bytes[i];
+            if matches!(b, b'e' | b'E') {
+                exp_pos = Some(i);
+                break;
+            }
+            if !b.is_ascii_digit() && b != b'.' {
+                break;
+            }
+            if dot_pos.is_some() {
+                if b.is_ascii_digit() {
+                    decimals += 1;
+                } else {
+                    break;
+                }
+            }
+            if b == b'.' && dot_pos.is_none() {
+                dot_pos = Some(i);
+            }
+            i += 1;
+        }
+        if let (Some(dp), true) = (dot_pos, decimals > 0) {
+            let mut frac = (edflib_atoi(&bytes[dp + 1..]) * sign) as f64;
+            let mut denom = 1i32;
+            for _ in 0..decimals {
+                denom *= 10;
+            }
+            frac /= denom as f64;
+            value += frac;
+        }
+        if let Some(ep) = exp_pos {
+            let mut j = ep + 1;
+            let mut exp_sign = 1i32;
+            if j < bytes.len() {
+                if bytes[j] == b'+' {
+                    j += 1;
+                } else if bytes[j] == b'-' {
+                    exp_sign = -1;
+                    j += 1;
+                }
+                if j < bytes.len() {
+                    let exp_val = edflib_atoi(&bytes[j..]);
+                    for _ in 0..exp_val {
+                        if exp_sign > 0 {
+                            value *= 10.0;
+                        } else {
+                            value /= 10.0;
+                        }
+                    }
+                }
+            }
+        }
+        value
+    }
+
     #[test]
-    fn test_write_edf_header_size() {
+    fn test_is_edflib_number_and_exponent_interop_matches_edflib_1_27() {
+        for valid in [
+            "0       ", "-3200   ", "3200    ", "-1e7    ", "10000000", "1e8     ", "-5e-6   ",
+            "0.000005", "-5e-7   ", "5e-7    ", "-0.00005", "-1.23e7 ", "+1.5E+2 ",
+        ] {
+            assert!(is_edflib_number(valid), "EDFlib 1.27 must accept {valid:?}");
+        }
+
+        // Negative controls: every malformed string EDFlib 1.27 edflib_is_number rejects.
+        for invalid in [
+            "", "        ", " 123    ", "1 2     ", "1e      ", "1e-     ", "1e+     ", "e5      ",
+            "1..2    ", "1.2e3.4 ", "NaN     ", "inf     ", "1,5     ", "1e5e2   ", "+-      ",
+            ".       ", "-.      ", "1e5 2   ",
+        ] {
+            assert!(
+                !is_edflib_number(invalid),
+                "EDFlib 1.27 must reject {invalid:?}"
+            );
+        }
+
+        // Verify every 8-byte header field emitted across decimal and scientific scales passes
+        // EDFlib 1.27 edflib_is_number and decodes identically under edflib_atof_nonlocalized.
+        let cases: &[(f64, f64)] = &[
+            (-3200.0, 3200.0),
+            (-10_000_000.0, 10_000_000.0),
+            (-100_000_000.0, 100_000_000.0),
+            (-12_345_678.0, 12_345_678.0),
+            (-5e-5, 5e-5),
+            (-5e-6, 5e-6),
+            (-5e-7, 5e-7),
+        ];
+        for &(pmin, pmax) in cases {
+            let mut sig = EDFSignal::new("CH", 2);
+            sig.physical_min = pmin;
+            sig.physical_max = pmax;
+            let edf = try_write_edf(
+                &[sig],
+                &[vec![vec![pmin, pmax]]],
+                "P",
+                "R",
+                "01.01.26",
+                "12.00.00",
+            )
+            .expect("valid EDF bounds");
+            let hdr_pmin_raw = std::str::from_utf8(&edf[256 + 104..256 + 112]).unwrap();
+            let hdr_pmax_raw = std::str::from_utf8(&edf[256 + 112..256 + 120]).unwrap();
+            let hdr_dur_raw = std::str::from_utf8(&edf[244..252]).unwrap();
+            for raw in [hdr_pmin_raw, hdr_pmax_raw, hdr_dur_raw] {
+                assert!(
+                    is_edflib_number(raw),
+                    "header field {raw:?} failed EDFlib 1.27 edflib_is_number"
+                );
+                let std_parsed: f64 = raw.trim().parse().unwrap();
+                let edflib_parsed = edflib_atof_nonlocalized(raw);
+                let scale = std_parsed.abs().max(1e-30);
+                assert!(
+                    (std_parsed - edflib_parsed).abs() / scale < 1e-12,
+                    "field {raw:?}: std={std_parsed:e} != edflib={edflib_parsed:e}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_try_write_edf_header_size() {
         let signals = vec![EDFSignal::new("EEG Fp1", 256)];
         let data = vec![vec![vec![0.0; 256]]]; // 1 record, 1 channel, 256 samples
-        let buf = write_edf(
+        let buf = try_write_edf(
             &signals,
             &data,
             "Patient",
             "Recording",
             "01.01.26",
             "12.00.00",
-        );
+        )
+        .expect("valid single-channel EDF");
         // Header: 256 + 1*256 = 512 bytes
         // Data: 1 record * 1 channel * 256 samples * 2 bytes = 512 bytes
         assert_eq!(buf.len(), 512 + 512);
     }
 
     #[test]
-    fn test_write_edf_multi_channel() {
+    fn test_try_write_edf_multi_channel() {
         let signals = vec![
             EDFSignal::new("EEG Fp1", 256),
             EDFSignal::new("EEG Fp2", 256),
         ];
         let data = vec![vec![vec![0.0; 256], vec![0.0; 256]]];
-        let buf = write_edf(&signals, &data, "P", "R", "01.01.26", "12.00.00");
+        let buf = try_write_edf(&signals, &data, "P", "R", "01.01.26", "12.00.00")
+            .expect("valid multi-channel EDF");
         // Header: 256 + 2*256 = 768 bytes
         // Data: 1 record * 2 channels * 256 * 2 = 1024 bytes
         assert_eq!(buf.len(), 768 + 1024);

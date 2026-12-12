@@ -11,7 +11,7 @@ Active Sensing
 
 Active sensing is measurement that also emits physical energy. Fluctara
 therefore admits it as a composition of an existing intervention IR, device
-capability revision, qualification claim, authorization, consent revision,
+capability revision, qualification claim, authorisation, consent revision,
 emission budget, acquisition window, calibration evidence, interference
 decision, and stop policy. An active sensor cannot enter the runtime as a
 passive ``SignalFrame`` alone.

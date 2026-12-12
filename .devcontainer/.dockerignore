@@ -1,0 +1,2 @@
+# The image build only copies from the pinned Python stage.
+*

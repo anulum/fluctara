@@ -1,46 +1,36 @@
 {
-  "measured_at": "2026-12-06T09:23:20.354819+00:00",
+  "measured_at": "2026-12-10T16:31:01.793806+00:00",
   "host": "aaarthuus",
   "platform": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39",
   "processor": "11th Gen Intel(R) Core(TM) i5-11600K @ 3.90GHz",
   "python": "3.12.16",
-  "numpy": "2.5.3",
+  "numpy": "2.5.5",
   "brainflow": "5.24.0",
   "cpu_affinity": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11
+    10
   ],
-  "isolation": "loaded-workstation local regression observation (nice -n 19)",
+  "isolation": "Single logical CPU 10, niceness 10, adjacent baseline and candidate runs on shared workstation",
   "load_before": [
-    7.18017578125,
-    5.59375,
-    4.69677734375
+    17.7109375,
+    20.9921875,
+    16.9208984375
   ],
   "load_after": [
-    6.7890625,
-    5.6572265625,
-    4.76171875
+    14.611328125,
+    19.73681640625,
+    16.73583984375
   ],
-  "source_revision": "7358b021069b042527571311beaf74735e6f5485",
+  "source_revision": "75faba025ce8640098004d51dbe491ff686daf47",
   "source_tree_clean": false,
   "source_sha256": {
-    "benchmarks/benchmark_device_bench.py": "2bdf147e5d3f0ce6f96c95db79b34be89460275bf8ed8e02f60586db85d96733",
+    "benchmarks/benchmark_device_bench.py": "0629694baa324fabf5fc604422c63d23bace4bc39abbd01a071adecdb19ac9f7",
     "src/fluctara/contracts/device_bench.py": "2dce5c24472f8b1df1e9ca6ca501851cf4b29fe33ff32f875fb1018d700a972c",
     "src/fluctara/devices/bench/capture.py": "d5ab287c50514ddb37fdfb4286ddc58fa1bf26ef2aacd2b747cd2ea0fece2117",
     "src/fluctara/devices/bench/evaluate.py": "667ca83473a96d8a40c3215087f80b0faa8045ff07276c1f32ca172d01faf12d",
     "src/fluctara/devices/bench/measure.py": "fba0be866f44723beb5526f8c8d77f28822156185962311248c35c30cf0e7385",
     "src/fluctara/devices/bench/replay.py": "0aafe0073cc45c202c66d6de7258213d7c319180355a4a6ff22fefb49dad5907",
-    "src/fluctara/devices/neuro/brainflow_adapter.py": "e74ff48a45dd6127397ca53bf53be64bfcf6264688282ed4a604ac2972695578",
+    "src/fluctara/devices/exg_montage.py": "f4b7b42c93daba26706c5156e3e2640c5bbfac3d95e7103bd3723697a06afe87",
+    "src/fluctara/devices/neuro/brainflow_adapter.py": "29f7fde46676d4559cdc3eee04aec843d87ac4bde30ba99569592cae5b1cc0e0",
     "fluctara-rs/crates/fluctara-types/src/device_bench.rs": "21028f9f8d4b8db1e52123c2785be48ab00e21918bb91b9b2c3cb5316033ee3e",
     "fluctara-rs/crates/fluctara-types/benches/types_bench.rs": "26fa5fc9367c33b60ffddc329451ddd545573e25c5d3ed15ac5ae3ebc2df74e4"
   },
@@ -59,83 +49,83 @@
     "stages": {
       "parse_capture": {
         "samples_s": [
-          0.35843721,
-          0.327520876,
-          0.331666803,
-          0.349982686,
-          0.352545399
+          0.432525571,
+          0.540847271,
+          0.399592486,
+          0.413648662,
+          0.416616267
         ],
-        "median_s": 0.349982686,
-        "min_s": 0.327520876,
-        "max_s": 0.35843721
+        "median_s": 0.416616267,
+        "min_s": 0.399592486,
+        "max_s": 0.540847271
       },
       "replay": {
         "samples_s": [
-          2.890595375,
-          2.575256979,
-          2.876654085,
-          2.648708753,
-          2.657901298
+          3.662360067,
+          3.164851673,
+          2.928305289,
+          2.971474716,
+          3.269021901
         ],
-        "median_s": 2.657901298,
-        "min_s": 2.575256979,
-        "max_s": 2.890595375
+        "median_s": 3.164851673,
+        "min_s": 2.928305289,
+        "max_s": 3.662360067
       },
       "receipt": {
         "samples_s": [
-          4.184541408,
-          3.733739461,
-          4.405088315,
-          3.722211233,
-          4.240782278
+          4.823060765,
+          4.654964987,
+          4.291264812,
+          4.342775848,
+          5.82944813
         ],
-        "median_s": 4.184541408,
-        "min_s": 3.722211233,
-        "max_s": 4.405088315
+        "median_s": 4.654964987,
+        "min_s": 4.291264812,
+        "max_s": 5.82944813
       },
       "evaluate": {
         "samples_s": [
-          0.757243819,
-          0.704701413,
-          0.702747379,
-          0.77120707,
-          0.951095149
+          1.001800549,
+          0.832537795,
+          0.927365992,
+          0.94770448,
+          1.348373882
         ],
-        "median_s": 0.757243819,
-        "min_s": 0.702747379,
-        "max_s": 0.951095149
+        "median_s": 0.94770448,
+        "min_s": 0.832537795,
+        "max_s": 1.348373882
       },
       "parse_record": {
         "samples_s": [
-          0.000244289,
-          0.000139003,
-          0.000151055,
-          0.000154472,
-          0.000233318
+          0.000178136,
+          0.000154723,
+          0.000175141,
+          0.000174419,
+          0.000292946
         ],
-        "median_s": 0.000154472,
-        "min_s": 0.000139003,
-        "max_s": 0.000244289
+        "median_s": 0.000175141,
+        "min_s": 0.000154723,
+        "max_s": 0.000292946
       }
     },
     "record_verdict": "incomplete"
   },
   "rust_results": {
     "capture_fixture": {
-      "median_s": 2.1423098585858584e-05,
-      "mean_s": 2.211102312459363e-05
+      "median_s": 4.261370863913353e-05,
+      "mean_s": 4.391674836380215e-05
     },
     "record_fixture": {
-      "median_s": 1.5970005616483882e-05,
-      "mean_s": 1.6387070763029497e-05
+      "median_s": 3.106866762862797e-05,
+      "mean_s": 3.06663755410018e-05
     },
     "inventory_fixture": {
-      "median_s": 2.3992137803643727e-06,
-      "mean_s": 2.4346185861485893e-06
+      "median_s": 3.664222043634355e-06,
+      "mean_s": 3.906301987187833e-06
     },
     "long_capture": {
-      "median_s": 0.2206059973333333,
-      "mean_s": 0.21964812296666664
+      "median_s": 0.34640072975,
+      "mean_s": 0.33209539555
     }
   }
 }

@@ -14,7 +14,7 @@ host application that supplies biometric coherence. It needs no Fluctara HTTP
 server, database, or device connection. It returns a proposed entrainment
 beat; the host owns signal acquisition, consent, audio rendering, output
 limits, stop controls, and lifecycle. This interface alone does not qualify a
-device, establish a clinical indication, or authorize treatment.
+device, establish a clinical indication, or authorise treatment.
 
 Feed a reading
 --------------
@@ -44,10 +44,10 @@ stream or a safety certification.
 Other session operations
 ------------------------
 
-``observe_stream(channels, sample_rate)`` accepts equal-rate, multi-channel EEG
-samples, conditions them through ``fluctara.normalisation``, derives a
+``observe_stream(channels, sample_rate)`` accepts equal-rate EEG samples as one
+sequence or NumPy array per channel, conditions them through ``fluctara.normalisation``, derives a
 quality-weighted phase-coherence estimate, and then calls ``observe``. This
-path imports NumPy, SciPy, and the normalisation layer lazily; hosts that
+path imports SciPy and the normalisation layer lazily; hosts that
 supply coherence directly need not invoke it. The host remains responsible
 for acquisition quality, sample-rate provenance, and whether EEG-derived
 coherence is appropriate for its use.

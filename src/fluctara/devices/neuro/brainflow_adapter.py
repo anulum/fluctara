@@ -64,6 +64,12 @@ from fluctara.devices.errors import (
     DeviceNotIntegratedError,
     LocalHardwareRuntimeRequiredError,
 )
+from fluctara.devices.exg_montage import (
+    EXG_DESCRIPTOR_KEYS,
+    BrainFlowExgMontage,
+    ExgModality,
+    apply_brainflow_exg_montage,
+)
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
 try:
@@ -634,24 +640,15 @@ def _extract_channel_rows(raw: object) -> list[int]:
     return []
 
 
-def parse_brainflow_descriptor(
-    preset: int,
+def _descriptor_rate(
     descr: Mapping[str, Any],
-    fallback_rate_hz: float = 0.0,
-    *,
-    board_id: int | None = None,
-    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
-) -> BrainFlowPresetLayout | None:
-    """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
-
-    Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
-    catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
-    cited unit, and only with a citation. Rows that do not stream are listed in
-    :attr:`BrainFlowPresetLayout.refused`. If ``installed_version`` (by default the installed
-    BrainFlow) is not :data:`AUDITED_BRAINFLOW_VERSION`, a catalogued board has no layout at all.
-    """
+    fallback_rate_hz: float,
+    board_id: int | None,
+    installed_version: str | None,
+) -> float | None:
+    """Resolve a rate only for descriptors whose board version permits streaming."""
     if board_id in CATALOGUED_ROW_CITATIONS and installed_version != AUDITED_BRAINFLOW_VERSION:
-        # Units proved for one release say nothing about another: no row streams.
+        # Units proved for one release say nothing about another.
         return None
     raw_rate = descr.get("sampling_rate", fallback_rate_hz)
     rate_hz = (
@@ -662,7 +659,31 @@ def parse_brainflow_descriptor(
         and float(raw_rate) > 0.0
         else fallback_rate_hz
     )
-    if rate_hz <= 0.0:
+    return rate_hz if rate_hz > 0.0 else None
+
+
+def parse_brainflow_descriptor(
+    preset: int,
+    descr: Mapping[str, Any],
+    fallback_rate_hz: float = 0.0,
+    *,
+    board_id: int | None = None,
+    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
+    exg_montage: Mapping[int, ExgModality] | None = None,
+) -> BrainFlowPresetLayout | None:
+    """Convert one BrainFlow board descriptor mapping into a :class:`BrainFlowPresetLayout`.
+
+    Impedance and battery rows stream only when ``board_id`` has a cited unit for them. A
+    catalogued board (one in :data:`CATALOGUED_ROW_CITATIONS`) streams each generic row in its
+    cited unit, and only with a citation. Rows that do not stream are listed in
+    :attr:`BrainFlowPresetLayout.refused`. If ``installed_version`` (by default the installed
+    BrainFlow) is not :data:`AUDITED_BRAINFLOW_VERSION`, a catalogued board has no layout at all.
+
+    ``exg_montage`` assigns an advertised ExG modality to a shared physical row
+    after the version and unit checks. It preserves the row's samples and unit.
+    """
+    rate_hz = _descriptor_rate(descr, fallback_rate_hz, board_id, installed_version)
+    if rate_hz is None:
         return None
 
     row_indices: list[int] = []
@@ -722,6 +743,17 @@ def parse_brainflow_descriptor(
             continue
         take(rows, sourced.modality, sourced.measure_id, sourced.unit_ucum, sourced.not_reported)
 
+    if exg_montage:
+        advertised_rows = {
+            modality: _extract_channel_rows(descr.get(key))
+            for modality, key in EXG_DESCRIPTOR_KEYS.items()
+        }
+        channels = apply_brainflow_exg_montage(
+            row_indices, channels, exg_montage, advertised_rows, sites
+        )
+        modalities = list(
+            dict.fromkeys(channel.channel_id.split(".", 1)[0] for channel in channels)
+        )
     if not row_indices:
         return None
 
@@ -771,25 +803,8 @@ def not_reported_quality(
     return quality
 
 
-def describe_brainflow_presets(
-    board_id: int,
-    *,
-    fallback_rate_hz: float = 0.0,
-    presets: Collection[int] | None = None,
-    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
-) -> list[BrainFlowPresetLayout]:
-    """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
-
-    Preset ``0`` (default) is always retained when present. Additional presets
-    (auxiliary / ancillary) are included whenever they introduce at least one
-    modality not already covered by an earlier preset, so boards such as Muse 2/S
-    and EmotiBit stream all native modalities while boards whose default preset is
-    already complete (such as ``SYNTHETIC_BOARD``) do not emit duplicate streams.
-    ``presets``, when given, keeps only those presets (a replay streams the presets it has
-    recordings for).
-    """
-    if not HAS_BRAINFLOW:
-        return []
+def _board_presets(board_id: int, presets: Collection[int] | None) -> list[int]:
+    """Discover the board presets in default-first order and apply the replay filter."""
     raw_presets: list[int] = [0]
     try:
         candidate = BoardShim.get_board_presets(board_id)
@@ -801,6 +816,36 @@ def describe_brainflow_presets(
     if presets is not None:
         raw_presets = [preset for preset in raw_presets if preset in presets]
 
+    return raw_presets
+
+
+def describe_brainflow_presets(
+    board_id: int,
+    *,
+    fallback_rate_hz: float = 0.0,
+    presets: Collection[int] | None = None,
+    installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
+    exg_montage: BrainFlowExgMontage | None = None,
+) -> list[BrainFlowPresetLayout]:
+    """Query BrainFlow dynamically for every distinct-modality preset of ``board_id``.
+
+    Preset ``0`` (default) is always retained when present. Additional presets
+    (auxiliary / ancillary) are included whenever they introduce at least one
+    modality not already covered by an earlier preset, so boards such as Muse 2/S
+    and EmotiBit stream all native modalities while boards whose default preset is
+    already complete (such as ``SYNTHETIC_BOARD``) do not emit duplicate streams.
+    ``presets``, when given, keeps only those presets (a replay streams the presets it has
+    recordings for). An explicit ``exg_montage`` keeps its named presets when the
+    descriptor admits the requested assignments.
+
+    Raises
+    ------
+    ValueError
+        The montage names an unavailable preset or an unsupported row assignment.
+    """
+    if not HAS_BRAINFLOW:
+        return []
+    raw_presets = _board_presets(board_id, presets)
     layouts: list[BrainFlowPresetLayout] = []
     covered_modalities: set[str] = set()
     for preset in raw_presets:
@@ -816,15 +861,27 @@ def describe_brainflow_presets(
             continue
         if not isinstance(descr, Mapping):
             continue
+        assignments = exg_montage.for_preset(preset) if exg_montage is not None else None
         layout = parse_brainflow_descriptor(
-            preset, descr, fallback_rate_hz, board_id=board_id, installed_version=installed_version
+            preset,
+            descr,
+            fallback_rate_hz,
+            board_id=board_id,
+            installed_version=installed_version,
+            exg_montage=assignments,
         )
         if layout is None:
             continue
         new_modalities = set(layout.modalities) - covered_modalities
-        if preset == 0 or new_modalities:
+        if preset == 0 or new_modalities or assignments:
             layouts.append(layout)
             covered_modalities.update(layout.modalities)
+    if exg_montage is not None:
+        unavailable = {entry.preset for entry in exg_montage.root} - {
+            layout.preset for layout in layouts
+        }
+        if unavailable:
+            raise ValueError("BrainFlow ExG montage names an unavailable preset")
     return layouts
 
 
@@ -838,6 +895,7 @@ class BrainFlowAdapter:
         poll_interval_s: float | None = None,
         playback: BrainFlowPlayback | None = None,
         installed_version: str | None = INSTALLED_BRAINFLOW_VERSION,
+        exg_montage: BrainFlowExgMontage | None = None,
     ) -> None:
         """Prepare an unconnected, non-streaming adapter for ``device_info``.
 
@@ -856,6 +914,8 @@ class BrainFlowAdapter:
         installed_version
             The BrainFlow release to check the audited units against; by default the
             installed one (:data:`INSTALLED_BRAINFLOW_VERSION`).
+        exg_montage
+            Optional assignments for shared ExG channels on this connection.
 
         Raises
         ------
@@ -873,6 +933,7 @@ class BrainFlowAdapter:
             )
         self._info = device_info
         self._playback = playback
+        self._exg_montage = exg_montage
         self._installed_version = installed_version
         self._configured_poll_interval_s = poll_interval_s
         self._active_poll_interval_s = (
@@ -1309,6 +1370,7 @@ class BrainFlowAdapter:
             fallback_rate_hz=float(self._info.sample_rate),
             presets=None if self._playback is None else set(self._playback.files),
             installed_version=self._installed_version,
+            exg_montage=self._exg_montage,
         )
         if layouts:
             return layouts

@@ -13,6 +13,7 @@ import copy
 import json
 import runpy
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -67,6 +68,100 @@ def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> N
     ]
     assert len(rust_audits) == 1
     assert rust_audits[0] == {"run": "cd fluctara-rs && cargo audit"}
+
+
+def test_code_scanning_and_dependency_review_run_for_public_events_only() -> None:
+    """Keep both hosted scans behind the public visibility check."""
+    policy = inventory.load_ci_workflow_policy()
+    workflow = inventory.workflow_path_for_job("codeql")
+    jobs = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+    coordinator = inventory.REPOSITORY_ROOT / policy["coordinator"]
+    callers = yaml.load(coordinator.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+    assert callers["security"]["permissions"] == {"contents": "read", "security-events": "write"}
+    for name in ("codeql", "dependency-review"):
+        assert name in policy["optional_jobs"]
+        assert jobs[name]["if"] == "toJSON(github.event.repository.private) == 'false'"
+        assert "continue-on-error" not in jobs[name]
+    assert jobs["codeql"]["permissions"] == callers["security"]["permissions"]
+    assert jobs["dependency-review"]["permissions"] == {"contents": "read"}
+    assert jobs["codeql"]["strategy"]["matrix"]["include"] == [
+        {"language": "python", "source-root": "."},
+        {"language": "rust", "source-root": "fluctara-rs"},
+        {"language": "actions", "source-root": "."},
+    ]
+    _, review_pr, review_push = jobs["dependency-review"]["steps"]
+    assert review_pr["if"] == "github.event_name == 'pull_request'"
+    assert review_push["with"]["base-ref"] == "${{ github.event.before }}"
+    assert review_push["with"]["head-ref"] == "${{ github.sha }}"
+
+
+def test_rust_dependency_policy_runs_without_suppressions() -> None:
+    """Require the locked default graph and verify that CI pins the scanner."""
+    root = inventory.REPOSITORY_ROOT
+    workflow = inventory.workflow_path_for_job("rust-dependency-policy")
+    job = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"][
+        "rust-dependency-policy"
+    ]
+    assert "if" not in job and "continue-on-error" not in job
+    installer, scan = job["steps"][-2:]
+    assert "0.22.3" in installer["run"]
+    assert installer["run"].index("sha256sum --check") < installer["run"].index("tar -xzf")
+    assert scan == {
+        "name": "Check dependencies for the default Rust feature set",
+        "working-directory": "fluctara-rs",
+        "run": "cargo deny --locked check",
+    }
+
+    policy = tomllib.loads((root / "fluctara-rs/deny.toml").read_text(encoding="utf-8"))
+    assert policy["graph"] == {"all-features": False}
+    assert policy["advisories"] == {"unmaintained": "all", "unsound": "all", "yanked": "deny"}
+    assert policy["bans"] == {
+        "multiple-versions": "warn",
+        "wildcards": "deny",
+        "allow-wildcard-paths": True,
+    }
+    assert policy["sources"] == {"unknown-registry": "deny", "unknown-git": "deny"}
+
+
+def test_runtime_image_security_uses_the_built_image_and_a_fresh_db() -> None:
+    """Bind the public workflow, SBOM and vulnerability gate to one runner image."""
+    path = inventory.workflow_path_for_job("runtime-image")
+    workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert workflow["on"] == {
+        "push": {"branches": ["main"], "tags": ["v*"]},
+        "workflow_dispatch": "",
+    }
+    assert workflow["permissions"] == {"contents": "read"}
+    job = workflow["jobs"]["runtime-image"]
+    assert job["if"] == "toJSON(github.event.repository.private) == 'false'"
+    assert job["runs-on"] == "ubuntu-26.04"
+    assert job["env"] == {"IMAGE": "fluctara-runtime:${{ github.sha }}"}
+    assert "continue-on-error" not in job
+
+    _, checkout, build, install, sbom, upload, scan = job["steps"]
+    assert checkout["with"] == {"persist-credentials": "false"}
+    assert 'docker buildx build --load --file Dockerfile --tag "$IMAGE" .' in build["run"]
+    assert "docker image inspect" in build["run"]
+    assert "0.77.0" in install["run"]
+    assert install["run"].index("sha256sum --check --strict") < install["run"].index("tar -xzf")
+
+    assert sbom["run"].index("image --download-db-only") < sbom["run"].index("--skip-db-update")
+    assert "--format cyclonedx" in sbom["run"]
+    for step in (sbom, scan):
+        script = step["run"]
+        assert "continue-on-error" not in step and "if" not in step
+        assert '--cache-dir "$RUNNER_TEMP/trivy-cache"' in script
+        assert "--image-src docker --skip-db-update --scanners vuln" in script
+        assert script.rstrip().endswith('"$IMAGE"')
+
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"]["name"] == "runtime-image-sbom"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["path"].splitlines() == [
+        "${{ runner.temp }}/fluctara-image.cdx.json",
+        "${{ runner.temp }}/fluctara-image-id.txt",
+    ]
+    assert "--ignore-unfixed --severity HIGH,CRITICAL --exit-code 1" in scan["run"]
 
 
 def _policy() -> WorkflowPolicy:
@@ -127,6 +222,11 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - env:
           CATEGORY_RESULTS: ${{ toJSON(needs) }}
         run: |
@@ -148,6 +248,11 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@{_ACTION_SHA}
 """,
         encoding="utf-8",
@@ -165,6 +270,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
       - uses: actions/checkout@{_ACTION_SHA}
 """,
         encoding="utf-8",
@@ -183,17 +293,39 @@ def _activate_fixture(root: Path, policy: WorkflowPolicy, monkeypatch: pytest.Mo
     monkeypatch.setattr(modularity, "REPOSITORY_ROOT", root)
 
 
+def test_runner_audit_requires_the_public_event_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject missing visibility checks even in standalone workflows."""
+    policy = _policy()
+    _activate_fixture(tmp_path, policy, monkeypatch)
+    pages = tmp_path / ".github/workflows/pages.yml"
+    pages.write_text(
+        pages.read_text().replace(
+            "        if: toJSON(github.event.repository.private) == 'false'\n", ""
+        )
+    )
+    assert any(
+        "job deploy must start with public-only runner egress auditing" in error
+        for error in modularity.audit_ci_workflow_modularity(policy)
+    )
+
+
 def test_live_inventory_is_complete_unique_bounded_and_green(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Require the real coordinator, reusable categories and Pages owner to pass."""
+    """Require the real coordinator, reusable categories and standalone workflows to pass."""
     policy = inventory.load_ci_workflow_policy()
     jobs = [job for category in policy["categories"] for job in category["jobs"]]
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 33
-    assert len(policy["standalone_workflows"]) == 1
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 38
+    assert len(policy["standalone_workflows"]) == 6
+    assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
+    assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
+    assert inventory.workflow_path_for_job("rust-coverage").name == "rust-validation.yml"
+    assert inventory.workflow_path_for_job("runtime-image").name == "image-security.yml"
     flow = policy["artifact_flows"][0]
     assert "studio-export-qualification" in flow["producer_jobs"]
     # Fourteen coverage shards plus the PostgreSQL, compiled-runtime and Studio files.
@@ -226,10 +358,26 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
         inventory.workflow_path_for_job("browser-fixture-lifetime").name
         == "ci-integration-runtime.yml"
     )
+    assert inventory.workflow_path_for_job("python-compatibility").name == "ci-unit-quality.yml"
+    assert (
+        inventory.workflow_path_for_job("python-dependency-canary").name == "dependency-canary.yml"
+    )
+    assert (
+        inventory.workflow_path_for_job("compiled-decoder-properties").name
+        == "defensive-testing.yml"
+    )
+    assert inventory.workflow_path_for_job("mutation-ratchet").name == "defensive-testing.yml"
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
-    assert paths[-1].name == "pages.yml"
+    assert [path.name for path in paths[-6:]] == [
+        "image-security.yml",
+        "dependency-canary.yml",
+        "dependency-review.yml",
+        "defensive-testing.yml",
+        "rust-validation.yml",
+        "pages.yml",
+    ]
     assert len(inventory.reusable_workflow_paths()) == 9
     with pytest.raises(KeyError):
         inventory.workflow_path_for_job("unknown-job")
@@ -518,13 +666,7 @@ def test_audit_refuses_malformed_job_surfaces(
             encoding="utf-8",
         )
     elif mutation == "category-job":
-        category.write_text(
-            category.read_text().replace(
-                "  unit:\n    runs-on: ubuntu-latest\n    steps:\n"
-                f"      - uses: actions/checkout@{_ACTION_SHA}\n",
-                "  unit: scalar\n",
-            )
-        )
+        category.write_text(category.read_text().split("jobs:\n", 1)[0] + "jobs:\n  unit: scalar\n")
     elif mutation == "caller":
         coordinator.write_text(
             coordinator.read_text().replace(

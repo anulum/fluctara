@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Scheduled program decoder properties and mutation qualification
+name: Defensive Testing
+
+on:
+  schedule:
+    - cron: "23 6 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compiled-decoder-properties:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install the locked Python qualification environment
+        run: >-
+          pip install --require-hashes -r requirements-ci-py3.12.txt
+          -r requirements-ci-defensive-testing-py3.12.txt -r requirements-ci-typing-py3.12.txt
+      - name: Install the real native decoder
+        run: |
+          maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out native
+          pip install --no-deps native/*.whl
+      - name: Check generated compiler and native decoder cases
+        env:
+          PYTHONPATH: src:.
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          mypy --strict tools/qualification/test_compiled_decoder_properties.py
+          pytest -q tools/qualification/test_compiled_decoder_properties.py --hypothesis-show-statistics
+
+  mutation-ratchet:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: 1.100.1
+      - name: Install the pinned mutation tools
+        run: |
+          pip install --require-hashes -r requirements-ci-py3.12.txt -r requirements-ci-defensive-testing-py3.12.txt
+          cargo install --locked cargo-mutants --version 27.1.0
+      - name: Test mutations in the embedded Python contract
+        run: |
+          mutmut run --max-children 2
+          mutmut export-cicd-stats
+      - name: Test mutations in the Rust configuration validation
+        working-directory: fluctara-rs
+        run: |
+          result=0
+          cargo mutants --in-place --cargo-arg=--locked --package fluctara-types \
+            --file 'crates/fluctara-types/src/config.rs' --timeout 40 || result=$?
+          # Exit 2 reports surviving mutants. The ratchet scores them below.
+          if [[ "$result" != 0 && "$result" != 2 ]]; then
+            exit "$result"
+          fi
+      - name: Require the measured mutation scores
+        run: |
+          mypy --strict tools/mutation_ratchet.py
+          python tools/mutation_ratchet.py tools/mutation_baseline.json mutants/mutmut-cicd-stats.json \
+            fluctara-rs/mutants.out/outcomes.json
+      - name: Retain the mutation outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: defensive-mutation-outcomes
+          path: |
+            mutants/mutmut-cicd-stats.json
+            fluctara-rs/mutants.out/outcomes.json
+            fluctara-rs/mutants.out/missed.txt
+          retention-days: 14

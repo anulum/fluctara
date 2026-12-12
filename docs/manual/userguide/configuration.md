@@ -133,7 +133,7 @@ These defaults are applied by `create_app()`. The purchase budgets can be overri
 | Rate limit                                              | 30 req/60s               | Applied to `/api/v1/audio/*` endpoints                          |
 | `FLUCTARA_PURCHASE_RATE_LIMIT_REQUESTS`                 | 10 req/300s per client   | Shared by guest checkout creation, form checkout, and recovery  |
 | `FLUCTARA_PURCHASE_GLOBAL_RATE_LIMIT_REQUESTS`          | 100 req/300s per process | Aggregate guest checkout and recovery budget                    |
-| `FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS`        | 60 req/60s per client    | Shared by passwordless download authorization and byte delivery |
+| `FLUCTARA_PURCHASE_DELIVERY_RATE_LIMIT_REQUESTS`        | 60 req/60s per client    | Shared by passwordless download authorisation and byte delivery |
 | `FLUCTARA_PURCHASE_DELIVERY_GLOBAL_RATE_LIMIT_REQUESTS` | 600 req/60s per process  | Aggregate protected-delivery budget                             |
 | Body size limit                                         | 1 MB                     | Maximum request body size                                       |
 | HSTS                                                    | Enabled                  | Strict-Transport-Security header                                |
