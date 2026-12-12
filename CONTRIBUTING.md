@@ -328,6 +328,9 @@ with Sigstore, attests the same subjects and retains the files and bundles
 as `fluctara-signed-release` for 14 days. Manual dispatch stops before signing.
 Publishing packages and attaching release assets are separate operations.
 
+The comparison job records the SHA-256 digest of each source inventory
+in `SBOM.sha256` and appends the digest of that file to `SHA256SUMS`.
+Retain both manifests. Set `SOURCE` to the absolute path of the clean checkout at the verified commit.
 Verify the files from a signed run in a clean directory. Obtain `TAG` and
 `COMMIT` independently from the approved release record. Use the complete
 tag name including `v` and the full commit SHA. Retain the matching
@@ -338,7 +341,7 @@ set -euo pipefail
 repo=anulum/fluctara
 workflow="$repo/.github/workflows/release-packaging.yml"
 ref="refs/tags/${TAG:?}"
-for file in SHA256SUMS *.whl *.tar.gz; do
+for file in SHA256SUMS SBOM.sha256 *.whl *.tar.gz; do
   gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
     --signer-workflow "$workflow" --source-ref "$ref" \
     --source-digest "${COMMIT:?}" --deny-self-hosted-runners
@@ -347,7 +350,11 @@ for file in SHA256SUMS *.whl *.tar.gz; do
     --cert-oidc-issuer https://token.actions.githubusercontent.com
 done
 sha256sum --strict --check SHA256SUMS
+manifest="$PWD/SBOM.sha256"
+(cd "${SOURCE:?}" && sha256sum --strict --check "$manifest")
 ```
+
+See the [release evidence procedure](docs/trust/release-evidence.md) for the lifecycle and advisory archive.
 
 Reject a missing subject, a mismatched digest or a signature from another
 workflow or ref. A local rebuild establishes byte equality only. Assess

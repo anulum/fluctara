@@ -15,6 +15,11 @@ Fluctara — Backend security policy
 Only the release deployed at api.fluctara.com (the latest tagged release, cut from `main`) receives security fixes. Earlier
 releases are replaced by the next release, never patched in place.
 
+[Release evidence](docs/trust/release-evidence.md) identifies the application as `pkg:pypi/fluctara` with its release version.
+The lifecycle record distinguishes publication from the confirmed end of support for a previous deployment.
+A public advisory includes a paired CSAF VEX document for the same version.
+An empty advisory list makes no claim about product impact.
+
 ## Reporting a vulnerability
 
 E-mail **protoscience@anulum.li** with the subject `[security] fluctara`, a description, the affected route or file

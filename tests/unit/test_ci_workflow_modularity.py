@@ -362,7 +362,11 @@ def test_only_verified_rebuilds_can_reach_release_signing() -> None:
         "aarch64",
     ]
     assert "permissions" not in compare
-    assert compare["steps"][-2]["run"] == "bash tools/compare_release_builds.sh inputs release"
+    assert compare["steps"][-3]["run"] == "bash tools/compare_release_builds.sh inputs release"
+    binding = compare["steps"][-2]["run"]
+    assert 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"' in binding
+    assert "docs/trust/sbom/*.cdx.json docs/trust/sbom/rust/*.cdx.json" in binding
+    assert "sha256sum -- SBOM.sha256 >> SHA256SUMS" in binding
     assert compare["steps"][-1]["id"] == "verified"
     assert compare["outputs"]["artifact-id"] == "${{ steps.verified.outputs.artifact-id }}"
     signer = jobs["sign-release"]
@@ -412,6 +416,7 @@ def test_only_verified_rebuilds_can_reach_release_signing() -> None:
         == [
             "release/*.whl",
             "release/*.tar.gz",
+            "release/SBOM.sha256",
             "release/SHA256SUMS",
         ]
     )

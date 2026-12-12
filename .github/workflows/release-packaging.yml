@@ -144,6 +144,13 @@ jobs:
           path: inputs
       - name: Require every distribution to match its independent rebuild
         run: bash tools/compare_release_builds.sh inputs release
+      - name: Bind the source inventories to the compared release
+        run: |
+          export LC_ALL=C
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sha256sum -- docs/trust/sbom/*.cdx.json docs/trust/sbom/rust/*.cdx.json > release/SBOM.sha256
+          cd release
+          sha256sum -- SBOM.sha256 >> SHA256SUMS
       - name: Retain fluctara-verified-release
         id: verified
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -186,11 +193,11 @@ jobs:
           export LC_ALL=C
           files=(*.whl *.tar.gz)
           test "${#files[@]}" = 15
-          sha256sum -- "${files[@]}" | cmp - SHA256SUMS
+          sha256sum -- "${files[@]}" SBOM.sha256 | cmp - SHA256SUMS
       - name: Sign and verify each file with Sigstore
         uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
         with:
-          inputs: release/*.whl release/*.tar.gz release/SHA256SUMS
+          inputs: release/*.whl release/*.tar.gz release/SBOM.sha256 release/SHA256SUMS
           verify: true
           verify-cert-identity: >-
             https://github.com/anulum/fluctara/.github/workflows/release-packaging.yml@${{ github.ref }}
@@ -203,13 +210,14 @@ jobs:
           subject-path: |
             release/*.whl
             release/*.tar.gz
+            release/SBOM.sha256
             release/SHA256SUMS
       - name: Collect the provenance bundle and check each signature is present
         env:
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
           test -s "$BUNDLE"
-          for file in release/*.whl release/*.tar.gz release/SHA256SUMS; do
+          for file in release/*.whl release/*.tar.gz release/SBOM.sha256 release/SHA256SUMS; do
             test -s "$file.sigstore.json"
           done
           cp -- "$BUNDLE" release/provenance.jsonl
