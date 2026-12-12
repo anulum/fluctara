@@ -323,7 +323,7 @@ none yet.
 | `sessions/` | Autonomous session orchestrator — state machine for end-to-end entrainment. |
 | `protocols/` | Entrainment protocols: clinical generators, breath pacing, templates and circadian timing. |
 | `protocol_compiler/` | Pure deterministic protocol-package compiler. |
-| `protocolgen/` | — |
+| `protocolgen/` | Generate staged session plans from profiles or shared templates and summarise outcomes. |
 | `programmes/` | Programme catalogue, build, and offline authenticity services. |
 | `entrainment/` | Entrainment protocol catalogue queries and caller-driven session state runner. |
 | `evs/` | Entrainment Verification Score processing for streaming EEG. |

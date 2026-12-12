@@ -241,8 +241,8 @@ markers = [
 ]
 
 [tool.interrogate]
-# Measured on the production package including the clinicalcert contracts.
-fail_under = 83.986222
+# Measured on the production package including the protocol generator and blueprint routes.
+fail_under = 84.177658
 
 [tool.importlinter]
 root_package = "fluctara"

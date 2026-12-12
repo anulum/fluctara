@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
@@ -35,7 +35,7 @@ from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import fits_wav, wav_content_length
 from fluctara.generation import multi_carrier_audio as carriers_audio
 from fluctara.generation import multi_channel_audio as channels_audio
-from fluctara.protocolgen.blueprints import BlueprintGenerator
+from fluctara.protocolgen.blueprints import BlueprintGenerator, InvalidDuration
 
 router = APIRouter(tags=["generation-compat"])
 
@@ -358,9 +358,11 @@ def _blueprint_payload(
     metadata: dict[str, Any] | None,
 ) -> dict[str, Any]:
     """Return a generated session blueprint as a JSON-ready dict."""
-    return asdict(
-        generator.generate_blueprint(goal, duration_seconds, user_id, template_id, metadata)
-    )
+    try:
+        plan = generator.generate_blueprint(goal, duration_seconds, user_id, template_id, metadata)
+    except InvalidDuration as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return asdict(plan)
 
 
 @router.post("/quick-generate")

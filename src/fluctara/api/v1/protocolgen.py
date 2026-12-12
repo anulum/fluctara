@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Protocolgen
-"""REST endpoints for AI protocol generation.
+"""Generate session blueprints from built-in profiles or shared templates.
 
 Generated blueprints and recorded outcomes are per-user; generation templates
 are shared. All of it persists through the ORM ``GenericStore`` behind a
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.db.deps import get_db
-from fluctara.protocolgen.blueprints import BlueprintGenerator
+from fluctara.protocolgen.blueprints import BlueprintGenerator, InvalidDuration
 
 router = APIRouter(prefix="/api/v1/protocolgen", tags=["protocolgen"])
 
@@ -35,23 +35,29 @@ def _suite(db: Session = Depends(get_db)) -> BlueprintGenerator:
 
 
 class BlueprintRequest(BaseModel):
+    """Request a positive whole number of seconds and an optional shared template."""
+
     goal: str
-    duration_seconds: int = 1800
+    duration_seconds: int = Field(1800, strict=True, gt=0)
     template_id: str | None = None
     metadata: dict[str, Any] | None = None
 
 
 class OutcomeRequest(BaseModel):
+    """Record completion, a self-report from zero to ten and optional session details."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     blueprint_id: str
     completed: bool
     self_report_score: float = Field(..., ge=0, le=10)
     evs_score: float | None = None
-    duration_actual: int = 0
+    duration_actual: int = Field(0, strict=True, ge=0)
     notes: str = ""
 
 
 class TemplateRequest(BaseModel):
+    """Define shared stages with nonnegative duration weights and a positive total."""
+
     name: str
     goal: str
     stages: list[dict[str, Any]]
@@ -60,6 +66,7 @@ class TemplateRequest(BaseModel):
 
 @router.get("/goals")
 def list_goals(suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    """List the catalogue goals and the number of stages in each built-in profile."""
     return {"goals": suite.available_goals()}
 
 
@@ -69,13 +76,17 @@ def generate_blueprint(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    bp = suite.generate_blueprint(
-        req.goal,
-        req.duration_seconds,
-        user_id,
-        req.template_id,
-        req.metadata,
-    )
+    """Store a ready blueprint for the caller. A matching template supplies the goal."""
+    try:
+        bp = suite.generate_blueprint(
+            req.goal,
+            req.duration_seconds,
+            user_id,
+            req.template_id,
+            req.metadata,
+        )
+    except InvalidDuration as exc:
+        raise HTTPException(422, str(exc)) from exc
     return asdict(bp)
 
 
@@ -95,6 +106,7 @@ def get_blueprint(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """Retrieve one of the caller's blueprints or return 404."""
     bp = suite.get_blueprint(blueprint_id, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
@@ -108,6 +120,7 @@ def update_status(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """Set the caller's blueprint status from the status query parameter."""
     bp = suite.update_status(blueprint_id, status, owner=user_id)
     if not bp:
         raise HTTPException(404, "Blueprint not found")
@@ -129,17 +142,23 @@ def get_blueprint_status(
 
 @router.post("/templates")
 def create_template(req: TemplateRequest, suite: BlueprintGenerator = Depends(_suite)) -> Any:
-    tpl = suite.create_template(req.name, req.goal, req.stages, req.description)
+    """Save a shared template. Omitted stage weights default to one."""
+    try:
+        tpl = suite.create_template(req.name, req.goal, req.stages, req.description)
+    except InvalidDuration as exc:
+        raise HTTPException(422, str(exc)) from exc
     return asdict(tpl)
 
 
 @router.get("/templates")
 def list_templates(goal: str | None = None, suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    """List shared templates, optionally filtering by goal."""
     return {"templates": suite.list_templates(goal)}
 
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str, suite: BlueprintGenerator = Depends(_suite)) -> Any:
+    """Look up a shared template by ID or return 404."""
     t = suite.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
@@ -152,6 +171,7 @@ def record_outcome(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """Save a report for the caller. An unavailable blueprint gives the goal unknown."""
     rec = suite.record_outcome(
         req.blueprint_id,
         user_id,
@@ -181,6 +201,7 @@ def predict_efficacy(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """Average completed self-reports for this goal. Confidence reflects sample count."""
     return suite.predict_efficacy(goal, user_id)
 
 
@@ -189,4 +210,5 @@ def recommend_goals(
     user_id: str = Depends(get_current_user_id),
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
+    """Rank non-custom goals by the caller's completed self-report averages."""
     return {"recommendations": suite.recommend_goals(user_id)}

@@ -4,6 +4,19 @@ This page covers API endpoints for domains not detailed in their own reference p
 
 The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body; in the body a JSON boolean is refused), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
 
+## Session blueprint timing
+
+`POST /api/v1/protocolgen/blueprints`, `POST /quick-generate` and
+`POST /generate-preset` use the same schedule. The generator rounds each
+cumulative stage boundary to the nearest second, rounding half seconds up.
+For example, a 103-second focus plan has stages of 10, 26, 26, 31 and 10
+seconds. A short plan can contain zero-second stages.
+
+Legacy minute inputs are converted to whole seconds first. Stage order
+and explicit zero weights are preserved. Empty templates, all-zero
+templates and invalid weights return HTTP 422 on creation or reuse.
+Existing saved plans keep their original durations.
+
 ## Collaboration & Messaging
 
 **Module:** `src/fluctara/api/v1/collab.py` **Prefix:** `/api/v1/collab` — 28 endpoints
@@ -289,6 +302,61 @@ and `DELETE /user/{id}` reports `scope: data_collection_records_in_this_process`
 require the operator role. The population answer no longer carries `avg_session_duration: 0.0` or an empty
 `most_used_protocols`: nothing here records a session or a protocol. Outcomes are bounded per account and their
 context maps are flat and bounded.
+
+## Session blueprints
+
+The `/api/v1/protocolgen` routes require authentication. The database
+stores blueprints and reports by account. Templates are shared, so keep
+personal information out of their stages and descriptions.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/goals` | Catalogue goals and built-in stage counts |
+| POST | `/blueprints` | Generate and store a ready plan |
+| GET | `/blueprints` | The caller's plans, newest first, default limit 20 |
+| GET | `/blueprints/{blueprint_id}` | One plan owned by the caller |
+| PATCH | `/blueprints/{blueprint_id}/status` | Set the status using the `status` query parameter |
+| GET | `/blueprints/{blueprint_id}/status` | The plan ID and current status |
+| POST | `/templates` | Create a shared template |
+| GET | `/templates` | List templates, optionally filtered by `goal` |
+| GET | `/templates/{template_id}` | One shared template |
+| POST | `/outcomes` | Store the caller's session report |
+| GET | `/outcomes` | The caller's reports, newest first, default limit 50 |
+| GET | `/efficacy/{goal}` | Mean completed self-report score and sample size |
+| GET | `/recommendations` | Seven non-custom goals ranked by the caller's scores |
+
+Supply a `goal` and optionally a positive integer `duration_seconds`
+(default 1800). A matching `template_id` supplies the goal and stages.
+Without a match the generator uses the requested goal's profile or
+the relaxation profile if the goal has none. Only this profile path
+keeps the supplied metadata.
+
+Template stage durations are relative weights. An omitted weight counts
+as one. Weights must be finite, nonnegative numbers with a positive
+finite sum. For example, these stages split a 90-second plan into
+60 seconds and 30 seconds.
+
+```json
+{
+  "name": "Two stages",
+  "goal": "focus",
+  "stages": [
+    {"stage": "warmup"},
+    {"stage": "plateau", "duration_seconds": 0.5}
+  ]
+}
+```
+
+Cumulative boundaries use the same rounding rule as built-in profiles.
+Reading or changing a missing or unowned plan returns 404. A report for
+such a plan is still saved with goal `unknown`.
+
+Reports accept a self-rating from 0 to 10 and elapsed time
+(`duration_actual`) in nonnegative whole seconds. Only completed
+reports contribute to scoring. With no matching reports the score is
+5 and confidence is zero. Confidence equals the sample count divided
+by 20, capped at one. It measures sample volume and gives no assurance
+of clinical benefit. Ties retain catalogue order.
 
 ## Protocol Tuning, Blueprints, Scripts and Typed Requests
 

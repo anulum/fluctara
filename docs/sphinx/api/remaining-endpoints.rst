@@ -15,6 +15,35 @@ answer 422 outside it. Since 2026-11-24; a bare integer used to return every
 item for ``0`` or drop items for a negative value, and on a database-backed
 store ``-1`` read every row.
 
+Session blueprint timing
+------------------------
+
+``POST /api/v1/protocolgen/blueprints``, ``POST /quick-generate`` and
+``POST /generate-preset`` use the same schedule. The generator rounds each
+cumulative stage boundary to the nearest second, rounding half seconds up.
+For example, a 103-second focus plan has stages of 10, 26, 26, 31 and 10
+seconds. A short plan can contain zero-second stages.
+
+Legacy minute inputs are converted to whole seconds first. Stage order
+and explicit zero weights are preserved. Template durations are relative
+weights. Missing weights default to one. Weights must be finite and
+nonnegative with a positive finite total. Empty templates, all-zero
+templates and invalid weights return HTTP 422 on creation or reuse.
+Existing saved plans keep their original durations.
+
+Supply a goal and optionally a positive integer ``duration_seconds``
+(default 1800). A matching shared template supplies the goal and stages.
+Otherwise the generator uses the requested profile and metadata, falling
+back to relaxation for an unknown goal. Plans and reports are scoped to
+the caller. An unknown or unowned plan returns HTTP 404 on read or update.
+Reports for such plans are stored with goal ``unknown``.
+
+Reports accept a self-rating from 0 to 10 and a nonnegative integer
+``duration_actual`` in seconds. Scores average completed reports only.
+An empty history has a score of 5 and confidence of zero. Confidence is
+the sample count divided by 20, capped at one. It measures sample volume
+and gives no assurance of clinical benefit. Ties retain catalogue order.
+
 Collaboration & Messaging
 ---------------------------
 

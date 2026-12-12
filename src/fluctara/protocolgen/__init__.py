@@ -5,3 +5,4 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Protocol Gen
+"""Generate staged session plans from profiles or shared templates and summarise outcomes."""
