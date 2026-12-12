@@ -306,6 +306,14 @@ class ClosedLoopCoordinator:
         self._last_acknowledged_target_hz = None
         self._trust_events.clear()
         self._eeg_rings.clear()
+        # Setting a new target clears scores but leaves the native sample
+        # buffer intact. Only reset an engine already bound to a stream.
+        if self._evs_primary is not _PRIMARY_UNSET:
+            reset = getattr(self._evs, "reset", None)
+            if callable(reset):
+                reset()
+            else:
+                self._evs = None
         self._evs_streams.clear()
         self._evs_primary = _PRIMARY_UNSET
         self._reset_eeg_ticks_unlocked()
@@ -528,7 +536,7 @@ class ClosedLoopCoordinator:
             for role, key, scorer in scored
         ]
 
-    def _evs_scorer_for(self, attached: Any, device_data: dict[str, Any]) -> Any | None:
+    def _evs_scorer_for_unlocked(self, attached: Any, device_data: dict[str, Any]) -> Any | None:
         """Return the EVS scorer for this packet's stream, or ``None`` when it is not scored.
 
         The first EEG stream of a session is read by ``attached``, the scorer the caller
@@ -543,42 +551,41 @@ class ClosedLoopCoordinator:
         if not usable:
             return None
         key = eeg_stream_key(device_data)
-        with self._lock:
-            # A scorer that reports no numeric rate is fed as it always was, unchecked.
-            attached_rate = _known_number(getattr(attached, "sample_rate", None))
-            if self._evs_primary is _PRIMARY_UNSET:
-                self._evs_primary = key
-                if (
-                    declared is not None
-                    and attached_rate is not None
-                    and declared != attached_rate
-                    and _known_number(getattr(attached, "samples_added", None)) == 0
-                    and hasattr(attached, "retune")
-                ):
-                    with contextlib.suppress(RuntimeError, ValueError):
-                        attached.retune(declared)
-                    attached_rate = _known_number(attached.sample_rate)
-            if key == self._evs_primary and self._evs_primary_active_unlocked():
-                if declared is None or attached_rate is None or declared == attached_rate:
-                    return attached
-                # The primary stream changed rate: its new samples cannot join the window.
-                self._evs_primary = _PRIMARY_RETIRED
-            rate = attached_rate if declared is None else declared
-            if rate is None:
+        # A scorer that reports no numeric rate is fed as it always was, unchecked.
+        attached_rate = _known_number(getattr(attached, "sample_rate", None))
+        if self._evs_primary is _PRIMARY_UNSET:
+            self._evs_primary = key
+            if (
+                declared is not None
+                and attached_rate is not None
+                and declared != attached_rate
+                and _known_number(getattr(attached, "samples_added", None)) == 0
+                and hasattr(attached, "retune")
+            ):
+                with contextlib.suppress(RuntimeError, ValueError):
+                    attached.retune(declared)
+                attached_rate = _known_number(attached.sample_rate)
+        if key == self._evs_primary and self._evs_primary_active_unlocked():
+            if declared is None or attached_rate is None or declared == attached_rate:
+                return attached
+            # The primary stream changed rate: its new samples cannot join the window.
+            self._evs_primary = _PRIMARY_RETIRED
+        rate = attached_rate if declared is None else declared
+        if rate is None:
+            return None
+        scorer = self._evs_streams.get(key)
+        if scorer is None or _known_number(scorer.sample_rate) != rate:
+            make = getattr(attached, "sibling", None)
+            if make is None:
+                self._evs_streams.pop(key, None)
                 return None
-            scorer = self._evs_streams.get(key)
-            if scorer is None or _known_number(scorer.sample_rate) != rate:
-                make = getattr(attached, "sibling", None)
-                if make is None:
-                    self._evs_streams.pop(key, None)
-                    return None
-                scorer = make(rate)
-                scorer.set_target(self._frequency_controller.current_beat_hz)
-                self._evs_streams[key] = scorer
-            self._evs_streams.move_to_end(key)
-            if len(self._evs_streams) > self.MAX_EEG_RING_STREAMS:
-                self._evs_streams.popitem(last=False)
-            return scorer
+            scorer = make(rate)
+            scorer.set_target(self._frequency_controller.current_beat_hz)
+            self._evs_streams[key] = scorer
+        self._evs_streams.move_to_end(key)
+        if len(self._evs_streams) > self.MAX_EEG_RING_STREAMS:
+            self._evs_streams.popitem(last=False)
+        return scorer
 
     def sensor_bus_summary(self) -> dict[str, Any]:
         """Return active sensor-bus streams, Tier 1/2 projections, and Tier-3 shrinkage pairs."""
@@ -596,7 +603,9 @@ class ClosedLoopCoordinator:
         """Attach fresh engines after reconciling any pending withdrawal."""
         self._sync_mirror()
         with self._lock:
-            if evs is not None:
+            if evs is not None and evs is not self._evs:
+                self._evs_primary = _PRIMARY_UNSET
+                self._evs_streams.clear()
                 self._evs = evs
             if bio is not None:
                 self._bio = bio
@@ -942,10 +951,12 @@ class ClosedLoopCoordinator:
         return {**device_data, "eeg_channels": cleaned_eeg}, False
 
     def _feed_and_evaluate(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
+        """Feed the current session only, serializing EVS packet writes with restart."""
         self._sync_mirror()
         with self._lock:
             if not self._running:
                 return None
+            generation = self._local_generation
             evs = self._evs
             bio = self._bio
 
@@ -957,12 +968,19 @@ class ClosedLoopCoordinator:
 
         snapshot = None
         eeg = effective_data.get("eeg_channels")
-        scorer = self._evs_scorer_for(evs, effective_data) if eeg and evs is not None else None
-        if eeg and scorer is not None:
-            for voltage in eeg[0]:
-                result = scorer.add_sample(voltage)
-                if result is not None:
-                    snapshot = result
+        with self._lock:
+            if not self._running or generation != self._local_generation or evs is not self._evs:
+                return None
+            scorer = (
+                self._evs_scorer_for_unlocked(evs, effective_data)
+                if eeg and evs is not None
+                else None
+            )
+            if eeg and scorer is not None:
+                for voltage in eeg[0]:
+                    result = scorer.add_sample(voltage)
+                    if result is not None:
+                        snapshot = result
         return self.evaluate_ingested(effective_data, snapshot)
 
     def evaluate_ingested(

@@ -288,6 +288,10 @@ def test_an_attached_scorer_without_siblings_scores_only_the_primary_stream() ->
             _send(coordinator, fb, ALPHA_HZ, 256.0, k)
         assert attached.samples_added == 75
         assert [entry["stream"] for entry in coordinator.evs_streams()] == ["stream:eeg:a"]
+        coordinator.start()
+        _send(coordinator, fb, THETA_HZ, 256.0, 3)
+        assert attached.samples_added == 75
+        assert coordinator.status()["has_evs"] is False
     finally:
         coordinator.stop()
 

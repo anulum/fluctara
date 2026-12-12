@@ -169,7 +169,11 @@ band powers pooled over every usable channel of every contributing headset:
   - each excluded stream with its reason. A replayed session seen beside live headsets is listed as
     `replay_not_commandable` and never combined.
 
-  `evs_score` is the contributors' latest EVS scores weighted by channel share. The status reports `eeg_session_s`,
+  `evs_score` weights each available score by the stream’s share of usable channels. While a headset
+  warms up, the available scores share its weight proportionally. An unplugged stream leaves the pool.
+  Restarting clears the previously used primary scorer’s samples and baseline. A replacement scorer keeps
+  its fresh calibration. Reattach a fresh scorer if the old one lacks `reset()`.
+  The status reports `eeg_session_s`,
   `eeg_streams` (each stream's membership) and `eeg_membership_log` (the last 50 joins, exclusions, rejoins,
   coalesced ticks and unavailable ticks). `start()` and an erasure clear them.
 

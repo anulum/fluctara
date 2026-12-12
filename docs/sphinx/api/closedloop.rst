@@ -36,6 +36,12 @@ starts its next session above the last command generation it observed. This
 protection depends on the live coordinator. After a restore, close old
 connections before routing commands to a replacement worker.
 
+The coordinator weights available EVS scores by usable channel count.
+A headset still warming up contributes no score. Unplugging a headset
+removes it from the pool. Restarting clears the used primary scorer’s
+samples and baseline while preserving a newly attached calibration.
+Supply a fresh scorer on restart if the old one lacks ``reset()``.
+
 REST Endpoints
 --------------
 
