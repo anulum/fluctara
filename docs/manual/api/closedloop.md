@@ -8,6 +8,8 @@ Stopping a loop preserves its adaptation history. Withdrawing biometric consent 
 
 Other workers discard stale adjustments when they next read the shared state. If a worker missed multiple session transitions, it discards its local adjustments because a withdrawal may have occurred between sessions. A restart loads history from the shared store. Direct callers must configure fresh processing engines after withdrawal.
 
+If a database restore removes an active account’s loop, a late stop leaves the record absent. The original coordinator discards local adjustments and starts its next session above the last command generation it observed. This protection depends on the live coordinator. After a restore, close old connections before routing commands to a replacement worker.
+
 ## REST Endpoints
 
 | Method | Path       | Request Model | Description                                                                                                                                                                               |

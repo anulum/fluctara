@@ -253,6 +253,7 @@ class ClosedLoopCoordinator:
         self._mirror_account_id: str | None = None
         self._last_published_revision: int = 0
         self._mirror_generation: int = 0
+        self._retired_generation = 0
         self._local_generation: int = 0
         self._last_acknowledged_generation: int | None = None
         self._last_acknowledged_target_hz: float | None = None
@@ -270,6 +271,7 @@ class ClosedLoopCoordinator:
             self._mirror_account_id = account_id
             self._last_published_revision = 0
             self._mirror_generation = 0
+            self._retired_generation = 0
 
     def _local_status_unlocked(self) -> dict[str, Any]:
         """Build the local status dictionary; caller holds ``self._lock``."""
@@ -324,6 +326,7 @@ class ClosedLoopCoordinator:
         """Discard local data when no mirror record exists."""
         with self._lock:
             self._erase_unlocked()
+            self._retired_generation = max(self._retired_generation, self._mirror_generation)
             self._last_published_revision = self._mirror_generation = 0
 
     def _erase_unlocked(self) -> None:
@@ -339,6 +342,9 @@ class ClosedLoopCoordinator:
 
     def _reconcile_mirror_barrier(self, barrier: ClosedLoopBarrier | MirrorPublishResult) -> None:
         """Retire local data on withdrawal, even if another worker has already restarted."""
+        if barrier.revision == 0:
+            self._reset_erased_local()
+            return
         with self._lock:
             previous = self._mirror_generation
             # Re-reading a tombstone must not erase a fresh configuration.
@@ -617,14 +623,17 @@ class ClosedLoopCoordinator:
             snapshot, barrier = mirror.load_state(account)
             with self._lock:
                 revision = self._last_published_revision
-            if barrier is not None and barrier.revision != revision:
+            if barrier is None and revision > 0:
+                self._reset_erased_local()
+            elif barrier is not None and barrier.revision != revision:
                 self._reconcile_mirror_barrier(barrier)
             with self._lock:
                 self._history = list(snapshot.history) if snapshot is not None else []
                 self._start_unlocked()
                 status = self._local_status_unlocked()
                 history = list(self._history)
-            started = mirror.start_session(account, status, history)
+                floor = max(self._retired_generation, self._mirror_generation)
+            started = mirror.start_session(account, status, history, generation_floor=floor)
             with self._lock:
                 self._last_published_revision = started.revision
                 self._mirror_generation = started.command_generation
@@ -645,18 +654,10 @@ class ClosedLoopCoordinator:
             self._start_time = None
             mirror = self._state_mirror
             account_id = self._mirror_account_id
-            fallback_status = (
-                self._local_status_unlocked()
-                if sync_mirror and mirror is not None and account_id is not None
-                else None
-            )
-        if (
-            sync_mirror
-            and mirror is not None
-            and account_id is not None
-            and fallback_status is not None
-        ):
-            stopped = mirror.request_stop(account_id, fallback_status)
+        if sync_mirror and mirror is not None and account_id is not None:
+            # Only the mirror may supply retained data. A restore can remove
+            # this account while a worker still holds the pre-restore status.
+            stopped = mirror.request_stop(account_id, None)
             self._reconcile_mirror_barrier(stopped)
 
     @property

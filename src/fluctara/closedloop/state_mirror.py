@@ -266,11 +266,14 @@ class ClosedLoopStateMirror:
         account_id: str,
         status: dict[str, Any],
         history: list[dict[str, Any]],
+        *,
+        generation_floor: int = 0,
     ) -> MirrorPublishResult:
         """Record an explicit session start, advancing revision and command generation.
 
         This is the sole transition permitted to move a stopped or previously
-        withdrawn account into ``running = True``.
+        withdrawn account into ``running = True``. Advance beyond any generation
+        the caller observed before a database restore.
         """
         started_status = {**status, "running": True}
         payload = self._encode_payload(started_status, history)
@@ -283,7 +286,9 @@ class ClosedLoopStateMirror:
                 (account_id,),
             ).fetchone()
             next_rev = (int(row["revision"]) + 1) if row is not None else 1
-            next_gen = (int(row["command_generation"]) + 1) if row is not None else 1
+            next_gen = (
+                max(generation_floor, int(row["command_generation"]) if row is not None else 0) + 1
+            )
             conn.execute(
                 "INSERT INTO closedloop_state "
                 "(account_id, revision, command_generation, running, withdrawn, "
@@ -422,12 +427,13 @@ class ClosedLoopStateMirror:
     def request_stop(
         self,
         account_id: str,
-        fallback_status: dict[str, Any],
+        fallback_status: dict[str, Any] | None,
     ) -> MirrorPublishResult:
         """Mark ``account_id``'s loop stopped while preserving any recorded history.
 
         If ``account_id`` already holds a biometric withdrawal barrier, the barrier
         remains empty and withdrawn while advancing revision and generation.
+        Passing ``None`` preserves a missing account without writing fallback data.
         """
         with self.side_effect_guard(account_id):
             return self._request_stop_locked(account_id, fallback_status)
@@ -435,7 +441,7 @@ class ClosedLoopStateMirror:
     def _request_stop_locked(
         self,
         account_id: str,
-        fallback_status: dict[str, Any],
+        fallback_status: dict[str, Any] | None,
     ) -> MirrorPublishResult:
         now = time.time()
         conn = self._get_conn()
@@ -470,6 +476,15 @@ class ClosedLoopStateMirror:
                 next_rev = int(row["revision"]) + 1
                 next_gen = int(row["command_generation"]) + 1
             else:
+                if fallback_status is None:
+                    conn.rollback()
+                    return MirrorPublishResult(
+                        committed=False,
+                        revision=0,
+                        command_generation=0,
+                        running=False,
+                        withdrawn=False,
+                    )
                 status = {**fallback_status, "running": False}
                 history = []
                 next_rev = 1
