@@ -112,6 +112,16 @@ invented rates, payer coverage fractions, the deleted code 96152 and a nutrition
 code described as neurofeedback; it now serves the reference codes. The 90875
 descriptor reads 30 minutes, as the current code does.
 
+The in-process ``ClinicalTrialManager`` keeps trial records in memory.
+Enrollment increments a counter without saving participant details.
+For ``report_adverse_event``, supply a severity and optionally a boolean
+``serious`` flag. An omitted flag contributes zero to the serious event count.
+A string such as ``"false"`` raises ``ValueError`` before recording the event.
+The manager assigns ``ae_id`` and ``reported_at``. Editing the input or the
+returned receipt leaves the stored report unchanged. The trial object
+returned by ``create_trial`` is live. Use ``get_trial`` or ``list_trials`` for
+independent snapshots.
+
 A code applies only where its descriptor names the service. 90901 is biofeedback
 training by any modality and states no time; 90875 and 90876 are
 psychophysiological therapy incorporating biofeedback *with psychotherapy*, for 30

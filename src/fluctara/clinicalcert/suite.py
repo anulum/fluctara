@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -50,6 +51,8 @@ NCT_NUMBER_PATTERN = re.compile(r"NCT[0-9]{8}")
 
 
 class RegulatoryRegion(StrEnum):
+    """Identify the region selected by the caller for a submission record."""
+
     FDA_USA = "fda_usa"
     CE_EU = "ce_eu"
     MHRA_UK = "mhra_uk"
@@ -59,12 +62,16 @@ class RegulatoryRegion(StrEnum):
 
 
 class DeviceClass(StrEnum):
+    """Represent the device class supplied when recording a submission."""
+
     CLASS_I = "class_i"
     CLASS_II = "class_ii"
     CLASS_III = "class_iii"
 
 
 class ClinicalTrialPhase(StrEnum):
+    """Name the phases used to describe trial records."""
+
     PRECLINICAL = "preclinical"
     PHASE_1 = "phase_1"
     PHASE_2 = "phase_2"
@@ -73,6 +80,8 @@ class ClinicalTrialPhase(StrEnum):
 
 
 class TrialStatus(StrEnum):
+    """Name the trial states used in records and summary metrics."""
+
     PLANNING = "planning"
     RECRUITING = "recruiting"
     ACTIVE = "active"
@@ -83,6 +92,8 @@ class TrialStatus(StrEnum):
 
 @dataclass
 class RegulatorySubmission:
+    """Hold local submission details and any follow-up recorded by the caller."""
+
     submission_id: str
     region: str
     device_class: str
@@ -142,15 +153,20 @@ _EFFICACY_TRIAL_TEMPLATE: dict[str, Any] = {
 
 
 def _now() -> str:
+    """Format the current UTC time for a record or event."""
     return datetime.now(UTC).isoformat()
 
 
 def _uid() -> str:
+    """Generate a short local identifier independent of any external registry."""
     return uuid.uuid4().hex[:16]
 
 
 class RegulatoryPathwayManager:
+    """Keep local submissions and compare reported progress with reference checklists."""
+
     def __init__(self) -> None:
+        """Start with an empty collection of submissions."""
         self._submissions: dict[str, RegulatorySubmission] = {}
 
     def create_submission(
@@ -160,6 +176,10 @@ class RegulatoryPathwayManager:
         submission_type: str,
         product_code: str,
     ) -> RegulatorySubmission:
+        """Create a pending record dated in UTC and return the stored object.
+
+        This operation makes no filing with a regulator.
+        """
         sid = _uid()
         sub = RegulatorySubmission(
             submission_id=sid,
@@ -196,12 +216,16 @@ class RegulatoryPathwayManager:
         }
 
     def get_submission(self, submission_id: str) -> dict[str, Any] | None:
+        """Return a snapshot of a submission, or ``None`` for an unknown identifier."""
         s = self._submissions.get(submission_id)
         return asdict(s) if s else None
 
 
 class ClinicalTrialManager:
+    """Track enrollment counts and reported events for trials held in memory."""
+
     def __init__(self) -> None:
+        """Start with no trials in this manager."""
         self._trials: dict[str, ClinicalTrial] = {}
 
     def create_trial(
@@ -249,6 +273,11 @@ class ClinicalTrialManager:
     def enroll_participant(
         self, trial_id: str, participant_data: dict[str, Any]
     ) -> dict[str, Any] | None:
+        """Increment enrollment and return the participant number and timestamp.
+
+        The manager ignores ``participant_data``. An unknown trial returns ``None``.
+        At capacity the result contains an error and the count stays unchanged.
+        """
         trial = self._trials.get(trial_id)
         if not trial:
             return None
@@ -262,23 +291,33 @@ class ClinicalTrialManager:
         }
 
     def report_adverse_event(self, trial_id: str, event: dict[str, Any]) -> dict[str, Any] | None:
-        """Record an adverse event on a trial; ``None`` when the trial is unknown.
+        """Return a separate receipt for the recorded event, or None for an unknown trial.
+
+        The manager assigns the ID and timestamp. Later edits to the input
+        or receipt leave the stored event unchanged.
 
         Raises
         ------
         ValueError
-            If ``event["severity"]`` is missing or not an ``AdverseSeverity`` label;
-            nothing is recorded.
+            If severity is missing or invalid, or a supplied ``serious`` flag
+            is not a boolean. The trial remains unchanged.
         """
         label = adverse_severity_label(event.get("severity"))
         trial = self._trials.get(trial_id)
         if not trial:
             return None
-        ae = {"ae_id": _uid(), "reported_at": _now(), **event, "severity": label}
-        trial.adverse_events.append(ae)
-        return ae
+        if not isinstance(event.get("serious", False), bool):
+            raise ValueError("serious must be a boolean")
+        receipt = {**deepcopy(event), "ae_id": _uid(), "reported_at": _now(), "severity": label}
+        trial.adverse_events.append(deepcopy(receipt))
+        return receipt
 
     def get_trial_metrics(self, trial_id: str) -> dict[str, Any] | None:
+        """Summarise enrollment, sites, status and event counts, or return ``None`` if absent.
+
+        Enrollment is a percentage rounded to one decimal place. The serious
+        event count uses the reported ``serious`` flag independently of severity.
+        """
         trial = self._trials.get(trial_id)
         if not trial:
             return None
@@ -294,10 +333,12 @@ class ClinicalTrialManager:
         }
 
     def get_trial(self, trial_id: str) -> dict[str, Any] | None:
+        """Return a snapshot including recorded events, or ``None`` for an unknown trial."""
         t = self._trials.get(trial_id)
         return asdict(t) if t else None
 
     def list_trials(self) -> list[dict[str, Any]]:
+        """Return independent trial snapshots in creation order."""
         return [asdict(t) for t in self._trials.values()]
 
 
@@ -332,6 +373,7 @@ class ClinicalCertificationSuite:
     """Facade over regulatory pathways, clinical trials and insurance codes."""
 
     def __init__(self) -> None:
+        """Create fresh submission and trial managers and a procedure code library."""
         self.regulatory = RegulatoryPathwayManager()
         self.trials = ClinicalTrialManager()
         self.insurance = InsuranceCodeLibrary()
@@ -354,6 +396,7 @@ _instance: ClinicalCertificationSuite | None = None
 
 
 def get_suite() -> ClinicalCertificationSuite:
+    """Return the shared suite for this module, creating it on first use."""
     global _instance
     if _instance is None:
         _instance = ClinicalCertificationSuite()

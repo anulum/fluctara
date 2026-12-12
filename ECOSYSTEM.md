@@ -374,7 +374,7 @@ none yet.
 | `evidence_findings/` | Append-only evidence-finding persistence and read-only policy projections. |
 | `claims/` | Evidence-bound claim lifecycle and accountable review. |
 | `clinical/` | Score assessments, track outcomes and export session data for reporting. |
-| `clinicalcert/` | — |
+| `clinicalcert/` | Expose in-memory submission and trial records alongside reference procedure codes. |
 | `clinicalvalidation/` | Clinical validation: instruments, randomisation, studies, statistics, regulatory, exports. |
 | `research/` | Research studies: in-memory suite, ORM store behind the routes, and data exports. |
 | `researchcollab/` | Research collaboration records and stores for studies and dataset versions. |
