@@ -54,6 +54,18 @@ REST Endpoints
      - Delete a session. Returns ``{"status": "deleted"}``. 404 if not
        found.
 
+Saving an EVS grade, average or peak requires an explicit PUR-BIOMETRIC
+grant, including for a zero score. A refused update returns 403 before
+saving any fields. You can update duration or progress separately. A score
+needs an attributed session. Withdrawal or denial clears the owner's
+session scores, associated ARSIS observations and linked optimiser rewards.
+The protocol, duration and separate personal ratings remain.
+
+Older optimiser rewards have no origin label. Withdrawal also removes an
+unlabelled reward from your account if it matches the historical EVS format
+exactly. This includes a manual reward stored in that same format. New
+direct rewards are labelled and retained.
+
 ``POST /{session_id}/recording`` appends a batch of timeline samples (protocol
 phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band
 values); ``GET /{session_id}/recording`` and ``/recording/summary`` read the

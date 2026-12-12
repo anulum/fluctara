@@ -319,6 +319,18 @@ class SessionStore:
             ).fetchall()
         return [_row_to_session(r) for r in rows]
 
+    @contextmanager
+    def score_transaction(self) -> Iterator[None]:
+        """Order the consent check and score feed before a concurrent recording purge.
+
+        The file reservation spans the downstream writes. Other processes must
+        finish this transaction before they can clear the owner's session rows.
+        The reentrant lock keeps this connection private until commit or rollback.
+        """
+        with self._locked() as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            yield
+
     def update(
         self,
         session_id: str,
@@ -356,12 +368,14 @@ class SessionStore:
         with self._locked() as conn:
             if self.get(session_id) is None:
                 return None
+            standalone = not conn.in_transaction
             conn.execute(
                 # Column fragments are fixed literals; all values are ?-parameterised.
                 f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608  # nosec B608
                 vals,
             )
-            conn.commit()
+            if standalone:
+                conn.commit()
             return self.get(session_id)
 
     def delete(self, session_id: str) -> bool:
@@ -451,18 +465,21 @@ class SessionStore:
         return row["cnt"] if row else 0
 
     def forget_recordings(self, user_id: str) -> int:
-        """Delete the recording samples of every session ``user_id`` owns; returns how many.
-
-        The sessions stay; only their timelines of readings go.
-        """
-        with self._locked() as conn:
-            cur = conn.execute(
+        """Erase samples and scores while keeping each protocol and its ordinary progress."""
+        with self._locked() as conn, conn:
+            samples = conn.execute(
                 "DELETE FROM session_recordings WHERE session_id IN "
                 "(SELECT id FROM sessions WHERE user_id = ?)",
                 (user_id,),
-            )
-            conn.commit()
-            return cur.rowcount
+            ).rowcount
+            scores = conn.execute(
+                "UPDATE sessions SET evs_grade = NULL, evs_avg = NULL, evs_peak = NULL, "
+                "state_json = json_remove(state_json, '$.intelligence_fed') "
+                "WHERE user_id = ? AND (evs_grade IS NOT NULL OR evs_avg IS NOT NULL "
+                "OR evs_peak IS NOT NULL)",
+                (user_id,),
+            ).rowcount
+            return samples + scores
 
     def delete_recording(self, session_id: str) -> int:
         """Delete all recording samples for a session and return how many went."""

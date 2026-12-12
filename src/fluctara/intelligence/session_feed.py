@@ -114,8 +114,10 @@ def feed_completed_session(db: DBSession, store: SessionStore, session: Session)
     }
     optimizer = intel._lazy_optimizer()
     intel._ensure_hydrated(optimizer, goal, user_id, db)
+    intel._session_rewards[user_id] = OptimizerOutcomeStore(db).append(
+        user_id, goal.value, params, reward, source="session_evs"
+    )
     optimizer.record_outcome(user_id, goal, params, reward)
-    OptimizerOutcomeStore(db).append(user_id, goal.value, params, reward)
 
     # EVS is a supplied session metric, not a subjective rating or causal benefit.
     arsis_module.get_arsis_service().record_effectiveness(

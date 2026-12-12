@@ -135,7 +135,9 @@ biofeedback readings of a multi-protocol entrainment session
 ``biometric_baseline`` section of the stored portable profile
 (``/api/v1/profile``), and readings recorded with advanced AI session outcomes, readings recorded with
 analytics sessions, readings recorded with data-collection outcomes, session
-recording samples, the HRV coherence logs of assessment sessions, and the
+recording samples and session EVS scores with their linked
+ARSIS observations and optimiser rewards, the HRV
+coherence logs of assessment sessions, and the
 beat windows and coherence of breath-pacer sessions and tests, the heart rate,
 HRV, coherence and biofeedback sent to the legacy compatibility sockets
 (``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), the EVS values,

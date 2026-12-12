@@ -85,10 +85,28 @@ class ARSISService:
             self._initialized = False
 
     def export_user(self, user_id: str) -> dict[str, Any] | None:
-        """``user_id``'s profile for an access export, the held one first; ``None`` without one."""
+        """``user_id``'s profile for an access export, read from storage; ``None`` without one."""
         with self._lock:
-            profile = self._profiles.get(user_id) or self._profile_store.load(user_id)
+            profile = self._profile_store.load(user_id)
             return None if profile is None else profile.to_dict()
+
+    def forget_session_scores(self, user_id: str) -> int:
+        """Remove sourced EVS observations while preserving ratings and preferences."""
+        with self._lock, self._profile_store.reserve_write():
+            profile = self._profile_store.load(user_id)
+            self._profiles.pop(user_id, None)
+            if profile is None:
+                return 0
+            before = len(profile.score_observations)
+            profile.score_observations = [
+                item
+                for item in profile.score_observations
+                if item.source != ScoreSource.SESSION_EVS
+            ]
+            removed = before - len(profile.score_observations)
+            if removed:
+                self._persist(profile)
+            return removed
 
     def forget_user(self, user_id: str) -> int:
         """Delete ``user_id``'s stored profile and drop it from this process; 1 when one existed.
@@ -324,7 +342,7 @@ class ARSISService:
         """
         if duration_minutes < 1 or not math.isfinite(frequency_hz) or frequency_hz <= 0:
             raise ValueError("Session duration and frequency must be finite and positive")
-        with self._lock:
+        with self._lock, self._profile_store.reserve_write():
             profile = deepcopy(self._get_profile(user_id))
             normalised_goal = normalise_goal(goal) or "focus"
             session_id = uuid.uuid4().hex[:16]
@@ -410,7 +428,7 @@ class ARSISService:
             recorded_at=datetime.now(UTC).isoformat(),
             source_ref=source_ref,
         )
-        with self._lock:
+        with self._lock, self._profile_store.reserve_write():
             profile = deepcopy(self._get_profile(user_id))
             key = observation.key
             profile.score_observations.append(observation)
@@ -508,7 +526,7 @@ class ARSISService:
             Durable read/write fails. ARSIS mutations publish cache changes only after a
             successful save.
         """
-        with self._lock:
+        with self._lock, self._profile_store.reserve_write():
             profile = deepcopy(self._get_profile(user_id))
             if preferred_goals is not None:
                 normalised_goals = (normalise_goal(goal) for goal in preferred_goals)
@@ -621,11 +639,9 @@ class ARSISService:
         }
 
     def _get_profile(self, user_id: str) -> ARSISUserProfile:
-        profile = self._profiles.get(user_id)
-        if profile is None:
-            # Rehydrate a returning user's durable profile; new users start fresh.
-            profile = self._profile_store.load(user_id) or ARSISUserProfile(user_id=user_id)
-            self._profiles[user_id] = profile
+        # Another process may have withdrawn consent since our last read.
+        profile = self._profile_store.load(user_id) or ARSISUserProfile(user_id=user_id)
+        self._profiles[user_id] = profile
         return profile
 
     def _persist(self, profile: ARSISUserProfile) -> None:

@@ -342,6 +342,7 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/analytics/sessions/record"),
         ("POST", "/api/v3/analytics/sessions/record"),
         ("POST", "/api/v1/data/outcomes"),
+        ("PATCH", "/api/v1/sessions/{session_id}"),
         ("POST", "/api/v1/sessions/{session_id}/recording"),
         ("POST", "/api/v1/lazarus/sessions/update"),
         ("POST", "/api/v1/coach/{session_id}/message"),
@@ -402,6 +403,9 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        ("PATCH", "/api/v1/sessions/{session_id}"): (
+            "EVS grade, average and peak are EEG-derived scores outside the field-name scan."
+        ),
         ("POST", "/api/v3/advanced-sleep/debt/calculate"): (
             "A non-empty history supplies personal sleep hours and quality in free-form entries."
         ),
@@ -574,13 +578,6 @@ _QUESTIONNAIRE = (
     "responses are a questionnaire's item answers, a self-report rather than a body reading."
 )
 
-_PF_EVS = (
-    "evs_avg, evs_peak and evs_grade are EVS values computed from EEG, which "
-    "RET-BIOMETRIC lists as biometric; they are stored and fed to the recommender, "
-    "optimiser and predictor without the choice. The scan's names miss evs_, so the route "
-    "is listed here until it is gated."
-)
-
 _PF_STATELESS = (
     "A stateless transformation (an echo, an anonymisation or a format conversion) of a "
     "caller-supplied document that may hold readings; nothing is stored or linked to a person. "
@@ -702,7 +699,7 @@ _FF_GENETIC = (
 
 _FF_SESSION_STATE = (
     "state is a new session's own progress state; EVS reaches a session only through the "
-    "PATCH route, which is pending."
+    "PATCH route, where the score fields require the biometric choice."
 )
 
 _FF_FORECAST = "transits are astrological transits the caller supplies, not body readings."
@@ -712,7 +709,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v2/phase14/adaptive/import"): _PF_ADAPTIVE_IMPORT,
         ("POST", "/api/v1/federated/aggregate"): _CALCULATOR,
         ("PATCH", "/api/v1/personalization/profile"): _PF_PROFILE,
-        ("PATCH", "/api/v1/sessions/{session_id}"): _PF_EVS,
         ("POST", "/api/v1/fnirs/mapping/activation"): _CALCULATOR,
         ("POST", "/api/v1/fnirs/mapping/heatmap"): _CALCULATOR,
         ("POST", "/api/v1/mobile/healthkit/sync"): _PF_STATELESS,

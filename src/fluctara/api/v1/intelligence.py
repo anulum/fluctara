@@ -48,6 +48,9 @@ _monitor: ContinuousMonitor | None = None
 # into the in-memory optimiser this process — guards against re-hydrating (which
 # would double-count) on every request.
 _hydrated: set[tuple[str, str]] = set()
+# Withdrawal deletes every linked EVS row for an account. Track one exact row
+# per learned profile so even withdrawal followed by re-grant invalidates it.
+_session_rewards: dict[str, str] = {}
 
 
 def _ensure_hydrated(
@@ -62,12 +65,22 @@ def _ensure_hydrated(
     touched in a process, its saved outcome history is fed back through
     ``record_outcome`` so the learned arm statistics are restored.
     """
+    from fluctara.intelligence.persistence import (
+        OptimizerOutcomeStore,
+        is_session_reward,
+        replay_rewards,
+    )
+
+    store = OptimizerOutcomeStore(db)
+    linked = _session_rewards.get(user_id)
+    if linked is not None and not store.still_present(user_id, linked):
+        erase_user_data(user_id)
     key = (user_id, goal.value)
     if key in _hydrated:
         return
-    from fluctara.intelligence.persistence import OptimizerOutcomeStore
-
-    for outcome in OptimizerOutcomeStore(db).history(user_id, goal.value):
+    for row_id, outcome in replay_rewards(db, user_id, goal.value):
+        if is_session_reward(outcome, user_id):
+            _session_rewards[user_id] = row_id
         params = outcome.get("params") or {}
         reward = float(outcome.get("reward", 0.0))
         optimizer.record_outcome(user_id, goal, params, reward)
@@ -144,6 +157,7 @@ def forget_biometric_state(user_id: str, db: Session) -> int:
 
 def erase_user_data(user_id: str) -> int:
     """Clear the account's non-biometric optimiser caches and hydration markers."""
+    _session_rewards.pop(user_id, None)
     keys = {key for key in _hydrated.copy() if key[0] == user_id}
     _hydrated.difference_update(keys)
     return len(keys) + (_optimizer.erase_user(user_id) if _optimizer is not None else 0)

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
@@ -185,6 +187,13 @@ class _ARSISProfileStore:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_ARSIS_PROFILES)
         self._conn.commit()
+
+    @contextmanager
+    def reserve_write(self) -> Iterator[None]:
+        """Reserve before loading so another worker cannot restore withdrawn scores."""
+        with self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            yield
 
     def save(self, profile: ARSISUserProfile) -> None:
         """Atomically persist a profile, rolling back a failed SQLite write."""

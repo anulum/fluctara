@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -110,9 +111,11 @@ _READING_FIELDS = (
 
 
 def forget_session_recordings(user_id: str, db: DBSession) -> int:
-    """Delete the recording samples of ``user_id``'s sessions; returns how many went."""
-    del db
-    return get_store().forget_recordings(user_id)
+    """Clear the owner's samples, session scores and downstream learning."""
+    from fluctara.privacy.session_evs import forget_session_learning
+
+    removed = get_store().forget_recordings(user_id)
+    return removed + forget_session_learning(user_id, db)
 
 
 class RecordingBatchRequest(BaseModel):
@@ -163,30 +166,37 @@ def update_session(
     outcome is fed once into the recommender, optimiser and predictor. Only the
     owner may update a session."""
     s = get_store()
-    existing = _owned_session_or_404(s, session_id, user_id)
+    scored = any(value is not None for value in (body.evs_avg, body.evs_peak, body.evs_grade))
+    with s.score_transaction() if scored else nullcontext():
+        existing = _owned_session_or_404(s, session_id, user_id)
 
-    session = s.update(
-        session_id,
-        duration_s=body.duration_s,
-        evs_grade=body.evs_grade,
-        evs_avg=body.evs_avg,
-        evs_peak=body.evs_peak,
-        state=body.state,
-    )
-    assert session is not None  # existence checked above
+        if scored:
+            if existing.user_id is None:
+                raise HTTPException(status_code=404, detail="session not found")
+            require_biometric_choice(user_id)
+        session = s.update(
+            session_id,
+            duration_s=body.duration_s,
+            evs_grade=body.evs_grade,
+            evs_avg=body.evs_avg,
+            evs_peak=body.evs_peak,
+            state=body.state,
+        )
+        assert session is not None  # existence checked above
 
-    # On completion (a final score arrives) feed the intelligence engines once.
-    already_fed = existing.state.get("intelligence_fed") or session.state.get("intelligence_fed")
-    if body.evs_avg is not None and not already_fed:
-        from fluctara.intelligence.session_feed import feed_completed_session
+        # On completion (a final score arrives) feed the intelligence engines once.
+        already_fed = existing.state.get("intelligence_fed") or session.state.get(
+            "intelligence_fed"
+        )
+        if body.evs_avg is not None and not already_fed:
+            from fluctara.intelligence.session_feed import feed_completed_session
 
-        session.user_id = session.user_id or user_id
-        feed_completed_session(db, s, session)
-        s.update(session_id, state={**session.state, "intelligence_fed": True})
-        session = s.get(session_id)
-        assert session is not None
+            feed_completed_session(db, s, session)
+            s.update(session_id, state={**session.state, "intelligence_fed": True})
+            session = s.get(session_id)
+            assert session is not None
 
-    return s.to_dict(session)
+        return s.to_dict(session)
 
 
 @router.delete("/{session_id}", summary="Delete a session")
