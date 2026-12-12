@@ -613,7 +613,9 @@ def complete_session(
     body: SessionCompleteBody | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Close an owned active session and report its elapsed duration."""
+    """Require consent for nonempty feedback before consuming the caller's session."""
+    if body and body.feedback:
+        require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(session_id, user_id)
         _active_sessions.pop(session_id, None)

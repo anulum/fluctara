@@ -117,12 +117,19 @@ the account's recorded outcomes, or `null`.
 Account-specific operations take identity from the authenticated token; request
 bodies and paths do not select another account. The style list is public.
 
-**Biometric choice.** Readings sent to these routes need the explicit `PUR-BIOMETRIC` choice and otherwise answer
-403 `privacy_choice_required` (reason `missing_grant`): `POST /api/v1/advancedai/recommend` with `biometrics`, and in
-`/api/v3/advanced-ai` a recommendation with `current_biometrics`, a protocol with `current_state`,
-`/protocol/real-time-adjust`, and a session outcome recorded with `biometrics`. The same requests without readings need
-no choice. Withdrawing `PUR-BIOMETRIC` removes the readings from the caller's recorded outcomes and keeps the outcomes.
-Until 2026-11-19 these requests used the readings without checking the choice.
+**Biometric choice.** Both protocol generators require explicit `PUR-BIOMETRIC`
+consent for a supplied `current_state` object, including an empty object. Omit it
+or send `null` for a template without state hints. A goal and experience level
+alone need no biometric consent. In v1 the server checks the choice before
+converting reported stress and fatigue. Generation does not save these values
+or the resulting adjustments to learning history.
+
+The choice also applies to v1 recommendations with `biometrics` and to v3
+recommendations with `current_biometrics`, `/protocol/real-time-adjust` and
+outcomes recorded with `biometrics`. Without a grant the server returns HTTP
+403 with `privacy_choice_required` and reason `missing_grant`. Withdrawing
+consent removes the readings from the caller's recorded outcomes and keeps
+the outcomes.
 
 ### REST Endpoints
 

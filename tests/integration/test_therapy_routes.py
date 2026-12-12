@@ -24,7 +24,7 @@ to full branch coverage.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -114,8 +114,11 @@ class TestTextAnalysis:
 class TestInterventionRecommendation:
     """Exercise recommendations."""
 
-    def test_neutral_state_returns_all_framework_exercises(self, client: TestClient) -> None:
+    def test_neutral_state_returns_all_framework_exercises(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A neutral state returns the framework's exercises."""
+        grant_biometrics("alice")
         r = client.post(
             "/api/v1/therapy/interventions/recommend",
             json={"emotional_state": "neutral", "framework": "cbt"},
@@ -126,8 +129,11 @@ class TestInterventionRecommendation:
         assert len(exercises) == 3
         assert {e["framework"] for e in exercises} == {"cbt"}
 
-    def test_low_state_narrows_to_regulation_categories(self, client: TestClient) -> None:
+    def test_low_state_narrows_to_regulation_categories(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A low state keeps only regulation exercises."""
+        grant_biometrics("alice")
         r = client.post(
             "/api/v1/therapy/interventions/recommend",
             json={"emotional_state": "low", "framework": "cbt"},

@@ -162,11 +162,13 @@ def generate_protocol(
     req: ProtocolGenerateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """Generate an adapted entrainment protocol for the requested goal."""
+    """Adapt a template after checking consent for any supplied current state."""
     from dataclasses import asdict
 
     from fluctara.advancedai.suite import NumericHintRefusal
 
+    if req.current_state is not None:
+        require_biometric_choice(user_id)
     try:
         result = _get_inmem().generate_protocol(
             req.goal, user_id, req.user_profile, req.current_state

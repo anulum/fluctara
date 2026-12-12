@@ -50,6 +50,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import get_db
 from fluctara.therapy.suite import _EXERCISES, TherapyFramework, TherapySuite
 from fluctara.wellness.crisis_support import crisis_support
@@ -232,7 +233,9 @@ def recommend_interventions(
     user_id: str = Depends(get_current_user_id),
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
-    """Recommend exercises for a state and framework."""
+    """Keep framework browsing open and check consent for a supplied state or context."""
+    if "emotional_state" in req.model_fields_set or req.context:
+        require_biometric_choice(user_id)
     return {
         "exercises": suite.interventions.recommend(
             user_id, req.emotional_state, req.framework, req.context

@@ -307,6 +307,14 @@ Therapy
 
 Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
 
+**Exercise recommendations.** For ``POST /api/v1/therapy/interventions/recommend``,
+omit ``emotional_state`` and ``context`` to browse by framework. The default state is
+neutral. Explicitly reporting a state, including neutral, or supplying nonempty
+context requires ``PUR-BIOMETRIC`` consent. The v3 compatibility route
+``POST /api/v3/therapy/interventions/recommend`` accepts an empty ``emotional_state``
+object for browsing. Nonempty state or context requires the same consent.
+V3 selects by framework alone. Neither route stores these reports.
+
 **Questionnaires** (``src/fluctara/wellness/questionnaires/``) are scored by their developers' published rules. PHQ-9 (Kroenke, Spitzer & Williams 2001) and GAD-7 (Spitzer et al. 2006) are offered with their original wording, which may be reproduced without permission. PHQ-9 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–19 moderately severe, 20–27 severe; any answer above zero on item 9 adds the ``self_harm_thoughts_reported`` flag and crisis contacts whatever the total. GAD-7 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–21 severe. PSS-10 (no permission obtained), the Insomnia Severity Index, WEMWBS and
 the Pittsburgh Sleep Quality Index (no commercial licence) are listed but not
 offered; their scoring rules are recorded (PSS-10 reverses items 4, 5, 7 and 8
@@ -731,6 +739,10 @@ biometric. In ``/api/v3/ai`` a session started with ``initial_biometrics``,
 ``current_biometrics`` and ``POST /protocol/optimize`` need the explicit
 ``PUR-BIOMETRIC`` choice; in ``/api/v5/ai-content`` a script generated with a
 ``biometric_context``, ``POST /adapt`` and ``POST /dynamic-mix`` need it.
+For ``POST /api/v5/ai-content/session/{session_id}/complete``, omit ``feedback``
+to finish without sharing a report. Any nonempty feedback object requires
+the same choice. A refusal leaves the session open for a retry. The response
+records only whether feedback was present. The server discards the values.
 Without it they answer 403 ``privacy_choice_required`` (reason
 ``missing_grant``); the same requests without biometrics do not need it.
 Withdrawing ``PUR-BIOMETRIC`` drops the caller's tuning sessions and the

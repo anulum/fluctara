@@ -243,6 +243,10 @@ _WELLNESS_REPORTS: frozenset[Operation] = frozenset(
 GATED: frozenset[Operation] = frozenset(
     {
         ("POST", "/api/v3/advanced-sleep/debt/calculate"),
+        ("POST", "/api/v1/advancedai/protocol/generate"),
+        ("POST", "/api/v1/therapy/interventions/recommend"),
+        ("POST", "/api/v3/therapy/interventions/recommend"),
+        ("POST", "/api/v5/ai-content/session/{session_id}/complete"),
         *_QUESTIONNAIRE_RESPONSES,
         *_WELLNESS_REPORTS,
         ("POST", "/api/v1/voiceai/twin"),
@@ -380,6 +384,18 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
         ("POST", "/api/v3/advanced-sleep/debt/calculate"): (
             "A non-empty history supplies personal sleep hours and quality in free-form entries."
+        ),
+        ("POST", "/api/v1/advancedai/protocol/generate"): (
+            "Current state may include reported stress or fatigue."
+        ),
+        ("POST", "/api/v1/therapy/interventions/recommend"): (
+            "A supplied mood or context is personal even when the default is neutral."
+        ),
+        ("POST", "/api/v3/therapy/interventions/recommend"): (
+            "The state and context mappings can contain personal reports."
+        ),
+        ("POST", "/api/v5/ai-content/session/{session_id}/complete"): (
+            "Optional feedback can include personal levels and symptoms."
         ),
         **dict.fromkeys(
             _QUESTIONNAIRE_RESPONSES,
@@ -528,12 +544,6 @@ _FF_CONVERSATION = (
     "template's variables), not body readings."
 )
 
-_FF_SELF_REPORT = (
-    "The values are self-reported ratings, levels or counts (mood, stress, fatigue, "
-    "energy, sleep quality, caffeine, sessions), a self-report "
-    "rather than a body reading."
-)
-
 _FF_DEMOGRAPHICS = (
     "The free-form fields hold enrolment demographics, strata, study arms or sites, not "
     "body readings."
@@ -652,7 +662,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("PATCH", "/api/v1/tenants/{tenant_id}"): _FF_SETTINGS,
         ("PATCH", "/api/v3/i18n/accessibility/profiles/{profile_id}"): _FF_SETTINGS,
         ("POST", "/api/v1/advancedai/coach/chat"): _FF_CONVERSATION,
-        ("POST", "/api/v1/advancedai/protocol/generate"): _FF_SELF_REPORT,
         ("POST", "/api/v1/arsis/preferences"): _FF_SETTINGS,
         ("POST", "/api/v1/audio/soundscape-library/build"): _FF_PROTOCOL,
         ("POST", "/api/v1/auth/passkeys/authentication/verify"): _FF_CREDENTIAL,
@@ -661,7 +670,10 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/auth/passkeys/registration/verify"): _FF_CREDENTIAL,
         ("POST", "/api/v1/auth/passkeys/signup/verify"): _FF_CREDENTIAL,
         ("POST", "/api/v1/body-profile/revisions"): _FF_PURPOSE_GATED,
-        ("POST", "/api/v1/chakra/assessment"): _FF_SELF_REPORT,
+        ("POST", "/api/v1/chakra/assessment"): (
+            "Only seven symbolic domains are scored. Heart means connection here. "
+            "No health scale, stored answers or physiological measurements."
+        ),
         ("POST", "/api/v1/clinicalcert/trials/{trial_id}/enroll"): _FF_DEMOGRAPHICS,
         ("POST", "/api/v1/clinicalvalidation/participants/enroll"): _FF_DEMOGRAPHICS,
         ("POST", "/api/v1/community/marketplace/share"): _FF_PROTOCOL,
@@ -717,9 +729,14 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/community/marketplace/share"): _FF_PROTOCOL,
         ("POST", "/api/v3/community/sessions"): _FF_PROTOCOL,
         ("POST", "/api/v3/federated/rounds/{round_id}/updates"): _FF_MODEL,
-        ("POST", "/api/v3/gamification/achievements/check"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/gamification/achievements/check"): (
+            "Rules use only session count, streak days and number of distinct families. "
+            "Awards and credits retain no input mapping."
+        ),
         ("POST", "/api/v3/gamification/challenges/create"): _FF_CRITERIA,
-        ("POST", "/api/v3/gamification/challenges/{challenge_id}/progress"): _FF_SELF_REPORT,
+        ("POST", "/api/v3/gamification/challenges/{challenge_id}/progress"): (
+            "Only the session count advances the challenge. The submitted mapping is discarded."
+        ),
         ("POST", "/api/v3/global/regions"): _FF_SETTINGS,
         ("POST", "/api/v3/hardware-v2/standalone-session"): _FF_PROTOCOL,
         ("POST", "/api/v3/health-analytics/cohorts"): _FF_CRITERIA,
@@ -736,8 +753,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/scip/import/genomic"): _FF_GENETIC,
         ("POST", "/api/v3/sdk/organizations/{org_id}/patients"): _FF_DEMOGRAPHICS,
         ("POST", "/api/v3/therapy/content/affirmation"): _FF_CONVERSATION,
-        ("POST", "/api/v3/therapy/interventions/recommend"): _FF_SELF_REPORT,
-        ("POST", "/api/v5/ai-content/session/{session_id}/complete"): _FF_SELF_REPORT,
         ("POST", "/quick-generate"): _FF_PROTOCOL,
         ("PUT", "/api/v1/cosmic/lab/explorations/{exploration_id}"): _FF_SONIFICATION,
         ("PUT", "/api/v1/schedule/preferences"): _FF_SETTINGS,

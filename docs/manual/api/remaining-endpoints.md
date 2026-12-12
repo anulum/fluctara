@@ -115,6 +115,14 @@ Recorded wellness values per account (ORM `GenericStore`, engine `wellnessai`), 
 
 Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
 
+**Exercise recommendations.** For `POST /api/v1/therapy/interventions/recommend`,
+omit `emotional_state` and `context` to browse by framework. The default state is
+neutral. Explicitly reporting a state, including neutral, or supplying nonempty
+context requires `PUR-BIOMETRIC` consent. The v3 compatibility route
+`POST /api/v3/therapy/interventions/recommend` accepts an empty `emotional_state`
+object for browsing. Nonempty state or context requires the same consent.
+V3 selects by framework alone. Neither route stores these reports.
+
 **Questionnaires** (`src/fluctara/wellness/questionnaires/`) are scored by their developers' published rules. PHQ-9 (Kroenke, Spitzer & Williams 2001) and GAD-7 (Spitzer et al. 2006) are offered with their original wording, which may be reproduced without permission. PHQ-9 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–19 moderately severe, 20–27 severe; any answer above zero on item 9 adds the `self_harm_thoughts_reported` flag and crisis contacts whatever the total. GAD-7 bands: 0–4 minimal, 5–9 mild, 10–14 moderate, 15–21 severe. PSS-10 (no permission obtained), the Insomnia Severity Index, WEMWBS and the Pittsburgh Sleep Quality Index (no commercial licence) are listed but not offered; their scoring rules are recorded (PSS-10 reverses items 4, 5, 7 and 8 and has no cut-offs; WEMWBS has no cut-offs; the PSQI's nineteen questions produce seven scored components summing to a global score of 0–21, poor sleep above 5) so results stored earlier are read correctly. The clinical study routes at `/api/v3/clinical` read the same catalogue: an instrument without a licence is published as unavailable and refused with 409 when a study names it as an outcome, an assessment is recorded against it, or a score is requested. They score by the same rules: answers that do not fit are refused with 422, and an answer above zero on PHQ-9 item 9 carries the flag and crisis contacts whatever the total; the validation routes at `/api/v1/clinicalvalidation` score the same way. Their statistics calculators refuse groups or paired differences that do not vary, and a responder rate without pairs or with a threshold at or below zero, with 422 instead of reporting a d or t of 0.
 
 **Crisis support** (`src/fluctara/wellness/crisis_support.py`) lists helplines checked on 2026-09-15 at their sources — Switzerland 143 and 147, Slovakia 0800 800 566, Germany TelefonSeelsorge, Austria 142, United Kingdom and Ireland Samaritans 116 123, United States 988 — emergency numbers (112 in the EU, 144 or 112 in Switzerland, 999 or 112 in the UK, 911 in the US) and the Find A Helpline directory. Self-harm language is recognised by a whole-word English phrase list that errs towards offering help.
@@ -328,6 +336,10 @@ scripts, conversations, and the free text and context maps they carry) and lost 
 session started with `initial_biometrics`, `POST /session/update`, `POST /session/end`, `POST /predict/outcome`
 with `current_biometrics` and `POST /protocol/optimize` need the explicit `PUR-BIOMETRIC` choice; in
 `/api/v5/ai-content` a script generated with a `biometric_context`, `POST /adapt` and `POST /dynamic-mix` need it.
+For `POST /api/v5/ai-content/session/{session_id}/complete`, omit `feedback`
+to finish without sharing a report. Any nonempty feedback object requires
+the same choice. A refusal leaves the session open for a retry. The response
+records only whether feedback was present. The server discards the values.
 Without it they answer 403 `privacy_choice_required` (reason `missing_grant`); the same requests without biometrics
 do not need it. Withdrawing `PUR-BIOMETRIC` drops the caller's tuning sessions and the achievement scores computed
 from biometrics (ratings and session counts stay), and the caller's scripts labelled from a biometric context with

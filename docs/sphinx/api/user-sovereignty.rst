@@ -100,6 +100,18 @@ no longer match their original digest.
 Consent withdrawal and account erasure
 ---------------------------------------
 
+**Typed reports.** The signed-in account's ``PUR-BIOMETRIC`` choice covers
+reported state in protocol generation, personal input for exercise recommendations
+and nonempty AI content completion feedback. These operations use the input only
+for the current request. A later request needs a current grant. A different
+account's choice or a personalisation grant cannot authorise it.
+
+Symbolic chakra scores refer to seven domains such as stability and connection.
+The calculator does not store them or interpret them as health measurements.
+Challenge progress uses session counts. Achievement rules use session counts,
+streak days and the number of distinct families. These counters and symbolic
+scores remain available after withdrawal. Keep health reports out of these fields.
+
 Optional consent is withdrawn through
 ``POST /api/v1/privacy/consent/withdraw/{purpose}``. The processing gate blocks
 later collection or use; connected-device withdrawal also disconnects active
@@ -147,8 +159,7 @@ its forgetter there, and a test fails when a declared forgetter cannot be
 imported or does not take ``(user_id, db)``. Which operations receive
 biometric values is declared in ``fluctara.privacy.biometric_routes``: each is
 gated (its endpoint checks ``PUR-BIOMETRIC``), pending with the reason it is
-not gated yet (for example, its only inputs are values the user types, which
-waits on the owner's and DPO's decision on typed self-reports), or explained
+not gated yet (for example, research results awaiting a separate purpose), or explained
 as carrying no reading; a test scans
 every route's body and query fields for biometric names; for generic reading
 names (``signal``, ``samples``, ``voltages``, ``readings``, ``audio_samples``,

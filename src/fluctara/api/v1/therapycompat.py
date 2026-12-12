@@ -900,7 +900,9 @@ def recommend_interventions(
     request: InterventionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return exercises of a framework, or the first two when it has none."""
+    """Check personal input before selecting exercises by framework alone."""
+    if request.emotional_state or request.context:
+        require_biometric_choice(user_id)
     framework = _parse_framework(request.framework)
     matches = [ex for ex in _EXERCISES if ex["framework"] == framework.value]
     if not matches:
