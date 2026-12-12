@@ -265,9 +265,9 @@ extra.
 ## Python release candidates
 
 The release-packaging workflow builds the application wheel and both source
-distributions. Native wheel jobs run only for public repositories. A successful
-private run covers the source job alone. Check both architecture artifacts
-before treating a candidate as complete.
+distributions twice on separate runners. A private run covers those source
+jobs alone. Public runs also build each native wheel twice and require every
+distribution to match its independent rebuild byte for byte.
 
 The workflow checks package declarations with
 validate-pyproject, renders the descriptions with Twine, and checks wheel
@@ -305,9 +305,54 @@ PATH="$PWD/.tmp/release-tools/bin:$PATH" \
 For a native replay, run the same command on the corresponding Ubuntu 24.04
 architecture with `native` in place of `source`. The native command installs
 the six pinned CPython interpreters in the output directory. Use a fresh
-output directory for each run. Keep local replay artifacts private. The native
-binaries and their CycloneDX inventories can include local build paths.
-Use clean hosted runners to produce distribution candidates.
+checkout and output directory for each run. Rust remaps local source and
+toolchain paths. The build uses the Git commit time for wheel timestamps,
+checks the original RECORD and replaces checkout paths in the embedded
+CycloneDX inventory before auditwheel repairs the platform tag.
+
+### Verify release packages
+
+Download the six build artifacts for the same commit into `inputs/`, keeping
+each artifact's name as its directory and its `checks/` and `dist/` children
+intact. Run `bash tools/compare_release_builds.sh inputs release` from that
+checkout with Python 3.12.16. The comparison checks both inventories and
+their digests before copying the three source job outputs and twelve native
+wheels to a new `release/` directory. Retain all fifteen files and their
+`SHA256SUMS` together.
+
+The release-provenance workflow calls release-packaging on public version
+tags in `anulum/fluctara`. The tag must equal `v` followed by the application
+version from `pyproject.toml`. Only the isolated signing job receives the
+verified output and signing permissions. It signs and verifies each file
+with Sigstore, attests the same subjects and retains the files and bundles
+as `fluctara-signed-release` for 14 days. Manual dispatch stops before signing.
+Publishing packages and attaching release assets are separate operations.
+
+Verify the files from a signed run in a clean directory. Obtain `TAG` and
+`COMMIT` independently from the approved release record. Use the complete
+tag name including `v` and the full commit SHA. Retain the matching
+`.sigstore.json` files beside their subjects.
+
+```bash
+set -euo pipefail
+repo=anulum/fluctara
+workflow="$repo/.github/workflows/release-packaging.yml"
+ref="refs/tags/${TAG:?}"
+for file in SHA256SUMS *.whl *.tar.gz; do
+  gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
+    --signer-workflow "$workflow" --source-ref "$ref" \
+    --source-digest "${COMMIT:?}" --deny-self-hosted-runners
+  python -m sigstore verify identity "$file" \
+    --cert-identity "https://github.com/$workflow@$ref" \
+    --cert-oidc-issuer https://token.actions.githubusercontent.com
+done
+sha256sum --strict --check SHA256SUMS
+```
+
+Reject a missing subject, a mismatched digest or a signature from another
+workflow or ref. A local rebuild establishes byte equality only. Assess
+SLSA Build Level 3 against the hosted run, the builder isolation and the
+verified provenance for that release.
 
 ## Scheduled defensive testing
 

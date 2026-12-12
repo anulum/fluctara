@@ -117,7 +117,14 @@
       "taxonomy_category": 9,
       "workflow": ".github/workflows/release-packaging.yml",
       "triggers": ["workflow_call", "workflow_dispatch"],
-      "jobs": ["release-source-distributions", "release-native-wheels"]
+      "jobs": ["release-source-distributions", "release-native-wheels", "compare-release", "sign-release"]
+    },
+    {
+      "id": "release-provenance",
+      "taxonomy_category": 9,
+      "workflow": ".github/workflows/release-provenance.yml",
+      "triggers": ["push"],
+      "jobs": ["release-provenance"]
     },
     {
       "id": "site-deployment",

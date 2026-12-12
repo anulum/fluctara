@@ -682,6 +682,7 @@ flowchart LR
 | `image-security.yml` | Container Image Security | its own triggers |
 | `pages.yml` | Deploy Site | its own triggers |
 | `release-packaging.yml` | Release packaging | its own triggers |
+| `release-provenance.yml` | Release provenance | its own triggers |
 | `rust-validation.yml` | Rust Validation | its own triggers |
 <!-- ecosystem:end workflows -->
 

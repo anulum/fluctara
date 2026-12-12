@@ -321,7 +321,7 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
     assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 38
-    assert len(policy["standalone_workflows"]) == 7
+    assert len(policy["standalone_workflows"]) == 8
     assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-coverage").name == "rust-validation.yml"
@@ -338,6 +338,83 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert modularity.audit_ci_workflow_modularity(policy) == []
     assert modularity.main() == 0
     assert "stable required-gate" in capsys.readouterr().out
+
+
+def test_only_verified_rebuilds_can_reach_release_signing() -> None:
+    """Check the actual signer, artifact handoff and tag trigger in both workflows."""
+    caller_path = inventory.workflow_path_for_job("release-provenance")
+    builder_path = inventory.workflow_path_for_job("compare-release")
+    caller = yaml.load(caller_path.read_text(), Loader=yaml.BaseLoader)
+    builder = yaml.load(builder_path.read_text(), Loader=yaml.BaseLoader)
+    assert caller["on"] == {"push": {"tags": ["v*.*.*"]}}
+    delegation = caller["jobs"]["release-provenance"]
+    assert delegation["uses"] == f"./.github/workflows/{builder_path.name}"
+    assert caller["permissions"] == builder["permissions"] == {"contents": "read"}
+    jobs = builder["jobs"]
+    compare = jobs["compare-release"]
+    assert compare["needs"] == ["release-source-distributions", "release-native-wheels"]
+    for name in compare["needs"]:
+        matrix = jobs[name]["strategy"]["matrix"]
+        assert matrix["prefix"] == ["fluctara", "fluctara-rebuild"]
+        assert "permissions" not in jobs[name]
+    assert jobs["release-native-wheels"]["strategy"]["matrix"]["architecture"] == [
+        "x86_64",
+        "aarch64",
+    ]
+    assert "permissions" not in compare
+    assert compare["steps"][-2]["run"] == "bash tools/compare_release_builds.sh inputs release"
+    assert compare["steps"][-1]["id"] == "verified"
+    assert compare["outputs"]["artifact-id"] == "${{ steps.verified.outputs.artifact-id }}"
+    signer = jobs["sign-release"]
+    assert signer["needs"] == "compare-release"
+    assert (
+        signer["if"].strip()
+        == delegation["if"].strip()
+        == (
+            "github.event_name == 'push' && github.ref_type == 'tag' && "
+            "github.repository == 'anulum/fluctara' && "
+            "github.event.repository.visibility == 'public'"
+        )
+    )
+    assert (
+        delegation["permissions"]
+        == signer["permissions"]
+        == {
+            "contents": "read",
+            "id-token": "write",
+            "attestations": "write",
+        }
+    )
+    actions = {
+        step["uses"].split("@")[0]: step["with"] for step in signer["steps"] if "uses" in step
+    }
+    assert list(actions) == [
+        "step-security/harden-runner",
+        "actions/download-artifact",
+        "sigstore/gh-action-sigstore-python",
+        "actions/attest",
+        "actions/upload-artifact",
+    ]
+    assert actions["actions/download-artifact"]["artifact-ids"] == (
+        "${{ needs.compare-release.outputs.artifact-id }}"
+    )
+    sigstore = actions["sigstore/gh-action-sigstore-python"]
+    assert sigstore["release-signing-artifacts"] == "false"
+    assert sigstore["verify"] == "true"
+    assert sigstore["verify-cert-identity"] == (
+        "https://github.com/anulum/fluctara/.github/workflows/"
+        "release-packaging.yml@${{ github.ref }}"
+    )
+    assert sigstore["verify-oidc-issuer"] == "https://token.actions.githubusercontent.com"
+    assert (
+        sigstore["inputs"].split()
+        == actions["actions/attest"]["subject-path"].split()
+        == [
+            "release/*.whl",
+            "release/*.tar.gz",
+            "release/SHA256SUMS",
+        ]
+    )
 
 
 def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
@@ -375,13 +452,14 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
-    assert [path.name for path in paths[-7:]] == [
+    assert [path.name for path in paths[-8:]] == [
         "image-security.yml",
         "dependency-canary.yml",
         "dependency-review.yml",
         "defensive-testing.yml",
         "rust-validation.yml",
         "release-packaging.yml",
+        "release-provenance.yml",
         "pages.yml",
     ]
     assert len(inventory.reusable_workflow_paths()) == 9

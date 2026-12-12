@@ -1,6 +1,7 @@
 {
   "schema": "fluctara.ci-command-parity.v1",
   "ci_only": {
+    "bash tools/compare_release_builds.sh inputs release": "Requires two independent source builds and both pairs of native architecture artifacts from hosted release jobs.",
     "bash tools/run_release_packaging.sh source $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and installs release candidates with the separately hash-locked packaging tools and replays the packaged Alembic migrations.",
     "bash tools/run_release_packaging.sh native $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and audits the release wheel ABI matrix on the matching Ubuntu 24.04 architecture and verifies each installed wheel against the glibc 2.39 ABI.",
     "bash tools/run_rust_validation.sh $RUST_VALIDATION_MODE $RUNNER_TEMP/fluctara-rust-validation": "Runs scheduled interpreter, sanitizer and feature-combination checks in their pinned toolchain environments.",

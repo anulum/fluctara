@@ -18,6 +18,10 @@ jobs:
   release-source-distributions:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        prefix: [fluctara, fluctara-rebuild]
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -48,7 +52,7 @@ jobs:
       - name: Retain source artifacts and verification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fluctara-source-distributions
+          name: ${{ matrix.prefix }}-source-distributions
           path: |
             ${{ runner.temp }}/release-packaging/dist/
             ${{ runner.temp }}/release-packaging/checks/
@@ -62,6 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        prefix: [fluctara, fluctara-rebuild]
+        architecture: [x86_64, aarch64]
         include:
           - architecture: x86_64
             runner: ubuntu-24.04
@@ -106,9 +112,111 @@ jobs:
       - name: Retain wheel artifacts and verification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fluctara-native-${{ matrix.architecture }}
+          name: ${{ matrix.prefix }}-native-${{ matrix.architecture }}
           path: |
             ${{ runner.temp }}/release-packaging/dist/
             ${{ runner.temp }}/release-packaging/checks/
+          if-no-files-found: error
+          retention-days: 14
+
+  compare-release:
+    if: github.event.repository.visibility == 'public'
+    needs: [release-source-distributions, release-native-wheels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.verified.outputs.artifact-id }}
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fluctara-*
+          path: inputs
+      - name: Require every distribution to match its independent rebuild
+        run: bash tools/compare_release_builds.sh inputs release
+      - name: Retain fluctara-verified-release
+        id: verified
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fluctara-verified-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  sign-release:
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.repository == 'anulum/fluctara' && github.event.repository.visibility == 'public'
+    needs: compare-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Require the comparison job to identify its output
+        env:
+          VERIFIED_ID: ${{ needs.compare-release.outputs.artifact-id }}
+        run: '[[ "$VERIFIED_ID" =~ ^[1-9][0-9]*$ ]]'
+      - name: Fetch only the verified artifact by ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.compare-release.outputs.artifact-id }}
+          merge-multiple: true
+          path: release
+      - name: Check the downloaded release digests
+        run: |
+          cd release
+          export LC_ALL=C
+          files=(*.whl *.tar.gz)
+          test "${#files[@]}" = 15
+          sha256sum -- "${files[@]}" | cmp - SHA256SUMS
+      - name: Sign and verify each file with Sigstore
+        uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
+        with:
+          inputs: release/*.whl release/*.tar.gz release/SHA256SUMS
+          verify: true
+          verify-cert-identity: >-
+            https://github.com/anulum/fluctara/.github/workflows/release-packaging.yml@${{ github.ref }}
+          verify-oidc-issuer: https://token.actions.githubusercontent.com
+          release-signing-artifacts: false
+      - name: Attest the compared files and checksum manifest
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/*.whl
+            release/*.tar.gz
+            release/SHA256SUMS
+      - name: Collect the provenance bundle and check each signature is present
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          test -s "$BUNDLE"
+          for file in release/*.whl release/*.tar.gz release/SHA256SUMS; do
+            test -s "$file.sigstore.json"
+          done
+          cp -- "$BUNDLE" release/provenance.jsonl
+      - name: Retain fluctara-signed-release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fluctara-signed-release
+          path: release/
           if-no-files-found: error
           retention-days: 14

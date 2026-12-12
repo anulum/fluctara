@@ -151,7 +151,19 @@ case "$mode" in
     export UV_PYTHON_INSTALL_DIR="$output/pythons"
     versions=(3.11.18 3.12.16 3.13.18 3.14.10 3.14.10t 3.15.2)
     uv python install --no-bin "${versions[@]}"
-    mkdir -- "$output/unrepaired"
+    # The commit clock fixes ZIP timestamps and the generated CycloneDX identity.
+    SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+    export SOURCE_DATE_EPOCH
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$output/target}"
+    sysroot=$(rustc --print sysroot)
+    # Cargo separates encoded flags with ASCII unit separators, including for paths with spaces.
+    printf -v CARGO_ENCODED_RUSTFLAGS '%s\x1f%s\x1f%s\x1f%s' \
+      "--remap-path-prefix=$PWD=/source" \
+      "--remap-path-prefix=$CARGO_TARGET_DIR=/build" \
+      "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
+      "--remap-path-prefix=$sysroot=/rust"
+    export CARGO_ENCODED_RUSTFLAGS
+    mkdir -- "$output/unrepaired" "$output/prepared"
     for version in "${versions[@]}"; do
       interpreter=$(uv python find --managed-python "$version")
       abi=$("$interpreter" -I -c '
@@ -162,7 +174,8 @@ print(f"{tag}-{tag}{sys.abiflags}")
       maturin build --release --locked --compatibility linux --interpreter "$interpreter" \
         --manifest-path "$manifest" --out "$output/unrepaired"
       input=("$output/unrepaired"/fluctara_python-*-"$abi"-linux_"$architecture".whl)
-      auditwheel repair --plat "$platform" --only-plat --wheel-dir "$dist" "${input[0]}"
+      "$python" -m tools.reproducible_wheel "${input[0]}" "$output/prepared"
+      auditwheel repair --plat "$platform" --only-plat --wheel-dir "$dist" "$output/prepared/${input[0]##*/}"
       candidate=("$dist"/fluctara_python-*-"$abi"-"$platform".whl)
       auditwheel show "${candidate[0]}" | tee "$checks/$abi-abi.txt"
       verify_native_install "$interpreter" "${candidate[0]}" "$abi" | tee "$checks/$abi-install.txt"
