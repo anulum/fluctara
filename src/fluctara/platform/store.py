@@ -16,6 +16,7 @@ import os
 import sqlite3
 import threading
 import uuid
+import weakref
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -29,7 +30,19 @@ from fluctara.platform.passkey_records import (
 from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal, sqlite_bootstrap
 
 if TYPE_CHECKING:
+    from typing import Protocol
+
     from fluctara.platform.email_change_records import ConfirmedEmailChange, IssuedEmailChange
+
+    class _WorkerCleanup(Protocol):
+        """Only worker teardown or explicit close may retire a thread-bound handle."""
+
+        atexit: bool
+
+        def detach(self) -> object:
+            """Cancel the pending release after explicit close."""
+            ...
+
 
 _CREATE_USERS = """
 CREATE TABLE IF NOT EXISTS users (
@@ -168,6 +181,21 @@ def _dummy_password_hash() -> str:
     return _DUMMY_PASSWORD_HASH
 
 
+class _WorkerLifetime:
+    """A weak-reference target owned only by the current worker thread."""
+
+
+class _Workers(threading.local):
+    """Keep a worker's lifetime independent of stores released by other threads."""
+
+    def __init__(self) -> None:
+        """Create one lifetime per thread, shared by its open account handles."""
+        self.lifetime = _WorkerLifetime()
+
+
+_workers = _Workers()
+
+
 class UserStore:
     """SQLite-backed auth user store."""
 
@@ -203,6 +231,12 @@ class UserStore:
                 with sqlite_bootstrap(conn):
                     init_sqlite_wal(conn, enable_foreign_keys=True)
                     _ensure_users_schema(conn)
+            # Request workers outlive individual sockets. Retire their handles
+            # on worker exit, never on the interpreter's main shutdown thread.
+            if threading.current_thread() is not threading.main_thread():
+                release: _WorkerCleanup = weakref.finalize(_workers.lifetime, conn.close)
+                release.atexit = False
+                self._local.release = release
             self._local.conn = conn
         return conn
 
@@ -727,6 +761,9 @@ class UserStore:
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()
+            if release := getattr(self._local, "release", None):
+                release.detach()
+                self._local.release = None
             self._local.conn = None
 
     def close(self) -> None:
