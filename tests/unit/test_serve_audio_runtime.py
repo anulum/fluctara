@@ -32,7 +32,7 @@ FIXTURE_MOUNTINFO = "\n".join(
     (
         "28 1 8:5 / / rw,relatime shared:1 - ext4 /dev/sda5 rw",
         "29 28 0:42 / /tmp rw,nosuid,nodev shared:2 - tmpfs tmpfs rw",
-        "30 28 8:17 / /media/anulum/GOTM rw,relatime shared:3 - ext4 /dev/sdb1 rw",
+        "30 28 8:17 / /mnt/persistent rw,relatime shared:3 - ext4 /dev/sdb1 rw",
         "31 28 259:2 / /mnt/data rw,relatime shared:4 - xfs /dev/nvme0n1p2 rw",
         "32 28 7:0 / /tmp/loop-work rw,nosuid,nodev - ext4 /dev/loop0 rw",
     )
@@ -74,7 +74,7 @@ def test_select_durable_scratch_parent_skips_root_and_tmpfs_for_separate_ext4() 
         Path("/"): _fake_stat(8, 5),
         Path("/tmp"): _fake_stat(8, 5),
         Path("/volatile"): _fake_stat(0, 42),
-        Path("/media/anulum/GOTM"): _fake_stat(8, 17),
+        Path("/mnt/persistent"): _fake_stat(8, 17),
     }
     chosen = select_durable_scratch_parent(
         (
@@ -82,14 +82,14 @@ def test_select_durable_scratch_parent_skips_root_and_tmpfs_for_separate_ext4() 
             Path("/symlink-leaf"),
             Path("/tmp"),
             Path("/volatile/sub"),
-            Path("/media/anulum/GOTM/repo/output/e2e-runtime"),
+            Path("/mnt/persistent/repo/output/e2e-runtime"),
         ),
         mountinfo=FIXTURE_MOUNTINFO,
         stat_fn=lambda path: devices[path],
         exists_fn=lambda path: path in devices,
         is_symlink_fn=lambda path: path == Path("/symlink-leaf"),
     )
-    assert chosen == Path("/media/anulum/GOTM/repo/output/e2e-runtime")
+    assert chosen == Path("/mnt/persistent/repo/output/e2e-runtime")
 
 
 def test_select_durable_scratch_parent_keeps_loop_mounted_tmpdir_first() -> None:
@@ -196,22 +196,20 @@ def test_allocate_private_scratch_dir_sets_0700_and_cleans_up_on_failure(
     assert not default_dir.exists()
 
 
-def _refuse_preflight() -> None:
-    raise AssertionError("preflight must not run while Studio exports are disabled")
-
-
 def test_choose_scratch_parent_uses_the_system_default_without_exports(tmp_path: Path) -> None:
-    """Disabled exports neither preflight nor read mounts; the system temp directory serves."""
+    """Disabled exports use system temporary storage without preflight or mount reads."""
+    preflight_marker = tmp_path / "preflight-ran"
     assert (
         choose_scratch_parent(
             state=tmp_path / "state.json",
             repo_root=tmp_path,
             environ={"FLUCTARA_STUDIO_EXPORTS_ENABLED": "false"},
-            preflight=_refuse_preflight,
-            mountinfo_reader=lambda: pytest.fail("mount table must not be read"),
+            preflight=preflight_marker.touch,
+            mountinfo_reader=(tmp_path / "absent-mountinfo").read_text,
         )
         is None
     )
+    assert not preflight_marker.exists()
 
 
 def test_choose_scratch_parent_checks_export_root_then_candidates_in_order(tmp_path: Path) -> None:

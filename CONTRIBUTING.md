@@ -259,6 +259,53 @@ Use the last command in a fresh matching virtual environment. When changing a
 test or quality dependency, update both its group and the published `dev`
 extra.
 
+## Python release candidates
+
+The release-packaging workflow builds the application wheel and both source
+distributions. Native wheel jobs run only for public repositories. A successful
+private run covers the source job alone. Check both architecture artifacts
+before treating a candidate as complete.
+
+The workflow checks package declarations with
+validate-pyproject, renders the descriptions with Twine, and checks wheel
+contents. The source job installs the application wheel and exercises its
+packaged Alembic migrations. The native jobs use auditwheel and install each
+result in the interpreter that matches its wheel tag.
+
+The native build matrix targets glibc 2.39 or newer on Linux x86-64 and
+ARM64. It includes stable CPython 3.11 through 3.15 and the CPython 3.14
+free-threaded build. The linked ONNX Runtime uses symbols introduced in
+glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
+environment. Each matrix job retains the distributions, checksums and
+installation results as workflow artifacts.
+
+Replay the source job with CPython 3.12.16, Rust 1.100.1 and uv 0.13.8 on
+Linux x86-64. The source job builds from the Git index. Stage the changes
+you intend to package and check them with `git diff --cached`. The build
+refuses unstaged changes to tracked files. Untracked and ignored files,
+including local wasm-pack output, stay outside the source snapshot.
+
+The engine archive contains a smaller Cargo workspace. A second offline
+packaging pass removes lock entries for omitted crates. The job unpacks
+the final archive and checks the extension dependency tree with
+`cargo tree --frozen` before retaining it.
+
+```bash
+mkdir -p .tmp
+uv venv --python 3.12.16 .tmp/release-tools
+uv pip install --python .tmp/release-tools/bin/python --require-hashes \
+  -r requirements-ci-release-packaging-py3.12.txt -r requirements-ci-python-matrix-builder.txt
+PATH="$PWD/.tmp/release-tools/bin:$PATH" \
+  bash tools/run_release_packaging.sh source "$PWD/.tmp/release-tools/bin/python" .tmp/release-candidates
+```
+
+For a native replay, run the same command on the corresponding Ubuntu 24.04
+architecture with `native` in place of `source`. The native command installs
+the six pinned CPython interpreters in the output directory. Use a fresh
+output directory for each run. Keep local replay artifacts private. The native
+binaries and their CycloneDX inventories can include local build paths.
+Use clean hosted runners to produce distribution candidates.
+
 ## Scheduled defensive testing
 
 The public Defensive Testing workflow runs on Thursdays at 06:23 UTC and

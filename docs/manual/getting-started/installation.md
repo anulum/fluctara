@@ -63,6 +63,16 @@ maturin develop --release  # Release build (LTO, optimised)
 
 The extension is imported automatically when available; the system degrades gracefully to NumPy-based fallbacks when it is not.
 
+## Installing from release wheels
+
+The `fluctara` application wheel provides the Python SDK and CLI. The
+`fluctara-python` wheel provides the compiled `fluctara_engine` module.
+
+For the native extension, choose a wheel that matches your Linux
+architecture and CPython ABI. The release build matrix covers Linux x86-64
+and ARM64 with glibc 2.39 or newer, stable CPython 3.11–3.15 and
+free-threaded CPython 3.14.
+
 ## Verify the API server
 
 ``` bash

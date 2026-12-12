@@ -113,6 +113,13 @@
       "jobs": ["dynamic-checks", "native-checks", "minimum-rust", "careful", "formal-proof", "rust-coverage"]
     },
     {
+      "id": "release-packaging",
+      "taxonomy_category": 9,
+      "workflow": ".github/workflows/release-packaging.yml",
+      "triggers": ["workflow_call", "workflow_dispatch"],
+      "jobs": ["release-source-distributions", "release-native-wheels"]
+    },
+    {
       "id": "site-deployment",
       "taxonomy_category": 10,
       "workflow": ".github/workflows/pages.yml",

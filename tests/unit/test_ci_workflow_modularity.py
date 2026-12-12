@@ -321,11 +321,16 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
     assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 38
-    assert len(policy["standalone_workflows"]) == 6
+    assert len(policy["standalone_workflows"]) == 7
     assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-coverage").name == "rust-validation.yml"
     assert inventory.workflow_path_for_job("runtime-image").name == "image-security.yml"
+    assert (
+        inventory.workflow_path_for_job("release-source-distributions").name
+        == "release-packaging.yml"
+    )
+    assert inventory.workflow_path_for_job("release-native-wheels").name == "release-packaging.yml"
     flow = policy["artifact_flows"][0]
     assert "studio-export-qualification" in flow["producer_jobs"]
     # Fourteen coverage shards plus the PostgreSQL, compiled-runtime and Studio files.
@@ -370,12 +375,13 @@ def test_inventory_reconstructs_jobs_and_resolves_every_owner() -> None:
     assert inventory.workflow_path_for_job("deploy").name == "pages.yml"
     assert inventory.workflow_path_for_job("required-gate").name == "ci.yml"
     assert paths[0].name == "ci.yml"
-    assert [path.name for path in paths[-6:]] == [
+    assert [path.name for path in paths[-7:]] == [
         "image-security.yml",
         "dependency-canary.yml",
         "dependency-review.yml",
         "defensive-testing.yml",
         "rust-validation.yml",
+        "release-packaging.yml",
         "pages.yml",
     ]
     assert len(inventory.reusable_workflow_paths()) == 9
@@ -683,7 +689,8 @@ def test_audit_refuses_malformed_job_surfaces(
     elif mutation == "duplicate-standalone":
         policy["standalone_workflows"][0]["jobs"] = ["unit"]
         pages.write_text(pages.read_text().replace("  deploy:\n", "  unit:\n"))
-    elif mutation == "missing-gate":
+    else:
+        assert mutation == "missing-gate"
         policy["required_gate"] = "absent-gate"
 
     errors = modularity.audit_ci_workflow_modularity(policy)

@@ -268,7 +268,7 @@ none yet.
 | Package | Summary |
 | --- | --- |
 | `api/` | — |
-| `ws/` | — |
+| `ws/` | Live WebSocket routes for device, engine and session streams. |
 | `server.py` | Fluctara FastAPI application factory. |
 | `cli.py` | Fluctara CLI entry point. |
 | `config.py` | Centralized configuration loaded from environment variables. |
@@ -286,7 +286,7 @@ none yet.
 | Package | Summary |
 | --- | --- |
 | `platform/` | Accounts and access: users, tokens, MFA, passkeys, tiers, presets, onboarding. |
-| `multitenant/` | — |
+| `multitenant/` | Tenant services and persistence for multi-tenant deployments. |
 | `enterprise/` | — |
 | `billing/` | Subscription billing, grants and listening admission. |
 | `commerce/` | Provider-independent one-time commerce domain. |
@@ -298,7 +298,7 @@ none yet.
 | `notifications/` | Notification records, alert rules and in-memory and persistent stores. |
 | `workspaces/` | Read-only adapters over existing domain custody; no global imports. |
 | `catalogue/` | Deterministic public-safe catalogue projection. |
-| `hub/` | — |
+| `hub/` | Partner integration registry, webhook dispatch and sandbox settings. |
 
 #### Audio, studio and sensory output
 
@@ -308,12 +308,12 @@ none yet.
 | `audiovisual/` | Deterministic local production for Fluctara audiovisual channel films. |
 | `generation/` | Renderers behind the legacy multi-carrier and multichannel generation routes. |
 | `studio/` | Saved Audio Studio projects and effective renderer settings. |
-| `cymatics/` | — |
+| `cymatics/` | Cymatic signal studies, workspace state and shareable pattern images. |
 | `visualization/` | — |
-| `immersive/` | — |
+| `immersive/` | Immersive scene persistence and spatial audio experiences. |
 | `webxr/` | — |
 | `voice/` | — |
-| `voiceai/` | — |
+| `voiceai/` | Voice analysis, guided experiences and soundscape rendering. |
 | `sacredgeometry/` | — |
 
 #### Sessions, protocols and personalisation
@@ -326,12 +326,12 @@ none yet.
 | `protocolgen/` | — |
 | `programmes/` | Programme catalogue, build, and offline authenticity services. |
 | `entrainment/` | Entrainment protocol catalogue queries and caller-driven session state runner. |
-| `evs/` | — |
+| `evs/` | Entrainment Verification Score processing for streaming EEG. |
 | `closedloop/` | — |
 | `safety/` | Verify and erase exported physiological safety flight records. |
 | `personalization/` | Personalization: frequency mapping from user profile, dosha, chronotype, IAF, safety. |
 | `scheduling/` | Owner-scoped, non-clinical audio planning. |
-| `sleep/` | — |
+| `sleep/` | Sleep-stage observations, audio protocols and targeted memory reactivation. |
 | `therapy/` | Therapy: scripted sessions, exercises, profiles, mood entries and questionnaire results. |
 | `wellness/` | Wellness: self-report questionnaires, crisis support and conversation rules. |
 | `wellnessai/` | Wellness values, trends, fixed-weight scores, recommendations and insights per account. |
@@ -385,7 +385,7 @@ none yet.
 | `federated/` | — |
 | `predictive/` | — |
 | `intelligence/` | Session intelligence: optimisers, monitoring, recommendations, dose-response and scoring. |
-| `analytics/` | — |
+| `analytics/` | Session analytics, metric categories and persistent analytics stores. |
 | `reporting/` | — |
 
 #### Learning, history and community
@@ -402,7 +402,7 @@ none yet.
 | `collaboration/` | — |
 | `rewards/` | Rewards: levels, achievements, skill trees, challenges, leaderboard and friendships. |
 | `globalexp/` | — |
-| `expansion/` | — |
+| `expansion/` | Clinical audio expansion engines and their compatibility adapters. |
 
 #### Privacy, persistence and operations
 
@@ -681,6 +681,7 @@ flowchart LR
 | `dependency-review.yml` | Dependency Review | its own triggers |
 | `image-security.yml` | Container Image Security | its own triggers |
 | `pages.yml` | Deploy Site | its own triggers |
+| `release-packaging.yml` | Release packaging | its own triggers |
 | `rust-validation.yml` | Rust Validation | its own triggers |
 <!-- ecosystem:end workflows -->
 

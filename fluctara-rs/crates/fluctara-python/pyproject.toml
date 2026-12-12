@@ -12,6 +12,7 @@ build-backend = "maturin"
 
 [project]
 name = "fluctara-python"
+readme = "README.md"
 dynamic = ["version", "description"]
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -20,3 +21,4 @@ license-files = ["LICENSE"]
 features = ["pyo3/extension-module"]
 manifest-path = "Cargo.toml"
 module-name = "fluctara_engine"
+include = [{ path = "fluctara_engine.pyi", format = "sdist" }]
