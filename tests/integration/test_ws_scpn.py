@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import ExitStack
 from importlib.util import find_spec
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -269,8 +270,19 @@ def test_scpn_websocket_rejects_an_unknown_action(client: TestClient) -> None:
 
 def test_scpn_websocket_compiles_observes_streams_and_refuses_invalid_inputs(
     client: TestClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Exercise real Kuramoto-Sakaguchi-PRC compilation, validation and observations."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    assert (
+        client.post(
+            "/api/v1/privacy/consent",
+            json={"purpose": "PUR-BIOMETRIC", "granted": True},
+            headers={"Authorization": f"Bearer {create_token('scpn-runtime-user', _AUTH_SECRET)}"},
+        ).status_code
+        == 200
+    )
     with client.websocket_connect(_url()) as ws:
         ws.send_json([1, 2, 3])
         assert ws.receive_json() == {"type": "error", "msg": "message must be a JSON object"}
@@ -434,7 +446,6 @@ def test_scpn_websocket_passport_calibration_consent_and_custody_errors(
 ) -> None:
     """Verify server-stored CalibrationPassport + PUR-PERSONALISE USE gate over /ws/scpn."""
     from datetime import UTC, datetime
-    from pathlib import Path
     from typing import Any
 
     from sqlalchemy import create_engine

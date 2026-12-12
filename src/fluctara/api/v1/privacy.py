@@ -310,12 +310,13 @@ async def privacy_copy() -> Any:
 
 
 @router.post("/consent")
-async def record_consent(
+def record_consent(
     req: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
     store: RightsJobStore = Depends(get_rights_store),
+    db: Session = Depends(get_db),
 ) -> Any:
-    """Record one authenticated consent decision."""
+    """Record one authenticated consent decision, including biometric withdrawal."""
     purpose = _require_purpose(req.purpose)
     if req.notice_version != PURPOSE_REGISTRY_VERSION:
         raise HTTPException(409, "Consent notice version is stale")
@@ -343,6 +344,10 @@ async def record_consent(
         decision_source=req.source,
         expires_at=_consent_expiry(req.duration_days),
     )
+    if purpose == "PUR-BIOMETRIC" and not req.granted:
+        from fluctara.privacy.biometric_retention import forget_biometric_data
+
+        forget_biometric_data(user_id, db)
     return next(
         choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
     )

@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from typing import Any, cast
@@ -18,12 +18,19 @@ from typing import Any, cast
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from fluctara.api.v1.privacy import biometric_choice_refusal_reason
 from fluctara.db.deps import Session, get_db
 from fluctara.scpn.bridge import (
     DEFAULT_TOPOLOGY_BUDGET_MS,
     DEFAULT_TOPOLOGY_SUBSAMPLE_MAX,
     CompiledKuramotoBridge,
     SCPNBridge,
+)
+from fluctara.scpn.consent import (
+    ProgrammeState,
+    ProgrammeWithdrawn,
+    carries_calibration,
+    track_programme,
 )
 from fluctara.scpn.kuramoto_compiler import (
     CompiledKuramotoRefusalError,
@@ -32,7 +39,7 @@ from fluctara.scpn.kuramoto_compiler import (
     resolve_account_calibration,
     resolve_seed_value,
 )
-from fluctara.ws.auth import authenticate_ws
+from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 
 router = APIRouter()
 
@@ -182,213 +189,255 @@ async def scpn_stream(ws: WebSocket) -> None:
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
-    bridge: SCPNBridge | CompiledKuramotoBridge | None = None
+    with track_programme(user_id) as state:
+        try:
+            while True:
+                try:
+                    await _handle_message(ws, user_id, state, await ws.receive_json())
+                except ProgrammeWithdrawn:
+                    await ws.send_json(biometric_choice_required_frame("withdrawn"))
+        except WebSocketDisconnect:
+            pass
 
+
+_Send = Callable[[dict[str, Any]], Awaitable[None]]
+_Bridge = SCPNBridge | CompiledKuramotoBridge
+
+
+async def _handle_message(ws: WebSocket, user_id: str, state: ProgrammeState, msg: object) -> None:
+    """Keep solver inputs and snapshots local to a single frame, even on an idle socket."""
+    if not isinstance(msg, dict):
+        await ws.send_json({"type": "error", "msg": "message must be a JSON object"})
+        return
+    action = msg.get("action")
+    revision = state.revision
+    bridge = state.bridge
+
+    async def send(frame: dict[str, Any]) -> None:
+        """Stop output from a discarded solver, including a multi-chunk run."""
+        if state.revision != revision and (
+            action == "compile" or isinstance(bridge, CompiledKuramotoBridge)
+        ):
+            raise ProgrammeWithdrawn
+        await ws.send_json(frame)
+
+    if action == "init":
+        try:
+            bridge = await run_in_threadpool(
+                SCPNBridge,
+                dt=msg.get("dt", 0.01),
+                field_pressure=msg.get("field_pressure", 0.1),
+                noise_amplitude=msg.get("noise_amplitude", 0.05),
+                initial_theta=msg.get("initial_theta"),
+            )
+        except ValueError as exc:
+            await send({"type": "error", "msg": str(exc)})
+            return
+        state.bridge = bridge
+        await send({"type": "initialized"})
+
+    elif action == "compile":
+        await _compile(ws, user_id, state, revision, msg, send)
+    elif action == "observe":
+        await _observe(user_id, bridge, msg, send)
+    else:
+        await _control(action, bridge, msg, send)
+
+
+async def _compile(
+    ws: WebSocket,
+    user_id: str,
+    state: ProgrammeState,
+    revision: int,
+    msg: dict[str, Any],
+    send: _Send,
+) -> None:
+    """Authorise typed anchors before looking up a passport or building a solver."""
+    from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
+    from fluctara.personalization.calibration_passport import (
+        CalibrationPassportConflictError,
+    )
+
+    if carries_calibration(msg):
+        reason = await run_in_threadpool(biometric_choice_refusal_reason, user_id)
+        if reason is not None:
+            await send(biometric_choice_required_frame(reason))
+            return
     try:
-        while True:
-            msg = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be a JSON object"})
-                continue
-            action = msg.get("action")
+        bridge = await run_in_threadpool(_compile_from_ws_message, ws, user_id, msg)
+    except CompiledKuramotoRefusalError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    except CalibrationPassportConflictError:
+        await send({"type": "error", "msg": "Stored calibration passport cannot be verified"})
+        return
+    except (EncryptionKeyUnavailable, PHISealError):
+        await send(
+            {
+                "type": "error",
+                "msg": "Personal calibration passport custody is unavailable",
+            }
+        )
+        return
+    except RuntimeError:
+        await send({"type": "error", "msg": "Compiled SCPN engine is currently unavailable"})
+        return
+    with state.publishing(revision):
+        state.bridge = bridge
+    snap = bridge.snapshot()
+    prog = bridge.artifact.payload
+    await send(
+        {
+            "type": "compiled",
+            "model_name": snap["model_name"],
+            "model_version": snap["model_version"],
+            "program_sha256": snap["program_sha256"],
+            "seed_decimal": str(prog["seed"]),
+            "calibrated": snap["calibrated"],
+            "passport_sha256": prog["passport_sha256"],
+            "iaf_source_record_id": prog["iaf_source_record_id"],
+            "breath_resonance_source_record_id": prog["breath_resonance_source_record_id"],
+            "illustrative": snap["illustrative"],
+            "data": snap,
+        }
+    )
 
-            if action == "init":
-                try:
-                    bridge = await run_in_threadpool(
-                        SCPNBridge,
-                        dt=msg.get("dt", 0.01),
-                        field_pressure=msg.get("field_pressure", 0.1),
-                        noise_amplitude=msg.get("noise_amplitude", 0.05),
-                        initial_theta=msg.get("initial_theta"),
-                    )
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                await ws.send_json({"type": "initialized"})
 
-            elif action == "compile":
-                from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
-                from fluctara.personalization.calibration_passport import (
-                    CalibrationPassportConflictError,
-                )
+async def _observe(user_id: str, bridge: _Bridge | None, msg: dict[str, Any], send: _Send) -> None:
+    """Require the same choice for incoming sensor observations as for typed readings."""
+    if not isinstance(bridge, CompiledKuramotoBridge):
+        await send({"type": "error", "msg": "compiled solver required for observations"})
+        return
+    if msg.get("observations"):
+        reason = await run_in_threadpool(biometric_choice_refusal_reason, user_id)
+        if reason is not None:
+            await send(biometric_choice_required_frame(reason))
+            return
+    try:
+        obs_entries = _parse_ws_observations(msg)
+        bridge.set_observations(obs_entries)
+    except CompiledKuramotoRefusalError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    await send(
+        {
+            "type": "observations_updated",
+            "active_observations": bridge.snapshot()["active_observations"],
+        }
+    )
 
-                try:
-                    bridge = await run_in_threadpool(_compile_from_ws_message, ws, user_id, msg)
-                except CompiledKuramotoRefusalError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                except CalibrationPassportConflictError:
-                    await ws.send_json(
-                        {"type": "error", "msg": "Stored calibration passport cannot be verified"}
-                    )
-                    continue
-                except (EncryptionKeyUnavailable, PHISealError):
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "Personal calibration passport custody is unavailable",
-                        }
-                    )
-                    continue
-                except RuntimeError:
-                    await ws.send_json(
-                        {"type": "error", "msg": "Compiled SCPN engine is currently unavailable"}
-                    )
-                    continue
-                snap = bridge.snapshot()
-                prog = bridge.artifact.payload
-                await ws.send_json(
-                    {
-                        "type": "compiled",
-                        "model_name": snap["model_name"],
-                        "model_version": snap["model_version"],
-                        "program_sha256": snap["program_sha256"],
-                        "seed_decimal": str(prog["seed"]),
-                        "calibrated": snap["calibrated"],
-                        "passport_sha256": prog["passport_sha256"],
-                        "iaf_source_record_id": prog["iaf_source_record_id"],
-                        "breath_resonance_source_record_id": prog[
-                            "breath_resonance_source_record_id"
-                        ],
-                        "illustrative": snap["illustrative"],
-                        "data": snap,
-                    }
-                )
 
-            elif action == "observe":
-                if not isinstance(bridge, CompiledKuramotoBridge):
-                    await ws.send_json(
-                        {"type": "error", "msg": "compiled solver required for observations"}
-                    )
-                    continue
-                try:
-                    obs_entries = _parse_ws_observations(msg)
-                    bridge.set_observations(obs_entries)
-                except CompiledKuramotoRefusalError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                await ws.send_json(
-                    {
-                        "type": "observations_updated",
-                        "active_observations": bridge.snapshot()["active_observations"],
-                    }
-                )
+async def _control(
+    action: object, bridge: _Bridge | None, msg: dict[str, Any], send: _Send
+) -> None:
+    """Route solver controls without retaining a snapshot between incoming frames."""
+    if action == "reset":
+        if bridge is not None:
+            await run_in_threadpool(bridge.reset)
+        await send({"type": "reset"})
+    elif action not in ("step", "run", "sec", "topology", "audio"):
+        await send({"type": "error", "msg": f"unknown action: {action}"})
+    elif bridge is None:
+        await send({"type": "error", "msg": "not initialized"})
+    elif action == "step":
+        await _step(bridge, msg, send)
+    elif action == "run":
+        await _run(bridge, msg, send)
+    elif action == "sec":
+        await _sec(bridge, msg, send)
+    elif action == "topology":
+        await _topology(bridge, msg, send)
+    else:
+        await send({"type": "audio_mapping", "data": bridge.audio_mapping()})
 
-            elif action == "step":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                try:
-                    steps_req = _positive_integer(msg, "n_steps", 1)
-                    snap_data = await run_in_threadpool(_snapshot_payload, bridge, steps_req)
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                snap_type = (
-                    "compiled_snapshot"
-                    if isinstance(bridge, CompiledKuramotoBridge)
-                    else "upde_snapshot"
-                )
-                await ws.send_json({"type": snap_type, "data": snap_data})
-                await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
-                if msg.get("include_topology") is True:
-                    try:
-                        topo = await run_in_threadpool(bridge.topology_summary)
-                    except (ValueError, RuntimeError):
-                        await ws.send_json(
-                            {
-                                "type": "error",
-                                "msg": "Topological persistence summary is currently unavailable",
-                            }
-                        )
-                    else:
-                        await ws.send_json({"type": "topology_snapshot", "data": topo})
 
-            elif action == "run":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                try:
-                    total = _positive_integer(msg, "n_steps", 100)
-                    emit_every = _positive_integer(msg, "emit_every", 10)
-                    if total > 100_000:
-                        raise ValueError("n_steps must be between 1 and 100000")
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                snap_type = (
-                    "compiled_snapshot"
-                    if isinstance(bridge, CompiledKuramotoBridge)
-                    else "upde_snapshot"
-                )
-                done = 0
-                while done < total:
-                    chunk = min(emit_every, total - done)
-                    snap_data = await run_in_threadpool(_snapshot_payload, bridge, chunk)
-                    done += chunk
-                    await ws.send_json({"type": snap_type, "data": snap_data})
-                await ws.send_json(
-                    {
-                        "type": "run_complete",
-                        "total_steps": done,
-                        "audio_mapping": bridge.audio_mapping(),
-                    }
-                )
+async def _step(bridge: _Bridge, msg: dict[str, Any], send: _Send) -> None:
+    """Advance the solver and optionally report topology."""
+    try:
+        steps_req = _positive_integer(msg, "n_steps", 1)
+        snap_data = await run_in_threadpool(_snapshot_payload, bridge, steps_req)
+    except ValueError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    snap_type = (
+        "compiled_snapshot" if isinstance(bridge, CompiledKuramotoBridge) else "upde_snapshot"
+    )
+    await send({"type": snap_type, "data": snap_data})
+    await send({"type": "audio_mapping", "data": bridge.audio_mapping()})
+    if msg.get("include_topology") is True:
+        try:
+            topo = await run_in_threadpool(bridge.topology_summary)
+        except (ValueError, RuntimeError):
+            await send(
+                {
+                    "type": "error",
+                    "msg": "Topological persistence summary is currently unavailable",
+                }
+            )
+        else:
+            await send({"type": "topology_snapshot", "data": topo})
 
-            elif action == "sec":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                try:
-                    sec = await run_in_threadpool(bridge.evaluate_sec, msg.get("dt", 0.01))
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                except RuntimeError:
-                    await ws.send_json(
-                        {"type": "error", "msg": "SEC not available for current configuration"}
-                    )
-                    continue
-                await ws.send_json({"type": "sec_snapshot", "data": asdict(sec)})
 
-            elif action == "topology":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                raw_sub = msg.get("subsample_max", DEFAULT_TOPOLOGY_SUBSAMPLE_MAX)
-                raw_budget = msg.get("budget_ms", DEFAULT_TOPOLOGY_BUDGET_MS)
-                try:
-                    topo = await run_in_threadpool(
-                        bridge.topology_summary,
-                        subsample_max=raw_sub,
-                        budget_ms=raw_budget,
-                    )
-                except ValueError as exc:
-                    await ws.send_json({"type": "error", "msg": str(exc)})
-                    continue
-                except RuntimeError:
-                    await ws.send_json(
-                        {
-                            "type": "error",
-                            "msg": "Topological persistence summary is currently unavailable",
-                        }
-                    )
-                    continue
-                await ws.send_json({"type": "topology_snapshot", "data": topo})
+async def _run(bridge: _Bridge, msg: dict[str, Any], send: _Send) -> None:
+    """Stream bounded chunks through the withdrawal-aware sender."""
+    try:
+        total = _positive_integer(msg, "n_steps", 100)
+        emit_every = _positive_integer(msg, "emit_every", 10)
+        if total > 100_000:
+            raise ValueError("n_steps must be between 1 and 100000")
+    except ValueError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    snap_type = (
+        "compiled_snapshot" if isinstance(bridge, CompiledKuramotoBridge) else "upde_snapshot"
+    )
+    done = 0
+    while done < total:
+        chunk = min(emit_every, total - done)
+        snap_data = await run_in_threadpool(_snapshot_payload, bridge, chunk)
+        done += chunk
+        await send({"type": snap_type, "data": snap_data})
+    await send(
+        {
+            "type": "run_complete",
+            "total_steps": done,
+            "audio_mapping": bridge.audio_mapping(),
+        }
+    )
 
-            elif action == "audio":
-                if bridge is None:
-                    await ws.send_json({"type": "error", "msg": "not initialized"})
-                    continue
-                await ws.send_json({"type": "audio_mapping", "data": bridge.audio_mapping()})
 
-            elif action == "reset":
-                if bridge is not None:
-                    await run_in_threadpool(bridge.reset)
-                await ws.send_json({"type": "reset"})
+async def _sec(bridge: _Bridge, msg: dict[str, Any], send: _Send) -> None:
+    """Evaluate the SEC functional for the active solver."""
+    try:
+        sec = await run_in_threadpool(bridge.evaluate_sec, msg.get("dt", 0.01))
+    except ValueError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    except RuntimeError:
+        await send({"type": "error", "msg": "SEC not available for current configuration"})
+        return
+    await send({"type": "sec_snapshot", "data": asdict(sec)})
 
-            else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
-    except WebSocketDisconnect:
-        pass
+async def _topology(bridge: _Bridge, msg: dict[str, Any], send: _Send) -> None:
+    """Compute a time-bounded persistence summary."""
+    raw_sub = msg.get("subsample_max", DEFAULT_TOPOLOGY_SUBSAMPLE_MAX)
+    raw_budget = msg.get("budget_ms", DEFAULT_TOPOLOGY_BUDGET_MS)
+    try:
+        topo = await run_in_threadpool(
+            bridge.topology_summary,
+            subsample_max=raw_sub,
+            budget_ms=raw_budget,
+        )
+    except ValueError as exc:
+        await send({"type": "error", "msg": str(exc)})
+        return
+    except RuntimeError:
+        await send(
+            {
+                "type": "error",
+                "msg": "Topological persistence summary is currently unavailable",
+            }
+        )
+        return
+    await send({"type": "topology_snapshot", "data": topo})

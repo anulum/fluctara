@@ -4,6 +4,28 @@
 
 The SCPN API exposes real-time access to the 16-layer Self-Consistent Phenomenological Network and data-compiled conduction-delayed Kuramoto-Sakaguchi-PRC programs. Every REST solver instance is isolated per authenticated account (`MAX_ACCOUNT_BRIDGES = 256`, 1-hour idle expiry, wiped immediately on account erasure), so one account's compiled calibration anchors and phase state are never visible to or mutable by another account. A compiled program can carry the calibration passport's measured anchors and connectivity weights from recordings, so withdrawing `PUR-BIOMETRIC` drops the account's compiled program at once (since 2026-11-21); a UPDE simulation bridge carries no reading and stays.
 
+## Calibration and consent
+
+Leave optional calibration fields absent or null to compile with defaults or an
+authorised passport. Supplying any of the following values requires the
+account's explicit `PUR-BIOMETRIC` choice on both HTTP and WebSocket requests.
+
+- `iaf_hz`, `smr_hz`, `gamma_hz`, `cluster_focus_hz`
+- `respiratory_resonance_hz`, `resting_heart_rate_hz`
+- `left_ear_sl_gain`, `right_ear_sl_gain`
+
+The same choice is required for HTTP `empirical_weights` and for non-empty
+WebSocket `observe` lists. A refusal returns HTTP 403 or a socket error frame
+with `code=privacy_choice_required`, `purpose=PUR-BIOMETRIC` and a reason.
+The socket stays open. Access to stored calibration still requires the separate
+`PUR-PERSONALISE` choice. Typed values alone cannot attest a measurement.
+
+Withdrawing biometric consent drops compiled programmes for the account in
+the solver process, including those on open sockets. An interrupted HTTP
+compilation returns 409. A running socket stops sending new model results
+once it detects withdrawal. Compile again after granting consent or leave
+the personal inputs blank.
+
 For the underlying physics, coupling matrix construction, and layer definitions, see [SCPN — Self-Consistent Phenomenological Network](../theory/scpn.md).
 
 ## REST Endpoints

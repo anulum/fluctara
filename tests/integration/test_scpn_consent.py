@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — SCPN calibration consent across HTTP and open sockets
+"""Exercise personal calibration collection and withdrawal through the running application."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fluctara.api.v1.privacy import reset_rights_store
+from fluctara.api.v1.scpn import clear_scpn_bridges
+from fluctara.platform.auth import create_token
+from fluctara.scpn.kuramoto_compiler import register_calibration_passport_loader
+from fluctara.server import _AUTH_SECRET, create_app
+
+_COMPILE = "/api/v1/scpn/compile"
+_CONSENT = "/api/v1/privacy/consent"
+_WITHDRAW = _CONSENT + "/withdraw/PUR-BIOMETRIC"
+_GRANT = {"purpose": "PUR-BIOMETRIC", "granted": True}
+_DENIED = {"code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC"}
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Use a private grant history and a real authenticated HTTP and WebSocket client."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "scpn-ephemeral-consent-test")
+    reset_rights_store()
+    clear_scpn_bridges()
+    try:
+        with TestClient(create_app()) as connected:
+            connected.headers["Authorization"] = f"Bearer {create_token('solver', _AUTH_SECRET)}"
+            yield connected
+    finally:
+        clear_scpn_bridges()
+        reset_rights_store()
+
+
+def _url(user: str = "solver") -> str:
+    return f"/ws/scpn?token={create_token(user, _AUTH_SECRET)}"
+
+
+def test_calibration_requires_the_callers_explicit_choice(client: TestClient) -> None:
+    """Defaults remain usable, but no individual anchor or empirical matrix bypasses consent."""
+    anchors = {
+        "iaf_hz": 10.4,
+        "smr_hz": 13.0,
+        "gamma_hz": 40.0,
+        "respiratory_resonance_hz": 0.1,
+        "resting_heart_rate_hz": 1.1,
+        "left_ear_sl_gain": 0.9,
+        "right_ear_sl_gain": 1.1,
+        "cluster_focus_hz": 12.0,
+    }
+    other = {"Authorization": f"Bearer {create_token('other', _AUTH_SECRET)}"}
+    assert client.post(_CONSENT, json=_GRANT, headers=other).status_code == 200
+    empty = dict.fromkeys(anchors)
+    assert client.post(_COMPILE, json=empty).status_code == 200
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile", **empty})
+        assert ws.receive_json()["type"] == "compiled"
+        ws.send_json({"action": "observe", "observations": []})
+        assert ws.receive_json() == {"type": "observations_updated", "active_observations": 0}
+        for key, value in anchors.items():
+            reply = client.post(_COMPILE, json={key: value})
+            assert reply.status_code == 403, key
+            assert reply.json()["detail"].items() >= {**_DENIED, "reason": "missing_grant"}.items()
+            ws.send_json({"action": "compile", key: value})
+            assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "missing_grant"}
+        ws.send_json(
+            {
+                "action": "observe",
+                "observations": [
+                    {
+                        "obs_idx": 1,
+                        "phase_rad": 0.5,
+                        "omega_rad_s": 1.0,
+                        "quality": 0.8,
+                        "latency_s": 0.1,
+                    }
+                ],
+            }
+        )
+        assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "missing_grant"}
+        ws.send_json({"action": "step"})
+        assert ws.receive_json()["type"] == "compiled_snapshot"
+        assert ws.receive_json()["type"] == "audio_mapping"
+    matrix = [[0.0 if i == j else 0.25 for j in range(16)] for i in range(16)]
+    response = client.post(
+        _COMPILE, json={"empirical_weights": matrix, "empirical_estimator": "wpli"}
+    )
+    assert response.status_code == 403
+
+
+def test_withdrawal_discards_open_socket_state_before_regrant(client: TestClient) -> None:
+    """Re-granting cannot bring back a programme on any socket of the withdrawing account."""
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    other = {"Authorization": f"Bearer {create_token('other', _AUTH_SECRET)}"}
+    assert client.post(_CONSENT, json=_GRANT, headers=other).status_code == 200
+    with (
+        client.websocket_connect(_url()) as first,
+        client.websocket_connect(_url()) as second,
+        client.websocket_connect(_url("other")) as peer,
+    ):
+        for socket in (first, second, peer):
+            socket.send_json({"action": "compile", "iaf_hz": 9.5})
+            assert socket.receive_json()["type"] == "compiled"
+        assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+        first.send_json({"action": "compile", "respiratory_resonance_hz": 0.1})
+        assert first.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
+        assert client.post(_CONSENT, json=_GRANT).status_code == 200
+        for socket in (first, second):
+            socket.send_json({"action": "audio"})
+            assert socket.receive_json() == {"type": "error", "msg": "not initialized"}
+        peer.send_json({"action": "audio"})
+        assert peer.receive_json()["type"] == "audio_mapping"
+        first.send_json({"action": "compile", "iaf_hz": 9.5})
+        assert first.receive_json()["type"] == "compiled"
+
+
+def test_negative_choice_also_forgets_the_program(client: TestClient) -> None:
+    """A change to false through the general consent form cannot leave the old model active."""
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    assert client.post(_COMPILE, json={"iaf_hz": 9.5}).status_code == 200
+    assert client.post(_CONSENT, json={**_GRANT, "granted": False}).status_code == 200
+    layers = client.get("/api/v1/scpn/layers/frequency-band", params={"mode": "compiled"})
+    assert layers.json()["layers"][0]["name"] != "auditory_a1_left"
+    blocked = client.post(_COMPILE, json={"iaf_hz": 9.5})
+    assert blocked.status_code == 403
+    assert blocked.json()["detail"]["reason"] == "withdrawn"
+
+
+def test_withdrawal_during_compile_cancels_pending_installations(client: TestClient) -> None:
+    """Hold passport lookup until a real withdrawal and re-grant have both completed."""
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    started = Event()
+    resume = Event()
+
+    def wait_for_withdrawal(user_id: str) -> None:
+        """Pause a compile after authorisation, without providing a calibration passport."""
+        assert user_id == "solver"
+        started.set()
+        assert resume.wait(timeout=25)
+
+    register_calibration_passport_loader(wait_for_withdrawal)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(client.post, _COMPILE, json={"iaf_hz": 10.2})
+            try:
+                assert started.wait(timeout=25)
+                assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+                assert client.post(_CONSENT, json=_GRANT).status_code == 200
+            finally:
+                resume.set()
+            assert pending.result(timeout=25).status_code == 409
+        layers = client.get("/api/v1/scpn/layers/frequency-band", params={"mode": "compiled"})
+        assert layers.json()["layers"][0]["name"] != "auditory_a1_left"
+    finally:
+        register_calibration_passport_loader(None)
+
+
+def test_withdrawal_interrupts_a_running_stream(client: TestClient) -> None:
+    """A running socket stops emitting from the discarded solver and remains usable."""
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    with client.websocket_connect(_url()) as socket:
+        socket.send_json({"action": "compile", "iaf_hz": 9.5})
+        assert socket.receive_json()["type"] == "compiled"
+        socket.send_json({"action": "run", "n_steps": 100000, "emit_every": 1})
+        assert socket.receive_json()["type"] == "compiled_snapshot"
+        assert client.post(_WITHDRAW).json() == {"withdrawn": True}
+        frame = socket.receive_json()
+        while frame["type"] == "compiled_snapshot":
+            frame = socket.receive_json()
+        assert frame == {"type": "error", **_DENIED, "reason": "withdrawn"}
+        socket.send_json({"action": "step"})
+        assert socket.receive_json() == {"type": "error", "msg": "not initialized"}
+        socket.send_json({"action": "compile"})
+        assert socket.receive_json()["type"] == "compiled"

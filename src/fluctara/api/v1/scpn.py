@@ -27,6 +27,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.protocols.schumann import SCHUMANN_FUNDAMENTAL_HZ, SCHUMANN_HARMONICS_HZ
 from fluctara.scpn.bridge import (
@@ -39,6 +40,13 @@ from fluctara.scpn.bridge import (
     SCPNBridge,
     StochasticSCPNBridge,
     classify_brainwave_band,
+)
+from fluctara.scpn.consent import (
+    ProgrammeState,
+    ProgrammeWithdrawn,
+    carries_calibration,
+    forget_programmes,
+    track_programme,
 )
 from fluctara.scpn.knowledge import KnowledgeStore
 from fluctara.scpn.kuramoto_compiler import (
@@ -225,11 +233,12 @@ _registry = _ScpnBridgeRegistry()
 
 def erase_user_bridge(user_id: str) -> bool:
     """Forget any retained in-memory SCPN or compiled Kuramoto state for ``user_id``."""
-    return _registry.erase_user(user_id)
+    removed = forget_programmes(user_id)
+    return _registry.erase_user(user_id) or removed > 0
 
 
 def forget_compiled_bridge(user_id: str, db: Session) -> int:
-    """Drop ``user_id``'s compiled Kuramoto program; returns 1 when one was held, else 0.
+    """Drop compiled Kuramoto programmes and return the HTTP and socket total.
 
     A compiled program can carry the calibration passport's measured anchors and empirical
     connectivity weights from recordings, so the ``PUR-BIOMETRIC`` withdrawal calls this
@@ -238,7 +247,7 @@ def forget_compiled_bridge(user_id: str, db: Session) -> int:
     ``db`` is not needed.
     """
     del db
-    return int(_registry.erase_compiled(user_id))
+    return forget_programmes(user_id) + int(_registry.erase_compiled(user_id))
 
 
 def clear_scpn_bridges() -> None:
@@ -383,6 +392,20 @@ def scpn_compile(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Compile and activate an account-scoped SHA-256-attested Kuramoto-Sakaguchi-PRC program."""
+    with track_programme(user_id) as state:
+        revision = state.revision
+        if carries_calibration(vars(payload)) or payload.empirical_weights is not None:
+            require_biometric_choice(user_id)
+        try:
+            return _compile_programme(payload, user_id, db, state, revision)
+        except ProgrammeWithdrawn:
+            raise HTTPException(409, "Calibration was withdrawn during compilation") from None
+
+
+def _compile_programme(
+    payload: CompileKuramotoRequest, user_id: str, db: Session, state: ProgrammeState, revision: int
+) -> dict[str, Any]:
+    """Resolve authorised inputs and publish only if withdrawal has not intervened."""
     from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
     from fluctara.personalization.calibration_passport import CalibrationPassportConflictError
 
@@ -454,7 +477,8 @@ def scpn_compile(
         logger.warning("Compiled Kuramoto engine unavailable: %s", exc)
         raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
 
-    _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name)
+    with state.publishing(revision):
+        _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name)
     prog = artifact.payload
     return {
         "status": "compiled",

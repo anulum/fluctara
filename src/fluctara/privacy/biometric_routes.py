@@ -195,6 +195,7 @@ GATE_NAMES = frozenset(
 
 GATED: frozenset[Operation] = frozenset(
     {
+        ("POST", "/api/v1/scpn/compile"),
         ("POST", "/api/v1/fnirs/session/start"),
         ("POST", "/api/v1/fnirs/training/start"),
         ("POST", "/api/v1/fnirs/training/{training_id}/feedback"),
@@ -365,12 +366,6 @@ An entry must also be in :data:`GATED`, and must not be one the scan sees, so th
 together pin every gated operation.
 """
 
-_TYPED = (
-    "Its reading-like inputs are calibration numbers, not signals: the app sends only the alpha "
-    "frequency and breathing resonance the user types, and the SMR, gamma and resting heart rate "
-    "fields are numbers a caller supplies. Whether such typed values need PUR-BIOMETRIC is the "
-    "owner's and DPO's decision on typed self-reports."
-)
 _RESEARCH = (
     "Research tool whose data may belong to study participants rather than the caller; the "
     "basis is the study consent, which needs the owner's or DPO's decision."
@@ -567,7 +562,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/scip/patients"): _PF_PATIENT,
         ("POST", "/api/v3/sdk/patients/{patient_id}/sessions/complete"): _PF_PATIENT,
         ("PUT", "/api/v3/scip/patients/{patient_id}"): _PF_PATIENT,
-        ("POST", "/api/v1/scpn/compile"): _TYPED,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
         ("POST", "/api/v3/research-core/analysis/anova"): _RESEARCH,

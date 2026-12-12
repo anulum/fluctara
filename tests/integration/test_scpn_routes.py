@@ -203,10 +203,18 @@ def test_knowledge_search_and_sync() -> None:
 
 def test_scpn_compile_step_state_audio_sec_layers_and_refusals(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Exercise /api/v1/scpn/compile with user-entered anchors, seed_decimal, and 422 refusals."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     scpn_module.clear_scpn_bridges()
     client = _fresh_client()
+    assert (
+        client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        ).status_code
+        == 200
+    )
     emp_weights = [[0.0 if i == j else 0.25 for j in range(16)] for i in range(16)]
 
     # Client-supplied calibrated_from_measurement is rejected with 422 (extra="forbid").
@@ -340,6 +348,13 @@ def test_scpn_per_account_isolation_registry_eviction_passport_consent_and_erasu
         assert uncompiled_layers["count"] == 16
 
         # 1. Multi-account bridge isolation (K1): Alice compiles 8.5 Hz, Bob compiles 12.5 Hz.
+        for client in (alice, bob):
+            assert (
+                client.post(
+                    "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+                ).status_code
+                == 200
+            )
         alice_comp = alice.post("/api/v1/scpn/compile", json={"iaf_hz": 8.5, "seed": 1}).json()
         bob_comp = bob.post("/api/v1/scpn/compile", json={"iaf_hz": 12.5, "seed": 2}).json()
         assert alice_comp["program_sha256"] != bob_comp["program_sha256"]
