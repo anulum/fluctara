@@ -84,6 +84,12 @@ filter. The ``today`` route includes local midnight and excludes the next midnig
 Records the tracker shows but does not own
 ------------------------------------------
 
+The tracker includes journal values only while ``PUR-BIOMETRIC`` allows
+processing. Without it, lists, today’s totals and trends omit those values.
+A lookup or deletion by projected ID returns 404. Withdrawing removes the
+source entries and refreshes the open tracker. Observations entered directly
+in the tracker have their own storage and deletion controls.
+
 A person who already used the mood journal does not have to enter their mood twice. Journal
 entries are projected on read: each entry appears as observations of the types it carries,
 timed at the entry, marked with ``projected_from`` naming the record that owns them and the

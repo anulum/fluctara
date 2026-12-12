@@ -406,7 +406,10 @@ class PersistentEngineMixin:
         data: dict[str, Any],
         user_id: str | None = None,
     ) -> bool:
-        """Atomically insert a new entity row with ``version = 1`` if absent.
+        """Insert a new row at version one and distinguish a conflict from a first write.
+
+        PostgreSQL returns the new identifier only if the insert succeeded.
+        SQLite reports the affected row count directly.
 
         Returns
         -------
@@ -431,9 +434,15 @@ class PersistentEngineMixin:
                 index_elements=["engine", "entity_type", "entity_id"],
             )
         )
-        result = self._db.execute(stmt)
+        if self._db.get_bind().dialect.name == "postgresql":
+            # With implicit RETURNING psycopg can report -1 for both outcomes.
+            # Treating a committed insert as a conflict replays the first append.
+            inserted = self._db.scalar(stmt.returning(GenericStore.id)) is not None
+        else:
+            result = self._db.execute(stmt)
+            inserted = int(getattr(result, "rowcount", 0)) == 1
         self._commit()
-        return int(getattr(result, "rowcount", 0)) == 1
+        return inserted
 
     def _store_if_absent(
         self,

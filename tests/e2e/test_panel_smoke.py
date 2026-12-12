@@ -12,7 +12,7 @@ headless Chromium, clicks each panel nav item, and verifies the
 panel section becomes visible without JS errors.
 
 **Caveats:**
-- Panel navigation checks rendering. The twin and wellness tests also exercise consent.
+- Panel navigation checks rendering. The twin, therapy and wellness tests also exercise consent.
 - API calls from panels may return errors (no seed data) — the test
   only checks that the panel HTML appears, not API success.
 """
@@ -83,7 +83,7 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None,
     # load), and an accepted connection alone does not mean requests are being
     # answered. Fail LOUDLY if the server never comes up instead of letting
     # every browser test time out against a dead port.
-    import urllib.request
+    import httpx
 
     deadline = time.monotonic() + 120
     ready = False
@@ -91,12 +91,14 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None,
         if proc.poll() is not None:
             break
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as resp:
-                if resp.status == 200:
-                    ready = True
-                    break
-        except OSError:
+            response = httpx.get(f"http://127.0.0.1:{port}/health", timeout=3, trust_env=False)
+            if response.status_code == 200:
+                ready = True
+                break
+        except httpx.TransportError:
             time.sleep(0.5)
+            continue
+        time.sleep(0.5)
     if not ready:
         proc.terminate()
         proc.wait(timeout=10)
@@ -361,3 +363,52 @@ def test_wellness_panel_respects_choice_across_tabs(
     expect(dashboard).to_be_empty()
     expect(value).to_have_value("")
     assert requests.count(base + "/data/record") == 1
+
+
+def test_therapy_panel_respects_choice_across_tabs(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """Verify on the wire that denied drafts stay local and withdrawal clears the page."""
+    page = loaded_page
+    requests: list[str] = []
+    page.on("request", lambda request: requests.append(request.url))
+    consent = server_url + "/api/v1/privacy/consent"
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    choice = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    assert page.request.post(consent, headers=headers, data={**choice, "granted": False}).ok
+    page.locator('button[data-panel="therapy"]').click()
+    panel = page.locator("#panel-therapy")
+    status = panel.locator("#th-mood-status")
+    summary = panel.locator("#th-mood-summary")
+    score = panel.get_by_label("Mood (1-10)")
+    record = panel.get_by_role("button", name="Log Mood")
+    expect(status).to_contain_text("Biometric consent is required")
+    score.fill("8")
+    record.click()
+    expect(score).to_have_value("5")
+    assert not any("/therapy/mood/" in url for url in requests)
+    assert page.request.post(consent, headers=headers, data=choice).ok
+    score.fill("8")
+    record.click()
+    expect(summary).to_contain_text("Mood 8.0")
+    assert requests.count(server_url + "/api/v1/therapy/mood/entry") == 1
+    assert server_url + "/api/v1/therapy/mood/summary?days=7" in requests
+    other = page.context.new_page()
+    try:
+        other.goto(server_url + "/health")
+        assert other.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+        other.evaluate("""() => {
+            const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+            channel.postMessage('PUR-BIOMETRIC');
+            channel.close();
+        }""")
+        expect(status).to_have_text("Biometric consent withdrawn.")
+        expect(summary).to_be_empty()
+        expect(score).to_have_value("5")
+    finally:
+        other.close()
+    assert page.request.post(consent, headers=headers, data=choice).ok
+    page.locator('button[data-panel="voiceai"]').click()
+    page.locator('button[data-panel="therapy"]').click()
+    expect(summary).to_have_text("No entries this week.")
+    assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok

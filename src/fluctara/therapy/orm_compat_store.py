@@ -119,9 +119,14 @@ class ORMTherapyCompatStore(PersistentEngineMixin):
         No-op on the ``db=None`` in-memory fallback. The entry records the action
         and the resource identifiers so an access review can reconstruct *who
         touched what and when* without the audit log ever holding plaintext PHI.
+        For therapy sessions the resource type supplies the namespace. Keep
+        all twelve random digits without the fixed ``sess_`` prefix so the
+        identifier fits the sixteen-character audit column on PostgreSQL.
         """
         if self._db is None:
             return
+        if resource_type == "therapy_session":
+            resource_id = resource_id.removeprefix("sess_")
         entry = AuditEntry(
             action=action,
             user_id=user_id,

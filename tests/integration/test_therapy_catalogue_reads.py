@@ -7,14 +7,13 @@
 # Fluctara — Therapy Catalogue By-Id Read Coverage
 """Authenticated by-id success reads on the therapy catalogue routes.
 
-The exercise catalogue and the per-measure assessment progress routes carry no
-per-user confidentiality boundary (the exercise catalogue is static; progress
-is served for the token subject), but their success returns — fetching a valid
-exercise by id and reading progress for a valid measure — were previously only
-exercised on their 404 paths. These tests pin the success returns.
+The exercise catalogue is static. Progress requires an explicit choice and
+only returns the authenticated subject's results.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,7 +41,11 @@ def test_get_exercise_by_valid_id(app_client: TestClient) -> None:
     assert fetched.json()["id"] == exercise_id
 
 
-def test_get_progress_for_valid_measure(app_client: TestClient) -> None:
+def test_get_progress_for_valid_measure(
+    app_client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Exercise the authenticated report path with an explicit biometric choice."""
+    grant_biometrics("alice")
     measures = app_client.get("/api/v1/therapy/assessments", headers=_auth("alice"))
     assert measures.status_code == 200
     measure_id = measures.json()["measures"][0]["id"]

@@ -1554,6 +1554,13 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/privacy/processing/check",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/privacy/registry",
       "sources": [

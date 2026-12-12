@@ -152,6 +152,11 @@ Kuramoto program of ``/api/v1/scpn`` — a running
 orchestrated session ends without being recorded, and a socket opened before
 the withdrawal continues from a new, stopped loop or idle orchestrator
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+Declining or withdrawing ``PUR-BIOMETRIC`` deletes your therapy mood entries,
+including notes and activities, and your questionnaire answers, scores and
+associated flags in both therapy APIs. Your preferences and conversations
+remain available. Granting permission again starts an empty journal.
+
 What a withdrawal deletes is declared in one list, ``BIOMETRIC_FORGETTERS`` in
 ``fluctara.privacy.biometric_retention``, and account erasure runs the same list
 (component ``CMP-BIOMETRIC``); a store that keeps biometric data adds

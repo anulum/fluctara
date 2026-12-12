@@ -4,14 +4,19 @@ function therapyEscape(value) {
     return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
 
+const moodField = id => document.getElementById('th-mood-' + id);
+const moodInputs = ['score', 'energy', 'anxiety', 'sleep'];
+const moodChoice = 'Biometric consent is required for your mood journal.';
+
 window.therapyPanel = {
+    moodGeneration: 0,
     _sessionId: null,
 
     async activate() {
         await Promise.all([this.loadFrameworks(), this.loadMoodSummary()]);
         await Promise.all([this.loadAssessments(), this.loadExercises()]);
     },
-    deactivate() { this._sessionId = null; },
+    deactivate() { this._sessionId = null; this.clearMood(); },
 
     async loadFrameworks() {
         try {
@@ -59,28 +64,55 @@ window.therapyPanel = {
         } catch (e) { toast(e.message, 'error'); }
     },
 
-    async logMood() {
-        const score   = parseInt(document.getElementById('th-mood-score').value, 10);
-        const energy  = parseInt(document.getElementById('th-mood-energy').value, 10);
-        const anxiety = parseInt(document.getElementById('th-mood-anxiety').value, 10);
-        const sleep_hours = parseFloat(document.getElementById('th-mood-sleep').value);
-        try {
-            await api.post('/api/v1/therapy/mood/entry', { user_id: 'demo_user', score, energy, anxiety, sleep_hours });
-            toast('Mood logged', 'success');
-            await this.loadMoodSummary();
-        } catch (e) { toast(e.message, 'error'); }
+    /** Invalidate pending replies and clear this account's journal on departure. */
+    clearMood(message = '') {
+        this.moodGeneration++;
+        for (const name of moodInputs) moodField(name).value = moodField(name).defaultValue;
+        moodField('log').disabled = false;
+        moodField('summary').textContent = '';
+        moodField('status').textContent = message;
     },
 
-    async loadMoodSummary() {
+    /** Send no ratings until a fresh check permits the operation for this account. */
+    async accessMood(write) {
+        const generation = ++this.moodGeneration;
+        const account = localStorage.getItem('fluctara_token');
+        const current = () => generation === this.moodGeneration &&
+            account === localStorage.getItem('fluctara_token');
+        if (write) moodField('log').disabled = true;
         try {
-            const d = await api.get('/api/v1/therapy/mood/summary/demo_user?days=7');
-            document.getElementById('th-mood-summary').innerHTML = `<div class="grid-3">
-                <div><span class="text-sm text-muted">Avg Mood</span><div class="mono">${(d.avg_score ?? 0).toFixed(1)}</div></div>
-                <div><span class="text-sm text-muted">Avg Energy</span><div class="mono">${(d.avg_energy ?? 0).toFixed(1)}</div></div>
-                <div><span class="text-sm text-muted">Avg Anxiety</span><div class="mono">${(d.avg_anxiety ?? 0).toFixed(1)}</div></div>
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
+            const decision = await api.post('/api/v1/privacy/processing/check', {
+                purpose: 'PUR-BIOMETRIC', action: 'collect'
+            });
+            if (!current()) return;
+            if (decision?.allowed !== true) return this.clearMood(moodChoice);
+            if (write) {
+                const fields = moodInputs.map(moodField);
+                if (!fields.every(input => input.reportValidity())) return;
+                const [score, energy, anxiety, sleep_hours] = fields.map(input => input.valueAsNumber);
+                await api.post('/api/v1/therapy/mood/entry', { score, energy, anxiety, sleep_hours });
+                if (!current()) return;
+                toast('Mood logged', 'success');
+            }
+            const result = await api.get('/api/v1/therapy/mood/summary?days=7');
+            if (!current()) return;
+            moodField('status').textContent = '';
+            moodField('summary').textContent = result.entries === 0 ? 'No entries this week.' :
+                ['Mood ' + result.avg_score.toFixed(1), 'Energy ' + result.avg_energy.toFixed(1),
+                    'Anxiety ' + result.avg_anxiety.toFixed(1), 'Sleep ' + result.avg_sleep_hours.toFixed(1) + ' h'].join(' · ');
+        } catch (error) {
+            if (current()) this.clearMood(error.message.startsWith('403:') ? moodChoice :
+                'Unable to access your mood journal. Please try again.');
+        } finally {
+            if (current()) moodField('log').disabled = false;
+        }
     },
+
+    /** Save a check-in and refresh the weekly summary. */
+    logMood() { return this.accessMood(true); },
+
+    /** Read the authenticated account's weekly summary. */
+    loadMoodSummary() { return this.accessMood(false); },
 
     async loadAssessments() {
         try {
@@ -104,3 +136,15 @@ window.therapyPanel = {
         } catch (e) { toast(e.message, 'error'); }
     }
 };
+
+moodField('log').addEventListener('click', () => window.therapyPanel.logMood());
+window.addEventListener('auth-expired', () => window.therapyPanel.clearMood());
+window.addEventListener('storage', event => {
+    if (event.key === 'fluctara_token' || event.key === null) window.therapyPanel.clearMood();
+});
+if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+    channel.onmessage = event => {
+        if (event.data === 'PUR-BIOMETRIC') window.therapyPanel.clearMood('Biometric consent withdrawn.');
+    };
+}

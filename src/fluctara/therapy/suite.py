@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import statistics
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -538,11 +539,17 @@ class OutcomeScorer(PersistentEngineMixin):
         return questionnaire(measure_id).definition()
 
     def score_assessment(
-        self, measure_id: str, responses: list[int], user_id: str
+        self,
+        measure_id: str,
+        responses: list[int],
+        user_id: str,
+        *,
+        before_write: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Score one response set for ``user_id`` and store it.
 
-        A result with a safety flag carries ``crisis_support``.
+        A result with a safety flag carries ``crisis_support``. The HTTP
+        caller rechecks consent in ``before_write`` on each persistence attempt.
 
         Raises
         ------
@@ -567,6 +574,9 @@ class OutcomeScorer(PersistentEngineMixin):
         }
 
         def _append(data: dict[str, Any]) -> dict[str, Any]:
+            """Check permission again after any optimistic write conflict."""
+            if before_write is not None:
+                before_write()
             data["records"].append(record)
             return data
 
@@ -839,9 +849,19 @@ class TherapySuite(PersistentEngineMixin):
         return updated
 
     def log_mood(
-        self, user_id: str, score: int, energy: int, anxiety: int, sleep_hours: float
+        self,
+        user_id: str,
+        score: int,
+        energy: int,
+        anxiety: int,
+        sleep_hours: float,
+        *,
+        before_write: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        """Record one mood entry, scores clamped to 1-10, and return it."""
+        """Record and return one entry with scores clamped to 1-10.
+
+        Run the HTTP caller's consent check before each persistence attempt.
+        """
         entry: dict[str, Any] = {
             "id": uuid.uuid4().hex[:12],
             "score": max(1, min(10, score)),
@@ -852,6 +872,9 @@ class TherapySuite(PersistentEngineMixin):
         }
 
         def _append(data: dict[str, Any]) -> dict[str, Any]:
+            """Check permission again after any optimistic write conflict."""
+            if before_write is not None:
+                before_write()
             data["mood_entries"].append(entry)
             return data
 

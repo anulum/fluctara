@@ -1377,12 +1377,13 @@ Fluctara — Geometry dashboard
             <div class="card">
                 <h4>Mood Entry</h4>
                 <div class="param-grid">
-                    <div class="param-group"><label>Mood (1-10)</label><input type="number" id="th-mood-score" min="1" max="10" value="5"></div>
-                    <div class="param-group"><label>Energy (1-10)</label><input type="number" id="th-mood-energy" min="1" max="10" value="5"></div>
-                    <div class="param-group"><label>Anxiety (1-10)</label><input type="number" id="th-mood-anxiety" min="1" max="10" value="3"></div>
-                    <div class="param-group"><label>Sleep (hrs)</label><input type="number" id="th-mood-sleep" min="0" max="24" step="0.5" value="7"></div>
+                    <div class="param-group"><label for="th-mood-score">Mood (1-10)</label><input required type="number" id="th-mood-score" min="1" max="10" value="5"></div>
+                    <div class="param-group"><label for="th-mood-energy">Energy (1-10)</label><input required type="number" id="th-mood-energy" min="1" max="10" value="5"></div>
+                    <div class="param-group"><label for="th-mood-anxiety">Anxiety (1-10)</label><input required type="number" id="th-mood-anxiety" min="1" max="10" value="3"></div>
+                    <div class="param-group"><label for="th-mood-sleep">Sleep (hrs)</label><input required type="number" id="th-mood-sleep" min="0" max="24" step="0.5" value="7"></div>
                 </div>
-                <button class="btn btn-sm btn-primary" onclick="therapyPanel.logMood()" style="margin-top:var(--space-sm)">Log Mood</button>
+                <p id="th-mood-status" role="status"></p>
+                <button id="th-mood-log" class="btn btn-sm btn-primary" style="margin-top:var(--space-sm)">Log Mood</button>
             </div>
             <div class="card" style="margin-top:var(--space-sm)">
                 <h4>7-Day Summary</h4>

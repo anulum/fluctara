@@ -71,6 +71,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
+from fluctara.therapy.report_retention import reserve_reports
 from fluctara.wellness.crisis_support import (
     DIRECTORY,
     crisis_reply,
@@ -705,10 +706,11 @@ def start_therapy_session(
     """Start a session for the caller."""
     framework = _parse_framework(request.framework)
     with _LOCK:
-        profile = _load_or_create_profile(store, user_id)
         session = _new_session(user_id, framework)
-        profile["session_history"].append(session["id"])
         store.save_session(session)
+        reserve_reports(store, user_id)
+        profile = _load_or_create_profile(store, user_id)
+        profile["session_history"].append(session["id"])
         store.save_profile(profile)
         store.record_audit("therapy.session.start", user_id, "therapy_session", session["id"])
     return {
@@ -1111,6 +1113,7 @@ def score_assessment(
     store: ORMTherapyCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Score and store the caller's answers by the questionnaire's published rules."""
+    require_biometric_choice(user_id)
     measure = _QUESTIONNAIRES.get(measure_id)
     if measure is None:
         raise HTTPException(400, f"Assessment {measure_id} not found")
@@ -1127,6 +1130,8 @@ def score_assessment(
         "timestamp": _now_iso(),
     }
     with _LOCK:
+        reserve_reports(store, user_id)
+        require_biometric_choice(user_id)
         profile = _load_or_create_profile(store, user_id)
         profile.setdefault("assessment_history", []).append(record)
         store.save_profile(profile)
@@ -1147,6 +1152,7 @@ def get_assessment_progress(
     """Return the caller's stored results of a questionnaire."""
     del path_user_id
     with _LOCK:
+        require_biometric_choice(user_id)
         profile = store.get_profile(user_id)
     if profile is None:
         return {"user_id": user_id, "measure_id": measure_id, "history": []}
@@ -1213,6 +1219,7 @@ def update_user_therapy_profile(
     """Replace the supplied fields of the caller's profile."""
     del path_user_id
     with _LOCK:
+        reserve_reports(store, user_id)
         profile = _require_profile(store, user_id)
         _apply_profile_update(profile, request)
         store.save_profile(profile)
@@ -1266,6 +1273,8 @@ def create_mood_entry(
 ) -> dict[str, Any]:
     """Record a mood entry for the caller."""
     with _LOCK:
+        reserve_reports(store, user_id)
+        require_biometric_choice(user_id)
         profile = _load_or_create_profile(store, user_id)
         entry = {
             "timestamp": _now_iso(),
@@ -1297,6 +1306,7 @@ def get_mood_entries(
     """Return a page of the caller's mood entries, newest first."""
     del path_user_id
     with _LOCK:
+        require_biometric_choice(user_id)
         profile = store.get_profile(user_id)
     if profile is None:
         return {
@@ -1342,6 +1352,7 @@ def get_mood_summary(
     """Return averages of the caller's recent mood entries."""
     del path_user_id
     with _LOCK:
+        require_biometric_choice(user_id)
         profile = store.get_profile(user_id)
     if profile is None or not profile["mood_entries"]:
         return {

@@ -307,6 +307,21 @@ Therapy
 
 Scripted sessions, an exercise library, template content, questionnaires, a therapy profile and mood entries. Replies are templates and text analysis is word lists; nothing here is a language model or a therapist, and nothing diagnoses.
 
+**Mood and questionnaires.** Both ``/api/v1/therapy`` and ``/api/v3/therapy``
+require an active ``PUR-BIOMETRIC`` choice for logging and reading mood,
+weekly summaries, questionnaire scoring and progress. A refusal returns
+403 with ``privacy_choice_required``. The v3 user segment still selects only
+the signed-in account. Profiles stay usable and v1 returns an empty
+``mood_entries`` list without consent, including after a profile edit.
+
+Declining or withdrawing clears mood entries, notes, activities, answers
+and saved results. Preferences and conversations remain. Browsing
+questionnaires, exercises and crisis resources needs no biometric choice.
+
+The v3 session API keeps the full session ID. New session audit events
+store its unique suffix under the therapy session resource type. Prefix
+that suffix with ``sess_`` to match it to a session.
+
 **Exercise recommendations.** For ``POST /api/v1/therapy/interventions/recommend``,
 omit ``emotional_state`` and ``context`` to browse by framework. The default state is
 neutral. Explicitly reporting a state, including neutral, or supplying nonempty

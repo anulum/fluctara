@@ -244,6 +244,18 @@ GATED: frozenset[Operation] = frozenset(
     {
         ("POST", "/api/v3/advanced-sleep/debt/calculate"),
         ("POST", "/api/v1/advancedai/protocol/generate"),
+        ("POST", "/api/v1/therapy/mood/entry"),
+        ("GET", "/api/v1/therapy/mood/entries"),
+        ("GET", "/api/v1/therapy/mood/summary"),
+        ("POST", "/api/v1/therapy/assessments/{measure_id}/score"),
+        ("GET", "/api/v1/therapy/assessments/{measure_id}/progress"),
+        ("POST", "/api/v3/therapy/mood/entry"),
+        ("GET", "/api/v3/therapy/mood/entries/{path_user_id}"),
+        ("GET", "/api/v3/therapy/mood/summary/{path_user_id}"),
+        ("POST", "/api/v3/therapy/assessments/{measure_id}/score"),
+        ("GET", "/api/v3/therapy/assessments/{measure_id}/progress/{path_user_id}"),
+        ("GET", "/api/v1/therapy/profile"),
+        ("PATCH", "/api/v1/therapy/profile"),
         ("POST", "/api/v1/therapy/interventions/recommend"),
         ("POST", "/api/v3/therapy/interventions/recommend"),
         ("POST", "/api/v5/ai-content/session/{session_id}/complete"),
@@ -388,6 +400,54 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/advancedai/protocol/generate"): (
             "Current state may include reported stress or fatigue."
         ),
+        (
+            "POST",
+            "/api/v1/therapy/mood/entry",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v1/therapy/mood/entries",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v1/therapy/mood/summary",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "POST",
+            "/api/v1/therapy/assessments/{measure_id}/score",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v1/therapy/assessments/{measure_id}/progress",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "POST",
+            "/api/v3/therapy/mood/entry",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v3/therapy/mood/entries/{path_user_id}",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v3/therapy/mood/summary/{path_user_id}",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "POST",
+            "/api/v3/therapy/assessments/{measure_id}/score",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v3/therapy/assessments/{measure_id}/progress/{path_user_id}",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "GET",
+            "/api/v1/therapy/profile",
+        ): "Personal mood or questionnaire history, including profile responses.",
+        (
+            "PATCH",
+            "/api/v1/therapy/profile",
+        ): "Personal mood or questionnaire history, including profile responses.",
         ("POST", "/api/v1/therapy/interventions/recommend"): (
             "A supplied mood or context is personal even when the default is neutral."
         ),

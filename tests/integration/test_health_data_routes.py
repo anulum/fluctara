@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -549,9 +549,14 @@ class TestLimits:
 class TestMoodJournalProjection:
     """Entries the mood journal owns are shown in the tracker without being copied."""
 
-    @staticmethod
-    def _log_mood(client: TestClient, account: str, **body: Any) -> Any:
-        """Record one mood-journal entry for the account."""
+    @pytest.fixture(autouse=True)
+    def _choices(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Give each journal test an isolated ledger."""
+        self._grant = grant_biometrics
+
+    def _log_mood(self, client: TestClient, account: str, **body: Any) -> Any:
+        """Record one mood-journal entry with the account's explicit consent."""
+        self._grant(_account(account))
         return client.post(
             "/api/v1/therapy/mood/entry",
             json={"score": 7, "energy": 6, "anxiety": 3, "sleep_hours": 7.5, **body},

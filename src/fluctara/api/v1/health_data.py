@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.datacompat import ERASURE_ROUTE
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.db.deps import Session, get_db
 from fluctara.health_data.consent import ConsentRefused
 from fluctara.health_data.observations import (
@@ -94,6 +95,8 @@ MOOD_PROJECTION_LIMIT = 365
 
 def _projected(therapy: TherapySuite, user_id: str) -> list[dict[str, Any]]:
     """Return the caller's mood-journal entries seen as observations, copying nothing."""
+    if not biometric_choice_given(user_id):
+        return []
     return mood_entries_as_observations(therapy.get_mood_entries(user_id, MOOD_PROJECTION_LIMIT))
 
 

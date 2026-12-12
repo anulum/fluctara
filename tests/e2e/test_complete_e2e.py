@@ -670,8 +670,9 @@ class TestTherapy:
         r = client.get("/api/v1/therapy/crisis-resources")
         _assert_json_list(r, min_len=1)
 
-    def test_mood_entry(self, client: TestClient) -> None:
+    def test_mood_entry(self, client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
         """A mood entry is stored."""
+        grant_biometrics("e2e_user")
         r = client.post(
             "/api/v1/therapy/mood/entry",
             json={"user_id": "e2e", "mood": "calm", "intensity": 0.7},

@@ -14,7 +14,7 @@ The compat module is NOT a therapeutic tool.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -30,11 +30,9 @@ from fluctara.therapy.orm_compat_store import ORMTherapyCompatStore
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.therapycompat.require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the authenticated routes with a real choice for this module's subject."""
+    grant_biometrics("test_user")
 
 
 @pytest.fixture(scope="module", autouse=True)

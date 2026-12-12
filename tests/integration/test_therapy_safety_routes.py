@@ -15,7 +15,7 @@ text and lists are bounded.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -78,8 +78,11 @@ class TestV1Questionnaires:
         assert "licence" in wemwbs["unavailable_reason"]
 
     @pytest.mark.parametrize("measure", ["pss10", "isi", "wemwbs"])
-    def test_unavailable_instrument_is_409(self, client: TestClient, measure: str) -> None:
+    def test_unavailable_instrument_is_409(
+        self, client: TestClient, measure: str, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Scoring a withheld instrument is 409 with its reason, and nothing is stored."""
+        grant_biometrics("safety_user")
         item_count = client.get(f"{V1}/assessments/{measure}").json()["item_count"]
         response = client.post(
             f"{V1}/assessments/{measure}/score", json={"responses": [1] * item_count}
@@ -100,15 +103,23 @@ class TestV1Questionnaires:
         ],
     )
     def test_invalid_answers_are_refused(
-        self, client: TestClient, responses: list[Any], status: int
+        self,
+        client: TestClient,
+        responses: list[Any],
+        status: int,
+        grant_biometrics: Callable[[str], None],
     ) -> None:
         """Wrong counts, out-of-range values, booleans, strings and oversized lists are 422."""
+        grant_biometrics("safety_user")
         response = client.post(f"{V1}/assessments/phq9/score", json={"responses": responses})
         assert response.status_code == status
         assert client.get(f"{V1}/assessments/phq9/progress").json()["entries"] == []
 
-    def test_moderately_severe_band(self, client: TestClient) -> None:
+    def test_moderately_severe_band(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A PHQ-9 total of 15-19 is moderately severe."""
+        grant_biometrics("safety_user")
         body = client.post(
             f"{V1}/assessments/phq9/score", json={"responses": [3, 3, 3, 3, 3, 1, 1, 1, 0]}
         ).json()
@@ -119,8 +130,11 @@ class TestV1Questionnaires:
         )
         assert "Kroenke" in body["bands_basis"]
 
-    def test_item_nine_gets_crisis_support(self, client: TestClient) -> None:
+    def test_item_nine_gets_crisis_support(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Item 9 above zero flags the result and carries crisis contacts at a minimal total."""
+        grant_biometrics("safety_user")
         body = client.post(
             f"{V1}/assessments/phq9/score", json={"responses": [0, 0, 0, 0, 0, 0, 0, 0, 1]}
         ).json()
@@ -183,8 +197,11 @@ class TestV3Safety:
         """Start a compatibility session and return its id."""
         return str(client.post(f"{V3}/session/start", json={}).json()["session_id"])
 
-    def test_phq9_bands_and_validation(self, client: TestClient) -> None:
+    def test_phq9_bands_and_validation(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """PHQ-9 15-19 is moderately severe, and out-of-range answers are 400."""
+        grant_biometrics("safety_user")
         body = client.post(
             f"{V3}/assessments/phq9/score", json={"responses": [3, 3, 3, 3, 3, 0, 0, 0, 0]}
         ).json()
@@ -197,8 +214,11 @@ class TestV3Safety:
         thresholds = client.get(f"{V3}/assessments/phq9").json()["thresholds"]
         assert thresholds == {"minimal": 4, "mild": 9, "moderate": 14, "moderately_severe": 19}
 
-    def test_item_nine_gets_crisis_support(self, client: TestClient) -> None:
+    def test_item_nine_gets_crisis_support(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A positive item 9 carries safety flags and crisis contacts."""
+        grant_biometrics("safety_user")
         body = client.post(
             f"{V3}/assessments/phq9/score", json={"responses": [0, 0, 0, 0, 0, 0, 0, 0, 2]}
         ).json()

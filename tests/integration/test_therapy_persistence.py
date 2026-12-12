@@ -25,7 +25,7 @@ processing runs its whole analyse-append-advance step inside the atomic
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -109,7 +109,11 @@ class TestRestartSurvival:
         assert stored["ended_at"] is not None
         assert stored["phase"] == "closing"
 
-    def test_profile_and_mood_diary_survive_a_restart(self) -> None:
+    def test_profile_and_mood_diary_survive_a_restart(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Exercise the authenticated report path with an explicit biometric choice."""
+        grant_biometrics("alice-th")
         alice = _as("alice-th")
         alice.post(f"{_BASE}/session/start", json={"framework": "cbt"})
         alice.patch(f"{_BASE}/profile", json={"goals": ["sleep better"]})
@@ -129,7 +133,11 @@ class TestRestartSurvival:
             assert [e["score"] for e in entries] == [4, 7]
             assert revived.get_mood_summary("alice-th")["entries"] == 2
 
-    def test_assessment_scores_survive_and_trend_after_a_restart(self) -> None:
+    def test_assessment_scores_survive_and_trend_after_a_restart(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Exercise the authenticated report path with an explicit biometric choice."""
+        grant_biometrics("alice-th")
         alice = _as("alice-th")
         for responses in ([2] * 9, [1] * 9):  # PHQ-9 total 18 then 9 — improving
             r = alice.post(f"{_BASE}/assessments/phq9/score", json={"responses": responses})
@@ -181,7 +189,11 @@ class TestVanishMidMutate:
 
 
 class TestStoreShape:
-    def test_rows_present_with_expected_kinds_and_owner(self) -> None:
+    def test_rows_present_with_expected_kinds_and_owner(
+        self, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Exercise the authenticated report path with an explicit biometric choice."""
+        grant_biometrics("alice-th")
         alice = _as("alice-th")
         sid = alice.post(f"{_BASE}/session/start", json={"framework": "cbt"}).json()["id"]
         alice.post(

@@ -257,8 +257,11 @@ class TestAssessmentCatalogue:
         missing = client.get("/api/v1/therapy/assessments/nope", headers=_auth("alice"))
         assert missing.status_code == 404
 
-    def test_score_assessment_success_and_missing(self, client: TestClient) -> None:
+    def test_score_assessment_success_and_missing(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A valid PHQ-9 is scored and stored; an unknown id is 404."""
+        grant_biometrics("alice")
         ok = client.post(
             "/api/v1/therapy/assessments/phq9/score",
             json={"responses": [1, 1, 1, 1, 1, 1, 1, 1, 1]},
@@ -275,8 +278,11 @@ class TestAssessmentCatalogue:
         )
         assert missing.status_code == 404
 
-    def test_progress_reports_trend_and_missing_measure_is_404(self, client: TestClient) -> None:
+    def test_progress_reports_trend_and_missing_measure_is_404(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Progress reports a trend; an unknown id is 404."""
+        grant_biometrics("alice")
         for _ in range(2):
             client.post(
                 "/api/v1/therapy/assessments/phq9/score",
@@ -318,8 +324,11 @@ class TestProfile:
 class TestMood:
     """Mood entries."""
 
-    def test_log_and_read_back(self, client: TestClient) -> None:
+    def test_log_and_read_back(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A logged entry is read back."""
+        grant_biometrics("dave")
         entry = client.post(
             "/api/v1/therapy/mood/entry",
             json={"score": 6, "energy": 7, "anxiety": 3, "sleep_hours": 7.5},
@@ -333,8 +342,11 @@ class TestMood:
         assert entries.status_code == 200
         assert len(entries.json()["entries"]) == 1
 
-    def test_summary_aggregates_recent_entries(self, client: TestClient) -> None:
+    def test_summary_aggregates_recent_entries(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The summary averages recent entries."""
+        grant_biometrics("erin")
         client.post(
             "/api/v1/therapy/mood/entry",
             json={"score": 4, "energy": 5, "anxiety": 6, "sleep_hours": 6.0},

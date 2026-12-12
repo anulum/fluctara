@@ -50,8 +50,9 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.auth import _extract_user_id
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.db.deps import get_db
+from fluctara.therapy.report_retention import reserve_reports
 from fluctara.therapy.suite import _EXERCISES, TherapyFramework, TherapySuite
 from fluctara.wellness.crisis_support import crisis_support
 from fluctara.wellness.questionnaires.catalogue import QUESTIONNAIRES
@@ -311,6 +312,12 @@ def get_assessment(measure_id: str, suite: TherapySuite = Depends(_suite)) -> An
         raise HTTPException(404, "Measure not found") from None
 
 
+def _admit_report(suite: TherapySuite, user_id: str) -> None:
+    """Order the final consent check against purges in other workers."""
+    reserve_reports(suite, user_id)
+    require_biometric_choice(user_id)
+
+
 @router.post("/assessments/{measure_id}/score")
 def score_assessment(
     measure_id: str,
@@ -319,8 +326,11 @@ def score_assessment(
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
     """Score and store the caller's answers (404 unknown, 409 unavailable, 422 invalid)."""
+    require_biometric_choice(user_id)
     try:
-        return suite.outcomes.score_assessment(measure_id, req.responses, user_id)
+        return suite.outcomes.score_assessment(
+            measure_id, req.responses, user_id, before_write=lambda: _admit_report(suite, user_id)
+        )
     except KeyError:
         raise HTTPException(404, "Measure not found") from None
     except QuestionnaireUnavailableError as exc:
@@ -336,6 +346,7 @@ def get_progress(
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
     """Return the caller's results for a questionnaire, rescored by the current rules."""
+    require_biometric_choice(user_id)
     try:
         return suite.outcomes.get_progress(user_id, measure_id)
     except KeyError:
@@ -350,7 +361,8 @@ def get_profile(
     user_id: str = Depends(get_current_user_id), suite: TherapySuite = Depends(_suite)
 ) -> Any:
     """Return the caller's therapy profile."""
-    return suite.get_profile(user_id)
+    profile = suite.get_profile(user_id)
+    return profile if biometric_choice_given(user_id) else {**profile, "mood_entries": []}
 
 
 @router.patch("/profile")
@@ -361,7 +373,8 @@ def update_profile(
 ) -> Any:
     """Replace the supplied profile fields."""
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
-    return suite.update_profile(user_id, updates)
+    profile = suite.update_profile(user_id, updates)
+    return profile if biometric_choice_given(user_id) else {**profile, "mood_entries": []}
 
 
 # --- Mood ---
@@ -374,7 +387,15 @@ def log_mood(
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
     """Record a mood entry."""
-    return suite.log_mood(user_id, req.score, req.energy, req.anxiety, req.sleep_hours)
+    require_biometric_choice(user_id)
+    return suite.log_mood(
+        user_id,
+        req.score,
+        req.energy,
+        req.anxiety,
+        req.sleep_hours,
+        before_write=lambda: _admit_report(suite, user_id),
+    )
 
 
 @router.get("/mood/entries")
@@ -384,6 +405,7 @@ def get_mood_entries(
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
     """Return the caller's latest mood entries."""
+    require_biometric_choice(user_id)
     return {"entries": suite.get_mood_entries(user_id, limit)}
 
 
@@ -394,6 +416,7 @@ def get_mood_summary(
     suite: TherapySuite = Depends(_suite),
 ) -> Any:
     """Return averages of the caller's recent mood entries."""
+    require_biometric_choice(user_id)
     return suite.get_mood_summary(user_id, days)
 
 

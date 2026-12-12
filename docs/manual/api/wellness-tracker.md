@@ -39,6 +39,12 @@ The tracker orders stored and journal observations by start instant before apply
 
 ## Records the tracker shows but does not own
 
+The tracker includes journal values only while `PUR-BIOMETRIC` allows
+processing. Without it, lists, today’s totals and trends omit those values.
+A lookup or deletion by projected ID returns 404. Withdrawing removes the
+source entries and refreshes the open tracker. Observations entered directly
+in the tracker have their own storage and deletion controls.
+
 A person who already used the mood journal does not have to enter their mood twice. Journal entries are **projected** on read: each entry appears as observations of the types it carries (mood, energy, anxiety, hours slept), timed at the entry, marked with `projected_from` naming the record that owns them and the route where they can be changed or removed. Nothing is copied into the observation store, so editing an entry in the journal changes what the tracker shows, and deleting a projected entry through `DELETE /observations/{id}` answers **409** naming `/api/v1/therapy/mood/entries` rather than pretending to delete it. A trend reports `projected_entries` so a reader knows how much of it came from elsewhere.
 
 ## Consent and erasure
