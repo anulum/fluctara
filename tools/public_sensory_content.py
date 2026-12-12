@@ -207,9 +207,9 @@ MANUFACTURER_LINKS: Mapping[DeviceType, ManufacturerLink] = {
     ),
     DeviceType.OPENBCI_CYTON_DAISY: ManufacturerLink(
         manufacturer="OpenBCI",
-        url="https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+        url="https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
         allowed_host="shop.openbci.com",
-        checked_date="2026-12-03",
+        checked_date="2026-12-12",
         page_kind="product",
     ),
     DeviceType.OPENBCI_GANGLION: ManufacturerLink(

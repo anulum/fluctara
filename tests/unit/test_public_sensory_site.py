@@ -390,6 +390,9 @@ def test_manufacturer_links_contract_and_refusals() -> None:
         assert cat_devices[dt.value]["manufacturer"] == MANUFACTURER_LINKS[dt].to_dict()
     assert cat_devices[DeviceType.MUSE_S.value]["manufacturer"]["model_note"] == muse_s_note
     assert muse_s_note in SENSORY_HTML.read_text(encoding="utf-8")
+    daisy_url = "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel"
+    assert cat_devices[DeviceType.OPENBCI_CYTON_DAISY.value]["manufacturer"]["url"] == daisy_url
+    assert f'href="{daisy_url}"' in SENSORY_HTML.read_text(encoding="utf-8")
 
     # Refusal checks for every manufacturer validation branch.
     bad_disc = _clone_snapshot()
@@ -561,10 +564,13 @@ def test_cli_build_check_drift_self_test_and_module_entrypoint(
     assert main(["--self-test"]) == 0
     assert "self-test: PASS" in capsys.readouterr().out
 
+    # Emulate a fresh python -m invocation after importing the builder above.
+    monkeypatch.delitem(sys.modules, "tools.public_sensory_site", raising=False)
     monkeypatch.setattr(sys, "argv", ["public_sensory_site.py", "--self-test"])
     with pytest.raises(SystemExit) as exited:
         runpy.run_module("tools.public_sensory_site", run_name="__main__")
     assert exited.value.code == 0
+    assert "self-test: PASS" in capsys.readouterr().out
 
 
 def test_sensory_html_enforces_strict_csp_and_forbids_inline_code_and_styles() -> None:

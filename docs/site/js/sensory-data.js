@@ -124,7 +124,7 @@
       ],
       "manufacturer": {
         "manufacturer": "OpenBCI",
-        "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+        "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
         "hint": "opens the manufacturer's site"
       }
     },
@@ -972,7 +972,7 @@
           "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
           "manufacturer": {
             "manufacturer": "OpenBCI",
-            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+            "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
             "hint": "opens the manufacturer's site"
           }
         },
@@ -11341,7 +11341,7 @@
         "technical_detail": "device_type=openbci_cyton_daisy · integration=adapter_implemented_unqualified · paths: brainflow_local [adapter_implemented_unqualified], web_serial [adapter_implemented_unqualified], web_usb [adapter_implemented_unqualified]",
         "manufacturer": {
           "manufacturer": "OpenBCI",
-          "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channels",
+          "url": "https://shop.openbci.com/products/cyton-daisy-biosensing-boards-16-channel",
           "hint": "opens the manufacturer's site"
         }
       },
