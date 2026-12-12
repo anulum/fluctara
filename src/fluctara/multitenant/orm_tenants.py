@@ -9,13 +9,25 @@
 
 from __future__ import annotations
 
+import math
 import uuid
+from copy import deepcopy
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.multitenant.suite import AuditEntry
+
+_METER = "_usage_meter"
+USAGE_HISTORY_LIMIT = 500
+
+
+def _metadata(row: dict[str, Any]) -> dict[str, Any]:
+    """Keep counters and actor history out of ordinary tenant responses."""
+    return {key: value for key, value in row.items() if key != _METER}
 
 
 class ORMTenantStore(PersistentEngineMixin):
@@ -41,11 +53,12 @@ class ORMTenantStore(PersistentEngineMixin):
 
     def get_tenant(self, tenant_id: str) -> dict[str, Any] | None:
         """Return a tenant record by ID, or ``None`` if absent."""
-        return self._load("tenant", tenant_id)
+        row = self._load("tenant", tenant_id)
+        return _metadata(row) if row is not None else None
 
     def list_tenants(self, limit: int = 50) -> list[dict[str, Any]]:
         """List up to ``limit`` persisted tenants."""
-        return self._list_entities("tenant", limit=limit)
+        return [_metadata(row) for row in self._list_entities("tenant", limit=limit)]
 
     def list_tenants_visible_to(self, user_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """Tenants the caller may see: those they own plus those they belong to.
@@ -64,17 +77,20 @@ class ORMTenantStore(PersistentEngineMixin):
                 tenant = self._load("tenant", tid)
                 if tenant is not None:
                     visible[tid] = tenant
-        return list(visible.values())[:limit]
+        return [_metadata(row) for row in list(visible.values())[:limit]]
 
     def update_tenant(self, tenant_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
         """Atomically merge ``updates`` into a tenant, syncing ownership if transferred.
 
         Immutable identity fields (``tenant_id``, ``created_at``) and empty or
-        non-string ``owner_id`` values are ignored. A valid ``owner_id`` also
+        non-string ``owner_id`` values are ignored. Metering is reserved for
+        ``record_usage``. A valid ``owner_id`` also
         updates the ``GenericStore.user_id`` owner column. Returns ``None`` if
         the tenant does not exist.
         """
-        safe_updates = {k: v for k, v in updates.items() if k not in {"tenant_id", "created_at"}}
+        safe_updates = {
+            k: v for k, v in updates.items() if k not in {"tenant_id", "created_at", _METER}
+        }
         new_owner: str | None = None
         if "owner_id" in safe_updates:
             candidate = safe_updates["owner_id"]
@@ -87,7 +103,56 @@ class ORMTenantStore(PersistentEngineMixin):
             tenant.update(safe_updates)
             return tenant
 
-        return self._mutate("tenant", tenant_id, _merge, user_id=new_owner)
+        row = self._mutate("tenant", tenant_id, _merge, user_id=new_owner)
+        return _metadata(row) if row is not None else None
+
+    def record_usage(
+        self, tenant_id: str, actor: str, metric: str, value: float = 1.0
+    ) -> dict[str, float] | None:
+        """Commit a finite delta and its audit entry together, or return None if deleted.
+
+        The tenant row owns both values, so an update cannot recreate a deleted
+        tenant. A version conflict recomputes the total on the latest row.
+        """
+        entry_id = uuid.uuid4().hex
+        timestamp = datetime.now(UTC).isoformat()
+
+        def _increment(row: dict[str, Any]) -> dict[str, Any]:
+            """Build a replacement without modifying a previously returned snapshot."""
+            meter = row.get(_METER, {})
+            counters = dict(meter.get("counters", {}))
+            total = counters.get(metric, 0.0) + value
+            if not math.isfinite(total):
+                raise OverflowError("Usage total must be finite")
+            counters[metric] = total
+            event = AuditEntry(
+                entry_id=entry_id,
+                tenant_id=tenant_id,
+                actor=actor,
+                action="record_usage",
+                resource=f"usage/{metric}",
+                timestamp=timestamp,
+                details={"metric": metric, "value": value, "total": total},
+            )
+            history = [*meter.get("history", ()), asdict(event)]
+            return {
+                **row,
+                _METER: {"counters": counters, "history": history[-USAGE_HISTORY_LIMIT:]},
+            }
+
+        result = self._mutate("tenant", tenant_id, _increment)
+        return dict(result[_METER]["counters"]) if result is not None else None
+
+    def get_usage(self, tenant_id: str) -> dict[str, float]:
+        """Return a snapshot of tenant counters, empty before the first write."""
+        row = self._load("tenant", tenant_id) or {}
+        return dict(row.get(_METER, {}).get("counters", {}))
+
+    def get_audit_log(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """Read the latest usage events in commit order, independently of the stored row."""
+        row = self._load("tenant", tenant_id) or {}
+        history = row.get(_METER, {}).get("history", [])
+        return deepcopy(list(history[-limit:]))
 
     def delete_tenant(self, tenant_id: str) -> bool:
         """Delete a tenant along with its members and config. Returns ``False`` if absent."""

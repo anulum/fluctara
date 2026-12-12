@@ -24,8 +24,7 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
-from fluctara.multitenant.orm_tenants import ORMTenantStore
-from fluctara.multitenant.suite import MultitenantSuite
+from fluctara.multitenant.orm_tenants import USAGE_HISTORY_LIMIT, ORMTenantStore
 
 router = APIRouter(
     prefix="/api/v1/tenants",
@@ -36,14 +35,12 @@ router = APIRouter(
 # Roles that may change tenant settings, membership, or metered usage.
 _ADMIN_ROLES = frozenset({"owner", "admin"})
 
-_inmem: MultitenantSuite | None = None
 
-
-def _get_inmem() -> MultitenantSuite:
-    global _inmem
-    if _inmem is None:
-        _inmem = MultitenantSuite()
-    return _inmem
+def _require_tenant(result: dict[str, Any] | None) -> dict[str, Any]:
+    """Translate a missing tenant, including deletion during a write, to HTTP 404."""
+    if result is None:
+        raise HTTPException(404, "Tenant not found")
+    return result
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMTenantStore:
@@ -76,9 +73,9 @@ def _authorize_tenant(
     A caller with no relationship to the tenant gets 404 (existence is not
     leaked); a member lacking an admin role gets 403 on admin-only actions.
     """
-    tenant = eng.get_tenant(tenant_id)
-    role = _effective_role(eng, tenant, user_id) if tenant is not None else None
-    if tenant is None or role is None:
+    tenant = _require_tenant(eng.get_tenant(tenant_id))
+    role = _effective_role(eng, tenant, user_id)
+    if role is None:
         raise HTTPException(404, "Tenant not found")
     if require_admin and role not in _ADMIN_ROLES:
         raise HTTPException(403, "Requires tenant owner or admin")
@@ -235,7 +232,7 @@ def get_usage(
 ) -> Any:
     """Return metered usage for a tenant visible to the caller."""
     _authorize_tenant(eng, tenant_id, user_id)
-    return _get_inmem().get_usage(tenant_id)
+    return eng.get_usage(tenant_id)
 
 
 @router.post("/{tenant_id}/usage")
@@ -246,18 +243,21 @@ def record_usage(
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Record a finite metered usage increment on a tenant where the caller is owner/admin."""
+    """Persist a finite delta and its audit event together and return all updated totals."""
     _authorize_tenant(eng, tenant_id, user_id, require_admin=True)
-    return _get_inmem().record_usage(tenant_id, metric, value)
+    try:
+        return _require_tenant(eng.record_usage(tenant_id, user_id, metric, value))
+    except OverflowError as exc:
+        raise HTTPException(422, "Usage total must be finite") from exc
 
 
 @router.get("/{tenant_id}/audit")
 def audit_log(
     tenant_id: str,
-    limit: int = Query(50, ge=1, le=500),
+    limit: int = Query(50, ge=1, le=USAGE_HISTORY_LIMIT),
     user_id: str = Depends(get_current_user_id),
     eng: ORMTenantStore = Depends(_engine),
 ) -> Any:
-    """Return up to ``limit`` (1..500) audit log entries for a tenant visible to the caller."""
+    """Return the latest 1 to 500 persisted usage events in commit order."""
     _authorize_tenant(eng, tenant_id, user_id)
-    return {"entries": _get_inmem().get_audit_log(tenant_id, limit)}
+    return {"entries": eng.get_audit_log(tenant_id, limit)}

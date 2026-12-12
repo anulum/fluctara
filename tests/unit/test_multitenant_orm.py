@@ -162,3 +162,38 @@ class TestConfig:
 
     def test_get_missing(self) -> None:
         assert _eng().get_tenant_config("nope") is None
+
+
+def test_usage_is_private_to_metering_and_removed_with_the_tenant() -> None:
+    """Ensure updates and returned objects cannot rewrite committed metering history."""
+    eng = _eng()
+    tenant = eng.create_tenant("Studio", "owner")
+    tid = tenant["tenant_id"]
+    assert eng.get_usage(tid) == {}
+    totals = must(eng.record_usage(tid, "owner", "sessions"))
+    totals.clear()
+    eng.get_usage(tid).clear()
+    eng.get_audit_log(tid)[0]["details"].clear()
+    assert eng.get_usage(tid) == {"sessions": 1}
+    assert eng.get_audit_log(tid)[0]["details"]["total"] == 1
+    assert eng.update_tenant(tid, {"_usage_meter": {}}) == tenant
+    assert eng.get_tenant(tid) == tenant
+    assert eng.list_tenants() == [tenant]
+    assert eng.list_tenants_visible_to("owner") == [tenant]
+    assert eng.record_usage(tid, "owner", "minutes", 3) == {"sessions": 1, "minutes": 3}
+    assert eng.delete_tenant(tid)
+    assert eng.record_usage(tid, "owner", "sessions") is None
+    assert eng.get_usage(tid) == {}
+    assert eng.get_audit_log(tid) == []
+
+
+def test_usage_history_rolls_over_without_resetting_the_total() -> None:
+    """Retain the latest 500 deltas while counting every accepted increment."""
+    eng = _eng()
+    tid = eng.create_tenant("Studio", "owner")["tenant_id"]
+    for _ in range(502):
+        eng.record_usage(tid, "owner", "sessions")
+    history = eng.get_audit_log(tid, 500)
+    assert [event["details"]["total"] for event in history] == list(range(3, 503))
+    assert len({event["entry_id"] for event in history}) == 500
+    assert eng.get_usage(tid) == {"sessions": 502}

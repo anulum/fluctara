@@ -310,6 +310,20 @@ Usage & Audit
      - Retrieve the audit log for a tenant. Accepts optional ``limit``
        query parameter (default 50).
 
+Owners and admins can add a finite delta to a metric. For example,
+``POST /api/v1/tenants/{tenant_id}/usage?metric=sessions&value=3`` returns
+``{"sessions": 3.0}`` for a new tenant. A second request without ``value``
+raises the total to 4. Repeating a request counts it again. A nonfinite
+delta or total returns HTTP 422 and leaves the counters and history unchanged.
+
+Owners and members can read the totals and recent usage events. Each
+successful increment commits the counters and its audit entry together.
+The entry records the actor, metric, delta (``value``) and resulting ``total``.
+The audit endpoint returns the latest ``limit`` entries in commit order
+(default 50, range 1 to 500). Only the latest 500 usage events are kept.
+Older increments still count toward the totals. Both totals and history
+survive a restart and are removed when the tenant is deleted.
+
 Tenant Request Models
 ~~~~~~~~~~~~~~~~~~~~~
 
