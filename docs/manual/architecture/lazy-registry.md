@@ -34,7 +34,7 @@ On 2026-09-15 the registry holds 215 registrations: 200 in `ROUTERS` and 15 WebS
 
 | Budget | Limit |
 |--------|-------|
-| fluctara modules loaded by `import fluctara.server` | at most 30 |
+| fluctara modules loaded by `import fluctara.server` | at most 31 |
 | All new `sys.modules` entries on that import | fewer than 500 |
 | `create_app()` wall-clock time | under 30 s, scaled for coverage and hosted CI |
 | Routes registered by `create_app()` | at least 700 |

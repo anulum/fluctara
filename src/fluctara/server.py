@@ -38,7 +38,6 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
-from fluctara.platform.service_storage import drain_worker, service_storage
 from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 
 _log = logging.getLogger(__name__)
@@ -165,6 +164,8 @@ def _compose_lifespan(redis_url: str | None) -> Any:
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
         """Keep shared stores until every server and its owned threads have stopped."""
+        from fluctara.platform.service_storage import drain_worker, service_storage
+
         with service_storage():
             async with drain_worker("recovery") as submit, _running(app_, submit) as state:
                 yield state

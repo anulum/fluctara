@@ -57,7 +57,7 @@ subprocesses and enforces:
    * - Budget
      - Limit
    * - fluctara modules loaded by ``import fluctara.server``
-     - at most 30
+     - at most 31
    * - All new ``sys.modules`` entries on that import
      - fewer than 500
    * - ``create_app()`` wall-clock time

@@ -1,98 +1,58 @@
-Startup Performance
-====================
+Startup performance
+===================
 
-Fluctara's startup performance is tested via subprocess-isolated
-benchmarks in ``tests/unit/test_startup.py``. These tests enforce
-performance budgets that prevent architecture regressions.
+The :doc:`lazy router registry <../architecture/lazy-registry>` defers
+route imports until the first call to ``create_app()``. A timing test in
+an existing pytest process can reuse modules loaded by earlier tests.
+Use a fresh interpreter for each cold sample.
 
-Performance Budgets
---------------------
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 20 20 20
-
-   * - Metric
-     - Budget
-     - Current
-     - Test
-   * - fluctara modules at import
-     - ≤ 15
-     - 11
-     - ``test_server_import_does_not_load_route_modules``
-   * - Total new ``sys.modules``
-     - < 500
-     - 349
-     - ``test_server_import_total_module_count``
-   * - ``create_app()`` route count
-     - ≥ 700
-     - 748
-     - ``test_create_app_route_count``
-   * - ``create_app()`` wall time
-     - < 10 s
-     - ~2 s
-     - ``test_create_app_timing``
-   * - REST routers
-     - == 67
-     - 67
-     - ``test_registry_load_produces_all_routers``
-   * - WebSocket routers
-     - == 7
-     - 7
-     - ``test_registry_load_produces_all_routers``
-
-Lazy Router Registry
----------------------
-
-The primary optimisation is the lazy router registry
-(see :doc:`../architecture/lazy-registry`). Before its introduction,
-``import fluctara.server`` eagerly loaded all 60+ route modules and
-their transitive dependencies (~500 modules). After:
-
-- **Module count at import dropped from 60+ to 11** (fluctara-specific)
-- **Total new sys.modules dropped from 500+ to 349**
-- **Route count unchanged** — all 748 routes still register correctly
-
-Test Design
-------------
-
-Import-cost tests run in **subprocess isolation** to prevent
-contamination from prior test imports:
-
-.. code-block:: python
-
-   result = subprocess.run(
-       [sys.executable, "-c", script],
-       capture_output=True, text=True, timeout=60,
-   )
-
-This ensures the test measures cold-import cost regardless of what
-other tests have run in the same pytest session.
-
-The ``test_server_import_does_not_load_route_modules`` test additionally
-verifies that **zero route modules** (matching ``*.routes.*`` or
-``*.v1.routes``) appear in ``sys.modules`` after importing
-``fluctura.server``.
-
-Budget Rationale
+Measuring startup
 -----------------
 
-Thresholds are set loose enough to absorb normal growth (new route
-modules, new engines) while catching architecture regressions:
+Run these commands from the repository root with the Python test
+dependencies installed.
 
-- A new route module adding 5 fluctara modules to the import would
-  still pass the ≤ 15 threshold.
-- But a route file that accidentally imports a heavy dependency at
-  module level (e.g., importing an entire engine at the top of a route
-  file) would breach the budget and fail the test.
+.. code:: bash
 
-Running the Benchmarks
------------------------
-
-.. code-block:: bash
-
-   # Run startup tests only
-   python -m pytest tests/unit/test_startup.py -v
-
-   # Run with timing output
+   python -m benchmarks.python.profile_startup
+   python -m coverage run -m benchmarks.python.profile_startup
    python -m pytest tests/unit/test_startup.py -v --durations=10
+
+The profiler uses temporary stores. It prints JSON with wall time
+(``wall_s``) and process CPU time (``cpu_s``) in seconds for server
+import, the first factory call and a second call in the same process.
+Each call builds a separate application. The two top-level route counts
+include router groups. The path test descends into those groups to count
+distinct paths.
+
+Run both profiles on an idle host, then repeat while the usual build
+runs. Use separate coverage data files for simultaneous runs. A large
+gap between elapsed and CPU time can reflect scheduling or I/O waits.
+The profile excludes interpreter launch, ASGI lifespan warm-up and the
+first request. The health test exercises startup and a real request
+separately.
+
+Test limits
+-----------
+
+``tests/unit/test_startup.py`` checks the following limits.
+
++----------------------------------+----------------------------------+
+| Check                            | Limit                            |
++==================================+==================================+
+| Fluctara modules after importing | At most 31, including zero route |
+| the server                       | modules                          |
++----------------------------------+----------------------------------+
+| New entries in ``sys.modules``   | Fewer than 500                   |
++----------------------------------+----------------------------------+
+| Distinct registered paths        | At least 700                     |
++----------------------------------+----------------------------------+
+| REST and WebSocket registrations | At least 170 and 14 respectively |
++----------------------------------+----------------------------------+
+| Factory wall time                | Under 30 seconds before scaling  |
++----------------------------------+----------------------------------+
+
+The import checks run in subprocesses. The factory timing assertion uses
+the larger applicable multiplier, 4 for coverage or 2 for hosted CI. A
+separate pytest timeout can expire earlier, including during fixture
+setup.
