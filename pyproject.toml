@@ -241,8 +241,8 @@ markers = [
 ]
 
 [tool.interrogate]
-# Measured on the production package including the biometrics processing and session contracts.
-fail_under = 83.656542
+# Measured on the production package including the in-memory tenant contracts.
+fail_under = 83.858911
 
 [tool.importlinter]
 root_package = "fluctara"
