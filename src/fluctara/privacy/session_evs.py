@@ -18,7 +18,7 @@ from fluctara.intelligence.persistence import OptimizerOutcomeStore, is_session_
 
 def forget_session_learning(user_id: str, db: Session) -> int:
     """Forget the account's sourced scores in the optimiser and ARSIS."""
-    from fluctara.api.v1.intelligence import erase_user_data
+    from fluctara.api.v1.intelligence import forget_session_optimizer
 
     store = OptimizerOutcomeStore(db)
     rows = db.query(GenericStore).filter_by(
@@ -39,7 +39,7 @@ def forget_session_learning(user_id: str, db: Session) -> int:
             removed += rows.filter(GenericStore.id.in_(ids)).delete(synchronize_session=False)
         remaining = page.filter(GenericStore.id > batch[-1][0])
     db.commit()
-    erase_user_data(user_id)
+    removed += forget_session_optimizer(user_id)
     service = existing_arsis_service()
     if service is not None:
         removed += service.forget_session_scores(user_id)

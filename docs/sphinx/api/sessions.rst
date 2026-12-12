@@ -60,6 +60,10 @@ saving any fields. You can update duration or progress separately. A score
 needs an attributed session. Withdrawal or denial clears the owner's
 session scores, associated ARSIS observations and linked optimiser rewards.
 The protocol, duration and separate personal ratings remain.
+The optimiser rebuilds a profile that used session scores
+from the remaining direct rewards on the next request.
+Profiles without session scores stay in memory
+until ordinary account cleanup.
 
 Older optimiser rewards have no origin label. Withdrawal also removes an
 unlabelled reward from your account if it matches the historical EVS format

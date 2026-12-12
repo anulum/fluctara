@@ -155,6 +155,17 @@ def forget_biometric_state(user_id: str, db: Session) -> int:
     return forgotten
 
 
+def forget_session_optimizer(user_id: str) -> int:
+    """Discard mixed learning only if this worker used a session reward.
+
+    Direct rewards replay on the next request. Without a session link the
+    profile belongs to ordinary account erasure, which counts it separately.
+    """
+    if user_id not in _session_rewards:
+        return 0
+    return erase_user_data(user_id)
+
+
 def erase_user_data(user_id: str) -> int:
     """Clear the account's non-biometric optimiser caches and hydration markers."""
     _session_rewards.pop(user_id, None)

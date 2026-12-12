@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -26,6 +26,13 @@ from fluctara.intelligence.arsis import ARSISService, reset_arsis_service
 from fluctara.intelligence.arsis_observations import ScoreSource
 from fluctara.intelligence.persistence import OptimizerOutcomeStore
 from fluctara.platform.auth import create_token, get_auth_secret
+from fluctara.platform.user_store_provider import service_auth_cleanup
+
+
+@pytest.fixture(autouse=True)
+def retire_test_stores(request: pytest.FixtureRequest) -> None:
+    """Close account stores opened by this test while preserving existing providers."""
+    request.addfinalizer(service_auth_cleanup())
 
 
 def _auth(user: str) -> dict[str, str]:
@@ -59,6 +66,18 @@ def test_session_score_choice(client: TestClient, grant_biometrics: Callable[[st
     assert client.patch(path, headers=owner, json={"evs_peak": 88}).status_code == 403
 
 
+@pytest.fixture
+def durable_arsis(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Exercise a real profile restart even when the default sibling stores use memory."""
+    reset_arsis_service()
+    monkeypatch.setenv("FLUCTARA_DB_PATH", str(tmp_path / "main.sqlite"))
+    try:
+        yield
+    finally:
+        reset_arsis_service()
+
+
+@pytest.mark.usefixtures("durable_arsis")
 def test_session_learning_retention(
     client: TestClient, grant_biometrics: Callable[[str], None]
 ) -> None:
@@ -92,7 +111,10 @@ def test_session_learning_retention(
         rows = OptimizerOutcomeStore(db).history(user, "maximize_entrainment")
         assert {r["source"] for r in rows} == {"direct", "session_evs"}
         assert all(r["params"] == arm and r["reward"] == 0.82 for r in rows)
+    optimize = "/api/v1/intelligence/optimize"
+    assert client.post(optimize, headers=auth, json={}).json()["observed_sessions"] == 2
     assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", headers=auth).is_success
+    assert client.post(optimize, headers=auth, json={}).json()["observed_sessions"] == 1
     reset_arsis_service()
     grant_biometrics(user)
     saved = client.get(path, headers=auth).json()

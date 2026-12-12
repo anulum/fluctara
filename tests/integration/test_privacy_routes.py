@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import ExitStack
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
 from starlette.websockets import WebSocketDisconnect
 
 import fluctara.advancedai.suite as shared_advancedai
@@ -39,7 +41,7 @@ from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofee
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import Profile
+from fluctara.db.models import Base, Profile
 from fluctara.entrainment.runner import _HAS_RUST as _HAS_PROTOCOL_RUNNER
 from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
 from fluctara.platform import user_store_provider as provider
@@ -64,8 +66,25 @@ def _reset_evidence_stores() -> None:
     reset_claim_lifecycle_store()
 
 
+def prepare_privacy_schema(path: Path) -> None:
+    """Create all tables in one transaction before opening the isolated SQLite app."""
+    engine = create_engine(sqlite_url_for_path(path))
+    try:
+        with engine.connect() as connection:
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            connection.commit()
+            # SQLite legacy mode commits each CREATE separately without an explicit BEGIN.
+            connection.exec_driver_sql("BEGIN")
+            Base.metadata.create_all(connection)
+            connection.commit()
+    finally:
+        engine.dispose()
+
+
 @pytest.fixture
 def privacy_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """Start the privacy API with a fresh database and isolated account stores."""
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal
     app_db = tmp_path / "app.db"
@@ -85,17 +104,19 @@ def privacy_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any
     reset_outcome_tracker()
     reset_arsis_service()
     _reset_evidence_stores()
-    engine_mod.init_db(sqlite_url_for_path(app_db))
-    try:
+    with ExitStack() as cleanup:
+        cleanup.callback(provider.reset_user_store)
+        cleanup.callback(setattr, engine_mod, "_SessionLocal", saved_factory)
+        cleanup.callback(setattr, engine_mod, "_engine", saved_engine)
+        cleanup.callback(provider.service_auth_cleanup())
+        prepare_privacy_schema(app_db)
+        engine_mod.init_db(sqlite_url_for_path(app_db))
+        cleanup.callback(engine_mod.get_engine().dispose)
+        cleanup.callback(reset_rights_store)
+        cleanup.callback(_reset_evidence_stores)
+        cleanup.callback(reset_arsis_service)
+        cleanup.callback(reset_outcome_tracker)
         yield create_app()
-    finally:
-        reset_outcome_tracker()
-        reset_arsis_service()
-        _reset_evidence_stores()
-        reset_rights_store()
-        engine_mod._engine = saved_engine
-        engine_mod._SessionLocal = saved_factory
-        provider.reset_user_store()
 
 
 def _seed_user(email: str = "subject@x.com") -> str:
