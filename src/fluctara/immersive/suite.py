@@ -21,6 +21,8 @@ from fluctara.immersive.immersive_audio import NoiseColour, noise_layer
 
 
 class NoiseColor(StrEnum):
+    """Spectral colours exposed by the noise catalogue and accepted by the renderer."""
+
     WHITE = "white"
     PINK = "pink"
     BROWN = "brown"
@@ -30,6 +32,8 @@ class NoiseColor(StrEnum):
 
 
 class SpatialMode(StrEnum):
+    """Motion labels for a spatial configuration."""
+
     STATIC = "static"
     ROTATING = "rotating"
     PULSING = "pulsing"
@@ -37,6 +41,8 @@ class SpatialMode(StrEnum):
 
 
 class JourneyTheme(StrEnum):
+    """Journey categories, including themes without a built-in itinerary."""
+
     OCEAN = "ocean"
     FOREST = "forest"
     MOUNTAIN = "mountain"
@@ -48,6 +54,22 @@ class JourneyTheme(StrEnum):
 
 @dataclass
 class SpatialConfig:
+    """Spatial settings retained with a session.
+
+    Attributes
+    ----------
+    mode : str
+        Motion label, for example ``rotating``.
+    azimuth, elevation : float
+        Source angles in degrees.
+    rotation_speed : float
+        Revolutions per second.
+    distance : float
+        Relative source distance. Unit distance gives unity distance gain.
+    room_size, reverb_mix : float
+        Room and reverberation settings carried with the configuration.
+    """
+
     mode: str = "rotating"
     azimuth: float = 0.0
     elevation: float = 0.0
@@ -59,6 +81,18 @@ class SpatialConfig:
 
 @dataclass
 class NoiseConfig:
+    """Noise settings retained with a session.
+
+    Attributes
+    ----------
+    color : str
+        Catalogue colour name.
+    amplitude : float
+        Requested peak magnitude.
+    filter_cutoff : float
+        Filter setting in hertz. Noise statistics use the colour and amplitude only.
+    """
+
     color: str = "pink"
     amplitude: float = 0.3
     filter_cutoff: float = 1000.0
@@ -66,6 +100,13 @@ class NoiseConfig:
 
 @dataclass
 class Journey:
+    """Itinerary with a suite-local ID and an ordered list of waypoints.
+
+    The theme and display title identify the experience. The duration is in
+    minutes. Each waypoint may specify a frequency in hertz and an azimuth
+    in degrees. Spatial settings and the UTC creation time accompany the route.
+    """
+
     journey_id: str
     theme: str
     title: str
@@ -77,6 +118,12 @@ class Journey:
 
 @dataclass
 class ImmersiveSession:
+    """Live record of a session and its optional journey.
+
+    The spatial and noise dictionaries hold the supplied settings. Start and
+    end times are ISO-formatted UTC strings. An open session has no end time.
+    """
+
     session_id: str
     journey_id: str | None = None
     spatial_config: dict[str, Any] = field(default_factory=dict)
@@ -139,12 +186,14 @@ class ImmersiveSuite:
     """In-memory immersive suite: coloured-noise generation, spatial audio, journeys, sessions."""
 
     def __init__(self, sample_rate: int = 44100) -> None:
+        """Load the default journeys and use ``sample_rate`` samples per second for noise."""
         self._sr = sample_rate
         self._journeys: dict[str, Journey] = {}
         self._sessions: dict[str, ImmersiveSession] = {}
         self._load_defaults()
 
     def _load_defaults(self) -> None:
+        """Assign suite-local identifiers and UTC creation times to the built-in journeys."""
         for j in _DEFAULT_JOURNEYS:
             jid = f"{j['theme']}-{uuid.uuid4().hex[:6]}"
             self._journeys[jid] = Journey(
@@ -187,6 +236,23 @@ class ImmersiveSuite:
     def compute_spatial(
         self, azimuth: float, elevation: float = 0.0, distance: float = 1.0
     ) -> dict[str, Any]:
+        """Estimate interaural differences and linear channel gains.
+
+        Parameters
+        ----------
+        azimuth : float
+            Horizontal angle in degrees. Positive sine attenuates the left channel.
+        elevation : float
+            Vertical angle in degrees, echoed without affecting the horizontal model.
+        distance : float
+            Relative distance. The inverse-distance factor uses a minimum of 0.1.
+
+        Returns
+        -------
+        dict
+            Input position, time difference in microseconds, level difference in
+            decibels and left and right gains. Gains can exceed one at close range.
+        """
         az_rad = np.radians(azimuth)
         np.radians(elevation)
         itd_us = 650 * np.sin(az_rad)  # interaural time difference, microseconds
@@ -205,9 +271,11 @@ class ImmersiveSuite:
         }
 
     def list_journeys(self) -> list[dict[str, Any]]:
+        """Return independent dictionaries for the journeys in catalogue order."""
         return [asdict(j) for j in self._journeys.values()]
 
     def get_journey(self, journey_id: str) -> dict[str, Any] | None:
+        """Return a copy of the selected journey, or None for an unknown ID."""
         j = self._journeys.get(journey_id)
         return asdict(j) if j else None
 
@@ -217,6 +285,20 @@ class ImmersiveSuite:
         spatial: dict[str, Any] | None = None,
         noise: dict[str, Any] | None = None,
     ) -> ImmersiveSession:
+        """Open a session in this suite and return its live record.
+
+        Parameters
+        ----------
+        journey_id : str or None
+            Optional itinerary reference supplied by the caller.
+        spatial, noise : dict or None
+            Settings retained by reference when nonempty.
+
+        Returns
+        -------
+        ImmersiveSession
+            Record with a new session ID and a UTC start timestamp.
+        """
         sid = uuid.uuid4().hex[:16]
         session = ImmersiveSession(
             session_id=sid,
@@ -233,6 +315,10 @@ class ImmersiveSuite:
         return sum(self._sessions.pop(session_id, None) is not None for session_id in session_ids)
 
     def stop_session(self, session_id: str) -> ImmersiveSession | None:
+        """Set the end time on the stored record and return it, or None if absent.
+
+        The session remains available for listing. A repeated stop sets a new end time.
+        """
         s = self._sessions.get(session_id)
         if s:
             s.ended_at = datetime.now(UTC).isoformat()
@@ -256,6 +342,7 @@ class ImmersiveSuite:
         ]
 
     def get_noise_types(self) -> list[dict[str, Any]]:
+        """Return each supported colour and its spectral description in catalogue order."""
         descriptions = {
             "white": "Flat spectrum: equal power per hertz",
             "pink": "Power falls 3 dB per octave (1/f): equal power per octave",

@@ -241,8 +241,8 @@ markers = [
 ]
 
 [tool.interrogate]
-# Measured on the production package including the account and packaging updates.
-fail_under = 83.252213
+# Measured on the production package including the immersive scene and session contracts.
+fail_under = 83.524254
 
 [tool.importlinter]
 root_package = "fluctara"
