@@ -10,6 +10,8 @@ Other workers discard stale adjustments when they next read the shared state. If
 
 If a database restore removes an active account’s loop, a late stop leaves the record absent. The original coordinator discards local adjustments and starts its next session above the last command generation it observed. This protection depends on the live coordinator. After a restore, close old connections before routing commands to a replacement worker.
 
+A proposed change can appear in shared history before the worker applies it. If a restore rolls the running session back to an earlier revision during that interval, the worker cancels the change and stops the session. Start a new session to resume. Replies for the stopped generation are rejected.
+
 ## REST Endpoints
 
 | Method | Path       | Request Model | Description                                                                                                                                                                               |

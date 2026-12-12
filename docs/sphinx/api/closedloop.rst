@@ -42,6 +42,12 @@ removes it from the pool. Restarting clears the used primary scorer’s
 samples and baseline while preserving a newly attached calibration.
 Supply a fresh scorer on restart if the old one lacks ``reset()``.
 
+A proposed change can appear in shared history before the worker applies
+it. If a restore rolls the running session back to an earlier revision
+during that interval, the worker cancels the change and stops the session.
+Start a new session to resume. Replies for the stopped generation are
+rejected.
+
 REST Endpoints
 --------------
 

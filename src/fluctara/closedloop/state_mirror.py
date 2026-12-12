@@ -196,6 +196,8 @@ class ClosedLoopStateMirror:
         post-publish adaptation application enter this guard so a committed stop
         and a local command application are strictly linearisable across OS
         processes without holding the guard across the pre-commit SQL write.
+        Nested use by the same thread on this mirror and account shares
+        the outer file lock until the outermost context exits.
         """
         with self._account_locks_guard:
             lock = self._account_locks.get(account_id)
@@ -203,16 +205,20 @@ class ClosedLoopStateMirror:
                 lock = threading.RLock()
                 self._account_locks[account_id] = lock
         with lock:
-            if self._in_memory:
+            # A second open would contend with this thread's own flock.
+            held: frozenset[str] = getattr(self._local, "held_accounts", frozenset())
+            if self._in_memory or account_id in held:
                 yield
                 return
             acct_digest = hashlib.sha256(account_id.encode("utf-8")).hexdigest()[:24]
             lock_path = f"{self._db_path}.{acct_digest}.guard.lock"
             with open(lock_path, "a+", encoding="utf-8") as handle:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                self._local.held_accounts = held | {account_id}
                 try:
                     yield
                 finally:
+                    self._local.held_accounts = held
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     @property

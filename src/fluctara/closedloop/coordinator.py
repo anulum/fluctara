@@ -1115,6 +1115,12 @@ class ClosedLoopCoordinator:
                 else:
                     self._reset_erased_local()
                 return None
+            if active_barrier.revision < outcome.revision:
+                # A restore can remove the proposal without changing the
+                # session generation. Retire it before accepting any reply.
+                stopped = mirror.request_stop(account_id, None)
+                self._reconcile_mirror_barrier(stopped)
+                return None
             with self._lock:
                 if not self._running:
                     return None
