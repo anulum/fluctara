@@ -50,6 +50,7 @@ except ImportError:
 
 
 def _require_rust(name: str) -> None:
+    """Raise RuntimeError naming the requested operation if the Rust engine is absent."""
     if not _HAS_RUST:
         raise RuntimeError(
             f"{name} requires the Rust engine. "
@@ -115,6 +116,15 @@ class BiometricsAnalyzer:
         eeg_sample_rate: float = 256.0,
         eeg_window: int = 256,
     ):
+        """Create a bounded RR buffer and the default EEG processor.
+
+        ``hrv_capacity`` counts accepted intervals. Zero raises ``ValueError``,
+        and a capacity of one to nine leaves too few beats for :meth:`analyze_hrv`.
+        Use the actual positive, finite EEG sample rate in hertz. The constructor
+        passes it through without validation. The FFT window ``eeg_window`` counts
+        samples and must be a positive power of two. Other nonnegative window
+        sizes trigger a panic in the compiled Rust engine.
+        """
         _require_rust("BiometricsAnalyzer")
         self._hrv = RustHRVAnalyzer(capacity=hrv_capacity)
         self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=eeg_window)
@@ -124,9 +134,15 @@ class BiometricsAnalyzer:
         self._rate_lock = threading.Lock()
 
     def add_rr_interval(self, rr_ms: float) -> None:
+        """Append a finite RR interval of 200 to 2500 ms inclusive.
+
+        Other values leave the buffer unchanged. A full buffer drops its
+        oldest interval to make room.
+        """
         self._hrv.add_rr_interval(rr_ms)
 
     def hrv_buffer_len(self) -> int:
+        """Return the number of accepted intervals still in the RR buffer."""
         return self._hrv.buffer_len()
 
     def analyze_hrv(self) -> _HRVMetrics | None:
@@ -222,20 +238,45 @@ class BiometricsAnalyzer:
         return self._processor_for(rate, window).peak_frequency(signal)
 
     def eeg_has_artifact(self, signal: list[float]) -> bool:
+        """Flag any non-finite sample or a peak-to-peak range above 150 µV.
+
+        This amplitude check uses the entire sequence, regardless of the
+        FFT window. An empty sequence or a range of exactly 150 µV passes.
+        """
         return self._eeg.has_artifact(signal)
 
     @staticmethod
     def coherence_index(hrv: list[float], eeg: list[float]) -> float:
+        """Compare two aligned finite series over their common prefix.
+
+        The score combines absolute Pearson correlations in time (70%)
+        and across power bins (30%). It returns zero for fewer than four
+        pairs or failed standardisation. Align the series before calling
+        because the calculation does not estimate lag or resample.
+        """
         _require_rust("coherence_index")
         return RustCoherenceAnalyzer.coherence_index(hrv, eeg)
 
     @staticmethod
     def pearson_correlation(x: list[float], y: list[float]) -> float:
+        """Return the signed Pearson correlation of the paired samples.
+
+        Ignore any unpaired tail. Fewer than two pairs or a normalising
+        denominator below 1e-15 yields zero.
+        """
         _require_rust("pearson_correlation")
         return RustCoherenceAnalyzer.pearson_correlation(x, y)
 
     @staticmethod
     def phi_approximation(channels: list[list[float]]) -> float:
+        """Estimate lag-one Gaussian integrated information across channels.
+
+        Supply aligned time series. Only their common prefix is used. For
+        ``n`` channels the score is zero if ``n < 2`` or fewer than ``n + 2`` samples
+        remain per channel. The score maps the estimate in nats to
+        ``1 - exp(-estimate)``. A positive value alone cannot establish
+        causal integration or consciousness.
+        """
         _require_rust("phi_approximation")
         return RustCoherenceAnalyzer.phi_approximation(channels)
 
@@ -246,6 +287,14 @@ class BiometricsAnalyzer:
         freq: float,
         q: float = 0.707,
     ) -> RustBiquadFilter:
+        """Create a stateful lowpass, highpass, bandpass or notch filter.
+
+        Supply both frequencies in hertz. The sample rate and quality
+        factor ``q`` must be positive and finite, with
+        ``0 < freq < 0.495 * sample_rate``. Unknown filter names and invalid
+        coefficients raise ``ValueError``. Reset the filter before processing
+        an independent stream.
+        """
         _require_rust("biquad_filter")
         return RustBiquadFilter(filter_type, sample_rate, freq, q)
 
@@ -276,36 +325,60 @@ class ClosedLoopController:
         calibration_s: float = 30.0,
         cooldown_s: float = 10.0,
     ):
+        """Start idle with the default adaptation rules and session timers.
+
+        ``calibration_s`` and ``cooldown_s`` set the durations in seconds of
+        the calibration and cooldown states. Each rule tracks its own
+        cooldown against the time supplied to :meth:`evaluate_rules`.
+        """
         _require_rust("ClosedLoopController")
         self._state = RustSessionStateMachine(calibration_s=calibration_s, cooldown_s=cooldown_s)
         self._adaptation = RustAdaptationRuleEvaluator()
 
     @property
     def session_state(self) -> str:
+        """Return the current session state as a lowercase name."""
         return self._state.state
 
     def tick(self, dt_s: float) -> None:
+        """Advance the current state by ``dt_s`` seconds.
+
+        A completed calibration enters ``running`` and a completed cooldown
+        enters ``idle``. Even a zero-duration phase needs a tick. A transition
+        resets the elapsed time and discards any excess.
+        """
         self._state.tick(dt_s)
 
     def start(self) -> None:
+        """Enter calibration from idle and leave any other state unchanged."""
         self._state.start()
 
     def stop(self) -> None:
+        """Enter cooldown only when the session is running or adapting."""
         self._state.stop()
 
     def pause(self) -> None:
+        """Pause a running or adapting session, leaving other states unchanged."""
         self._state.pause()
 
     def resume(self) -> None:
+        """Return a paused session to running, even if it paused during adaptation."""
         self._state.resume()
 
     def begin_adaptation(self) -> None:
+        """Enter the adapting state only from a running session."""
         self._state.begin_adaptation()
 
     def finish_adaptation(self) -> None:
+        """Return to running only if an adaptation is in progress."""
         self._state.finish_adaptation()
 
     def reset(self) -> None:
+        """Return to idle from any state and clear the session timer.
+
+        Rule cooldowns survive this transition. Use a new controller when
+        a session needs independent rule history.
+        """
         self._state.reset()
 
     def evaluate_rules(self, metrics: list[float], time_s: float) -> list[_AdaptationOutcome]:
@@ -317,6 +390,7 @@ class ClosedLoopController:
         return self._adaptation.evaluate(metrics, time_s)
 
     def rule_count(self) -> int:
+        """Return the number of configured rules, including those cooling down."""
         return self._adaptation.rule_count()
 
     @staticmethod
