@@ -191,6 +191,7 @@ class TestStudyOwnerConfinement:
         assert alice.get(f"{_BASE}/studies/{sid}/export").status_code == 200
 
     def test_owner_sets_irb_on_own_study(self, alice: TestClient) -> None:
+        """Return both approval dates alongside the study and protocol identifiers."""
         sid = _make_study(alice)
         r = alice.post(
             f"{_BASE}/studies/{sid}/irb",
@@ -201,14 +202,13 @@ class TestStudyOwnerConfinement:
             },
         )
         assert r.status_code == 200
-        # The engine binds the protocol number and approval date to the study.
-        # ``expiry_date`` is accepted by the request model but ``set_irb`` neither
-        # takes nor persists it, so the recorded record omits it (tracked finding).
         assert r.json() == {
             "study_id": sid,
             "protocol_number": "IRB-2026-001",
             "approved_date": "2026-02-01",
+            "expiry_date": "2027-02-01",
         }
+        assert alice.get(f"{_BASE}/studies/{sid}/irb").json() == r.json()
 
 
 class TestParticipantOwnerConfinement:

@@ -41,8 +41,11 @@ class ORMResearchStore(PersistentEngineMixin):
         owner_id: str = "",
         pi_id: str = "",
         institution_id: str = "",
+        *,
+        template_id: str | None = None,
+        target_enrollment: int = 0,
     ) -> dict[str, Any]:
-        """Create a draft study owned by ``owner_id`` (unowned when empty)."""
+        """Save template and target with a draft, unowned if ``owner_id`` is empty."""
         sid = uuid.uuid4().hex[:16]
         data = {
             "study_id": sid,
@@ -51,6 +54,8 @@ class ORMResearchStore(PersistentEngineMixin):
             "owner_id": owner_id,
             "pi_id": pi_id,
             "institution_id": institution_id,
+            "template_id": template_id,
+            "target_enrollment": target_enrollment,
             "status": "draft",
             "created_at": datetime.now(UTC).isoformat(),
         }
@@ -193,16 +198,24 @@ class ORMResearchStore(PersistentEngineMixin):
         protocol_number: str,
         approved_date: str,
         user_id: str | None = None,
+        *,
+        expiry_date: str | None = None,
     ) -> dict[str, Any]:
-        """Store the study's IRB approval (one per study, replaced), owned by ``user_id``."""
+        """Replace the study's IRB record, preserving the expiry date when supplied."""
         key = f"irb_{study_id}"
         data = {
             "study_id": study_id,
             "protocol_number": protocol_number,
             "approved_date": approved_date,
         }
+        if expiry_date is not None:
+            data["expiry_date"] = expiry_date
         self._store("irb", key, data, user_id=user_id)
         return data
+
+    def get_irb(self, study_id: str, *, user_id: str) -> dict[str, Any] | None:
+        """Load the owner's stored approval without inventing dates for historical records."""
+        return self._load_owned("irb", f"irb_{study_id}", user_id)
 
     def withdraw_participant(
         self, participant_id: str, user_id: str | None = None
@@ -250,8 +263,12 @@ class ORMResearchStore(PersistentEngineMixin):
         metric: str,
         value: float,
         user_id: str | None = None,
+        *,
+        quality_score: float = 1.0,
     ) -> dict[str, Any]:
-        """Record a metric value, owned by ``user_id`` if given; study and participant unchecked."""
+        """Record a metric and quality from zero to one. Study and participant are unchecked."""
+        if not 0.0 <= quality_score <= 1.0:
+            raise ValueError("quality_score must be between 0 and 1")
         did = uuid.uuid4().hex[:16]
         data = {
             "datapoint_id": did,
@@ -259,6 +276,7 @@ class ORMResearchStore(PersistentEngineMixin):
             "participant_id": participant_id,
             "metric": metric,
             "value": value,
+            "quality_score": quality_score,
             "recorded_at": datetime.now(UTC).isoformat(),
         }
         self._store("datapoint", did, data, user_id=user_id)

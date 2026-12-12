@@ -37,7 +37,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.research_bids import router as bids_router
@@ -118,7 +118,7 @@ class DataPointRequest(BaseModel):
     participant_id: str
     metric: str
     value: float
-    quality_score: float = 1.0
+    quality_score: float = Field(1.0, ge=0.0, le=1.0)
 
 
 class PublicationRequest(BaseModel):
@@ -133,7 +133,10 @@ class PublicationRequest(BaseModel):
 
 @router.post("/institutions")
 def register_institution(req: InstitutionRequest, eng: ORMResearchStore = Depends(_engine)) -> Any:
-    return eng.register_institution(req.name, req.country)
+    """Save institution and IRB contact details in the shared directory."""
+    return eng.register_institution(
+        req.name, req.country, irb_name=req.irb_name, irb_contact=req.irb_contact
+    )
 
 
 @router.get("/institutions")
@@ -143,7 +146,10 @@ def list_institutions(eng: ORMResearchStore = Depends(_engine)) -> Any:
 
 @router.post("/researchers")
 def register_researcher(req: ResearcherRequest, eng: ORMResearchStore = Depends(_engine)) -> Any:
-    return eng.register_researcher(req.name, req.email, req.institution_id)
+    """Record the researcher’s directory role and ORCID as attribution metadata."""
+    return eng.register_researcher(
+        req.name, req.email, req.institution_id, orcid=req.orcid, role=req.role
+    )
 
 
 @router.get("/researchers")
@@ -163,12 +169,15 @@ def create_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Save a draft with its optional template reference and enrollment target."""
     return eng.create_study(
         req.title,
         "",
         owner_id=user_id,
         pi_id=req.pi_id,
         institution_id=req.institution_id,
+        template_id=req.template_id,
+        target_enrollment=req.target_enrollment,
     )
 
 
@@ -213,8 +222,29 @@ def set_irb(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Replace the study's reported IRB dates and protocol number without verifying approval."""
     _require_study(eng, study_id, user_id)
-    return eng.set_irb(study_id, req.protocol_number, req.approved_date, user_id=user_id)
+    return eng.set_irb(
+        study_id,
+        req.protocol_number,
+        req.approved_date,
+        user_id=user_id,
+        expiry_date=req.expiry_date,
+    )
+
+
+@router.get("/studies/{study_id}/irb")
+def get_irb(
+    study_id: str,
+    user_id: str = Depends(get_current_user_id),
+    eng: ORMResearchStore = Depends(_engine),
+) -> dict[str, Any]:
+    """Read the owner's latest IRB record. Older records may lack an expiry date."""
+    _require_study(eng, study_id, user_id)
+    approval = eng.get_irb(study_id, user_id=user_id)
+    if approval is None:
+        raise HTTPException(404, "IRB record not found")
+    return approval
 
 
 @router.post("/studies/{study_id}/participants")
@@ -281,9 +311,15 @@ def record_data(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Save a measurement and its reported quality in the inclusive range zero to one."""
     _require_study(eng, study_id, user_id)
     return eng.record_datapoint(
-        study_id, req.participant_id, req.metric, req.value, user_id=user_id
+        study_id,
+        req.participant_id,
+        req.metric,
+        req.value,
+        user_id=user_id,
+        quality_score=req.quality_score,
     )
 
 
@@ -337,8 +373,11 @@ def create_publication(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Link a publication with its supplied DOI and PubMed ID to the study."""
     _require_study(eng, study_id, user_id)
-    return eng.create_publication(study_id, req.title, req.journal, user_id=user_id)
+    return eng.create_publication(
+        study_id, req.title, req.journal, doi=req.doi, pmid=req.pmid, user_id=user_id
+    )
 
 
 @router.get("/publications")

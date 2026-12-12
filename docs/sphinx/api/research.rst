@@ -12,6 +12,20 @@ Research Management
 
 All endpoints are ORM-backed via ``ORMResearchStore``.
 
+Institution and researcher records are shared across signed-in accounts.
+Use a directory contact for ``irb_contact``. The supplied ORCID and role describe
+the researcher and grant no permissions. The study owner can retrieve the
+template reference and enrollment target from the study record.
+
+The owner can replace the IRB record with a POST and read it back with a GET.
+Dates are stored as reported. The service does not verify approval or enforce
+expiry. Records created before expiry was stored can lack ``expiry_date``.
+
+Reading study data returns the reported ``quality_score`` for new measurements.
+The default is 1.0. Values outside 0–1 return HTTP 422. Older measurements can
+lack this field. Quality does not weight the statistics or change the six
+columns in the JSON and CSV exports. Publication records retain DOI and PMID.
+
 Institutions & Researchers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -78,6 +92,11 @@ Studies
      - ``IRBRequest``
      - Attach IRB approval to a study. Accepts protocol number,
        approved date, and expiry date.
+   * - GET
+     - ``/studies/{study_id}/irb``
+     - ---
+     - Read the latest reported protocol number and dates. Returns 404
+       if the owner has no record for this study.
 
 Participants
 ~~~~~~~~~~~~
