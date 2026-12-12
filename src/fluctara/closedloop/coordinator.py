@@ -14,6 +14,7 @@ import math
 import threading
 import time
 from collections import OrderedDict, deque
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -219,7 +220,7 @@ class ClosedLoopCoordinator:
         self._entrainment: Any = None
         self._running = False
         self._start_time: float | None = None
-        self._history: list[dict[str, Any]] = []
+        self._history: deque[dict[str, Any]] = deque(maxlen=self.MAX_HISTORY)
         self._frequency_controller = FrequencyController(base_beat_hz=base_frequency)
         self._lock = threading.Lock()
         self._acquisition = AcquisitionMonitor()
@@ -263,10 +264,18 @@ class ClosedLoopCoordinator:
         mirror: ClosedLoopStateMirror | None,
         account_id: str | None,
     ) -> None:
-        """Bind or detach a cross-worker :class:`ClosedLoopStateMirror` for this account."""
+        """Bind or detach a cross-worker mirror.
+
+        Rebinding a used coordinator to a store retires local session data.
+        Attach fresh engines after changing accounts. Detaching retains local history.
+        """
         with self._lock:
             if self._state_mirror is mirror and self._mirror_account_id == account_id:
                 return
+            # A newly bound account must never inherit a prior local session,
+            # even before its first start or when the new store has no row.
+            if mirror is not None and self._local_generation:
+                self._erase_unlocked()
             self._state_mirror = mirror
             self._mirror_account_id = account_id
             self._last_published_revision = 0
@@ -637,7 +646,9 @@ class ClosedLoopCoordinator:
             elif barrier is not None and barrier.revision != revision:
                 self._reconcile_mirror_barrier(barrier)
             with self._lock:
-                self._history = list(snapshot.history) if snapshot is not None else []
+                self._history.clear()
+                if snapshot is not None:
+                    self._history.extend(snapshot.history)
                 self._start_unlocked()
                 status = self._local_status_unlocked()
                 history = list(self._history)
@@ -1011,6 +1022,7 @@ class ClosedLoopCoordinator:
         with self._lock:
             if not self._running:
                 return None
+            generation = self._local_generation
             bio = self._bio
             loop = self._loop
             elapsed = time.monotonic() - self._start_time if self._start_time else 0.0
@@ -1057,7 +1069,9 @@ class ClosedLoopCoordinator:
             return None
 
         with self._lock:
-            if not self._running:
+            # Two accounts can have equal mirror generations. Check the
+            # worker's session before publishing and again before applying.
+            if not self._running or generation != self._local_generation:
                 return None
             action, pending_delta, projected_target = self._plan_outcomes_unlocked(outcomes)
             event = {
@@ -1075,9 +1089,7 @@ class ClosedLoopCoordinator:
             if mirror is None or account_id is None:
                 if pending_delta is not None:
                     self._apply_frequency_delta_unlocked(pending_delta)
-                self._history.append(event)
-                if len(self._history) > self.MAX_HISTORY:
-                    self._history = self._history[-self.MAX_HISTORY :]
+                self._history.append(deepcopy(event))
                 return event
             expected_gen = self._mirror_generation
             candidate_history = [*self._history, event][-self.MAX_HISTORY :]
@@ -1122,14 +1134,12 @@ class ClosedLoopCoordinator:
                 self._reconcile_mirror_barrier(stopped)
                 return None
             with self._lock:
-                if not self._running:
+                if not self._running or generation != self._local_generation:
                     return None
                 if pending_delta is not None:
                     self._apply_frequency_delta_unlocked(pending_delta)
                 event["command_generation"] = outcome.command_generation
-                self._history.append(event)
-                if len(self._history) > self.MAX_HISTORY:
-                    self._history = self._history[-self.MAX_HISTORY :]
+                self._history.append(deepcopy(event))
                 self._last_published_revision = outcome.revision
                 self._mirror_generation = outcome.command_generation
             return event
@@ -1524,7 +1534,9 @@ class ClosedLoopCoordinator:
         return dict(snap.status)
 
     def history(self, n: int = 20) -> list[dict[str, Any]]:
-        """Return up to ``n`` most recent adaptation events."""
+        """Return independent copies of the latest events, or none for a nonpositive count."""
+        if n <= 0:
+            return []
         with self._lock:
             mirror = self._state_mirror
             account_id = self._mirror_account_id
@@ -1539,9 +1551,10 @@ class ClosedLoopCoordinator:
                 self._reconcile_mirror_barrier(barrier)
                 return []
             else:
-                return list(snap.history[-n:])
+                return snap.history[-min(n, self.MAX_HISTORY) :]
         with self._lock:
-            return list(self._history[-n:])
+            retained = list(self._history)[-n:]
+        return deepcopy(retained)
 
     def _rule_metrics(
         self,

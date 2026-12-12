@@ -12,6 +12,8 @@ If a database restore removes an active account’s loop, a late stop leaves the
 
 A proposed change can appear in shared history before the worker applies it. If a restore rolls the running session back to an earlier revision during that interval, the worker cancels the change and stops the session. Start a new session to resume. Replies for the stopped generation are rejected.
 
+The coordinator retains the 200 most recent adaptations in chronological order. A stop preserves them. When binding a used coordinator to a new account or store, attach fresh processing engines after binding. Only the destination account’s stored history is available. Python callers can edit returned events without changing the retained records.
+
 ## REST Endpoints
 
 | Method | Path       | Request Model | Description                                                                                                                                                                               |

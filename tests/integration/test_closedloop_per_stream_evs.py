@@ -197,6 +197,8 @@ def test_a_new_session_and_a_cross_worker_erasure_clear_every_stream_scorer() ->
 
         coordinator.stop()
         coordinator.attach_state_mirror(mirror, "account-evs")
+        assert coordinator.status()["has_evs"] is False
+        coordinator.configure(evs=EVSScorer(sample_rate=256.0), bio=BiometricsAnalyzer())
         coordinator.start()
         _send(coordinator, fa, THETA_HZ, 256.0, 1)
         _send(coordinator, fb, ALPHA_HZ, 256.0, 1)
