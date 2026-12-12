@@ -26,7 +26,7 @@ from fluctara.platform.passkey_records import (
     ensure_passkey_schema,
     rotate_passkey_security_epoch,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal, sqlite_bootstrap
 
 if TYPE_CHECKING:
     from fluctara.platform.email_change_records import ConfirmedEmailChange, IssuedEmailChange
@@ -180,9 +180,11 @@ class UserStore:
             # Keep one named in-memory database alive, but never share a cursor
             # or connection across concurrent request threads.
             self._memory_uri = f"file:fluctara-users-{uuid.uuid4().hex}?mode=memory&cache=shared"
-            self._keeper_conn = sqlite3.connect(self._memory_uri, uri=True)
-            self._keeper_conn.row_factory = sqlite3.Row
-            _ensure_users_schema(self._keeper_conn)
+            # Only the keeper crosses threads, for shutdown after all users have stopped.
+            self._keeper_conn = sqlite3.connect(self._memory_uri, uri=True, check_same_thread=False)
+            with sqlite_bootstrap(self._keeper_conn):
+                self._keeper_conn.row_factory = sqlite3.Row
+                _ensure_users_schema(self._keeper_conn)
         else:
             ensure_sqlite_parent(self._db_path)
             self._get_conn()
@@ -198,12 +200,9 @@ class UserStore:
             )
             conn.row_factory = sqlite3.Row
             if not self._in_memory:
-                try:
+                with sqlite_bootstrap(conn):
                     init_sqlite_wal(conn, enable_foreign_keys=True)
                     _ensure_users_schema(conn)
-                except Exception:
-                    conn.close()
-                    raise
             self._local.conn = conn
         return conn
 
@@ -723,11 +722,15 @@ class UserStore:
         ).fetchall()
         return [_row_to_user(r) for r in rows]
 
-    def close(self) -> None:
-        """Close this thread's connection and the in-memory keeper, if present."""
+    def close_thread_connection(self) -> None:
+        """Release only the current worker's connection, keeping shared data available."""
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             conn.close()
             self._local.conn = None
+
+    def close(self) -> None:
+        """Close this thread's connection and the in-memory keeper, if present."""
+        self.close_thread_connection()
         if self._in_memory:
             self._keeper_conn.close()

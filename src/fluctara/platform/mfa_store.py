@@ -45,7 +45,7 @@ from fluctara.platform.auth_tx import (
     ensure_security_notice_outbox,
     rotate_security_epoch_and_revoke_in_tx,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent, sqlite_bootstrap
 
 logger = logging.getLogger(__name__)
 
@@ -209,20 +209,21 @@ class MFAStore:
         else:
             self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
-            conn = self._conn()
-            self._ensure_schema(conn)
+            self._conn()
 
     def _conn(self) -> sqlite3.Connection:
+        """Publish the thread connection only after its schema is ready."""
         if self._in_memory:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
             conn = sqlite3.connect(self._db_path, timeout=5.0)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA foreign_keys=ON")
-            self._ensure_schema(conn)
+            with sqlite_bootstrap(conn):
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA busy_timeout=5000")
+                conn.execute("PRAGMA foreign_keys=ON")
+                self._ensure_schema(conn)
             self._local.conn = conn
         return conn
 

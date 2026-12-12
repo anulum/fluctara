@@ -48,32 +48,39 @@ from fluctara.platform.user_store_provider import (
 
 def test_file_backed_auth_stores_create_their_configured_parent(
     tmp_path: Path,
+    request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Auth stores create parent paths, rotate epochs atomically, and drain security notices."""
     db_path = tmp_path / "missing" / "auth.db"
 
     user_store = UserStore(db_path=db_path)
+    request.addfinalizer(user_store.close)
     user = user_store.create_user("new@example.com", "New User", "correct horse battery staple")
     assert user_store.verify_password("new@example.com", "correct horse battery staple") == user
 
     guard = LoginGuard(db_path=db_path)
+    request.addfinalizer(guard._conn().close)
     assert guard.record_failure("new@example.com") == 0
     assert guard.retry_after("new@example.com") == 0
 
     refresh = RefreshTokenStore(db_path=db_path)
+    request.addfinalizer(refresh.close)
     family = refresh.issue(user.id, "raw-refresh-token")
     assert family
     assert refresh.is_active("raw-refresh-token") is True
 
     mfa = MFAStore(db_path=db_path)
+    request.addfinalizer(mfa.close)
     mfa.start_enrollment(user.id, "JBSWY3DPEHPK3PXP")
     assert mfa.pending_secret(user.id) == "JBSWY3DPEHPK3PXP"
 
     passkey = PasskeyStore(db_path=db_path)
+    request.addfinalizer(passkey.close)
     assert passkey.security_epoch(user.id) == 0
 
     email_verification = EmailVerificationStore(db_path=db_path)
+    request.addfinalizer(email_verification.close)
     issued = email_verification.issue(
         user_id=user.id,
         email=user.email,
@@ -162,8 +169,6 @@ def test_file_backed_auth_stores_create_their_configured_parent(
         assert mark_security_notice_result(bare_conn, event_id="ev-ok", delivered=False) == "sent"
     finally:
         bare_conn.close()
-        mfa.close()
-        passkey.close()
 
     # Durable security-notice outbox drainer and lifespan worker contracts.
     drain_auth_db = tmp_path / "drain" / "auth.db"
@@ -179,7 +184,9 @@ def test_file_backed_auth_stores_create_their_configured_parent(
             dead_lettered=0,
         )
 
-        drain_user = get_user_store().create_user(
+        drain_users = get_user_store()
+        request.addfinalizer(drain_users.close)
+        drain_user = drain_users.create_user(
             "drain@example.com",
             "Drain User",
             "correct horse battery staple",
@@ -321,6 +328,7 @@ def test_file_backed_auth_stores_create_their_configured_parent(
                     if task.get_name() == "security-notice-poller"
                 )
                 poller.cancel()
+                assert ready() is False
                 await asyncio.sleep(0)
                 assert ready() is False
 

@@ -205,7 +205,10 @@ The stable support policy covers CPython 3.11 through 3.15. CI runs the backend
 correctness suites on 3.11, 3.12 and 3.13. The public matrix installs the
 hash-locked Linux x86-64 profiles on 3.14 and 3.15, runs the CLI and SDK,
 loads the compiled Rust wheel and starts Uvicorn against an isolated SQLite
-database. The live server probes require HTTP 200 from both `/live` and `/ready`.
+database. The compatibility probe starts and stops Uvicorn twice in one process
+with a fresh directory for each run. Both `/live` and `/ready` must return
+HTTP 200 each time. A resource warning during shutdown fails the check,
+including when Python reports it through the unraisable exception hook.
 
 At each stable CPython feature release, add a profile when the supported
 dependencies and both wheels install and pass the matrix. Use the

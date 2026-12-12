@@ -612,6 +612,18 @@ thresholds, producer rules and triage sequence.
 Connection Pooling and Non-Blocking Health Probes
 -------------------------------------------------
 
+Each service lifespan owns a recovery worker and a notification worker.
+Each worker reuses one thread for its polling and closes its local SQLite
+connections on that thread after the last in-flight operation. This keeps
+routine polling independent of the request thread pool.
+
+Overlapping servers in one process share database settings. The last
+lifespan releases the ORM pool, mail queues and account stores opened by
+these workers and the service. Existing stores supplied by an embedding
+application remain its responsibility. Stop all lifespans before starting
+the service with a different database directory. The installed service
+check starts twice and requires both /live and /ready on each run.
+
 Pooled ORM engines (file-backed SQLite and PostgreSQL) default to ``pool_size=20``,
 ``max_overflow=25`` (45 connections total, exceeding FastAPI's default 40-thread anyio
 worker pool), and ``pool_timeout=10.0`` seconds. Operators can tune these limits via

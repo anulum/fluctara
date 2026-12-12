@@ -21,12 +21,15 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import SAWarning
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from fluctara.db import engine as engine_mod
@@ -469,7 +472,7 @@ def test_file_named_with_mode_memory_substring_keeps_queue_pool_and_wal(
 
 
 def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_engine: None
 ) -> None:
     """Codex PM-health v3 P2 regression: real driver opens literal files unless uri=true."""
     from sqlalchemy import text
@@ -482,7 +485,13 @@ def test_file_prefixed_mode_memory_without_uri_enabled_keeps_file_pool_and_wal(
         ("sqlite:///file:literal.db?mode=memory", "file:literal.db"),
         ("sqlite:///file:literal-false.db?mode=memory&uri=false", "file:literal-false.db"),
     ):
-        db_engine.init_db(url)
+        # From SQLAlchemy 2.1 the driver also diagnoses the deliberately ignored mode.
+        with (
+            nullcontext()
+            if sqlalchemy.__version__.startswith("2.0.")
+            else pytest.warns(SAWarning, match="'mode'.*ignored.*uri=true")
+        ):
+            db_engine.init_db(url)
         eng = db_engine.get_engine()
         try:
             assert isinstance(eng.pool, QueuePool)

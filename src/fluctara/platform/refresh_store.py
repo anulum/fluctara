@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fluctara.platform.auth import REFRESH_TTL_S, hash_refresh
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import ensure_sqlite_parent, sqlite_bootstrap
 
 _CREATE_REFRESH = """
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -64,10 +64,7 @@ class RefreshTokenStore:
         else:
             self._local = threading.local()
             ensure_sqlite_parent(self._db_path)
-            conn = self._conn()
-            conn.execute(_CREATE_REFRESH)
-            self._ensure_epoch_column(conn)
-            conn.commit()
+            self._conn()
 
     @staticmethod
     def _ensure_epoch_column(conn: sqlite3.Connection) -> None:
@@ -82,18 +79,20 @@ class RefreshTokenStore:
             )
 
     def _conn(self) -> sqlite3.Connection:
+        """Publish the thread connection only after its schema is ready."""
         if self._in_memory:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
             conn = sqlite3.connect(self._db_path, timeout=5.0)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute("PRAGMA foreign_keys=ON")
-            conn.execute(_CREATE_REFRESH)
-            self._ensure_epoch_column(conn)
-            conn.commit()
+            with sqlite_bootstrap(conn):
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA busy_timeout=5000")
+                conn.execute("PRAGMA foreign_keys=ON")
+                conn.execute(_CREATE_REFRESH)
+                self._ensure_epoch_column(conn)
+                conn.commit()
             self._local.conn = conn
         return conn
 

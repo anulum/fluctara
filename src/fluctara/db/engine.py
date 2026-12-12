@@ -21,6 +21,7 @@ import math
 import os
 import threading
 import weakref
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -268,17 +269,34 @@ def ensure_schema() -> None:
 
 def get_session() -> Session:
     """Return a new SQLAlchemy ORM session, initialising the engine on first use."""
-    if _SessionLocal is None:
-        init_db()
-    ensure_schema()
-    assert _SessionLocal is not None
-    return _SessionLocal()
+    with _schema_lock:
+        if _SessionLocal is None:
+            init_db()
+        ensure_schema()
+        assert _SessionLocal is not None
+        return _SessionLocal()
 
 
 def get_engine() -> Engine:
     """Return the process-wide SQLAlchemy engine, initialising it on first use."""
-    global _engine
-    if _engine is None:
-        init_db()
-    assert _engine is not None
-    return _engine
+    with _schema_lock:
+        if _engine is None:
+            init_db()
+        assert _engine is not None
+        return _engine
+
+
+def service_engine_cleanup() -> Callable[[], None]:
+    """Keep a caller-supplied engine alive and release a pool opened by the service."""
+    borrowed = _engine is not None
+
+    def release() -> None:
+        """Retire the session factory with its engine before the next startup."""
+        global _engine, _SessionLocal
+        with _schema_lock:
+            if not borrowed and _engine is not None:
+                pool_owner, _engine, _SessionLocal = _engine, None, None
+                _schema_ready.discard(pool_owner)
+                pool_owner.dispose()
+
+    return release

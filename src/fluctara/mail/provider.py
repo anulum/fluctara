@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import os
+import threading
+from collections.abc import Callable
 
 from fluctara.config import mail_db_path
 from fluctara.mail.inbound import InboundMailIntakeService
@@ -18,6 +20,9 @@ from fluctara.mail.service import MailService
 from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.mail.transport import MailTransport, build_mail_transport
 
+# Overlapping lifespans can enter a provider at the same time. Some providers
+# acquire another store while constructing their own service.
+_provider_lock = threading.RLock()
 _store: SQLiteMailStore | None = None
 _inbound_store: SQLiteInboundMailStore | None = None
 _service: MailService | None = None
@@ -28,33 +33,37 @@ _transport: MailTransport | None = None
 def get_mail_store() -> SQLiteMailStore:
     """Return the process-wide durable mail store."""
     global _store
-    if _store is None:
-        _store = SQLiteMailStore(mail_db_path())
-    return _store
+    with _provider_lock:
+        if _store is None:
+            _store = SQLiteMailStore(mail_db_path())
+        return _store
 
 
 def get_mail_service() -> MailService:
     """Return the process-wide mail queueing service."""
     global _service
-    if _service is None:
-        _service = MailService(get_mail_store())
-    return _service
+    with _provider_lock:
+        if _service is None:
+            _service = MailService(get_mail_store())
+        return _service
 
 
 def get_inbound_mail_store() -> SQLiteInboundMailStore:
     """Return the process-wide inbound mail metadata store."""
     global _inbound_store
-    if _inbound_store is None:
-        _inbound_store = SQLiteInboundMailStore(mail_db_path())
-    return _inbound_store
+    with _provider_lock:
+        if _inbound_store is None:
+            _inbound_store = SQLiteInboundMailStore(mail_db_path())
+        return _inbound_store
 
 
 def get_inbound_mail_service() -> InboundMailIntakeService:
     """Return the process-wide inbound mail intake service."""
     global _inbound_service
-    if _inbound_service is None:
-        _inbound_service = InboundMailIntakeService(get_inbound_mail_store(), get_mail_store())
-    return _inbound_service
+    with _provider_lock:
+        if _inbound_service is None:
+            _inbound_service = InboundMailIntakeService(get_inbound_mail_store(), get_mail_store())
+        return _inbound_service
 
 
 def get_mail_transport() -> MailTransport:
@@ -90,3 +99,25 @@ def reset_mail_provider(*, close_store: bool = False) -> None:
 
 def _real_send_allowed() -> bool:
     return os.environ.get("FLUCTARA_MAIL_ALLOW_REAL_SEND", "").strip().lower() == "true"
+
+
+def service_mail_cleanup() -> Callable[[], None]:
+    """Remember which mail providers the embedding process already owns."""
+    outbox, inbound = _store, _inbound_store
+    service, intake = _service, _inbound_service
+
+    def release() -> None:
+        """Unbind services before retiring their queues on the final shutdown."""
+        global _store, _service, _inbound_service, _inbound_store
+        if intake is None:
+            _inbound_service = None
+        if service is None:
+            _service = None
+        if inbound is None and _inbound_store is not None:
+            _inbound_store.close()
+            _inbound_store = None
+        if outbox is None and _store is not None:
+            _store.close()
+            _store = None
+
+    return release

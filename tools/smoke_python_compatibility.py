@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import os
 import platform
 import socket
 import sys
 import sysconfig
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_urlsafe
@@ -112,6 +114,37 @@ async def _check_service() -> None:
             os.chdir(original_directory)
 
 
+def _check_restarts() -> None:
+    """Exercise two real server lifetimes and fail on ignored resource warnings.
+
+    SQLite warns during finalisation on Python 3.13 and later. With -W error
+    these exceptions reach the unraisable hook, so preserve the traceback and
+    turn the event into a failing process status after each shutdown.
+    """
+    original = sys.unraisablehook
+    leaked = False
+
+    def observe(event: sys.UnraisableHookArgs) -> None:
+        """Record resource failures while forwarding every diagnostic unchanged."""
+        nonlocal leaked
+        if isinstance(event.exc_value, ResourceWarning):
+            leaked = True
+        original(event)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ResourceWarning)
+        sys.unraisablehook = observe
+        try:
+            for cycle in (1, 2):
+                asyncio.run(_check_service())
+                gc.collect()
+                if leaked:
+                    raise RuntimeError(f"Resource warning during service cycle {cycle}")
+                print(f"Service cycle {cycle} stopped cleanly")
+        finally:
+            sys.unraisablehook = original
+
+
 def main() -> None:
     """Select the compatibility contract assigned to the current interpreter."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -136,7 +169,7 @@ def main() -> None:
         _require_free_threading()
         print("GIL stayed disabled through SDK and concurrent Rust calls")
     else:
-        asyncio.run(_check_service())
+        _check_restarts()
 
 
 if __name__ == "__main__":

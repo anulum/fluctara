@@ -15,8 +15,6 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-import anyio
-
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.auth_tx import (
     DEFAULT_SECURITY_NOTICE_MAX_ATTEMPTS,
@@ -25,6 +23,7 @@ from fluctara.platform.auth_tx import (
     mark_security_notice_result,
 )
 from fluctara.platform.security_notification_service import SecurityNotificationFlow
+from fluctara.platform.service_storage import drain_worker
 from fluctara.platform.user_store_provider import get_mfa_store, get_user_store
 
 logger = logging.getLogger(__name__)
@@ -159,33 +158,35 @@ def drain_auth_security_notice_outbox(
 @asynccontextmanager
 async def security_notice_worker(poll_interval: float) -> AsyncIterator[Callable[[], bool]]:
     """Run one lifespan's outbox worker and expose its own readiness check."""
-    stop = asyncio.Event()
+    stop: asyncio.Future[None] = asyncio.get_running_loop().create_future()
     last_cycle_ok = False
 
     async def poll() -> None:
         """Drain pending notices until this lifespan shuts down."""
         nonlocal last_cycle_ok
-        while not stop.is_set():
-            try:
-                await anyio.to_thread.run_sync(drain_auth_security_notice_outbox)
-            except Exception:
-                last_cycle_ok = False
-            else:
-                last_cycle_ok = True
-            with anyio.move_on_after(poll_interval):
-                await stop.wait()
+        async with drain_worker("notices") as submit:
+            while not stop.done():
+                try:
+                    await submit(drain_auth_security_notice_outbox)
+                except Exception:
+                    last_cycle_ok = False
+                else:
+                    last_cycle_ok = True
+                # A timeout must not cancel the poller, even momentarily.
+                # The readiness probe can observe task.cancelling() from another thread.
+                await asyncio.wait((stop,), timeout=poll_interval)
 
     task = asyncio.create_task(poll(), name="security-notice-poller")
 
     def ready() -> bool:
         """Require a successful cycle and a worker that is still running."""
-        return last_cycle_ok and not task.done()
+        return last_cycle_ok and not task.cancelling() and not task.done()
 
     try:
         yield ready
     finally:
         # Finish any in-flight drain without intercepting cancellation of the lifespan.
-        stop.set()
+        stop.set_result(None)
         await asyncio.wait((task,))
         if not task.cancelled():
             task.result()

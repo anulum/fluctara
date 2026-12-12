@@ -11,10 +11,25 @@ from __future__ import annotations
 
 import sqlite3
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 _WAL_INIT_RETRIES = 25
+
+
+@contextmanager
+def sqlite_bootstrap(connection: sqlite3.Connection) -> Iterator[None]:
+    """Close a newly opened handle if configuration or schema creation fails.
+
+    Successful startup transfers ownership to the store. A SQLite connection's
+    own context manager only ends the transaction and keeps the file open.
+    """
+    try:
+        yield
+    except BaseException:
+        connection.close()
+        raise
 
 
 def ensure_sqlite_parent(db_path: str | Path) -> None:

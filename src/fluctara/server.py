@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, cast
@@ -38,6 +38,7 @@ from fluctara.middleware.rate_limiter import RateLimiterMiddleware
 from fluctara.middleware.security_headers import SecurityHeadersMiddleware
 from fluctara.platform.auth import get_auth_secret
 from fluctara.platform.route_warmup import materialise_included_routers
+from fluctara.platform.service_storage import drain_worker, service_storage
 from fluctara.size_limits import MAX_EXPERIENCE_BYTES
 
 _log = logging.getLogger(__name__)
@@ -163,6 +164,16 @@ def _compose_lifespan(redis_url: str | None) -> Any:
 
     @asynccontextmanager
     async def _lifespan(app_: FastAPI) -> AsyncIterator[dict[str, object]]:
+        """Keep shared stores until every server and its owned threads have stopped."""
+        with service_storage():
+            async with drain_worker("recovery") as submit, _running(app_, submit) as state:
+                yield state
+
+    @asynccontextmanager
+    async def _running(
+        app_: FastAPI, submit: Callable[[Callable[[], object]], asyncio.Future[object]]
+    ) -> AsyncIterator[dict[str, object]]:
+        """Warm the application and stop both periodic workers before storage teardown."""
         from fluctara.api.v1.audio_render_queue import resume_render_queue, stop_render_queue
         from fluctara.api.v1.auth_passkeys import drain_pending_passkey_recovery_handoffs
         from fluctara.platform.security_notice_drain import security_notice_worker
@@ -174,15 +185,16 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         resume_render_queue(app_)
         resume_studio_exports(app_)
         # Drain any committed passkey recovery handoffs deferred before restart.
-        await anyio.to_thread.run_sync(drain_pending_passkey_recovery_handoffs)
+        await submit(drain_pending_passkey_recovery_handoffs)
         drain_interval = max(
             1.0, _float_env("FLUCTARA_PASSKEY_RECOVERY_DRAIN_INTERVAL_SECONDS", 15.0)
         )
 
         async def _passkey_recovery_drain_loop() -> None:
+            """Reuse this lifespan’s recovery thread until cancellation."""
             while True:
                 await asyncio.sleep(drain_interval)
-                await anyio.to_thread.run_sync(drain_pending_passkey_recovery_handoffs)
+                await submit(drain_pending_passkey_recovery_handoffs)
 
         recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)
