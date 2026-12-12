@@ -1,105 +1,142 @@
+const wellnessField = name => document.getElementById('wa-' + name);
+const wellnessBase = '/api/v1/wellnessai';
+const wellnessChoice = 'Biometric consent is required for personal ratings.';
+
+/** Keep the standalone panel bound to the current account and its active choice. */
 window.wellnessaiPanel = {
+    generation: 0,
+
+    /** Refresh public options independently of the caller's private history. */
     async activate() {
-        await Promise.all([this.loadDashboard(), this.loadPredictionTypes()]);
-        await this.loadRiskTypes();
+        this.loadDashboard();
+        try {
+            const { types } = await api.get(wellnessBase + '/predict/types');
+            wellnessField('pred-type').replaceChildren(...types.map(type => new Option(type, type)));
+        } catch {
+            toast('Unable to load prediction types.', 'error');
+        }
     },
-    deactivate() {},
 
+    /** Discard pending requests and all displayed personal fields on navigation. */
+    deactivate() { this.clearReports(); },
+
+    /** Invalidate late replies before resetting this account's personal information. */
+    clearReports(message = '') {
+        this.generation++;
+        for (const id of ['dashboard', 'recommendations', 'insights', 'predictions', 'risk']) {
+            wellnessField(id).textContent = '';
+        }
+        wellnessField('value').value = '';
+        wellnessField('goals').value = '';
+        wellnessField('metric').selectedIndex = 0;
+        wellnessField('status').textContent = message;
+    },
+
+    /** Check permission without sharing values. Recheck the generation after every await. */
+    async personal(action, request, render) {
+        const generation = this.generation;
+        try {
+            const decision = await api.post('/api/v1/privacy/processing/check', {
+                purpose: 'PUR-BIOMETRIC', action
+            });
+            if (generation !== this.generation) return;
+            if (decision?.allowed !== true) return this.clearReports(wellnessChoice);
+            const answer = await request();
+            if (generation !== this.generation) return;
+            wellnessField('status').textContent = '';
+            render(answer);
+        } catch (error) {
+            if (generation !== this.generation) return;
+            this.clearReports(error.message.startsWith('403:') ? wellnessChoice :
+                'Unable to access personal ratings. Please try again.');
+        }
+    },
+
+    /** Render recorded labels as plain text, including custom metric names. */
     async loadDashboard() {
-        try {
-            const d = await api.get('/api/v1/wellnessai/dashboard/demo_user');
-            const metricList = (d.tracked_metrics ?? []).join(', ') || 'none';
-            const latestEntries = Object.entries(d.latest_values ?? {});
-            document.getElementById('wa-dashboard').innerHTML = `<div class="grid-3">
-                <div><span class="text-sm text-muted">Data Points</span><div class="mono">${d.total_data_points ?? 0}</div></div>
-                <div><span class="text-sm text-muted">Tracked Metrics</span><div class="mono text-sm">${metricList}</div></div>
-                <div><span class="text-sm text-muted">Span (days)</span><div class="mono">${d.data_span_days ?? 0}</div></div>
-            </div>
-            ${latestEntries.length ? `<div style="margin-top:var(--space-sm)">${latestEntries.map(([k, v]) =>
-                `<div class="text-sm" style="padding:2px 0">&bull; ${k}: <span class="mono">${v}</span></div>`).join('')}</div>` : ''}`;
-        } catch (e) { toast(e.message, 'error'); }
+        await this.personal('use', () => api.get(wellnessBase + '/dashboard'), data => {
+            const values = Object.entries(data.latest_values).map(([key, value]) => key + ': ' + value);
+            wellnessField('dashboard').textContent = [
+                'Data points: ' + data.total_data_points,
+                'Span (days): ' + data.data_span_days,
+                ...values
+            ].join(' · ');
+        });
     },
 
+    /** Record one validated rating and refresh the signed-in account's history. */
     async recordData() {
-        const metric = document.getElementById('wa-metric').value;
-        const value  = parseFloat(document.getElementById('wa-value').value);
-        if (isNaN(value)) { toast('Enter a numeric value', 'warn'); return; }
-        try {
-            await api.post('/api/v1/wellnessai/data/record', { user_id: 'demo_user', metric, value });
-            toast(`${metric} recorded`, 'success');
-        } catch (e) { toast(e.message, 'error'); }
+        if (!wellnessField('value').reportValidity()) return;
+        const metric = wellnessField('metric').value;
+        const value = wellnessField('value').valueAsNumber;
+        await this.personal('collect', () => api.post(wellnessBase + '/data/record', { metric, value }),
+            () => {
+                toast(metric + ' recorded', 'success');
+                this.loadDashboard();
+            });
     },
 
+    /** Explain the baseline calculation without inventing a confidence value. */
     async getPredictions() {
-        const sel = document.getElementById('wa-pred-type');
-        const types = [sel.value];
-        try {
-            const d = await api.post('/api/v1/wellnessai/predict', { user_id: 'demo_user', types, features: {} });
-            document.getElementById('wa-predictions').innerHTML = d.predictions.map(p =>
-                `<div class="card">
-                    <div class="flex-between">
-                        <span class="text-sm">${p.prediction_type}</span>
-                        <span class="badge badge-blue">${(p.confidence * 100).toFixed(0)}% conf</span>
-                    </div>
-                    <div class="mono">${typeof p.predicted_value === 'number' ? p.predicted_value.toFixed(2) : p.predicted_value}</div>
-                    ${p.timeframe ? `<div class="text-sm text-muted">${p.timeframe}</div>` : ''}
-                </div>`).join('');
-        } catch (e) { toast(e.message, 'error'); }
+        const types = [wellnessField('pred-type').value];
+        const data = await api.post(wellnessBase + '/predict', { types, features: {} });
+        wellnessField('predictions').textContent = data.predictions.map(p =>
+            p.prediction_type + ': ' + p.predicted_value.toFixed(2) + ' (neutral inputs, fixed weights)'
+        ).join(' · ');
     },
 
+    /** Display the unpersonalised burnout rule with its actual basis. */
     async getRisk() {
-        const sel = document.getElementById('wa-risk-type');
-        const risk_type = sel ? sel.value : 'burnout';
-        try {
-            const d = await api.post('/api/v1/wellnessai/risk/assess', { user_id: 'demo_user', risk_type, indicators: {} });
-            const color = d.risk_level === 'high' ? 'var(--danger)' : d.risk_level === 'moderate' ? 'var(--warning)' : 'var(--success)';
-            document.getElementById('wa-risk').innerHTML = `<div class="card" style="border-left:3px solid ${color}">
-                <div class="flex-between"><span>${risk_type}</span>
-                    <span class="badge" style="background:${color}">${d.risk_level}</span></div>
-                <div class="mono">${(d.risk_score ?? 0).toFixed(2)}</div>
-                ${d.contributing_factors?.length ? `<div class="text-sm text-muted">${d.contributing_factors.map(f => f.indicator).join(', ')}</div>` : ''}
-            </div>`;
-        } catch (e) { toast(e.message, 'error'); }
+        const data = await api.post(wellnessBase + '/risk/assess', {
+            risk_type: 'burnout', indicators: {}
+        });
+        wellnessField('risk').textContent = 'Example without personal indicators: ' +
+            data.risk_score.toFixed(2) + ' · ' + data.basis;
     },
 
+    /** Only send typed goals after the account has allowed personal input. */
     async getRecommendations() {
-        const goals = document.getElementById('wa-goals').value.split(',').map(s => s.trim()).filter(Boolean);
-        try {
-            const d = await api.post('/api/v1/wellnessai/recommendations', { user_id: 'demo_user', goals });
-            document.getElementById('wa-recommendations').innerHTML = d.recommendations.map(r => {
-                const pct = (r.priority * 100).toFixed(0);
-                const cls = r.priority >= 0.6 ? 'badge-red' : r.priority >= 0.3 ? '' : 'badge-green';
-                return `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                    <span class="text-sm">${r.title}</span>
-                    <span class="badge ${cls}">${pct}%</span>
-                </div>`;
-            }).join('');
-        } catch (e) { toast(e.message, 'error'); }
+        const goals = wellnessField('goals').value.split(',').map(s => s.trim()).filter(Boolean);
+        await this.personal('collect', () => api.post(wellnessBase + '/recommendations', { goals }),
+            data => {
+                wellnessField('recommendations').textContent = data.recommendations.map(r =>
+                    r.title + ' (' + Math.round(r.priority * 100) + '% of goals)'
+                ).join(' · ') || 'No matching goals.';
+            });
     },
 
-    async loadPredictionTypes() {
-        try {
-            const d = await api.get('/api/v1/wellnessai/predict/types');
-            const sel = document.getElementById('wa-pred-type');
-            sel.innerHTML = d.types.map(t => `<option value="${t}">${t}</option>`).join('');
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
-    async loadRiskTypes() {
-        try {
-            const d = await api.get('/api/v1/wellnessai/risk/types');
-            const sel = document.getElementById('wa-risk-type');
-            if (sel) sel.innerHTML = d.types.map(t => `<option value="${t}">${t}</option>`).join('');
-        } catch (e) { toast(e.message, 'error'); }
-    },
-
+    /** Send only an entered rating that has a corresponding daily threshold. */
     async getDailyInsights() {
-        try {
-            const d = await api.post('/api/v1/wellnessai/insights/daily', { user_id: 'demo_user', features: {} });
-            document.getElementById('wa-insights').innerHTML = d.insights.map(text =>
-                `<div class="card" style="margin-bottom:var(--space-sm)">
-                    <div class="text-sm">${text}</div>
-                </div>`).join('');
-        } catch (e) { toast(e.message, 'error'); }
+        if (!wellnessField('value').reportValidity()) return;
+        const featuresByMetric = { stress: 'stress_level', mood: 'previous_mood', sleep: 'sleep_quality' };
+        const key = featuresByMetric[wellnessField('metric').value];
+        if (!key) {
+            wellnessField('insights').textContent = 'Choose mood, stress or sleep for daily insights.';
+            return;
+        }
+        const features = { [key]: wellnessField('value').valueAsNumber };
+        await this.personal('collect', () => api.post(wellnessBase + '/insights/daily', { features }),
+            data => { wellnessField('insights').textContent = data.insights.join(' '); });
     }
 };
+
+for (const button of document.querySelectorAll('#panel-wellnessai [data-wellness]')) {
+    button.addEventListener('click', () => {
+        window.wellnessaiPanel[button.dataset.wellness]().catch(() => {
+            toast('Unable to load this wellness example.', 'error');
+        });
+    });
+}
+window.addEventListener('auth-expired', () => window.wellnessaiPanel.clearReports());
+window.addEventListener('storage', event => {
+    if (event.key === 'fluctara_token' || event.key === null) window.wellnessaiPanel.clearReports();
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) window.wellnessaiPanel.clearReports();
+});
+if (typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+    channel.onmessage = event => {
+        if (event.data === 'PUR-BIOMETRIC') window.wellnessaiPanel.clearReports('Biometric consent withdrawn.');
+    };
+}

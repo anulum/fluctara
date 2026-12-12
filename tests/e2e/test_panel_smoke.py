@@ -12,7 +12,7 @@ headless Chromium, clicks each panel nav item, and verifies the
 panel section becomes visible without JS errors.
 
 **Caveats:**
-- Panel navigation checks rendering. The twin test also exercises authenticated consent.
+- Panel navigation checks rendering. The twin and wellness tests also exercise consent.
 - API calls from panels may return errors (no seed data) — the test
   only checks that the panel HTML appears, not API success.
 """
@@ -46,8 +46,8 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
-    port = _free_port()
     """Start a real application with a private rights ledger for the browser session."""
+    port = _free_port()
     env = {
         **os.environ,
         "FLUCTARA_AUTH_SECRET": _SHARED_SECRET,
@@ -262,3 +262,102 @@ def test_voice_twin_checks_before_upload_and_resets_on_denial(
     load.click()
     expect(result).to_have_text("No saved digital twin.")
     assert page.request.post(withdraw, headers=headers).ok
+
+
+def test_wellness_panel_respects_choice_across_tabs(
+    loaded_page: Page, server_url: str, auth_token: str
+) -> None:
+    """Observe real network traffic, stored values and withdrawal across browser tabs."""
+    page = loaded_page
+    requests: list[str] = []
+    page.on("request", lambda request: requests.append(request.url))
+    base = server_url + "/api/v1/wellnessai"
+    consent = server_url + "/api/v1/privacy/consent"
+    headers = {"Authorization": f"Bearer {auth_token}"}
+    choice = {"purpose": "PUR-BIOMETRIC", "granted": True}
+    page.locator('button[data-panel="wellnessai"]').click()
+    panel = page.locator("#panel-wellnessai")
+    value = panel.get_by_label("Value (0-10)")
+    metric = panel.get_by_label("Metric", exact=True)
+    status = panel.locator("#wa-status")
+    dashboard = panel.locator("#wa-dashboard")
+    record = panel.get_by_role("button", name="Record", exact=True)
+    generate = panel.get_by_role("button", name="Generate", exact=True)
+    expect(status).to_contain_text("Biometric consent is required")
+    for button in (record, generate):
+        metric.select_option("stress")
+        value.fill("8")
+        button.click()
+        expect(value).to_have_value("")
+    goals = panel.get_by_label("Goals", exact=True)
+    recommend = panel.get_by_role("button", name="Get", exact=True)
+    goals.fill("sleep, stress")
+    recommend.click()
+    expect(goals).to_have_value("")
+    assert base + "/recommendations" not in requests
+    assert base + "/data/record" not in requests
+    assert base + "/insights/daily" not in requests
+    assert base + "/dashboard" not in requests
+
+    panel.get_by_role("button", name="Show neutral example").click()
+    expect(panel.locator("#wa-predictions")).to_contain_text("neutral inputs")
+    panel.get_by_role("button", name="Show burnout example").click()
+    expect(panel.locator("#wa-risk")).to_contain_text("without personal indicators")
+    assert page.request.post(consent, headers=headers, data=choice).ok
+    # Invalid ratings and metrics without a daily rule must stay in the browser.
+    checks = server_url + "/api/v1/privacy/processing/check"
+    attempted = requests.count(checks)
+    value.fill("11")
+    record.click()
+    generate.click()
+    metric.select_option("focus")
+    value.fill("8")
+    generate.click()
+    expect(panel.locator("#wa-insights")).to_contain_text("Choose mood, stress or sleep")
+    assert requests.count(checks) == attempted
+    assert base + "/insights/daily" not in requests
+    assert base + "/data/record" not in requests
+
+    metric.select_option("stress")
+    record.click()
+    expect(dashboard).to_contain_text("stress: 8")
+    generate.click()
+    expect(panel.locator("#wa-insights")).to_contain_text("stress you rated")
+    goals.fill("focus")
+    recommend.click()
+    expect(panel.locator("#wa-recommendations")).to_contain_text("% of goals")
+    assert requests.count(base + "/data/record") == 1
+
+    other = page.context.new_page()
+    try:
+        other.goto(server_url + "/health")
+        assert other.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+        other.evaluate("""() => {
+            const channel = new BroadcastChannel('fluctara:privacy-withdrawal');
+            channel.postMessage('PUR-BIOMETRIC');
+            channel.close();
+        }""")
+        expect(status).to_have_text("Biometric consent withdrawn.")
+        for element in (
+            dashboard,
+            panel.locator("#wa-insights"),
+            panel.locator("#wa-recommendations"),
+        ):
+            expect(element).to_be_empty()
+        expect(value).to_have_value("")
+        expect(goals).to_have_value("")
+    finally:
+        other.close()
+
+    assert page.request.post(consent, headers=headers, data=choice).ok
+    page.locator('button[data-panel="voiceai"]').click()
+    page.locator('button[data-panel="wellnessai"]').click()
+    expect(dashboard).to_contain_text("Data points: 0")
+    # An API client may withdraw without sending the browser broadcast.
+    assert page.request.post(consent + "/withdraw/PUR-BIOMETRIC", headers=headers).ok
+    value.fill("4")
+    record.click()
+    expect(status).to_contain_text("Biometric consent is required")
+    expect(dashboard).to_be_empty()
+    expect(value).to_have_value("")
+    assert requests.count(base + "/data/record") == 1

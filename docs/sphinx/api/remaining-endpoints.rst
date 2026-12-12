@@ -219,6 +219,10 @@ Wellness Values
 **Module:** ``src/fluctara/api/v1/wellnessai.py``
 **Prefix:** ``/api/v1/wellnessai`` — 22 endpoints
 
+**Consent and withdrawal.** Both versions require the signed-in account's explicit ``PUR-BIOMETRIC`` choice to record individual or batched ratings, read history, or derive a dashboard, summary, trend, pattern, trajectory or quick action from saved points. This includes the v1 path aliases. Supplying personal features, indicators, current state or preference data also requires a grant. A refused request returns HTTP 403 with ``privacy_choice_required``. Catalogues, calculations with no personal values or saved history, and the refusal to score a crisis remain available without this choice.
+
+The standalone panel checks permission before uploading a rating. Its prediction and risk examples use neutral defaults. Daily insights use the entered rating. Withdrawal through ``POST /api/v1/privacy/consent/withdraw/PUR-BIOMETRIC`` or a negative biometric choice clears the account's complete v1 series and its v3 records in the serving process, including metadata. A later grant starts with empty history. Separate activity counters such as completed lessons are unchanged.
+
 Recorded wellness values per account (ORM ``GenericStore``, engine ``wellnessai``), direction-aware trends, fixed-weight scores and suggestions. Nothing here is learned: the prediction and burnout/relapse "risk" scores are weighted sums of supplied values with hand-chosen weights, not fitted to data and not clinical assessments (``src/fluctara/wellness/fixed_weight_rules.py``). Crisis risk is never scored. Trends and extrapolations reuse the predictive-health rules over 0–10 self-ratings (``src/fluctara/wellness/self_ratings.py``). The ``/api/v3/wellness-ai`` compatibility routes follow the same rules.
 
 .. list-table::

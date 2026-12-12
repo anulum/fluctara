@@ -193,8 +193,46 @@ GATE_NAMES = frozenset(
 )
 """Names whose use inside an endpoint counts as checking the biometric choice."""
 
+_WELLNESS_REPORTS: frozenset[Operation] = frozenset(
+    {
+        ("GET", "/api/v1/wellnessai/dashboard"),
+        ("GET", "/api/v1/wellnessai/dashboard/{path_user_id}"),
+        ("POST", "/api/v1/wellnessai/data/batch"),
+        ("GET", "/api/v1/wellnessai/data/history"),
+        ("POST", "/api/v1/wellnessai/data/record"),
+        ("GET", "/api/v1/wellnessai/data/{path_user_id}/history"),
+        ("POST", "/api/v1/wellnessai/insights/daily"),
+        ("GET", "/api/v1/wellnessai/insights/summary"),
+        ("GET", "/api/v1/wellnessai/insights/{path_user_id}/summary"),
+        ("GET", "/api/v1/wellnessai/patterns/{metric}"),
+        ("GET", "/api/v1/wellnessai/patterns/{path_user_id}/{metric}"),
+        ("POST", "/api/v1/wellnessai/predict"),
+        ("POST", "/api/v1/wellnessai/predict/trajectory"),
+        ("POST", "/api/v1/wellnessai/recommendations"),
+        ("POST", "/api/v1/wellnessai/risk/assess"),
+        ("POST", "/api/v1/wellnessai/risk/monitor"),
+        ("POST", "/api/v1/wellnessai/trends"),
+        ("GET", "/api/v3/wellness-ai/dashboard/{user_id}"),
+        ("GET", "/api/v3/wellness-ai/dashboard/{user_id}/quick-actions"),
+        ("POST", "/api/v3/wellness-ai/data/batch"),
+        ("POST", "/api/v3/wellness-ai/data/record"),
+        ("GET", "/api/v3/wellness-ai/data/{user_id}/history"),
+        ("POST", "/api/v3/wellness-ai/insights/daily"),
+        ("GET", "/api/v3/wellness-ai/insights/{user_id}/summary"),
+        ("GET", "/api/v3/wellness-ai/patterns/{user_id}/{metric}"),
+        ("POST", "/api/v3/wellness-ai/predict"),
+        ("POST", "/api/v3/wellness-ai/predict/trajectory"),
+        ("POST", "/api/v3/wellness-ai/recommendations"),
+        ("POST", "/api/v3/wellness-ai/risk/assess"),
+        ("POST", "/api/v3/wellness-ai/risk/monitor"),
+        ("POST", "/api/v3/wellness-ai/trends"),
+    }
+)
+"""Operations that take reported values or consult stored wellness history."""
+
 GATED: frozenset[Operation] = frozenset(
     {
+        *_WELLNESS_REPORTS,
         ("POST", "/api/v1/voiceai/twin"),
         ("POST", "/api/v1/voiceai/twin/{path_user_id}"),
         ("GET", "/api/v1/voiceai/twin"),
@@ -328,6 +366,10 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        **dict.fromkeys(
+            _WELLNESS_REPORTS,
+            "Personal wellness levels in a named value, an open mapping or saved history.",
+        ),
         ("POST", "/api/v1/voiceai/twin"): "Stress, focus and sleep levels are personal reports.",
         (
             "POST",
@@ -416,13 +458,6 @@ _PF_PROFILE = (
     "condition), a free-form preferences mapping and any other key, all stored on the profile as "
     "given. Whether it needs PUR-BIOMETRIC, and the basis for the health flags, are the owner's "
     "and DPO's decision."
-)
-
-_PF_WELLNESS_RECORDS = (
-    "The v1 batch stores each data point under any metric name, with a value from -1,000,000 to "
-    "1,000,000, a source and free-form metadata, in the account's wellness records. Unlike the "
-    "v3 batch it has no list of metrics, so a reading can be stored under its own name. Whether "
-    "it needs PUR-BIOMETRIC is the owner's and DPO's decision."
 )
 
 _PF_ADAPTIVE_IMPORT = (
@@ -547,7 +582,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
     {
         ("POST", "/api/v2/phase14/adaptive/import"): _PF_ADAPTIVE_IMPORT,
         ("POST", "/api/v1/federated/aggregate"): _CALCULATOR,
-        ("POST", "/api/v1/wellnessai/data/batch"): _PF_WELLNESS_RECORDS,
         ("PATCH", "/api/v1/personalization/profile"): _PF_PROFILE,
         ("PATCH", "/api/v1/sessions/{session_id}"): _PF_EVS,
         ("POST", "/api/v1/fnirs/mapping/activation"): _CALCULATOR,
@@ -643,11 +677,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/studio/projects"): _FF_PROTOCOL,
         ("POST", "/api/v1/sync/share"): _FF_PROTOCOL,
         ("POST", "/api/v1/voice/suggest"): _FF_IGNORED,
-        ("POST", "/api/v1/wellnessai/insights/daily"): _FF_SELF_REPORT,
-        ("POST", "/api/v1/wellnessai/predict"): _FF_SELF_REPORT,
-        ("POST", "/api/v1/wellnessai/recommendations"): _FF_SELF_REPORT,
-        ("POST", "/api/v1/wellnessai/risk/assess"): _FF_SELF_REPORT,
-        ("POST", "/api/v1/wellnessai/risk/monitor"): _FF_SELF_REPORT,
         ("POST", "/api/v2/arsis/preferences"): _FF_SETTINGS,
         ("POST", "/api/v2/cgp-enhanced/daily-forecast"): _FF_FORECAST,
         ("POST", "/api/v2/coach/preferences/update"): _FF_SETTINGS,
@@ -692,14 +721,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v3/sdk/organizations/{org_id}/patients"): _FF_DEMOGRAPHICS,
         ("POST", "/api/v3/therapy/content/affirmation"): _FF_CONVERSATION,
         ("POST", "/api/v3/therapy/interventions/recommend"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/data/batch"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/data/record"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/insights/daily"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/predict"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/predict/trajectory"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/recommendations"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/risk/assess"): _FF_SELF_REPORT,
-        ("POST", "/api/v3/wellness-ai/risk/monitor"): _FF_SELF_REPORT,
         ("POST", "/api/v5/ai-content/session/{session_id}/complete"): _FF_SELF_REPORT,
         ("POST", "/quick-generate"): _FF_PROTOCOL,
         ("PUT", "/api/v1/cosmic/lab/explorations/{exploration_id}"): _FF_SONIFICATION,

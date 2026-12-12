@@ -1468,44 +1468,46 @@ Fluctara — Geometry dashboard
 
 <!-- ═══════════ Wellness AI ═══════════ -->
 <section id="panel-wellnessai" class="panel">
-    <div class="panel-header"><h2>Wellness AI</h2><p>Predictive wellness, risk assessment, recommendations</p></div>
-    <div id="wa-dashboard" class="grid-3" style="margin-bottom:var(--space-md)"></div>
+    <div class="panel-header"><h2>Wellness AI</h2><p>Personal ratings, fixed-weight examples and suggestions</p></div>
+    <p class="text-muted">Saving and reading ratings requires biometric consent. Withdrawal deletes your wellness history.</p>
+    <p id="wa-status" role="status"></p>
+    <div id="wa-dashboard" style="margin-bottom:var(--space-md)"></div>
     <div class="grid-2">
         <div class="card">
             <h4>Record Metric</h4>
             <div class="param-grid">
-                <div class="param-group"><label>Metric</label><select id="wa-metric"><option>mood</option><option>stress</option><option>sleep</option><option>energy</option><option>anxiety</option><option>focus</option></select></div>
-                <div class="param-group"><label>Value (0-10)</label><input type="number" id="wa-value" min="0" max="10" step="0.5" value="5"></div>
+                <div class="param-group"><label for="wa-metric">Metric</label><select id="wa-metric"><option>mood</option><option>stress</option><option>sleep</option><option>energy</option><option>anxiety</option><option>focus</option></select></div>
+                <div class="param-group"><label for="wa-value">Value (0-10)</label><input type="number" id="wa-value" min="0" max="10" step="0.5" required></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.recordData()" style="margin-top:var(--space-sm)">Record</button>
+            <button class="btn btn-sm btn-primary" type="button" data-wellness="recordData" style="margin-top:var(--space-sm)">Record</button>
         </div>
         <div class="card">
-            <h4>Predictions</h4>
+            <h4>Prediction example</h4>
             <div class="param-grid">
-                <div class="param-group"><label>Type</label><select id="wa-pred-type"></select></div>
+                <div class="param-group"><label for="wa-pred-type">Type</label><select id="wa-pred-type"></select></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.getPredictions()" style="margin-top:var(--space-sm)">Predict</button>
+            <button class="btn btn-sm btn-primary" type="button" data-wellness="getPredictions" style="margin-top:var(--space-sm)">Show neutral example</button>
             <div id="wa-predictions" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
     <div class="grid-2" style="margin-top:var(--space-md)">
         <div class="card">
-            <h4>Risk Assessment</h4>
-            <button class="btn btn-sm" onclick="wellnessaiPanel.getRisk()">Assess Burnout Risk</button>
+            <h4>Risk rule example</h4>
+            <button class="btn btn-sm" type="button" data-wellness="getRisk">Show burnout example</button>
             <div id="wa-risk" style="margin-top:var(--space-sm)"></div>
         </div>
         <div class="card">
             <h4>Recommendations</h4>
             <div class="param-grid">
-                <div class="param-group"><label>Goals</label><input type="text" id="wa-goals" placeholder="stress_reduction, focus"></div>
+                <div class="param-group"><label for="wa-goals">Goals</label><input type="text" id="wa-goals" placeholder="stress, focus"></div>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="wellnessaiPanel.getRecommendations()" style="margin-top:var(--space-sm)">Get</button>
+            <button class="btn btn-sm btn-primary" type="button" data-wellness="getRecommendations" style="margin-top:var(--space-sm)">Get</button>
             <div id="wa-recommendations" style="margin-top:var(--space-sm)"></div>
         </div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
-        <h4>Daily Insights</h4>
-        <button class="btn btn-sm" onclick="wellnessaiPanel.getDailyInsights()">Generate</button>
+        <h4>Daily insights from the entered rating</h4>
+        <button class="btn btn-sm" type="button" data-wellness="getDailyInsights">Generate</button>
         <div id="wa-insights" style="margin-top:var(--space-sm)"></div>
     </div>
 </section>

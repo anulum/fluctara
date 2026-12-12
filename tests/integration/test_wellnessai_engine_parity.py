@@ -15,6 +15,7 @@ import fallback is checked on a fresh module copy.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -34,6 +35,12 @@ FEATURES = (
     "previous_mood",
 )
 INPUT_LEVELS = (0.0, 2.5, 5.0, 7.5, 10.0)
+
+
+@pytest.fixture(autouse=True)
+def _report_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the wellness contract with real choices for the test accounts."""
+    grant_biometrics(USER)
 
 
 @pytest.fixture(scope="module")

@@ -118,9 +118,12 @@ def test_education_ignores_explicit_user_path(client: TestClient) -> None:
     assert next_lesson.status_code == 200
 
 
-def test_wellnessai_dashboard_ignores_explicit_user_path(client: TestClient) -> None:
+def test_wellnessai_dashboard_ignores_explicit_user_path(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     # The path segment is ignored; the dashboard always belongs to the caller.
     """The wellness dashboard answers for the token's account."""
+    grant_biometrics("test_user")
     response = client.get("/api/v1/wellnessai/dashboard/compat_wellness")
     assert response.status_code == 200
     assert response.json()["user_id"] == "test_user"

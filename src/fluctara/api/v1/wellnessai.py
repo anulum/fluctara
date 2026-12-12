@@ -7,6 +7,10 @@
 # Fluctara — Wellnessai
 """REST endpoints for recorded wellness values, trends, fixed-weight scores and suggestions.
 
+Personal reports and stored history require explicit PUR-BIOMETRIC consent.
+Withdrawal deletes the caller's series and compatibility records. Catalogues
+and calculations with no personal values or history stay available.
+
 **Honesty (lead first):**
 - Nothing here is learned. Predictions and burnout/relapse risk are hand-weighted rules over the
   values in the request; every result carries ``method`` and ``basis``.
@@ -33,9 +37,17 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.db.deps import get_db
+from fluctara.privacy.registry import ProcessingAction
+from fluctara.privacy.wellness_reports import wellness_lock
 from fluctara.wellness.fixed_weight_rules import (
     BASIS,
+    CRISIS_RISK_TYPE,
     METHOD,
     UnknownScoreTypeError,
     crisis_risk_refusal,
@@ -144,7 +156,9 @@ def record_data(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Record one value for the caller."""
-    return suite.record_data(user_id, req.metric, req.value, req.source)
+    with wellness_lock(user_id):
+        require_biometric_choice(user_id)
+        return suite.record_data(user_id, req.metric, req.value, req.source)
 
 
 @router.post("/data/batch")
@@ -154,7 +168,9 @@ def record_batch(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Record up to 500 values for the caller."""
-    return suite.record_batch(user_id, [p.model_dump() for p in req.data_points])
+    with wellness_lock(user_id):
+        require_biometric_choice(user_id)
+        return suite.record_batch(user_id, [p.model_dump() for p in req.data_points])
 
 
 @router.get("/data/history")
@@ -165,6 +181,7 @@ def get_history(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return the caller's latest recorded values."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return {"history": suite.get_history(user_id, metric, limit)}
 
 
@@ -175,6 +192,8 @@ def get_predictions(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return fixed-weight scores of the supplied features."""
+    if req.features:
+        require_biometric_choice(user_id)
     try:
         return {"predictions": suite.get_predictions(user_id, req.types, req.features)}
     except UnknownScoreTypeError as exc:
@@ -188,6 +207,7 @@ def get_trajectory(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Extrapolate the caller's recorded values of each type day by day."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return suite.get_trajectory(user_id, req.types, req.days_ahead)
 
 
@@ -204,6 +224,8 @@ def assess_risk(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return a fixed-weight risk score; crisis risk is refused with crisis contacts."""
+    if req.indicators and req.risk_type != CRISIS_RISK_TYPE:
+        require_biometric_choice(user_id)
     try:
         return suite.get_risk(user_id, req.risk_type, req.indicators)
     except CrisisRiskNotScoredError:
@@ -225,6 +247,8 @@ def monitor_risk(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return every scored risk type for the supplied indicators."""
+    if req.indicators:
+        require_biometric_choice(user_id)
     return {
         "assessments": [suite.get_risk(user_id, rtype, req.indicators) for rtype in _RISK_CONFIGS]
     }
@@ -237,6 +261,8 @@ def get_recommendations(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return recommendations for the goals."""
+    if req.features:
+        require_biometric_choice(user_id)
     return {
         "recommendations": suite.get_recommendations(
             user_id, req.goals, req.available_time, req.features
@@ -265,6 +291,7 @@ def get_trends(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return the direction-aware trend of each metric."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return {"trends": suite.get_trends(user_id, req.metrics, req.window_days)}
 
 
@@ -275,6 +302,7 @@ def get_patterns(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return the weekday averages of one metric."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return suite.get_patterns(user_id, metric)
 
 
@@ -285,6 +313,8 @@ def daily_insights(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return threshold suggestions for supplied values."""
+    if req.features:
+        require_biometric_choice(user_id)
     return {"insights": suite.get_daily_insights(user_id, req.features)}
 
 
@@ -304,6 +334,7 @@ def insights_summary(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return threshold suggestions for the caller's latest values."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     recent_features, n = _recent_features(suite, user_id)
     return {
         "user_id": user_id,
@@ -318,6 +349,7 @@ def get_dashboard(
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
     """Return the caller's metrics, latest values and recorded span."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return suite.get_dashboard(user_id)
 
 
@@ -329,6 +361,7 @@ def get_dashboard_for_user(
 ) -> Any:
     """Return the caller's dashboard; the path segment is ignored."""
     del path_user_id
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return suite.get_dashboard(user_id)
 
 
@@ -342,6 +375,7 @@ def get_history_for_user(
 ) -> Any:
     """Data history; the path user_id is ignored in favour of the token user."""
     del path_user_id
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return {"history": suite.get_history(user_id, metric, limit)}
 
 
@@ -353,6 +387,7 @@ def insights_summary_for_user(
 ) -> Any:
     """Insights summary; the path user_id is ignored in favour of the token user."""
     del path_user_id
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     recent_features, n = _recent_features(suite, user_id)
     return {
         "user_id": user_id,
@@ -370,6 +405,7 @@ def get_patterns_for_user(
 ) -> Any:
     """Patterns; the path user_id is ignored in favour of the token user."""
     del path_user_id
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return suite.get_patterns(user_id, metric)
 
 

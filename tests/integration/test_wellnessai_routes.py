@@ -30,6 +30,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
@@ -54,6 +55,35 @@ def _override_get_db() -> Iterator[Any]:
 
 _app = create_app()
 _app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _report_consent(client: TestClient, tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Grant each account once on a separate ledger shared by these positive route cases."""
+    ledger = tmp_path_factory.mktemp("wellness") / "rights.db"
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("FLUCTARA_RIGHTS_DB_PATH", str(ledger))
+        try:
+            for user in (
+                "alice",
+                "bob",
+                "carol",
+                "dave",
+                "empty-user",
+                "erin",
+                "frank",
+                "grace",
+                "nobody",
+            ):
+                reply = client.post(
+                    "/api/v1/privacy/consent",
+                    json={"purpose": "PUR-BIOMETRIC", "granted": True},
+                    headers=_auth(user),
+                )
+                assert reply.status_code == 200
+            yield
+        finally:
+            reset_rights_store()
 
 
 @pytest.fixture(scope="module")

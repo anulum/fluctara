@@ -14,6 +14,7 @@ refused with 403 (see ``TestAccountBinding``).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,12 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 USER = "test_user"
+
+
+@pytest.fixture(autouse=True)
+def _report_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the wellness contract with real choices for the test accounts."""
+    grant_biometrics(USER)
 
 
 @pytest.fixture(scope="module")
@@ -856,8 +863,12 @@ class TestAccountBinding:
         assert client.post(path, json={"user_id": "alice", **body}).status_code == 403
         assert not wai_module._user_data
 
-    def test_data_stays_with_its_account(self, app_client: TestClient) -> None:
+    def test_data_stays_with_its_account(
+        self, app_client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """One account's data points are invisible to another account."""
+        grant_biometrics("alice")
+        grant_biometrics("mallory")
         alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
         mallory = {"Authorization": f"Bearer {create_token('mallory', _AUTH_SECRET)}"}
         app_client.post(

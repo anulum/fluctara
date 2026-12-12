@@ -1234,7 +1234,9 @@ def test_no_double_counting_between_biometric_and_compat_memory_components(
         reset_rights_store()
 
 
-def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
+def test_every_remaining_compat_store_erases_alice_and_preserves_bob(
+    grant_biometrics: Callable[[str], None],
+) -> None:
     """Exercise all remaining 28 registered stores end-to-end (Alice erased, Bob intact).
 
     Covers 23 router-backed stores with full public HTTP seed and public HTTP
@@ -1281,6 +1283,8 @@ def test_every_remaining_compat_store_erases_alice_and_preserves_bob() -> None:
     from fluctara.voiceai import compat as voiceai_compat
 
     alice_id, bob_id = "alice-rem", "bob-rem"
+    grant_biometrics(alice_id)
+    grant_biometrics(bob_id)
 
     app = _make_app(
         cgmcompat.router,

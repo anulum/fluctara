@@ -7,6 +7,10 @@
 # Fluctara — Wellness AI Compat: FastAPI Route Handlers
 """FastAPI route handlers for /api/v3/wellness-ai/* compat endpoints.
 
+Personal reports and stored history require explicit PUR-BIOMETRIC consent.
+Withdrawal deletes the caller's series and compatibility records. Catalogues
+and calculations with no personal values or history stay available.
+
 Predictions and burnout/relapse risk are fixed-weight rules over supplied values and say so;
 crisis risk is refused with crisis contacts; a trajectory extrapolates the caller's own recorded
 ratings; trends word a change by the rating's direction (rising stress is declining).
@@ -22,7 +26,20 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id, require_same_account
-from fluctara.wellness.fixed_weight_rules import BASIS, METHOD, UnknownScoreTypeError
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
+from fluctara.privacy.registry import ProcessingAction
+from fluctara.privacy.wellness_reports import wellness_lock
+from fluctara.wellness.fixed_weight_rules import (
+    BASIS,
+    CRISIS_RISK_TYPE,
+    METHOD,
+    UnknownScoreTypeError,
+    crisis_risk_refusal,
+)
 from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
 
 from .catalogues import (
@@ -75,20 +92,22 @@ def record_wellness_data(
 ) -> dict[str, Any]:
     """Record one 0–10 wellness value for the caller."""
     user_id = require_same_account(request.user_id, caller)
-    if request.metric not in _SUPPORTED_METRICS:
-        raise HTTPException(400, f"Unsupported metric: {request.metric}")
-    entry = {
-        "data_id": f"wd_{uuid.uuid4().hex[:10]}",
-        "user_id": user_id,
-        "metric": request.metric,
-        "value": request.value,
-        "source": request.source,
-        "metadata": request.metadata or {},
-        "timestamp": _now_iso(),
-    }
-    with _LOCK:
-        _store(user_id, entry)
-    return {"success": True, **entry}
+    with wellness_lock(user_id):
+        require_biometric_choice(user_id)
+        if request.metric not in _SUPPORTED_METRICS:
+            raise HTTPException(400, f"Unsupported metric: {request.metric}")
+        entry = {
+            "data_id": f"wd_{uuid.uuid4().hex[:10]}",
+            "user_id": user_id,
+            "metric": request.metric,
+            "value": request.value,
+            "source": request.source,
+            "metadata": request.metadata or {},
+            "timestamp": _now_iso(),
+        }
+        with _LOCK:
+            _store(user_id, entry)
+        return {"success": True, **entry}
 
 
 @router.post("/data/batch")
@@ -97,33 +116,35 @@ def record_batch_data(
 ) -> dict[str, Any]:
     """Record up to 500 wellness values for the caller; any invalid point refuses the batch."""
     user_id = require_same_account(request.user_id, caller)
-    results: list[dict[str, Any]] = []
-    for dp in request.data_points:
-        metric = dp.get("metric")
-        if metric not in _SUPPORTED_METRICS:
-            raise HTTPException(400, f"Unsupported metric: {metric}")
-        value = dp.get("value", 5.0)
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, int | float)
-            or not 0.0 <= value <= 10.0
-        ):
-            raise HTTPException(400, "Each value must be a number from 0 to 10")
-        results.append(
-            {
-                "data_id": f"wd_{uuid.uuid4().hex[:10]}",
-                "user_id": user_id,
-                "metric": metric,
-                "value": float(value),
-                "source": dp.get("source", "user_input"),
-                "metadata": dp.get("metadata") or {},
-                "timestamp": _now_iso(),
-            }
-        )
-    with _LOCK:
-        for entry in results:
-            _store(user_id, entry)
-    return {"success": True, "recorded_count": len(results), "results": results}
+    with wellness_lock(user_id):
+        require_biometric_choice(user_id)
+        results: list[dict[str, Any]] = []
+        for dp in request.data_points:
+            metric = dp.get("metric")
+            if metric not in _SUPPORTED_METRICS:
+                raise HTTPException(400, f"Unsupported metric: {metric}")
+            value = dp.get("value", 5.0)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int | float)
+                or not 0.0 <= value <= 10.0
+            ):
+                raise HTTPException(400, "Each value must be a number from 0 to 10")
+            results.append(
+                {
+                    "data_id": f"wd_{uuid.uuid4().hex[:10]}",
+                    "user_id": user_id,
+                    "metric": metric,
+                    "value": float(value),
+                    "source": dp.get("source", "user_input"),
+                    "metadata": dp.get("metadata") or {},
+                    "timestamp": _now_iso(),
+                }
+            )
+        with _LOCK:
+            for entry in results:
+                _store(user_id, entry)
+        return {"success": True, "recorded_count": len(results), "results": results}
 
 
 @router.get("/data/{user_id}/history")
@@ -135,6 +156,7 @@ def get_data_history(
 ) -> dict[str, Any]:
     """Return the caller's most recent data points, optionally for one metric."""
     require_same_account(user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     with _LOCK:
         data = list(_user_data.get(user_id, ()))
     if metric is not None:
@@ -154,6 +176,8 @@ def get_predictions(
 ) -> dict[str, Any]:
     """Score the requested fixed-weight rules from the supplied features."""
     require_same_account(request.user_id, caller)
+    if request.features:
+        require_biometric_choice(caller)
     try:
         predictions = [_predict(pt, request.features) for pt in request.prediction_types]
     except UnknownScoreTypeError as exc:
@@ -170,6 +194,9 @@ def get_trajectory(
     The trajectory is empty until at least 3 ratings span a day; ``features`` are not used.
     """
     user_id = require_same_account(request.user_id, caller)
+    if request.features:
+        require_biometric_choice(caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     if request.prediction_type not in _PREDICTION_WEIGHTS:
         raise HTTPException(400, f"Unknown prediction type: {request.prediction_type}")
     with _LOCK:
@@ -216,6 +243,8 @@ def assess_risk_route(
 ) -> dict[str, Any]:
     """Score one risk type from the supplied indicators."""
     require_same_account(request.user_id, caller)
+    if request.indicators and request.risk_type != CRISIS_RISK_TYPE:
+        require_biometric_choice(caller)
     assessment = _assess_risk(request.risk_type, request.indicators)
     return {"success": True, "assessment": assessment}
 
@@ -250,6 +279,10 @@ def monitor_risk(
 ) -> dict[str, Any]:
     """Score several fixed-weight risk rules and report the highest level."""
     require_same_account(request.user_id, caller)
+    if CRISIS_RISK_TYPE in request.risk_types:
+        raise HTTPException(400, crisis_risk_refusal())
+    if request.indicators:
+        require_biometric_choice(caller)
     assessments = [_assess_risk(rt, request.indicators) for rt in request.risk_types]
     levels = [a["risk_level"] for a in assessments]
     if "critical" in levels:
@@ -281,6 +314,8 @@ def get_recommendations(
 ) -> dict[str, Any]:
     """Recommend interventions for a state, goals and available time."""
     require_same_account(request.user_id, caller)
+    if request.current_state or request.preferences:
+        require_biometric_choice(caller)
     recs = _collect_recommendations(request.current_state, request.goals, request.available_time)
     return {
         "success": True,
@@ -331,6 +366,7 @@ def analyse_trends_route(
     ``insufficient_data``), fitted over the caller's values of the last ``window_days`` days.
     """
     user_id = require_same_account(request.user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     cutoff = datetime.fromisoformat(_now_iso()) - timedelta(days=request.window_days)
     with _LOCK:
         user_data = [
@@ -358,6 +394,7 @@ def detect_patterns(
 ) -> dict[str, Any]:
     """Describe the spread and latest value of one of the caller's metrics."""
     require_same_account(user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     with _LOCK:
         values = [
             float(dp["value"]) for dp in _user_data.get(user_id, ()) if dp["metric"] == metric
@@ -398,6 +435,8 @@ def get_daily_insights(
 ) -> dict[str, Any]:
     """Return rule-based suggestions for the values the caller supplied."""
     user_id = require_same_account(request.user_id, caller)
+    if request.features:
+        require_biometric_choice(caller)
     features = request.features
     insights: list[str] = []
     if features.get("stress_level", 5.0) > 7:
@@ -429,6 +468,7 @@ def get_insights_summary(
 ) -> dict[str, Any]:
     """Summarise the caller's values per metric."""
     require_same_account(user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     if not user_data:
@@ -470,6 +510,7 @@ def get_wellness_dashboard(
 ) -> dict[str, Any]:
     """Return the caller's latest value per metric and fixed-weight scores from them."""
     require_same_account(user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     recent_by_metric: dict[str, dict[str, Any]] = {}
@@ -508,6 +549,7 @@ def get_quick_actions(
 ) -> dict[str, Any]:
     """Return up to three interventions for the caller's latest state."""
     require_same_account(user_id, caller)
+    require_processing_allowed(caller, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     with _LOCK:
         user_data = list(_user_data.get(user_id, ()))
     current_state: dict[str, float] = {}

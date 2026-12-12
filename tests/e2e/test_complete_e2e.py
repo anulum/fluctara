@@ -1433,8 +1433,11 @@ class TestWellnessAI:
         r = client.get("/api/v1/wellnessai/risk/types")
         _assert_json_list(r, min_len=1)
 
-    def test_dashboard_shape(self, client: TestClient) -> None:
+    def test_dashboard_shape(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """The dashboard responds."""
+        grant_biometrics("e2e_user")
         r = client.get("/api/v1/wellnessai/dashboard/e2e")
         assert r.status_code == 200
 

@@ -19,7 +19,7 @@ user's series is stored under its own owner-keyed entity.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -52,6 +52,13 @@ def _override_get_db() -> Iterator[Any]:
 
 _app = create_app()
 _app.dependency_overrides[get_db] = _override_get_db
+
+
+@pytest.fixture(autouse=True)
+def _report_consent(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the wellness contract with real choices for the test accounts."""
+    for account in ("alice-w", "bob-w"):
+        grant_biometrics(account)
 
 
 @pytest.fixture(autouse=True)
