@@ -193,6 +193,16 @@ GATE_NAMES = frozenset(
 )
 """Names whose use inside an endpoint counts as checking the biometric choice."""
 
+_QUESTIONNAIRE_RESPONSES: frozenset[Operation] = frozenset(
+    {
+        ("POST", "/api/v1/personalization/questionnaires/submit"),
+        ("POST", "/api/v1/personalization/questionnaires/responses"),
+        ("GET", "/api/v1/personalization/questionnaires/responses"),
+        ("GET", "/api/v1/personalization/questionnaires/responses/{session_id}"),
+        ("GET", "/api/v1/personalization/questionnaires/recommended-battery"),
+    }
+)
+
 _WELLNESS_REPORTS: frozenset[Operation] = frozenset(
     {
         ("GET", "/api/v1/wellnessai/dashboard"),
@@ -232,6 +242,7 @@ _WELLNESS_REPORTS: frozenset[Operation] = frozenset(
 
 GATED: frozenset[Operation] = frozenset(
     {
+        *_QUESTIONNAIRE_RESPONSES,
         *_WELLNESS_REPORTS,
         ("POST", "/api/v1/voiceai/twin"),
         ("POST", "/api/v1/voiceai/twin/{path_user_id}"),
@@ -366,6 +377,10 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        **dict.fromkeys(
+            _QUESTIONNAIRE_RESPONSES,
+            "Personal answers in free-form mappings and history used to select a battery.",
+        ),
         **dict.fromkeys(
             _WELLNESS_REPORTS,
             "Personal wellness levels in a named value, an open mapping or saved history.",
@@ -511,7 +526,7 @@ _FF_CONVERSATION = (
 
 _FF_SELF_REPORT = (
     "The values are self-reported ratings, levels or counts (mood, stress, fatigue, "
-    "energy, sleep quality, caffeine, sessions) or questionnaire answers, a self-report "
+    "energy, sleep quality, caffeine, sessions), a self-report "
     "rather than a body reading."
 )
 
@@ -663,8 +678,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/notifications/rules"): _FF_CRITERIA,
         ("POST", "/api/v1/personalization/contraindications"): _FF_CONDITIONS,
         ("POST", "/api/v1/personalization/preferences"): _FF_SETTINGS,
-        ("POST", "/api/v1/personalization/questionnaires/responses"): _FF_SELF_REPORT,
-        ("POST", "/api/v1/personalization/questionnaires/submit"): _FF_SELF_REPORT,
         ("POST", "/api/v1/predictive/cohorts"): _FF_CRITERIA,
         ("POST", "/api/v1/protocolgen/blueprints"): _FF_PROTOCOL,
         ("POST", "/api/v1/protocolgen/templates"): _FF_PROTOCOL,

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+from threading import Lock
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -22,6 +23,28 @@ from fluctara.personalization.questionnaire import (
     QuestionnaireTemplate,
     Timing,
 )
+
+_RESPONSE_LOCKS = tuple(Lock() for _ in range(64))
+
+
+def response_lock(user_id: str) -> Lock:
+    """Serialize a caller's consent check and write with withdrawal in this process.
+
+    The fixed set of locks bounds memory without retaining account identifiers.
+    """
+    return _RESPONSE_LOCKS[hash(user_id) % len(_RESPONSE_LOCKS)]
+
+
+def forget_questionnaire_responses(user_id: str, db: Session) -> int:
+    """Delete all of the caller's answers, including those without a session ID.
+
+    A session ID is a client-supplied correlation key and may be shared by accounts.
+    Filter only on ownership and wait for any already authorised submission to commit.
+    """
+    with response_lock(user_id):
+        removed = db.query(QuestionnaireResponseRecord).filter_by(user_id=user_id).delete()
+        db.commit()
+        return removed
 
 
 class ORMQuestionnaireManager:

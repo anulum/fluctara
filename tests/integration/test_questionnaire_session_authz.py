@@ -25,6 +25,7 @@ Two entangled pre-existing defects on the questionnaire surface:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
@@ -40,6 +41,13 @@ _SUBMIT = "/api/v1/personalization/questionnaires/submit"
 _SUBMIT_ALIAS = "/api/v1/personalization/questionnaires/responses"
 _BY_SESSION = "/api/v1/personalization/questionnaires/responses/{sid}"
 _PII = {"mood_baseline": 7, "note": "sensitive health note"}
+
+
+@pytest.fixture(autouse=True)
+def _authorise_answers(grant_biometrics: Callable[[str], None]) -> None:
+    """Both subjects grant consent so cross-account isolation is tested independently."""
+    grant_biometrics("alice")
+    grant_biometrics("bob")
 
 
 @pytest.fixture(scope="module")

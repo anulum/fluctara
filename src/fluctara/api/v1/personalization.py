@@ -26,8 +26,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.db.deps import Session, get_db
-from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager
+from fluctara.personalization.orm_questionnaire import ORMQuestionnaireManager, response_lock
 from fluctara.personalization.profile_builder import ResonanceProfileBuilder, UserProfile
 from fluctara.personalization.profile_store import UserPersonalizationStore
 from fluctara.personalization.questionnaire import Timing
@@ -38,6 +43,7 @@ from fluctara.personalization.research_params import (
     validate_carrier_beat,
 )
 from fluctara.platform.orm_identity import ensure_orm_user
+from fluctara.privacy.registry import ProcessingAction
 
 router = APIRouter(prefix="/api/v1/personalization", tags=["personalization"])
 
@@ -105,6 +111,8 @@ class ContraindicationRequest(BaseModel):
 
 
 class SubmitQuestionnaireRequest(BaseModel):
+    """Personal answers attributed to the signed-in account, optionally linked to a session."""
+
     template_id: str
     responses: dict[str, object]
     session_id: str | None = None
@@ -355,7 +363,7 @@ async def check_contras(req: ContraindicationRequest) -> Any:
 def list_questionnaire_templates(
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    """List available questionnaire templates, optionally filtered by timing."""
+    """List questionnaire templates without consulting personal history."""
     return [
         {"id": t.id, "name": t.name, "timing": t.timing.value, "question_count": len(t.questions)}
         for t in mgr.list_templates()
@@ -370,7 +378,8 @@ def list_questionnaire_responses(
     user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    """List saved questionnaire responses belonging to the authenticated caller."""
+    """List only the caller's answers with an active biometric choice."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     responses = mgr.list_responses(
         session_id=session_id,
         user_id=user_id,
@@ -383,6 +392,7 @@ def list_questionnaire_responses(
     }
 
 
+@router.post("/questionnaires/submit", name="submit_questionnaire")
 @router.post("/questionnaires/responses")
 def submit_questionnaire_response(
     req: SubmitQuestionnaireRequest,
@@ -390,15 +400,17 @@ def submit_questionnaire_response(
     db: Session = Depends(get_db),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    """Record a completed questionnaire response for the authenticated caller."""
-    ensure_orm_user(db, user_id)
-    response = mgr.submit(
-        template_id=req.template_id,
-        responses=req.responses,
-        session_id=req.session_id,
-        user_id=user_id,
-        timing=req.timing,
-    )
+    """Record answers for the signed-in account only after explicit biometric consent."""
+    with response_lock(user_id):
+        require_biometric_choice(user_id)
+        ensure_orm_user(db, user_id)
+        response = mgr.submit(
+            template_id=req.template_id,
+            responses=req.responses,
+            session_id=req.session_id,
+            user_id=user_id,
+            timing=req.timing,
+        )
     return _questionnaire_response_payload(response)
 
 
@@ -408,7 +420,8 @@ def recommended_questionnaire_battery(
     user_id: str = Depends(get_current_user_id),
     mgr: ORMQuestionnaireManager = Depends(_questionnaire),
 ) -> Any:
-    """Return the recommended questionnaire battery for the requested timing."""
+    """Use the caller's recent answers to recommend a battery with biometric consent."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return mgr.recommend_battery(user_id, session_id)
 
 
@@ -429,25 +442,6 @@ def get_questionnaire(
     }
 
 
-@router.post("/questionnaires/submit")
-def submit_questionnaire(
-    req: SubmitQuestionnaireRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: Session = Depends(get_db),
-    mgr: ORMQuestionnaireManager = Depends(_questionnaire),
-) -> Any:
-    """Submit questionnaire answers and return the scored response record."""
-    ensure_orm_user(db, user_id)
-    qr = mgr.submit(
-        template_id=req.template_id,
-        responses=req.responses,
-        session_id=req.session_id,
-        user_id=user_id,
-        timing=req.timing,
-    )
-    return _questionnaire_response_payload(qr)
-
-
 @router.get("/questionnaires/responses/{session_id}")
 def get_session_responses(
     session_id: str,
@@ -456,6 +450,7 @@ def get_session_responses(
 ) -> Any:
     # Scope to the caller's own responses — a foreign session_id filters down to an
     # empty list (no 404 existence oracle), mirroring list_questionnaire_responses.
-    """Return the caller's questionnaire responses associated with a session."""
+    """Return the consenting caller's responses associated with a session."""
+    require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     responses = mgr.list_responses(session_id=session_id, user_id=user_id)
     return [_questionnaire_response_payload(r) for r in responses]

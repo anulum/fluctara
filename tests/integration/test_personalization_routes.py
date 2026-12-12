@@ -17,13 +17,11 @@ never module state.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -70,84 +68,11 @@ def _fresh_client() -> TestClient:
     return c
 
 
-@dataclass
-class _QuestionnaireResponse:
-    id: str
-    template_id: str
-    session_id: str | None
-    timing: object
-    responses: dict[str, object]
-    submitted_at: str
-    user_id: str | None
-
-
-class _QuestionnaireManagerStub:
-    def __init__(self, _db: object | None = None) -> None:
-        self.responses: list[_QuestionnaireResponse] = []
-
-    def submit(
-        self,
-        template_id: str,
-        responses: dict[str, object],
-        session_id: str | None = None,
-        user_id: str | None = None,
-        timing: object | None = None,
-    ) -> _QuestionnaireResponse:
-        row = _QuestionnaireResponse(
-            id=f"qr_{len(self.responses) + 1}",
-            template_id=template_id,
-            session_id=session_id,
-            timing=timing or "pre",
-            responses=responses,
-            submitted_at=f"2026-04-21T03:33:{len(self.responses):02d}Z",
-            user_id=user_id,
-        )
-        self.responses.append(row)
-        return row
-
-    def list_responses(
-        self,
-        session_id: str | None = None,
-        user_id: str | None = None,
-        template_id: str | None = None,
-        limit: int = 100,
-    ) -> list[_QuestionnaireResponse]:
-        rows = [
-            row
-            for row in self.responses
-            if (session_id is None or row.session_id == session_id)
-            and (user_id is None or row.user_id == user_id)
-            and (template_id is None or row.template_id == template_id)
-        ]
-        return rows[:limit]
-
-    def recommend_battery(
-        self, user_id: str | None = None, session_id: str | None = None
-    ) -> dict[str, object]:
-        rows = self.list_responses(session_id=session_id, user_id=user_id)
-        template_ids = {row.template_id for row in rows}
-        if not rows:
-            battery = ["pre_session_v1", "post_session_v1"]
-            reason = "default pre/post battery"
-        elif template_ids == {"pre_session_v1"}:
-            battery = ["post_session_v1"]
-            reason = "post-session follow-up missing"
-        elif template_ids == {"post_session_v1"}:
-            battery = ["pre_session_v1"]
-            reason = "pre-session baseline missing"
-        else:
-            battery = ["pre_session_v1", "post_session_v1"]
-            reason = "standard pre/post battery"
-        return {
-            "user_id": user_id,
-            "session_id": session_id,
-            "response_count": len(rows),
-            "battery": [
-                {"id": template_id, "name": template_id, "timing": "pre", "question_count": 0}
-                for template_id in battery
-            ],
-            "reason": reason,
-        }
+@pytest.fixture
+def questionnaire_client(grant_biometrics: Callable[[str], None]) -> TestClient:
+    """Use the isolated ORM with the same signed-in subject as the consent record."""
+    grant_biometrics("test")
+    return _fresh_client()
 
 
 def test_personalize_default() -> None:
@@ -567,17 +492,19 @@ def test_questionnaire_by_id_missing_returns_404() -> None:
         assert body == {"detail": "Not found"}
 
 
-def test_session_responses_unknown_session_is_empty_not_404() -> None:
-    # An unknown session_id yields an empty list scoped to the caller — never a
-    # 404 that would confirm/deny another user's session (no existence oracle).
-    client = _fresh_client()
+def test_session_responses_unknown_session_is_empty_not_404(
+    questionnaire_client: TestClient,
+) -> None:
+    """An unknown session returns an empty list without disclosing its existence."""
+    client = questionnaire_client
     resp = client.get("/api/v1/personalization/questionnaires/responses/no-such-session")
     assert resp.status_code == 200
     assert resp.json() == []
 
 
-def test_questionnaire_submit_and_retrieve() -> None:
-    client = _fresh_client()
+def test_questionnaire_submit_and_retrieve(questionnaire_client: TestClient) -> None:
+    """A consenting caller can persist a baseline through the submit alias."""
+    client = questionnaire_client
     submit_resp = client.post(
         "/api/v1/personalization/questionnaires/submit",
         json={
@@ -590,12 +517,9 @@ def test_questionnaire_submit_and_retrieve() -> None:
     assert qr_id is not None
 
 
-def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch: MonkeyPatch) -> None:
-    import fluctara.api.v1.personalization as personalization_module
-
-    stub = _QuestionnaireManagerStub()
-    monkeypatch.setattr(personalization_module, "ORMQuestionnaireManager", lambda _db=None: stub)
-    client = _fresh_client()
+def test_questionnaire_responses_roundtrip_and_filtering(questionnaire_client: TestClient) -> None:
+    """A committed response is returned under the account that sent it."""
+    client = questionnaire_client
     submit_resp = client.post(
         "/api/v1/personalization/questionnaires/responses",
         json={
@@ -618,13 +542,10 @@ def test_questionnaire_responses_roundtrip_and_filtering(monkeypatch: MonkeyPatc
 
 
 def test_questionnaire_responses_filters_and_recommended_battery(
-    monkeypatch: MonkeyPatch,
+    questionnaire_client: TestClient,
 ) -> None:
-    import fluctara.api.v1.personalization as personalization_module
-
-    stub = _QuestionnaireManagerStub()
-    monkeypatch.setattr(personalization_module, "ORMQuestionnaireManager", lambda _db=None: stub)
-    client = _fresh_client()
+    """Recommendations adapt to the last committed questionnaire."""
+    client = questionnaire_client
     empty = client.get("/api/v1/personalization/questionnaires/responses")
     assert empty.status_code == 200
     assert empty.json()["count"] == 0
@@ -635,7 +556,7 @@ def test_questionnaire_responses_filters_and_recommended_battery(
     assert body["response_count"] == 0
     assert [item["id"] for item in body["battery"]] == ["pre_session_v1", "post_session_v1"]
 
-    client.post(
+    posted = client.post(
         "/api/v1/personalization/questionnaires/responses",
         json={
             "template_id": "pre_session_v1",
@@ -643,6 +564,7 @@ def test_questionnaire_responses_filters_and_recommended_battery(
         },
     )
 
+    assert posted.status_code == 200
     filtered = client.get(
         "/api/v1/personalization/questionnaires/responses",
         params={"template_id": "pre_session_v1"},
@@ -664,10 +586,14 @@ def test_questionnaire_responses_rejects_invalid_limit() -> None:
     assert resp.status_code == 422
 
 
-def test_questionnaire_responses_finish_within_budget() -> None:
-    client = _fresh_client()
+def test_questionnaire_responses_finish_within_budget(questionnaire_client: TestClient) -> None:
+    """Both authorised reads must succeed within the combined budget."""
+    client = questionnaire_client
     start = time.perf_counter()
-    client.get("/api/v1/personalization/questionnaires/responses")
-    client.get("/api/v1/personalization/questionnaires/recommended-battery")
+    history = client.get("/api/v1/personalization/questionnaires/responses")
+    battery = client.get("/api/v1/personalization/questionnaires/recommended-battery")
     elapsed = time.perf_counter() - start
+    assert history.status_code == battery.status_code == 200
+    assert history.json() == {"count": 0, "responses": []}
+    assert battery.json()["response_count"] == 0
     assert elapsed < perf_budget(3.0), f"questionnaire routes took {elapsed:.2f}s"

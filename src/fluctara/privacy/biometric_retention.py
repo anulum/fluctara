@@ -98,6 +98,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.api.v1.evs:forget_evs_readings",
     "fluctara.closedloop.provider:forget_coordinator",
     "fluctara.sessions.registry:forget_orchestrator",
+    # Pre- and post-session self-reports, including unlinked questionnaire answers.
+    "fluctara.personalization.orm_questionnaire:forget_questionnaire_responses",
     # Account wellness reports and their metadata in the v1 series and v3 memory store.
     "fluctara.privacy.wellness_reports:forget_wellness_reports",
     # Voice analysis: the measured voice biomarkers of every analysed recording.

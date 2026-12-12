@@ -127,7 +127,7 @@ recording samples, the HRV coherence logs of assessment sessions, and the
 beat windows and coherence of breath-pacer sessions and tests, the heart rate,
 HRV, coherence and biofeedback sent to the legacy compatibility sockets
 (``/ws/biometrics``, ``/ws/adaptation``, ``/ws/audio``), the EVS values,
-band powers and HRV metrics of clinical outcomes, the account's recorded wellness series and its compatibility ratings in the serving process, the voice biomarker history
+band powers and HRV metrics of clinical outcomes, personal questionnaire responses with or without a session ID, the account's recorded wellness series and its compatibility ratings in the serving process, the voice biomarker history
 of ``/api/v1/voiceai``, notifications that keep a key named like a body
 reading (fired alerts, sent context, metadata or template variables), such
 metrics in ``/api/v3/ai-gen`` outcomes (the rating stays), and

@@ -194,8 +194,15 @@ Generate personalised protocol parameters based on user profiles, validate audio
 | POST   | `/contraindications`                     | `ContraindicationRequest`    | Check a set of medical conditions for contraindications. Pass a dict of `{condition: bool}` flags. Returns `safe` flag and any `warnings` about parameter restrictions.                                                                                                                                                                    |
 | GET    | `/questionnaires`                        | ---                          | List available questionnaire templates. Returns ID, name, timing (pre/post/both), and question count for each template.                                                                                                                                                                                                                    |
 | GET    | `/questionnaires/{template_id}`          | ---                          | Retrieve a full questionnaire template including all questions with types, options, and validation rules. 404 if not found.                                                                                                                                                                                                                |
-| POST   | `/questionnaires/submit`                 | `SubmitQuestionnaireRequest` | Submit questionnaire responses. Provide `template_id`, `responses` dict, and optional `session_id` and `user_id` to bind the submission.                                                                                                                                                                                                   |
-| GET    | `/questionnaires/responses/{session_id}` | ---                          | Retrieve all questionnaire responses linked to a session.                                                                                                                                                                                                                                                                                  |
+| POST   | `/questionnaires/submit`                 | `SubmitQuestionnaireRequest` | Save answers with a template ID, responses and optional session ID and timing. |
+| POST   | `/questionnaires/responses`              | `SubmitQuestionnaireRequest` | Save answers under the same consent and ownership rules. |
+| GET    | `/questionnaires/responses`              | ---                          | Read your answers. Filter by session ID or template ID and limit the result to 1–500 rows. |
+| GET    | `/questionnaires/responses/{session_id}` | ---                          | Read your answers for one session. A session with no answers of yours returns an empty list. |
+| GET    | `/questionnaires/recommended-battery`    | ---                          | Recommend pre/post templates from up to 20 recent answers, optionally for one session. |
+
+**Questionnaire consent.** You can browse templates without granting biometric consent. Saving personal answers requires an explicit `PUR-BIOMETRIC` choice. Both submission paths use the signed-in account. A session ID links answers and may be shared across accounts. It never selects another person's records.
+
+History and the recommended battery require permission to use stored answers. A missing or withdrawn choice returns HTTP 403. Withdrawing the choice removes the account's linked and unlinked answers. Granting it again starts with empty history and the default pre/post battery. This choice does not enrol anyone in a study.
 
 ### Request Models
 
@@ -229,10 +236,9 @@ Generate personalised protocol parameters based on user profiles, validate audio
 
 ``` json
 {
-  "template_id": "pre_session_anxiety",
-  "responses": {"q1": 4, "q2": 3, "q3": "moderate"},
-  "session_id": "sess_abc123",
-  "user_id": "user_42"
+  "template_id": "pre_session_v1",
+  "responses": {"mood_baseline": 7},
+  "session_id": "sess_abc123"
 }
 ```
 
@@ -412,7 +418,7 @@ Until 2026-11-19 supplied EEG was taken without checking the choice.
 | Advanced AI ORM model store | `src/fluctara/advancedai/orm_models.py`           |
 | Personalisation routes      | `src/fluctara/api/v1/personalization.py`          |
 | Resonance profile builder   | `src/fluctara/personalization/profile_builder.py` |
-| Questionnaire manager       | `src/fluctara/personalization/questionnaire.py`   |
+| Questionnaire manager       | `src/fluctara/personalization/orm_questionnaire.py`   |
 | Research parameters         | `src/fluctara/personalization/research_params.py` |
 | Predictive routes           | `src/fluctara/api/v1/predictive.py`               |
 | Predictive ORM store        | `src/fluctara/predictive/orm_store.py`            |
