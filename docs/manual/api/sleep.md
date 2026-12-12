@@ -10,6 +10,28 @@ See the [Sleep and dream journal guide](../userguide/sleep-journal.md) for the
 complete recording workflow, uncertain-write readback and bounded private download. Advanced-sleep audio
 rendering is a separate API and is not controlled by these recording routes.
 
+## Sleep debt from a supplied history
+
+The standalone calculation uses `POST /api/v3/advanced-sleep/debt/calculate`.
+Send a JSON list of nights in chronological order. Sign in for every request.
+Before sending a non-empty list, obtain the account's explicit `PUR-BIOMETRIC`
+choice. Without it, the API returns HTTP 403. An empty list returns a zero-day
+result and an empty plan without asking for that choice.
+
+For each entry, `hours` is a number from 0 to 24 and `quality` is a multiplier
+from 0 to 1. Both endpoints are inclusive. The defaults for omitted fields are
+7 hours and a multiplier of 1. Numeric strings are accepted. A boolean, a null
+value, a non-finite number or an out-of-range value returns HTTP 400.
+
+The calculation multiplies hours by quality and uses the last seven entries
+in list order, or all entries for a shorter list. It compares their sum with
+an eight-hour reference per entry. The optional `date` does not reorder the
+list. For example, `[{"hours": 5, "quality": 0.8}]` gives four effective hours
+and a four-hour estimated shortfall. This is an illustrative calculation based
+on reported values. The service keeps no history between requests. It does
+not read or change the separate sleep journal. Withdrawing consent blocks
+later submissions of personal history.
+
 ## Record provenance and unavailable values
 
 New records carry `measurement_source: "user_report"`. Unlabelled historical

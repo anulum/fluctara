@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.sleep import sleep_audio
 from fluctara.sleep.advanced_sleep_compat import (
@@ -358,13 +359,14 @@ def calculate_sleep_debt(
     sleep_history: list[dict[str, Any]] = Body(...),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return the sleep debt of the last seven entries and a recovery plan."""
+    """Estimate sleep debt from up to seven recent, self-reported nights.
+
+    Non-empty histories require the caller's explicit biometric consent. An empty
+    list contains no personal report. Each calculation uses only this request.
+    """
+    if sleep_history:
+        require_biometric_choice(user_id)
     try:
         return _service().calculate_sleep_debt(sleep_history)
-    except (ValueError, TypeError) as exc:
-        # Each entry's hours/quality are coerced with float(); a non-numeric
-        # string (ValueError) or null (TypeError) is a client error, not a 500.
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid sleep_history: 'hours' and 'quality' must be numeric",
-        ) from exc
+    except (ValueError, TypeError, OverflowError):
+        raise HTTPException(400, "Sleep hours must be 0 to 24 and quality 0 to 1.") from None

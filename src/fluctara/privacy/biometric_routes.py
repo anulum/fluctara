@@ -242,6 +242,7 @@ _WELLNESS_REPORTS: frozenset[Operation] = frozenset(
 
 GATED: frozenset[Operation] = frozenset(
     {
+        ("POST", "/api/v3/advanced-sleep/debt/calculate"),
         *_QUESTIONNAIRE_RESPONSES,
         *_WELLNESS_REPORTS,
         ("POST", "/api/v1/voiceai/twin"),
@@ -377,6 +378,9 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
+        ("POST", "/api/v3/advanced-sleep/debt/calculate"): (
+            "A non-empty history supplies personal sleep hours and quality in free-form entries."
+        ),
         **dict.fromkeys(
             _QUESTIONNAIRE_RESPONSES,
             "Personal answers in free-form mappings and history used to select a battery.",
@@ -700,7 +704,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v2/phase14/session/start-custom"): _FF_PROTOCOL,
         ("POST", "/api/v2/research-export/consent/record"): _FF_METADATA,
         ("POST", "/api/v3/advanced-ai/coach/chat"): _FF_CONVERSATION,
-        ("POST", "/api/v3/advanced-sleep/debt/calculate"): _FF_SELF_REPORT,
         ("POST", "/api/v3/advanced-sleep/session"): _FF_PROTOCOL,
         ("POST", "/api/v3/ai-gen/generate"): _FF_CONVERSATION,
         ("POST", "/api/v3/ai-gen/generate/from-template"): _FF_CONVERSATION,

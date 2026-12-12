@@ -61,6 +61,16 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _night_value(value: Any, maximum: float) -> float:
+    """Parse a nonnegative quantity, rejecting flags, non-finite values and excesses."""
+    if isinstance(value, bool):
+        raise ValueError("Expected a numeric quantity")
+    number = float(value)
+    if not 0 <= number <= maximum:
+        raise ValueError("Night value outside the supported range")
+    return number
+
+
 class SleepDebtCalculator:
     """Accumulate nights of sleep and derive debt and a recovery plan."""
 
@@ -287,13 +297,17 @@ class AdvancedSleepCompatService:
         return {"protocol": "default", "description": "Default relaxation"}
 
     def calculate_sleep_debt(self, sleep_history: list[dict[str, Any]]) -> dict[str, Any]:
-        """Return the debt of a history of nights and the plan to recover it."""
+        """Estimate debt for this request alone, weighting nightly hours by quality.
+
+        Hours range from 0 to 24 and quality from 0 to 1 inclusive. The tracker
+        and all supplied dates are local to this call.
+        """
         tracker = SleepDebtCalculator()
         for entry in sleep_history:
             tracker.log_sleep(
                 date=str(entry.get("date", _now().date().isoformat())),
-                hours_slept=float(entry.get("hours", 7)),
-                quality_score=float(entry.get("quality", 1.0)),
+                hours_slept=_night_value(entry.get("hours", 7), 24),
+                quality_score=_night_value(entry.get("quality", 1.0), 1),
             )
         debt = tracker.calculate_sleep_debt()
         return {

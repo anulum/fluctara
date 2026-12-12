@@ -14,7 +14,7 @@ with the service rendering at 1 kHz, so the shortest admitted renders stay small
 from __future__ import annotations
 
 import struct
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 import fluctara.sleep.advanced_sleep_compat as sleep_module
 from fluctara.api.v1.advancedsleepcompat import SleepSessionRequest
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.sleep.advanced_sleep_compat import (
     AdvancedSleepCompatService,
     get_advanced_sleep_compat_service,
@@ -31,6 +32,7 @@ from fluctara.sleep.advanced_sleep_compat import (
 from fluctara.sleep.sleep_audio import SleepStage, frames_for_hours
 
 _BASE = "/api/v3/advanced-sleep"
+_DEBT = f"{_BASE}/debt/calculate"
 _RATE = 1_000
 
 
@@ -133,10 +135,13 @@ def test_unknown_chronotype_protocol_is_a_bad_request(client: TestClient) -> Non
     )
 
 
-def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(client: TestClient) -> None:
+def test_advanced_sleep_routes_calculate_sleep_debt_and_recovery(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Two short nights leave 7.7 hours of moderate debt."""
+    grant_biometrics("test_user")
     debt = client.post(
-        "/api/v3/advanced-sleep/debt/calculate",
+        _DEBT,
         json=[
             {"date": "2026-01-30", "hours": 6, "quality": 0.8},
             {"date": "2026-01-31", "hours": 5, "quality": 0.7},
@@ -257,15 +262,18 @@ def test_service_refuses_a_sample_rate_that_cannot_carry_sleep_audio() -> None:
     assert AdvancedSleepCompatService().sample_rate == 44_100
 
 
-def test_sleep_debt_empty_minimal_and_severe_paths(client: TestClient) -> None:
+def test_sleep_debt_empty_minimal_and_severe_paths(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """No nights mean minimal debt; eight four-hour nights count the last seven as severe."""
-    empty = client.post("/api/v3/advanced-sleep/debt/calculate", json=[])
+    grant_biometrics("test_user")
+    empty = client.post(_DEBT, json=[])
     assert empty.status_code == 200
     assert empty.json()["debt"]["debt_severity"] == "minimal"
     assert empty.json()["recovery_plan"] == []
 
     severe = client.post(
-        "/api/v3/advanced-sleep/debt/calculate",
+        _DEBT,
         json=[{"date": f"2026-02-{day:02d}", "hours": 4, "quality": 1.0} for day in range(1, 9)],
     )
     assert severe.status_code == 200
@@ -299,19 +307,94 @@ def test_chronotype_protocol_is_time_and_goal_sensitive(
     assert result["protocol"] == expected
 
 
-def test_debt_calculate_rejects_non_numeric_hours(client: TestClient) -> None:
+def test_debt_calculate_rejects_non_numeric_hours(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """A non-numeric ``hours`` coerced with ``float()`` is a client error (400), not a 500."""
+    grant_biometrics("test_user")
     r = client.post(
-        "/api/v3/advanced-sleep/debt/calculate",
+        _DEBT,
         json=[{"date": "2026-01-30", "hours": "not-a-number", "quality": 0.8}],
     )
     assert r.status_code == 400
 
 
-def test_debt_calculate_rejects_null_quality(client: TestClient) -> None:
+def test_debt_calculate_rejects_null_quality(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """A null ``quality`` raises TypeError inside ``float()``; it is a 400, not a 500."""
+    grant_biometrics("test_user")
     r = client.post(
-        "/api/v3/advanced-sleep/debt/calculate",
+        _DEBT,
         json=[{"date": "2026-01-30", "hours": 6, "quality": None}],
     )
     assert r.status_code == 400
+
+
+def test_sleep_history_requires_the_callers_explicit_choice(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """A non-empty history requires consent before calculation or numeric validation."""
+    user = "rest-night"
+    headers = {"Authorization": f"Bearer {create_token(user, get_auth_secret())}"}
+    grant_biometrics("other-night")
+    other_purpose = client.post(
+        "/api/v1/privacy/consent",
+        headers=headers,
+        json={"purpose": "PUR-PERSONALISE", "granted": True},
+    )
+    assert other_purpose.status_code == 200
+    nights = [{"hours": 5, "quality": 0.8}]
+    for history in (nights, [{"hours": "invalid"}], [{"note": "personal"}]):
+        denied = client.post(_DEBT, json=history, headers=headers)
+        assert denied.status_code == 403
+        detail = denied.json()["detail"]
+        assert detail["reason"] == "missing_grant"
+        assert detail["purpose"] == "PUR-BIOMETRIC"
+        assert detail["code"] == "privacy_choice_required"
+
+    empty = client.post(_DEBT, json=[], headers=headers)
+    assert empty.status_code == 200
+    assert empty.json()["debt"]["period_days"] == 0
+    grant_biometrics(user)
+    result = client.post(_DEBT, json=nights, headers=headers)
+    assert result.status_code == 200
+    assert result.json()["debt"]["actual_hours"] == 4.0
+    assert result.json()["debt"]["debt_hours"] == 4.0
+    withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", headers=headers)
+    assert withdrawn.json() == {"withdrawn": True}
+    refused = client.post(_DEBT, json=nights, headers=headers)
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["reason"] == "withdrawn"
+    assert client.post(_DEBT, json=[], headers=headers).json() == empty.json()
+
+    grant_biometrics(user)
+    fresh = client.post(_DEBT, json=[{"hours": "8", "quality": "1"}], headers=headers)
+    assert fresh.status_code == 200
+    assert fresh.json()["debt"]["period_days"] == 1
+    assert fresh.json()["debt"]["debt_hours"] == 0.0
+    assert fresh.json()["recovery_plan"] == []
+
+
+def test_sleep_history_refuses_impossible_nights(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Return a stable client error without echoing invalid personal values."""
+    grant_biometrics("test_user")
+    for entry in (
+        {"hours": -1},
+        {"hours": 24.1},
+        {"hours": False},
+        {"hours": "NaN"},
+        {"hours": 10**350},
+        {"quality": "inf"},
+        {"quality": True},
+        {"quality": -0.1},
+        {"quality": 1.1},
+    ):
+        reply = client.post(_DEBT, json=[entry])
+        assert reply.status_code == 400, entry
+        assert reply.json() == {"detail": "Sleep hours must be 0 to 24 and quality 0 to 1."}
+    bounds = client.post(_DEBT, json=[{"hours": 0, "quality": 0}, {"hours": 24, "quality": 1}])
+    assert bounds.status_code == 200
+    assert bounds.json()["debt"]["actual_hours"] == 24.0
