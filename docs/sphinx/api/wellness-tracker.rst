@@ -70,6 +70,17 @@ Endpoints
      - ``/consents/{id}``
      - Withdraw one consent: it stops further imports and deletes nothing, and the answer says so and names the erasure route.
 
+Time windows
+------------
+
+Use an ISO 8601 timestamp with Z or a numeric offset for ``since`` and ``until``. An
+invalid timestamp or missing offset returns 400. Both bounds include the instant they
+name. For example, ``02:45+02:00`` occurs before ``02:15+01:00`` on the same date.
+
+The tracker orders stored and journal observations by start instant before applying
+``limit``. It preserves the original offsets. Trends accept the same inclusive ``since``
+filter. The ``today`` route includes local midnight and excludes the next midnight.
+
 Records the tracker shows but does not own
 ------------------------------------------
 

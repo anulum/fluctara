@@ -28,8 +28,11 @@ able to fill the store on one person's behalf.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime
+from heapq import nlargest
+from itertools import chain
+from operator import itemgetter
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -47,6 +50,7 @@ from fluctara.health_data.observations import (
     Provenance,
     build_observation,
     dedupe_key,
+    parse_moment,
 )
 
 MAX_OBSERVATIONS_PER_ACCOUNT = 50_000
@@ -252,9 +256,8 @@ class HealthDataStore(PersistentEngineMixin):
         return None
 
     def _all_observations(self, user_id: str) -> list[dict[str, Any]]:
-        """Return every observation the account holds, newest start first."""
-        records = self._list_entities("observation", user_id, limit=MAX_OBSERVATIONS_PER_ACCOUNT)
-        return sorted(records, key=lambda r: str(r.get("started_at", "")), reverse=True)
+        """Return the account's stored observations without reading other sources."""
+        return self._list_entities("observation", user_id, limit=MAX_OBSERVATIONS_PER_ACCOUNT)
 
     def list_observations(
         self,
@@ -264,27 +267,31 @@ class HealthDataStore(PersistentEngineMixin):
         since: str | None = None,
         until: str | None = None,
         limit: int = 200,
+        projected: Iterable[dict[str, Any]] = (),
     ) -> list[dict[str, Any]]:
-        """Return the account's observations, newest first, filtered by type and window.
+        """Select by inclusive start instants and return the newest observations first.
 
-        ``since`` and ``until`` are compared against each observation's start as ISO 8601
-        strings, which order the same way as the moments they encode while every stored value
-        carries an offset.
+        The caller may supply this same account's read-only journal projections. Apply
+        one window and one page limit across both sources, preserving original offsets.
+        Invalid or offset-free bounds raise ObservationRefused even on an empty account.
         """
+        lower = parse_moment(since, "since") if since is not None else None
+        upper = parse_moment(until, "until") if until is not None else None
         wanted = set(types) if types else None
-        selected: list[dict[str, Any]] = []
-        for record in self._all_observations(user_id):
-            if wanted is not None and record.get("type") not in wanted:
-                continue
-            started = str(record.get("started_at", ""))
-            if since is not None and started < since:
-                continue
-            if until is not None and started > until:
-                continue
-            selected.append(record)
-            if len(selected) >= limit:
-                break
-        return selected
+
+        def matches() -> Iterator[tuple[datetime, dict[str, Any]]]:
+            """Parse each matching start once and keep only page-sized sorting state."""
+            for record in chain(self._all_observations(user_id), projected):
+                if wanted is not None and record["type"] not in wanted:
+                    continue
+                started = parse_moment(record["started_at"], "started_at")
+                if lower is not None and started < lower:
+                    continue
+                if upper is not None and started > upper:
+                    continue
+                yield started, record
+
+        return [record for _, record in nlargest(limit, matches(), key=itemgetter(0))]
 
     def get_observation(self, user_id: str, observation_id: str) -> dict[str, Any] | None:
         """Return one observation of the account, or ``None`` when it holds no such record."""

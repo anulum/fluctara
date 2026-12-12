@@ -195,7 +195,7 @@ class ObservationRefused(ValueError):
     """An observation cannot be recorded as given, and the message says why."""
 
 
-def _parse_moment(value: str, field: str) -> datetime:
+def parse_moment(value: str, field: str) -> datetime:
     """Parse one ISO 8601 moment that carries a time zone offset."""
     try:
         moment = datetime.fromisoformat(value)
@@ -304,9 +304,9 @@ def build_observation(
     if entry is None:
         raise ObservationRefused(f"unknown observation type: {type_id}")
 
-    started = _parse_moment(started_at, "started_at")
-    recorded = _parse_moment(recorded_at, "recorded_at")
-    ended = _check_window(entry, started, _parse_moment(ended_at, "ended_at") if ended_at else None)
+    started = parse_moment(started_at, "started_at")
+    recorded = parse_moment(recorded_at, "recorded_at")
+    ended = _check_window(entry, started, parse_moment(ended_at, "ended_at") if ended_at else None)
     horizon = datetime.now(UTC) + MAX_CLOCK_SKEW
     if started > horizon or recorded > horizon:
         raise ObservationRefused("an observation cannot be timed in the future")

@@ -9,14 +9,26 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, insert
 
-from fluctara.health_data.observations import OBSERVATION_TYPES
+from fluctara.db import field_seal
+from fluctara.db.engine import get_session
+from fluctara.db.orm.shared import GenericStore
+from fluctara.health_data.observations import OBSERVATION_TYPES, Provenance, build_observation
+from fluctara.health_data.store import (
+    MAX_CONSENTS_PER_ACCOUNT,
+    MAX_OBSERVATIONS_PER_ACCOUNT,
+    HealthDataStore,
+)
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -42,14 +54,9 @@ def _as(client: TestClient, account: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_token(_account(account), _AUTH_SECRET)}"}
 
 
-def _moment(hours_ago: float = 0.0, zone: str = "+02:00") -> str:
+def _moment(hours_ago: float = 0.0) -> str:
     """Return an ISO 8601 moment that far in the past, carrying an offset."""
-    when = datetime.now(UTC) - timedelta(hours=hours_ago)
-    return (
-        when.astimezone(UTC).isoformat().replace("+00:00", "+00:00")
-        if zone == "utc"
-        else (when.astimezone(UTC).isoformat())
-    )
+    return (datetime.now(UTC) - timedelta(hours=hours_ago)).isoformat()
 
 
 def _record(client: TestClient, account: str, **body: Any) -> Any:
@@ -58,6 +65,8 @@ def _record(client: TestClient, account: str, **body: Any) -> Any:
 
 
 class TestTypes:
+    """The catalogue describes every accepted observation type."""
+
     def test_types_publish_unit_bounds_and_direction(self, app_client: TestClient) -> None:
         """Every type the store accepts is published with what a caller needs to send one."""
         body = app_client.get("/api/v1/health-data/types", headers=_as(app_client, "types")).json()
@@ -74,6 +83,8 @@ class TestTypes:
 
 
 class TestSelfReport:
+    """Reports carry validated measurements and provenance."""
+
     def test_a_recorded_value_carries_where_it_came_from(self, app_client: TestClient) -> None:
         """A self-reported observation names its provenance and what permits keeping it."""
         answer = _record(app_client, "alice", type="mood", started_at=_moment(1), value=7.0)
@@ -151,6 +162,8 @@ class TestSelfReport:
 
 
 class TestOwnership:
+    """Only the owner may read or change a record."""
+
     def test_one_account_never_sees_another(self, app_client: TestClient) -> None:
         """Observations, reads and deletes are the caller's own."""
         mine = _record(app_client, "owner", type="energy", started_at=_moment(2), value=6.0).json()
@@ -201,6 +214,8 @@ class TestOwnership:
 
 
 class TestToday:
+    """Calendar days follow the requested time zone."""
+
     def test_the_day_is_the_callers_day(self, app_client: TestClient) -> None:
         """Today runs from local midnight to local midnight in the zone the caller names."""
         _record(app_client, "day", type="mood", started_at=_moment(1), value=5.0)
@@ -249,6 +264,8 @@ class TestToday:
 
 
 class TestTrends:
+    """Directions and sample counts reflect the selected metric."""
+
     def test_a_trend_is_worded_by_the_types_direction(self, app_client: TestClient) -> None:
         """Rising stress is worded as declining, as it is everywhere else in the product."""
         for index, value in enumerate((2.0, 4.0, 6.0, 8.0)):
@@ -289,6 +306,8 @@ class TestTrends:
 
 
 class TestConsent:
+    """Source permissions can be granted and withdrawn."""
+
     def test_a_consent_names_its_source_and_scope(self, app_client: TestClient) -> None:
         """Granting records the source, the types and when it was granted."""
         answer = app_client.post(
@@ -364,6 +383,67 @@ class TestConsent:
 
 
 class TestFiltering:
+    """Windows select observations by type and start instant."""
+
+    def test_repeated_hour_order_and_bounds(self, app_client: TestClient) -> None:
+        """The second occurrence of 02:15 follows the first 02:45 when clocks go back."""
+        headers = _as(app_client, "fold")
+        path = "/api/v1/health-data/observations"
+        earlier = "2025-10-26T02:45:00+02:00"
+        later = "2025-10-26T02:15:00+01:00"
+        for stamp, value in ((earlier, 2), (later, 8)):
+            assert (
+                _record(app_client, "fold", type="mood", started_at=stamp, value=value).status_code
+                == 201
+            )
+        newest = app_client.get(path, headers=headers, params={"limit": 1}).json()
+        assert [row["started_at"] for row in newest["observations"]] == [later]
+        instant = "2025-10-26T00:45:00Z"
+        page = app_client.get(
+            path, headers=headers, params={"since": instant, "until": instant}
+        ).json()
+        assert [row["started_at"] for row in page["observations"]] == [earlier]
+        trend = app_client.get(
+            "/api/v1/health-data/trends/mood", headers=headers, params={"since": instant}
+        ).json()
+        assert trend["sample_size"] == 2
+        assert trend["change_pct"] > 0
+
+    @pytest.mark.parametrize(
+        ("path", "field", "value"),
+        [("observations", "until", "unknown"), ("trends/mood", "since", "2025-10-26T01:00:00")],
+    )
+    def test_invalid_window(
+        self, app_client: TestClient, path: str, field: str, value: str
+    ) -> None:
+        """Bad query bounds are refused even when the caller has no observations."""
+        response = app_client.get(
+            f"/api/v1/health-data/{path}",
+            params={field: value},
+            headers=_as(app_client, "badwindow"),
+        )
+        assert response.status_code == 400
+        assert field in response.json()["detail"]
+
+    def test_today_across_offsets(self, app_client: TestClient) -> None:
+        """Local midnight includes the same instant in UTC and excludes a moment just before."""
+        headers = _as(app_client, "boundary")
+        path = "/api/v1/health-data/today"
+        # Keep the test away from midnight in the requested zone even during a date change.
+        zone = "Pacific/Kiritimati" if 12 <= datetime.now(UTC).hour <= 17 else "Asia/Tokyo"
+        params = {"time_zone": zone}
+        day = app_client.get(path, headers=headers, params=params).json()
+        midnight = datetime.fromisoformat(day["day_start"]).astimezone(UTC)
+        for stamp, value in ((midnight - timedelta(microseconds=1), 3), (midnight, 7)):
+            assert (
+                _record(
+                    app_client, "boundary", type="mood", started_at=stamp.isoformat(), value=value
+                ).status_code
+                == 201
+            )
+        today = app_client.get(path, headers=headers, params=params).json()
+        assert [r["value"] for r in today["by_type"]["mood"]] == [7]
+
     def test_observations_are_filtered_by_type_and_window(self, app_client: TestClient) -> None:
         """A caller can ask for one type within a window and gets only those."""
         _record(app_client, "filter", type="mood", started_at=_moment(48), value=4.0)
@@ -379,22 +459,75 @@ class TestFiltering:
 
 
 class TestLimits:
-    def test_recording_beyond_the_cap_is_refused(
-        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    """The last slot is usable at each account limit."""
+
+    @pytest.fixture(scope="class", autouse=True)
+    @classmethod
+    def quota_accounts(cls) -> Iterator[None]:
+        """Remove only the two quota histories so later suites never scan the large batch."""
+        owners = [_account("capped"), _account("capped_consent")]
+        yield
+        with get_session() as db:
+            db.execute(
+                delete(GenericStore).where(
+                    GenericStore.engine == "health_data", GenericStore.user_id.in_(owners)
+                )
+            )
+            db.commit()
+
+    def test_recording_beyond_the_cap_is_refused(self, app_client: TestClient) -> None:
         """An account at its observation limit is told to delete some, not silently dropped."""
-        monkeypatch.setattr("fluctara.health_data.store.MAX_OBSERVATIONS_PER_ACCOUNT", 1)
+        owner = _account("capped")
+        # Load validated history in batches to avoid 50,000 individual count queries.
+        field_seal.ensure_writable()
+        encode = field_seal.seal if field_seal.phi_seal_enabled() else str
+        start = datetime.now(UTC) - timedelta(days=2)
+        with get_session() as db:
+            for offset in range(0, MAX_OBSERVATIONS_PER_ACCOUNT - 1, 500):
+                rows = []
+                for index in range(offset, min(offset + 500, MAX_OBSERVATIONS_PER_ACCOUNT - 1)):
+                    stamp = (start - timedelta(seconds=index)).isoformat()
+                    record = build_observation(
+                        observation_id=f"obs_{uuid.uuid4().hex[:16]}",
+                        type_id="mood",
+                        provenance=Provenance.SELF_REPORT,
+                        started_at=stamp,
+                        recorded_at=stamp,
+                        value=5.0,
+                    )
+                    rows.append(
+                        dict(
+                            engine="health_data",
+                            entity_type="observation",
+                            entity_id=record["id"],
+                            user_id=owner,
+                            data_json=encode(json.dumps(record)),
+                        )
+                    )
+                db.execute(insert(GenericStore), rows)
+            db.commit()
+            store = HealthDataStore(db)
+            assert store.count_observations(owner) == MAX_OBSERVATIONS_PER_ACCOUNT - 1
+            assert store.get_observation(owner, record["id"]) == record
         first = _record(app_client, "capped", type="mood", started_at=_moment(2), value=5.0)
         assert first.status_code == 201
         second = _record(app_client, "capped", type="mood", started_at=_moment(1), value=6.0)
         assert second.status_code == 409
         assert "delete some" in second.json()["detail"]
+        page = app_client.get(
+            "/api/v1/health-data/observations",
+            headers=_as(app_client, "capped"),
+            params={"limit": 1},
+        ).json()
+        assert [row["id"] for row in page["observations"]] == [first.json()["id"]]
 
-    def test_granting_beyond_the_cap_is_refused(
-        self, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_granting_beyond_the_cap_is_refused(self, app_client: TestClient) -> None:
         """An account at its consent limit is refused with the limit named."""
-        monkeypatch.setattr("fluctara.health_data.store.MAX_CONSENTS_PER_ACCOUNT", 1)
+        with get_session() as db:
+            store = HealthDataStore(db)
+            for _ in range(MAX_CONSENTS_PER_ACCOUNT - 1):
+                store.grant_consent(_account("capped_consent"), source="oura", scope=["mood"])
+            db.commit()
         headers = _as(app_client, "capped_consent")
         first = app_client.post(
             "/api/v1/health-data/consents",
@@ -409,6 +542,8 @@ class TestLimits:
         )
         assert second.status_code == 409
         assert "consent records" in second.json()["detail"]
+        listed = app_client.get("/api/v1/health-data/consents", headers=headers).json()
+        assert listed["count"] == MAX_CONSENTS_PER_ACCOUNT
 
 
 class TestMoodJournalProjection:
@@ -436,6 +571,31 @@ class TestMoodJournalProjection:
         assert mood["provenance"] == "self_report"
         assert mood["source"] == "mood_journal"
         assert mood["projected_from"]["route"] == "/api/v1/therapy/mood/entries"
+
+    def test_journal_and_reports_share_offset_order(self, app_client: TestClient) -> None:
+        """A newer journal entry wins the page even if the earlier report reads later."""
+        headers = _as(app_client, "mixed")
+        path = "/api/v1/health-data/observations"
+        prior = (datetime.now(UTC) - timedelta(hours=1)).astimezone(ZoneInfo("Asia/Tokyo"))
+        assert (
+            _record(
+                app_client, "mixed", type="mood", value=4, started_at=prior.isoformat()
+            ).status_code
+            == 201
+        )
+        assert self._log_mood(app_client, "mixed").status_code == 200
+        page = app_client.get(path, headers=headers, params={"type": "mood", "limit": 1}).json()
+        (latest,) = page["observations"]
+        assert latest["source"] == "mood_journal"
+        exact = (
+            datetime.fromisoformat(latest["started_at"])
+            .astimezone(ZoneInfo("Pacific/Niue"))
+            .isoformat()
+        )
+        bounded = app_client.get(
+            path, headers=headers, params={"type": "mood", "since": exact, "until": exact}
+        ).json()
+        assert bounded["observations"] == [latest]
 
     def test_a_projection_is_not_stored(self, app_client: TestClient) -> None:
         """Nothing is written: the tracker's own store still holds only what was entered there."""

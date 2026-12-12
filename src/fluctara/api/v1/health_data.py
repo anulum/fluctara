@@ -97,29 +97,28 @@ def _projected(therapy: TherapySuite, user_id: str) -> list[dict[str, Any]]:
     return mood_entries_as_observations(therapy.get_mood_entries(user_id, MOOD_PROJECTION_LIMIT))
 
 
-def _merge(
-    stored: list[dict[str, Any]],
-    projected: list[dict[str, Any]],
+def _observations(
+    store: HealthDataStore,
+    therapy: TherapySuite,
+    user_id: str,
     *,
     types: list[str] | None = None,
     since: str | None = None,
     until: str | None = None,
-    limit: int,
+    limit: int = MAX_PAGE,
 ) -> list[dict[str, Any]]:
-    """Return stored and projected observations together, newest first, within the filters."""
-    wanted = set(types) if types else None
-    selected = list(stored)
-    for record in projected:
-        if wanted is not None and record["type"] not in wanted:
-            continue
-        started = str(record["started_at"])
-        if since is not None and started < since:
-            continue
-        if until is not None and started > until:
-            continue
-        selected.append(record)
-    selected.sort(key=lambda record: str(record["started_at"]), reverse=True)
-    return selected[:limit]
+    """Read a single time window across both of the caller's observation sources."""
+    try:
+        return store.list_observations(
+            user_id,
+            types=types,
+            since=since,
+            until=until,
+            limit=limit,
+            projected=_projected(therapy, user_id),
+        )
+    except ObservationRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 class _Body(BaseModel):
@@ -213,16 +212,14 @@ def list_observations(
 ) -> dict[str, Any]:
     """Return the caller's observations, newest first, filtered by type and window.
 
+    Both bounds are inclusive ISO 8601 instants with a required offset. An invalid
+    bound returns 400. Results keep their offsets and are ordered before paging.
+
     Mood-journal entries appear here too, projected on read and marked with where they live;
     they are not copied into this store, so editing one in the journal changes what is shown.
     """
-    records = _merge(
-        store.list_observations(user_id, types=type, since=since, until=until, limit=limit),
-        _projected(therapy, user_id),
-        types=type,
-        since=since,
-        until=until,
-        limit=limit,
+    records = _observations(
+        store, therapy, user_id, types=type, since=since, until=until, limit=limit
     )
     return {"observations": records, "count": len(records)}
 
@@ -273,24 +270,17 @@ def observations_today(
 ) -> dict[str, Any]:
     """Return the caller's observations of today, in the time zone the caller names.
 
-    The day runs from local midnight to local midnight, so an evening entry belongs to the
-    evening's day wherever the caller is; 400 for a time zone this system does not know.
+    The day includes local midnight and excludes the next midnight. An unknown time
+    zone returns 400.
     """
     zone = _zone(time_zone)
     now_local = datetime.now(UTC).astimezone(zone)
-    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
     day_end = day_start + timedelta(days=1)
-    records = _merge(
-        store.list_observations(
-            user_id,
-            since=day_start.isoformat(),
-            until=day_end.isoformat(),
-            limit=MAX_PAGE,
-        ),
-        _projected(therapy, user_id),
-        since=day_start.isoformat(),
-        until=day_end.isoformat(),
-        limit=MAX_PAGE,
+    # The query is inclusive. Step back in UTC so a clock change cannot shift the cutoff.
+    last_instant = day_end.astimezone(UTC) - timedelta(microseconds=1)
+    records = _observations(
+        store, therapy, user_id, since=day_start.isoformat(), until=last_instant.isoformat()
     )
     by_type: dict[str, list[dict[str, Any]]] = {}
     for record in records:
@@ -314,6 +304,9 @@ def observation_trend(
 ) -> dict[str, Any]:
     """Return the trend of one observation type over the caller's own records.
 
+    The inclusive ``since`` bound requires an ISO 8601 instant with an offset.
+    An invalid bound returns 400.
+
     ``trend`` is ``improving``/``declining`` for a type with a direction, ``rising``/``falling``
     for a neutral one, ``stable`` below its significant change, and ``insufficient_data`` with
     fewer than two readings; 400 for a type we do not keep, 409 for one that carries no value.
@@ -326,13 +319,7 @@ def observation_trend(
             status_code=409,
             detail=f"{type_id} carries no metric to trend; it records what happened, not a value",
         )
-    records = _merge(
-        store.list_observations(user_id, types=[type_id], since=since, limit=MAX_PAGE),
-        _projected(therapy, user_id),
-        types=[type_id],
-        since=since,
-        limit=MAX_PAGE,
-    )
+    records = _observations(store, therapy, user_id, types=[type_id], since=since)
     values = [float(r["value"]) for r in reversed(records) if r.get("value") is not None]
     change_pct = fitted_change_pct(values)
     return {
