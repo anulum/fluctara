@@ -13,6 +13,8 @@ import hashlib
 import secrets
 import sqlite3
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -80,23 +82,29 @@ class ConfirmedEmailChange:
     security_epoch: int
 
 
+@contextmanager
+def user_schema_transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """Lock before inspecting the users table, leaving an outer transaction to its owner."""
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    with conn:
+        yield
+
+
+def user_column_names(conn: sqlite3.Connection) -> set[str]:
+    """Match SQLite's ASCII case rules for identifiers, including generated columns."""
+    return {row[0] for row in conn.execute("SELECT lower(name) FROM pragma_table_xinfo('users')")}
+
+
 def ensure_email_change_schema(conn: sqlite3.Connection) -> None:
-    """Add fail-closed identity holds to an existing users database atomically."""
-    started_tx = not conn.in_transaction
-    if started_tx:
-        conn.execute("BEGIN IMMEDIATE")
-    try:
-        columns = {
-            str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
-            for row in conn.execute("PRAGMA table_info(users)").fetchall()
-        }
+    """Add identity holds and change records in the same transaction as the users table."""
+    with user_schema_transaction(conn):
+        columns = user_column_names(conn)
         for name in ("security_epoch", "operator_suspended", "grant_suspended"):
             if name not in columns:
-                try:
-                    conn.execute(f"ALTER TABLE users ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
-                except sqlite3.OperationalError as exc:
-                    if "duplicate column name" not in str(exc).lower():
-                        raise
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
         conn.execute(_CREATE_REQUESTS)
         conn.execute(_CREATE_RESERVATIONS)
         conn.execute(_CREATE_APPROVALS)
@@ -104,12 +112,6 @@ def ensure_email_change_schema(conn: sqlite3.Connection) -> None:
             "CREATE INDEX IF NOT EXISTS idx_email_change_request_user "
             "ON email_change_requests(user_id, consumed_at, expires_at)"
         )
-        if started_tx:
-            conn.commit()
-    except Exception:
-        if started_tx and conn.in_transaction:
-            conn.rollback()
-        raise
 
 
 def email_is_reserved(conn: sqlite3.Connection, email: str) -> bool:

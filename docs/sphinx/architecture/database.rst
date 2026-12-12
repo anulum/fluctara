@@ -545,6 +545,12 @@ gapped, or renumbered sequences fail integrity verification. If the variable
 is unset, the code falls back to ``auth.db`` beside
 ``FLUCTARA_DB_PATH`` for backward compatibility.
 
+When opening an existing SQLite account database, Fluctara reads column names case-
+insensitively. It copies the creation time into ``email_verified_at`` only when adding
+that column to a legacy table. An existing null value keeps the account unverified.
+Account and email-change schema updates commit together. Session rotation and logout
+across all devices also work before the first passkey enrolment.
+
 ``FLUCTARA_BILLING_DB_PATH`` is the configured billing store location reserved
 for durable billing records. Live billing remains blocked until the billing
 engine persists subscriptions, checkout sessions, invoices, grants, and webhook

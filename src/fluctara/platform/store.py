@@ -55,6 +55,7 @@ def _password_hash_is_usable(stored: str) -> bool:
 
 
 def _row_to_user(row: sqlite3.Row) -> User:
+    """Decode a migrated account row using SQLite's case-insensitive column lookup."""
     return User(
         id=row["id"],
         email=row["email"],
@@ -65,9 +66,7 @@ def _row_to_user(row: sqlite3.Row) -> User:
         has_password=_password_hash_is_usable(str(row["password_hash"])),
         tenant_profile=(
             str(row["tenant_profile"]).strip().lower()
-            if "tenant_profile" in set(row.keys())
-            and isinstance(row["tenant_profile"], str)
-            and row["tenant_profile"].strip()
+            if isinstance(row["tenant_profile"], str) and row["tenant_profile"].strip()
             else None
         ),
     )
@@ -81,6 +80,7 @@ def hash_password(password: str) -> str:
 
 
 def _verify_hash(password: str, stored: str) -> bool:
+    """Verify a password against the stored salted hash, rejecting legacy formats."""
     # Only salted PBKDF2 hashes ("salt:dk", produced by hash_password) are valid.
     # A value without the separator is malformed/legacy and must NOT fall back to
     # a weak unsalted SHA-256 comparison.
@@ -100,48 +100,30 @@ _EMAIL_NORMALISATION_USER_VERSION = 1
 
 def _ensure_users_schema(conn: sqlite3.Connection) -> None:
     """Create or migrate the users table atomically across concurrent worker processes."""
-    from fluctara.platform.email_change_records import ensure_email_change_schema
+    from fluctara.platform.email_change_records import (
+        ensure_email_change_schema,
+        user_column_names,
+        user_schema_transaction,
+    )
 
     # Imported where used: the server's import budget keeps this module out of startup.
     from fluctara.platform.erasure_tombstones import ensure_tombstone_schema
 
-    started_tx = not conn.in_transaction
-    if started_tx:
-        conn.execute("BEGIN IMMEDIATE")
-    try:
+    with user_schema_transaction(conn):
         conn.execute(_CREATE_USERS)
-        columns = {
-            str(row["name"] if isinstance(row, sqlite3.Row) else row[1])
-            for row in conn.execute("PRAGMA table_info(users)").fetchall()
-        }
+        columns = user_column_names(conn)
         if "email_verified_at" not in columns:
-            try:
-                conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
-            except sqlite3.OperationalError as exc:
-                if "duplicate column name" not in str(exc).lower():
-                    raise
+            # Backfill only when this transaction actually added the column. An
+            # existing NULL belongs to an account still waiting for verification.
+            conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
             conn.execute(
-                """
-                UPDATE users
-                SET email_verified_at = created_at
-                WHERE email_verified_at IS NULL
-                """
+                "UPDATE users SET email_verified_at = created_at WHERE email_verified_at IS NULL"
             )
         if "tenant_profile" not in columns:
-            try:
-                conn.execute("ALTER TABLE users ADD COLUMN tenant_profile TEXT")
-            except sqlite3.OperationalError as exc:
-                if "duplicate column name" not in str(exc).lower():
-                    raise
+            conn.execute("ALTER TABLE users ADD COLUMN tenant_profile TEXT")
         _migrate_email_normalisation(conn)
         ensure_email_change_schema(conn)
         ensure_tombstone_schema(conn)
-        if started_tx:
-            conn.commit()
-    except Exception:
-        if started_tx and conn.in_transaction:
-            conn.rollback()
-        raise
 
 
 def _migrate_email_normalisation(conn: sqlite3.Connection) -> None:
@@ -206,6 +188,7 @@ class UserStore:
             self._get_conn()
 
     def _get_conn(self) -> sqlite3.Connection:
+        """Open and migrate this thread's connection before sharing it with account operations."""
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = (
@@ -215,8 +198,12 @@ class UserStore:
             )
             conn.row_factory = sqlite3.Row
             if not self._in_memory:
-                init_sqlite_wal(conn, enable_foreign_keys=True)
-                _ensure_users_schema(conn)
+                try:
+                    init_sqlite_wal(conn, enable_foreign_keys=True)
+                    _ensure_users_schema(conn)
+                except Exception:
+                    conn.close()
+                    raise
             self._local.conn = conn
         return conn
 
@@ -652,6 +639,7 @@ class UserStore:
             Updated security epoch (``0`` if the account does not exist).
         """
         conn = self._get_conn()
+        ensure_passkey_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
             cur = conn.execute(
@@ -676,6 +664,7 @@ class UserStore:
         from fluctara.platform.auth_tx import rotate_security_epoch_and_revoke_in_tx
 
         conn = self._get_conn()
+        ensure_passkey_schema(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
             new_epoch = rotate_security_epoch_and_revoke_in_tx(conn, user_id)
