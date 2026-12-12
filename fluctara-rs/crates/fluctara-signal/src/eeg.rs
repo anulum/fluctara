@@ -250,22 +250,38 @@ pub struct EEGProcessor {
 }
 
 impl EEGProcessor {
-    /// Construct a FFT plan with caller-supplied sample rate in Hz.
-    ///
-    /// The rate is not validated. Spectral methods require at least window_size
-    /// samples; amplitude heuristics interpret their input as microvolts.
+    /// Construct a plan for a known valid EEG configuration.
     ///
     /// # Panics
     ///
-    /// Panics if window_size is zero or not a power of two.
+    /// Panics if the configuration fails [Self::try_new]. Use that method for external input.
     pub fn new(sample_rate: f64, window_size: usize) -> Self {
-        Self {
-            fft: FFTProcessor::new(sample_rate, window_size),
-            sample_rate,
-        }
+        Self::try_new(sample_rate, window_size).expect("invalid EEG configuration")
     }
 
-    /// Return the stored sample rate in Hz without validation.
+    /// Validate the sampling frequency in Hz and FFT length before building the plan.
+    ///
+    /// # Errors
+    ///
+    /// Rejects nonpositive or nonfinite rates and windows that cannot index
+    /// a power-of-two buffer of complex samples.
+    pub fn try_new(sample_rate: f64, window_size: usize) -> Result<Self, &'static str> {
+        if !sample_rate.is_finite() || sample_rate <= 0.0 {
+            return Err("sample_rate must be finite and positive");
+        }
+        if !window_size.is_power_of_two() {
+            return Err("window_size must be a positive power of two");
+        }
+        if std::alloc::Layout::array::<[f64; 2]>(window_size).is_err() {
+            return Err("window_size exceeds FFT buffer capacity");
+        }
+        Ok(Self {
+            fft: FFTProcessor::new(sample_rate, window_size),
+            sample_rate,
+        })
+    }
+
+    /// Return the configured sample rate in Hz.
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
     }
@@ -661,6 +677,22 @@ mod tests {
         (0..n)
             .map(|i| (2.0 * PI * 10.0 * i as f64 / sr).sin())
             .collect()
+    }
+
+    /// Reject invalid plans before allocation and preserve small radix-two windows.
+    #[test]
+    fn checked_eeg_construction() {
+        for rate in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(EEGProcessor::try_new(rate, 256).is_err());
+        }
+        for size in [0, 3, 255, 1 << (usize::BITS - 2)] {
+            assert!(EEGProcessor::try_new(256.0, size).is_err());
+        }
+        for size in [1, 2, 256] {
+            let plan = EEGProcessor::try_new(32.0, size).unwrap();
+            assert_eq!(plan.sample_rate(), 32.0);
+            assert_eq!(plan.fft().window_size(), size);
+        }
     }
 
     #[test]

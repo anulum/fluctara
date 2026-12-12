@@ -100,6 +100,11 @@ all six fields by the five-band total; total<1e-15 returns an unchanged clone.
 Assume finite nonnegative powers. Equal primary maxima select the last band,
 so all-zero powers select Gamma.
 
+Use `EEGProcessor::try_new` for external configuration. It checks for a
+positive finite rate in Hz and a positive power-of-two window whose complex
+buffer fits the addressable size. `EEGProcessor::new` panics on invalid
+configuration. Both Python constructors report validation errors as `ValueError`.
+
 `EEGProcessor` uses the first configured Hann FFT window, not Welch.
 Spectral methods panic for a short signal. Artifact rejection is separate and
 does not run automatically during spectral extraction. `peak_in_band` searches

@@ -41,6 +41,12 @@ currently ``parseval_one_sided_hann_v2``, which names this scale: keep it
 with any ``lf_power`` or ``hf_power`` you store, and treat values that have
 no ``psd_scale`` as the earlier scale.
 
+In Python, ``BiometricsAnalyzer(eeg_sample_rate=256.0, eeg_window=256)``
+and ``RustEEGProcessor(sample_rate=256.0, window_size=256)`` require a finite
+positive rate in Hz and a power-of-two sample count starting at one.
+Invalid rates and unsupported window sizes raise ``ValueError``. The 64–4096 Hz
+range applies to per-call overrides.
+
 Endpoints
 ---------
 

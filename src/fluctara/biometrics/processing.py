@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import math
 import numbers
+import operator
+import sys
 import threading
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, SupportsIndex
@@ -120,16 +122,23 @@ class BiometricsAnalyzer:
 
         ``hrv_capacity`` counts accepted intervals. Zero raises ``ValueError``,
         and a capacity of one to nine leaves too few beats for :meth:`analyze_hrv`.
-        Use the actual positive, finite EEG sample rate in hertz. The constructor
-        passes it through without validation. The FFT window ``eeg_window`` counts
-        samples and must be a positive power of two. Other nonnegative window
-        sizes trigger a panic in the compiled Rust engine.
+        The EEG sample rate in hertz must be finite and positive. The FFT
+        window counts samples and must be a positive power of two that fits
+        the FFT buffer. Invalid values raise ``ValueError``.
         """
         _require_rust("BiometricsAnalyzer")
+        # Validate here too for installations with an older native engine.
+        if not math.isfinite(eeg_sample_rate) or eeg_sample_rate <= 0:
+            raise ValueError("eeg_sample_rate must be finite and positive")
+        window = operator.index(eeg_window)
+        if window <= 0 or window & (window - 1):
+            raise ValueError("eeg_window must be a positive power of two")
+        if window > sys.maxsize // 16:  # Two f64 components per complex sample.
+            raise ValueError("eeg_window exceeds FFT buffer capacity")
         self._hrv = RustHRVAnalyzer(capacity=hrv_capacity)
-        self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=eeg_window)
+        self._eeg = RustEEGProcessor(sample_rate=eeg_sample_rate, window_size=window)
         self._eeg_rate = float(eeg_sample_rate)
-        self._eeg_window = eeg_window
+        self._eeg_window = window
         self._rate_processors: OrderedDict[float, RustEEGProcessor] = OrderedDict()
         self._rate_lock = threading.Lock()
 

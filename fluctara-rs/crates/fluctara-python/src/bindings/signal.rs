@@ -80,12 +80,15 @@ struct PyEEGProcessor {
 
 #[pymethods]
 impl PyEEGProcessor {
+    /// Build a checked EEG plan or raise ValueError for an invalid rate or window.
     #[new]
     #[pyo3(signature = (sample_rate = 256.0, window_size = 256))]
-    fn new(sample_rate: f64, window_size: usize) -> Self {
-        Self {
-            inner: fluctara_signal::EEGProcessor::new(sample_rate, window_size),
-        }
+    fn new(sample_rate: f64, window_size: i128) -> PyResult<Self> {
+        let size = usize::try_from(window_size)
+            .map_err(|_| PyValueError::new_err("window_size is out of range"))?;
+        let inner = fluctara_signal::EEGProcessor::try_new(sample_rate, size)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
     }
 
     fn band_powers(&self, py: Python<'_>, signal: Vec<f64>) -> PyResult<Py<PyAny>> {
