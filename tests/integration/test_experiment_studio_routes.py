@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 
@@ -21,6 +22,7 @@ from sqlalchemy import create_engine, delete, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.contracts.self_tracking_results import StudyAnalysisV2, StudyExport
 from fluctara.db.deps import get_db
 from fluctara.db.models import (
     Base,
@@ -181,6 +183,99 @@ def _setup(
         "limitations_acknowledged": True,
     }
     return client, body, (qualification_a, qualification_b)
+
+
+def _record_scaled_pairs(
+    client: TestClient,
+    protocol: dict[str, Any],
+    values: tuple[int, ...],
+    factor: Fraction,
+    *,
+    exclude_periods: bool,
+) -> None:
+    """Submit the exact modelled values through the ordinary observation route."""
+    for period in protocol["schedule"]:
+        cycle = period["cycle_index"]
+        if period["phase"] != "intervention":
+            continue
+        contrast = values[cycle]
+        a, b = max(-contrast, 0), max(contrast, 0)
+        outcome = float((b if period["condition"] == "B" else a) * factor)
+        payload = {
+            "protocol_sha256": protocol["protocol_sha256"],
+            "adherence": 1.0,
+            "outcome_value": outcome,
+        }
+        if exclude_periods and period["condition"] == "B":
+            if cycle == 4:
+                payload["outcome_value"] = None
+                payload["missing_reason"] = "Synthetic missing observation"
+            elif cycle == 5:
+                payload["adherence"] = 0.5
+        response = client.post(
+            f"{API}/{protocol['study_id']}/periods/{period['period_index']}/observation",
+            json=payload,
+        )
+        assert response.status_code == 200, response.text
+
+
+def test_exact_ties_and_calculation_version_reach_analysis_and_export(
+    monkeypatch: pytest.MonkeyPatch, examples: dict[str, Any]
+) -> None:
+    """Exercise real stored observations, unit changes, and v2 digest verification."""
+    owner, request, _ = _setup(monkeypatch, examples)
+    for index, (unit, factor, mixed_p) in enumerate(
+        (
+            ("ps", Fraction(1), 52 / 64),
+            ("s", Fraction(1, 10**12), 48 / 64),
+            ("{scaled-score}", Fraction(1, 2**44), 52 / 64),
+        )
+    ):
+        registry = deepcopy(examples["outcome"]["self_regulation"])
+        registry["registry_id"] = f"outcome-registry.sign-flip-{index}"
+        outcome = next(
+            measure
+            for measure in registry["outcomes"]
+            if measure["outcome_id"] == request["primary_outcome_id"]
+        )
+        outcome["unit"] = unit
+        registry_response = owner.post("/api/v1/outcome-registries", json=registry)
+        assert registry_response.status_code == 201, registry_response.text
+        for contrasts, omit, expected, cycles in (
+            ((1, 1, 1, 1, 1, 1), False, 2 / 64, 6),
+            ((3, -2, 0, 1, 1, -1), False, mixed_p, 6),
+            ((1, 2, 0, 4, 13, -17), True, 0.25, 4),
+        ):
+            created = owner.post(
+                API,
+                json={
+                    **request,
+                    "cycles": 6,
+                    "outcome_registry_id": registry_response.json()["registry_id"],
+                },
+            )
+            assert created.status_code == 201, created.text
+            protocol = cast(dict[str, Any], created.json()["protocol"])
+            _record_scaled_pairs(owner, protocol, contrasts, factor, exclude_periods=omit)
+            study_path = f"{API}/{protocol['study_id']}"
+            result = owner.get(study_path + "/analysis")
+            assert result.status_code == 200, result.text
+            analysis = StudyAnalysisV2.model_validate(result.json())
+            assert analysis.unit == unit
+            assert analysis.analyzable_cycles == cycles
+            assert analysis.exact_randomization_p_value == expected
+            assert analysis.calculation_version == "sign_flip_binary64_v2"
+            assert analysis.claim_ceiling == "within_person_descriptive_comparison"
+            assert owner.get(study_path + "/analysis").json() == result.json()
+
+            exported = owner.get(study_path + "/export")
+            assert exported.status_code == 200, exported.text
+            export = StudyExport.model_validate(exported.json())
+            assert export.schema_id == "fluctara.self-tracking-export.v2"
+            assert export.analysis == analysis
+            assert (
+                exported.json()["analysis"]["calculation_version"] == analysis.calculation_version
+            )
 
 
 def test_authenticated_lifecycle_is_frozen_owner_scoped_and_exportable(

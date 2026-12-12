@@ -81,6 +81,21 @@ def _condition_value(period: PeriodPlan) -> str:
     return period.condition.value
 
 
+def _paired_observations(
+    protocol: StudyProtocol, pairs: tuple[tuple[float, float], ...]
+) -> tuple[PeriodObservation, ...]:
+    """Bind each labelled endpoint to the protocol's assigned period."""
+    return tuple(
+        _observation(
+            protocol.protocol_sha256,
+            period.period_index,
+            pairs[period.cycle_index][0 if _condition_value(period) == "A" else 1],
+        )
+        for period in protocol.schedule
+        if period.cycle_index is not None and period.condition is not None
+    )
+
+
 def test_analysis_uses_only_complete_adherent_prespecified_cycles() -> None:
     protocol = _protocol()
     interventions = [
@@ -144,6 +159,51 @@ def test_exact_randomisation_test_and_insufficient_result_are_explicit() -> None
     assert empty.status == "insufficient_data"
     assert empty.mean_difference_b_minus_a is None
     assert empty.condition_a.missing_periods == 2
+
+
+@pytest.mark.parametrize(
+    ("values", "scale", "expected"),
+    [
+        ((1, 1, 1, 1, 1, 1), 1.0, 2 / 64),
+        ((1, 1, 1, 1, 1, 1), 1e-12, 2 / 64),
+        ((1, 1, 1, 1, 1, 1), 2.0**-44, 2 / 64),
+        ((3, -2, 0, 1, 1, -1), 1.0, 52 / 64),
+        ((3, -2, 0, 1, 1, -1), 2.0**-44, 52 / 64),
+        ((3, -2, 0, 1, 1, -1), 1e-12, 48 / 64),
+        ((3, -3, 0, 1, -1, 0), 2.0**-44, 1.0),
+        ((0, 0), 1.0, 1.0),
+        ((1, 1), 2.0**-1074, 0.5),
+    ],
+)
+def test_public_sign_flip_uses_exact_inclusive_ties(
+    values: tuple[int, ...], scale: float, expected: float
+) -> None:
+    """Keep exact rescaling, binary rounding, ties, and subnormal input distinct."""
+    protocol = _protocol(len(values))
+    pairs = tuple((max(-value, 0) * scale, max(value, 0) * scale) for value in values)
+    result = analyse_study(protocol, _paired_observations(protocol, pairs))
+    assert result.exact_randomization_p_value == expected
+    assert result.calculation_version == "sign_flip_binary64_v2"
+    assert result.claim_ceiling == "within_person_descriptive_comparison"
+
+
+def test_finite_endpoints_do_not_overflow_the_exact_statistic() -> None:
+    """Retain the result when only the mean difference exceeds finite binary64."""
+    maximum = float.fromhex("0x1.fffffffffffffp+1023")
+    protocol = _protocol(2)
+    extremes = ((-maximum, maximum), (-maximum, maximum))
+    result = analyse_study(protocol, _paired_observations(protocol, extremes))
+    assert result.status == "descriptive_complete"
+    assert result.condition_a.mean == -maximum
+    assert result.condition_b.mean == maximum
+    assert result.mean_difference_b_minus_a is None
+    assert result.exact_randomization_p_value == 0.5
+    assert "outside the finite binary64 range" in result.limitations[-1]
+
+    cancelling = (extremes[0], (maximum, -maximum))
+    result = analyse_study(protocol, _paired_observations(protocol, cancelling))
+    assert result.mean_difference_b_minus_a == 0.0
+    assert result.exact_randomization_p_value == 1.0
 
 
 def test_type_i_calibration_is_deterministic_and_conservative() -> None:

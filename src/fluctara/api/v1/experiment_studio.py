@@ -20,7 +20,7 @@ from fluctara.api.v1.experiment_studio_lsl_profiles import router as lsl_profile
 from fluctara.contracts.self_tracking_results import (
     AssignmentEligibility,
     PeriodObservationCreate,
-    StudyAnalysis,
+    StudyAnalysisV2,
     StudyEventCreate,
     StudyExport,
     StudySnapshot,
@@ -213,8 +213,8 @@ def add_event(
         _raise_error(exc)
 
 
-@router.get("/{study_id}/analysis", response_model=StudyAnalysis)
-def get_analysis(study_id: str, user_id: UserId, db: Db) -> StudyAnalysis:
+@router.get("/{study_id}/analysis", response_model=StudyAnalysisV2)
+def get_analysis(study_id: str, user_id: UserId, db: Db) -> StudyAnalysisV2:
     """Return the frozen within-person descriptive analysis."""
 
     try:

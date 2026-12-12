@@ -1,0 +1,203 @@
+{
+  "schema": "fluctara.self-tracking-export.v1",
+  "snapshot": {
+    "protocol": {
+      "schema": "fluctara.self-tracking-study.v1",
+      "study_id": "study-analysis-2",
+      "title": "Focus comparison",
+      "authority": "general_self_tracking",
+      "programme_a": {
+        "programme_id": "programme.a",
+        "version": "1.0.0",
+        "name": "Programme A",
+        "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "qualification_id": "qualification.a",
+        "qualification_version": 1,
+        "qualification_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "programme_b": {
+        "programme_id": "programme.b",
+        "version": "1.0.0",
+        "name": "Programme B",
+        "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "qualification_id": "qualification.b",
+        "qualification_version": 1,
+        "qualification_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "outcome_registry": {
+        "registry_id": "registry.personal",
+        "revision": 1,
+        "registry_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "primary_outcome_id": "outcome.focus",
+        "primary_outcome_label": "Focus",
+        "unit": "{score}",
+        "direction": "higher_better"
+      },
+      "baseline_days": 2,
+      "period_days": 3,
+      "washout_days": 1,
+      "early_measurement_exclusion_days": 1,
+      "cycles": 2,
+      "minimum_adherence": 0.8,
+      "stop_rules": {
+        "adverse_severity": "moderate",
+        "consecutive_missing_periods": 2
+      },
+      "masking": "open_label_self_administered",
+      "assignment_seed_sha256": "d5201eb9482bde97e888cdff2ebad52965f9e123e918a59c163e5b9aa25ee361",
+      "schedule": [
+        {
+          "period_index": 0,
+          "cycle_index": null,
+          "phase": "baseline",
+          "condition": "baseline",
+          "start_day": 0,
+          "end_day": 2,
+          "analysis_starts_day": null
+        },
+        {
+          "period_index": 1,
+          "cycle_index": 0,
+          "phase": "intervention",
+          "condition": "A",
+          "start_day": 2,
+          "end_day": 5,
+          "analysis_starts_day": 3
+        },
+        {
+          "period_index": 2,
+          "cycle_index": null,
+          "phase": "washout",
+          "condition": null,
+          "start_day": 5,
+          "end_day": 6,
+          "analysis_starts_day": null
+        },
+        {
+          "period_index": 3,
+          "cycle_index": 0,
+          "phase": "intervention",
+          "condition": "B",
+          "start_day": 6,
+          "end_day": 9,
+          "analysis_starts_day": 7
+        },
+        {
+          "period_index": 4,
+          "cycle_index": null,
+          "phase": "washout",
+          "condition": null,
+          "start_day": 9,
+          "end_day": 10,
+          "analysis_starts_day": null
+        },
+        {
+          "period_index": 5,
+          "cycle_index": 1,
+          "phase": "intervention",
+          "condition": "A",
+          "start_day": 10,
+          "end_day": 13,
+          "analysis_starts_day": 11
+        },
+        {
+          "period_index": 6,
+          "cycle_index": null,
+          "phase": "washout",
+          "condition": null,
+          "start_day": 13,
+          "end_day": 14,
+          "analysis_starts_day": null
+        },
+        {
+          "period_index": 7,
+          "cycle_index": 1,
+          "phase": "intervention",
+          "condition": "B",
+          "start_day": 14,
+          "end_day": 17,
+          "analysis_starts_day": 15
+        }
+      ],
+      "created_at": "2026-08-27T16:30:00Z",
+      "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636"
+    },
+    "status": "active",
+    "observations": [
+      {
+        "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636",
+        "adherence": 1.0,
+        "outcome_value": 0.0,
+        "missing_reason": null,
+        "note": null,
+        "period_index": 1,
+        "recorded_at": "2026-08-27T17:01:00Z"
+      },
+      {
+        "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636",
+        "adherence": 1.0,
+        "outcome_value": 1e-13,
+        "missing_reason": null,
+        "note": null,
+        "period_index": 3,
+        "recorded_at": "2026-08-27T17:03:00Z"
+      },
+      {
+        "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636",
+        "adherence": 1.0,
+        "outcome_value": 0.0,
+        "missing_reason": null,
+        "note": null,
+        "period_index": 5,
+        "recorded_at": "2026-08-27T17:05:00Z"
+      },
+      {
+        "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636",
+        "adherence": 1.0,
+        "outcome_value": 1e-13,
+        "missing_reason": null,
+        "note": null,
+        "period_index": 7,
+        "recorded_at": "2026-08-27T17:07:00Z"
+      }
+    ],
+    "events": [],
+    "stopped_reason": null,
+    "updated_at": "2026-08-27T16:30:00Z"
+  },
+  "analysis": {
+    "study_id": "study-analysis-2",
+    "protocol_sha256": "cd098c230d979dc1808232946459283df94cc61b0560954c7fedd4890921d636",
+    "primary_outcome_id": "outcome.focus",
+    "unit": "{score}",
+    "status": "descriptive_complete",
+    "condition_a": {
+      "condition": "A",
+      "observed_periods": 2,
+      "missing_periods": 0,
+      "low_adherence_periods": 0,
+      "mean": 0.0
+    },
+    "condition_b": {
+      "condition": "B",
+      "observed_periods": 2,
+      "missing_periods": 0,
+      "low_adherence_periods": 0,
+      "mean": 1e-13
+    },
+    "mean_difference_b_minus_a": 1e-13,
+    "exact_randomization_p_value": 1.0,
+    "analyzable_cycles": 2,
+    "carryover_handling": "1 washout day(s) between intervention periods; the first 1 day(s) of each intervention are excluded by protocol. Residual carryover is not estimated.",
+    "missingness_handling": "prespecified_complete_periods_only",
+    "claim_ceiling": "within_person_descriptive_comparison",
+    "limitations": [
+      "Single-person results may not generalise to anyone else.",
+      "Open-label self-administration cannot separate expectancy or time effects.",
+      "The comparison is descriptive and does not establish causality or efficacy.",
+      "Residual carryover, autocorrelation, and unmeasured context may remain."
+    ]
+  },
+  "exported_at": "2026-08-27T16:30:00Z",
+  "export_sha256": "b112394b37150dd9a5c7a43759dd8bce1a5e9013035d790472e89b35eae915cb"
+}

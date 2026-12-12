@@ -13,14 +13,15 @@ comparison. It is not a clinical, therapeutic, or population efficacy claim.
 
 from __future__ import annotations
 
-import itertools
 import random
+from bisect import bisect_left
 from collections.abc import Iterable
+from statistics import mean
 
 from fluctara.contracts.self_tracking_results import (
     ConditionSummary,
     PeriodObservation,
-    StudyAnalysis,
+    StudyAnalysisV2,
     TypeICalibration,
 )
 from fluctara.contracts.self_tracking_study import (
@@ -31,23 +32,49 @@ from fluctara.contracts.self_tracking_study import (
 
 
 def _mean(values: Iterable[float]) -> float | None:
+    """Average finite condition observations without an overflowing intermediate sum."""
     items = tuple(values)
-    return sum(items) / len(items) if items else None
+    return mean(items) if items else None
 
 
-def _exact_sign_flip_p_value(contrasts: tuple[float, ...]) -> float | None:
+def _integer_contrasts(
+    pairs: Iterable[tuple[float, float]],
+) -> tuple[tuple[int, ...], int]:
+    """Subtract paired binary64 endpoints using one exact dyadic denominator."""
+    ratios = tuple((a.as_integer_ratio(), b.as_integer_ratio()) for a, b in pairs)
+    denominator = max((d for pair in ratios for _, d in pair), default=1)
+    contrasts = tuple(
+        b * (denominator // b_denom) - a * (denominator // a_denom)
+        for (a, a_denom), (b, b_denom) in ratios
+    )
+    return contrasts, denominator
+
+
+def _absolute_signed_sums(contrasts: tuple[int, ...]) -> list[int]:
+    """Enumerate absolute signed sums with assignment multiplicity, including zeros."""
+    sums = [0]
+    for contrast in contrasts:
+        sums = [subtotal + value for subtotal in sums for value in (-contrast, contrast)]
+    return [abs(value) for value in sums]
+
+
+def _exact_sign_flip_p_value(contrasts: tuple[int, ...]) -> float | None:
+    """Count the observed absolute sum and every exact tie in the null tail."""
     if len(contrasts) < 2:
         return None
-    observed = abs(sum(contrasts) / len(contrasts))
-    tolerance = 1e-12
-    extreme = 0
-    total = 1 << len(contrasts)
-    for signs in itertools.product((-1.0, 1.0), repeat=len(contrasts)):
-        statistic = abs(sum(sign * value for sign, value in zip(signs, contrasts, strict=True)))
-        statistic /= len(contrasts)
-        if statistic + tolerance >= observed:
-            extreme += 1
-    return float(extreme / total)
+    observed = abs(sum(contrasts))
+    statistics = _absolute_signed_sums(contrasts)
+    return sum(value >= observed for value in statistics) / len(statistics)
+
+
+def _mean_difference(contrasts: tuple[int, ...], denominator: int) -> float | None:
+    """Return the descriptive mean when the final result is representable."""
+    if not contrasts:
+        return None
+    try:
+        return sum(contrasts) / (denominator * len(contrasts))
+    except OverflowError:
+        return None
 
 
 def _condition_summary(
@@ -83,7 +110,7 @@ def _condition_summary(
 def analyse_study(
     protocol: StudyProtocol,
     recorded: Iterable[PeriodObservation],
-) -> StudyAnalysis:
+) -> StudyAnalysisV2:
     """Apply the frozen complete-period analysis without outcome substitution."""
 
     observations = {item.period_index: item for item in recorded}
@@ -100,29 +127,31 @@ def analyse_study(
             continue
         assert plan.condition in {ConditionCode.A, ConditionCode.B}
         by_cycle.setdefault(plan.cycle_index, {})[plan.condition] = observation.outcome_value
-    contrasts = tuple(
-        values[ConditionCode.B] - values[ConditionCode.A]
+    contrasts, denominator = _integer_contrasts(
+        (values[ConditionCode.A], values[ConditionCode.B])
         for _, values in sorted(by_cycle.items())
         if ConditionCode.A in values and ConditionCode.B in values
     )
-    difference = _mean(contrasts)
+    difference = _mean_difference(contrasts, denominator)
     carryover = (
         f"{protocol.washout_days} washout day(s) between intervention periods; "
         f"the first {protocol.early_measurement_exclusion_days} day(s) of each intervention "
         "are excluded by protocol. Residual carryover is not estimated."
     )
-    limitations = (
+    limitations: tuple[str, ...] = (
         "Single-person results may not generalise to anyone else.",
         "Open-label self-administration cannot separate expectancy or time effects.",
         "The comparison is descriptive and does not establish causality or efficacy.",
         "Residual carryover, autocorrelation, and unmeasured context may remain.",
     )
-    return StudyAnalysis(
+    if contrasts and difference is None:
+        limitations += ("The paired mean difference is outside the finite binary64 range.",)
+    return StudyAnalysisV2(
         study_id=protocol.study_id,
         protocol_sha256=protocol.protocol_sha256,
         primary_outcome_id=protocol.outcome_registry.primary_outcome_id,
         unit=protocol.outcome_registry.unit,
-        status="descriptive_complete" if difference is not None else "insufficient_data",
+        status="descriptive_complete" if contrasts else "insufficient_data",
         condition_a=_condition_summary(ConditionCode.A, protocol, observations),
         condition_b=_condition_summary(ConditionCode.B, protocol, observations),
         mean_difference_b_minus_a=difference,
@@ -132,14 +161,8 @@ def analyse_study(
         missingness_handling="prespecified_complete_periods_only",
         claim_ceiling="within_person_descriptive_comparison",
         limitations=limitations,
+        calculation_version="sign_flip_binary64_v2",
     )
-
-
-def _assignment_p_value(differences: tuple[float, ...], signs: tuple[float, ...]) -> float:
-    contrasts = tuple(sign * value for sign, value in zip(signs, differences, strict=True))
-    result = _exact_sign_flip_p_value(contrasts)
-    assert result is not None
-    return result
 
 
 def calibrate_type_i_error(
@@ -156,9 +179,9 @@ def calibrate_type_i_error(
         raise ValueError("alpha must be between zero and one")
     if null_series < 1:
         raise ValueError("null_series must be positive")
-    assignments = tuple(itertools.product((-1.0, 1.0), repeat=cycles))
+    assignments = 1 << cycles
     rejected = 0
-    total = null_series * len(assignments)
+    total = null_series * assignments
     for series_index in range(null_series):
         generator = random.Random(10_000 + series_index)
         previous = 0.0
@@ -166,16 +189,18 @@ def calibrate_type_i_error(
         for _ in range(cycles * 2):
             previous = 0.65 * previous + generator.gauss(0.0, 1.0)
             trajectory.append(previous)
-        differences = tuple(
-            trajectory[index + 1] - trajectory[index] for index in range(0, len(trajectory), 2)
+        contrasts, _ = _integer_contrasts(zip(trajectory[::2], trajectory[1::2], strict=True))
+        statistics = sorted(_absolute_signed_sums(contrasts))
+        rejected += sum(
+            (assignments - bisect_left(statistics, value)) / assignments <= alpha
+            for value in statistics
         )
-        rejected += sum(_assignment_p_value(differences, signs) <= alpha for signs in assignments)
     rate = rejected / total
     return TypeICalibration(
         cycles=cycles,
         alpha=alpha,
         null_series=null_series,
-        assignments_per_series=len(assignments),
+        assignments_per_series=assignments,
         empirical_rejection_rate=rate,
-        passes=rate <= alpha + 1.0 / len(assignments),
+        passes=rate <= alpha + 1.0 / assignments,
     )

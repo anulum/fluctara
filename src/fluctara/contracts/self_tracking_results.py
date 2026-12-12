@@ -129,7 +129,7 @@ class ConditionSummary(FrozenModel):
 
 
 class StudyAnalysis(FrozenModel):
-    """Prespecified descriptive comparison; never an efficacy verdict."""
+    """Fields of the historical v1 descriptive comparison."""
 
     study_id: Identifier
     protocol_sha256: Digest
@@ -147,6 +147,12 @@ class StudyAnalysis(FrozenModel):
     limitations: tuple[Label, ...] = Field(min_length=1)
 
 
+class StudyAnalysisV2(StudyAnalysis):
+    """Descriptive comparison with the exact binary64 calculation identified."""
+
+    calculation_version: Literal["sign_flip_binary64_v2"]
+
+
 class TypeICalibration(FrozenModel):
     """Deterministic null-simulation evidence for the exact test implementation."""
 
@@ -161,12 +167,14 @@ class TypeICalibration(FrozenModel):
 class StudyExport(FrozenModel):
     """Content-addressed machine-readable snapshot and analysis export."""
 
-    schema_id: Literal["fluctara.self-tracking-export.v1"] = Field(
-        default="fluctara.self-tracking-export.v1",
-        alias="schema",
+    schema_id: Literal["fluctara.self-tracking-export.v1", "fluctara.self-tracking-export.v2"] = (
+        Field(
+            default="fluctara.self-tracking-export.v1",
+            alias="schema",
+        )
     )
     snapshot: StudySnapshot
-    analysis: StudyAnalysis
+    analysis: StudyAnalysis | StudyAnalysisV2
     exported_at: datetime
     export_sha256: Digest
 
@@ -176,6 +184,9 @@ class StudyExport(FrozenModel):
     def verify_export(self) -> Self:
         """Authenticate the complete frozen snapshot and analysis."""
 
+        is_v2 = self.schema_id == "fluctara.self-tracking-export.v2"
+        if is_v2 != isinstance(self.analysis, StudyAnalysisV2):
+            raise ValueError("analysis calculation version must match the export schema")
         if self.export_sha256 != study_export_digest(self):
             raise ValueError("export_sha256 does not authenticate the export")
         return self

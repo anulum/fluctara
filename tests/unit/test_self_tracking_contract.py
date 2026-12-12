@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -19,6 +20,7 @@ from fluctara.contracts.self_tracking_results import (
     ConditionSummary,
     PeriodObservationCreate,
     StudyAnalysis,
+    StudyAnalysisV2,
     StudyEventCreate,
     StudyExport,
     StudySnapshot,
@@ -34,6 +36,7 @@ from fluctara.contracts.self_tracking_study import (
     StudyStatus,
     adverse_severity_label,
 )
+from fluctara.experiments.analysis import analyse_study
 from fluctara.experiments.assignment import build_protocol
 from tests.unit.test_experiment_assignment import NOW, _outcome, _programme, _request
 
@@ -314,6 +317,34 @@ def test_export_digest_detects_tampering() -> None:
     with pytest.raises(ValidationError, match="does not authenticate"):
         StudyExport.model_validate(
             {**valid.model_dump(mode="python"), "exported_at": datetime.now(UTC)}
+        )
+
+
+def test_historical_v1_export_validates_with_original_digest() -> None:
+    """Verify an actual v1 fixture emitted by the previous calculator."""
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "self_tracking_export_v1.json"
+    original = fixture.read_text(encoding="utf-8")
+    archived = StudyExport.model_validate_json(original)
+    assert archived.schema_id == "fluctara.self-tracking-export.v1"
+    assert archived.model_dump_json(by_alias=True, indent=2) + "\n" == original
+    assert archived.analysis.exact_randomization_p_value == 1.0
+    assert not isinstance(archived.analysis, StudyAnalysisV2)
+
+    updated = analyse_study(archived.snapshot.protocol, archived.snapshot.observations)
+    assert updated.exact_randomization_p_value == 0.5
+    assert updated.calculation_version == "sign_flip_binary64_v2"
+
+
+def test_export_rejects_analysis_version_mismatches_before_digest_verification() -> None:
+    """Do not permit the new calculation to masquerade as a historical envelope."""
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "self_tracking_export_v1.json"
+    archived = StudyExport.model_validate_json(fixture.read_text(encoding="utf-8"))
+    updated = analyse_study(archived.snapshot.protocol, archived.snapshot.observations)
+    with pytest.raises(ValidationError, match="calculation version must match"):
+        StudyExport.model_validate({**archived.model_dump(by_alias=True), "analysis": updated})
+    with pytest.raises(ValidationError, match="calculation version must match"):
+        StudyExport.model_validate(
+            {**archived.model_dump(by_alias=True), "schema": "fluctara.self-tracking-export.v2"}
         )
 
 

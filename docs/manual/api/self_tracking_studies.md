@@ -33,11 +33,25 @@ Every measurable period accepts one immutable record containing either a finite 
 
 Analysis uses only complete, adherence-eligible intervention periods after the prespecified early-period exclusion. It reports condition summaries, the descriptive mean difference `B - A`, the number of analyzable paired cycles and an exact sign-flip randomisation p-value when the data support it. Missing periods are not imputed. The response names washout handling and residual carryover uncertainty explicitly.
 
+Analysis identifies this calculation as `sign_flip_binary64_v2`. The test
+represents the admitted binary64 observations on a common exact denominator
+and includes all assignments tied with the observed absolute signed sum.
+Exactly representable rescaling leaves the assignment count unchanged.
+Unit conversion that rounds the stored inputs can change an exact tie. If
+the descriptive paired mean exceeds the finite numeric range, the mean is
+null and the result records that limitation. The sign-flip result remains
+available when there are at least two complete pairs.
+
 The deterministic AR(1) null simulation is an implementation calibration for the exact sign-flip calculation. It is not evidence that an individual result is unbiased or that the programmes caused an observed difference.
 
 ## Persistence and Ownership
 
 Studies, schedule periods and events are relational records. Every read and mutation is owner-scoped; a foreign identifier is indistinguishable from a missing identifier. Protocol content is immutable after creation. Exports contain the full frozen snapshot and descriptive analysis and have their own canonical SHA-256 digest.
+
+New exports use `fluctara.self-tracking-export.v2` and bind the calculation
+version and the analysis of that exact snapshot into the digest. Archived
+`fluctara.self-tracking-export.v1` files still validate against their original
+digests. Each export has its own timestamp.
 
 ## HTTP API
 

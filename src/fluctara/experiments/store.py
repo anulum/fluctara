@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from fluctara.contracts.self_tracking_results import (
     PeriodObservation,
     PeriodObservationCreate,
-    StudyAnalysis,
+    StudyAnalysisV2,
     StudyEvent,
     StudyEventCreate,
     StudyExport,
@@ -236,7 +236,7 @@ class SelfTrackingStudyStore(StudyPersistence):
         )
         return PeriodPlan.model_validate_json(row.plan_json) if row is not None else None
 
-    def analysis(self, owner_id: str, study_id: str) -> StudyAnalysis:
+    def analysis(self, owner_id: str, study_id: str) -> StudyAnalysisV2:
         """Run the frozen descriptive plan over persisted observations."""
 
         snapshot = self.get(owner_id, study_id)
@@ -246,9 +246,10 @@ class SelfTrackingStudyStore(StudyPersistence):
         """Build one authenticated export without changing retained state."""
 
         snapshot = self.get(owner_id, study_id)
-        analysis = self.analysis(owner_id, study_id)
+        analysis = analyse_study(snapshot.protocol, snapshot.observations)
         exported_at = self._now()
         unchecked = StudyExport.model_construct(
+            schema_id="fluctara.self-tracking-export.v2",
             snapshot=snapshot,
             analysis=analysis,
             exported_at=exported_at,
@@ -256,6 +257,7 @@ class SelfTrackingStudyStore(StudyPersistence):
         )
         return StudyExport.model_validate(
             {
+                "schema": "fluctara.self-tracking-export.v2",
                 "snapshot": snapshot,
                 "analysis": analysis,
                 "exported_at": exported_at,
