@@ -3,7 +3,7 @@ Personal Wellness Tracker — ``/api/v1/health-data``
 
 **Modules:** ``src/fluctara/api/v1/health_data.py``,
 ``src/fluctara/health_data/observations.py``, ``src/fluctara/health_data/consent.py``,
-``src/fluctara/health_data/store.py``
+``src/fluctara/health_data/store.py``, ``src/fluctara/health_data/report_retention.py``
 
 A person's own wellness record: the ratings they enter, the readings a connected
 source produces, the nights they slept, the meals and supplements they logged. Every
@@ -14,8 +14,8 @@ What every observation carries
 ------------------------------
 
 ``provenance`` says where the value came from — ``self_report``, ``device``,
-``connected_app`` or ``session`` — and ``consent_basis`` says what permits keeping it:
-the act of entering it, the session it was measured in, or the consent record named in
+``connected_app`` or ``session`` — and ``consent_basis`` describes how it arrived.
+For an import, this field refers to the source consent recorded in
 ``consent_id``. ``type``, ``kind`` and ``unit`` describe what it is a reading of;
 ``started_at``, ``ended_at`` and ``recorded_at`` are ISO 8601 **with a time zone
 offset**, and a moment without one is refused, because it cannot be placed in a day.
@@ -44,7 +44,7 @@ Endpoints
      - Every observation type with its kind, unit, bounds and direction, and the per-account limits.
    * - POST
      - ``/observations``
-     - Record one observation the caller entered. 400 names the rule it broke; 409 when the account holds the most observations we keep.
+     - Record one observation the caller entered. 403 when biometric processing is unavailable. 400 names the rule it broke; 409 when the account holds the most observations we keep.
    * - GET
      - ``/observations``
      - The caller's observations, newest first. Filters: type (repeatable), since, until, limit (at most 500).
@@ -68,7 +68,7 @@ Endpoints
      - Every consent the caller holds, granted or withdrawn, oldest first.
    * - DELETE
      - ``/consents/{id}``
-     - Withdraw one consent: it stops further imports and deletes nothing, and the answer says so and names the erasure route.
+     - Withdraw one consent: it stops further imports and deletes nothing, and the receipt counts visible stored observations and names the erasure route.
 
 Time windows
 ------------
@@ -76,6 +76,15 @@ Time windows
 Use an ISO 8601 timestamp with Z or a numeric offset for ``since`` and ``until``. An
 invalid timestamp or missing offset returns 400. Both bounds include the instant they
 name. For example, ``02:45+02:00`` occurs before ``02:15+01:00`` on the same date.
+
+A manual value, interval or event (even a note alone) requires current
+``PUR-BIOMETRIC`` permission. The label ``entered by the account holder``
+identifies the source. The app checks permission before sending the entry
+and the server checks again before writing. A temporary restriction hides
+these reports from lists, day totals and trends. An individual lookup returns
+404. The owner can still delete a stored entry by ID. Refusal or withdrawal
+deletes the reports and notes, including older entries. Granting permission
+again cannot restore them. Imported records retain separate source controls.
 
 The tracker orders stored and journal observations by start instant before applying
 ``limit``. It preserves the original offsets. Trends accept the same inclusive ``since``
@@ -87,8 +96,8 @@ Records the tracker shows but does not own
 The tracker includes journal values only while ``PUR-BIOMETRIC`` allows
 processing. Without it, lists, today’s totals and trends omit those values.
 A lookup or deletion by projected ID returns 404. Withdrawing removes the
-source entries and refreshes the open tracker. Observations entered directly
-in the tracker have their own storage and deletion controls.
+source entries and refreshes the open tracker. The tracker stores its own entries
+separately and removes them on the same withdrawal.
 
 A person who already used the mood journal does not have to enter their mood twice. Journal
 entries are projected on read: each entry appears as observations of the types it carries,

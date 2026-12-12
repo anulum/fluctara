@@ -32,6 +32,8 @@ from fluctara.health_data.store import (
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
+pytestmark = pytest.mark.usefixtures("grant_biometrics")
+
 
 @pytest.fixture(scope="module")
 def app_client() -> TestClient:
@@ -60,7 +62,13 @@ def _moment(hours_ago: float = 0.0) -> str:
 
 
 def _record(client: TestClient, account: str, **body: Any) -> Any:
-    """Record one self-reported observation for the account."""
+    """Exercise the authenticated submission after a real, isolated grant."""
+    grant = client.post(
+        "/api/v1/privacy/consent",
+        headers=_as(client, account),
+        json={"purpose": "PUR-BIOMETRIC", "granted": True},
+    )
+    assert grant.status_code == 200
     return client.post("/api/v1/health-data/observations", json=body, headers=_as(client, account))
 
 

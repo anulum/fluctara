@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.db.deps import Session, get_db
 from fluctara.health_data.store import HealthDataStore
 from fluctara.scheduling.audio_schedule import AudioScheduleStore, SchedulePreferences, build_week
@@ -53,7 +54,7 @@ def week(
     latitude: Annotated[float | None, Query(ge=-90.0, le=90.0)] = None,
     longitude: Annotated[float | None, Query(ge=-180.0, le=180.0)] = None,
 ) -> dict[str, Any]:
-    """Build a requested local-calendar week from saved preferences and recent observations."""
+    """Build a requested local-calendar week from preferences and permitted observations."""
     preferences = AudioScheduleStore(db).get(user_id)
     if preferences is None:
         raise HTTPException(404, "Save your schedule preferences first")
@@ -71,7 +72,10 @@ def week(
     observations = [
         record
         for record in HealthDataStore(db).list_observations(
-            user_id, types=["hrv_rmssd", "resting_hr", "steps"], limit=500
+            user_id,
+            types=["hrv_rmssd", "resting_hr", "steps"],
+            limit=500,
+            include_self_reports=biometric_choice_given(user_id),
         )
         if datetime.fromisoformat(str(record["started_at"])).astimezone(UTC) >= cutoff
     ]

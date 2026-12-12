@@ -16,9 +16,9 @@ measured it, a connected application supplied it, or this service measured it du
 session. A number is read differently depending on which of those it is, so it is stored
 with the value rather than inferred later.
 
-**what permits keeping it** — an observation imported from a device or an application names
-the consent record that allows it. A value a person types is permitted by the act of typing
-it, and says so.
+**which choice applies** — an import names the source consent that allows it. A typed
+value retains its historical origin label. The tracker checks the account’s current
+``PUR-BIOMETRIC`` choice independently of that label.
 
 **what it is a reading of** — a measured observation names a metric this service already
 defines, in :mod:`fluctara.predictive.metrics` for device metrics,
@@ -64,10 +64,10 @@ class Provenance(StrEnum):
     SESSION = "session"
 
 
-#: Provenances whose observations need a consent record before they may be kept.
+#: Provenances requiring a source-specific import consent ID.
 CONSENT_REQUIRED = frozenset({Provenance.DEVICE, Provenance.CONNECTED_APP})
 
-#: What permits keeping an observation a person entered themselves.
+#: Origin label for a typed observation. The API checks permission separately.
 SELF_REPORT_BASIS = "entered by the account holder"
 
 #: What permits keeping an observation this service measured during a session.

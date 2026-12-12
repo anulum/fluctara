@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -85,7 +86,10 @@ def test_owner_plan_is_persistent_scoped_and_deletable() -> None:
     assert client.get(f"{route}/week", headers=_headers(alice)).status_code == 404
 
 
-def test_rules_validation_quiet_hours_and_signal_opt_in() -> None:
+def test_rules_validation_quiet_hours_and_signal_opt_in(
+    grant_biometrics: Callable[[str], None],
+) -> None:
+    """Require biometric consent as well as the user's schedule signal preferences."""
     client = TestClient(create_app())
     account = f"schedule_{uuid.uuid4().hex}"
     route = "/api/v1/schedule"
@@ -106,6 +110,7 @@ def test_rules_validation_quiet_hours_and_signal_opt_in() -> None:
     prefs = _prefs()
     prefs["rules"]["hrv_caution"] = True
     assert client.put(f"{route}/preferences", json=prefs, headers=headers).status_code == 200
+    grant_biometrics(account)
     now = datetime.now(UTC)
     for index, value in enumerate([40, 40, 40, 60, 60, 60]):
         answer = client.post(

@@ -244,6 +244,14 @@ GATED: frozenset[Operation] = frozenset(
     {
         ("POST", "/api/v3/advanced-sleep/debt/calculate"),
         ("POST", "/api/v1/advancedai/protocol/generate"),
+        ("POST", "/api/v1/health-data/observations"),
+        ("GET", "/api/v1/health-data/observations"),
+        ("GET", "/api/v1/health-data/observations/{observation_id}"),
+        ("DELETE", "/api/v1/health-data/observations/{observation_id}"),
+        ("GET", "/api/v1/health-data/today"),
+        ("GET", "/api/v1/health-data/trends/{type_id}"),
+        ("DELETE", "/api/v1/health-data/consents/{consent_id}"),
+        ("GET", "/api/v1/schedule/week"),
         ("POST", "/api/v1/therapy/mood/entry"),
         ("GET", "/api/v1/therapy/mood/entries"),
         ("GET", "/api/v1/therapy/mood/summary"),
@@ -400,6 +408,38 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/advancedai/protocol/generate"): (
             "Current state may include reported stress or fatigue."
         ),
+        (
+            "POST",
+            "/api/v1/health-data/observations",
+        ): "Values, intervals and notes can contain personal health reports.",
+        (
+            "GET",
+            "/api/v1/health-data/observations",
+        ): "Filter typed reports and journal projections before applying the page limit.",
+        (
+            "GET",
+            "/api/v1/health-data/observations/{observation_id}",
+        ): "Hide an individual typed report or journal projection when restricted.",
+        (
+            "DELETE",
+            "/api/v1/health-data/observations/{observation_id}",
+        ): "Keep direct deletion available and disclose a journal owner only with permission.",
+        (
+            "GET",
+            "/api/v1/health-data/today",
+        ): "Daily totals include only permitted observations.",
+        (
+            "GET",
+            "/api/v1/health-data/trends/{type_id}",
+        ): "A trend can disclose a report through its sample size or direction.",
+        (
+            "DELETE",
+            "/api/v1/health-data/consents/{consent_id}",
+        ): "A source withdrawal receipt must omit hidden reports from its count.",
+        (
+            "GET",
+            "/api/v1/schedule/week",
+        ): "Weekly plans can reflect manually entered HRV, resting heart rate and steps.",
         (
             "POST",
             "/api/v1/therapy/mood/entry",

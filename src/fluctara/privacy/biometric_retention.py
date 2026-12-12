@@ -100,6 +100,8 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.sessions.registry:forget_orchestrator",
     # Pre- and post-session self-reports, including unlinked questionnaire answers.
     "fluctara.personalization.orm_questionnaire:forget_questionnaire_responses",
+    # Direct tracker observations and notes, separate from connector imports.
+    "fluctara.health_data.report_retention:forget_tracker_reports",
     # Native and compatibility mood journals and scored therapy questionnaires.
     "fluctara.therapy.report_retention:forget_therapy_reports",
     # Account wellness reports and their metadata in the v1 series and v3 memory store.

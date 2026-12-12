@@ -10,21 +10,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from threading import Event
-from time import monotonic
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
-from sqlalchemy.engine import Engine
 
 from fluctara.db.engine import get_session
 from fluctara.db.models import AuditEntry, GenericStore
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.server import create_app
 from fluctara.therapy.suite import TherapySuite
+from tests.report_order_support import withdraw_during_insert
 
 _V1 = "/api/v1/therapy"
 _V3 = "/api/v3/therapy"
@@ -199,44 +194,6 @@ def test_withdrawal_orders_first_report(
     user = f"race-{list(_REPORTS).index(path)}"
     headers = _auth(user)
     grant_biometrics(user)
-    reached, proceed = Event(), Event()
-
-    def pause_insert(
-        connection: object,
-        cursor: object,
-        statement: str,
-        parameters: Any,
-        context: object,
-        executemany: bool,
-    ) -> None:
-        """Stop only this account's first SQL insert, without replacing the database."""
-        values = parameters.values() if isinstance(parameters, dict) else parameters
-        if "INSERT INTO generic_store" in statement and user in values and not reached.is_set():
-            reached.set()
-            assert proceed.wait(timeout=15)
-
-    event.listen(Engine, "before_cursor_execute", pause_insert)
-    try:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            writer = pool.submit(client.post, path, headers=headers, json=_REPORTS[path])
-            try:
-                assert reached.wait(timeout=10)
-                withdrawal = pool.submit(client.post, _WITHDRAW, headers=headers)
-                deadline = monotonic() + 10
-                while True:
-                    choice = client.post(
-                        "/api/v1/privacy/processing/check",
-                        headers=headers,
-                        json={"purpose": "PUR-BIOMETRIC", "action": "collect"},
-                    )
-                    if choice.json()["reason"] == "withdrawn":
-                        break
-                    assert monotonic() < deadline, "Withdrawal never reached the rights store"
-            finally:
-                proceed.set()
-            assert writer.result(timeout=10).status_code == 200
-            assert withdrawal.result(timeout=10).json() == {"withdrawn": True}
-    finally:
-        event.remove(Engine, "before_cursor_execute", pause_insert)
+    withdraw_during_insert(client, user, headers, path, _REPORTS[path], 200)
     grant_biometrics(user)
     _history(client, user, 0)

@@ -7,10 +7,10 @@
 # Fluctara — Personal wellness tracker routes
 """REST routes for a person's own wellness record, under ``/api/v1/health-data``.
 
-Every route acts on the caller's own observations. A value entered here carries where it came
-from and what permits keeping it (:mod:`fluctara.health_data.observations`), and the rows live
-in the shared store owned by the account, so the export and erasure pipeline covers them with
-everything else that account holds.
+Every route acts on the caller's own observations. The tracker checks the current
+``PUR-BIOMETRIC`` decision before accepting or showing a typed report. Source imports
+have their own consent records. Account export and erasure cover both kinds of
+observation in the shared store.
 
 A day is a day in the caller's own time zone, which the caller names: a tracker that cut its
 days at the server's midnight would put a late evening in the wrong day for most of the world.
@@ -33,13 +33,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.datacompat import ERASURE_ROUTE
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import biometric_choice_given
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.db.deps import Session, get_db
 from fluctara.health_data.consent import ConsentRefused
 from fluctara.health_data.observations import (
     MAX_NOTE_CHARACTERS,
     OBSERVATION_TYPES,
     ObservationRefused,
+    Provenance,
     direction_of,
 )
 from fluctara.health_data.projections import (
@@ -48,6 +49,7 @@ from fluctara.health_data.projections import (
     mood_entries_as_observations,
     owning_route,
 )
+from fluctara.health_data.report_retention import reserve_tracker
 from fluctara.health_data.store import (
     MAX_CONSENTS_PER_ACCOUNT,
     MAX_OBSERVATIONS_PER_ACCOUNT,
@@ -94,9 +96,7 @@ MOOD_PROJECTION_LIMIT = 365
 
 
 def _projected(therapy: TherapySuite, user_id: str) -> list[dict[str, Any]]:
-    """Return the caller's mood-journal entries seen as observations, copying nothing."""
-    if not biometric_choice_given(user_id):
-        return []
+    """Project the caller's diary only after the route has confirmed permission."""
     return mood_entries_as_observations(therapy.get_mood_entries(user_id, MOOD_PROJECTION_LIMIT))
 
 
@@ -105,6 +105,7 @@ def _observations(
     therapy: TherapySuite,
     user_id: str,
     *,
+    include_reports: bool,
     types: list[str] | None = None,
     since: str | None = None,
     until: str | None = None,
@@ -118,7 +119,8 @@ def _observations(
             since=since,
             until=until,
             limit=limit,
-            projected=_projected(therapy, user_id),
+            projected=_projected(therapy, user_id) if include_reports else (),
+            include_self_reports=include_reports,
         )
     except ObservationRefused as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -183,7 +185,9 @@ def list_types() -> dict[str, Any]:
 
 @router.post("/observations", status_code=201)
 def record_observation(request: SelfReportRequest, user_id: UserId, store: Store) -> dict[str, Any]:
-    """Record one observation the caller entered; 400 when it breaks the rules of its type."""
+    """Accept a report only with current consent, then check its type and bounds."""
+    reserve_tracker(store, user_id)
+    require_biometric_choice(user_id)
     try:
         return store.record_self_report(
             user_id,
@@ -222,7 +226,14 @@ def list_observations(
     they are not copied into this store, so editing one in the journal changes what is shown.
     """
     records = _observations(
-        store, therapy, user_id, types=type, since=since, until=until, limit=limit
+        store,
+        therapy,
+        user_id,
+        include_reports=biometric_choice_given(user_id),
+        types=type,
+        since=since,
+        until=until,
+        limit=limit,
     )
     return {"observations": records, "count": len(records)}
 
@@ -232,12 +243,14 @@ def get_observation(
     observation_id: ObservationId, user_id: UserId, store: Store, therapy: Therapy
 ) -> dict[str, Any]:
     """Return one of the caller's observations; 404 when the caller holds no such record."""
+    allowed = biometric_choice_given(user_id)
     record = store.get_observation(user_id, observation_id)
-    if record is not None:
+    if record is not None and (allowed or record["provenance"] != Provenance.SELF_REPORT):
         return record
-    for projected in _projected(therapy, user_id):
-        if projected["id"] == observation_id:
-            return projected
+    if allowed:
+        for projected in _projected(therapy, user_id):
+            if projected["id"] == observation_id:
+                return projected
     raise HTTPException(status_code=404, detail="Observation not found")
 
 
@@ -252,7 +265,7 @@ def delete_observation(
     """
     if store.delete_observation(user_id, observation_id):
         return {"deleted": True, "observation_id": observation_id}
-    for projected in _projected(therapy, user_id):
+    for projected in _projected(therapy, user_id) if biometric_choice_given(user_id) else ():
         if projected["id"] == observation_id:
             raise HTTPException(
                 status_code=409,
@@ -283,7 +296,12 @@ def observations_today(
     # The query is inclusive. Step back in UTC so a clock change cannot shift the cutoff.
     last_instant = day_end.astimezone(UTC) - timedelta(microseconds=1)
     records = _observations(
-        store, therapy, user_id, since=day_start.isoformat(), until=last_instant.isoformat()
+        store,
+        therapy,
+        user_id,
+        include_reports=biometric_choice_given(user_id),
+        since=day_start.isoformat(),
+        until=last_instant.isoformat(),
     )
     by_type: dict[str, list[dict[str, Any]]] = {}
     for record in records:
@@ -322,7 +340,14 @@ def observation_trend(
             status_code=409,
             detail=f"{type_id} carries no metric to trend; it records what happened, not a value",
         )
-    records = _observations(store, therapy, user_id, types=[type_id], since=since)
+    records = _observations(
+        store,
+        therapy,
+        user_id,
+        include_reports=biometric_choice_given(user_id),
+        types=[type_id],
+        since=since,
+    )
     values = [float(r["value"]) for r in reversed(records) if r.get("value") is not None]
     change_pct = fitted_change_pct(values)
     return {
@@ -378,6 +403,8 @@ def withdraw_consent(consent_id: ConsentId, user_id: UserId, store: Store) -> di
     return {
         "consent": record,
         "imports_stopped": True,
-        "existing_observations_kept": store.count_observations(user_id),
+        "existing_observations_kept": store.count_observations(
+            user_id, include_self_reports=biometric_choice_given(user_id)
+        ),
         "erasure_route": ERASURE_ROUTE,
     }

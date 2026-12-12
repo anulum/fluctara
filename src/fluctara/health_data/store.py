@@ -268,11 +268,14 @@ class HealthDataStore(PersistentEngineMixin):
         until: str | None = None,
         limit: int = 200,
         projected: Iterable[dict[str, Any]] = (),
+        include_self_reports: bool = True,
     ) -> list[dict[str, Any]]:
         """Select by inclusive start instants and return the newest observations first.
 
         The caller may supply this same account's read-only journal projections. Apply
         one window and one page limit across both sources, preserving original offsets.
+        When consent is absent, exclude typed reports before ordering or paging
+        so they cannot displace permitted imports or contribute to a trend.
         Invalid or offset-free bounds raise ObservationRefused even on an empty account.
         """
         lower = parse_moment(since, "since") if since is not None else None
@@ -282,6 +285,8 @@ class HealthDataStore(PersistentEngineMixin):
         def matches() -> Iterator[tuple[datetime, dict[str, Any]]]:
             """Parse each matching start once and keep only page-sized sorting state."""
             for record in chain(self._all_observations(user_id), projected):
+                if not include_self_reports and record["provenance"] == Provenance.SELF_REPORT:
+                    continue
                 if wanted is not None and record["type"] not in wanted:
                     continue
                 started = parse_moment(record["started_at"], "started_at")
@@ -302,8 +307,13 @@ class HealthDataStore(PersistentEngineMixin):
         """Delete one observation of the account; report whether it held one."""
         return self._delete_owned("observation", observation_id, user_id)
 
-    def count_observations(self, user_id: str) -> int:
-        """Return how many observations the account holds."""
+    def count_observations(self, user_id: str, *, include_self_reports: bool = True) -> int:
+        """Count records for a source receipt without disclosing hidden reports."""
+        if not include_self_reports:
+            return sum(
+                item["provenance"] != Provenance.SELF_REPORT
+                for item in self._all_observations(user_id)
+            )
         return self._count_entities("observation", user_id)
 
 
