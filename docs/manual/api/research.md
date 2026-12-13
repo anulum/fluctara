@@ -232,6 +232,40 @@ result = exporter.export(records, fmt="json", metric="evs_avg")
 
 The `available_formats()` method returns the list of formats supported by the current installation, accounting for whether `h5py` is available.
 
+## Research archive API
+
+Use the authenticated `/api/v2/research-export` routes to download a ZIP
+of records you supply. Consent records, pseudonyms and the audit log
+belong to the calling account and live in the server process.
+
+- `GET /formats`, `GET /data-types` and `GET /deidentification-levels`
+  list the available options.
+- `POST /consent/record` records a versioned grant for a participant and
+  study. `POST /consent/withdraw` withdraws it or returns 404 if absent.
+- `GET /consent/check` checks a participant's grant and
+  `GET /consent/participants` lists granted participants for a study.
+  Both accept an optional `consent_type`.
+- `GET /audit-log` returns the latest entries in chronological order.
+  The default limit is 100 and the maximum is 1,000.
+
+For `POST /export`, send the record groups in `data` at the top level.
+Place all options either alongside `data` or inside a sibling `request`
+object. Mixing the two shapes or nesting `data` inside `request` returns
+400. Omit `participant_ids` or use null to apply no participant filter.
+An explicit empty list returns 400. If a selection contains no participants,
+stop before requesting the export.
+
+The filter selects records before the service withholds participants
+whose consent was withdrawn. Set `study_id` to check that study and
+unscoped withdrawals. Without a study, a withdrawal in any study counts.
+A missing grant alone does not exclude a record. Supply only records
+you are authorised to export.
+
+A successful response costs one export unit. The server discards the
+archive and retains an audit entry. Read `X-Fluctara-Export-Records`
+and `X-Fluctara-Export-Withheld` for the delivered and withheld totals.
+Refused requests release the reservation.
+
 ## Research Collaboration
 
 **Module:** `src/fluctara/api/v1/researchcollab.py` **Prefix:** `/api/v1/researchcollab`

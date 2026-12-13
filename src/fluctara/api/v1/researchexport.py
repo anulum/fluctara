@@ -46,6 +46,8 @@ router = APIRouter(prefix="/api/v2/research-export", tags=["Research Export"])
 
 
 class ConsentRequest(BaseModel):
+    """Record a versioned grant for a participant and study in the caller's account."""
+
     participant_id: str
     study_id: str
     consent_version: str
@@ -54,12 +56,16 @@ class ConsentRequest(BaseModel):
 
 
 class ConsentWithdrawRequest(BaseModel):
+    """Identify the participant and study whose consent is being withdrawn."""
+
     participant_id: str
     study_id: str
     reason: str | None = None
 
 
 class ExportPayload(BaseModel):
+    """Select supplied records and configure the archive and de-identification level."""
+
     format: str = "csv"
     data_types: list[str] = Field(default_factory=lambda: ["all"])
     deidentification_level: str = "pseudonymized"
@@ -67,7 +73,7 @@ class ExportPayload(BaseModel):
     include_timestamps: bool = True
     date_range_start: datetime | None = None
     date_range_end: datetime | None = None
-    participant_ids: list[str] | None = None
+    participant_ids: list[str] | None = Field(default=None, min_length=1)
     study_id: str | None = None
     compress: bool = True
     include_data_dictionary: bool = True
@@ -90,6 +96,8 @@ def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
     if "request" in payload:
         if not isinstance(payload["request"], dict):
             raise ValueError("request must be an object")
+        if payload.keys() - {"request", "data"} or "data" in payload["request"]:
+            raise ValueError("put export options inside request and data alongside it")
         normalized = dict(payload["request"])
         normalized["data"] = payload.get("data", {})
     else:
@@ -113,16 +121,19 @@ def _member(enum_type: type[_EnumT], value: str, field: str) -> _EnumT:
 
 @router.get("/formats")
 def list_export_formats() -> dict[str, Any]:
+    """List the advertised archive formats and their descriptions."""
     return {"formats": get_research_export_compat_service().get_export_formats()}
 
 
 @router.get("/data-types")
 def list_data_types() -> dict[str, Any]:
+    """List the record groups accepted by the export service."""
     return {"data_types": get_research_export_compat_service().get_data_types()}
 
 
 @router.get("/deidentification-levels")
 def list_deidentification_levels() -> dict[str, Any]:
+    """List the available treatments for identifying fields."""
     service = get_research_export_compat_service()
     return {"levels": service.get_deidentification_levels()}
 
@@ -135,12 +146,15 @@ def export_data(
 ) -> Response:
     """Return a de-identified research export of the supplied data as a zip archive.
 
+    Send options beside ``data`` or group all options under ``request`` beside ``data``.
+    Omit ``participant_ids`` for an unrestricted selection. An empty list returns 400.
+
     The archive is the response body (``application/zip``, named in ``Content-Disposition``);
     ``X-Fluctara-Export-Format`` and ``X-Fluctara-Export-Records`` give the format and the
     number of exported records, ``X-Fluctara-Export-Withheld`` the number of records left out
     because their participant's consent is withdrawn (to ``study_id``, or to any study when
-    none is given). Nothing is kept on the server. Charges one export unit when the export is
-    produced.
+    none is given). The archive is discarded after delivery. The account keeps an audit entry
+    and pays one export unit for a successful delivery.
     """
     service = get_research_export_compat_service(user_id)
     try:
@@ -183,6 +197,7 @@ def get_audit_log(
     limit: int = Query(default=100, ge=1, le=1000),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Read up to 1,000 recent entries for this account, oldest first."""
     return {"entries": get_research_export_compat_service(user_id).get_audit_log(limit)}
 
 
@@ -191,6 +206,7 @@ def record_consent(
     request: ConsentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record consent for this account and return the resulting grant."""
     service = get_research_export_compat_service(user_id)
     consent = service.record_consent(
         participant_id=request.participant_id,
@@ -207,6 +223,7 @@ def withdraw_consent(
     request: ConsentWithdrawRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Withdraw a recorded grant or return 404 if this account has no such record."""
     service = get_research_export_compat_service(user_id)
     consent = service.withdraw_consent(
         participant_id=request.participant_id,
@@ -225,6 +242,7 @@ def check_consent(
     consent_type: str | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Check a participant's grant for a study and optionally a specific consent type."""
     service = get_research_export_compat_service(user_id)
     has_valid_consent, consent = service.consent_manager.check_consent(
         participant_id,
@@ -243,6 +261,7 @@ def get_consented_participants(
     consent_type: str | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """List participants with current grants for the study and optional consent type."""
     service = get_research_export_compat_service(user_id)
     participants = service.consent_manager.get_consented_participants(
         study_id,
