@@ -9,28 +9,34 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
-import fluctara.api.v1.naturallanguagecompat as nl_module
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
+def application() -> TestClient:
+    """Share one real application for all the V2 route checks."""
+    return TestClient(create_app())
 
 
-@pytest.fixture(autouse=True)
-def reset_state() -> None:
-    nl_module._conversations.clear()
+@pytest.fixture
+def client(application: TestClient) -> TestClient:
+    """Keep histories independent by signing each test into a fresh account."""
+    application.headers["Authorization"] = f"Bearer {create_token(uuid4().hex, _AUTH_SECRET)}"
+    return application
 
 
 class TestStatus:
+    """Inspect advertised interpreter capabilities."""
+
     def test_status(self, client: TestClient) -> None:
+        """Check that the English default catalogue is available."""
         r = client.get("/api/v2/natural-language/status")
         body = r.json()
         assert body["status"] == "operational"
@@ -38,7 +44,10 @@ class TestStatus:
 
 
 class TestProcess:
+    """Interpret English requests without executing them."""
+
     def test_process_start_session(self, client: TestClient) -> None:
+        """Recognise the start command and its relaxation goal."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "Start a relaxation session", "session_id": "s1"},
@@ -48,6 +57,7 @@ class TestProcess:
         assert body["detected_goal"] == "relaxation"
 
     def test_process_stop_session(self, client: TestClient) -> None:
+        """Distinguish a stop request from a new session."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "Stop the session", "session_id": "s1"},
@@ -55,6 +65,7 @@ class TestProcess:
         assert r.json()["intent"] == "stop_session"
 
     def test_process_get_recommendation(self, client: TestClient) -> None:
+        """Recognise a multiword recommendation request."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "What should I do for sleep?", "session_id": "s1"},
@@ -64,6 +75,7 @@ class TestProcess:
         assert body["detected_goal"] == "sleep"
 
     def test_process_show_progress(self, client: TestClient) -> None:
+        """Map a progress query to the read intent."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "Show my progress", "session_id": "s1"},
@@ -71,6 +83,7 @@ class TestProcess:
         assert r.json()["intent"] == "show_progress"
 
     def test_process_adjust_intensity(self, client: TestClient) -> None:
+        """Recognise a volume change."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "increase the volume", "session_id": "s1"},
@@ -78,6 +91,7 @@ class TestProcess:
         assert r.json()["intent"] == "adjust_intensity"
 
     def test_process_help(self, client: TestClient) -> None:
+        """Recognise an explicit request for help."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "help me", "session_id": "s1"},
@@ -95,6 +109,7 @@ class TestProcess:
         assert body["performed"] is False
 
     def test_process_detects_focus_goal(self, client: TestClient) -> None:
+        """Keep focus and work in one goal category."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "start a focus work session"},
@@ -102,6 +117,7 @@ class TestProcess:
         assert r.json()["detected_goal"] == "focus"
 
     def test_process_detects_meditation_goal(self, client: TestClient) -> None:
+        """Recognise mindfulness vocabulary."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "start a mindful meditate session"},
@@ -109,6 +125,7 @@ class TestProcess:
         assert r.json()["detected_goal"] == "meditation"
 
     def test_process_detects_energy_goal(self, client: TestClient) -> None:
+        """Map a boost to the energy goal."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "start an energy boost session"},
@@ -116,6 +133,7 @@ class TestProcess:
         assert r.json()["detected_goal"] == "energy"
 
     def test_process_detects_creativity_goal(self, client: TestClient) -> None:
+        """Combine creative and flow synonyms."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "start a creative flow session"},
@@ -123,6 +141,7 @@ class TestProcess:
         assert r.json()["detected_goal"] == "creativity"
 
     def test_process_validation_empty(self, client: TestClient) -> None:
+        """Refuse empty prompts."""
         r = client.post(
             "/api/v2/natural-language/process",
             json={"text": "", "session_id": "s1"},
@@ -131,7 +150,10 @@ class TestProcess:
 
 
 class TestSuggestions:
+    """Complete a fragment against the English examples."""
+
     def test_suggestions(self, client: TestClient) -> None:
+        """Find completions for a start command."""
         r = client.post(
             "/api/v2/natural-language/suggestions",
             json={"partial_text": "start"},
@@ -140,6 +162,7 @@ class TestSuggestions:
         assert len(suggestions) >= 1
 
     def test_suggestions_no_match(self, client: TestClient) -> None:
+        """Return no completions for unrelated text."""
         r = client.post(
             "/api/v2/natural-language/suggestions",
             json={"partial_text": "xyzzy"},
@@ -148,7 +171,10 @@ class TestSuggestions:
 
 
 class TestProtocolFromStructured:
+    """Preview a structured protocol."""
+
     def test_structured_relaxation(self, client: TestClient) -> None:
+        """Return the catalogue frequency for relaxation."""
         r = client.post(
             "/api/v2/natural-language/protocol",
             json={
@@ -162,6 +188,7 @@ class TestProtocolFromStructured:
         assert body["protocol"]["frequency_hz"] == 10.0
 
     def test_structured_every_goal(self, client: TestClient) -> None:
+        """Resolve all six canonical goal identifiers."""
         for goal in ("relaxation", "focus", "sleep", "meditation", "energy", "creativity"):
             r = client.post(
                 "/api/v2/natural-language/protocol",
@@ -170,6 +197,7 @@ class TestProtocolFromStructured:
             assert r.status_code == 200
 
     def test_structured_unknown_goal(self, client: TestClient) -> None:
+        """Preserve the domain error for unknown goals."""
         r = client.post(
             "/api/v2/natural-language/protocol",
             json={"goal": "BOGUS", "duration": 20},
@@ -177,6 +205,7 @@ class TestProtocolFromStructured:
         assert r.status_code == 400
 
     def test_structured_duration_out_of_range(self, client: TestClient) -> None:
+        """Reject durations over the published maximum."""
         r = client.post(
             "/api/v2/natural-language/protocol",
             json={"goal": "relaxation", "duration": 999},
@@ -185,11 +214,15 @@ class TestProtocolFromStructured:
 
 
 class TestConversation:
+    """Read and clear account-local turns."""
+
     def test_get_conversation_empty(self, client: TestClient) -> None:
+        """An unknown session has no messages."""
         r = client.get("/api/v2/natural-language/conversation/ghost")
         assert r.json()["message_count"] == 0
 
     def test_conversation_after_processing(self, client: TestClient) -> None:
+        """Each completed turn adds a user prompt and a reply."""
         client.post(
             "/api/v2/natural-language/process",
             json={"text": "start a session", "session_id": "alice"},
@@ -199,6 +232,7 @@ class TestConversation:
         assert r.json()["message_count"] == 2
 
     def test_clear_conversation(self, client: TestClient) -> None:
+        """Report the number of messages deleted."""
         client.post(
             "/api/v2/natural-language/process",
             json={"text": "start session", "session_id": "bob"},
@@ -209,12 +243,16 @@ class TestConversation:
         assert body["messages_removed"] == 2
 
     def test_clear_unknown(self, client: TestClient) -> None:
+        """Clearing an absent session is a no-op."""
         r = client.delete("/api/v2/natural-language/conversation/ghost")
         assert r.json()["cleared"] is False
 
 
 class TestIntents:
+    """Inspect public intent identifiers."""
+
     def test_intents_catalogue(self, client: TestClient) -> None:
+        """Expose both start and stop commands."""
         r = client.get("/api/v2/natural-language/intents")
         intents = r.json()["intents"]
         ids = {i["id"] for i in intents}
@@ -225,37 +263,36 @@ class TestIntents:
 class TestBounds:
     """Conversations are bounded in number and in length."""
 
-    def test_conversations_are_bounded(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the bound a new conversation is refused, an existing one still answers."""
-        monkeypatch.setattr(nl_module, "MAX_SESSIONS_PER_ACCOUNT", 1)
-        first = client.post(
-            "/api/v2/natural-language/process",
-            json={"text": "start a focus session", "session_id": "one"},
-        )
-        assert first.status_code == 200
-        refused = client.post(
-            "/api/v2/natural-language/process",
-            json={"text": "start a sleep session", "session_id": "two"},
-        )
-        assert refused.status_code == 409
-        again = client.post(
-            "/api/v2/natural-language/process",
-            json={"text": "stop the session", "session_id": "one"},
-        )
-        assert again.status_code == 200
+    def test_conversations_are_bounded(self, client: TestClient) -> None:
+        """Race for the final slot, reuse an existing conversation and reclaim capacity."""
+        root = "/api/v2/natural-language"
 
-    def test_a_conversation_keeps_the_newest_messages(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the message bound the oldest messages are dropped."""
-        monkeypatch.setattr(nl_module, "MAX_MESSAGES_PER_SESSION", 2)
-        for text in ("start a focus session", "stop the session", "help me"):
-            client.post(
-                "/api/v2/natural-language/process",
-                json={"text": text, "session_id": "trim"},
+        def send(session: str) -> int:
+            """Request one complete turn on the same signed account."""
+            return client.post(
+                f"{root}/process", json={"text": "start a focus session", "session_id": session}
+            ).status_code
+
+        for i in range(49):
+            assert send(str(i)) == 200
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            assert sorted(pool.map(send, ["a", "b", "c", "d"])) == [200, 409, 409, 409]
+        assert client.get(f"{root}/status").json()["active_conversations"] == 50
+        assert send("another") == 409
+        assert send("0") == 200
+        assert client.delete(f"{root}/conversation/0").json()["messages_removed"] == 4
+        assert send("another") == 200
+
+    def test_a_conversation_keeps_the_newest_messages(self, client: TestClient) -> None:
+        """Trim the oldest complete turn at the actual two-hundred-message cap."""
+        root = "/api/v2/natural-language"
+        for i in range(101):
+            reply = client.post(
+                f"{root}/process", json={"text": f"help me {i}", "session_id": "trim"}
             )
-        conversation = client.get("/api/v2/natural-language/conversation/trim").json()
-        assert conversation["message_count"] == 2
-        assert conversation["messages"][0]["text"] == "help me"
+            assert reply.status_code == 200
+        conversation = client.get(f"{root}/conversation/trim").json()
+        assert conversation["message_count"] == 200
+        messages = conversation["messages"]
+        assert [m["text"] for m in messages[::2]] == [f"help me {i}" for i in range(1, 101)]
+        assert all(m["role"] == "assistant" for m in messages[1::2])

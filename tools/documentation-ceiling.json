@@ -132,8 +132,8 @@
   "buckets": {
     "python": {
       "benchmarks": 13,
-      "src": 229,
-      "tests": 9686,
+      "src": 221,
+      "tests": 9655,
       "tools": 51
     },
     "rust": {
@@ -167,12 +167,12 @@
     ],
     "python": "unavailable",
     "python_argv": "ruff check --select D1 --statistics <bucket>",
-    "python_source_revision": "c567ebd31d53b5c8d628aa9ccd09ad62be235fd6",
-    "ruff": "ruff 0.17.6",
+    "python_source_revision": "68d48735a849c135efd225f961780e62eb6e8054",
+    "ruff": "ruff 0.15.10",
     "rust_argv": "cargo clean -p <member> for every member, then RUSTFLAGS='-W missing_docs' cargo build --workspace --message-format short",
-    "rust_source_revision": "c567ebd31d53b5c8d628aa9ccd09ad62be235fd6",
+    "rust_source_revision": "68d48735a849c135efd225f961780e62eb6e8054",
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-    "source_revision": "c567ebd31d53b5c8d628aa9ccd09ad62be235fd6"
+    "source_revision": "68d48735a849c135efd225f961780e62eb6e8054"
   },
   "note": "Measured counts of undocumented public items. Lowered by `fluctara-doc-audit --update`; raising one is a deliberate edit."
 }

@@ -480,9 +480,28 @@ states which:
   `state_basis`, and an adaptation answer says `applied: false` because the client applies it. A script's breathing
   segment and breathing guide follow a cited pattern of the breath pacer's catalogue, with its phases, `citation` and
   `timing_source`; an intent with no cited pattern, such as `energy`, has neither.
-- **`/api/v2/natural-language`** matches keywords: `confidence` is 1.0 or 0.0 and `matched` says which. A reply
-  states what the text was understood to ask for and carries `performed: false`; it no longer answers "Starting a
-  focus session." while nothing starts.
+- **`/api/v2/natural-language`** returns `matched` and a binary
+  `confidence` (1.0 for a match, 0.0 otherwise). The response always
+  sets `performed` to false.
+
+Choose a catalogue with `language` in the body of `POST /process` or
+`POST /suggestions`, or in the query for `GET /intents`. Use `en`
+(default), `sk`, `de`, `fr` or `es`. For example, send
+`{"text":"Odporuč protokol na spánok","language":"sk"}` to
+`/api/v2/natural-language/process` for a Slovak reply with intent
+`get_recommendation` and goal `sleep`. The first matching whole word
+or phrase determines the intent. The first goal match is independent.
+Matching ignores case and treats punctuation as a word boundary.
+This keyword search does not interpret negation or execute commands.
+
+Each account can hold 50 conversations. A new one beyond that limit
+returns 409. Each retains the newest 100 complete request and reply pairs
+in process memory. Use `DELETE /conversation/{session_id}` to free a slot.
+Use a single path segment without whitespace, slashes, backslashes or
+control characters. The dot segments `.` and `..` are reserved.
+Blank prompts, unsupported languages and invalid session IDs return 422.
+For `POST /protocol`, send the canonical goal ID, an integer duration
+from 1 to 180 minutes and an optional numeric intensity from 0 to 1.
 
 Every store here is per-account process state, bounded per account (sessions, blueprints, templates, outcomes,
 scripts, conversations, and the free text and context maps they carry) and lost on restart.

@@ -73,3 +73,18 @@ unparseable = "unparseable" # an accepted spelling of unparsable
 # German in quoted titles and locale strings.
 ist = "ist"
 sie = "sie"
+
+# German, French and Spanish words used in the V2 request vocabulary.
+[type.typed-requests]
+extend-glob = ["natural_language_catalogue.py", "test_naturallanguage_locales.py"]
+
+[type.typed-requests.extend-words]
+ein = "ein"
+oder = "oder"
+stopp = "stopp"
+correspondance = "correspondance"
+recommande = "recommande"
+recommandation = "recommandation"
+termine = "termine"
+historial = "historial"
+informe = "informe"

@@ -7,12 +7,8 @@
 # Fluctara — Natural Language Standalone Compatibility (Batch C)
 """Compatibility routes for typed requests under ``/api/v2/natural-language``.
 
-Intent detection is a keyword search over a catalogue: a phrase either contains one of an
-intent's keywords or it does not, so ``matched`` is a fact and the published
-``confidence`` is 1.0 or 0.0 rather than the old constants 0.85 and 0.35. Nothing here
-starts, stops or adjusts anything either, so a reply states what the text was understood
-to ask for and that the client performs it — it no longer answers "Starting a focus
-session." while nothing starts.
+The selected catalogue recognises whole words and phrases. A match describes
+the request only. The client decides whether to act on that interpretation.
 
 Conversations are per-account process state (``user_id`` → ``session_id`` → messages),
 bounded by :data:`MAX_SESSIONS_PER_ACCOUNT` and :data:`MAX_MESSAGES_PER_SESSION`, and lost
@@ -21,46 +17,19 @@ on restart.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
-from enum import StrEnum
 from threading import RLock
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
+from unicodedata import normalize
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.natural_language_catalogue import CATALOGUES, Language, NLIntent
 
 router = APIRouter(prefix="/api/v2/natural-language", tags=["natural-language"])
-
-
-class NLIntent(StrEnum):
-    START_SESSION = "start_session"
-    STOP_SESSION = "stop_session"
-    GET_RECOMMENDATION = "get_recommendation"
-    SHOW_PROGRESS = "show_progress"
-    ADJUST_INTENSITY = "adjust_intensity"
-    HELP = "help"
-    UNKNOWN = "unknown"
-
-
-_INTENT_KEYWORDS: dict[NLIntent, list[str]] = {
-    NLIntent.START_SESSION: ["start", "begin", "launch", "initiate"],
-    NLIntent.STOP_SESSION: ["stop", "end", "finish", "quit", "cancel"],
-    NLIntent.GET_RECOMMENDATION: ["recommend", "suggest", "what should"],
-    NLIntent.SHOW_PROGRESS: ["progress", "history", "stats", "report"],
-    NLIntent.ADJUST_INTENSITY: ["louder", "quieter", "increase", "decrease", "adjust"],
-    NLIntent.HELP: ["help", "how", "guide", "explain"],
-}
-
-_GOAL_KEYWORDS: dict[str, list[str]] = {
-    "relaxation": ["relax", "calm", "unwind", "stress"],
-    "focus": ["focus", "concentrate", "work", "study"],
-    "sleep": ["sleep", "rest", "bedtime", "tired"],
-    "meditation": ["meditate", "mindful", "present"],
-    "energy": ["energy", "energise", "energize", "boost", "wake"],
-    "creativity": ["create", "creative", "inspiration", "flow"],
-}
 
 
 PreferenceValue = bool | int | float | Annotated[str, Field(max_length=256)]
@@ -71,27 +40,35 @@ class NLProcessRequest(BaseModel):
     """One typed request and the conversation it belongs to."""
 
     model_config = ConfigDict(allow_inf_nan=False)
-    text: str = Field(..., min_length=1, max_length=1000)
-    session_id: str = Field("default", min_length=1, max_length=128)
+    text: str = Field(..., min_length=1, max_length=1000, pattern=r"\S")
+    session_id: str = Field("default", min_length=1, max_length=128, pattern=r"^[^/\\\s\p{Cc}]+$")
     user_preferences: Annotated[dict[str, PreferenceValue], Field(max_length=32)] | None = None
-    language: str = Field("en", max_length=16)
+    language: Language = "en"
+
+    @field_validator("session_id")
+    @classmethod
+    def addressable_session(cls, value: str) -> str:
+        """Reject dot segments that clients normalise away in conversation URLs."""
+        if value in (".", ".."):
+            raise ValueError("Use a session ID that can be retrieved as a path segment")
+        return value
 
 
 class SuggestionsRequest(BaseModel):
     """A partially typed request to complete."""
 
-    partial_text: str = Field(..., min_length=1, max_length=1000)
-    language: str = Field("en", max_length=16)
+    partial_text: str = Field(..., min_length=1, max_length=1000, pattern=r"\S")
+    language: Language = "en"
 
 
 class StructuredProtocolRequest(BaseModel):
     """A goal, duration and intensity chosen in the interface rather than typed."""
 
     model_config = ConfigDict(allow_inf_nan=False)
-    goal: str = Field(min_length=1, max_length=64)
-    duration: int = Field(..., ge=1, le=180)
-    intensity: float = Field(0.5, ge=0.0, le=1.0)
-    modality: str = Field("audio", max_length=32)
+    goal: str = Field(min_length=1, max_length=64, pattern=r"\S")
+    duration: int = Field(..., strict=True, ge=1, le=180)
+    intensity: float = Field(0.5, strict=True, ge=0.0, le=1.0)
+    modality: str = Field("audio", max_length=32, pattern=r"\S")
 
 
 _LOCK = RLock()
@@ -109,35 +86,36 @@ MAX_MESSAGES_PER_SESSION = 200
 """Most messages kept in one conversation; the oldest are dropped."""
 
 
-def _detect_intent(text: str) -> NLIntent:
-    lowered = text.lower()
-    for intent, keywords in _INTENT_KEYWORDS.items():
-        if any(kw in lowered for kw in keywords):
-            return intent
-    return NLIntent.UNKNOWN
+_Key = TypeVar("_Key", bound=str)
 
 
-def _detect_goal(text: str) -> str | None:
-    lowered = text.lower()
-    for goal, keywords in _GOAL_KEYWORDS.items():
-        if any(kw in lowered for kw in keywords):
-            return goal
-    return None
+def _fold(text: str) -> str:
+    """Compare canonically equivalent spellings without changing the saved prompt."""
+    return normalize("NFC", text.casefold())
 
 
-# -----------------------------------------------------------------------------
-# Routes
-# -----------------------------------------------------------------------------
+def _first_match(text: str, keywords: dict[_Key, tuple[str, ...]]) -> _Key | None:
+    """Find the earliest whole phrase in space-delimited, padded text."""
+    best = None
+    earliest = len(text)
+    for key, synonyms in keywords.items():
+        for phrase in synonyms:
+            position = text.find(f" {phrase.casefold()} ")
+            if 0 <= position < earliest:
+                best = key
+                earliest = position
+    return best
 
 
 @router.get("/status")
 def get_nl_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List available catalogues and the caller’s active conversation count."""
     with _LOCK:
         conversation_count = len(_conversations.get(user_id, {}))
     return {
         "service": "natural-language",
         "status": "operational",
-        "supported_languages": ["en", "sk", "de", "fr", "es"],
+        "supported_languages": list(CATALOGUES),
         "active_conversations": conversation_count,
         "supported_intents": [i.value for i in NLIntent],
     }
@@ -147,44 +125,35 @@ def get_nl_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]
 def process_natural_language(
     request: NLProcessRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    intent = _detect_intent(request.text)
-    goal = _detect_goal(request.text)
+    """Interpret a prompt and append its complete turn without executing a command."""
+    catalogue = CATALOGUES[request.language]
+    words = " " + " ".join(re.findall(r"\w+", _fold(request.text))) + " "
+    intent = _first_match(words, catalogue.intents) or NLIntent.UNKNOWN
+    goal = _first_match(words, catalogue.goals)
+    response_text = catalogue.replies[intent]
+    if intent in (NLIntent.START_SESSION, NLIntent.GET_RECOMMENDATION):
+        label = f" ({catalogue.goals[goal][0]})" if goal else ""
+        response_text += label + "."
     with _LOCK:
         sessions = _conversations.setdefault(user_id, {})
         if request.session_id not in sessions and len(sessions) >= MAX_SESSIONS_PER_ACCOUNT:
             raise HTTPException(
                 409, f"At most {MAX_SESSIONS_PER_ACCOUNT} conversations may be held"
             )
-    entry = {
-        "role": "user",
-        "text": request.text,
-        "intent": intent.value,
-        "goal": goal,
-        "timestamp": datetime.now(UTC).isoformat(),
-    }
-    with _LOCK:
-        messages = _conversations.setdefault(user_id, {}).setdefault(request.session_id, [])
-        messages.append(entry)
-        del messages[:-MAX_MESSAGES_PER_SESSION]
-    response_text = {
-        NLIntent.START_SESSION: f"Understood: start a {goal or 'default'} session.",
-        NLIntent.STOP_SESSION: "Understood: stop the session.",
-        NLIntent.GET_RECOMMENDATION: f"Understood: suggest a {goal or 'relaxation'} protocol.",
-        NLIntent.SHOW_PROGRESS: "Understood: open your recent progress.",
-        NLIntent.ADJUST_INTENSITY: "Understood: adjust the intensity.",
-        NLIntent.HELP: (
-            "I can read requests to start a session, suggest a protocol or open progress."
-        ),
-        NLIntent.UNKNOWN: "I didn't catch that. Try asking for a session or a recommendation.",
-    }[intent]
-    assistant_entry = {
-        "role": "assistant",
-        "text": response_text,
-        "timestamp": datetime.now(UTC).isoformat(),
-    }
-    with _LOCK:
-        messages = _conversations.setdefault(user_id, {}).setdefault(request.session_id, [])
-        messages.append(assistant_entry)
+        messages = sessions.setdefault(request.session_id, [])
+        timestamp = datetime.now(UTC).isoformat()
+        messages.extend(
+            (
+                {
+                    "role": "user",
+                    "text": request.text,
+                    "intent": intent.value,
+                    "goal": goal,
+                    "timestamp": timestamp,
+                },
+                {"role": "assistant", "text": response_text, "timestamp": timestamp},
+            )
+        )
         del messages[:-MAX_MESSAGES_PER_SESSION]
     return {
         "session_id": request.session_id,
@@ -201,18 +170,9 @@ def process_natural_language(
 
 @router.post("/suggestions")
 def get_suggestions(request: SuggestionsRequest) -> dict[str, Any]:
-    partial = request.partial_text.lower()
-    candidates = [
-        "Start a relaxation session",
-        "Start a focus session",
-        "Start a meditation session",
-        "Show my progress",
-        "Recommend a protocol for sleep",
-        "Increase intensity",
-        "Stop the current session",
-        "How do I begin?",
-    ]
-    suggestions = [c for c in candidates if partial in c.lower()]
+    """Find up to five example requests in the selected language."""
+    partial = _fold(request.partial_text)
+    suggestions = [c for c in CATALOGUES[request.language].suggestions if partial in _fold(c)]
     return {
         "partial_text": request.partial_text,
         "suggestions": suggestions[:5],
@@ -222,6 +182,7 @@ def get_suggestions(request: SuggestionsRequest) -> dict[str, Any]:
 
 @router.post("/protocol")
 def get_protocol_from_structured(request: StructuredProtocolRequest) -> dict[str, Any]:
+    """Preview structured settings for a canonical goal without starting a session."""
     goal_frequency_map = {
         "relaxation": 10.0,
         "focus": 15.0,
@@ -249,6 +210,7 @@ def get_protocol_from_structured(request: StructuredProtocolRequest) -> dict[str
 def get_conversation(
     session_id: str, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Read the caller’s retained conversation in complete request and reply pairs."""
     with _LOCK:
         entries = list(_conversations.get(user_id, {}).get(session_id, ()))
     return {
@@ -262,6 +224,7 @@ def get_conversation(
 def clear_conversation(
     session_id: str, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Remove a conversation and release one slot for the caller."""
     with _LOCK:
         removed = _conversations.get(user_id, {}).pop(session_id, None)
     return {
@@ -272,12 +235,13 @@ def clear_conversation(
 
 
 @router.get("/intents")
-def get_supported_intents() -> dict[str, Any]:
+def get_supported_intents(language: Language = "en") -> dict[str, Any]:
+    """Return the selected catalogue’s keywords for each stable intent ID."""
     return {
         "intents": [
             {
                 "id": intent.value,
-                "keywords": _INTENT_KEYWORDS.get(intent, []),
+                "keywords": CATALOGUES[language].intents.get(intent, ()),
             }
             for intent in NLIntent
         ]
