@@ -32,9 +32,10 @@ routes (readiness, reproducibility, polyvagal) hold no per-user state.
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from datetime import date
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
@@ -49,10 +50,18 @@ router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
 
 # ─── Discovery Engine ───────────────────────────────────────────────
 
+# Durations must fit a calendar interval, including when supplied in hours
+# or minutes. This bounds squaring and exposure calculations on finite input.
+_MAX_DAYS = date.max.toordinal()
+_Peak = Annotated[float, Query(ge=0, allow_inf_nan=False)]
+_Hours = Annotated[float, Query(ge=0, le=_MAX_DAYS * 24, allow_inf_nan=False)]
+_Score = Annotated[float, Field(ge=0, le=100)]
+
 _discovery_engine = None
 
 
 def _lazy_discovery() -> Any:
+    """Reuse the process-local miner and defer its import until the first request."""
     global _discovery_engine
     if _discovery_engine is None:
         from fluctara.intelligence.discovery import InsightMiner
@@ -63,6 +72,7 @@ def _lazy_discovery() -> Any:
 
 @router.get("/insights")
 def get_insights(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Return patterns for the authenticated account or an insufficient-data record."""
     eng = _lazy_discovery()
     insights = eng.discover_all(user_id=user_id)
     return {"insights": [asdict(i) for i in insights]}
@@ -72,14 +82,16 @@ def get_insights(user_id: str = Depends(get_current_user_id)) -> Any:
 
 
 class ReadinessRequest(BaseModel):
+    """Describe pre-session context. Any explicit RMSSD value requires biometric consent."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    prior_sleep_quality: float = 0.0
-    pre_hrv_rmssd: float = 0.0
-    chronotype_alignment: float = 1.0
-    estimated_stress: float = 0.5
-    days_since_last_session: float = 7.0
-    total_session_count: int = 0
-    hour_of_day: int = 12
+    prior_sleep_quality: float = Field(0.0, ge=0, le=100)
+    pre_hrv_rmssd: float = Field(0.0, ge=0)
+    chronotype_alignment: float = Field(1.0, ge=0, le=1)
+    estimated_stress: float = Field(0.5, ge=0, le=1)
+    days_since_last_session: float = Field(7.0, ge=0, le=_MAX_DAYS)
+    total_session_count: int = Field(0, ge=0)
+    hour_of_day: int = Field(12, ge=0, le=23)
 
 
 @router.post("/readiness")
@@ -121,9 +133,11 @@ def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
 
 
 class DoseRequest(BaseModel):
+    """Pair a session EVS score on the 0–100 scale with its positive duration in minutes."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    evs_score: float = Field(..., ge=0, le=100)
-    duration_min: float = Field(..., gt=0)
+    evs_score: _Score
+    duration_min: float = Field(gt=0, le=_MAX_DAYS * 1440)
 
 
 @router.post("/dose")
@@ -132,6 +146,7 @@ def add_dose(
     user_id: str = Depends(get_current_user_id),
     store: DoseStore = Depends(_dose_store),
 ) -> Any:
+    """Append one exposure for the caller and return the updated prior-based projection."""
     state = store.add_session(user_id, req.evs_score, req.duration_min)
     return asdict(state)
 
@@ -141,6 +156,7 @@ def get_dose_state(
     user_id: str = Depends(get_current_user_id),
     store: DoseStore = Depends(_dose_store),
 ) -> Any:
+    """Read the current projection without adding an observation."""
     return asdict(store.current_state(user_id))
 
 
@@ -168,12 +184,15 @@ def population_prior_timing(
 
 
 class ReproducibilityRequest(BaseModel):
+    """Supply repeated EVS measurements on the same 0–100 scale."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    evs_scores: list[float]
+    evs_scores: list[_Score]
 
 
 @router.post("/reproducibility")
 def check_reproducibility(req: ReproducibilityRequest) -> Any:
+    """Report consistency, the score band and the protocol rotation heuristic."""
     from fluctara.intelligence.reproducibility import (
         classify_reproducibility,
         compute_reproducibility,
@@ -192,6 +211,8 @@ def check_reproducibility(req: ReproducibilityRequest) -> Any:
 
 
 class PolyvagalRequest(BaseModel):
+    """Group biometric inputs for the consent-gated heuristic with heart rate in bpm."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     rmssd_ms: float
     hf_power: float
@@ -227,15 +248,17 @@ def _washout_store(db: Session = Depends(get_db)) -> WashoutStore:
 
 
 class WashoutBaselineRequest(BaseModel):
+    """Pair a nonnegative effect measurement with elapsed hours since the session."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    measured_effect: float
-    hours_since_session: float
+    measured_effect: float = Field(ge=0)
+    hours_since_session: float = Field(ge=0, le=_MAX_DAYS * 24)
 
 
 @router.post("/washout/{user_id}/peak")
 def set_washout_peak_for_user(
     user_id: str,
-    peak_evs: float = 70.0,
+    peak_evs: _Peak = 70.0,
     caller: str = Depends(get_current_user_id),
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
@@ -245,8 +268,7 @@ def set_washout_peak_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
-    store.set_peak(caller, peak_evs)
-    return {"status": "ok", "peak_evs": peak_evs}
+    return set_washout_peak(caller, peak_evs, store)
 
 
 @router.post("/washout/{user_id}/baseline")
@@ -262,15 +284,13 @@ def add_washout_baseline_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
-    store.record_baseline(caller, req.measured_effect, req.hours_since_session)
-    hl = store.half_life(caller)
-    return {"half_life_hours": round(hl, 1) if hl else None}
+    return add_washout_baseline(req, caller, store)
 
 
 @router.get("/washout/{user_id}/remaining")
 def washout_remaining_for_user(
     user_id: str,
-    hours_since: float = 0.0,
+    hours_since: _Hours = 0.0,
     caller: str = Depends(get_current_user_id),
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
@@ -280,15 +300,16 @@ def washout_remaining_for_user(
     subject is authoritative, so the caller only ever reads their own tracker.
     """
     del user_id
-    return {"effect_remaining": round(store.effect_remaining(caller, hours_since), 2)}
+    return washout_remaining(caller, hours_since, store)
 
 
 @router.post("/washout/peak")
 def set_washout_peak(
     user_id: str = Depends(get_current_user_id),
-    peak_evs: float = 70.0,
+    peak_evs: _Peak = 70.0,
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
+    """Set the reference peak on the authenticated account’s durable tracker."""
     store.set_peak(user_id, peak_evs)
     return {"status": "ok", "peak_evs": peak_evs}
 
@@ -299,6 +320,7 @@ def add_washout_baseline(
     user_id: str = Depends(get_current_user_id),
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
+    """Record an observation and return the fitted half-life in hours when available."""
     store.record_baseline(user_id, req.measured_effect, req.hours_since_session)
     hl = store.half_life(user_id)
     return {"half_life_hours": round(hl, 1) if hl else None}
@@ -307,7 +329,8 @@ def add_washout_baseline(
 @router.get("/washout/remaining")
 def washout_remaining(
     user_id: str = Depends(get_current_user_id),
-    hours_since: float = 0.0,
+    hours_since: _Hours = 0.0,
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
+    """Project the caller’s remaining effect, returning zero until a fit is available."""
     return {"effect_remaining": round(store.effect_remaining(user_id, hours_since), 2)}

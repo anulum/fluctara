@@ -5,14 +5,17 @@ Commercial license available
 © Code 2020–2026 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
-Fluctara — Native signal contracts
+Fluctara — Discovery API contracts
 -->
 
 # Discovery API
 
-Cross-domain intelligence endpoints — cross-domain correlation analysis, session readiness, dose-response modelling, washout tracking, reproducibility, HRV-derived autonomic-state estimation.
+Discovery combines per-account records with stateless calculators.
 
-All endpoints under `/api/v1/discovery/`.
+Authenticate every request. The token selects the account. The server
+returns HTTP 422 for invalid numeric inputs. Supply finite numbers.
+The largest calendar interval is 3,652,059 days, expressed in the unit
+of each field. This bounds the arithmetic even for very large inputs.
 
 ## Session Readiness
 
@@ -32,40 +35,23 @@ Compute pre-session readiness score (0–100) from contextual factors. A request
 | `total_session_count`     | int   | 0       | User's total session count                            |
 | `hour_of_day`             | int   | 12      | Current hour (0–23)                                   |
 
-**Response:**
+Use nonnegative RMSSD, elapsed days and session counts. The sleep,
+alignment, stress and hour ranges above are inclusive. Explicit zero
+RMSSD still requires consent. Omission uses the default.
 
-``` json
-{
-  "readiness_score": 72.5,
-  "recommendation": "Good conditions — standard protocol recommended"
-}
-```
+Send `{}` to get a `readiness_score` of 50.0 and the `recommendation`
+`Suboptimal — consider lower intensity or shorter duration`.
+These labels describe a heuristic calculation.
 
 ## Discovery Insights
 
-**GET** `/api/v1/discovery/insights/{user_id}`
+**GET** `/api/v1/discovery/insights`
 
-Run all discovery analyses for a user. Returns insights sorted by effect size (largest first).
-
-**Response:**
-
-``` json
-{
-  "insights": [
-    {
-      "dimension": "circadian_response",
-      "title": "Time-of-day affects your entrainment",
-      "description": "Best hour: 9:00 (avg EVS 75.0)...",
-      "effect_size": 0.6,
-      "confidence": 0.8,
-      "sample_size": 40,
-      "actionable": true,
-      "recommendation": "Schedule sessions around 9:00",
-      "data": {"best_hour": 9, "worst_hour": 21, "spread": 30.0}
-    }
-  ]
-}
-```
+The process-local miner filters its records by the authenticated subject
+and sorts findings by absolute effect size. With fewer than ten records,
+the `insights` array contains one `insufficient_data` entry with the
+available `sample_size` and `actionable` set to false. Recording a dose
+alone does not populate this miner.
 
 **Discovery dimensions:**
 
@@ -80,6 +66,8 @@ Run all discovery analyses for a user. Returns insights sorted by effect size (l
 **POST** `/api/v1/discovery/dose`
 
 Record session response and duration as model-defined exposure units. The exponential projection is not pharmacokinetics and does not fit personal parameters.
+
+Use an EVS score from 0 to 100 and a positive duration in minutes.
 
 **Request:** `{"evs_score": 70, "duration_min": 30}`
 
@@ -97,11 +85,12 @@ Return the population-prior decay interval as a scheduling hypothesis. The respo
 
 **POST** `/api/v1/discovery/reproducibility`
 
-Compute response consistency from repeated EVS scores.
+Use EVS scores from 0 to 100. Fewer than three scores yield a zero
+coefficient. The rotation flag uses the unrounded coefficient.
 
 **Request:** `{"evs_scores": [70, 72, 68, 71, 69]}`
 
-**Response:** `{"coefficient": 0.97, "level": "excellent", "should_rotate": false}`
+**Response:** `{"coefficient": 0.9774, "level": "excellent", "should_rotate": false}`
 
 ## Autonomic-State Estimation (HRV)
 
@@ -125,42 +114,51 @@ Estimate autonomic state from HRV (polyvagal-labelled thresholds; the underlying
 ``` json
 {
   "state": "ventral_vagal",
-  "confidence": 0.85,
+  "confidence": 0.8333333333333333,
   "rmssd_ms": 50.0,
   "hf_power": 0.3,
   "respiratory_rate": 14.0,
-  "rationale": "High RMSSD and HF power indicate ventral vagal state",
+  "rationale": "High RMSSD and HF power indicate ventral vagal (social engagement) state",
   "recommended_protocol": "focus"
 }
 ```
 
 ## Washout Tracking
 
-**POST** `/api/v1/discovery/washout/{user_id}/peak?peak_evs=80`
+The tracker belongs to the authenticated account. Both route families
+use the same durable record. A user identifier in the path serves only
+as a compatibility label. Use the shorter paths for new integrations.
 
-Set peak effect level after a session.
+**POST** `/api/v1/discovery/washout/peak`
+
+Set a finite, nonnegative `peak_evs` query value. The default is 70.
+For example, set `peak_evs=80` before recording the observations below.
+
+**POST** `/api/v1/discovery/washout/baseline`
+
+Post `{"measured_effect": 40, "hours_since_session": 2}` and then
+`{"measured_effect": 20, "hours_since_session": 4}`. Both values must be
+nonnegative. The first response on a fresh tracker has a null
+`half_life_hours`. The second gives 2.0 hours for this example. The fit
+uses positive elapsed times and positive measurements below the peak.
+
+**GET** `/api/v1/discovery/washout/remaining`
+
+Set the nonnegative `hours_since` query parameter, which defaults to
+zero. At `hours_since=6` the example gives `{"effect_remaining": 10.0}`.
+Without a usable decay estimate the tracker returns zero.
+
+**POST** `/api/v1/discovery/washout/{user_id}/peak`
+
+Set the caller’s reference peak using the same query parameters.
 
 **POST** `/api/v1/discovery/washout/{user_id}/baseline`
 
-Record a post-session baseline measurement.
+Append an observation to the caller’s tracker using the same JSON body.
 
-**Request:** `{"measured_effect": 60, "hours_since_session": 2}`
+**GET** `/api/v1/discovery/washout/{user_id}/remaining`
 
-**GET** `/api/v1/discovery/washout/{user_id}/remaining?hours_since=12`
-
-Predict remaining effect at given hours since last session.
-
-## WebSocket Authentication
-
-All 10 WebSocket endpoints require token authentication via query parameter:
-
-```text
-ws://host:8000/ws/evs?token=<HMAC_TOKEN>
-```
-
-The token is the same Bearer token used for REST endpoints (HMAC-SHA256 signed, 24h TTL). Connections without a valid token are immediately closed with status 1008 (Policy Violation).
-
-Authenticated endpoints: `/ws/evs`, `/ws/entrainment`, `/ws/scpn`, `/ws/closedloop`, `/ws/cymatics`, `/ws/ssgf`, `/ws/devices`, `/ws/notifications`, `/ws/orchestrator`, `/ws/group`.
+Read the caller’s projection for the specified elapsed hours.
 
 ## PyO3 Bindings Reference
 
