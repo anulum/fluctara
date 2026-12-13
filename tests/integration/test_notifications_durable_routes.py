@@ -9,22 +9,29 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import sessionmaker
 
 from fluctara.api.v1 import notifications
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
+from fluctara.db.models import Base
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture
-def durable_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def durable_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, app: FastAPI
+) -> Iterator[TestClient]:
     """Create an authenticated client backed by isolated ORM and auth stores."""
     saved_engine = engine_mod._engine
     saved_factory = engine_mod._SessionLocal
@@ -34,14 +41,30 @@ def durable_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(auth_db))
     provider.reset_user_store()
     notifications._inmem = None
-    engine_mod.init_db(sqlite_url_for_path(app_db))
-    client = TestClient(create_app())
-    client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
+    engine = create_engine(sqlite_url_for_path(app_db), connect_args={"check_same_thread": False})
+
+    @event.listens_for(engine, "connect")
+    def _enable_foreign_keys(connection: Any, _: object) -> None:
+        """Enforce the same account references as the service database."""
+        connection.execute("PRAGMA foreign_keys=ON")
+
     try:
+        # Without an explicit transaction SQLite commits each table and index separately.
+        with engine.begin() as connection:
+            connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+            connection.exec_driver_sql("BEGIN")
+            Base.metadata.create_all(connection)
+        engine_mod._engine = engine
+        engine_mod._SessionLocal = sessionmaker(
+            bind=engine, autoflush=False, expire_on_commit=False
+        )
+        client = TestClient(app)
+        client.headers["Authorization"] = f"Bearer {create_token('durable_user', _AUTH_SECRET)}"
         yield client
     finally:
         engine_mod._engine = saved_engine
         engine_mod._SessionLocal = saved_factory
+        engine.dispose()
         provider.reset_user_store()
         notifications._inmem = None
 
@@ -390,3 +413,149 @@ def test_rule_evaluation_applies_configured_preferences(durable_client: TestClie
     assert payload[0]["category"] == "alert"
     # The muted category drops every delivery channel while the rule still fires.
     assert payload[0]["channels"] == []
+
+
+def test_bulk_read_preserves_legacy_reads_and_dismissals(durable_client: TestClient) -> None:
+    """A migration default must not overwrite earlier reads or their timestamps."""
+    root = "/api/v1/notifications"
+    ids = [
+        durable_client.post(
+            f"{root}/send",
+            json={
+                "template_id": "system_alert",
+                "context": {"alert_title": title, "alert_body": "Body"},
+            },
+        ).json()["id"]
+        for title in ("read", "dismissed", "new", "blank")
+    ]
+    assert durable_client.post(f"{root}/{ids[0]}/read").status_code == 200
+    assert durable_client.post(f"{root}/{ids[1]}/read").status_code == 200
+    assert durable_client.post(f"{root}/{ids[1]}/dismiss").status_code == 200
+    with engine_mod.get_engine().begin() as connection:
+        connection.execute(
+            text("UPDATE notifications SET status='delivered' WHERE id=:id"), {"id": ids[0]}
+        )
+        connection.execute(text("UPDATE notifications SET status='' WHERE id=:id"), {"id": ids[3]})
+
+    def inbox(status: str) -> dict[str, dict[str, Any]]:
+        """Index one response by ID independently of the creation order."""
+        result = durable_client.get(root, params={"status": status})
+        assert result.status_code == 200
+        return {item["id"]: item for item in result.json()["notifications"]}
+
+    assert set(inbox("unread")) == set(inbox("delivered")) == set(ids[2:])
+    assert durable_client.get(f"{root}/unread_count").json() == {"unread": 2}
+    assert durable_client.get(f"{root}/stats").json() == {
+        "total": 4,
+        "unread": 2,
+        "read": 1,
+        "dismissed": 1,
+    }
+    reads = inbox("read")
+    assert set(reads) == {ids[0]}
+    assert reads[ids[0]]["status"] == "read"
+    assert reads[ids[0]]["read_at"]
+    assert set(inbox("dismissed")) == {ids[1]}
+
+    statements: list[tuple[str, bool]] = []
+
+    def record_sql(
+        _conn: Any, _cursor: Any, statement: str, _params: Any, _context: Any, many: bool
+    ) -> None:
+        """Record inbox traffic without retaining message contents."""
+        if "notifications" in statement.lower() and statement.startswith(("SELECT", "UPDATE")):
+            statements.append((statement.split()[0], many))
+
+    engine = engine_mod.get_engine()
+    event.listen(engine, "before_cursor_execute", record_sql)
+    try:
+        assert durable_client.post(f"{root}/read_all").json() == {"marked_read": 2}
+    finally:
+        event.remove(engine, "before_cursor_execute", record_sql)
+    assert statements == [("UPDATE", False)]
+    assert durable_client.post(f"{root}/read_all").json() == {"marked_read": 0}
+    assert durable_client.get(f"{root}/stats").json() == {
+        "total": 4,
+        "unread": 0,
+        "read": 3,
+        "dismissed": 1,
+    }
+    after = inbox("read")
+    assert after[ids[0]] == reads[ids[0]]
+    assert after[ids[2]]["read_at"] == after[ids[3]]["read_at"]
+    assert set(inbox("dismissed")) == {ids[1]}
+
+
+def test_invalid_rule_never_reaches_the_inbox(durable_client: TestClient) -> None:
+    """Reject malformed conditions and metrics before recording a rule or cooldown."""
+    root = "/api/v1/notifications/rules"
+    valid = {"metric": "score", "operator": "neq", "threshold": 10}
+    rule = {"name": "Different score", "template_id": "evs_milestone", "conditions": [valid]}
+    for condition in (
+        {},
+        {**valid, "operator": "unknown"},
+        {**valid, "threshold": "NaN"},
+        {**valid, "threshold": False},
+        {**valid, "metric": ""},
+    ):
+        response = durable_client.post(root, json={**rule, "conditions": [condition]})
+        assert response.status_code == 422
+    for cooldown in (-1, 2**31):
+        assert (
+            durable_client.post(root, json={**rule, "cooldown_seconds": cooldown}).status_code
+            == 422
+        )
+    assert durable_client.get(root).json() == {"rules": []}
+    assert durable_client.post(root, json=rule).status_code == 200
+    evaluate = f"{root}/evaluate"
+    assert durable_client.post(evaluate, json={"metrics": {"score": "Infinity"}}).status_code == 422
+    assert durable_client.post(evaluate, json={"metrics": {"score": 10}}).json() == {"fired": []}
+    result = durable_client.post(evaluate, json={"metrics": {"score": 11}})
+    assert result.json()["fired"][0]["body"] == "Congratulations! Your EVS score hit 11.0."
+
+
+def test_notification_cleanup_with_and_without_a_live_centre(durable_client: TestClient) -> None:
+    """Account cleanup drops process copies while leaving ordinary database messages intact."""
+    root = "/api/v1/notifications"
+    with engine_mod.get_session() as db:
+        assert notifications.forget_biometric_notifications("durable_user", db) == 0
+    assert notifications.erase_user_data("durable_user") == 0
+    denied = durable_client.post(
+        f"{root}/send", json={"template_id": "system_alert", "channels": ["email"]}
+    )
+    assert denied.status_code == 400
+    assert denied.json()["detail"]["code"] == "legacy_notification_email_disabled"
+    assert (
+        durable_client.post(f"{root}/send", json={"template_id": "system_alert"}).status_code == 200
+    )
+    assert notifications.erase_user_data("durable_user") == 1
+    assert notifications.erase_user_data("durable_user") == 0
+    assert durable_client.get(f"{root}/unread_count").json() == {"unread": 1}
+
+
+def test_notification_withdrawal_clears_only_biometric_copies(
+    durable_client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
+    """Remove a nested reading and fired metric from both stores, preserving a plain message."""
+    root = "/api/v1/notifications"
+    payload = {"template_id": "system_alert", "context": {"nested": [{"pulse": 60}]}}
+    assert durable_client.post(f"{root}/send", json=payload).status_code == 403
+    grant_biometrics("durable_user")
+    assert durable_client.post(f"{root}/send", json=payload).status_code == 200
+    rule = {
+        "name": "Reading",
+        "conditions": [{"metric": "heart_rate", "operator": "gte", "threshold": 60}],
+        "template_id": "system_alert",
+    }
+    assert durable_client.post(f"{root}/rules", json=rule).status_code == 200
+    result = durable_client.post(f"{root}/rules/evaluate", json={"metrics": {"heart_rate": 65}})
+    assert result.json()["fired"][0]["metadata"] == {"heart_rate": 65}
+    plain = durable_client.post(
+        f"{root}/send", json={"template_id": "device_disconnect", "context": {"device_name": "Pad"}}
+    )
+    assert plain.status_code == 200
+    with engine_mod.get_session() as db:
+        assert notifications.forget_biometric_notifications("durable_user", db) == 4
+        assert notifications.forget_biometric_notifications("durable_user", db) == 0
+    assert notifications.erase_user_data("durable_user") == 1
+    assert durable_client.get(root).json()["notifications"] == [plain.json()]

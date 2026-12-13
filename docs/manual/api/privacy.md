@@ -127,49 +127,56 @@ The report joins every field to its purpose, grant mode, retention profile, reci
 
 **Module:** `src/fluctara/api/v1/notifications.py` **Prefix:** `/api/v1/notifications`
 
-The notification API manages template-driven legacy in-app notifications, push/SMS-style channel metadata, rule-based alerting, escalation policies, and per-user preferences. It does not send email. Any request that explicitly asks for the legacy `email` channel is rejected with `legacy_notification_email_disabled` because real email must go through the durable, consent-aware mail outbox documented under the mail API.
+All inbox, rule, preference and escalation operations use the signed-in account.
+The list endpoint is the prefix itself. There is no user ID in the path or request body.
+A notification records channel choices. It does not confirm delivery to a phone or
+a provider. An explicit `email` channel on a send, rule or preference update returns
+400 with `legacy_notification_email_disabled`. Use the mail outbox for email.
 
-### Templates
+### Templates and inbox
 
-| Method | Path                       | Request Model | Description                                                                                                                              |
-|--------|----------------------------|---------------|------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/templates`               | ---           | List all notification templates. Templates define the message structure, supported non-email legacy channels, and variable placeholders. |
-| GET    | `/templates/{template_id}` | ---           | Retrieve a template by ID. Returns 404 if not found.                                                                                     |
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/templates` | Template patterns and defaults |
+| GET | `/templates/{template_id}` | One template, or 404 |
+| POST | `/send` | Render and store a message from a `SendRequest` |
+| GET | `/api/v1/notifications` | Newest messages first, including dismissed ones by default |
+| GET | `/unread_count` | Number of unread deliveries |
+| GET | `/stats` | Counts named `total`, `unread`, `read` and `dismissed` |
+| POST | `/{notification_id}/read` | Mark one message read |
+| POST | `/{notification_id}/dismiss` | Mark one message dismissed |
+| POST | `/read_all` | Mark unread deliveries read and return `marked_read` |
 
-### Sending & Managing Notifications
+The list takes `limit` from 1 to 200, default 50. Filter by `status=delivered`
+(or `status=unread`), `status=read` or `status=dismissed`. A legacy delivered
+row already flagged as read counts as read. Bulk marking preserves existing read
+times and dismissals. Repeating the operation returns zero until new messages arrive.
+Changing a missing message or another account's message returns 404.
 
-| Method | Path                         | Request Model | Description                                                                                                                                                                                                                           |
-|--------|------------------------------|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/send`                      | `SendRequest` | Send a non-email legacy notification to a user. Renders the specified template with the provided context variables. Delivers to the specified non-email channels or the template defaults. Accepts an optional priority and category. The context is kept as the notification's metadata, so a key named like a body reading at any depth (`heart_rate`, `HRV`, a `pulse` inside a list …) needs the explicit `PUR-BIOMETRIC` choice; withdrawing the choice deletes such notifications (since 2026-11-21). The v3 compatibility routes `POST /api/v3/notifications/send`, `/send-template` and `/rules/{rule_id}/evaluate`, and `/ws/notifications` `send` and `evaluate_rules` (since 2026-11-24), follow the same rule for their metadata, variables, context and metric values; a fired alert keeps its metric values in its metadata. |
-| GET    | `/{user_id}`                 | ---           | List notifications for a user. Accepts optional `limit` (1–200, default 50) and `status` (`unread`, `read`, `dismissed`) query parameters.                                                                                                   |
-| GET    | `/{user_id}/unread_count`    | ---           | Return the count of unread notifications for a user.                                                                                                                                                                                  |
-| GET    | `/{user_id}/stats`           | ---           | Return notification statistics for a user (total sent, read rate, average response time, by-category breakdown).                                                                                                                      |
-| POST   | `/{notification_id}/read`    | ---           | Mark a notification as read. Returns 404 if not found.                                                                                                                                                                                |
-| POST   | `/{notification_id}/dismiss` | ---           | Dismiss a notification (hides it from the default list). Returns 404 if not found.                                                                                                                                                    |
-| POST   | `/{user_id}/read_all`        | ---           | Mark all unread notifications for a user as read. Returns the count of notifications marked.                                                                                                                                          |
+### Rules, escalation and preferences
 
-### Rules & Alerting
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/rules` | Save a `RuleRequest` |
+| GET | `/rules` | List saved rules in creation order |
+| DELETE | `/rules/{rule_id}` | Delete one owned rule, or return 404 |
+| POST | `/rules/evaluate` | Return `fired` messages for matching active rules outside their cooldown |
+| POST | `/escalation` | Store a named sequence of stages from an `EscalationRequest` |
+| GET | `/escalation` | List the caller's escalation policies |
+| GET | `/preferences` | Current settings or defaults |
+| PUT | `/preferences` | Merge supplied `PreferencesRequest` fields |
 
-| Method | Path               | Request Model     | Description                                                                                                                                                                        |
-|--------|--------------------|-------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/rules`           | `RuleRequest`     | Create an alert rule. When the rule's conditions are satisfied during evaluation, a notification is sent using the specified template. Supports cooldown to prevent alert fatigue. |
-| GET    | `/rules/{user_id}` | ---               | List all alert rules for a user.                                                                                                                                                   |
-| DELETE | `/rules/{rule_id}` | ---               | Delete an alert rule. Returns 404 if not found.                                                                                                                                    |
-| POST   | `/rules/evaluate`  | `EvaluateRequest` | Evaluate all rules for a user against a set of metrics. Returns an array of notifications that were fired by matching rules. A metric named like a body reading (`hrv_rmssd`, `Heart_Rate`, `hr`, … in any capitals or separators) needs the explicit `PUR-BIOMETRIC` choice, because a fired notification keeps the values; withdrawing the choice deletes those notifications (since 2026-11-21). |
+All conditions must match and a rule with no conditions never fires.
+A missing metric does not match. The cooldown defaults to 300 seconds and must
+fit a nonnegative signed 32-bit integer. An unsupported operator, a missing
+condition field or a nonfinite threshold or metric returns 422.
+Muted messages still appear in the inbox with an empty channel list.
 
-### Escalation Policies
-
-| Method | Path          | Request Model       | Description                                                                                                                                           |
-|--------|---------------|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/escalation` | `EscalationRequest` | Create an escalation policy with ordered stages. Each stage defines a delay, channels, and recipients for progressively urgent notification delivery. |
-| GET    | `/escalation` | ---                 | List all escalation policies.                                                                                                                         |
-
-### User Preferences
-
-| Method | Path                     | Request Model        | Description                                                                                                                             |
-|--------|--------------------------|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/preferences/{user_id}` | ---                  | Retrieve notification preferences for a user (enabled channels, digest frequency, quiet hours, muted categories).                       |
-| PUT    | `/preferences/{user_id}` | `PreferencesRequest` | Update notification preferences. All fields are optional; only provided fields are changed. `email` is rejected on this legacy surface. |
+Message metadata retains the supplied context or the metrics that triggered a rule.
+Body-reading keys, including a `pulse` nested in a list, require the explicit
+`PUR-BIOMETRIC` choice. Withdrawing it deletes those messages. The same rule applies
+to `POST /api/v3/notifications/send`, `/send-template`, `/rules/{rule_id}/evaluate`
+and to `send` and `evaluate_rules` on `/ws/notifications`.
 
 ### Notification Request Models
 
@@ -177,11 +184,9 @@ The notification API manages template-driven legacy in-app notifications, push/S
 
 ``` json
 {
-  "user_id": "usr_abc123",
   "template_id": "session_complete",
   "context": {
-    "session_duration": 600,
-    "evs_score": 0.87,
+    "duration_min": 10,
     "protocol": "gamma_40hz"
   },
   "channels": ["in_app", "push"],
@@ -194,35 +199,31 @@ The notification API manages template-driven legacy in-app notifications, push/S
 
 ``` json
 {
-  "name": "High HRV alert",
-  "user_id": "usr_abc123",
+  "name": "Score milestone",
   "conditions": [
-    {"metric": "hrv_rmssd", "operator": "gt", "threshold": 120.0}
+    {"metric": "score", "operator": "gt", "threshold": 80.0}
   ],
-  "template_id": "biometric_alert",
+  "template_id": "evs_milestone",
   "channels": ["push"],
   "priority": "high",
   "cooldown_seconds": 300
 }
 ```
 
-Each condition object contains:
+Each condition requires these fields.
 
 | Field       | Description                                                                           |
 |-------------|---------------------------------------------------------------------------------------|
 | `metric`    | The metric name to evaluate (must match a key in the `EvaluateRequest.metrics` dict). |
-| `operator`  | Comparison operator: `gt`, `lt`, `gte`, `lte`, `eq`.                                  |
-| `threshold` | Numeric threshold for the comparison.                                                 |
+| `operator`  | One of `gt`, `lt`, `gte`, `lte`, `eq`, `neq`.                                  |
+| `threshold` | A finite JSON number.                                                 |
 
 **EvaluateRequest:**
 
 ``` json
 {
-  "user_id": "usr_abc123",
   "metrics": {
-    "hrv_rmssd": 135.2,
-    "alpha_power": 14.8,
-    "session_count_today": 3
+    "score": 85
   }
 }
 ```
@@ -259,6 +260,6 @@ Each condition object contains:
 }
 ```
 
-All fields are optional. `quiet_hours_start` and `quiet_hours_end` are integers representing hours in 24-hour format. Supported `digest_frequency` values: `realtime`, `hourly`, `daily`, `weekly`.
+All fields are optional. `quiet_hours_start` and `quiet_hours_end` are integers representing hours in 24-hour format. The digest frequency labels are `realtime`, `hourly`, `daily`, `weekly`.
 
 `email` is intentionally not a supported legacy notification channel. Use `/api/v1/mail/preferences` and the durable mail outbox for transactional, security, billing, product-notice, digest, research, or marketing email.

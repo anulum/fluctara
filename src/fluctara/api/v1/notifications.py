@@ -13,12 +13,12 @@ from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
-from fluctara.notifications.center import NotificationCenter
+from fluctara.notifications.center import AlertOperator, NotificationCenter
 from fluctara.notifications.channel_policy import (
     NotificationChannelPolicyViolation,
     scrub_legacy_template_channels,
@@ -41,6 +41,7 @@ _inmem: NotificationCenter | None = None
 
 
 def _get_inmem() -> NotificationCenter:
+    """Return the process-local template catalogue and notification centre."""
     global _inmem
     if _inmem is None:
         _inmem = NotificationCenter()
@@ -48,10 +49,13 @@ def _get_inmem() -> NotificationCenter:
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMNotificationStore:
+    """Bind inbox operations to the current request's database session."""
     return ORMNotificationStore(db=db)
 
 
 class SendRequest(BaseModel):
+    """Select a template, retained context and optional delivery overrides."""
+
     template_id: str
     context: dict[str, Any] = {}
     channels: list[str] | None = None
@@ -59,20 +63,36 @@ class SendRequest(BaseModel):
     category: str = "system"
 
 
+class RuleCondition(BaseModel):
+    """Compare a named metric with a finite threshold using a supported operator."""
+
+    metric: str = Field(min_length=1)
+    operator: AlertOperator
+    threshold: float = Field(allow_inf_nan=False, strict=True)
+
+
 class RuleRequest(BaseModel):
+    """Define a rule whose conditions must all match outside its cooldown."""
+
     name: str
-    conditions: list[dict[str, Any]]
+    conditions: list[RuleCondition]
     template_id: str
     channels: list[str] | None = None
     priority: str = "high"
-    cooldown_seconds: int = 300
+    cooldown_seconds: int = Field(300, ge=0, le=2_147_483_647)
 
 
 class EvaluateRequest(BaseModel):
+    """Supply finite metric values for the caller's active alert rules."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
     metrics: dict[str, float]
 
 
 class PreferencesRequest(BaseModel):
+    """Update only the supplied notification settings for this account."""
+
     enabled_channels: list[str] | None = None
     digest_frequency: str | None = None
     quiet_hours_start: int | None = None
@@ -81,19 +101,21 @@ class PreferencesRequest(BaseModel):
 
 
 class EscalationRequest(BaseModel):
+    """Store a named sequence of escalation stages for the caller."""
+
     name: str
     stages: list[dict[str, Any]] = []
 
 
 @router.get("/templates")
 def list_templates() -> Any:
-    """List legacy notification templates without fake email channel defaults."""
+    """List templates with their supported legacy notification channels."""
     return {"templates": scrub_legacy_template_channels(_get_inmem().list_templates())}
 
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str) -> Any:
-    """Return one legacy notification template without fake email channel defaults."""
+    """Return a template and its supported channels or 404."""
     t = _get_inmem().get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
@@ -160,6 +182,7 @@ def unread_count(
     user_id: str = Depends(get_current_user_id),
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """Count the caller's delivered notifications that have not been read."""
     return {"unread": engine.unread_count(user_id)}
 
 
@@ -168,6 +191,7 @@ def user_stats(
     user_id: str = Depends(get_current_user_id),
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """Count all notifications and report unread, read and dismissed totals."""
     return engine.user_stats(user_id)
 
 
@@ -177,6 +201,7 @@ def mark_read(
     user_id: str = Depends(get_current_user_id),
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """Mark an owned notification read or return 404."""
     if not engine.mark_read(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
     return {"read": True}
@@ -188,6 +213,7 @@ def dismiss(
     user_id: str = Depends(get_current_user_id),
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """Mark an owned notification dismissed while keeping it in the inbox."""
     if not engine.dismiss(notification_id, user_id=user_id):
         raise HTTPException(404, "Notification not found")
     return {"dismissed": True}
@@ -198,6 +224,7 @@ def mark_all_read(
     user_id: str = Depends(get_current_user_id),
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
+    """Mark the caller's unread deliveries read and return the number changed."""
     count = engine.mark_all_read(user_id)
     return {"marked_read": count}
 
@@ -208,13 +235,13 @@ def create_rule(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Create a legacy alert rule without fake email notification channels."""
+    """Save a rule for the caller. Explicit email delivery is rejected."""
     channels = _validated_channels(req.channels)
     ensure_orm_user(db, user_id)
     rule = ORMNotificationRuleStore(db).create_rule(
         name=req.name,
         user_id=user_id,
-        conditions=req.conditions,
+        conditions=[condition.model_dump(mode="json") for condition in req.conditions],
         template_id=req.template_id,
         channels=channels,
         priority=req.priority,
@@ -228,6 +255,7 @@ def list_rules(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """List the caller's rules in creation order with their last firing times."""
     return {"rules": ORMNotificationRuleStore(db).list_rules(user_id)}
 
 
@@ -237,6 +265,7 @@ def delete_rule(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """Delete one owned rule or return 404."""
     if not ORMNotificationRuleStore(db).delete_rule(rule_id, user_id=user_id):
         raise HTTPException(404, "Rule not found")
     return {"deleted": True}
@@ -322,6 +351,7 @@ def get_preferences(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
+    """Return the caller's saved preferences or the default settings."""
     return asdict(ORMNotificationPreferenceStore(db).get_preferences(user_id))
 
 
@@ -331,7 +361,7 @@ def update_preferences(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Update legacy notification preferences while rejecting fake email delivery."""
+    """Merge the supplied settings. Explicit email delivery is rejected."""
     channels = _validated_channels(req.enabled_channels)
     ensure_orm_user(db, user_id)
     prefs = ORMNotificationPreferenceStore(db).update_preferences(
@@ -372,6 +402,7 @@ def erase_user_data(user_id: str) -> int:
 
 
 def _validated_channels(channels: list[str] | None) -> list[str] | None:
+    """Normalise channel names and report unsupported legacy email as HTTP 400."""
     try:
         return validate_legacy_notification_channels(channels)
     except NotificationChannelPolicyViolation as exc:

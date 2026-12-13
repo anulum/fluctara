@@ -14,11 +14,21 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import inspect, text
+from sqlalchemy import case, func, inspect, text
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import Notification as NotifORM
 from fluctara.notifications.metadata_keys import nested_keys
+
+# Older inboxes acquired the default "delivered" status even on read rows.
+# Preserve an explicit dismissal regardless of the earlier read flag.
+_DELIVERY = NotifORM.status.in_(("", "delivered"))
+_UNREAD = _DELIVERY & NotifORM.is_read.is_not(True)
+_inbox_status = case(
+    (_UNREAD, "delivered"),
+    (_DELIVERY, "read"),
+    else_=NotifORM.status,
+)
 
 
 class ORMNotificationStore:
@@ -69,7 +79,8 @@ class ORMNotificationStore:
         """List notifications for one user, newest first, optionally by status."""
         query = self._db.query(NotifORM).filter(NotifORM.user_id == user_id)
         if status:
-            query = query.filter(NotifORM.status == status)
+            requested = "delivered" if status == "unread" else status
+            query = query.filter(_inbox_status == requested)
         rows = query.order_by(NotifORM.created_at.desc()).limit(limit).all()
         return [_row_to_dict(row) for row in rows]
 
@@ -90,8 +101,7 @@ class ORMNotificationStore:
             self._db.query(NotifORM)
             .filter(
                 NotifORM.user_id == user_id,
-                NotifORM.is_read.is_(False),
-                NotifORM.status == "delivered",
+                _UNREAD,
             )
             .count()
         )
@@ -108,28 +118,27 @@ class ORMNotificationStore:
 
     def mark_all_read(self, user_id: str) -> int:
         """Mark every delivered notification for one user read."""
-        now = datetime.now(UTC)
-        rows = (
+        changed = (
             self._db.query(NotifORM)
-            .filter(NotifORM.user_id == user_id, NotifORM.status == "delivered")
-            .all()
+            .filter(NotifORM.user_id == user_id, _UNREAD)
+            .update({"is_read": True, "status": "read", "read_at": datetime.now(UTC)})
         )
-        for row in rows:
-            row.is_read = True
-            row.status = "read"
-            row.read_at = now
         self._db.commit()
-        return len(rows)
+        return changed
 
     def user_stats(self, user_id: str) -> dict[str, int]:
-        """Return aggregate lifecycle counts for one user's notifications."""
-        rows = self._db.query(NotifORM.status).filter(NotifORM.user_id == user_id).all()
-        statuses = [str(status) for (status,) in rows]
+        """Count the caller's stored statuses without loading individual deliveries."""
+        counts = {
+            status: count
+            for status, count in self._db.query(_inbox_status, func.count())
+            .filter(NotifORM.user_id == user_id)
+            .group_by(_inbox_status)
+        }
         return {
-            "total": len(statuses),
-            "unread": sum(1 for status in statuses if status == "delivered"),
-            "read": sum(1 for status in statuses if status == "read"),
-            "dismissed": sum(1 for status in statuses if status == "dismissed"),
+            "total": sum(counts.values()),
+            "unread": counts.get("delivered", 0),
+            "read": counts.get("read", 0),
+            "dismissed": counts.get("dismissed", 0),
         }
 
     def delete(self, notif_id: str, *, user_id: str | None = None) -> bool:
@@ -142,6 +151,7 @@ class ORMNotificationStore:
         return True
 
     def _get_owned(self, notif_id: str, user_id: str | None) -> NotifORM | None:
+        """Find a notification by ID, requiring an owner match when supplied."""
         row = self._db.get(NotifORM, notif_id)
         if row is None:
             return None
@@ -186,10 +196,12 @@ class ORMNotificationStore:
 
 
 def _json_dump(value: Any) -> str:
+    """Serialize notification context and channel lists deterministically."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
 def _json_load(value: str | None, fallback: Any) -> Any:
+    """Recover missing or malformed legacy fields using their schema defaults."""
     if not value:
         return fallback
     try:
@@ -199,11 +211,15 @@ def _json_load(value: str | None, fallback: Any) -> Any:
 
 
 def _iso(value: datetime | None) -> str | None:
+    """Format an optional lifecycle timestamp."""
     return value.isoformat() if value else None
 
 
 def _row_to_dict(row: NotifORM) -> dict[str, Any]:
-    status = row.status or ("read" if row.is_read else "delivered")
+    """Expose the inbox record with the same status used by aggregate queries."""
+    status = row.status or "delivered"
+    if status == "delivered" and row.is_read:
+        status = "read"
     channels = _json_load(row.channels_json, [row.channel or "in_app"])
     metadata = _json_load(row.metadata_json, {})
     created_at = row.created_at or datetime.now(UTC)
