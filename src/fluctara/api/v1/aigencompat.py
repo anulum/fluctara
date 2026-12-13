@@ -18,22 +18,9 @@ mean self-rating, now named that way), a ``confidence`` that counted outcomes, a
 
 Blueprints, outcomes and templates are per-account process state, bounded by
 :data:`MAX_BLUEPRINTS`, :data:`MAX_OUTCOMES` and :data:`MAX_TEMPLATES`, and lost on
-restart. Templates were an ownerless shared catalogue any account could add to; each is
-now owned by the account that created it.
-
-Blueprints (`_blueprints`) and outcomes (`_outcomes`) are per-account: each
-is stamped with the caller at creation, and every route that reads, lists,
-mutates, or attaches to one is scoped to the authenticated caller — the
-blueprint/outcome listings return only the caller's own; `get`/`activate`/
-`archive` and `record_outcome` resolve the target through `_owned_blueprint`,
-so a blueprint owned by another account folds into the same 404 (or conflated
-400 for activate) a missing one returns, with no cross-account existence
-oracle. The `users/{id}/history` and `users/{id}/recommend` routes ignore the
-path id and read the caller's own. Templates (`_templates`) are a **shared,
-ownerless catalogue** (any authenticated user may create, list, and read them
-— reusable stage scaffolds, no per-user data), and `/status` returns
-fleet-wide aggregate counts only; both are operator/shared-config surfaces,
-not per-account resources.
+restart. The history and recommendation URLs take a legacy user identifier
+but always resolve the authenticated account. Status counts and templates
+are private to that account.
 """
 
 from __future__ import annotations
@@ -42,17 +29,15 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.db.deps import Session
 from fluctara.privacy.biometric_routes import is_biometric_name
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/v3/ai-gen", tags=["ai-gen"])
 
@@ -83,6 +68,8 @@ BLUEPRINT_BASIS = (
 
 
 class SessionGoal(StrEnum):
+    """Select a fixed stage catalogue by goal."""
+
     FOCUS = "focus"
     RELAXATION = "relaxation"
     SLEEP = "sleep"
@@ -94,6 +81,8 @@ class SessionGoal(StrEnum):
 
 
 class BlueprintStatus(StrEnum):
+    """Track a draft through activation or archival."""
+
     DRAFT = "draft"
     ACTIVE = "active"
     ARCHIVED = "archived"
@@ -144,6 +133,7 @@ _STAGE_TEMPLATES: dict[SessionGoal, list[dict[str, Any]]] = {
 
 
 def _build_stages(goal: SessionGoal, duration_sec: int) -> list[dict[str, Any]]:
+    """Allocate whole seconds in order and assign the remainder to the final stage."""
     template = _STAGE_TEMPLATES[goal]
     stages: list[dict[str, Any]] = []
     cursor = 0
@@ -218,6 +208,7 @@ _outcomes: dict[str, dict[str, Any]] = {}
 
 
 def _parse_goal(goal_str: str) -> SessionGoal:
+    """Resolve a case-insensitive goal or report an invalid selection with HTTP 400."""
     try:
         return SessionGoal(goal_str.lower())
     except ValueError as exc:
@@ -225,6 +216,7 @@ def _parse_goal(goal_str: str) -> SessionGoal:
 
 
 def _parse_status(status_str: str) -> BlueprintStatus:
+    """Resolve a case-insensitive status filter or raise HTTP 400."""
     try:
         return BlueprintStatus(status_str.lower())
     except ValueError as exc:
@@ -243,12 +235,10 @@ def _create_blueprint(
     Raises
     ------
     HTTPException
-        409 when the account already holds :data:`MAX_BLUEPRINTS` blueprints.
+        422 for body readings in context or 409 at the account limit.
     """
-    with _LOCK:
-        held = sum(1 for b in _blueprints.values() if b["user_id"] == user_id)
-    if held >= MAX_BLUEPRINTS:
-        raise HTTPException(409, f"At most {MAX_BLUEPRINTS} blueprints may be held")
+    if any(is_biometric_name(key) for key in context):
+        raise HTTPException(422, "Use outcome metrics for body readings.")
     blueprint_id = f"bp_{uuid.uuid4().hex[:12]}"
     blueprint = {
         "blueprint_id": blueprint_id,
@@ -264,6 +254,9 @@ def _create_blueprint(
         "created_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
+        held = sum(1 for b in _blueprints.values() if b["user_id"] == user_id)
+        if held >= MAX_BLUEPRINTS:
+            raise HTTPException(409, f"At most {MAX_BLUEPRINTS} blueprints may be held")
         _blueprints[blueprint_id] = blueprint
     return blueprint
 
@@ -307,6 +300,7 @@ def generate_blueprint(
     request: GenerateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a private draft from the catalogue. Keep body readings out of context."""
     goal = _parse_goal(request.goal)
     return _create_blueprint(user_id, goal, request.duration_sec, request.context)
 
@@ -316,6 +310,7 @@ def generate_from_template(
     request: GenerateFromTemplateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Use the caller's saved goal and duration with fresh non-biometric context."""
     with _LOCK:
         template = _templates.get(request.template_id)
     if template is None or template["user_id"] != user_id:
@@ -337,6 +332,7 @@ def list_blueprints(
 ) -> dict[str, Any]:
     # Always scoped to the authenticated caller — a blueprint carries the
     # caller's private context, so the listing can never span accounts.
+    """List the caller's plans, optionally filtered by lifecycle status."""
     status_filter = _parse_status(status) if status else None
     with _LOCK:
         bps = [b for b in _blueprints.values() if b["user_id"] == user_id]
@@ -350,6 +346,7 @@ def get_blueprint(
     bp_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Read a private plan. Missing and foreign identifiers both return HTTP 404."""
     return _owned_blueprint(bp_id, user_id)
 
 
@@ -358,6 +355,7 @@ def activate_blueprint(
     bp_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Activate a draft. Return HTTP 400 for any missing, foreign or non-draft plan."""
     with _LOCK:
         bp = _blueprints.get(bp_id)
         # A blueprint the caller does not own folds into the same conflated 400
@@ -373,6 +371,7 @@ def archive_blueprint(
     bp_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Archive the caller's plan, retaining the plan and its recorded outcomes."""
     with _LOCK:
         bp = _owned_blueprint(bp_id, user_id)
         bp["status"] = BlueprintStatus.ARCHIVED.value
@@ -386,10 +385,8 @@ def create_template(
 ) -> dict[str, Any]:
     """Create a stage template owned by the caller."""
     goal = _parse_goal(request.goal)
-    with _LOCK:
-        held = sum(1 for t in _templates.values() if t["user_id"] == user_id)
-    if held >= MAX_TEMPLATES:
-        raise HTTPException(409, f"At most {MAX_TEMPLATES} templates may be held")
+    if any(is_biometric_name(key) for key in request.stage_overrides):
+        raise HTTPException(422, "Use outcome metrics for body readings.")
     template_id = f"tpl_{uuid.uuid4().hex[:12]}"
     template = {
         "template_id": template_id,
@@ -402,6 +399,9 @@ def create_template(
         "created_at": datetime.now(UTC).isoformat(),
     }
     with _LOCK:
+        held = sum(1 for t in _templates.values() if t["user_id"] == user_id)
+        if held >= MAX_TEMPLATES:
+            raise HTTPException(409, f"At most {MAX_TEMPLATES} templates may be held")
         _templates[template_id] = template
     return template
 
@@ -441,9 +441,9 @@ def record_outcome(
     :func:`fluctara.privacy.biometric_routes.is_biometric_name`) needs the explicit
     ``PUR-BIOMETRIC`` choice, because the outcome keeps it; other metrics need none.
     """
-    if any(is_biometric_name(name) for name in request.metrics):
-        require_biometric_choice(user_id)
     with _LOCK:
+        if any(is_biometric_name(name) for name in request.metrics):
+            require_biometric_choice(user_id)
         bp = _blueprints.get(request.blueprint_id)
         # An outcome may only be recorded against the caller's own blueprint; a
         # foreign blueprint folds into the same 404 a missing one returns (so it
@@ -475,6 +475,7 @@ def list_outcomes(
 ) -> dict[str, Any]:
     # Always scoped to the authenticated caller — outcomes carry the caller's
     # own ratings/notes/metrics and never span accounts.
+    """List all the caller's ratings, including incomplete sessions, optionally by plan."""
     with _LOCK:
         outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
     if blueprint_id is not None:
@@ -482,24 +483,26 @@ def list_outcomes(
     return {"outcomes": outs, "count": len(outs)}
 
 
+def _completed_ratings(user_id: str) -> tuple[int, dict[str, float], str | None]:
+    """Rank the caller's completed ratings before rounding the displayed means."""
+    by_goal: dict[str, list[int]] = {}
+    with _LOCK:
+        for outcome in _outcomes.values():
+            if outcome["user_id"] == user_id and outcome["completed"]:
+                by_goal.setdefault(outcome["goal"], []).append(outcome["rating"])
+    means = {goal: sum(values) / len(values) for goal, values in by_goal.items()}
+    best = max(means, key=lambda goal: (means[goal], goal), default=None)
+    return sum(map(len, by_goal.values())), means, best
+
+
 @router.get("/outcomes/efficacy")
 def rating_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the caller's mean rating per goal; ratings are what the caller said.
-
-    The key was ``efficacy_by_goal``: a mean of one-to-five self-ratings is not efficacy,
-    so the value is published as what it is and the wording says so.
-    """
-    with _LOCK:
-        outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
-    by_goal: dict[str, list[int]] = {}
-    for o in outs:
-        by_goal.setdefault(o["goal"], []).append(int(o["rating"]))
-    means = {goal: round(sum(ratings) / len(ratings), 2) for goal, ratings in by_goal.items()}
-    best_goal = max(means.items(), key=lambda kv: (kv[1], kv[0]))[0] if means else None
+    """Show completed self-ratings by goal. Choose the best mean before rounding to two decimals."""
+    count, means, best_goal = _completed_ratings(user_id)
     return {
         "user_id": user_id,
-        "sample_count": len(outs),
-        "mean_rating_by_goal": means,
+        "sample_count": count,
+        "mean_rating_by_goal": {goal: round(mean, 2) for goal, mean in means.items()},
         "best_rated_goal": best_goal,
         "basis": RATING_BASIS,
     }
@@ -511,6 +514,7 @@ def user_history(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     # Blueprint/outcome history is private; serve the token user's own.
+    """Return the authenticated account's full history regardless of the legacy path ID."""
     del path_user_id
     with _LOCK:
         bps = [b for b in _blueprints.values() if b["user_id"] == user_id]
@@ -546,27 +550,22 @@ def recommend(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Rank completed sessions by mean rating, defaulting to relaxation without ratings."""
     del path_user_id
-    with _LOCK:
-        outs = [o for o in _outcomes.values() if o["user_id"] == user_id]
-    if not outs:
+    count, means, best = _completed_ratings(user_id)
+    if best is None:
         return {
             "user_id": user_id,
             "recommended_goal": "relaxation",
-            "reason": "Default recommendation — no rated session yet.",
+            "reason": "Default recommendation — no completed rated session yet.",
             "rated_sessions": 0,
             "basis": RATING_BASIS,
         }
-    by_goal: dict[str, list[int]] = {}
-    for o in outs:
-        by_goal.setdefault(o["goal"], []).append(int(o["rating"]))
-    scored = {goal: sum(ratings) / len(ratings) for goal, ratings in by_goal.items()}
-    best = max(scored.items(), key=lambda kv: (kv[1], kv[0]))
     return {
         "user_id": user_id,
-        "recommended_goal": best[0],
-        "reason": f"Best average rating ({best[1]:.2f}) across {len(outs)} rated sessions.",
-        "rated_sessions": len(outs),
+        "recommended_goal": best,
+        "reason": f"Best average rating ({means[best]:.2f}) across {count} rated sessions.",
+        "rated_sessions": count,
         "basis": RATING_BASIS,
     }
 

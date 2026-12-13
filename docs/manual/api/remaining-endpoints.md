@@ -380,12 +380,18 @@ states which:
   EEG-band "responsiveness", hard-coded preferences, peak hours, "adaptation rate" or "plateau threshold" it used
   to. `GET /analytics/model-stats` is operator-only and publishes counts; there is no model, and the simulated
   Q-learning statistics are gone.
-- **`/api/v3/ai-gen`** lays a goal's stage catalogue over the requested duration (`method: stage_catalogue`).
-  Outcomes are the caller's own one-to-five ratings: `GET /outcomes/efficacy` returns `mean_rating_by_goal`, not
-  "efficacy", and the recommendation names the best-rated goal with no confidence. Templates belong to the
-  account that created them. An outcome metric named like a body reading (`heart_rate`, `hrv_rmssd`, …) needs the
-  explicit `PUR-BIOMETRIC` choice, and withdrawing the choice removes such metrics from the outcomes (the rating
-  stays; since 2026-11-21).
+- **`/api/v3/ai-gen`** builds private plans from a fixed stage catalogue.
+  History includes unfinished sessions. Only completed sessions count toward
+  `GET /outcomes/efficacy` and recommendations. Both rank the caller's
+  mean self-ratings before rounding to two decimals. Equal means favour the
+  alphabetically last goal. Without a completed rating, the summary has no
+  winner and the recommendation defaults to relaxation.
+  Keep body readings out of `context` and `stage_overrides`. Keys such as
+  `heart_rate` return HTTP 422 there. Submit readings in outcome `metrics`
+  with explicit `PUR-BIOMETRIC` consent. Withdrawal removes those readings
+  and leaves the rating intact. Each account can hold up to 500 plans, 100
+  templates and 2,000 outcomes per process. Further writes to a full store
+  return HTTP 409. Restarting the process clears these records.
 - **`/api/v1/temporal`** analyses time series per channel. Every account has its own channels (since 2026-12-01).
   Ingest and every read see only the caller's channels, so two accounts using the same name see nothing of each other.
   `/patterns`, `/rhythms`, `/optimal` and `/forecast` read the caller's first channels, and a name the caller never
