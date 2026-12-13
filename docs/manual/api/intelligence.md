@@ -190,6 +190,26 @@ session metadata and account ownership.
 
 Generate personalised protocol parameters based on user profiles, validate audio parameters against safety constraints, check contraindications, and manage research-backed questionnaires.
 
+Use GET `/contraindications` to list the five public IDs. Send a JSON
+object such as `{"conditions": {"pacemaker": true}}` to POST
+`/contraindications`. Unknown IDs, extra top-level fields and non-boolean
+flags return 422. The OpenAPI schema lists all accepted IDs, including
+the research keys. A positive flag wins when both spellings are present.
+
+The public IDs `pacemaker` and `psychiatric` map to `cardiac_pacemaker`
+and `psychiatric_disorder`. The research screen returns the first absolute
+warning with `safe=false`. Relative flags such as `pregnancy` and
+`psychiatric` can return warnings with `safe=true`. The public IDs
+`epilepsy` and `heart_condition` require review and set `safe=false`.
+Always display the warnings. The result is a software screening flag
+and provides no medical clearance.
+
+For PATCH `/profile` and POST `/personalize`, use JSON booleans for
+`has_epilepsy`, `has_pacemaker`, `has_heart_condition`, `is_pregnant`
+and `has_psychiatric_condition`. The profile patch also accepts null
+to clear a flag. GET `/validate` reports `valid=false` for any active
+profile flag. GET `/recommend` includes the corresponding safety notes.
+
 ### REST Endpoints
 
 | Method | Path                                     | Request Model                | Description                                                                                                                                                                                                                                                                                                                                |

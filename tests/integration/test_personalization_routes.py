@@ -43,6 +43,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Open a real transaction against the isolated SQLite schema for each request."""
     db = _TestSession()
     try:
         yield db
@@ -63,6 +64,7 @@ def _fresh_db() -> Iterator[None]:
 
 
 def _fresh_client() -> TestClient:
+    """Sign requests as the account whose committed profile is under test."""
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {_test_token}"
     return c
@@ -76,6 +78,7 @@ def questionnaire_client(grant_biometrics: Callable[[str], None]) -> TestClient:
 
 
 def test_personalize_default() -> None:
+    """Check the default beat and phase count for relaxation."""
     client = _fresh_client()
     resp = client.post("/api/v1/personalization/personalize", json={"intent": "relaxation"})
     assert resp.status_code == 200
@@ -85,6 +88,7 @@ def test_personalize_default() -> None:
 
 
 def test_personalize_with_profile() -> None:
+    """Verify that sleep parameters reflect both the supplied IAF and dosha."""
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
@@ -103,6 +107,7 @@ def test_personalize_with_profile() -> None:
 
 
 def test_personalize_safety() -> None:
+    """Propagate the zero intensity cap to every phase when both flags are present."""
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
@@ -120,6 +125,7 @@ def test_personalize_safety() -> None:
 
 
 def test_research_presets_list() -> None:
+    """Include the sleep preset in the complete research catalogue."""
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/research-presets")
     assert resp.status_code == 200
@@ -129,6 +135,7 @@ def test_research_presets_list() -> None:
 
 
 def test_research_preset_by_id_found_matches_catalogue() -> None:
+    """Return the same sleep preset through both catalogue routes."""
     # The by-id view must return the same object the list view carries for that
     # key — a genuine serialised preset (dict of evidence parameters), never a
     # (dict, status) tuple serialised as a two-element JSON array.
@@ -143,6 +150,7 @@ def test_research_preset_by_id_found_matches_catalogue() -> None:
 
 
 def test_research_preset_by_id_missing_returns_404() -> None:
+    """Reject missing and incorrectly cased preset IDs with a structured error."""
     # Regression: a missing preset must be a real 404 carrying the standard
     # {"detail": ...} object — NOT an HTTP 200 whose body is the (dict, 404)
     # tuple serialised as a two-element JSON array (the pre-fix behaviour).
@@ -156,6 +164,7 @@ def test_research_preset_by_id_missing_returns_404() -> None:
 
 
 def test_get_profile_default_contract() -> None:
+    """Read the starter profile before the first write."""
     # Before any save the route serves its documented default profile bound to
     # the token subject ("test") — the wire shape of the old default unchanged.
     client = _fresh_client()
@@ -171,6 +180,7 @@ def test_get_profile_default_contract() -> None:
 
 
 def test_update_profile_persists_and_returns_post_state() -> None:
+    """Compare the patch result with the subsequent committed profile."""
     client = _fresh_client()
     resp = client.patch(
         "/api/v1/personalization/profile", json={"intent": "focus", "experience_sessions": 3}
@@ -185,6 +195,7 @@ def test_update_profile_persists_and_returns_post_state() -> None:
 
 
 def test_update_profile_ignores_user_id_in_body() -> None:
+    """Keep account ownership bound to the signed bearer token."""
     # The identity binding is the token subject; a body user_id cannot re-point
     # the row at another account.
     client = _fresh_client()
@@ -197,6 +208,7 @@ def test_update_profile_ignores_user_id_in_body() -> None:
 
 
 def test_update_profile_routes_preferences_into_preference_store() -> None:
+    """Expose preferences supplied by a profile patch through the preferences route."""
     # A preferences mapping inside the profile PATCH lands in the preference
     # entity — one source of truth, composed back into the profile on read.
     client = _fresh_client()
@@ -211,6 +223,7 @@ def test_update_profile_routes_preferences_into_preference_store() -> None:
 
 
 def test_update_profile_rejects_out_of_range_fields() -> None:
+    """Reject profile values outside the builder's supported ranges."""
     client = _fresh_client()
     for bad in (
         {"sound_sensitivity": 2.0},
@@ -224,6 +237,7 @@ def test_update_profile_rejects_out_of_range_fields() -> None:
 
 
 def test_recommend_starter_defaults_without_profile() -> None:
+    """Offer the starter protocol only before a profile exists."""
     # No stored profile → the documented starter defaults, verbatim.
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/recommend")
@@ -238,6 +252,7 @@ def test_recommend_starter_defaults_without_profile() -> None:
 
 
 def test_recommend_derives_from_stored_profile() -> None:
+    """Check sleep timing, IAF scaling and the source of each recommendation."""
     client = _fresh_client()
     saved = client.patch(
         "/api/v1/personalization/profile",
@@ -268,6 +283,7 @@ def test_recommend_derives_from_stored_profile() -> None:
 
 
 def test_recommend_unknown_intent_uses_catalogue_defaults() -> None:
+    """Retain an unrecognised intent without attributing it to a research preset."""
     # An intent without an evidence preset falls back to the population
     # catalogue defaults and says so — it is not mapped onto a false preset.
     client = _fresh_client()
@@ -282,6 +298,7 @@ def test_recommend_unknown_intent_uses_catalogue_defaults() -> None:
 
 
 def test_recommend_flags_contraindications() -> None:
+    """Check that the stored pacemaker flag caps intensity and explains why."""
     # A stored pacemaker flag zeroes the recommended intensity and surfaces a
     # safety entry — the recommendation honours the same screening personalize
     # applies.
@@ -294,6 +311,7 @@ def test_recommend_flags_contraindications() -> None:
 
 
 def test_recommend_null_stored_fields_fall_back_to_defaults() -> None:
+    """Derive recommendations when optional profile fields were explicitly cleared."""
     # Explicit nulls saved on the profile degrade to the relaxation defaults
     # instead of breaking the derivation.
     client = _fresh_client()
@@ -308,6 +326,7 @@ def test_recommend_null_stored_fields_fall_back_to_defaults() -> None:
 
 
 def test_get_preferences_default_contract() -> None:
+    """Read the empty preferences of a new account."""
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/preferences")
     assert resp.status_code == 200
@@ -315,6 +334,7 @@ def test_get_preferences_default_contract() -> None:
 
 
 def test_set_preferences_round_trip_and_merge() -> None:
+    """Keep unrelated preferences across successive writes."""
     client = _fresh_client()
     first = client.post("/api/v1/personalization/preferences", json={"soundscape": "forest"})
     assert first.status_code == 200
@@ -331,6 +351,7 @@ def test_set_preferences_round_trip_and_merge() -> None:
 
 
 def test_get_contraindications_catalogue() -> None:
+    """Pin the public condition identifiers and critical severity."""
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/contraindications")
     assert resp.status_code == 200
@@ -348,6 +369,7 @@ def test_get_contraindications_catalogue() -> None:
 
 
 def test_validate_user_default_without_profile() -> None:
+    """Return no stored warnings before any flags have been supplied."""
     # With no stored profile the validation is vacuously safe.
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/validate")
@@ -356,6 +378,7 @@ def test_validate_user_default_without_profile() -> None:
 
 
 def test_validate_reflects_stored_contraindication_flags() -> None:
+    """Show both saved warnings in order and remove them after an explicit reset."""
     # The stored flags drive the validation: both contraindications saved →
     # both warnings; flags cleared → clean again.
     client = _fresh_client()
@@ -385,6 +408,7 @@ def test_validate_reflects_stored_contraindication_flags() -> None:
 
 
 def test_validate_single_flag_yields_single_warning() -> None:
+    """Report the epilepsy flag independently of the pacemaker flag."""
     # Each flag contributes its own warning independently.
     client = _fresh_client()
     client.patch("/api/v1/personalization/profile", json={"has_epilepsy": True})
@@ -394,6 +418,7 @@ def test_validate_single_flag_yields_single_warning() -> None:
 
 
 def test_validate_params() -> None:
+    """Accept the supported carrier and beat pair without errors."""
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 300.0, "beat_hz": 10.0}
@@ -403,6 +428,7 @@ def test_validate_params() -> None:
 
 
 def test_validate_invalid_params() -> None:
+    """Return validation warnings for an unsupported carrier and beat pair."""
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/validate", json={"carrier_hz": 50.0, "beat_hz": 50.0}
@@ -443,6 +469,7 @@ def test_validate_reports_a_zero_beat_as_a_pure_carrier() -> None:
 
 
 def test_contraindications_check() -> None:
+    """Preserve the research identifier for an active seizure disorder."""
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/contraindications",
@@ -453,6 +480,7 @@ def test_contraindications_check() -> None:
 
 
 def test_questionnaire_templates() -> None:
+    """List both questionnaire templates before any responses exist."""
     client = _fresh_client()
     resp = client.get("/api/v1/personalization/questionnaires")
     assert resp.status_code == 200
@@ -461,6 +489,7 @@ def test_questionnaire_templates() -> None:
 
 
 def test_questionnaire_by_id_found() -> None:
+    """Resolve a listed template and compare its questions with the summary count."""
     client = _fresh_client()
     listing = client.get("/api/v1/personalization/questionnaires")
     assert listing.status_code == 200
@@ -480,6 +509,7 @@ def test_questionnaire_by_id_found() -> None:
 
 
 def test_questionnaire_by_id_missing_returns_404() -> None:
+    """Return a structured missing-template error for unknown and mis-cased IDs."""
     # Regression: a missing questionnaire template must be a real 404 carrying
     # the standard {"detail": ...} object — NOT an HTTP 200 whose body is the
     # (dict, 404) tuple serialised as a two-element JSON array (the pre-fix bug).
@@ -578,6 +608,7 @@ def test_questionnaire_responses_filters_and_recommended_battery(
 
 
 def test_questionnaire_responses_rejects_invalid_limit() -> None:
+    """Refuse a zero page size before reading questionnaire history."""
     client = _fresh_client()
     resp = client.get(
         "/api/v1/personalization/questionnaires/responses",
@@ -597,3 +628,116 @@ def test_questionnaire_responses_finish_within_budget(questionnaire_client: Test
     assert history.json() == {"count": 0, "responses": []}
     assert battery.json()["response_count"] == 0
     assert elapsed < perf_budget(3.0), f"questionnaire routes took {elapsed:.2f}s"
+
+
+_BASE = "/api/v1/personalization"
+
+
+@pytest.mark.parametrize(
+    ("condition", "field", "keyword", "safe"),
+    [
+        ("epilepsy", "has_epilepsy", "epilepsy", False),
+        ("pacemaker", "has_pacemaker", "pacemaker", False),
+        ("heart_condition", "has_heart_condition", "heart", False),
+        ("pregnancy", "is_pregnant", "pregnancy", True),
+        ("psychiatric", "has_psychiatric_condition", "psychiatric", True),
+    ],
+)
+def test_catalogue_screen_and_saved_review(
+    condition: str, field: str, keyword: str, safe: bool
+) -> None:
+    """Follow each published flag through screening, storage, review and clearing."""
+    client = _fresh_client()
+    endpoint = f"{_BASE}/contraindications"
+    catalogue = client.get(endpoint).json()
+    item = next(entry for entry in catalogue if entry["id"] == condition)
+    result = client.post(endpoint, json={"conditions": {item["id"]: True}})
+    assert result.status_code == 200
+    screen = result.json()
+    assert screen["safe"] is safe
+    assert len(screen["warnings"]) == 1
+    assert keyword in screen["warnings"][0].lower()
+    assert client.post(endpoint, json={"conditions": {condition: False}}).json() == {
+        "safe": True,
+        "warnings": [],
+    }
+    assert client.patch(f"{_BASE}/profile", json={field: True}).status_code == 200
+    reader = _fresh_client()
+    validation = reader.get(f"{_BASE}/validate").json()
+    assert validation["valid"] is False
+    assert keyword in validation["warnings"][0].lower()
+    items = reader.get(f"{_BASE}/recommend").json()["recommendations"]
+    review = next(item for item in items if item["type"] == "safety")
+    assert keyword in review["reason"].lower()
+    assert reader.patch(f"{_BASE}/profile", json={field: False}).status_code == 200
+    assert client.get(f"{_BASE}/validate").json()["warnings"] == []
+    assert all(
+        r["type"] != "safety" for r in client.get(f"{_BASE}/recommend").json()["recommendations"]
+    )
+
+
+@pytest.mark.parametrize(
+    "alias,canonical", [("pacemaker", "cardiac_pacemaker"), ("psychiatric", "psychiatric_disorder")]
+)
+def test_aliases_cannot_clear_a_positive_flag(alias: str, canonical: str) -> None:
+    """Merge both spellings independently of order without duplicate warnings."""
+    client = _fresh_client()
+    endpoint = f"{_BASE}/contraindications"
+    expected = client.post(endpoint, json={"conditions": {canonical: True}}).json()
+    assert len(expected["warnings"]) == 1
+    for flags in (
+        {alias: True, canonical: False},
+        {canonical: True, alias: False},
+        {canonical: True, alias: True},
+    ):
+        assert client.post(endpoint, json={"conditions": flags}).json() == expected
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {"pace_maker": True},
+        {"pacemaker": False, "other": True},
+        {"epilepsy": "false"},
+        {"pregnancy": 1},
+        {"heart_condition": None},
+    ],
+)
+def test_reject_unrecognised_screening_input(flags: dict[str, object]) -> None:
+    """Never report a clean screen for unsupported keys or coerced booleans."""
+    response = _fresh_client().post(f"{_BASE}/contraindications", json={"conditions": flags})
+    assert response.status_code == 422
+    assert "safe" not in response.json()
+
+
+@pytest.mark.parametrize("value", [0, "off"])
+def test_invalid_flag_cannot_clear_profile(value: object) -> None:
+    """Reject ambiguous switches on both routes and retain the committed flag."""
+    client = _fresh_client()
+    profile = f"{_BASE}/profile"
+    assert client.patch(profile, json={"has_pacemaker": True}).status_code == 200
+    bad = {"has_pacemaker": value}
+    assert client.patch(profile, json=bad).status_code == 422
+    assert client.post(f"{_BASE}/personalize", json=bad).status_code == 422
+    assert _fresh_client().get(profile).json()["has_pacemaker"] is True
+
+
+def test_combined_flags_retain_screen_order_and_review() -> None:
+    """Distinguish simultaneous warnings and keep the first absolute rule."""
+    client = _fresh_client()
+    endpoint = f"{_BASE}/contraindications"
+    flags = {"pregnancy": True, "psychiatric": True, "heart_condition": True}
+    result = client.post(endpoint, json={"conditions": flags}).json()
+    assert result["safe"] is False
+    first, second, third = result["warnings"]
+    assert first.endswith("(psychiatric_disorder)")
+    assert second.endswith("(pregnancy)")
+    assert "Heart condition" in third
+    flags.update(pacemaker=True, active_seizure_disorder=True)
+    blocked = client.post(endpoint, json={"conditions": flags}).json()
+    assert blocked["safe"] is False
+    absolute, review = blocked["warnings"]
+    assert absolute.startswith("ABSOLUTE") and absolute.endswith("(active_seizure_disorder)")
+    assert review == third
+    extra = client.post(endpoint, json={"conditions": {}, "pacemaker": True})
+    assert extra.status_code == 422

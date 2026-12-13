@@ -19,11 +19,11 @@ served.
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import (
@@ -37,7 +37,9 @@ from fluctara.personalization.profile_builder import ResonanceProfileBuilder, Us
 from fluctara.personalization.profile_store import UserPersonalizationStore
 from fluctara.personalization.questionnaire import Timing
 from fluctara.personalization.research_params import (
+    ABSOLUTE_CONTRAINDICATIONS,
     EVIDENCE_PRESETS,
+    RELATIVE_CONTRAINDICATIONS,
     SESSION_STANDARD,
     check_contraindications,
     validate_carrier_beat,
@@ -49,14 +51,18 @@ router = APIRouter(prefix="/api/v1/personalization", tags=["personalization"])
 
 
 def _suite(db: Session = Depends(get_db)) -> UserPersonalizationStore:
+    """Bind profile operations to the request transaction."""
     return UserPersonalizationStore(db=db)
 
 
 def _questionnaire(db: Session = Depends(get_db)) -> ORMQuestionnaireManager:
+    """Use the request database for questionnaire history."""
     return ORMQuestionnaireManager(db)
 
 
 class PersonalizeRequest(BaseModel):
+    """Session preferences and explicit condition flags for a one-off calculation."""
+
     intent: str = "relaxation"
     duration_min: float = Field(default=30.0, ge=5.0, le=120.0)
     current_hour: int | None = Field(default=None, ge=0, le=23)
@@ -66,11 +72,11 @@ class PersonalizeRequest(BaseModel):
     dosha: str | None = None
     experience_sessions: int = 0
     sound_sensitivity: float = Field(default=0.0, ge=0.0, le=1.0)
-    has_epilepsy: bool = False
-    has_pacemaker: bool = False
-    has_heart_condition: bool = False
-    is_pregnant: bool = False
-    has_psychiatric_condition: bool = False
+    has_epilepsy: StrictBool = False
+    has_pacemaker: StrictBool = False
+    has_heart_condition: StrictBool = False
+    is_pregnant: StrictBool = False
+    has_psychiatric_condition: StrictBool = False
 
 
 class ProfileUpdate(BaseModel):
@@ -90,11 +96,11 @@ class ProfileUpdate(BaseModel):
     dosha: str | None = None
     experience_sessions: int | None = Field(default=None, ge=0)
     sound_sensitivity: float | None = Field(default=None, ge=0.0, le=1.0)
-    has_epilepsy: bool | None = None
-    has_pacemaker: bool | None = None
-    has_heart_condition: bool | None = None
-    is_pregnant: bool | None = None
-    has_psychiatric_condition: bool | None = None
+    has_epilepsy: StrictBool | None = None
+    has_pacemaker: StrictBool | None = None
+    has_heart_condition: StrictBool | None = None
+    is_pregnant: StrictBool | None = None
+    has_psychiatric_condition: StrictBool | None = None
     preferences: dict[str, Any] | None = None
 
 
@@ -106,8 +112,71 @@ class ValidateRequest(BaseModel):
     beat_hz: float = Field(ge=0.0)
 
 
+@dataclass(frozen=True)
+class _Condition:
+    """Link each public identifier to the profile field and its review message."""
+
+    key: str
+    field: str
+    severity: str
+    label: str
+    warning: str
+
+
+_CONDITIONS = (
+    _Condition(
+        "epilepsy",
+        "has_epilepsy",
+        "critical",
+        "Photosensitive epilepsy",
+        "Photosensitive epilepsy — avoid visual entrainment",
+    ),
+    _Condition(
+        "pacemaker",
+        "has_pacemaker",
+        "critical",
+        "Cardiac pacemaker",
+        "Pacemaker — avoid low-frequency protocols",
+    ),
+    _Condition(
+        "heart_condition",
+        "has_heart_condition",
+        "high",
+        "Heart condition",
+        "Heart condition — review required",
+    ),
+    _Condition("pregnancy", "is_pregnant", "moderate", "Pregnancy", "Pregnancy — review required"),
+    _Condition(
+        "psychiatric",
+        "has_psychiatric_condition",
+        "moderate",
+        "Psychiatric condition",
+        "Psychiatric condition — review required",
+    ),
+)
+_ALIASES = {"pacemaker": "cardiac_pacemaker", "psychiatric": "psychiatric_disorder"}
+_SCREEN_KEYS = (
+    {row.key for row in _CONDITIONS}
+    | set(ABSOLUTE_CONTRAINDICATIONS)
+    | set(RELATIVE_CONTRAINDICATIONS)
+)
+
+
 class ContraindicationRequest(BaseModel):
-    conditions: dict[str, bool]
+    """Screen public catalogue IDs or research keys supplied as JSON booleans."""
+
+    model_config = ConfigDict(extra="forbid")
+    conditions: dict[str, StrictBool] = Field(
+        json_schema_extra={"propertyNames": {"enum": [*sorted(_SCREEN_KEYS)]}}
+    )
+
+    @field_validator("conditions")
+    @classmethod
+    def known_conditions(cls, flags: dict[str, bool]) -> dict[str, bool]:
+        """Reject unknown labels before a misspelling can yield a clean screen."""
+        if flags.keys() - _SCREEN_KEYS:
+            raise ValueError("Unknown condition identifier")
+        return flags
 
 
 class SubmitQuestionnaireRequest(BaseModel):
@@ -120,6 +189,7 @@ class SubmitQuestionnaireRequest(BaseModel):
 
 
 def _questionnaire_response_payload(response: Any) -> dict[str, Any]:
+    """Return a stable timing label for recorded questionnaire answers."""
     timing = response.timing.value if hasattr(response.timing, "value") else response.timing
     return {
         "id": response.id,
@@ -254,7 +324,7 @@ def recommend(
             "reason": "noise bed matched to the target band",
         },
     ]
-    if rp.has_contraindications:
+    if rp.safety_notes:
         recommendations.append(
             {
                 "type": "safety",
@@ -288,11 +358,7 @@ def set_preferences(
 async def get_contraindications() -> Any:
     """Return list of known contraindication types."""
     return [
-        {"id": "epilepsy", "severity": "critical", "description": "Photosensitive epilepsy"},
-        {"id": "pacemaker", "severity": "critical", "description": "Cardiac pacemaker"},
-        {"id": "heart_condition", "severity": "high", "description": "Heart condition"},
-        {"id": "pregnancy", "severity": "moderate", "description": "Pregnancy"},
-        {"id": "psychiatric", "severity": "moderate", "description": "Psychiatric condition"},
+        {"id": row.key, "severity": row.severity, "description": row.label} for row in _CONDITIONS
     ]
 
 
@@ -303,11 +369,7 @@ def validate_user(
 ) -> Any:
     """Validate the stored profile's contraindication flags for safe entrainment."""
     profile = store.get_profile(user_id)
-    warnings: list[str] = []
-    if profile.get("has_epilepsy"):
-        warnings.append("Photosensitive epilepsy — avoid visual entrainment")
-    if profile.get("has_pacemaker"):
-        warnings.append("Pacemaker — avoid low-frequency protocols")
+    warnings = [row.warning for row in _CONDITIONS if profile.get(row.field)]
     return {"valid": not warnings, "warnings": warnings, "user_id": user_id}
 
 
@@ -336,11 +398,13 @@ async def personalize(req: PersonalizeRequest, user_id: str = Depends(get_curren
 
 @router.get("/research-presets")
 async def list_research_presets() -> Any:
+    """List the full research catalogue keyed by preset ID."""
     return {k: asdict(v) for k, v in EVIDENCE_PRESETS.items()}
 
 
 @router.get("/research-presets/{preset_id}")
 async def get_research_preset(preset_id: str) -> Any:
+    """Resolve a case-sensitive preset ID or return 404."""
     p = EVIDENCE_PRESETS.get(preset_id)
     if p is None:
         raise HTTPException(status_code=404, detail="Not found")
@@ -349,14 +413,32 @@ async def get_research_preset(preset_id: str) -> Any:
 
 @router.post("/validate")
 async def validate_params(req: ValidateRequest) -> Any:
+    """Check a frequency pair independently of the saved profile."""
     valid, warnings = validate_carrier_beat(req.carrier_hz, req.beat_hz)
     return {"valid": valid, "warnings": warnings}
 
 
 @router.post("/contraindications")
 async def check_contras(req: ContraindicationRequest) -> Any:
-    safe, warnings = check_contraindications(req.conditions)
-    return {"safe": safe, "warnings": warnings}
+    """Accept either spelling of a condition and retain every positive flag."""
+    active = {_ALIASES.get(key, key): True for key, enabled in req.conditions.items() if enabled}
+    safe, warnings = check_contraindications(active)
+    # The research screen emits the first absolute warning or all relative
+    # warnings in catalogue order. Keep each explanation tied to its key.
+    catalogue = RELATIVE_CONTRAINDICATIONS if safe else ABSOLUTE_CONTRAINDICATIONS
+    keys = [key for key in catalogue if key in active]
+    labelled = [
+        f"{message} ({key})" for key, message in zip(keys[: len(warnings)], warnings, strict=True)
+    ]
+    # Photosensitivity alone does not identify an active seizure disorder.
+    review = [
+        row.warning
+        for row in _CONDITIONS
+        if row.key in active
+        and row.key not in ABSOLUTE_CONTRAINDICATIONS
+        and row.key not in RELATIVE_CONTRAINDICATIONS
+    ]
+    return {"safe": safe and not review, "warnings": labelled + review}
 
 
 @router.get("/questionnaires")
