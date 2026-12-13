@@ -16,11 +16,12 @@ choice drops the caller's loop with its baseline and signature history
 
 from __future__ import annotations
 
+import sys
 import time
-from typing import Any
+from typing import Annotated, Any, Self
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -34,30 +35,50 @@ from fluctara.closedloop.compat import (
 router = APIRouter(prefix="/api/v2/closedloop", tags=["Closed Loop"])
 
 
+# Leave headroom for summing all 300 samples in the compatibility buffer.
+_NonnegativeReading = Annotated[float, Field(ge=0, le=sys.float_info.max / 512)]
+
+
 class StartLoopRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    aggressiveness: float = 0.5
-    initial_frequency: float = 10.0
-    initial_amplitude: float = 0.7
+    """Replace the loop using the same ranges as subsequent parameter adjustments."""
+
+    model_config = ConfigDict(allow_inf_nan=False, strict=True, extra="forbid")
+    aggressiveness: float = Field(default=0.5, ge=0.1, le=1)
+    initial_frequency: float = Field(
+        default=10.0, ge=0.1, le=100, description="Primary frequency in Hz"
+    )
+    initial_amplitude: float = Field(default=0.7, ge=0.1, le=1)
     verification_enabled: bool = True
 
 
 class BiometricInput(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    heart_rate: float | None = None
-    hrv_rmssd: float | None = None
-    hrv_sdnn: float | None = None
-    coherence: float | None = None
-    respiratory_rate: float | None = None
-    eeg_alpha: float | None = None
-    eeg_theta: float | None = None
-    eeg_gamma: float | None = None
-    eeg_beta: float | None = None
-    eda: float | None = None
+    """Supply at least one non-null reading. Device and quality alone are metadata."""
+
+    model_config = ConfigDict(
+        allow_inf_nan=False, strict=True, extra="forbid", str_strip_whitespace=True
+    )
+    heart_rate: _NonnegativeReading | None = None
+    hrv_rmssd: _NonnegativeReading | None = None
+    hrv_sdnn: _NonnegativeReading | None = None
+    coherence: float | None = Field(default=None, ge=0, le=1)
+    respiratory_rate: _NonnegativeReading | None = None
+    eeg_alpha: _NonnegativeReading | None = None
+    eeg_theta: _NonnegativeReading | None = None
+    eeg_gamma: _NonnegativeReading | None = None
+    eeg_beta: _NonnegativeReading | None = None
+    eda: _NonnegativeReading | None = None
     temperature: float | None = None
-    blood_glucose: float | None = None
-    source_device: str = "api"
-    quality_score: float = 1.0
+    blood_glucose: _NonnegativeReading | None = None
+    source_device: str = Field(default="api", min_length=1)
+    quality_score: float = Field(default=1.0, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _require_reading(self) -> Self:
+        """Keep metadata-only samples out of the thirty-reading baseline."""
+        readings = self.model_fields_set - {"source_device", "quality_score"}
+        if not any(getattr(self, name) is not None for name in readings):
+            raise ValueError("Supply at least one biometric reading")
+        return self
 
 
 def _require_biometric_choice(user_id: str) -> None:
@@ -95,6 +116,7 @@ def start_loop(
 
 @router.post("/stop")
 def stop_loop(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller's loop to idle and report its final metrics."""
     orchestrator = get_closedloop_compat_orchestrator(user_id)
     orchestrator.stop()
     return {"success": True, "metrics": orchestrator.get_metrics()}
@@ -131,11 +153,13 @@ def ingest_biometric(
 
 @router.get("/status")
 def get_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Read loop state, latest signature, current parameters and metrics."""
     return get_closedloop_compat_orchestrator(user_id).status_payload()
 
 
 @router.get("/parameters")
 def get_parameters(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Read the current entrainment settings for the caller."""
     return get_closedloop_compat_orchestrator(user_id).get_current_parameters()
 
 
@@ -144,7 +168,8 @@ def set_aggressiveness(
     value: float,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    if value < 0.1 or value > 1.0:
+    """Set adaptation aggressiveness from 0.1 to 1.0 or return HTTP 400."""
+    if not 0.1 <= value <= 1.0:
         raise HTTPException(status_code=400, detail="Value must be between 0.1 and 1.0")
     orchestrator = get_closedloop_compat_orchestrator(user_id)
     orchestrator.set_aggressiveness(value)
@@ -171,4 +196,5 @@ def get_signature_history(
 
 @router.get("/rules")
 def get_rules(user_id: str = Depends(get_current_user_id)) -> list[dict[str, Any]]:
+    """List the adaptation rules and thresholds for this loop."""
     return get_closedloop_compat_orchestrator(user_id).get_rules()

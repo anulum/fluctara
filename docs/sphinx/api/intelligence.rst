@@ -944,6 +944,22 @@ with the adaptation results it recorded, which carry the triggering values.
 Until 2026-11-19 the loop took readings without checking the choice and kept
 them after a withdrawal.
 
+**Calibration inputs.** A valid ``POST /start`` replaces the current loop.
+Use 0.1–100 Hz for ``initial_frequency`` and 0.1–1 for both ``initial_amplitude``
+and ``aggressiveness``. Send JSON numbers and a boolean for ``verification_enabled``.
+Both request bodies reject unknown keys and numeric strings.
+
+Each ``POST /ingest`` needs at least one non-null reading. A zero counts.
+Device and quality alone do not advance calibration. Use a nonblank
+``source_device`` and keep ``quality_score`` and ``coherence`` in [0, 1].
+Temperature may be signed. Other readings must be nonnegative.
+All numbers must be finite. The schema caps unscaled nonnegative readings
+to prevent overflow when summing the 300-sample buffer.
+
+Invalid bodies return 422 without replacing the loop or adding a sample.
+Calibration ends after 30 accepted samples. The tuning route
+``POST /aggressiveness/{value}`` returns 400 outside 0.1–1, including NaN.
+
 File-backed outcome trackers add separate ``arsis_synthetic_outcomes``
 annotations for exact ID/owner/protocol/duration links in the existing sibling
 ARSIS profile database. Known fabricated rows are excluded from clinical
