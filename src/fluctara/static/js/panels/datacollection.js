@@ -1,13 +1,11 @@
 window.datacollectionPanel = {
-    async activate() {},
+    async activate() { await this.loadConsents(); },
     deactivate() {},
-
-    _uid() { return document.getElementById('dc-user-id').value || 'default'; },
 
     async grantConsent() {
         const purpose = document.getElementById('dc-purpose').value;
         try {
-            await api.post('/api/v1/data/consent/grant', { user_id: this._uid(), purpose });
+            await api.post('/api/v1/data/consent/grant', { purpose });
             toast(`Consent granted: ${purpose}`, 'success');
             await this.loadConsents();
         } catch (e) { toast(e.message, 'error'); }
@@ -16,31 +14,44 @@ window.datacollectionPanel = {
     async revokeConsent() {
         const purpose = document.getElementById('dc-purpose').value;
         try {
-            await api.post('/api/v1/data/consent/revoke', { user_id: this._uid(), purpose });
+            await api.post('/api/v1/data/consent/revoke', { purpose });
             toast(`Consent revoked: ${purpose}`, 'info');
             await this.loadConsents();
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async loadConsents() {
+        const el = document.getElementById('dc-consents');
+        el.replaceChildren();
         try {
-            const d = await api.get(`/api/v1/data/consent/${this._uid()}`);
-            const el = document.getElementById('dc-consents');
-            if (!d.consents.length) { el.innerHTML = '<p class="text-muted">No consents recorded</p>'; return; }
-            el.innerHTML = d.consents.map(c => `<div class="flex-between" style="padding:4px 0;border-bottom:1px solid var(--border)">
-                <span class="mono">${c.purpose}</span>
-                <span class="badge ${c.granted ? 'badge-green' : 'badge-red'}">${c.granted ? 'Granted' : 'Revoked'}</span>
-            </div>`).join('');
+            const { consents } = await api.get('/api/v1/data/consent');
+            const rows = document.createDocumentFragment();
+            for (const consent of consents) {
+                const row = document.createElement('div');
+                row.className = 'flex-between';
+                const purpose = document.createElement('span');
+                purpose.className = 'mono';
+                purpose.textContent = consent.purpose;
+                const status = document.createElement('span');
+                status.className = consent.granted ? 'badge badge-green' : 'badge badge-red';
+                status.textContent = consent.granted ? 'Granted' : 'Revoked';
+                row.append(purpose, status);
+                rows.append(row);
+            }
+            el.replaceChildren(consents.length ? rows : 'No consents recorded');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async submitReport() {
         try {
-            const d = await api.post('/api/v1/data/reports', {
-                user_id: this._uid(),
-                mood: parseInt(document.getElementById('dc-mood').value) || null,
-                stress: parseInt(document.getElementById('dc-stress').value) || null,
-                energy: parseInt(document.getElementById('dc-energy').value) || null,
+            const ratings = {};
+            for (const name of ['mood', 'stress', 'energy']) {
+                const field = document.getElementById('dc-' + name);
+                if (!field.reportValidity()) return;
+                ratings[name] = field.value === '' ? null : field.valueAsNumber;
+            }
+            await api.post('/api/v1/data/reports', {
+                ...ratings,
                 notes: document.getElementById('dc-notes').value,
             });
             toast('Report submitted', 'success');
@@ -49,20 +60,29 @@ window.datacollectionPanel = {
 
     async exportData() {
         try {
-            const d = await api.get(`/api/v1/data/export/${this._uid()}`);
+            const d = await api.get('/api/v1/data/export');
             const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url; a.download = `fluctara_export_${this._uid()}.json`; a.click();
+            a.href = url; a.download = `fluctara_export.json`; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
             toast('Data exported', 'success');
         } catch (e) { toast(e.message, 'error'); }
     },
 
     async deleteData() {
-        if (!confirm('Delete all your data? This cannot be undone.')) return;
+        if (!confirm('Delete your consents, outcomes, reports and data points? Minimal consent proofs remain for three years. This cannot be undone.')) return;
         try {
-            const d = await api.del(`/api/v1/data/user/${this._uid()}`);
-            toast(`Deleted: ${d.consents_deleted + d.outcomes_deleted + d.reports_deleted} records`, 'info');
+            await api.del('/api/v1/data/user');
+            for (const name of ['mood', 'stress', 'energy', 'notes']) {
+                document.getElementById('dc-' + name).value = '';
+            }
+            toast('Collection records deleted', 'info');
+            await this.loadConsents();
         } catch (e) { toast(e.message, 'error'); }
     }
 };
+
+for (const action of ['grantConsent', 'revokeConsent', 'loadConsents', 'submitReport', 'exportData', 'deleteData']) {
+    document.getElementById('dc-' + action).addEventListener('click', () => window.datacollectionPanel[action]());
+}

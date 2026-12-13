@@ -13,7 +13,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import get_rights_store, require_biometric_choice
@@ -26,30 +26,38 @@ router = APIRouter(prefix="/api/v1/data", tags=["data"])
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMDataCollectionStore:
+    """Bind collection operations to the current database session."""
+
     return ORMDataCollectionStore(db=db)
 
 
 class ConsentRequest(BaseModel):
+    """Name a purpose and optionally supply an IP address for a new grant."""
+
     purpose: str
     ip_address: str = ""
 
 
 class OutcomeRequest(BaseModel):
+    """Link a session and protocol to optional finite scores and JSON readings."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     session_id: str
     protocol_id: str
-    pre_score: float | None = None
-    post_score: float | None = None
-    biometrics: dict[str, Any] = Field(default_factory=dict)
+    pre_score: float | None = Field(None, strict=True)
+    post_score: float | None = Field(None, strict=True)
+    biometrics: dict[str, JsonValue] = Field(default_factory=dict)
 
 
 class ReportRequest(BaseModel):
+    """Report optional integer ratings from 1 to 10, with pain from 0 to 10."""
+
     session_id: str | None = None
-    mood: int | None = Field(None, ge=1, le=10)
-    stress: int | None = Field(None, ge=1, le=10)
-    energy: int | None = Field(None, ge=1, le=10)
-    sleep_quality: int | None = Field(None, ge=1, le=10)
-    pain_level: int | None = Field(None, ge=0, le=10)
+    mood: int | None = Field(None, strict=True, ge=1, le=10)
+    stress: int | None = Field(None, strict=True, ge=1, le=10)
+    energy: int | None = Field(None, strict=True, ge=1, le=10)
+    sleep_quality: int | None = Field(None, strict=True, ge=1, le=10)
+    pain_level: int | None = Field(None, strict=True, ge=0, le=10)
     notes: str = ""
 
 
@@ -59,6 +67,8 @@ def grant_consent(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """Record a purpose grant for the caller, separate from biometric consent."""
+
     return eng.grant_consent(user_id, req.purpose, req.ip_address)
 
 
@@ -68,6 +78,8 @@ def revoke_consent(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """Revoke all active grants for this purpose or return 404 if none remain."""
+
     ok = eng.revoke_consent_by_purpose(user_id, req.purpose)
     if not ok:
         raise HTTPException(404, "Active consent not found")
@@ -79,6 +91,8 @@ def get_consents(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """List all active and revoked grants for the signed-in account."""
+
     return {"consents": eng.get_consents(user_id)}
 
 
@@ -88,6 +102,8 @@ def check_consent(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """Check whether any grant for this purpose remains active for the caller."""
+
     return {"has_consent": eng.has_consent(user_id, purpose)}
 
 
@@ -126,6 +142,8 @@ def submit_report(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """Save optional ratings and notes for the caller, optionally linked to a session."""
+
     return eng.submit_report(
         user_id,
         req.session_id,
@@ -154,6 +172,8 @@ def export_data(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
+    """Return all four collections as JSON. The format field echoes the fmt label."""
+
     return eng.export_user_data(user_id, fmt)
 
 

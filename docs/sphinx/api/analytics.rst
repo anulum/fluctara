@@ -265,15 +265,20 @@ Request Models
      "notes": "Initial 510(k) submission"
    }
 
-``/api/v1/data`` — Data Collection (GDPR-compliant)
+``/api/v1/data`` — Data Collection
 ------------------------------------------------------
 
 **Module:** ``src/fluctara/api/v1/datacollection.py``
 **Prefix:** ``/api/v1/data``
 
-GDPR-compliant data collection covering consent management, outcome
-tracking, self-report surveys, data export, and right-to-erasure. All
-endpoints are backed by the ``ORMDataCollectionStore``.
+All operations use the signed-in account. The Data & GDPR panel uses the
+same routes to manage consent, submit reports, export and delete records.
+Deletion leaves the account intact.
+
+A non-empty ``biometrics`` object requires a separate ``PUR-BIOMETRIC``
+choice (403 ``privacy_choice_required`` without it). Withdrawal clears
+the readings and keeps the outcomes. All nested numbers must be finite.
+Quoted scores or ratings and boolean values in numeric fields return 422.
 
 REST Endpoints
 ^^^^^^^^^^^^^^
@@ -289,58 +294,43 @@ REST Endpoints
    * - POST
      - ``/consent/grant``
      - ``ConsentRequest``
-     - Grant data-processing consent for a specific ``purpose`` (e.g.
-       ``"analytics"``, ``"research"``). Records the ``ip_address`` for
-       audit.
+     - Record a purpose and optional client-supplied IP address.
    * - POST
      - ``/consent/revoke``
      - ``ConsentRequest``
-     - Revoke a previously granted consent. 404 if no active consent
-       exists for the user and purpose.
+     - Revoke every active grant for the purpose. Returns 404 if none is active.
    * - GET
-     - ``/consent/{user_id}``
+     - ``/consent``
      - ---
-     - List all consent records for a user (active and revoked).
+     - List active and revoked grants.
    * - GET
-     - ``/consent/{user_id}/check/{purpose}``
+     - ``/consent/check/{purpose}``
      - ---
-     - Check whether a user has active consent for a specific purpose.
-       Returns ``{"has_consent": bool}``.
+     - Return ``has_consent`` for this purpose.
    * - POST
      - ``/outcomes``
      - ``OutcomeRequest``
-     - Record a session outcome with optional pre/post scores and
-       biometric data. Links to ``user_id``, ``session_id``, and
-       ``protocol_id``. A non-empty ``biometrics`` needs the explicit
-       ``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it,
-       since 2026-11-19); withdrawing the choice empties the readings of the
-       caller's outcomes and keeps the outcomes.
+     - Record an outcome for a session and protocol. Optional scores must be finite JSON numbers.
    * - GET
-     - ``/outcomes/{user_id}``
+     - ``/outcomes``
      - Query params
-     - List outcome records for a user. ``limit`` controls pagination
-       (1–200, default 50).
+     - List outcomes with a ``limit`` of 1–200 (default 50).
    * - POST
      - ``/reports``
      - ``ReportRequest``
-     - Submit a self-report survey. Fields include ``mood``, ``stress``,
-       ``energy``, ``sleep_quality``, and ``pain_level`` (all 1--10
-       scales), plus free-text ``notes``.
+     - Submit optional integer ratings for mood, stress, energy and sleep quality (1–10) and pain level (0–10), with optional notes and session ID.
    * - GET
-     - ``/reports/{user_id}``
+     - ``/reports``
      - Query params
-     - List self-report submissions for a user. ``limit`` controls
-       pagination (1–200, default 50).
+     - List reports with a ``limit`` of 1–200 (default 50).
    * - GET
-     - ``/export/{user_id}``
+     - ``/export``
      - Query params
-     - Export all user data in the specified ``fmt`` (default ``"json"``).
-       Implements GDPR Article 20 (data portability).
+     - Return all consents, outcomes, reports and data points as JSON. The ``fmt`` label defaults to ``json`` and does not convert the response.
    * - DELETE
-     - ``/user/{user_id}``
+     - ``/user``
      - ---
-     - Delete all data for a user. Implements GDPR Article 17
-       (right to erasure). Returns deletion confirmation with counts.
+     - Erase these four collections. Return ``deleted``, ``user_id`` and ``consent_proofs_retained``. A minimal proof of each consent remains for three years without the IP address.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -350,7 +340,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "purpose": "analytics",
      "ip_address": "192.168.1.10"
    }
@@ -360,7 +349,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "session_id": "sess_abc123",
      "protocol_id": "gamma_focus_30m",
      "pre_score": 4.0,
@@ -373,7 +361,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "session_id": "sess_abc123",
      "mood": 7,
      "stress": 3,

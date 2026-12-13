@@ -918,15 +918,15 @@ Fluctara — Geometry dashboard
 <!-- ═══════════ Data & GDPR ═══════════ -->
 <section id="panel-datacollection" class="panel">
     <div class="panel-header"><h2>Data &amp; GDPR</h2><p>Consent management, self-reports, data export and deletion</p></div>
-    <input type="text" id="dc-user-id" value="default" placeholder="User ID" style="width:150px;margin-bottom:var(--space-md)">
+    <p>These records belong to your signed-in account. Deletion keeps a minimal consent history for three years.</p>
     <div class="grid-2">
         <div class="card">
             <h4>Consent Management</h4>
             <div class="flex-row" style="margin:var(--space-sm) 0">
                 <select id="dc-purpose"><option>analytics</option><option>research</option><option>personalization</option><option>marketing</option><option>third_party</option></select>
-                <button class="btn btn-sm btn-success" onclick="datacollectionPanel.grantConsent()">Grant</button>
-                <button class="btn btn-sm btn-danger" onclick="datacollectionPanel.revokeConsent()">Revoke</button>
-                <button class="btn btn-sm btn-secondary" onclick="datacollectionPanel.loadConsents()">Refresh</button>
+                <button class="btn btn-sm btn-success" id="dc-grantConsent">Grant</button>
+                <button class="btn btn-sm btn-danger" id="dc-revokeConsent">Revoke</button>
+                <button class="btn btn-sm btn-secondary" id="dc-loadConsents">Refresh</button>
             </div>
             <div id="dc-consents"><p class="text-muted">No consents</p></div>
         </div>
@@ -938,14 +938,14 @@ Fluctara — Geometry dashboard
                 <div class="param-group"><label>Energy (1-10)</label><input type="number" id="dc-energy" min="1" max="10" style="width:60px"></div>
             </div>
             <textarea id="dc-notes" rows="2" placeholder="Notes..." style="width:100%;margin-bottom:var(--space-sm)"></textarea>
-            <button class="btn btn-sm btn-primary" onclick="datacollectionPanel.submitReport()">Submit Report</button>
+            <button class="btn btn-sm btn-primary" id="dc-submitReport">Submit Report</button>
         </div>
     </div>
     <div class="card" style="margin-top:var(--space-md)">
         <h4>Data Rights (GDPR)</h4>
         <div class="flex-row" style="margin-top:var(--space-sm)">
-            <button class="btn btn-sm btn-secondary" onclick="datacollectionPanel.exportData()">Export My Data</button>
-            <button class="btn btn-sm btn-danger" onclick="datacollectionPanel.deleteData()">Delete All Data</button>
+            <button class="btn btn-sm btn-secondary" id="dc-exportData">Export Collection Records</button>
+            <button class="btn btn-sm btn-danger" id="dc-deleteData">Delete Collection Records</button>
         </div>
     </div>
 </section>
