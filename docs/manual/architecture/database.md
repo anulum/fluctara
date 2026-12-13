@@ -143,6 +143,25 @@ The programme catalogue uses dedicated normalized tables rather than `GenericSto
 
 Alembic revision `c9d0e1f2a3b4` creates and reversibly removes these nine tables. Optimistic conditional updates prevent two expected-revision writers from both succeeding. Unique owner/identity, owner/digest, and owner/key indexes close duplicate races. Historical versions and collection revisions are never deleted by a lifecycle transition.
 
+## Repository writes and pagination
+
+Subclass `fluctara.db.repository.BaseRepository` and set `model_class` to
+a mapped class with a single string primary key named `id`. Use a separate
+session for unrelated work. A successful write commits the whole session.
+Close the session when finished.
+
+Use `create` for a new object or an insert pending in the same session.
+Load a row with `get` before calling `update` on it. Detached objects,
+rows from another session and rows scheduled for deletion are invalid
+update targets. Invalid targets raise `ValueError` before commit and leave
+pending changes with the caller. A failed commit or a failed lookup during
+`delete` rolls back the transaction. Deleting a missing key returns `False`.
+
+Use `list_all(limit=100, offset=0)` for descending ID order. The limit
+must be an integer from 1 to 200. The offset must fit a nonnegative signed
+64-bit integer. Invalid pages, including boolean arguments, raise
+`ValueError` before a query can flush pending changes.
+
 ## Migrations
 
 Alembic migrations live in `src/fluctara/db/migrations/`. Run Alembic from the
