@@ -930,6 +930,12 @@ datasets with HED v8.3.0 event annotations. The responsibilities live in separat
 **Grouping and content.**
 
 - Rows are grouped per participant and session after withdrawn participants are removed.
+- Each EEG row must identify one participant. The fields ``participant_id``,
+  ``user_id`` and ``subject_id`` are read in any letter case. Nonblank values
+  must agree after conversion to text and removal of surrounding spaces.
+- Participant and session IDs accept text and finite numbers. A missing
+  or null ``session_id`` groups with an empty label. Session zero has its
+  own label and stays separate from an unlabelled recording.
 - Content comes only from de-identified rows. Participant ids serve the consent check and the
   subject label, and sample times serve ordering and the sample interval.
 - Physiological and eye-tracking streams are written as deterministic ``mtime=0`` headerless

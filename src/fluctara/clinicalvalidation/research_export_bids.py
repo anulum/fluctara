@@ -35,7 +35,7 @@ from typing import Any
 from fluctara.research.bids_model import BidsChannelSpec, BidsEegRecording, BidsEventRecord
 
 PARTICIPANT_KEYS = ("participant_id", "user_id", "subject_id")
-"""Row keys that name a participant, in the order they are read."""
+"""Case-insensitive row keys that must agree on a single participant."""
 
 RATE_KEYS = ("sampling_frequency_hz", "sampling_rate_hz", "sampling_frequency", "sampling_rate")
 """Row keys that declare a sampling rate in hertz."""
@@ -78,6 +78,17 @@ def _timestamp_seconds(value: Any) -> float | None:
     return None
 
 
+def _identifier(value: object) -> str:
+    """Read a text or finite numeric identifier, preserving zero and treating null as absent."""
+    if value is None:
+        return ""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise BidsConversionError("An EEG identifier must be text or a number.")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise BidsConversionError("A numeric EEG identifier must be finite.")
+    return str(value)
+
+
 def _participant(source: dict[str, Any]) -> str:
     """Return the participant a source row names.
 
@@ -94,12 +105,17 @@ def _participant(source: dict[str, Any]) -> str:
     Raises
     ------
     BidsConversionError
-        When the row names no participant, so its consent cannot be checked.
+        When the row has no usable participant ID or names different participants.
     """
-    for key in PARTICIPANT_KEYS:
-        value = source.get(key)
-        if value is not None and str(value).strip():
-            return str(value).strip()
+    participants = {
+        identifier
+        for key, value in source.items()
+        if key.lower() in PARTICIPANT_KEYS and (identifier := _identifier(value).strip())
+    }
+    if len(participants) > 1:
+        raise BidsConversionError("An EEG row contains conflicting participant IDs.")
+    if participants:
+        return participants.pop()
     raise BidsConversionError("An EEG row names no participant, so its consent cannot be checked.")
 
 
@@ -381,13 +397,13 @@ def bids_recordings_from_rows(
     ValueError
         When the two row lists differ in length.
     BidsConversionError
-        When a row names no participant, or a group cannot become a faithful recording.
+        When identity is ambiguous or invalid, or a recording cannot be built faithfully.
     """
     if len(source_rows) != len(shown_rows):
         raise ValueError("Source and de-identified EEG rows must correspond one to one.")
     groups: dict[tuple[str, str], tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
     for source, shown in zip(source_rows, shown_rows, strict=True):
-        key = (_participant(source), str(source.get("session_id") or ""))
+        key = (_participant(source), _identifier(source.get("session_id")))
         sources, shows = groups.setdefault(key, ([], []))
         sources.append(source)
         shows.append(shown)

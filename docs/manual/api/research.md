@@ -549,6 +549,12 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 **From rows to recordings.**
 
 - Rows are grouped per participant and session, after withdrawn participants have been removed.
+- Each EEG row must identify one participant. The fields `participant_id`,
+  `user_id` and `subject_id` are read in any letter case. Nonblank values
+  must agree after conversion to text and removal of surrounding spaces.
+- Participant and session IDs accept text and finite numbers. A missing
+  or null `session_id` groups with an empty label. Session zero has its
+  own label and stays separate from an unlabelled recording.
 - Each participant's id is used only for the consent check and the subject label.
 - Each sample's time is used only for ordering and the sample interval, never written.
 - Everything written comes from the de-identified rows: channel values, device, session label, protocol name, and age. A field that `full` de-identification drops never reaches the dataset.
