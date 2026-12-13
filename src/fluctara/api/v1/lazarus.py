@@ -15,22 +15,20 @@ package (`CoherenceHealingSimulator`) — P2 rename 2026-07-13.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.coherencehealing.persistence import PersistedHealingSessions
 from fluctara.coherencehealing.simulator import (
     CoherenceHealingSimulator,
     UnknownHealingTargetError,
     shared_engine,
 )
 from fluctara.db.deps import Session, get_db
-
-if TYPE_CHECKING:
-    from fluctara.coherencehealing.persistence import PersistedHealingSessions
 
 router = APIRouter(prefix="/api/v1/lazarus", tags=["lazarus"])
 
@@ -41,21 +39,20 @@ def _get_engine() -> CoherenceHealingSimulator:
 
 
 def _persisted(db: Session = Depends(get_db)) -> PersistedHealingSessions:
-    """A store-backed view of the process-global engine for this request.
-
-    The persistence import is deferred to call time so importing this route does
-    not pull in the database layer at startup.
-    """
-    from fluctara.coherencehealing.persistence import PersistedHealingSessions
-
+    """Pair the shared simulator with the database session for this request."""
     return PersistedHealingSessions(_get_engine(), db)
 
 
 class CreateSessionRequest(BaseModel):
+    """Choose a simulator target from GET /targets or omit it for stress_reduction."""
+
+    model_config = ConfigDict(extra="forbid")
     target: str = "stress_reduction"
 
 
 class UpdateRequest(BaseModel):
+    """Advance by dt seconds, omitting biometric_coherence for a sensor-free step."""
+
     dt: float = Field(0.01, ge=0.001, le=1.0)
     biometric_coherence: float = Field(0.0, ge=0.0, le=1.0)
 
@@ -66,6 +63,7 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     svc: PersistedHealingSessions = Depends(_persisted),
 ) -> Any:
+    """Start the selected simulation for this account, replacing its previous run."""
     try:
         session = svc.start(req.target, user_id)
     except UnknownHealingTargetError as exc:
@@ -97,6 +95,7 @@ def stop_session(
     user_id: str = Depends(get_current_user_id),
     svc: PersistedHealingSessions = Depends(_persisted),
 ) -> Any:
+    """End the current simulation and return the final model values."""
     return svc.stop(user_id)
 
 
@@ -105,6 +104,7 @@ def get_session(
     user_id: str = Depends(get_current_user_id),
     svc: PersistedHealingSessions = Depends(_persisted),
 ) -> Any:
+    """Read the active simulation or report that the account has no active run."""
     s = svc.get(user_id)
     if s is None:
         return {"active": False}
@@ -121,6 +121,7 @@ def get_session(
 
 @router.get("/targets")
 def list_targets() -> Any:
+    """List the simulation preset identifiers accepted by the start route."""
     from fluctara.coherencehealing.simulator import HealingTarget
 
     return {"targets": [t.value for t in HealingTarget]}

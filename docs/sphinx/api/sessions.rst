@@ -6,6 +6,27 @@ autonomous session orchestrator (``/api/v1/orchestrator``), which manages
 the full lifecycle of an entrainment session: baseline capture, active
 entrainment, closed-loop adaptation, and cooldown.
 
+Lazarus simulator
+-----------------
+
+Open ``/static/lazarus.html`` while signed in to explore the 16-layer
+simulator. The preset names label model settings. The values describe
+a simulation and cannot predict health outcomes.
+
+Under ``/api/v1/lazarus``, use ``GET /targets`` to discover presets and
+``POST /sessions/start`` with ``{"target": "emotional_balance"}`` to start one.
+An empty object selects ``stress_reduction``. An unknown target returns 400.
+An unknown start field such as ``track_id`` returns 422. Both errors leave
+the current run intact.
+
+Use ``GET /session`` to read the active run. The page requires stopping it
+before starting another. Direct API starts replace the current run.
+The Step button sends ``POST /sessions/update`` with ``{"dt": 0.01}`` and
+no sensor readings. Sending ``biometric_coherence``, even zero, requires
+the explicit ``PUR-BIOMETRIC`` choice. Use ``POST /sessions/stop`` to read
+the final values and remove the active run. If the connection drops,
+refresh the session before deciding whether to repeat a step.
+
 ``/api/v1/sessions`` — Session Persistence
 --------------------------------------------
 

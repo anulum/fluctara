@@ -6,10 +6,23 @@
 /* Contact: www.anulum.li | protoscience@anulum.li */
 /* Fluctara — Lazarus Page Styles */
 
-@import url('onboarding.css');
-
-.lead { opacity: 0.8; max-width: 60ch; }
-.lazarus-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; margin: 2rem 0; }
-.lz-card { padding: 1.5rem; background: rgba(124,92,255,0.08); border: 1px solid rgba(124,92,255,0.2); border-radius: 8px; }
-.lz-card h2 { margin: 0 0 0.5rem; }
-.lz-card p { opacity: 0.7; margin: 0 0 1rem; }
+#lazarus-root { width: min(100%, 42rem); margin: 0 auto; padding: 1.25rem; }
+nav, .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; }
+a { color: #85dcff; }
+h1 { margin: 2rem 0 0.75rem; }
+.card { margin: 1.5rem 0; padding: 1.25rem; }
+select, button {
+    padding: 0.7rem 0.9rem;
+    min-height: 44px;
+    background: var(--bg-input);
+    border: 1px solid var(--text-secondary);
+    border-radius: var(--radius-md);
+    color: inherit;
+    font: inherit;
+}
+select { width: 100%; margin-top: 0.5rem; }
+button { flex: 1 0 auto; cursor: pointer; }
+button:disabled, select:disabled { opacity: 0.65; cursor: default; }
+#start:enabled, #step:enabled { background: #71e3d4; color: var(--bg-primary); font-weight: 700; }
+:focus-visible { outline: 3px solid #ffcf70; outline-offset: 3px; }
+#lazarus-status { margin: 1.25rem 0; font-variant-numeric: tabular-nums; }
