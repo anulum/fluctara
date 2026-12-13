@@ -49,6 +49,8 @@ router = APIRouter(prefix="/api/v2/protocols", tags=["protocols-v2"])
 
 
 class ProtocolCategory(StrEnum):
+    """Catalogue categories accepted by the category filter."""
+
     RELAXATION = "relaxation"
     FOCUS = "focus"
     SLEEP = "sleep"
@@ -190,12 +192,12 @@ _sessions: dict[str, dict[str, Any]] = {}
 
 
 def _now_iso() -> str:
+    """Return a UTC timestamp for a session transition."""
     return datetime.now(UTC).isoformat()
 
 
 def _owned_session(session_id: str, user_id: str) -> dict[str, Any] | None:
-    # Caller must hold _LOCK. A session owned by another account is reported as
-    # absent (identical to a missing id) so session ids cannot be probed.
+    """Resolve a session under the caller-held lock without revealing other owners."""
     session = _sessions.get(session_id)
     if session is None or session["user_id"] != user_id:
         return None
@@ -209,6 +211,7 @@ def _owned_session(session_id: str, user_id: str) -> dict[str, Any] | None:
 
 @router.get("/status")
 def get_protocol_status() -> dict[str, Any]:
+    """Report the built-in template count and supported categories."""
     return {
         "service": "protocol_templates",
         "status": "operational",
@@ -220,6 +223,7 @@ def get_protocol_status() -> dict[str, Any]:
 
 @router.get("/list")
 def list_all_protocols() -> dict[str, Any]:
+    """List all built-in protocol templates in catalogue order."""
     return {
         "protocols": list(_PROTOCOL_TEMPLATES.values()),
         "total": len(_PROTOCOL_TEMPLATES),
@@ -228,6 +232,7 @@ def list_all_protocols() -> dict[str, Any]:
 
 @router.get("/popular")
 def get_popular_protocols(limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]:
+    """Return up to 50 templates by descending popularity, with ten by default."""
     sorted_protocols = sorted(
         _PROTOCOL_TEMPLATES.values(),
         key=lambda p: -int(p["popularity"]),
@@ -237,6 +242,7 @@ def get_popular_protocols(limit: int = Query(10, ge=1, le=50)) -> dict[str, Any]
 
 @router.get("/category/{category}")
 def get_protocols_by_category(category: str) -> dict[str, Any]:
+    """Filter by case-insensitive category name or return 400 for an unknown name."""
     try:
         cat = ProtocolCategory(category.lower())
     except ValueError as exc:
@@ -247,6 +253,7 @@ def get_protocols_by_category(category: str) -> dict[str, Any]:
 
 @router.get("/search")
 def search_protocols(q: str = Query(..., min_length=2)) -> dict[str, Any]:
+    """Match at least two characters against template names, descriptions and tags."""
     lowered = q.lower()
     results = [
         p
@@ -260,6 +267,7 @@ def search_protocols(q: str = Query(..., min_length=2)) -> dict[str, Any]:
 
 @router.get("/categories")
 def get_categories() -> dict[str, Any]:
+    """Count templates in every category, including empty categories."""
     counts: dict[str, int] = {c.value: 0 for c in ProtocolCategory}
     for protocol in _PROTOCOL_TEMPLATES.values():
         counts[protocol["category"]] += 1
@@ -277,6 +285,7 @@ def get_categories() -> dict[str, Any]:
 
 @router.get("/{protocol_id}")
 def get_protocol(protocol_id: str) -> dict[str, Any]:
+    """Look up a template by its exact identifier or return 404."""
     protocol = _PROTOCOL_TEMPLATES.get(protocol_id)
     if protocol is None:
         raise HTTPException(404, f"Protocol not found: {protocol_id}")
@@ -288,6 +297,7 @@ def start_protocol_session(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a process-local session at phase zero for the authenticated account."""
     protocol = _PROTOCOL_TEMPLATES.get(protocol_id)
     if protocol is None:
         raise HTTPException(404, f"Protocol not found: {protocol_id}")
@@ -305,7 +315,7 @@ def start_protocol_session(
     }
     with _LOCK:
         _sessions[session_id] = session
-    return session
+        return session.copy()
 
 
 @router.get("/session/{session_id}")
@@ -313,11 +323,12 @@ def get_session_state(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Read the current phase and status of a session owned by the caller."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
-    if session is None:
-        raise HTTPException(404, f"Session not found: {session_id}")
-    return session
+        if session is None:
+            raise HTTPException(404, f"Session not found: {session_id}")
+        return session.copy()
 
 
 @router.post("/session/{session_id}/next")
@@ -325,10 +336,13 @@ def advance_session_phase(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Advance one phase or complete the final phase. Ended sessions stay unchanged."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         if session is None:
             raise HTTPException(404, f"Session not found: {session_id}")
+        if session["status"] != "active":
+            return session.copy()
         protocol = _PROTOCOL_TEMPLATES[session["protocol_id"]]
         next_index = int(session["current_phase_index"]) + 1
         if next_index >= len(protocol["phases"]):
@@ -338,7 +352,7 @@ def advance_session_phase(
         else:
             session["current_phase_index"] = next_index
             session["current_phase"] = protocol["phases"][next_index]
-    return session
+        return session.copy()
 
 
 @router.post("/session/{session_id}/stop")
@@ -346,13 +360,15 @@ def stop_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Stop an active session once, preserving the phase and the first end time."""
     with _LOCK:
         session = _owned_session(session_id, user_id)
         if session is None:
             raise HTTPException(404, f"Session not found: {session_id}")
-        session["status"] = "stopped"
-        session["stopped_at"] = _now_iso()
-    return session
+        if session["status"] == "active":
+            session["status"] = "stopped"
+            session["stopped_at"] = _now_iso()
+        return session.copy()
 
 
 def erase_user_data(user_id: str) -> int:

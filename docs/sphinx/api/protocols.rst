@@ -535,3 +535,25 @@ Cardiorespiratory sensorics: ``/api/v1/ans/cardiorespiratory``
 
 .. automodule:: fluctara.api.v1.ans_cardiorespiratory
    :members:
+
+Standalone protocol sessions
+----------------------------
+
+The standalone catalogue lives at ``/api/v2/protocols``. Sign in to read
+``GET /status``, ``GET /list``, ``GET /categories`` or ``GET /{protocol_id}``.
+Use ``GET /popular?limit=10`` for descending popularity (1 to 50 results),
+``GET /category/{category}`` for a case-insensitive category, and
+``GET /search?q=alpha`` to match names, descriptions and tags with at
+least two characters.
+
+``POST /session/start/{protocol_id}`` starts at phase zero. Use the returned
+identifier with ``GET /session/{session_id}``. Only the account that started
+the session can read or change it. Missing and foreign sessions return 404.
+These sessions live in the server process and disappear on restart.
+
+``POST /session/{session_id}/next`` advances one phase. Advancing past the
+last phase sets ``status`` to ``completed`` and clears ``current_phase``.
+``POST /session/{session_id}/stop`` sets ``status`` to ``stopped`` and retains
+the current phase. Once either action ends the session, both return the
+same final state and ``stopped_at`` time. If a response is lost while the
+session is active, read its phase before retrying an advance.

@@ -217,3 +217,24 @@ The breath-pacer sessions and resonance tests under `/api/v2/breath-pacer` (and 
 | POST | `/api/v1/ans/cardiorespiratory/scg-ptt` | `ScgPttRequest` | Pair ECG R-peak timestamps with sternal dorsoventral MEMS seismocardiography (`scg_z_g`) for the `R–AO` interval (`30–220 ms`, a PEP surrogate shorter than Q-onset PEP by the Q–R duration) and/or distal photoplethysmography (`ppg_signal`) intersecting-tangent systolic foot for Pulse Arrival Time (`PAT = PEP + PTT`, `50–500 ms`); when both waveforms are supplied, also returns beat-by-beat true vascular Pulse Transit Time (`PTT = t_PPG_foot − t_AO`, `20–450 ms`). Requires `PUR-BIOMETRIC`. |
 
 Generic local-LAN JSON BCG polling (`fluctara.devices.cardiorespiratory.local_bcg`) strictly requires local hardware transport mode (`local_hardware_transports_enabled()`), refuses hosted-production calls with `LocalHardwareRuntimeRequiredError`, restricts HTTP/HTTPS connections to loopback or RFC 1918 private LAN addresses without automatic redirect following, and caps responses at 1 MiB. Emfit QS cloud APIs (`emfit_qs_bcg`) remain `NOT_INTEGRATED`.
+
+## Standalone protocol sessions
+
+The standalone catalogue lives at `/api/v2/protocols`. Sign in to read
+`GET /status`, `GET /list`, `GET /categories` or `GET /{protocol_id}`.
+Use `GET /popular?limit=10` for descending popularity (1 to 50 results),
+`GET /category/{category}` for a case-insensitive category, and
+`GET /search?q=alpha` to match names, descriptions and tags with at
+least two characters.
+
+`POST /session/start/{protocol_id}` starts at phase zero. Use the returned
+identifier with `GET /session/{session_id}`. Only the account that started
+the session can read or change it. Missing and foreign sessions return 404.
+These sessions live in the server process and disappear on restart.
+
+`POST /session/{session_id}/next` advances one phase. Advancing past the
+last phase sets `status` to `completed` and clears `current_phase`.
+`POST /session/{session_id}/stop` sets `status` to `stopped` and retains
+the current phase. Once either action ends the session, both return the
+same final state and `stopped_at` time. If a response is lost while the
+session is active, read its phase before retrying an advance.
