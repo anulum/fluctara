@@ -30,7 +30,7 @@ partners, regulatory documents, and per-region deployment records.
   by `threading.RLock` and resets on restart.
 - "Compliance check" returns a deterministic snapshot of stored
   requirements; it does NOT call any compliance scanner.
-- Tests verify SHAPE only — they do NOT verify legal correctness.
+- Tests cover validation and record changes, without evaluating legal compliance.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -66,6 +66,8 @@ router = APIRouter(
 
 
 class Region(StrEnum):
+    """Deployment region codes accepted when registering an operator record."""
+
     NA_EAST = "na-east"
     NA_WEST = "na-west"
     EU_WEST = "eu-west"
@@ -81,6 +83,8 @@ class Region(StrEnum):
 
 
 class ComplianceFramework(StrEnum):
+    """Framework labels for requirements and partner declarations."""
+
     GDPR = "gdpr"
     HIPAA = "hipaa"
     PIPEDA = "pipeda"
@@ -90,12 +94,16 @@ class ComplianceFramework(StrEnum):
 
 
 class ResidencyTier(StrEnum):
+    """Geographic scope recorded on a residency policy."""
+
     LOCAL = "local"
     REGIONAL = "regional"
     GLOBAL = "global"
 
 
 class DocumentType(StrEnum):
+    """Categories available for storing and filtering regional documents."""
+
     DPA = "dpa"
     CONSENT_FORM = "consent_form"
     BAA = "baa"
@@ -117,10 +125,12 @@ _deployments: dict[str, dict[str, Any]] = {}
 
 
 def _now_iso() -> str:
+    """Timestamp an operator record in UTC using ISO 8601."""
     return datetime.now(UTC).isoformat()
 
 
 def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
+    """Resolve a supported label or report the invalid field as a bad request."""
     try:
         return enum_cls(value)
     except ValueError as exc:
@@ -128,6 +138,7 @@ def _parse_enum(value: str, enum_cls: type[StrEnum], field_name: str) -> Any:
 
 
 def _require_region(region_id: str) -> dict[str, Any]:
+    """Look up a region while holding the registry lock or return a 404."""
     region = _regions.get(region_id)
     if region is None:
         raise HTTPException(404, "Region not found")
@@ -139,9 +150,14 @@ def _require_region(region_id: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 
 
+_RegionName = Annotated[str, Field(min_length=1, max_length=200)]
+
+
 class RegisterRegionRequest(BaseModel):
+    """Register an active region with language, currency, time zone and feature defaults."""
+
     region: str
-    display_name: str = Field(..., min_length=1, max_length=200)
+    display_name: _RegionName
     default_language: str = "en"
     default_currency: str = "USD"
     default_timezone: str = "UTC"
@@ -150,7 +166,9 @@ class RegisterRegionRequest(BaseModel):
 
 
 class UpdateRegionRequest(BaseModel):
-    display_name: str | None = None
+    """Change selected settings. Omitted and null fields keep their current values."""
+
+    display_name: _RegionName | None = None
     default_language: str | None = None
     default_currency: str | None = None
     default_timezone: str | None = None
@@ -159,6 +177,8 @@ class UpdateRegionRequest(BaseModel):
 
 
 class AddComplianceRequest(BaseModel):
+    """Record a regional requirement, mandatory unless the operator opts out."""
+
     region_id: str
     framework: str
     description: str = Field(..., min_length=1)
@@ -166,10 +186,14 @@ class AddComplianceRequest(BaseModel):
 
 
 class SatisfyComplianceRequest(BaseModel):
+    """Attach the operator's evidence text without independently checking it."""
+
     evidence: str = ""
 
 
 class SetResidencyRequest(BaseModel):
+    """Record intended storage, retention and transfer settings without moving data."""
+
     region_id: str
     tier: str
     storage_location: str = Field(..., min_length=1)
@@ -180,6 +204,8 @@ class SetResidencyRequest(BaseModel):
 
 
 class RegisterPartnerRequest(BaseModel):
+    """Add a partner contact to an existing region pending operator certification."""
+
     region_id: str
     name: str = Field(..., min_length=1, max_length=200)
     contact_email: str = Field(..., min_length=3)
@@ -187,10 +213,14 @@ class RegisterPartnerRequest(BaseModel):
 
 
 class CertifyPartnerRequest(BaseModel):
+    """Replace the partner's declared frameworks with the supplied list."""
+
     frameworks: list[str] = Field(default_factory=list)
 
 
 class CreateDocumentRequest(BaseModel):
+    """Store the text, version and locale of a regional document in this process."""
+
     region_id: str
     doc_type: str
     title: str = Field(..., min_length=1)
@@ -200,6 +230,8 @@ class CreateDocumentRequest(BaseModel):
 
 
 class CreateDeploymentRequest(BaseModel):
+    """Record an endpoint and its reported settings without deploying infrastructure."""
+
     region_id: str
     environment: str = "production"
     endpoint_url: str = ""
@@ -285,7 +317,7 @@ def update_region(
     request: UpdateRegionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Apply the non-null request fields to a region record."""
+    """Apply non-null settings. A supplied feature map replaces the previous map."""
     updates = request.model_dump(exclude_none=True)
     with _LOCK:
         region = _require_region(region_id)
