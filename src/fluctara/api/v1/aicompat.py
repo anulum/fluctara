@@ -62,7 +62,7 @@ MAX_ACTIVE_SESSIONS = 20
 """Most optimisation sessions one account may hold open."""
 
 MAX_GOAL_HISTORY = 500
-"""Most achievement scores kept per goal for one account."""
+"""Maximum scores per goal and maximum ratings across goals for one account."""
 
 TUNING_METHOD = "catalogue_default_blend"
 """How an adjusted protocol is produced."""
@@ -83,6 +83,8 @@ ACHIEVEMENT_BASIS = (
 
 
 class OptimizationGoal(StrEnum):
+    """Catalogue keys shared by scoring, suggested hours and protocol defaults."""
+
     FOCUS = "focus"
     RELAXATION = "relaxation"
     MEDITATION = "meditation"
@@ -167,6 +169,8 @@ _DEFAULT_PROTOCOLS: dict[OptimizationGoal, dict[str, float]] = {
 
 
 class BiometricInput(BaseModel):
+    """Client readings used for scoring. Omitted fields take the listed defaults."""
+
     eeg_alpha: float = Field(0.0, ge=0.0, le=100.0)
     eeg_beta: float = Field(0.0, ge=0.0, le=100.0)
     eeg_theta: float = Field(0.0, ge=0.0, le=100.0)
@@ -182,32 +186,44 @@ class BiometricInput(BaseModel):
 
 
 class SessionStartRequest(BaseModel):
+    """Choose a goal and optionally supply readings and protocol overrides."""
+
     goal: str = Field(...)
     initial_biometrics: BiometricInput | None = None
     initial_protocol: dict[str, Any] | None = None
 
 
 class SessionUpdateRequest(BaseModel):
+    """Apply current readings to the latest protocol of an open session."""
+
     session_id: str = Field(..., min_length=1)
     current_biometrics: BiometricInput
 
 
 class SessionEndRequest(BaseModel):
+    """Record final readings for scoring and an optional one-to-five rating."""
+
     session_id: str = Field(..., min_length=1)
     final_biometrics: BiometricInput
     user_rating: float | None = Field(None, ge=1.0, le=5.0)
 
 
 class RecommendationRequest(BaseModel):
+    """Select a goal for a catalogue recommendation and recent score summary."""
+
     goal: str = Field(...)
 
 
 class PredictionRequest(BaseModel):
+    """Request a current score and history for one goal without forecasting."""
+
     goal: str = Field(...)
     current_biometrics: BiometricInput | None = None
 
 
 class ProtocolOptimizeRequest(BaseModel):
+    """Blend the supplied settings once without opening a tuning session."""
+
     goal: str
     current_protocol: dict[str, Any]
     current_biometrics: BiometricInput
@@ -221,7 +237,7 @@ _profiles: dict[str, dict[str, Any]] = {}
 def forget_tuning_biometrics(user_id: str, db: Session) -> int:
     """Drop ``user_id``'s sessions and achievement scores; returns how many items went.
 
-    Sessions hold the last biometrics sent and the scores were computed from biometrics.
+    Session settings and scores can be derived from readings. Raw readings are discarded.
     Ratings and session counts are the caller's own statements and stay. Everything lives in
     process memory, so ``db`` is not needed, and no profile is created just to forget it.
     """
@@ -239,6 +255,7 @@ def forget_tuning_biometrics(user_id: str, db: Session) -> int:
 
 
 def _parse_goal(goal_str: str) -> OptimizationGoal:
+    """Resolve a case-insensitive catalogue key or report the supported goals."""
     try:
         return OptimizationGoal(goal_str.lower())
     except ValueError as exc:
@@ -247,6 +264,7 @@ def _parse_goal(goal_str: str) -> OptimizationGoal:
 
 
 def _ensure_profile(user_id: str) -> dict[str, Any]:
+    """Find or initialise the account counters and rolling histories."""
     with _LOCK:
         if user_id not in _profiles:
             _profiles[user_id] = {
@@ -293,6 +311,7 @@ def _achievement_score(bio: BiometricInput, goal: OptimizationGoal) -> float:
 
 
 def _default_protocol(goal: OptimizationGoal) -> dict[str, float]:
+    """Return an independent copy of the goal settings."""
     return dict(_DEFAULT_PROTOCOLS[goal])
 
 
@@ -311,9 +330,12 @@ def _protocol_number(
     """
     if key not in protocol:
         return default
+    value = protocol[key]
+    if isinstance(value, bool):
+        raise HTTPException(400, f"{label}[{key!r}] must be numeric")
     try:
-        result = float(protocol[key])
-    except (TypeError, ValueError) as exc:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
         raise HTTPException(400, f"{label}[{key!r}] must be numeric") from exc
     if not math.isfinite(result):
         raise HTTPException(400, f"{label}[{key!r}] must be finite")
@@ -336,6 +358,7 @@ def _optimise_protocol(
 
 
 def _describe_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """Describe adjustments that exceed the display threshold for each setting."""
     changes: list[str] = []
     thresholds = {
         "beat_frequency": 0.5,
@@ -380,23 +403,21 @@ def start_session(
                     request.initial_protocol, key, protocol[key], label="initial_protocol"
                 )
     bio = request.initial_biometrics or BiometricInput.model_construct()
-    _ensure_profile(user_id)
-    with _LOCK:
-        open_sessions = sum(1 for s in _sessions.values() if s["user_id"] == user_id)
-    if open_sessions >= MAX_ACTIVE_SESSIONS:
-        raise HTTPException(
-            409, f"At most {MAX_ACTIVE_SESSIONS} optimisation sessions may be open at once"
-        )
     entry = {
         "session_id": session_id,
         "user_id": user_id,
         "goal": goal.value,
-        "start_time": time.time(),
-        "protocol_history": [dict(protocol)],
-        "last_biometrics": bio.model_dump(),
+        "start_time": time.monotonic(),
+        "protocol": dict(protocol),
         "adjustments": 0,
     }
     with _LOCK:
+        open_sessions = sum(1 for s in _sessions.values() if s["user_id"] == user_id)
+        if open_sessions >= MAX_ACTIVE_SESSIONS:
+            raise HTTPException(
+                409, f"At most {MAX_ACTIVE_SESSIONS} optimisation sessions may be open at once"
+            )
+        _ensure_profile(user_id)
         _sessions[session_id] = entry
     return {
         "session_id": session_id,
@@ -419,12 +440,12 @@ def update_session(
     require_biometric_choice(user_id)
     with _LOCK:
         session = _owned_session(request.session_id, user_id)
-        current_protocol = session["protocol_history"][-1]
+        current_protocol = session["protocol"]
         goal = OptimizationGoal(session["goal"])
         optimised = _optimise_protocol(goal, current_protocol, request.current_biometrics)
-        session["protocol_history"].append(optimised)
-        session["last_biometrics"] = request.current_biometrics.model_dump()
+        session["protocol"] = dict(optimised)
         session["adjustments"] += 1
+        adjustments = session["adjustments"]
     achievement = _achievement_score(request.current_biometrics, goal)
     return {
         "session_id": request.session_id,
@@ -434,7 +455,7 @@ def update_session(
         "achievement_basis": ACHIEVEMENT_BASIS,
         "method": TUNING_METHOD,
         "basis": TUNING_BASIS,
-        "adjustments": session["adjustments"],
+        "adjustments": adjustments,
     }
 
 
@@ -448,19 +469,18 @@ def end_session(
     with _LOCK:
         session = _owned_session(request.session_id, user_id)
         _sessions.pop(request.session_id, None)
-    goal = OptimizationGoal(session["goal"])
-    achievement = _achievement_score(request.final_biometrics, goal)
-    duration_seconds = time.time() - session["start_time"]
-    profile = _ensure_profile(session["user_id"])
-    with _LOCK:
+        goal = OptimizationGoal(session["goal"])
+        achievement = _achievement_score(request.final_biometrics, goal)
+        duration_seconds = time.monotonic() - session["start_time"]
+        profile = _ensure_profile(session["user_id"])
         profile["session_count"] += 1
         profile["last_session_at"] = time.time()
         history = profile["goal_history"].setdefault(goal.value, [])
         history.append(round(achievement, 2))
         del history[:-MAX_GOAL_HISTORY]
-        del profile["ratings"][:-MAX_GOAL_HISTORY]
         if request.user_rating is not None:
             profile["ratings"].append(float(request.user_rating))
+            del profile["ratings"][:-MAX_GOAL_HISTORY]
     return {
         "session_id": request.session_id,
         "goal": goal.value,
@@ -476,6 +496,7 @@ def session_status(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Report elapsed seconds and adjustment count for an owned, open session."""
     with _LOCK:
         session = _sessions.get(session_id)
     # A foreign session is indistinguishable from a missing one — both inactive,
@@ -487,8 +508,8 @@ def session_status(
         "active": True,
         "goal": session["goal"],
         "user_id": session["user_id"],
-        "elapsed_seconds": round(time.time() - session["start_time"], 2),
-        "protocol_adjustments": len(session["protocol_history"]) - 1,
+        "elapsed_seconds": round(time.monotonic() - session["start_time"], 2),
+        "protocol_adjustments": session["adjustments"],
     }
 
 
@@ -497,9 +518,10 @@ def recommendations(
     request: RecommendationRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the goal default with the mean and count of retained scores."""
     goal = _parse_goal(request.goal)
-    profile = _ensure_profile(user_id)
-    history = profile["goal_history"].get(goal.value, [])
+    with _LOCK:
+        history = list(_ensure_profile(user_id)["goal_history"].get(goal.value, []))
     avg_achievement = sum(history) / len(history) if history else 0.0
     return {
         "user_id": user_id,
@@ -515,6 +537,7 @@ def recommendations(
 
 @router.get("/goals")
 def list_goals() -> dict[str, Any]:
+    """List the catalogue keys, display names and goal descriptions."""
     return {
         "goals": [
             {
@@ -545,7 +568,8 @@ def outcome_so_far(
     goal = _parse_goal(request.goal)
     bio = request.current_biometrics or BiometricInput.model_construct()
     achievement = _achievement_score(bio, goal)
-    history = _ensure_profile(user_id)["goal_history"].get(goal.value, [])
+    with _LOCK:
+        history = list(_ensure_profile(user_id)["goal_history"].get(goal.value, []))
     return {
         "user_id": user_id,
         "goal": goal.value,
@@ -614,16 +638,22 @@ def get_profile(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller’s completed count, recent scores and mean of retained ratings."""
     del path_user_id
-    profile = _ensure_profile(user_id)
-    avg_rating = sum(profile["ratings"]) / len(profile["ratings"]) if profile["ratings"] else None
-    return {
-        "user_id": user_id,
-        "session_count": profile["session_count"],
-        "goal_history": profile["goal_history"],
-        "average_rating": round(avg_rating, 2) if avg_rating is not None else None,
-        "last_session_at": profile["last_session_at"],
-    }
+    with _LOCK:
+        profile = _ensure_profile(user_id)
+        avg_rating = (
+            sum(profile["ratings"]) / len(profile["ratings"]) if profile["ratings"] else None
+        )
+        return {
+            "user_id": user_id,
+            "session_count": profile["session_count"],
+            "goal_history": {
+                goal: list(scores) for goal, scores in profile["goal_history"].items()
+            },
+            "average_rating": round(avg_rating, 2) if avg_rating is not None else None,
+            "last_session_at": profile["last_session_at"],
+        }
 
 
 @router.get("/profile/{path_user_id}/detailed")
@@ -639,12 +669,14 @@ def get_detailed_profile(
     it was recorded or measured, so none of it is published.
     """
     del path_user_id
-    profile = _ensure_profile(user_id)
-    history = profile["goal_history"]
+    with _LOCK:
+        profile = _ensure_profile(user_id)
+        session_count = profile["session_count"]
+        history = {goal: list(scores) for goal, scores in profile["goal_history"].items()}
     all_scores = [score for scores in history.values() for score in scores]
     return {
         "user_id": user_id,
-        "session_count": profile["session_count"],
+        "session_count": session_count,
         "mean_achievement_by_goal": {
             goal: round(sum(scores) / len(scores), 2) for goal, scores in history.items() if scores
         },
@@ -660,6 +692,7 @@ def get_detailed_profile(
 
 @router.get("/protocol/default/{goal}")
 def get_default_protocol(goal: str) -> dict[str, Any]:
+    """Return the catalogue settings for a supported goal."""
     parsed = _parse_goal(goal)
     return {"goal": parsed.value, "protocol": _default_protocol(parsed)}
 

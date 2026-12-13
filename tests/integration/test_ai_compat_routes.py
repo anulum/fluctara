@@ -9,39 +9,50 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 import fluctara.api.v1.aicompat as ai_module
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.server import _AUTH_SECRET
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.aicompat.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch, client: TestClient) -> Iterator[None]:
+    """Use a private rights store with an explicit grant for the tuning account."""
+    reset_rights_store()
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", ":memory:")
+    try:
+        reply = client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        )
+        assert reply.status_code == 200
+        yield
+    finally:
+        reset_rights_store()
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
-
-
-def _as(user_id: str) -> TestClient:
-    # A distinct authenticated caller; AI sessions/profiles are module-global.
-    c = TestClient(create_app())
+def _as(client: TestClient, user_id: str) -> TestClient:
+    """Sign in another account against the same process stores."""
+    c = TestClient(client.app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state() -> Iterator[None]:
+    """Isolate the operator totals and remove the accounts used by each case."""
     ai_module._sessions.clear()
     ai_module._profiles.clear()
+    yield
+    for user in ("test_user", "intruder", "ai-operator"):
+        ai_module.erase_user_data(user)
 
 
 _BIO_BASE = {
@@ -61,7 +72,10 @@ _BIO_BASE = {
 
 
 class TestAISession:
+    """Exercise the tuning lifecycle through the public session routes."""
+
     def test_start_session_basic(self, client: TestClient) -> None:
+        """Starting without overrides selects the focus catalogue entry."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus"},
@@ -73,6 +87,7 @@ class TestAISession:
         assert "session_id" in body
 
     def test_start_session_with_biometrics_and_override(self, client: TestClient) -> None:
+        """Recognised overrides replace defaults alongside the initial score."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={
@@ -90,6 +105,7 @@ class TestAISession:
         assert body["initial_achievement"] > 0
 
     def test_start_invalid_goal(self, client: TestClient) -> None:
+        """An unknown goal cannot open a session."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "BOGUS"},
@@ -100,9 +116,7 @@ class TestAISession:
     def test_start_non_numeric_protocol_override_is_400_not_500(
         self, client: TestClient, bad: object
     ) -> None:
-        # ``initial_protocol`` is typed ``dict[str, Any]``: a client can put a
-        # non-numeric value on a real protocol key, which used to reach
-        # ``float(value)`` unguarded and surface as a 500. It must be a 400.
+        """Invalid numeric overrides identify the offending field."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus", "initial_protocol": {"volume": bad}},
@@ -114,8 +128,7 @@ class TestAISession:
         assert "numeric" in body["detail"]
 
     def test_start_non_numeric_on_unknown_key_is_ignored(self, client: TestClient) -> None:
-        # A junk value on a key that is not in the default protocol never reaches
-        # ``float`` (the ``if key in protocol`` guard drops it), so it is a 200.
+        """Unrecognised keys stay out of the initial protocol."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={
@@ -128,7 +141,7 @@ class TestAISession:
         assert "not_a_real_key" not in r.json()["initial_protocol"]
 
     def test_start_numeric_string_override_is_coerced(self, client: TestClient) -> None:
-        # A numeric *string* is still a valid float and is accepted (200).
+        """A numeric string becomes a number in the returned protocol."""
         r = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus", "initial_protocol": {"volume": "0.42"}},
@@ -137,6 +150,7 @@ class TestAISession:
         assert r.json()["initial_protocol"]["volume"] == 0.42
 
     def test_update_session(self, client: TestClient) -> None:
+        """The first update reports its adjustment number and change list."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus"},
@@ -191,6 +205,7 @@ class TestAISession:
         assert body["changes"] == ["No significant changes recommended"]
 
     def test_update_unknown_session(self, client: TestClient) -> None:
+        """Updating an absent session returns 404."""
         r = client.post(
             "/api/v3/ai/session/update",
             json={"session_id": "nonexistent", "current_biometrics": _BIO_BASE},
@@ -198,6 +213,7 @@ class TestAISession:
         assert r.status_code == 404
 
     def test_end_session_with_rating(self, client: TestClient) -> None:
+        """A rated close returns the final score alongside the rating."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "meditation"},
@@ -217,6 +233,7 @@ class TestAISession:
         assert "final_achievement" in body
 
     def test_end_session_without_rating(self, client: TestClient) -> None:
+        """Closing without a rating leaves that field empty."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "sleep"},
@@ -230,6 +247,7 @@ class TestAISession:
         assert r.json()["user_rating"] is None
 
     def test_end_unknown_session(self, client: TestClient) -> None:
+        """Closing an absent session returns 404."""
         r = client.post(
             "/api/v3/ai/session/end",
             json={"session_id": "nonexistent", "final_biometrics": _BIO_BASE},
@@ -237,6 +255,7 @@ class TestAISession:
         assert r.status_code == 404
 
     def test_session_status_active(self, client: TestClient) -> None:
+        """A new session starts active with zero adjustments."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus"},
@@ -249,13 +268,17 @@ class TestAISession:
         assert body["protocol_adjustments"] == 0
 
     def test_session_status_inactive(self, client: TestClient) -> None:
+        """An absent session has inactive status."""
         r = client.get("/api/v3/ai/session/nonexistent/status")
         assert r.status_code == 200
         assert r.json()["active"] is False
 
 
 class TestAIRecommendations:
+    """Compare catalogue defaults with the caller's score history."""
+
     def test_recommendations_new_user(self, client: TestClient) -> None:
+        """A first recommendation has no prior mean."""
         r = client.post(
             "/api/v3/ai/recommendations",
             json={"user_id": "fresh", "goal": "focus"},
@@ -267,7 +290,7 @@ class TestAIRecommendations:
         assert body["method"] == "catalogue_default_blend"
 
     def test_recommendations_experienced_user(self, client: TestClient) -> None:
-        # Run 2 full sessions to build history
+        """Completed sessions contribute to the goal count and mean."""
         for _ in range(2):
             start = client.post(
                 "/api/v3/ai/session/start",
@@ -287,6 +310,7 @@ class TestAIRecommendations:
         assert body["mean_achievement_so_far"] > 0
 
     def test_recommendations_invalid_goal(self, client: TestClient) -> None:
+        """An unsupported goal cannot select a recommendation."""
         r = client.post(
             "/api/v3/ai/recommendations",
             json={"user_id": "u", "goal": "BOGUS"},
@@ -294,14 +318,18 @@ class TestAIRecommendations:
         assert r.status_code == 400
 
     def test_list_goals(self, client: TestClient) -> None:
+        """The catalogue exposes each goal once."""
         r = client.get("/api/v3/ai/goals")
         assert r.status_code == 200
         goals = r.json()["goals"]
         values = {g["value"] for g in goals}
+        assert len(goals) == len(values) == len(ai_module.OptimizationGoal)
         assert {"focus", "relaxation", "meditation", "sleep", "custom"}.issubset(values)
 
 
 class TestAIPrediction:
+    """Distinguish current readings and catalogue hours from predictions."""
+
     def test_no_outcome_is_predicted(self, client: TestClient) -> None:
         """Nothing is fitted to a person's sessions, so nothing is predicted."""
         r = client.post(
@@ -356,6 +384,7 @@ class TestAIPrediction:
         assert body["predicted"] is None
 
     def test_predict_outcome_invalid_goal(self, client: TestClient) -> None:
+        """An unknown goal cannot be scored."""
         r = client.post(
             "/api/v3/ai/predict/outcome",
             json={"user_id": "u", "goal": "BOGUS"},
@@ -379,20 +408,23 @@ class TestAIPrediction:
         assert body["hours_to_avoid"] == []
 
     def test_predict_timing_invalid_goal(self, client: TestClient) -> None:
+        """Timing rejects an unknown goal."""
         r = client.get("/api/v3/ai/predict/timing/u/BOGUS")
         assert r.status_code == 400
 
 
 class TestAIProfile:
+    """Check account isolation and summaries of retained scores and ratings."""
+
     def test_profile_new_user(self, client: TestClient) -> None:
+        """A new profile has no completed sessions."""
         r = client.get("/api/v3/ai/profile/newbie")
         body = r.json()
         assert body["session_count"] == 0
         assert body["average_rating"] is None
 
     def test_profile_is_isolated_by_token(self, client: TestClient) -> None:
-        # test_user records a rated session; another caller reading the same path
-        # sees only their own (empty) profile, never test_user's history.
+        """Changing the path identifier cannot select another profile."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "alice", "goal": "focus"},
@@ -405,11 +437,12 @@ class TestAIProfile:
                 "user_rating": 5.0,
             },
         )
-        intruder = _as("intruder").get("/api/v3/ai/profile/test_user").json()
+        intruder = _as(client, "intruder").get("/api/v3/ai/profile/test_user").json()
         assert intruder["session_count"] == 0
         assert intruder["average_rating"] is None
 
     def test_profile_with_ratings(self, client: TestClient) -> None:
+        """The profile reports the average of submitted ratings."""
         start = client.post(
             "/api/v3/ai/session/start",
             json={"user_id": "rated", "goal": "focus"},
@@ -436,6 +469,7 @@ class TestAIProfile:
         assert not {"responsiveness", "preferences", "timing", "learning"} & set(body)
 
     def test_detailed_profile_with_history(self, client: TestClient) -> None:
+        """Detailed results group the same observations by goal."""
         for goal in ("focus", "relaxation", "meditation", "energy"):
             start = client.post(
                 "/api/v3/ai/session/start",
@@ -476,7 +510,10 @@ class TestAIProfile:
 
 
 class TestAIProtocol:
+    """Check catalogue lookup and the direction of protocol adjustments."""
+
     def test_default_protocol_every_goal(self, client: TestClient) -> None:
+        """Every listed goal supplies a default protocol."""
         goals = (
             "focus",
             "relaxation",
@@ -494,10 +531,12 @@ class TestAIProtocol:
             assert "beat_frequency" in r.json()["protocol"]
 
     def test_default_protocol_invalid(self, client: TestClient) -> None:
+        """No default exists for an unknown goal."""
         r = client.get("/api/v3/ai/protocol/default/BOGUS")
         assert r.status_code == 400
 
     def test_optimize_protocol(self, client: TestClient) -> None:
+        """An initial beat below the target moves towards it."""
         r = client.post(
             "/api/v3/ai/protocol/optimize",
             json={
@@ -519,6 +558,7 @@ class TestAIProtocol:
         assert len(body["changes"]) > 0
 
     def test_optimize_invalid_goal(self, client: TestClient) -> None:
+        """An unknown goal cannot select a blend target."""
         r = client.post(
             "/api/v3/ai/protocol/optimize",
             json={
@@ -531,13 +571,15 @@ class TestAIProtocol:
 
 
 class TestTuningStatistics:
+    """Check operator access and aggregate tuning counts."""
+
     def test_statistics_are_operator_only(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Fleet-wide counts are operator state, and no model statistics exist."""
         assert client.get("/api/v3/ai/analytics/model-stats").status_code == 403
         monkeypatch.setenv(OPERATOR_ENV, "ai-operator")
-        body = _as("ai-operator").get("/api/v3/ai/analytics/model-stats").json()
+        body = _as(client, "ai-operator").get("/api/v3/ai/analytics/model-stats").json()
         assert body["total_users"] == 0
         assert body["total_sessions"] == 0
         assert body["method"] == "catalogue_default_blend"
@@ -556,43 +598,163 @@ class TestTuningStatistics:
             json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
         )
         monkeypatch.setenv(OPERATOR_ENV, "ai-operator")
-        body = _as("ai-operator").get("/api/v3/ai/analytics/model-stats").json()
+        body = _as(client, "ai-operator").get("/api/v3/ai/analytics/model-stats").json()
         assert body["total_sessions"] == 1
         assert body["sessions_per_goal"]["focus"] == 1
 
 
 class TestAIAchievementScoring:
-    """Exercise every branch of the _achievement_score helper."""
+    """Check each goal against the readings submitted to the scoring route."""
 
-    def test_every_goal(self) -> None:
-        bio = ai_module.BiometricInput(**_BIO_BASE)
-        for goal in ai_module.OptimizationGoal:
-            score = ai_module._achievement_score(bio, goal)
-            assert 0.0 <= score <= 100.0
+    def test_every_goal(self, client: TestClient) -> None:
+        """Each goal selects its own inputs from the same sample."""
+        expected = {
+            "focus": 33.33,
+            "relaxation": 58.33,
+            "meditation": 35.0,
+            "sleep": 37.5,
+            "creativity": 30.0,
+            "energy": 33.33,
+            "coherence": 65.0,
+            "custom": 65.0,
+        }
+        assert expected.keys() == set(ai_module.OptimizationGoal)
+        for goal, score in expected.items():
+            response = client.post(
+                "/api/v3/ai/predict/outcome", json={"goal": goal, "current_biometrics": _BIO_BASE}
+            )
+            assert response.json()["achievement_now"] == score
 
 
 class TestBounds:
     """Open sessions and stored history are bounded."""
 
-    def test_open_sessions_are_bounded(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the bound a further session start is refused with 409."""
-        monkeypatch.setattr(ai_module, "MAX_ACTIVE_SESSIONS", 1)
-        assert client.post("/api/v3/ai/session/start", json={"goal": "focus"}).status_code == 200
-        assert client.post("/api/v3/ai/session/start", json={"goal": "focus"}).status_code == 409
+    def test_open_sessions_are_bounded(self, client: TestClient) -> None:
+        """Concurrent starts share one allowance and closing a session frees a slot."""
 
-    def test_goal_history_keeps_the_newest_scores(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Beyond the bound the oldest achievement scores are dropped."""
-        monkeypatch.setattr(ai_module, "MAX_GOAL_HISTORY", 2)
-        for _ in range(3):
-            start = client.post("/api/v3/ai/session/start", json={"goal": "focus"})
+        def start(_: int) -> int:
+            """Return the admission decision for one concurrent request."""
+            return client.post("/api/v3/ai/session/start", json={"goal": "focus"}).status_code
+
+        first = client.post("/api/v3/ai/session/start", json={"goal": "focus"})
+        assert first.status_code == 200
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(start, range(25)))
+        assert sorted(results) == [200] * 19 + [409] * 6
+        assert (
+            _as(client, "intruder")
+            .post("/api/v3/ai/session/start", json={"goal": "focus"})
+            .status_code
+            == 200
+        )
+        assert (
             client.post(
                 "/api/v3/ai/session/end",
-                json={"session_id": start.json()["session_id"], "final_biometrics": _BIO_BASE},
+                json={
+                    "session_id": first.json()["session_id"],
+                    "final_biometrics": _BIO_BASE,
+                },
+            ).status_code
+            == 200
+        )
+        assert start(26) == 200
+
+    def test_goal_history_keeps_the_newest_scores(self, client: TestClient) -> None:
+        """Only the first of 501 scores and ratings should fall out of the profile."""
+        request = ai_module.SessionStartRequest(goal="coherence")
+        for index in range(501):
+            started = ai_module.start_session(request, "test_user")
+            ai_module.end_session(
+                ai_module.SessionEndRequest(
+                    session_id=started["session_id"],
+                    final_biometrics=ai_module.BiometricInput(
+                        **{**_BIO_BASE, "hrv_coherence": 0.0 if index == 0 else 65.0}
+                    ),
+                    user_rating=1 if index == 0 else 5,
+                ),
+                "test_user",
             )
         profile = client.get("/api/v3/ai/profile/self").json()
-        assert profile["session_count"] == 3
-        assert len(profile["goal_history"]["focus"]) == 2
+        assert profile["session_count"] == 501
+        assert profile["goal_history"] == {"coherence": [65] * 500}
+        assert profile["average_rating"] == 5
+        snapshot = ai_module.get_profile("self", "test_user")
+        snapshot["goal_history"]["coherence"].clear()
+        assert client.get("/api/v3/ai/profile/self").json() == profile
+
+
+def test_tuning_erasure(client: TestClient) -> None:
+    """Withdrawal keeps the rating and count until account erasure removes both."""
+    route = "/api/v3/ai/session/start"
+    sid = client.post(route, json={"goal": "sleep"}).json()["session_id"]
+    assert (
+        client.post(
+            "/api/v3/ai/session/end",
+            json={
+                "session_id": sid,
+                "final_biometrics": _BIO_BASE,
+                "user_rating": 3,
+            },
+        ).status_code
+        == 200
+    )
+    active = client.post(route, json={"goal": "focus"}).json()["session_id"]
+    other = _as(client, "intruder")
+    foreign = other.post(route, json={"goal": "sleep"}).json()["session_id"]
+    with Session() as db:
+        assert ai_module.forget_tuning_biometrics("nobody", db) == 0
+        assert ai_module.forget_tuning_biometrics("test_user", db) == 2
+    assert not client.get(f"/api/v3/ai/session/{active}/status").json()["active"]
+    profile = client.get("/api/v3/ai/profile/self").json()
+    assert profile["goal_history"] == {}
+    assert (profile["session_count"], profile["average_rating"]) == (1, 3)
+    assert ai_module.erase_user_data("test_user") == 1
+    assert ai_module.erase_user_data("test_user") == 0
+    assert other.get(f"/api/v3/ai/session/{foreign}/status").json()["active"]
+    assert ai_module.erase_user_data("intruder") == 2
+    assert not other.get(f"/api/v3/ai/session/{foreign}/status").json()["active"]
+
+
+@pytest.mark.parametrize("bad", [True, 10**400, "Infinity", "NaN"])
+def test_unusable_parameters(client: TestClient, bad: object) -> None:
+    """A protocol parameter must convert to a finite number on both write paths."""
+    for route, payload in (
+        ("session/start", {"initial_protocol": {"volume": bad}}),
+        (
+            "protocol/optimize",
+            {"current_protocol": {"volume": bad}, "current_biometrics": _BIO_BASE},
+        ),
+    ):
+        response = client.post(f"/api/v3/ai/{route}", json={"goal": "focus", **payload})
+        assert response.status_code == 400
+        assert "volume" in response.json()["detail"]
+
+
+def test_successive_adjustments(client: TestClient) -> None:
+    """Each step starts at the previous beat and advances the same session counter."""
+    sid = client.post(
+        "/api/v3/ai/session/start",
+        json={
+            "goal": "focus",
+            "initial_protocol": {"beat_frequency": 5},
+        },
+    ).json()["session_id"]
+    for count, beat in enumerate((13, 14.6, 14.92), start=1):
+        body = client.post(
+            "/api/v3/ai/session/update",
+            json={
+                "session_id": sid,
+                "current_biometrics": {},
+            },
+        ).json()
+        assert body["adjusted_protocol"]["beat_frequency"] == beat
+        assert body["adjustments"] == count
+    assert client.get(f"/api/v3/ai/session/{sid}/status").json()["protocol_adjustments"] == 3
+    ended = client.post(
+        "/api/v3/ai/session/end",
+        json={
+            "session_id": sid,
+            "final_biometrics": _BIO_BASE,
+        },
+    )
+    assert ended.json()["adjustments"] == 3

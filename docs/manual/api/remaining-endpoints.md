@@ -372,14 +372,8 @@ of clinical benefit. Ties retain catalogue order.
 Nothing in these four families learns, predicts or generates. They are catalogues and rules, and each answer
 states which:
 
-- **`/api/v3/ai`** nudges a protocol towards the catalogue default for the chosen goal, weighted by an
-  achievement score computed from the biometrics the client sends (`method: catalogue_default_blend`, with the
-  weights and the achievement basis in every answer). `POST /predict/outcome` predicts nothing: it scores what
-  was sent and reports the caller's own past scores. `GET /predict/timing/{user}/{goal}` returns catalogue hours,
-  identical for every account (`personalised: false`). The account profile reports achievement per goal — not the
-  EEG-band "responsiveness", hard-coded preferences, peak hours, "adaptation rate" or "plateau threshold" it used
-  to. `GET /analytics/model-stats` is operator-only and publishes counts; there is no model, and the simulated
-  Q-learning statistics are gone.
+- **`/api/v3/ai`** adjusts settings towards a catalogue default. See
+  [Tuning sessions](#tuning-sessions) for the calculation and storage limits.
 - **`/api/v3/ai-gen`** builds private plans from a fixed stage catalogue.
   History includes unfinished sessions. Only completed sessions count toward
   `GET /outcomes/efficacy` and recommendations. Both rank the caller's
@@ -440,6 +434,47 @@ do not need it. Withdrawing `PUR-BIOMETRIC` drops the caller's tuning sessions a
 from biometrics (ratings and session counts stay), and the caller's scripts labelled from a biometric context with
 the sessions running them (scripts labelled `unknown` stay). Until 2026-11-19 these requests used and kept the
 values without checking the choice.
+
+### Tuning sessions
+
+Use the paths below relative to `/api/v3/ai`. A session belongs to the signed-in account.
+Up to 20 sessions can be open per account in one process. A further start returns 409
+until a session closes. Sessions and profiles disappear on process restart.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/goals` | Catalogue keys and descriptions |
+| GET | `/protocol/default/{goal}` | Starting settings for the goal |
+| POST | `/session/start` | Session ID, initial settings and score |
+| POST | `/session/update` | Updated settings, changes, score and adjustment count |
+| GET | `/session/{session_id}/status` | Elapsed seconds and adjustment count, or inactive status |
+| POST | `/session/end` | Final score, optional rating, elapsed seconds and adjustment count |
+| POST | `/recommendations` | Goal defaults and summary of recent scores |
+| POST | `/predict/outcome` | Current score, recent history and `predicted: null` |
+| GET | `/predict/timing/{path_user_id}/{goal}` | Catalogue hours shared by all accounts |
+| GET | `/profile/{path_user_id}` | Completion count, retained scores, mean rating and last completion time |
+| GET | `/profile/{path_user_id}/detailed` | Per-goal means and summary of retained scores |
+| POST | `/protocol/optimize` | A single adjustment without changing a session |
+| GET | `/analytics/model-stats` | Operator counts for accounts, completions and retained scores by goal |
+
+For example, start with `{"goal": "focus", "initial_protocol": {"beat_frequency": 5}}`.
+Send the returned `session_id` with `current_biometrics` on each update and with
+`final_biometrics` on close. A rating is optional and ranges from 1 to 5.
+Known settings accept finite numbers and numeric strings. Booleans and numbers that
+cannot be represented as finite floats return 400.
+
+The score averages the goal's selected readings using field defaults for missing inputs.
+Each update moves the latest settings towards the goal defaults by a fraction of
+`0.3 + (1 - score / 100) * 0.5`. With a zero score, the first two updates in the example
+move the beat to 13 Hz and then 14.6 Hz. These are design rules. The service does
+not train a model or predict a personal outcome.
+
+Requests with biometric readings require the explicit `PUR-BIOMETRIC` choice.
+Only the latest settings and adjustment count are needed to continue tuning.
+The session discards raw readings after scoring. Profiles retain up to 500 final scores
+per goal and the latest 500 ratings across goals. The completion count includes older
+sessions. Withdrawing the choice removes open sessions and scores, keeping ratings
+and the completion count. Profile routes always report the caller's data.
 
 ## Health Analytics
 
