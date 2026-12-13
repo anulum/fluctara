@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from threading import Lock
 from typing import Any
 
 from fluctara.visualization.photosensitivity import (
@@ -49,6 +50,8 @@ MAX_VISUAL_FREQ = MAXIMUM_GENERAL_FLASH_HZ  # 3.0 Hz ITU-R BT.1702-3 Guideline 1
 
 
 class SacredGeometryMode(StrEnum):
+    """Choose a visual palette and its pair of catalogue frequencies."""
+
     THEURGIC = "theurgic"
     HEALING = "healing"
     MEDITATION = "meditation"
@@ -58,6 +61,8 @@ class SacredGeometryMode(StrEnum):
 
 
 class GeometryPattern(StrEnum):
+    """Select one of the six public shape identifiers."""
+
     THIRTEEN_FOLD = "thirteen_fold"
     FLOWER_OF_LIFE = "flower_of_life"
     METATRON_CUBE = "metatron_cube"
@@ -98,6 +103,13 @@ class ModeSignal:
 
     carriers_hz: tuple[float, ...]
     beat_hz: float | None
+
+    def __post_init__(self) -> None:
+        """Reject an inaudible carrier before either audio renderer uses the signal."""
+        low, high = AUDIBLE_RANGE_HZ
+        for carrier in self.carriers_hz:
+            if not low <= carrier <= high:
+                raise ValueError(f"Signal carrier {carrier} Hz is outside {low}-{high} Hz")
 
 
 def octave_carrier_hz(frequency_hz: float) -> float:
@@ -140,10 +152,6 @@ def mode_signal(mode: SacredGeometryMode) -> ModeSignal:
         signal = ModeSignal(
             (octave_carrier_hz(base), octave_carrier_hz(frequencies["harmonic"])), None
         )
-    low, high = AUDIBLE_RANGE_HZ
-    for carrier in signal.carriers_hz:
-        if not low <= carrier <= high:
-            raise ValueError(f"{mode.value} carrier {carrier} Hz is outside {low}-{high} Hz")
     return signal
 
 
@@ -180,6 +188,8 @@ _DEFAULT_SYNC_FREQUENCY_HZ = safe_subharmonic_hz(10.0, MAX_VISUAL_FREQ)[0]
 
 @dataclass
 class SacredGeometryState:
+    """Current display parameters and the monotonic clock of an active session."""
+
     mode: SacredGeometryMode = SacredGeometryMode.MEDITATION
     pattern: GeometryPattern = GeometryPattern.THIRTEEN_FOLD
     coherence: float = 0.0
@@ -194,44 +204,59 @@ class SacredGeometryState:
 
 
 class SacredGeometryVisualizer:
+    """Maintain one account's visual parameters and session statistics."""
+
     def __init__(self) -> None:
+        """Start with an inactive display and no readings."""
+        self._lock = Lock()
         self._state = SacredGeometryState()
+        self._peak_coherence = 0.0
 
     def reset(self) -> None:
-        """Restore the defaults and discard the active session and all visual state."""
-        self._state = SacredGeometryState()
+        """Discard the active session, its peak and all display parameters."""
+        with self._lock:
+            self._state = SacredGeometryState()
+            self._peak_coherence = 0.0
 
     @property
     def state(self) -> SacredGeometryState:
+        """Return the latest published display state."""
         return self._state
 
     def configure(self, mode: str | None = None, pattern: str | None = None) -> SacredGeometryState:
-        if mode is not None:
-            self._state.mode = SacredGeometryMode(mode)
-            freqs = MODE_FREQUENCIES[self._state.mode]
-            # The mode's base frequency is folded to a visual rate at or below 3 Hz,
-            # as sync_with_entrainment already does.
-            self._state.sync_frequency = safe_subharmonic_hz(freqs["base"], MAX_VISUAL_FREQ)[0]
-        if pattern is not None:
-            self._state.pattern = GeometryPattern(pattern)
-        return self._state
+        """Validate both selections before publishing either change."""
+        with self._lock:
+            state = self._state
+            if mode is not None:
+                selected = SacredGeometryMode(mode)
+                rate = safe_subharmonic_hz(MODE_FREQUENCIES[selected]["base"], MAX_VISUAL_FREQ)[0]
+                state = replace(state, mode=selected, sync_frequency=rate)
+            if pattern is not None:
+                state = replace(state, pattern=GeometryPattern(pattern))
+            self._state = state
+            return state
 
     def start_session(self) -> SacredGeometryState:
-        self._state.is_active = True
-        self._state.session_start = time.monotonic()
-        return self._state
+        """Start a new measurement window, discarding any previous peak."""
+        with self._lock:
+            self._peak_coherence = 0.0
+            self._state = replace(self._state, is_active=True, session_start=time.monotonic())
+            return self._state
 
     def stop_session(self) -> dict[str, Any]:
-        elapsed = time.monotonic() - self._state.session_start if self._state.session_start else 0
-        summary = {
-            "mode": self._state.mode.value,
-            "pattern": self._state.pattern.value,
+        """Report elapsed seconds and the highest coherence observed since start."""
+        with self._lock:
+            state = self._state
+            elapsed = time.monotonic() - state.session_start if state.is_active else 0.0
+            peak = self._peak_coherence
+            self._peak_coherence = 0.0
+            self._state = replace(state, is_active=False, session_start=0.0)
+        return {
+            "mode": state.mode.value,
+            "pattern": state.pattern.value,
             "duration_s": round(elapsed, 1),
-            "peak_coherence": self._state.coherence,
+            "peak_coherence": peak,
         }
-        self._state.is_active = False
-        self._state.session_start = 0.0
-        return summary
 
     def sync_with_entrainment(self, audio_freq: float, coherence: float = 0.0) -> dict[str, Any]:
         """Map audio entrainment frequency to sub-3 Hz visual parameters.
@@ -250,34 +275,39 @@ class SacredGeometryVisualizer:
             ``field_strength``, ``rotation_speed``, ``pulse_rate``, and
             ``particle_density``.
         """
+        if not 0.0 <= coherence <= 1.0:
+            raise ValueError("Coherence must be between zero and one.")
         if _HAS_RUST:
-            result = _rust_visual_sync(audio_freq, coherence)
-            self._state.sync_frequency = result["visual_frequency"]
-            self._state.coherence = coherence
-            self._state.field_strength = result["field_strength"]
-            self._state.rotation_speed = result["rotation_speed"]
-            self._state.pulse_rate = result["pulse_rate"]
-            self._state.particle_density = result["particle_density"]
-            return dict(result)
-        visual_freq, _divisor, clamped = safe_subharmonic_hz(audio_freq, MAX_VISUAL_FREQ)
-        self._state.sync_frequency = visual_freq
-        self._state.coherence = coherence
-        self._state.field_strength = 0.3 + 0.7 * coherence
-        self._state.rotation_speed = 0.5 + visual_freq / 30.0
-        self._state.pulse_rate = visual_freq
-        self._state.particle_density = 0.2 + 0.8 * coherence
-        return {
-            "visual_frequency": visual_freq,
-            "clamped": clamped,
-            "field_strength": self._state.field_strength,
-            "rotation_speed": self._state.rotation_speed,
-            "pulse_rate": self._state.pulse_rate,
-            "particle_density": self._state.particle_density,
-        }
+            result: dict[str, Any] = dict(_rust_visual_sync(audio_freq, coherence))
+        else:
+            visual_freq, _divisor, clamped = safe_subharmonic_hz(audio_freq, MAX_VISUAL_FREQ)
+            result = {
+                "visual_frequency": visual_freq,
+                "clamped": clamped,
+                "field_strength": 0.3 + 0.7 * coherence,
+                "rotation_speed": 0.5 + visual_freq / 30.0,
+                "pulse_rate": visual_freq,
+                "particle_density": 0.2 + 0.8 * coherence,
+            }
+        with self._lock:
+            if self._state.is_active:
+                self._peak_coherence = max(self._peak_coherence, coherence)
+            self._state = replace(
+                self._state,
+                coherence=coherence,
+                sync_frequency=result["visual_frequency"],
+                field_strength=result["field_strength"],
+                rotation_speed=result["rotation_speed"],
+                pulse_rate=result["pulse_rate"],
+                particle_density=result["particle_density"],
+            )
+        return result
 
     def activate_petals(self, indices: list[int]) -> list[int]:
+        """Select valid petal indices in input order."""
         valid = [i for i in indices if 0 <= i < 13]
-        self._state.active_petals = valid
+        with self._lock:
+            self._state = replace(self._state, active_petals=valid.copy())
         return valid
 
     def generate_audio(self, duration_s: float, sample_rate: int = 44100) -> tuple[Any, Any]:
@@ -301,7 +331,8 @@ class SacredGeometryVisualizer:
         return engine.mix(mix, duration_s)
 
     def calculate_geometry(self, pattern: str | None = None) -> dict[str, Any]:
-        p = GeometryPattern(pattern) if pattern else self._state.pattern
+        """Return the requested shape or use the configured pattern."""
+        p = GeometryPattern(pattern) if pattern is not None else self._state.pattern
         if p == GeometryPattern.THIRTEEN_FOLD:
             return self._calc_thirteen_fold()
         if p == GeometryPattern.FLOWER_OF_LIFE:
@@ -315,6 +346,7 @@ class SacredGeometryVisualizer:
         return self._calc_sri_yantra()
 
     def _calc_thirteen_fold(self) -> dict[str, Any]:
+        """Place thirteen evenly spaced points on a unit circle."""
         if _HAS_RUST:
             pts = _rust_thirteen_fold()
             points = [{"x": x, "y": y, "petal": i} for i, (x, y) in enumerate(pts)]
@@ -326,6 +358,7 @@ class SacredGeometryVisualizer:
         return {"pattern": "thirteen_fold", "points": points, "symmetry": 13}
 
     def _calc_flower_of_life(self) -> dict[str, Any]:
+        """Surround one unit circle with six neighbours."""
         if _HAS_RUST:
             pts = _rust_flower_of_life()  # Vec<(cx, cy, r)>
             circles = [{"cx": cx, "cy": cy, "r": r} for cx, cy, r in pts]
@@ -337,6 +370,7 @@ class SacredGeometryVisualizer:
         return {"pattern": "flower_of_life", "circles": circles, "symmetry": 6}
 
     def _calc_torus(self) -> dict[str, Any]:
+        """Sample the torus on a 36 by 18 grid."""
         if _HAS_RUST:
             pts = _rust_torus(36, 18)  # (n_major, n_minor)
             points = [{"x": x, "y": y, "z": z} for x, y, z in pts]
@@ -357,6 +391,7 @@ class SacredGeometryVisualizer:
         return {"pattern": "torus", "points": points, "major_r": 2.0, "minor_r": 1.0}
 
     def _calc_metatron_cube(self) -> dict[str, Any]:
+        """Build two concentric hexagons around a central vertex."""
         if _HAS_RUST:
             pts = _rust_metatron_cube()
             verts = [{"x": x, "y": y} for x, y in pts]
@@ -369,6 +404,7 @@ class SacredGeometryVisualizer:
         return {"pattern": "metatron_cube", "vertices": verts, "symmetry": 6}
 
     def _calc_merkaba(self) -> dict[str, Any]:
+        """Return opposed unit triangles in the display plane."""
         s = 1.0
         up_tri = [
             {"x": 0, "y": s, "z": 0},
@@ -379,6 +415,7 @@ class SacredGeometryVisualizer:
         return {"pattern": "merkaba", "up_triangle": up_tri, "down_triangle": down_tri}
 
     def _calc_sri_yantra(self) -> dict[str, Any]:
+        """Alternate the direction of nine shrinking triangles."""
         triangles = []
         for i in range(9):
             angle = i * 2 * math.pi / 9

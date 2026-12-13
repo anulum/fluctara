@@ -240,6 +240,21 @@ tinnitus pitch and at half of it, is refused with 422 and its reason before
 anything is queued or charged (since 2026-11-25). The catalogue and GENUS
 routes of the same family remain plain JSON routes.
 
+VIBRANA session state
+---------------------
+
+HTTP and WebSocket updates share the signed-in account's session.
+Each ``POST /api/v1/vibrana/session/start`` starts a new measurement window.
+``POST /api/v1/vibrana/session/stop`` reports the highest coherence received
+during that window as ``peak_coherence``. It returns zero without samples.
+The current display keeps the latest reading.
+
+Send a frequency from 0.1 to 100 Hz and coherence from 0 to 1 as JSON
+numbers. Mode and pattern changes apply together. Invalid configuration,
+sync data or a bad ``GET /api/v1/vibrana/geometry`` pattern returns HTTP 422.
+On ``/ws/vibrana`` an invalid message returns an error frame and leaves the
+connection and the previous state intact.
+
 Queued VIBRANA render
 ~~~~~~~~~~~~~~~~~~~~~
 

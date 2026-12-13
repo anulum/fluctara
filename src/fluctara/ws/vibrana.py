@@ -16,10 +16,12 @@ drives the authenticated account's own visualizer
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket
 
+from fluctara.api.v1.vibrana import ConfigureRequest, SyncRequest
 from fluctara.sacredgeometry.accounts import visualizer_for
 from fluctara.ws.auth import authenticate_ws
 
@@ -35,33 +37,30 @@ async def vibrana_stream(ws: WebSocket) -> None:
 
     engine = visualizer_for(user_id)
 
-    try:
-        while True:
-            msg = await ws.receive_json()
+    while True:
+        frame = await ws.receive()
+        if frame["type"] == "websocket.disconnect":
+            return
+        try:
+            msg = json.loads(frame.get("text") or "")
+            if not isinstance(msg, dict):
+                raise ValueError("Expected a message object")
             action = msg.get("action")
-
             if action == "sync":
-                freq = msg.get("audio_freq", 10.0)
-                coherence = msg.get("coherence", 0.0)
-                result = engine.sync_with_entrainment(freq, coherence)
-                await ws.send_json({"type": "sync", **result})
-
+                sync = SyncRequest.model_validate(msg)
+                result = engine.sync_with_entrainment(sync.audio_freq, sync.coherence)
+                reply = {"type": "sync", **result}
             elif action == "geometry":
-                pattern = msg.get("pattern")
-                result = engine.calculate_geometry(pattern)
-                await ws.send_json({"type": "geometry", **result})
-
+                pattern = ConfigureRequest.model_validate(msg).pattern
+                reply = {"type": "geometry", **engine.calculate_geometry(pattern)}
             elif action == "configure":
-                mode = msg.get("mode")
-                pattern = msg.get("pattern")
-                engine.configure(mode, pattern)
-                await ws.send_json({"type": "configured", **asdict(engine.state)})
-
+                config = ConfigureRequest.model_validate(msg)
+                state = engine.configure(config.mode, config.pattern)
+                reply = {"type": "configured", **asdict(state)}
             elif action == "state":
-                await ws.send_json({"type": "state", **asdict(engine.state)})
-
+                reply = {"type": "state", **asdict(engine.state)}
             else:
-                await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
-
-    except WebSocketDisconnect:
-        pass
+                reply = {"type": "error", "msg": f"unknown action: {action}"}
+        except (ValueError, OverflowError, RecursionError):
+            reply = {"type": "error", "msg": "Invalid VIBRANA message"}
+        await ws.send_json(reply)

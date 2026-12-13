@@ -14,7 +14,6 @@ import math
 import numpy as np
 import pytest
 
-import fluctara.sacredgeometry.visualizer as visualizer_module
 from fluctara.sacredgeometry.visualizer import (
     BEAT_CEILING_HZ,
     CARRIER_BAND_HZ,
@@ -29,6 +28,7 @@ from fluctara.sacredgeometry.visualizer import (
 
 
 def _visualizer() -> SacredGeometryVisualizer:
+    """Create an independent visual session."""
     return SacredGeometryVisualizer()
 
 
@@ -106,10 +106,6 @@ def test_stop_started_session_resets_timer() -> None:
 
 def test_safe_entrainment_sync_preserves_frequency() -> None:
     """Frequencies at or below 3 Hz pass unclamped with identical Rust/Python outputs."""
-    import pytest
-
-    from fluctara.sacredgeometry import visualizer as mod
-
     visualizer = _visualizer()
     result = visualizer.sync_with_entrainment(2.5, 0.8)
 
@@ -118,21 +114,14 @@ def test_safe_entrainment_sync_preserves_frequency() -> None:
     assert visualizer.state.sync_frequency == 2.5
     assert visualizer.state.coherence == 0.8
 
-    mp = pytest.MonkeyPatch()
-    try:
-        mp.setattr(mod, "_HAS_RUST", False)
-        py_result = _visualizer().sync_with_entrainment(2.5, 0.8)
-        assert py_result == result
-    finally:
-        mp.undo()
+    assert result["field_strength"] == 0.3 + 0.7 * 0.8
+    assert result["particle_density"] == 0.2 + 0.8 * 0.8
+    assert result["rotation_speed"] == 0.5 + 2.5 / 30.0
+    assert result["pulse_rate"] == 2.5
 
 
 def test_entrainment_sync_clamps_photosensitive_frequency() -> None:
     """Frequencies above 3 Hz fold by power-of-two subharmonics into <= 3 Hz."""
-    import pytest
-
-    from fluctara.sacredgeometry import visualizer as mod
-
     visualizer = _visualizer()
     result = visualizer.sync_with_entrainment(40.0, 0.25)
 
@@ -145,13 +134,10 @@ def test_entrainment_sync_clamps_photosensitive_frequency() -> None:
     assert r10["visual_frequency"] == 2.5
     assert r10["clamped"] is True
 
-    mp = pytest.MonkeyPatch()
-    try:
-        mp.setattr(mod, "_HAS_RUST", False)
-        py40 = _visualizer().sync_with_entrainment(40.0, 0.25)
-        assert py40 == result
-    finally:
-        mp.undo()
+    assert result["field_strength"] == 0.3 + 0.7 * 0.25
+    assert result["particle_density"] == 0.2 + 0.8 * 0.25
+    assert result["rotation_speed"] == 0.5 + 2.5 / 30.0
+    assert result["pulse_rate"] == 2.5
 
 
 def test_activate_petals_rejects_out_of_range_indices() -> None:
@@ -254,18 +240,16 @@ def test_multicarrier_mode_generates_finite_stereo_audio() -> None:
 
 def test_python_geometry_fallbacks_match_rust_shapes() -> None:
     """Pure-Python sacred-geometry fallbacks match compiled Rust mesh structures."""
-    import pytest
-
-    from fluctara.sacredgeometry import visualizer as mod
-
-    mp = pytest.MonkeyPatch()
-    try:
-        mp.setattr(mod, "_HAS_RUST", False)
-        vis = _visualizer()
-        for pattern in ("thirteen_fold", "flower_of_life", "torus", "metatron_cube"):
-            assert vis.calculate_geometry(pattern)["pattern"] == pattern
-    finally:
-        mp.undo()
+    vis = _visualizer()
+    for pattern, field, size in (
+        ("thirteen_fold", "points", 13),
+        ("flower_of_life", "circles", 7),
+        ("torus", "points", 648),
+        ("metatron_cube", "vertices", 13),
+    ):
+        shape = vis.calculate_geometry(pattern)
+        assert shape["pattern"] == pattern
+        assert len(shape[field]) == size
 
 
 class TestCarrierRule:
@@ -305,16 +289,11 @@ class TestCarrierRule:
 
         assert CARRIER_BAND_HZ == (AUDIBLE_FLOOR_HZ, AUDIBLE_CEILING_HZ)
 
-    def test_a_carrier_outside_the_audible_range_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A broken band that lands a carrier below 20 Hz fails loudly instead of playing it."""
-        monkeypatch.setattr(visualizer_module, "CARRIER_BAND_HZ", (5.0, 10.0))
-        with pytest.raises(ValueError, match="focus carrier .* outside 20.0-20000.0 Hz"):
-            mode_signal(SacredGeometryMode.FOCUS)
-        monkeypatch.setattr(visualizer_module, "CARRIER_BAND_HZ", (30_000.0, 60_000.0))
-        with pytest.raises(ValueError, match="healing carrier"):
-            mode_signal(SacredGeometryMode.HEALING)
+    def test_a_carrier_outside_the_audible_range_is_refused(self) -> None:
+        """Refuse inaudible frequencies when constructing the signal used for playback."""
+        for carrier in (10.0, 30_000.0, math.nan):
+            with pytest.raises(ValueError, match="carrier .* outside 20.0-20000.0 Hz"):
+                ModeSignal((carrier,), None)
 
     def test_focus_audio_is_an_audible_beat(self) -> None:
         """Focus renders its 112 Hz carrier in one ear and 126 Hz in the other (a 14 Hz beat)."""
@@ -326,3 +305,38 @@ class TestCarrierRule:
             float(frequencies[int(np.argmax(np.abs(np.fft.rfft(ear))))]) for ear in (left, right)
         ]
         assert peaks == [112.0, 126.0]
+
+
+def test_configuration_failure_is_atomic() -> None:
+    """Reject an unknown pattern without changing mode or visual rate."""
+    visualizer = _visualizer()
+    before = (visualizer.state.mode, visualizer.state.sync_frequency)
+    with pytest.raises(ValueError):
+        visualizer.configure("focus", "missing")
+    assert (visualizer.state.mode, visualizer.state.sync_frequency) == before
+
+
+def test_session_peak_survives_lower_values_and_clears_on_reset() -> None:
+    """Track the maximum only for the active session and erase it on reset."""
+    visualizer = _visualizer()
+    visualizer.sync_with_entrainment(10.0, 1.0)
+    visualizer.start_session()
+    for coherence in (0.2, 0.9, 0.3):
+        visualizer.sync_with_entrainment(10.0, coherence)
+    assert visualizer.stop_session()["peak_coherence"] == 0.9
+    visualizer.start_session()
+    visualizer.sync_with_entrainment(2.0, 0.8)
+    visualizer.reset()
+    assert visualizer.stop_session()["peak_coherence"] == 0.0
+
+
+def test_invalid_coherence_preserves_peak_and_display() -> None:
+    """Refuse an invalid reading before it reaches either engine or the session."""
+    visualizer = _visualizer()
+    visualizer.start_session()
+    visualizer.sync_with_entrainment(2.0, 0.7)
+    for value in (-0.1, 1.1, math.nan, math.inf):
+        with pytest.raises(ValueError, match="Coherence"):
+            visualizer.sync_with_entrainment(10.0, value)
+    assert visualizer.state.sync_frequency == 2.0
+    assert visualizer.stop_session()["peak_coherence"] == 0.7

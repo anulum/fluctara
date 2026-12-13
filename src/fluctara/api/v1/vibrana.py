@@ -50,8 +50,8 @@ router = APIRouter(prefix="/api/v1/vibrana", tags=["vibrana"])
 class ConfigureRequest(BaseModel):
     """Mode and pattern to switch the caller's visualizer to; omitted fields stay."""
 
-    mode: str | None = None
-    pattern: str | None = None
+    mode: SacredGeometryMode | None = None
+    pattern: GeometryPattern | None = None
 
 
 class VibranaAudioRequest(BaseModel):
@@ -70,8 +70,8 @@ class VibranaAudioRequest(BaseModel):
 class SyncRequest(BaseModel):
     """Audio entrainment frequency and coherence to map to visual parameters."""
 
-    audio_freq: float = Field(10.0, ge=0.1, le=100.0)
-    coherence: float = Field(0.0, ge=0.0, le=1.0)
+    audio_freq: float = Field(10.0, ge=0.1, le=100.0, strict=True)
+    coherence: float = Field(0.0, ge=0.0, le=1.0, strict=True)
 
 
 class PetalActivationRequest(BaseModel):
@@ -120,7 +120,7 @@ def start_session(user_id: str = Depends(get_current_user_id)) -> Any:
 
 @router.post("/session/stop")
 def stop_session(user_id: str = Depends(get_current_user_id)) -> Any:
-    """Stop the caller's session and summarise it."""
+    """Report the session maximum coherence, or zero without a sample."""
     engine = visualizer_for(user_id)
     return engine.stop_session()
 
@@ -133,7 +133,9 @@ def sync_entrainment(req: SyncRequest, user_id: str = Depends(get_current_user_i
 
 
 @router.get("/geometry")
-def get_geometry(pattern: str | None = None, user_id: str = Depends(get_current_user_id)) -> Any:
+def get_geometry(
+    pattern: GeometryPattern | None = None, user_id: str = Depends(get_current_user_id)
+) -> Any:
     """Calculate geometry for a pattern, or the caller's current pattern."""
     engine = visualizer_for(user_id)
     return engine.calculate_geometry(pattern)
