@@ -10,16 +10,36 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from fractions import Fraction
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol
 
-if TYPE_CHECKING:
-    from fastapi.testclient import TestClient
+
+class _Response(Protocol):
+    """HTTP response data needed to record a snapshot."""
+
+    status_code: int
+
+    @property
+    def text(self) -> str:
+        """Return the decoded response when the body is not JSON."""
+
+    def json(self) -> Any:
+        """Decode the response body or raise ValueError."""
+
+
+class _Client(Protocol):
+    """Synchronous request interface independent of the optional ASGI transport."""
+
+    def request(self, method: str, url: str, *, json: object) -> _Response:
+        """Send one request and return its status and content."""
 
 
 @dataclass(frozen=True)
@@ -33,7 +53,18 @@ class EndpointCase:
     semantic_paths: tuple[str, ...] = ()
     numeric_tolerance: float = 0.0
 
+    def __post_init__(self) -> None:
+        """Reject tolerances that cannot represent a finite absolute error budget."""
+        tolerance = self.numeric_tolerance
+        if (
+            type(tolerance) not in (int, float)
+            or tolerance < 0
+            or (isinstance(tolerance, float) and not math.isfinite(tolerance))
+        ):
+            raise ValueError("numeric_tolerance must be a finite nonnegative number")
+
     def normalised_method(self) -> str:
+        """Return the HTTP verb in uppercase for dispatch."""
         return self.method.upper()
 
 
@@ -48,6 +79,7 @@ class ImportProbe:
     missing_module: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """Report import diagnostics without serialising an exception object."""
         return {
             "importable": self.importable,
             "route_count": self.route_count,
@@ -66,6 +98,7 @@ class ResponseSnapshot:
     elapsed_ms: float
 
     def to_dict(self) -> dict[str, Any]:
+        """Keep the HTTP status, body and measured latency in the report."""
         return {
             "status_code": self.status_code,
             "json_body": self.json_body,
@@ -85,6 +118,7 @@ class FieldComparison:
     matches: bool = False
 
     def to_dict(self) -> dict[str, Any]:
+        """Preserve the distinction between an absent field and JSON null."""
         return {
             "path": self.path,
             "standalone_value": self.standalone_value,
@@ -106,9 +140,11 @@ class EndpointComparison:
 
     @property
     def passed(self) -> bool:
+        """Require equal HTTP status and a match for every requested field."""
         return self.status_match and all(result.matches for result in self.field_results.values())
 
     def to_dict(self) -> dict[str, Any]:
+        """Include the verdict and the individual field comparisons."""
         return {
             "case_name": self.case_name,
             "path": self.path,
@@ -128,8 +164,7 @@ def probe_standalone_import(
 ) -> ImportProbe:
     """Import ``ccw_application.app`` in a child process and report blockers."""
 
-    executable = python_executable or sys.executable
-    code = """
+    code = r"""
 from __future__ import annotations
 
 import importlib
@@ -145,60 +180,42 @@ sys.path.insert(0, str(root / "ccw_application"))
 try:
     module = importlib.import_module("ccw_application.app")
     app = getattr(module, "app")
-    print(json.dumps({"importable": True, "route_count": len(app.routes)}))
+    print("\nFLUCTARA_RESULT " + json.dumps({"importable": True, "route_count": len(app.routes)}))
 except BaseException as exc:
-    print(json.dumps({
+    print("\nFLUCTARA_RESULT " + json.dumps({
         "importable": False,
         "route_count": 0,
         "error_type": type(exc).__name__,
         "error_message": str(exc),
-        "missing_module": getattr(exc, "name", None),
+        "missing_module": getattr(exc, "name", None) or (
+            "python-multipart" if "python-multipart" in str(exc) else None
+        ),
         "traceback_tail": traceback.format_exc().splitlines()[-8:],
     }))
 """
-    completed = subprocess.run(
-        [executable, "-c", code, str(standalone_root)],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-    )
-    payload = _last_json_line(completed.stdout)
-    if payload is None:
-        return ImportProbe(
-            importable=False,
-            route_count=0,
-            error_type="ImportProbeError",
-            error_message=(completed.stderr or completed.stdout).strip(),
-        )
-
+    try:
+        payload = _run_child(standalone_root, python_executable, code, timeout_s)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return ImportProbe(False, 0, type(exc).__name__, str(exc))
     return ImportProbe(
-        importable=bool(payload["importable"]),
-        route_count=int(payload["route_count"]),
+        importable=bool(payload.get("importable", False)),
+        route_count=int(payload.get("route_count", 0)),
         error_type=payload.get("error_type"),
         error_message=payload.get("error_message"),
-        missing_module=payload.get("missing_module")
-        or _extract_missing_module(payload.get("error_message")),
+        missing_module=payload.get("missing_module"),
     )
 
 
-def run_endpoint_case(client: TestClient, case: EndpointCase) -> ResponseSnapshot:
+def run_endpoint_case(client: _Client, case: EndpointCase) -> ResponseSnapshot:
     """Execute one endpoint case against a FastAPI TestClient."""
 
     start = perf_counter()
     method = case.normalised_method()
-    if method == "GET":
-        response = client.get(case.path)
-    elif method == "POST":
-        response = client.post(case.path, json=case.json_body)
-    elif method == "PUT":
-        response = client.put(case.path, json=case.json_body)
-    elif method == "PATCH":
-        response = client.patch(case.path, json=case.json_body)
-    elif method == "DELETE":
-        response = client.delete(case.path)
-    else:
+    if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
         raise ValueError(f"Unsupported HTTP method: {case.method}")
+    response = client.request(
+        method, case.path, json=case.json_body if method in {"POST", "PUT", "PATCH"} else None
+    )
     elapsed_ms = (perf_counter() - start) * 1000.0
 
     try:
@@ -224,7 +241,8 @@ def run_standalone_endpoint_cases(
 ) -> dict[str, ResponseSnapshot]:
     """Execute endpoint cases against standalone in a child process."""
 
-    executable = python_executable or sys.executable
+    if len({case.name for case in cases}) != len(cases):
+        raise ValueError("Duplicate endpoint case name")
     payload = [
         {
             "name": case.name,
@@ -234,7 +252,7 @@ def run_standalone_endpoint_cases(
         }
         for case in cases
     ]
-    code = """
+    code = r"""
 from __future__ import annotations
 
 import importlib
@@ -246,13 +264,13 @@ from time import perf_counter
 from fastapi.testclient import TestClient
 
 root = Path(sys.argv[1]).resolve()
-cases = json.loads(sys.argv[2])
+cases = json.load(sys.stdin)
 sys.path.insert(0, str(root))
 sys.path.insert(0, str(root / "ccw_application"))
 
 module = importlib.import_module("ccw_application.app")
 client = TestClient(getattr(module, "app"), raise_server_exceptions=False)
-auth_tier = sys.argv[3] or None
+auth_tier = sys.argv[2] or None
 if auth_tier:
     security = importlib.import_module("ccw_application.production_security")
     user = security.User(
@@ -266,18 +284,11 @@ snapshots = {}
 for case in cases:
     start = perf_counter()
     method = case["method"].upper()
-    if method == "GET":
-        response = client.get(case["path"])
-    elif method == "POST":
-        response = client.post(case["path"], json=case.get("json_body"))
-    elif method == "PUT":
-        response = client.put(case["path"], json=case.get("json_body"))
-    elif method == "PATCH":
-        response = client.patch(case["path"], json=case.get("json_body"))
-    elif method == "DELETE":
-        response = client.delete(case["path"])
-    else:
+    if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
         raise ValueError(f"Unsupported HTTP method: {method}")
+    data = case.get("json_body") if method in {"POST", "PUT", "PATCH"} else None
+    response = client.request(method, case["path"], json=data)
+    elapsed_ms = (perf_counter() - start) * 1000.0
 
     try:
         body = response.json()
@@ -287,22 +298,22 @@ for case in cases:
     snapshots[case["name"]] = {
         "status_code": response.status_code,
         "json_body": body,
-        "elapsed_ms": (perf_counter() - start) * 1000.0,
+        "elapsed_ms": elapsed_ms,
     }
 
-print(json.dumps({"snapshots": snapshots}))
+print("\nFLUCTARA_RESULT " + json.dumps({"snapshots": snapshots}))
 """
-    completed = subprocess.run(
-        [executable, "-c", code, str(standalone_root), json.dumps(payload), auth_tier or ""],
-        check=False,
-        capture_output=True,
-        env=_child_environment(environment),
-        text=True,
-        timeout=timeout_s,
+    result = _run_child(
+        standalone_root,
+        python_executable,
+        code,
+        timeout_s,
+        request=json.dumps(payload, allow_nan=False),
+        auth_tier=auth_tier,
+        environment=environment,
     )
-    result = _last_json_line(completed.stdout)
-    if completed.returncode != 0 or result is None:
-        message = (completed.stderr or completed.stdout).strip()
+    if "snapshots" not in result:
+        message = result["error_message"]
         raise RuntimeError(f"Standalone endpoint execution failed: {message}")
 
     snapshots = result["snapshots"]
@@ -314,14 +325,6 @@ print(json.dumps({"snapshots": snapshots}))
         )
         for name, snapshot in snapshots.items()
     }
-
-
-def _child_environment(overrides: dict[str, str] | None) -> dict[str, str] | None:
-    if not overrides:
-        return None
-    environment = os.environ.copy()
-    environment.update(overrides)
-    return environment
 
 
 def compare_snapshots(
@@ -355,6 +358,7 @@ def _compare_field(
     fluctara_body: Any,
     numeric_tolerance: float,
 ) -> FieldComparison:
+    """Compare a requested path, treating absent fields as a mismatch."""
     standalone_found, standalone_value = _dig(standalone_body, path)
     fluctara_found, fluctara_value = _dig(fluctara_body, path)
     if not standalone_found or not fluctara_found:
@@ -367,10 +371,7 @@ def _compare_field(
             matches=False,
         )
 
-    if _numbers(standalone_value, fluctara_value):
-        matches = abs(float(standalone_value) - float(fluctara_value)) <= numeric_tolerance
-    else:
-        matches = standalone_value == fluctara_value
+    matches = _equivalent(standalone_value, fluctara_value, numeric_tolerance)
 
     return FieldComparison(
         path=path,
@@ -381,6 +382,7 @@ def _compare_field(
 
 
 def _dig(body: Any, path: str) -> tuple[bool, Any]:
+    """Follow dot-separated object keys and retain explicit nulls."""
     current = body
     for part in path.split("."):
         if isinstance(current, dict) and part in current:
@@ -390,24 +392,56 @@ def _dig(body: Any, path: str) -> tuple[bool, Any]:
     return True, current
 
 
-def _numbers(left: Any, right: Any) -> bool:
-    return isinstance(left, int | float) and isinstance(right, int | float)
+def _equivalent(left: Any, right: Any, tolerance: float) -> bool:
+    """Compare JSON recursively with exact numeric differences and distinct booleans."""
+    if type(left) in (int, float) and type(right) in (int, float):
+        if any(isinstance(x, float) and not math.isfinite(x) for x in (left, right)):
+            return False
+        if not tolerance:
+            return bool(left == right)
+        return abs(Fraction(left) - Fraction(right)) <= tolerance
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _equivalent(value, right[key], tolerance) for key, value in left.items()
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _equivalent(a, b, tolerance) for a, b in zip(left, right, strict=True)
+        )
+    return bool(left == right)
 
 
-def _last_json_line(text: str) -> dict[str, Any] | None:
-    for line in reversed(text.splitlines()):
-        try:
-            value = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            return value
-    return None
-
-
-def _extract_missing_module(message: str | None) -> str | None:
-    if not message:
-        return None
-    if "python-multipart" in message:
-        return "python-multipart"
-    return None
+def _run_child(
+    root: Path,
+    python: str | None,
+    code: str,
+    timeout: float,
+    *,
+    request: str | None = None,
+    auth_tier: str | None = None,
+    environment: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Isolate relative file writes and read only the tagged child result."""
+    executable = python or sys.executable
+    command = os.path.abspath(executable) if os.path.dirname(executable) else executable
+    with TemporaryDirectory(prefix="fluctara-parity-") as work:
+        completed = subprocess.run(
+            [command, "-c", code, str(root.resolve()), auth_tier or ""],
+            cwd=work,
+            input=request,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, **(environment or {})},
+            timeout=timeout,
+        )
+    _, marker, record = completed.stdout.rpartition("\nFLUCTARA_RESULT ")
+    if completed.returncode == 0 and marker:
+        result: dict[str, Any] = json.loads(record.partition("\n")[0])
+        return result
+    return {
+        "error_type": "ImportProbeError",
+        "error_message": (completed.stderr or completed.stdout).strip(),
+    }

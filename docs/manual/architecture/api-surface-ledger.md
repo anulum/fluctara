@@ -7,6 +7,28 @@ Every capability of Fluctara is moving into the web app (`fluctara-app`). A rout
 - Product-area records: `src/fluctara/api/v1/surface_ledger_{practice,wellness,insight,devices,community,immersive,research,business,accounts,platform}.py`
 - Copy of the app's consumption snapshot: `src/fluctara/api/v1/app_api_consumption.json`
 
+## Comparing HTTP responses
+
+Use `fluctara.parity` to compare response semantics. Define one
+`EndpointCase` per request with a unique name. Select fields with
+dot-separated object keys in `semantic_paths`. An empty selection
+checks only the HTTP status. A missing field fails even when both
+responses omit it. An explicit JSON null matches another null.
+
+The comparison preserves integer precision and distinguishes booleans
+from numbers. `numeric_tolerance` is a finite, nonnegative absolute
+difference. The default is zero. It applies to numeric values inside
+selected objects and arrays. Objects must have the same keys and arrays
+must retain their length and element order. Nonfinite numbers fail.
+
+Run `probe_standalone_import` with the trusted CCW installation root
+and its Python executable. Use `run_standalone_endpoint_cases` for the
+batch and `run_endpoint_case` with the local test client. Pass both
+snapshots to `compare_snapshots`. Inspect `status_match` and
+`field_results` separately. The standalone process reads requests from
+standard input. Treat reports as sensitive because they contain response
+bodies. Use isolated test data for operations that change state.
+
 ## Who consumes a route
 
 **The app.** Use by the app is never written by hand. `fluctara-app` extracts every request it sends with the TypeScript checker and commits the result as `config/api-consumption.json` (`pnpm api:consumption`). The server keeps a byte-identical copy, because CI in one repository cannot read the other, and records the app commit it was taken from in `APP_CONSUMPTION_SOURCE_COMMIT`.
