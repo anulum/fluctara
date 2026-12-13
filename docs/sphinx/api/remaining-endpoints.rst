@@ -15,6 +15,24 @@ answer 422 outside it. Since 2026-11-24; a bare integer used to return every
 item for ``0`` or drop items for a negative value, and on a database-backed
 store ``-1`` read every row.
 
+Body atlas catalogue
+--------------------
+
+Both ``/api/v1/atlas`` and ``/api/v1/body-atlas`` serve the same authenticated
+catalogue. These are traditional reference labels for browsing.
+
+- Read ``GET /meridians`` and follow each ID to ``GET /meridians/{meridian_id}``.
+  Filter ``GET /acupoints`` by ID or abbreviation, ignoring case.
+  Both ``?meridian=lung`` and ``?meridian=LU`` return the same reference points.
+  The extra codes ``CV`` and ``GV`` also work. An unknown filter returns an
+  empty list. Omit the filter to read all reference points.
+- Read ``GET /active-meridian?hour=23`` for the traditional clock.
+  The hour defaults to noon and wraps modulo 24. Each two-hour window
+  includes its start and excludes its end, even across midnight.
+- Read ``GET /chakras``, follow ``GET /chakras/{chakra_id}`` or use
+  ``GET /scpn-mapping/{layer}`` for layers 1 through 16. Unknown IDs and
+  unmapped layers return 404.
+
 Immersive journeys and sessions
 -------------------------------
 

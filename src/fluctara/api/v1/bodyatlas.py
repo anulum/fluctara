@@ -9,63 +9,29 @@
 
 from __future__ import annotations
 
-from typing import Any
+from fastapi import APIRouter
 
-from fastapi import APIRouter, HTTPException
+from fluctara.api.v1.atlas import (
+    active_meridian,
+    catalogue,
+    get_chakra,
+    get_meridian,
+    list_acupoints,
+    list_chakras,
+    list_meridians,
+    scpn_to_chakra,
+)
+
+__all__ = [
+    "active_meridian",
+    "get_chakra",
+    "get_meridian",
+    "list_acupoints",
+    "list_chakras",
+    "list_meridians",
+    "router",
+    "scpn_to_chakra",
+]
 
 router = APIRouter(prefix="/api/v1/body-atlas", tags=["body-atlas"])
-
-_engine = None
-
-
-def _get_engine() -> Any:
-    global _engine
-    if _engine is None:
-        from fluctara.atlas.body_atlas import BodyAtlas
-
-        _engine = BodyAtlas()
-    return _engine
-
-
-@router.get("/chakras")
-def list_chakras() -> Any:
-    return {"chakras": _get_engine().get_chakras()}
-
-
-@router.get("/chakras/{chakra_id}")
-def get_chakra(chakra_id: str) -> Any:
-    result = _get_engine().get_chakra(chakra_id)
-    if not result:
-        raise HTTPException(404, f"Chakra not found: {chakra_id}")
-    return result
-
-
-@router.get("/meridians")
-def list_meridians() -> Any:
-    return {"meridians": _get_engine().get_meridians()}
-
-
-@router.get("/meridians/{meridian_id}")
-def get_meridian(meridian_id: str) -> Any:
-    result = _get_engine().get_meridian(meridian_id)
-    if not result:
-        raise HTTPException(404, f"Meridian not found: {meridian_id}")
-    return result
-
-
-@router.get("/acupoints")
-def list_acupoints(meridian: str | None = None) -> Any:
-    return {"acupoints": _get_engine().get_acupoints(meridian)}
-
-
-@router.get("/active-meridian")
-def active_meridian(hour: int = 12) -> Any:
-    return _get_engine().active_meridian_for_hour(hour)
-
-
-@router.get("/scpn-mapping/{layer}")
-def scpn_to_chakra(layer: int) -> Any:
-    result = _get_engine().scpn_layer_to_chakra(layer)
-    if not result:
-        raise HTTPException(404, f"No chakra mapping for layer {layer}")
-    return result
+router.include_router(catalogue)
