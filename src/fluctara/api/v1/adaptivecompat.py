@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -35,31 +35,48 @@ router = APIRouter(prefix="/api/v2/adaptive", tags=["adaptive"])
 
 
 class CreateSessionRequest(BaseModel):
+    """Identify a session and set its target band, frequency, mode and starting intensity."""
+
     model_config = ConfigDict(allow_inf_nan=False)
-    session_id: str
+    session_id: str = Field(min_length=1, pattern=r"^[^/\x00-\x1f\x7f]+$")
     target_frequency: float = Field(gt=0)
     target_band: str
     adaptation_mode: AdaptationMode = AdaptationMode.MODERATE
     initial_intensity: float = Field(default=0.5, ge=0.0, le=1.0)
 
+    @field_validator("session_id")
+    @classmethod
+    def reject_dot_segments(cls, value: str) -> str:
+        """Keep URL resolution from changing the session path before dispatch."""
+        if value in {".", ".."}:
+            raise ValueError("Session identifier cannot be a URL dot segment")
+        return value
+
 
 class BaselineRequest(BaseModel):
+    """Supply EEG snapshots or request one to 300 seconds of simulated readings."""
+
     session_id: str | None = None
     duration_seconds: int = Field(default=30, gt=0, le=300)
     eeg_samples: list[dict[str, Any]] | None = None
 
 
 class SampleRequest(BaseModel):
+    """Supply one EEG reading or leave it empty for a simulated snapshot."""
+
     session_id: str | None = None
     eeg_data: dict[str, Any] | None = None
 
 
 class ResponsivenessRequest(BaseModel):
+    """Set simulator responsiveness from zero to one for the session in the URL."""
+
     session_id: str | None = None
     level: float = Field(ge=0.0, le=1.0)
 
 
 def _service() -> AdaptiveSessionCompatibilityService:
+    """Resolve the process-local service shared by these routes."""
     return get_adaptive_session_service()
 
 
@@ -84,6 +101,7 @@ def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -
 
 @router.get("/status")
 def get_status() -> dict[str, Any]:
+    """List supported modes and features and count unfinished sessions in this process."""
     return _service().status_payload()
 
 
@@ -92,6 +110,7 @@ def create_session(
     request: CreateSessionRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create a session or replace the caller's previous session with the same identifier."""
     try:
         session = _service().create_session(**request.model_dump(), owner=user_id)
     except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
@@ -104,6 +123,7 @@ def start_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Begin ramping up at the current frequency and responsiveness."""
     try:
         return _service().start_session(session_id, owner=user_id)
     except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
@@ -154,6 +174,7 @@ def get_session_state(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller's session settings and progress without raw EEG history."""
     try:
         return _service().get_session_state(session_id, owner=user_id)
     except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
@@ -166,6 +187,7 @@ def set_responsiveness(
     request: ResponsivenessRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Update simulator responsiveness for the caller's session."""
     try:
         return _service().set_responsiveness(session_id, request.level, owner=user_id)
     except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
@@ -177,6 +199,7 @@ def stop_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Mark the session complete and return its summary and up to ten recent decisions."""
     try:
         return _service().stop_session(session_id, owner=user_id)
     except (AdaptiveSessionNotFoundError, AdaptiveSessionRefusal) as exc:
@@ -185,4 +208,5 @@ def stop_session(
 
 @router.get("/frequency-bands")
 def get_frequency_bands() -> dict[str, Any]:
+    """List supported frequency ranges and their associated targets."""
     return _service().frequency_bands_payload()

@@ -384,13 +384,30 @@ baseline and scores. Until 2026-11-19 both routes took the readings without chec
 
 ## `/api/v2/adaptive` — Adaptive session compatibility
 
-Sessions belong to the authenticated caller and live only in the serving process.
-`POST /session/create` creates a session; `/session/{id}/start`, `/baseline`,
-`/sample` and `/stop` advance it. `GET /session/{id}/state` reads its state and
-`PUT /session/{id}/responsiveness` changes simulator responsiveness.
-`GET /status` and `/frequency-bands` describe the compatibility service.
-The default source is deterministic simulated EEG; external samples do not
-establish clinical efficacy or authorise a physical output.
+Sessions belong to the signed-in account and live in the serving process.
+`GET /status` counts unfinished sessions across the process.
+`GET /frequency-bands` lists the available bands and targets.
+
+`POST /session/create` starts a new record for the caller or replaces
+their record with the same `session_id`. Use a positive `target_frequency`
+and a supported `target_band`. The identifier must fit in one URL path
+segment. Empty strings, `.`, `..`, slashes and ASCII control characters
+return 422 before any session is created. Encode the identifier when
+building the URL. For example, use `alfa%20%C4%8D.%201` for `alfa č. 1`.
+The path selects the session even when a request body includes an id.
+
+- `POST /session/{session_id}/start` begins ramping up.
+- `POST /session/{session_id}/baseline` accepts EEG snapshots or simulates
+  four readings per second for 1 to 300 seconds (default 30).
+- `POST /session/{session_id}/sample` analyses a reading or simulates one.
+- `GET /session/{session_id}/state` returns progress without raw EEG history.
+- `PUT /session/{session_id}/responsiveness` sets the simulator level from
+  zero to one.
+- `POST /session/{session_id}/stop` marks the session complete and returns
+  a summary with up to ten recent adaptation decisions.
+
+The default source is deterministic simulated EEG. External samples do
+not establish clinical efficacy or authorise a physical output.
 
 Malformed interpreted band powers, dominant frequency or signal quality return
 400 with exactly `EEG sample values must be finite numbers.` Numeric strings
