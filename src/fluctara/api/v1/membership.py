@@ -9,9 +9,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
 
 from fluctara.api.v1.capability_policy import router as capability_router
 from fluctara.api.v1.listening import router as listening_router
@@ -31,46 +32,131 @@ router.include_router(access_router)
 router.include_router(capability_router)
 
 
+class PlanLimits(BaseModel):
+    """Public plan caps. Null means no commercial cap, including for visible history."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    sessions_per_week: int | None
+    max_duration_min: int
+    device_integrations: int | None
+    history_days: int | None
+    expert_mode: bool
+
+
+class CataloguePlan(BaseModel):
+    """A named tier with prices in major currency units and declared allowances."""
+
+    tier: str
+    level: int
+    monthly: int | float
+    yearly: int | float
+    currency: str
+    limits: PlanLimits
+
+
+class PlanCatalogue(BaseModel):
+    """Plans in ascending order of access level."""
+
+    tiers: list[CataloguePlan]
+
+
+class NamedLimits(PlanLimits):
+    """Limits for a recognised plan with the caller's original tier spelling."""
+
+    tier: str
+
+
+class UnknownPlan(BaseModel):
+    """Legacy lookup error returned with HTTP 200 for an unknown plan."""
+
+    error: str
+
+
+class UnknownTierDecision(BaseModel):
+    """An unknown tier cannot match even an otherwise open catalogue entry."""
+
+    allowed: Literal[False]
+    reason: str
+
+
+class FeatureGateMap(BaseModel):
+    """Feature identifiers indexed by their published spelling."""
+
+    gates: dict[str, str]
+
+
+class FeatureDecision(BaseModel):
+    """Catalogue comparison for a specific feature and supplied tier."""
+
+    feature: str
+    tier: str
+    allowed: bool
+
+
+class PathDecision(BaseModel):
+    """Catalogue comparison for a decoded path and supplied tier."""
+
+    path: str
+    tier: str
+    allowed: bool
+
+
 @router.get("/tiers")
-def list_tiers() -> Any:
-    return {"tiers": get_tier_info()}
+def list_tiers() -> PlanCatalogue:
+    """List public plan prices and limits independently of current consumption."""
+    return PlanCatalogue.model_validate({"tiers": get_tier_info()})
 
 
 @router.get("/limits/{tier_name}")
-def tier_limits(tier_name: str) -> Any:
+def tier_limits(tier_name: str) -> NamedLimits | UnknownPlan:
+    """Look up public caps by case-insensitive tier name, preserving the input spelling."""
     try:
         tier = Tier[tier_name.upper()]
     except KeyError:
-        return {"error": f"Unknown tier: {tier_name}"}
+        return UnknownPlan(error=f"Unknown tier: {tier_name}")
     limits = get_limits(tier)
-    return {
-        "tier": tier_name,
-        "sessions_per_week": limits.sessions_per_week,
-        "max_duration_min": limits.max_duration_min,
-        "device_integrations": limits.device_integrations,
-        "history_days": limits.history_days,
-        "expert_mode": limits.expert_mode,
-    }
+    return NamedLimits(
+        tier=tier_name,
+        sessions_per_week=limits.sessions_per_week,
+        max_duration_min=limits.max_duration_min,
+        device_integrations=limits.device_integrations,
+        history_days=limits.history_days,
+        expert_mode=limits.expert_mode,
+    )
 
 
 @router.get("/check/feature/{feature}")
-def check_feature_access(feature: str, tier: str = "FREE") -> Any:
+def check_feature_access(feature: str, tier: str = "FREE") -> FeatureDecision | UnknownTierDecision:
+    """Compare a supplied tier with a feature gate. Unlisted features are open."""
     try:
         t = Tier[tier.upper()]
     except KeyError:
-        return {"allowed": False, "reason": f"Unknown tier: {tier}"}
-    return {"feature": feature, "tier": tier, "allowed": check_feature(t, feature)}
+        return UnknownTierDecision(allowed=False, reason=f"Unknown tier: {tier}")
+    return FeatureDecision(feature=feature, tier=tier, allowed=check_feature(t, feature))
 
 
 @router.get("/check/path")
-def check_path_access(path: str, tier: str = "FREE") -> Any:
+def check_path_access(
+    path: Annotated[
+        str,
+        Query(
+            pattern=r"^/([^/\\%?#\s\x00-\x1f\x7f]+/)*[^/\\%?#\s\x00-\x1f\x7f]*$",
+            description="Decoded absolute path without dot segments, query or fragment.",
+        ),
+    ],
+    tier: str = "FREE",
+) -> PathDecision | UnknownTierDecision:
+    """Compare the longest catalogue prefix. Use /access for the signed-in account."""
+    if {".", ".."}.intersection(path.split("/")):
+        raise HTTPException(status_code=422, detail="Path contains a dot segment")
     try:
         t = Tier[tier.upper()]
     except KeyError:
-        return {"allowed": False, "reason": f"Unknown tier: {tier}"}
-    return {"path": path, "tier": tier, "allowed": check_api_path(t, path)}
+        return UnknownTierDecision(allowed=False, reason=f"Unknown tier: {tier}")
+    return PathDecision(path=path, tier=tier, allowed=check_api_path(t, path))
 
 
 @router.get("/gates")
-def frontend_gates() -> Any:
-    return {"gates": get_frontend_gates()}
+def frontend_gates() -> FeatureGateMap:
+    """Map each listed feature identifier to its minimum lower-case tier."""
+    return FeatureGateMap(gates=get_frontend_gates())

@@ -206,25 +206,40 @@ All fields are optional; only provided fields are updated.
 
 **Module:** `src/fluctara/api/v1/membership.py` **Prefix:** `/api/v1/membership`
 
-These endpoints expose the tier system that controls access to features, API paths, and UI elements across the platform.
+Use the public `/tiers` catalogue to compare prices and limits. The other
+four routes require a bearer token. Both check routes evaluate the supplied
+tier, which defaults to `FREE`. Use `/access` for the signed-in account.
+A catalogue comparison grants no permissions.
 
-| Method | Path                       | Request Model | Description                                                                                                                                                                                                                            |
-|--------|----------------------------|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/tiers`                   | ---           | List all membership tiers with their names, display labels, and included features.                                                                                                                                                     |
-| GET    | `/limits/{tier_name}`      | ---           | Retrieve the rate limits and quotas for a specific tier. Returns sessions per week, max duration, device integration count, history retention days, and expert mode availability. Returns an error object if the tier name is unknown. |
-| GET    | `/check/feature/{feature}` | ---           | Check whether a feature is accessible at a given tier. Accepts `tier` as a query parameter (default `FREE`). Returns `{"allowed": true}` or `{"allowed": false}`.                                                                      |
-| GET    | `/check/path`              | ---           | Check whether an API path is accessible at a given tier. Accepts `path` and `tier` as query parameters. Used by the middleware to gate access to premium endpoints.                                                                    |
-| GET    | `/gates`                   | ---           | Retrieve the full frontend gate configuration. Returns a mapping of UI elements to their required tier, used by the Next.js frontend to show/hide features.                                                                          |
+Pass a decoded absolute path to `/check/path`, for example
+`/api/v3/clinical/x`. Relative paths, full URLs, repeated slashes, dot
+segments, backslashes, whitespace, ASCII control characters, percent signs,
+query strings and fragments return 422. Encode the query parameter once
+when building the request. A well-formed path without a matching prefix
+is open in the catalogue.
+
+Tier names are case-insensitive. An unknown tier returns HTTP 200 with
+`error` for a limits lookup or `allowed=false` and `reason` for a check.
+All five limit fields are required. A null allowance means no commercial
+cap. The history window describes visibility, independently of retention.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/tiers` | List tier names, levels, monthly and yearly prices in major currency units, currency codes and limits. |
+| GET | `/limits/{tier_name}` | Return the requested tier spelling and its five declared limits. |
+| GET | `/check/feature/{feature}` | Return the feature, tier and comparison result. Unlisted features are open for known tiers. |
+| GET | `/check/path` | Return the path, tier and comparison result using the longest matching catalogue prefix. |
+| GET | `/gates` | Map feature identifiers to lower-case minimum tier names under the gates key. |
 
 ### Tier Limits Response
 
 ``` json
 {
   "tier": "pro",
-  "sessions_per_week": 50,
+  "sessions_per_week": null,
   "max_duration_min": 120,
-  "device_integrations": 10,
-  "history_days": 365,
+  "device_integrations": null,
+  "history_days": null,
   "expert_mode": true
 }
 ```

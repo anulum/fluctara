@@ -21,27 +21,41 @@ expired token``). Tier-ordering / feature-gate logic itself lives in
 
 from __future__ import annotations
 
+from functools import cache
+
+import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 
 from fluctara.platform.auth import create_token
 from fluctara.platform.membership import FEATURE_GATES
 from fluctara.server import _AUTH_SECRET, create_app
 
 
+@cache
+def _app() -> FastAPI:
+    """Build the read-only catalogue once while keeping client credentials separate."""
+    return create_app()
+
+
 def _client(subject: str = "membership_user") -> TestClient:
     """Return a TestClient carrying a valid access token for ``subject``."""
-    c = TestClient(create_app())
+    c = TestClient(_app())
     c.headers["Authorization"] = f"Bearer {create_token(subject, _AUTH_SECRET)}"
     return c
 
 
 def _anon_client() -> TestClient:
     """Return a TestClient with no Authorization header."""
-    return TestClient(create_app())
+    return TestClient(_app())
 
 
 class TestTiersCatalogue:
+    """Check the public catalogue without creating a signed session."""
+
     def test_tiers_is_public_and_lists_all_four_ordered(self) -> None:
+        """Keep the four plans ordered by increasing access level."""
         # /tiers is the only membership route in EXEMPT_PREFIXES -> no token needed.
         r = _anon_client().get("/api/v1/membership/tiers")
         assert r.status_code == 200
@@ -50,6 +64,7 @@ class TestTiersCatalogue:
         assert [t["level"] for t in tiers] == [0, 1, 2, 3]
 
     def test_tiers_pricing_and_limits_shape(self) -> None:
+        """Verify currency, billing intervals and the five public limits."""
         rows = {
             t["tier"]: t for t in _anon_client().get("/api/v1/membership/tiers").json()["tiers"]
         }
@@ -71,7 +86,10 @@ class TestTiersCatalogue:
 
 
 class TestTierLimits:
+    """Compare individual plan lookups with the public catalogue."""
+
     def test_catalogue_and_limits_share_nullable_allowances(self) -> None:
+        """Keep uncapped allowances explicit in both representations."""
         client = _client()
         rows = client.get("/api/v1/membership/tiers").json()["tiers"]
         for row in rows:
@@ -88,6 +106,7 @@ class TestTierLimits:
         }
 
     def test_free_limits_exact_values(self) -> None:
+        """Pin the baseline session and history caps for a new account."""
         r = _client().get("/api/v1/membership/limits/free")
         assert r.status_code == 200
         assert r.json() == {
@@ -100,6 +119,7 @@ class TestTierLimits:
         }
 
     def test_premium_limits_exact_values(self) -> None:
+        """Distinguish the uncapped weekly allowance from the duration limit."""
         assert _client().get("/api/v1/membership/limits/premium").json() == {
             "tier": "premium",
             "sessions_per_week": None,
@@ -110,6 +130,7 @@ class TestTierLimits:
         }
 
     def test_tier_name_is_case_insensitive(self) -> None:
+        """Resolve mixed case while echoing the caller's spelling."""
         # Route upper-cases the name but echoes the raw path segment back.
         r = _client().get("/api/v1/membership/limits/Pro")
         assert r.status_code == 200
@@ -119,23 +140,29 @@ class TestTierLimits:
         assert body["max_duration_min"] == 120
 
     def test_unknown_tier_returns_error_object(self) -> None:
+        """Preserve the legacy HTTP 200 error body for an unknown plan."""
         r = _client().get("/api/v1/membership/limits/platinum")
         assert r.status_code == 200
         assert r.json() == {"error": "Unknown tier: platinum"}
 
     def test_limits_requires_authentication(self) -> None:
+        """Require a bearer token even for an individual Free lookup."""
         r = _anon_client().get("/api/v1/membership/limits/free")
         assert r.status_code == 401
         assert r.json() == {"detail": "Not authenticated"}
 
 
 class TestFeatureCheck:
+    """Compare supplied plan names against the feature table."""
+
     def test_gated_feature_allowed_at_or_above_required_tier(self) -> None:
+        """Include lower-tier features when evaluating Pro."""
         r = _client().get("/api/v1/membership/check/feature/expert_mode?tier=PRO")
         assert r.status_code == 200
         assert r.json() == {"feature": "expert_mode", "tier": "PRO", "allowed": True}
 
     def test_gated_feature_denied_below_required_tier(self) -> None:
+        """Keep expert mode outside the Free catalogue."""
         assert (
             _client()
             .get("/api/v1/membership/check/feature/expert_mode?tier=FREE")
@@ -144,10 +171,12 @@ class TestFeatureCheck:
         )
 
     def test_feature_tier_defaults_to_free(self) -> None:
+        """Use Free when the comparison omits its tier."""
         r = _client().get("/api/v1/membership/check/feature/expert_mode")
         assert r.json() == {"feature": "expert_mode", "tier": "FREE", "allowed": False}
 
     def test_enterprise_only_feature(self) -> None:
+        """Separate the SDK allowance from the Pro feature set."""
         c = _client()
         assert (
             c.get("/api/v1/membership/check/feature/white_label_sdk?tier=PRO").json()["allowed"]
@@ -161,6 +190,7 @@ class TestFeatureCheck:
         )
 
     def test_ungated_feature_is_open_to_free(self) -> None:
+        """Apply the documented open default to unlisted features."""
         assert (
             _client()
             .get("/api/v1/membership/check/feature/no_such_feature?tier=FREE")
@@ -169,22 +199,28 @@ class TestFeatureCheck:
         )
 
     def test_unknown_tier_denies_with_reason(self) -> None:
+        """Keep an invalid tier distinct from an ordinary feature denial."""
         r = _client().get("/api/v1/membership/check/feature/expert_mode?tier=BOGUS")
         assert r.status_code == 200
         assert r.json() == {"allowed": False, "reason": "Unknown tier: BOGUS"}
 
     def test_feature_check_requires_authentication(self) -> None:
+        """Reject anonymous comparisons before reading feature rules."""
         r = _anon_client().get("/api/v1/membership/check/feature/expert_mode?tier=PRO")
         assert r.status_code == 401
 
 
 class TestApiPathCheck:
+    """Exercise catalogue path comparisons independently of account rights."""
+
     def test_v1_path_open_to_free(self) -> None:
+        """Keep version one generally available in the catalogue."""
         r = _client().get("/api/v1/membership/check/path?path=/api/v1/data&tier=FREE")
         assert r.status_code == 200
         assert r.json() == {"path": "/api/v1/data", "tier": "FREE", "allowed": True}
 
     def test_pro_gated_path_denied_to_free_allowed_to_pro(self) -> None:
+        """Check both sides of the clinical tier threshold."""
         c = _client()
         assert (
             c.get("/api/v1/membership/check/path?path=/api/v3/clinical/x&tier=FREE").json()[
@@ -199,8 +235,8 @@ class TestApiPathCheck:
             is True
         )
 
-    def test_longest_prefix_wins_over_shorter_free_prefix(self) -> None:
-        # /api/v3/scpn (PRO) is longer than the /api/v1 (FREE) style prefixes.
+    def test_scpn_path_requires_pro(self) -> None:
+        """Check the SCPN prefix with adjacent plan levels."""
         c = _client()
         assert (
             c.get("/api/v1/membership/check/path?path=/api/v3/scpn/live&tier=PREMIUM").json()[
@@ -214,6 +250,7 @@ class TestApiPathCheck:
         )
 
     def test_unmatched_path_defaults_to_free_access(self) -> None:
+        """Leave well-formed paths outside the catalogue open."""
         assert (
             _client()
             .get("/api/v1/membership/check/path?path=/nothing/here&tier=FREE")
@@ -222,20 +259,26 @@ class TestApiPathCheck:
         )
 
     def test_path_tier_defaults_to_free(self) -> None:
+        """Compare paths against Free unless a tier is explicit."""
         r = _client().get("/api/v1/membership/check/path?path=/api/v3/scpn/live")
         assert r.json() == {"path": "/api/v3/scpn/live", "tier": "FREE", "allowed": False}
 
     def test_unknown_tier_denies_with_reason(self) -> None:
+        """Deny an unknown tier even on a normally open path."""
         r = _client().get("/api/v1/membership/check/path?path=/api/v1/data&tier=BOGUS")
         assert r.json() == {"allowed": False, "reason": "Unknown tier: BOGUS"}
 
     def test_path_check_requires_authentication(self) -> None:
+        """Require authentication to compare an API path."""
         r = _anon_client().get("/api/v1/membership/check/path?path=/api/v1/data&tier=FREE")
         assert r.status_code == 401
 
 
 class TestFrontendGates:
+    """Check the complete mapping exposed to interface clients."""
+
     def test_gates_map_covers_every_feature_gate(self) -> None:
+        """Resolve representative entries from each level and verify map size."""
         r = _client().get("/api/v1/membership/gates")
         assert r.status_code == 200
         gates = r.json()["gates"]
@@ -247,13 +290,71 @@ class TestFrontendGates:
         assert gates["white_label_sdk"] == "enterprise"
 
     def test_gates_requires_authentication(self) -> None:
+        """Keep the gate map behind the authentication boundary."""
         assert _anon_client().get("/api/v1/membership/gates").status_code == 401
 
 
 class TestAuthContract:
+    """Exercise token validation through the deployed middleware chain."""
+
     def test_malformed_token_is_rejected(self) -> None:
-        c = TestClient(create_app())
+        """Reject an invalid bearer credential before returning a gate map."""
+        c = TestClient(_app())
         c.headers["Authorization"] = "Bearer not-a-real-token"
         r = c.get("/api/v1/membership/gates")
         assert r.status_code == 401
         assert r.json() == {"detail": "Invalid or expired token"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "api/v3/clinical/x",
+        "https://example.org/api/v3/clinical/x",
+        "//api/v3/clinical/x",
+        "/api//v3/clinical/x",
+        "/api/v1/../v3/clinical/x",
+        "/api/./v3/clinical/x",
+        "/api/v3/clinical?foo=bar",
+        "/api/v3/clinical#anchor",
+        "/api/v3/clinical x",
+        "/api\\v3\\clinical",
+        "/api%2Fv3%2Fclinical",
+    ],
+)
+def test_ambiguous_path_cannot_report_free_access(path: str) -> None:
+    """Refuse inputs that are not decoded absolute paths before comparing tiers."""
+    response = _client().get("/api/v1/membership/check/path", params={"path": path})
+    assert response.status_code == 422
+    assert "allowed" not in response.json()
+
+
+def test_catalogue_response_schemas_match_wire_data() -> None:
+    """Validate successful and unknown-tier payloads against the published API."""
+    spec = _app().openapi()
+    client = _client()
+    prefix = "/api/v1/membership"
+    for template, request, invalid in [
+        ("/tiers", "/tiers", {"tiers": [{"tier": "pro"}]}),
+        ("/limits/{tier_name}", "/limits/pro", {"tier": "pro"}),
+        ("/limits/{tier_name}", "/limits/missing", {"error": 0}),
+        ("/gates", "/gates", {}),
+        ("/gates", "/gates", {"gates": {"expert_mode": False}}),
+        ("/check/feature/{feature}", "/check/feature/expert_mode", {"allowed": False}),
+        (
+            "/check/feature/{feature}",
+            "/check/feature/x?tier=bad",
+            {"allowed": True, "reason": "bad"},
+        ),
+        ("/check/path", "/check/path?path=/api/v3/sdk-core/", {"allowed": "true"}),
+        ("/check/path", "/check/path?path=/&tier=bad", {"allowed": True, "reason": "bad"}),
+    ]:
+        operation = spec["paths"][prefix + template]["get"]
+        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        validator = Draft202012Validator({"components": spec["components"], **schema})
+        response = client.get(prefix + request)
+        assert response.status_code == 200
+        validator.validate(response.json())
+        assert not validator.is_valid(invalid), template
+        assert operation["description"]
