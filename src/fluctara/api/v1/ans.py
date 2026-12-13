@@ -7,11 +7,7 @@
 # Fluctara — ANS
 """Standalone-compatible ANS targeting routes.
 
-The standalone contract exposes an ANS catalogue, goal-based
-recommendation, session lifecycle, breath-pattern lookup, and
-state classification. This router keeps those surfaces available
-while delegating the physiological protocol data to
-``fluctara.protocols.ans``.
+Protocol settings come from ``fluctara.protocols.ans``.
 
 Authorisation
 -------------
@@ -22,8 +18,7 @@ run — so it is private to the authenticated user who started it.
 read or mutation (``update``/``advance``/``status``/``end``) resolves
 through :func:`_load_owned`, and a session owned by another user is
 refused byte-identically to a missing one (constant 404, no existence
-oracle). The protocol catalogue, goal recommendation, breath-pattern
-lookup and state classifier hold no per-user data and stay shared.
+oracle). The catalogue and classifier retain no per-user data.
 
 Breath patterns
 ---------------
@@ -45,13 +40,14 @@ the choice drops the caller's sessions with their metrics
 from __future__ import annotations
 
 import uuid
-from dataclasses import asdict
 from datetime import UTC, datetime
-from threading import RLock
-from typing import TYPE_CHECKING, Any
+from threading import Lock
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+from typing_extensions import TypedDict
 
 from fluctara.api.v1.ans_cardiorespiratory import router as cardiorespiratory_router
 from fluctara.api.v1.deps import get_current_user_id
@@ -59,16 +55,14 @@ from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.protocols.breath_patterns import CitedBreathPattern, PhaseKind
 
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
-
-    from fluctara.protocols.ans import ANSMode, ANSProtocol
-
 router = APIRouter(prefix="/api/v1/ans", tags=["ans"])
 
 _SESSION_NOT_FOUND = "Session not found"
 
-_LOCK = RLock()
+# Serialize consent and publication with erasure without holding the session
+# map lock across rights-store I/O. Always take the owner lock first.
+_OWNER_LOCKS = tuple(Lock() for _ in range(64))
+_LOCK = Lock()
 _SESSIONS: dict[str, dict[str, Any]] = {}
 
 _PHASE_PROFILES: dict[str, tuple[tuple[str, float], ...]] = {
@@ -128,8 +122,9 @@ _BREATH_PATTERNS: list[dict[str, Any]] = [_listed(p) for p in CITED_PATTERNS.val
 
 
 class ANSMetricsInput(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
     """Input ANS metrics for recommendation and session updates."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     lf_power: float = Field(0.5, ge=0.0, le=1.0)
     hf_power: float = Field(0.5, ge=0.0, le=1.0)
@@ -165,31 +160,56 @@ class ANSRecommendationRequest(BaseModel):
 
 
 class ANSSessionUpdateRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
     """Request to update an active ANS session."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     session_id: str = Field(...)
     metrics: ANSMetricsInput = Field(...)
-    elapsed_seconds: float = Field(..., ge=0.0)
+    elapsed_seconds: float = Field(
+        ..., ge=0.0, strict=True, description="Elapsed time must not decrease."
+    )
 
 
 def _now_iso() -> str:
+    """Stamp a session boundary in UTC."""
     return datetime.now(UTC).isoformat()
 
 
-def _protocol_payload(protocol: Any) -> dict[str, Any]:
-    payload = asdict(protocol)
-    payload["mode"] = protocol.mode.value
-    return payload
+class ANSProtocolView(TypedDict):
+    """Protocol settings copied at session start or recommendation time."""
+
+    mode: str
+    primary_hz: float
+    secondary_hz: float | None
+    carrier_hz: float
+    breathing_rate_bpm: float
+    duration_min: int
+    description: str
+
+
+def _protocol_payload(protocol: Any) -> ANSProtocolView:
+    """Copy a protocol with its wire mode identifier."""
+    return ANSProtocolView(
+        mode=protocol.mode.value,
+        primary_hz=protocol.primary_hz,
+        secondary_hz=protocol.secondary_hz,
+        carrier_hz=protocol.carrier_hz,
+        breathing_rate_bpm=protocol.breathing_rate_bpm,
+        duration_min=protocol.duration_min,
+        description=protocol.description,
+    )
 
 
 def _metrics_payload(metrics: ANSMetricsInput | None) -> dict[str, Any] | None:
+    """Export a fresh metrics dictionary when readings exist."""
     if metrics is None:
         return None
     return metrics.model_dump()
 
 
 def _phase_plan(mode: str, duration_min: int) -> list[dict[str, Any]]:
+    """Allocate the protocol duration across its ordered phases."""
     profile = _PHASE_PROFILES[mode]
     durations = [max(1, int(round(duration_min * share))) for _, share in profile]
     durations[-1] = max(1, duration_min - sum(durations[:-1]))
@@ -200,6 +220,7 @@ def _phase_plan(mode: str, duration_min: int) -> list[dict[str, Any]]:
 
 
 def _classify_ans_state(metrics: ANSMetricsInput) -> str:
+    """Select the protocol state from the supplied metrics."""
     if metrics.lf_hf_ratio >= 2.0 or metrics.heart_rate >= 95.0:
         return "stress_recovery"
     if metrics.lf_hf_ratio >= 1.5:
@@ -226,40 +247,32 @@ def forget_ans_sessions(user_id: str, db: Session) -> int:
     The sessions live in process memory, so ``db`` is not needed.
     """
     del db
-    with _LOCK:
+    with _OWNER_LOCKS[hash(user_id) % len(_OWNER_LOCKS)], _LOCK:
         owned = [sid for sid, item in _SESSIONS.items() if item.get("user_id") == user_id]
         for sid in owned:
             del _SESSIONS[sid]
     return len(owned)
 
 
-def _store_session(session: dict[str, Any]) -> dict[str, Any]:
-    with _LOCK:
-        _SESSIONS[session["session_id"]] = session
-    return session
-
-
-def _load_session(session_id: str) -> dict[str, Any] | None:
-    with _LOCK:
-        return _SESSIONS.get(session_id)
-
-
-def _load_owned(session_id: str, user_id: str) -> dict[str, Any] | None:
-    """Return the session only if it exists and belongs to ``user_id``.
-
-    A session owned by another user is indistinguishable from a missing
-    one (both yield ``None`` → a constant 404), so foreign ownership
-    leaks no existence signal.
-    """
-    session = _load_session(session_id)
+def _load_owned(session_id: str, user_id: str) -> dict[str, Any]:
+    """Resolve ownership under the caller's lock, hiding foreign sessions as missing."""
+    session = _SESSIONS.get(session_id)
     if session is None or session.get("user_id") != user_id:
-        return None
+        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
     return session
+
+
+def _complete(session: dict[str, Any]) -> None:
+    """Seal the first finish time for both manual and natural completion."""
+    if session["status"] == "active":
+        session["status"] = "completed"
+        session["ended_at"] = _now_iso()
+        session["current_phase"] = None
 
 
 def _session_snapshot(session: dict[str, Any]) -> dict[str, Any]:
+    """Copy session state and serialize both sets of readings under the lock."""
     snapshot = dict(session)
-    snapshot["protocol"] = _protocol_payload(session["protocol"])
     snapshot["initial_metrics"] = _metrics_payload(session.get("initial_metrics"))
     snapshot["latest_metrics"] = _metrics_payload(session.get("latest_metrics"))
     return snapshot
@@ -267,7 +280,8 @@ def _session_snapshot(session: dict[str, Any]) -> dict[str, Any]:
 
 def _recommend_protocol(
     goal: str, current_metrics: ANSMetricsInput | None
-) -> tuple[ANSProtocol, str]:
+) -> tuple[ANSProtocolView, str]:
+    """Choose a protocol from readings when present or fall back to the goal."""
     from fluctara.protocols.ans import HRVMetrics, select_protocol
 
     if current_metrics is not None:
@@ -277,35 +291,38 @@ def _recommend_protocol(
             lf_power=current_metrics.lf_power,
             hf_power=current_metrics.hf_power,
         )
-        return select_protocol(hrv=hrv, goal=goal), "hrv-guided"
-    return select_protocol(goal=goal), "goal-guided"
+        return _protocol_payload(select_protocol(hrv=hrv, goal=goal)), "hrv-guided"
+    return _protocol_payload(select_protocol(goal=goal)), "goal-guided"
 
 
-def _parse_mode(protocol_type: str) -> ANSMode:
-    from fluctara.protocols.ans import ANSMode
+def _lookup_protocol(protocol_type: str) -> ANSProtocolView:
+    """Resolve the mode lazily and freeze its catalogue values for a session."""
+    from fluctara.protocols.ans import ANSMode, get_protocol
 
     try:
-        return ANSMode(protocol_type.lower())
+        mode = ANSMode(protocol_type.lower())
     except ValueError as exc:
         valid = [mode.value for mode in ANSMode]
         raise HTTPException(
             status_code=400,
             detail=(f"Invalid protocol type: {protocol_type}. Valid types: {valid}"),
         ) from exc
+    return _protocol_payload(get_protocol(mode))
 
 
 def _new_session(
-    protocol: ANSProtocol,
+    protocol: ANSProtocolView,
     initial_metrics: ANSMetricsInput | None,
     user_id: str,
 ) -> dict[str, Any]:
+    """Publish the initial snapshot under the same lock as biometric erasure."""
     session_id = f"ans_{uuid.uuid4().hex[:12]}"
-    phases = _phase_plan(protocol.mode, protocol.duration_min)
+    phases = _phase_plan(protocol["mode"], protocol["duration_min"])
     session = {
         "session_id": session_id,
         "user_id": user_id,
         "protocol": protocol,
-        "protocol_type": protocol.mode.value,
+        "protocol_type": protocol["mode"],
         "status": "active",
         "current_phase_index": 0,
         "current_phase": phases[0],
@@ -318,11 +335,13 @@ def _new_session(
         "initial_metrics": initial_metrics,
         "latest_metrics": initial_metrics,
     }
-    return _store_session(session)
+    _SESSIONS[session_id] = session
+    return _session_snapshot(session)
 
 
 @router.get("/protocols")
 def list_protocols() -> dict[str, Any]:
+    """List the five protocol modes and their catalogue settings."""
     from fluctara.protocols.ans import ANSMode, get_protocol
 
     protocols = [_protocol_payload(get_protocol(mode)) for mode in ANSMode]
@@ -330,12 +349,9 @@ def list_protocols() -> dict[str, Any]:
 
 
 @router.get("/protocols/{protocol_type}")
-def protocol_details(protocol_type: str) -> dict[str, Any]:
-    from fluctara.protocols.ans import get_protocol
-
-    mode = _parse_mode(protocol_type)
-    protocol = get_protocol(mode)
-    return _protocol_payload(protocol)
+def protocol_details(protocol_type: str) -> ANSProtocolView:
+    """Read one ANS protocol by mode or return 400 for an unknown mode."""
+    return _lookup_protocol(protocol_type)
 
 
 @router.post("/recommend")
@@ -350,7 +366,7 @@ def recommend(
     return {
         "goal": request.goal,
         "selection_mode": selection_mode,
-        "protocol": _protocol_payload(protocol),
+        "protocol": protocol,
         "current_metrics": _metrics_payload(request.current_metrics),
     }
 
@@ -361,32 +377,38 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Start a session for the caller; initial metrics need the biometric choice."""
-    from fluctara.protocols.ans import get_protocol
+    with _OWNER_LOCKS[hash(user_id) % len(_OWNER_LOCKS)]:
+        if request.initial_metrics is not None:
+            _require_biometric_choice(user_id)
+        protocol = _lookup_protocol(request.protocol_type)
+        with _LOCK:
+            return _new_session(protocol, request.initial_metrics, user_id)
 
-    if request.initial_metrics is not None:
-        _require_biometric_choice(user_id)
-    mode = _parse_mode(request.protocol_type)
-    protocol = get_protocol(mode)
-    return _session_snapshot(_new_session(protocol, request.initial_metrics, user_id))
 
-
-@router.post("/session/update")
+@router.post(
+    "/session/update",
+    responses={409: {"description": "Session completed or elapsed time decreased"}},
+)
 def update_session(
     request: ANSSessionUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Record the caller's latest metrics in their session and classify the state."""
+    """Record metrics or return 409 for a finished session or an older sample."""
     _require_biometric_choice(user_id)
-    session = _load_owned(request.session_id, user_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
-
-    state = _classify_ans_state(request.metrics)
-    session["elapsed_seconds"] = request.elapsed_seconds
-    session["latest_metrics"] = request.metrics
-    session["state"] = state
-    session["current_phase"] = dict(session["current_phase"], state=state)
-    return _session_snapshot(session)
+    with _LOCK:
+        session = _load_owned(request.session_id, user_id)
+        if session["status"] != "active":
+            raise HTTPException(status_code=409, detail="Session already completed")
+        if request.elapsed_seconds < session["elapsed_seconds"]:
+            raise HTTPException(status_code=409, detail="Elapsed time cannot decrease")
+        state = _classify_ans_state(request.metrics)
+        session.update(
+            elapsed_seconds=request.elapsed_seconds,
+            latest_metrics=request.metrics,
+            state=state,
+            current_phase=dict(session["current_phase"], state=state),
+        )
+        return _session_snapshot(session)
 
 
 @router.post("/session/{session_id}/advance")
@@ -394,20 +416,17 @@ def advance_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    session = _load_owned(session_id, user_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
-
-    next_index = int(session["current_phase_index"]) + 1
-    if next_index >= len(session["phases"]):
-        session["status"] = "completed"
-        session["current_phase_index"] = len(session["phases"]) - 1
-        session["current_phase"] = None
-        session["ended_at"] = _now_iso()
-    else:
-        session["current_phase_index"] = next_index
-        session["current_phase"] = session["phases"][next_index]
-    return _session_snapshot(session)
+    """Advance one phase or return the unchanged snapshot after completion."""
+    with _LOCK:
+        session = _load_owned(session_id, user_id)
+        if session["status"] == "active":
+            next_index = int(session["current_phase_index"]) + 1
+            if next_index >= len(session["phases"]):
+                _complete(session)
+            else:
+                session["current_phase_index"] = next_index
+                session["current_phase"] = session["phases"][next_index]
+        return _session_snapshot(session)
 
 
 @router.get("/session/{session_id}/status")
@@ -415,10 +434,9 @@ def session_status(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    session = _load_owned(session_id, user_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
-    return _session_snapshot(session)
+    """Read the caller's phase and measurements in one consistent snapshot."""
+    with _LOCK:
+        return _session_snapshot(_load_owned(session_id, user_id))
 
 
 @router.post("/session/{session_id}/end")
@@ -426,23 +444,20 @@ def end_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    session = _load_owned(session_id, user_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail=_SESSION_NOT_FOUND)
-
-    session["status"] = "completed"
-    session["ended_at"] = _now_iso()
-    session["current_phase"] = None
-    return {
-        "session_id": session_id,
-        "protocol_type": session["protocol_type"],
-        "status": session["status"],
-        "total_phases": session["total_phases"],
-        "started_at": session["started_at"],
-        "ended_at": session["ended_at"],
-        "elapsed_seconds": session["elapsed_seconds"],
-        "final_state": session["state"],
-    }
+    """Finish once and return the same final summary on retries."""
+    with _LOCK:
+        session = _load_owned(session_id, user_id)
+        _complete(session)
+        return {
+            "session_id": session_id,
+            "protocol_type": session["protocol_type"],
+            "status": session["status"],
+            "total_phases": session["total_phases"],
+            "started_at": session["started_at"],
+            "ended_at": session["ended_at"],
+            "elapsed_seconds": session["elapsed_seconds"],
+            "final_state": session["state"],
+        }
 
 
 @router.get("/breath-patterns")

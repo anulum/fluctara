@@ -466,6 +466,20 @@ included), ``exhalation_seconds``, ordered ``phases``, ``citation``,
 ``relaxing`` and ``vagal`` entries are gone: ``standard`` repeated
 ``coherence``, and the other two had no source for their timing.
 
+**Session timing and retries.** Send ``elapsed_seconds`` as a nonnegative,
+finite JSON number to ``POST /session/update``. A boolean or numeric string
+returns 422. During an active session you can correct the latest reading
+at the same elapsed time. An older reading returns 409 and leaves the
+accepted sample unchanged.
+
+Each ``POST /session/{id}/advance`` moves one phase while active. Check
+``GET /session/{id}/status`` before retrying an advance. Advancing past the
+last phase or calling ``POST /session/{id}/end`` completes the session.
+The first completion fixes the end time and final state. Further advances
+return the completed snapshot and repeated ends return the same summary.
+A metric update after completion returns 409. Concurrent requests within
+the serving process see a consistent phase and measurement snapshot.
+
 **Biometric choice.** LF/HF power, RMSSD, coherence, heart rate and breathing
 rate are biometric, so a session started with ``initial_metrics``,
 ``POST /session/update``, ``POST /recommend`` with ``current_metrics`` and

@@ -203,6 +203,20 @@ The breath-pacer sessions and resonance tests under `/api/v2/breath-pacer` (and 
 
 `GET /protocols`, `GET /protocols/{protocol_type}`, `POST /recommend`, `POST /session/start`, `POST /session/update`, `POST /session/{id}/advance`, `GET /session/{id}/status`, `POST /session/{id}/end`, `GET /breath-patterns` and `POST /classify` (body `{"lf_hf_ratio", "rmssd", "heart_rate"}`; readings never travel in the URL, so they stay out of proxy and access logs — the former `GET /classify?…` answers 405). A session belongs to the account that started it; another account's session answers 404 like a missing one. Sessions live in the serving process. `GET /breath-patterns` lists the cited breathing patterns of [Clinical Protocols → Breath Pacer](../theory/clinical-protocols.md#breath-pacer): each with `breathing_rate_bpm`, `inhalation_seconds` (every inhale, the second inhale of cyclic sighing included), `exhalation_seconds`, ordered `phases`, `citation`, `timing_source` and `source_protocol`. The former `standard`, `relaxing` and `vagal` entries are gone: `standard` repeated `coherence`, and the other two had no source for their timing.
 
+**Session timing and retries.** Send `elapsed_seconds` as a nonnegative,
+finite JSON number to `POST /session/update`. A boolean or numeric string
+returns 422. During an active session you can correct the latest reading
+at the same elapsed time. An older reading returns 409 and leaves the
+accepted sample unchanged.
+
+Each `POST /session/{id}/advance` moves one phase while active. Check
+`GET /session/{id}/status` before retrying an advance. Advancing past the
+last phase or calling `POST /session/{id}/end` completes the session.
+The first completion fixes the end time and final state. Further advances
+return the completed snapshot and repeated ends return the same summary.
+A metric update after completion returns 409. Concurrent requests within
+the serving process see a consistent phase and measurement snapshot.
+
 **Biometric choice.** LF/HF power, RMSSD, coherence, heart rate and breathing rate are biometric, so a session started with `initial_metrics`, `POST /session/update`, `POST /recommend` with `current_metrics` and `POST /classify` need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`); a session without metrics and a goal-only recommendation do not. Withdrawing `PUR-BIOMETRIC` drops the caller's sessions with their metrics. Until 2026-11-19 these requests used and kept the metrics without checking the choice.
 
 ### Cardiorespiratory sensorics: `/api/v1/ans/cardiorespiratory`
