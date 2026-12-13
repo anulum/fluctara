@@ -238,6 +238,14 @@ Use the authenticated `/api/v2/research-export` routes to download a ZIP
 of records you supply. Consent records, pseudonyms and the audit log
 belong to the calling account and live in the server process.
 
+A grant belongs to the exact pair of participant and study IDs. Colons in
+either ID are literal characters. Granting consent for another pair cannot
+restore records withheld after a withdrawal.
+
+In Python, omit `participant_ids` or use `None` to export all eligible
+participants. An empty list raises `ResearchExportRefusal` before the
+service creates a ZIP or logs an export.
+
 - `GET /formats`, `GET /data-types` and `GET /deidentification-levels`
   list the available options.
 - `POST /consent/record` records a versioned grant for a participant and

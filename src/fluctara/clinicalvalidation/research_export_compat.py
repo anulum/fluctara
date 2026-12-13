@@ -39,16 +39,19 @@ from fluctara.config import require_privacy_hmac_key
 
 
 def _now() -> datetime:
+    """Return the current UTC time for export and consent events."""
     return datetime.now(UTC)
 
 
 def _iso(value: datetime | None) -> str | None:
+    """Serialize a timestamp in UTC or preserve a missing value."""
     if value is None:
         return None
     return value.astimezone(UTC).isoformat()
 
 
 def _parse_datetime(value: Any) -> datetime | None:
+    """Read ISO dates, epoch seconds or datetimes, assuming UTC for naive values."""
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -65,6 +68,7 @@ def _parse_datetime(value: Any) -> datetime | None:
 
 
 def _stringify_cell(value: Any) -> str:
+    """Encode nested values as JSON and leave null CSV cells empty."""
     if value is None:
         return ""
     if isinstance(value, (dict, list)):
@@ -348,10 +352,11 @@ class DataDictionary:
         if DataType.ALL in data_types:
             variables = dict(_DATA_DICTIONARY)
         else:
-            for data_type in data_types:
-                entry = _DATA_DICTIONARY.get(data_type.value)
-                if entry is not None:
-                    variables[data_type.value] = entry
+            variables = {
+                item.value: _DATA_DICTIONARY[item.value]
+                for item in data_types
+                if item.value in _DATA_DICTIONARY
+            }
         return {
             "title": "Fluctara Research Data Dictionary",
             "version": "1.0",
@@ -435,12 +440,14 @@ class Deidentifier:
         return result
 
     def _generalize_datetime(self, value: Any) -> Any:
+        """Reduce a recognized date to the start of its month."""
         parsed = _parse_datetime(value)
         if parsed is None:
             return value
         return parsed.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
 
     def _should_remove_field(self, normalized_key: str) -> bool:
+        """Check the normalized field name for a direct identifier."""
         return any(identifier in normalized_key for identifier in _HIPAA_IDENTIFIERS)
 
 
@@ -449,7 +456,7 @@ class ConsentManager:
 
     def __init__(self) -> None:
         """Start with no records."""
-        self._records: dict[str, ConsentRecord] = {}
+        self._records: dict[tuple[str, str], ConsentRecord] = {}
 
     def record_consent(
         self,
@@ -469,7 +476,7 @@ class ConsentManager:
             consent_types=list(consent_types),
             metadata=dict(metadata or {}),
         )
-        self._records[self._key(participant_id, study_id)] = record
+        self._records[participant_id, study_id] = record
         return record
 
     def withdraw_consent(
@@ -479,7 +486,7 @@ class ConsentManager:
         reason: str | None = None,
     ) -> ConsentRecord | None:
         """Mark the consent withdrawn (keeping ``reason``); ``None`` when there is no record."""
-        record = self._records.get(self._key(participant_id, study_id))
+        record = self._records.get((participant_id, study_id))
         if record is None:
             return None
         record.status = ConsentStatus.WITHDRAWN
@@ -495,7 +502,7 @@ class ConsentManager:
         consent_type: str | None = None,
     ) -> tuple[bool, ConsentRecord | None]:
         """Return whether consent is granted (for ``consent_type`` if given) and the record."""
-        record = self._records.get(self._key(participant_id, study_id))
+        record = self._records.get((participant_id, study_id))
         if record is None:
             return False, None
         if record.status is not ConsentStatus.GRANTED:
@@ -533,10 +540,6 @@ class ConsentManager:
             if record.status is ConsentStatus.WITHDRAWN
             and (not scope or record.study_id.strip() in ("", scope))
         }
-
-    @staticmethod
-    def _key(participant_id: str, study_id: str) -> str:
-        return f"{participant_id}:{study_id}"
 
 
 class ResearchExportCompatibilityService:
@@ -622,16 +625,20 @@ class ResearchExportCompatibilityService:
         ``withheld_records`` and the audit entry lists the participants; recording the
         participant's consent again lets the records through.
 
-        Raises :class:`ResearchExportRefusal` when ``data`` has a key outside
+        Set ``participant_ids`` to None to omit the participant filter. An explicit
+        empty list raises :class:`ResearchExportRefusal` before creating an archive
+        or audit entry. The same exception applies to a data key outside
         :data:`RECORD_TYPES`: the keys name the export's files, so nothing else may reach a path.
         """
+        if config.participant_ids == []:
+            raise ResearchExportRefusal("participant_ids must not be empty")
         if any(key not in RECORD_TYPES for key in data):
             raise ResearchExportRefusal(
                 f"data keys must be among: {', '.join(sorted(RECORD_TYPES))}"
             )
         selected = self._select_data_types(data, config.data_types)
         filtered = self._filter_data_by_date(selected, config)
-        if config.participant_ids:
+        if config.participant_ids is not None:
             filtered = self._filter_data_by_participants(filtered, config.participant_ids)
         withdrawn_ids = self.consent_manager.withdrawn_participants(config.study_id)
         filtered, withheld_records, withheld_participants = self._withhold_participants(
@@ -753,6 +760,7 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         requested_types: list[DataType],
     ) -> dict[str, list[dict[str, Any]]]:
+        """Copy rows for the requested types, including empty sets for absent types."""
         if DataType.ALL in requested_types:
             return {key: [dict(record) for record in records] for key, records in data.items()}
         selected: dict[str, list[dict[str, Any]]] = {}
@@ -765,6 +773,7 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         config: ExportConfig,
     ) -> dict[str, list[dict[str, Any]]]:
+        """Keep undated rows and rows inside the inclusive time range."""
         if config.date_range_start is None and config.date_range_end is None:
             return data
         filtered: dict[str, list[dict[str, Any]]] = {}
@@ -786,6 +795,7 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         participant_ids: list[str],
     ) -> dict[str, list[dict[str, Any]]]:
+        """Keep records matching a selected participant, user or subject ID."""
         filtered: dict[str, list[dict[str, Any]]] = {}
         allowed = set(participant_ids)
         for data_type, records in data.items():
@@ -825,6 +835,7 @@ class ResearchExportCompatibilityService:
         return kept, dropped, sorted(matched)
 
     def _extract_timestamp(self, record: dict[str, Any]) -> datetime | None:
+        """Return the first readable timestamp in field priority order."""
         for field_name in (
             "timestamp",
             "start_time",
@@ -843,6 +854,7 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         level: DeidentificationLevel,
     ) -> dict[str, list[dict[str, Any]]]:
+        """Apply the requested privacy level to each selected record."""
         if level is DeidentificationLevel.NONE:
             return data
         return {
@@ -856,6 +868,7 @@ class ResearchExportCompatibilityService:
         export_path: Path,
         config: ExportConfig,
     ) -> dict[str, Any]:
+        """Write the selected tables and optional metadata and return the file summary."""
         files: list[str] = []
         for data_type, records in data.items():
             if not records:
@@ -899,6 +912,7 @@ class ResearchExportCompatibilityService:
         export_path: Path,
         config: ExportConfig,
     ) -> dict[str, Any]:
+        """Write records and configuration to data.json and return the file summary."""
         file_path = export_path / "data.json"
         file_path.write_text(
             json.dumps(
@@ -1031,6 +1045,7 @@ class ResearchExportCompatibilityService:
         export_path: Path,
         data_types: list[DataType],
     ) -> dict[str, Path]:
+        """Write JSON and CSV dictionaries and return both paths."""
         json_path = export_path / "data_dictionary.json"
         json_path.write_text(
             json.dumps(DataDictionary.generate(data_types), indent=2),
@@ -1065,12 +1080,14 @@ class ResearchExportCompatibilityService:
         self,
         data: dict[str, list[dict[str, Any]]],
     ) -> dict[str, int]:
+        """Count retained records by data type."""
         return {data_type: len(records) for data_type, records in data.items()}
 
     def _collect_participants(
         self,
         data: dict[str, list[dict[str, Any]]],
     ) -> list[tuple[str, Any]]:
+        """Pair each participant with the first reported age in ID order."""
         participants: dict[str, Any] = {}
         for records in data.values():
             for record in records:
@@ -1090,6 +1107,7 @@ class ResearchExportCompatibilityService:
         deidentification_level: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
+        """Append a timestamped entry describing a consent change or export."""
         self._audit_log.append(
             AuditLogEntry(
                 timestamp=_now(),
