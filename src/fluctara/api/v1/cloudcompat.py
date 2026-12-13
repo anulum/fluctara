@@ -12,30 +12,21 @@ Mirrors the contract surface of CCW Standalone
 backup catalogue, protocol sharing/browsing/rating, and community
 insights aggregator.
 
-**Authorisation.** The acting account is always the bearer-token subject. ``/login``
-opens a cloud session for that account and nothing else — it takes no identity from the
-request — and backups, shares and ratings are recorded against it. The module docstring
-claimed for a while that login accepted any user id without validation and that sharing
-enforced no ownership; neither has been true since the account-binding work, and saying so
-invited the next reader to trust a hole that was not there or to leave one that was.
+The bearer token identifies the account. Cloud login authorises backup access,
+sharing and rating until logout or account erasure. Only public protocols appear
+in the catalogue. Without a friend directory, friends-only and private protocols
+are accessible only to the owner.
 
-**Caveats (lead first):**
-- Closed-form stubs only — there is NO real cloud backend, NO encrypted storage, NO
-  network sync. All state lives in module-level dicts guarded by `threading.RLock` and
-  resets on restart. ``encrypt`` on a backup records what the caller asked for; nothing
-  here encrypts anything.
-- Backups are stored in-memory only — they are NOT durable, and they are not in the
-  personal-data export or the erasure pipeline.
-- Protocol sharing has NO moderation and NO abuse detection. An account rates a protocol
-  once: a second rating replaces its first, so nobody can move an average by repeating.
-- ``/insights`` counts shared protocols and open sessions across the platform, so it is
-  operator-only.
+All data lives in the serving process and is cleared on restart. The compatibility
+erasure registry calls ``erase_user_data``. Backup encryption flags record requests
+only. This module provides no encryption, durable storage or network sync.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from itertools import islice
 from threading import RLock
 from typing import Any
 
@@ -59,12 +50,16 @@ class CloudLoginRequest(BaseModel):
 
 
 class BackupRequest(BaseModel):
+    """Describe a session snapshot and the requested encryption flag."""
+
     session_id: str
     session_data: dict[str, Any]
     encrypt: bool = False
 
 
 class ShareProtocolRequest(BaseModel):
+    """Specify catalogue metadata, protocol settings and visibility."""
+
     name: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., max_length=1000)
     goal: str
@@ -102,10 +97,12 @@ _PRIVATE_PROTOCOL_FIELDS = frozenset({"owner"})
 
 
 def _now_iso() -> str:
+    """Stamp a cloud record with the current UTC time."""
     return datetime.now(UTC).isoformat()
 
 
 def _require_login(user_id: str) -> None:
+    """Require an open session while the caller holds the state lock."""
     if user_id not in _sessions:
         raise HTTPException(401, "Cloud session not authenticated. Call /login first.")
 
@@ -125,6 +122,7 @@ def cloud_login(
     request: CloudLoginRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Open a session for the token subject and echo the supplied email without storing it."""
     opened_at = _now_iso()
     with _LOCK:
         _sessions[user_id] = opened_at
@@ -138,6 +136,7 @@ def cloud_login(
 
 @router.post("/logout")
 def cloud_logout(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Close the current account’s session while retaining its records."""
     with _LOCK:
         _sessions.pop(user_id, None)
     return {"success": True}
@@ -145,6 +144,7 @@ def cloud_logout(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
 
 @router.get("/status")
 def get_cloud_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the account ID only while its cloud session is open."""
     with _LOCK:
         logged_in = user_id in _sessions
     return {
@@ -158,7 +158,7 @@ def backup_session(
     request: BackupRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_login(user_id)
+    """Keep a snapshot in memory and echo the requested encryption flag."""
     backup_id = str(uuid.uuid4())
     record = {
         "backup_id": backup_id,
@@ -169,6 +169,7 @@ def backup_session(
         "owner": user_id,
     }
     with _LOCK:
+        _require_login(user_id)
         _backups.append(record)
     return {
         "backup_id": backup_id,
@@ -183,10 +184,13 @@ def get_backups(
     limit: int = Query(100, ge=1, le=500),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_login(user_id)
+    """List the latest snapshots for the current account in insertion order."""
     with _LOCK:
-        owner_backups = [b for b in _backups if b["owner"] == user_id]
-    return {"backups": owner_backups[-limit:]}
+        _require_login(user_id)
+        recent = (b for b in reversed(_backups) if b["owner"] == user_id)
+        page = list(islice(recent, limit))
+    page.reverse()
+    return {"backups": page}
 
 
 @router.post("/protocols/share")
@@ -194,9 +198,7 @@ def share_protocol(
     request: ShareProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_login(user_id)
-    if request.privacy not in {"public", "friends", "private"}:
-        raise HTTPException(400, f"Invalid privacy value: {request.privacy}")
+    """Store a protocol under the current account with the requested visibility."""
     protocol_id = str(uuid.uuid4())
     protocol = {
         "protocol_id": protocol_id,
@@ -210,6 +212,9 @@ def share_protocol(
         "shared_at": _now_iso(),
     }
     with _LOCK:
+        _require_login(user_id)
+        if request.privacy not in {"public", "friends", "private"}:
+            raise HTTPException(400, f"Invalid privacy value: {request.privacy}")
         _protocols[protocol_id] = protocol
         _ratings[protocol_id] = []
     return {
@@ -226,12 +231,16 @@ def browse_protocols(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
+    """Page public protocols by goal without exposing the owning account."""
+    page: list[dict[str, Any]] = []
+    total = 0
     with _LOCK:
-        public = [_public_protocol(p) for p in _protocols.values() if p["privacy"] == "public"]
-    if goal is not None:
-        public = [p for p in public if p["goal"] == goal]
-    total = len(public)
-    page = public[offset : offset + limit]
+        for protocol in _protocols.values():
+            if protocol["privacy"] != "public" or (goal is not None and protocol["goal"] != goal):
+                continue
+            if total >= offset and len(page) < limit:
+                page.append(_public_protocol(protocol))
+            total += 1
     return {"total": total, "offset": offset, "limit": limit, "protocols": page}
 
 
@@ -240,9 +249,11 @@ def rate_protocol(
     request: RateProtocolRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    _require_login(user_id)
+    """Replace the caller’s score on a public or self-owned protocol."""
     with _LOCK:
-        if request.protocol_id not in _protocols:
+        _require_login(user_id)
+        protocol = _protocols.get(request.protocol_id)
+        if protocol is None or (protocol["privacy"] != "public" and protocol["owner"] != user_id):
             raise HTTPException(404, "Protocol not found")
         rating_entry = {
             "rater": user_id,
@@ -255,12 +266,13 @@ def rate_protocol(
         # move the average.
         ratings[:] = [entry for entry in ratings if entry["rater"] != user_id]
         ratings.append(rating_entry)
-        avg_rating = sum(r["rating"] for r in ratings) / len(ratings)
+        count = len(ratings)
+        avg_rating = sum(r["rating"] for r in ratings) / count
     return {
         "protocol_id": request.protocol_id,
         "rating": request.rating,
         "average_rating": round(avg_rating, 2),
-        "rating_count": len(ratings),
+        "rating_count": count,
     }
 
 

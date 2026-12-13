@@ -4,6 +4,28 @@ This page covers API endpoints for domains not detailed in their own reference p
 
 The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body; in the body a JSON boolean is refused), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
 
+## Cloud sessions and protocol visibility
+
+Under `/api/v3/cloud`, call `POST /login` with a bearer token and an empty
+JSON object. The token identifies the account. Use `GET /status` to check
+the session. After `POST /logout`, log in again to access backups, share
+a protocol or rate one.
+
+`POST /backup` stores session data in process memory. The `encrypted` field
+echoes the request only. This service provides no encryption or remote sync.
+`GET /backups` returns the account's most recent entries in insertion order.
+Account erasure removes the session, backups, shared protocols and ratings
+from the serving process. Restarting that process clears all accounts' data
+in this compatibility service.
+
+`POST /protocols/share` defaults to `public`. Only public protocols appear in
+`GET /protocols/browse`, which filters by goal before pagination and omits
+owner IDs. For `private` and `friends`, only the owner can rate the protocol.
+This service has no friend list. Other accounts receive the same 404 from
+`POST /protocols/rate` as for an unknown ID. Each new score from 1 to 5
+replaces that account's previous score. Only operators can read aggregate
+counts and ratings through `GET /insights`.
+
 ## Expansion sessions
 
 The `/api/v1/expansion` API uses the authenticated account for session reads and writes. Starting a session saves its configuration. Pain and anxiety updates return separate score histories. Stopping a session saves the end time and notes. Reading another account's session returns the same 404 as a missing session.
