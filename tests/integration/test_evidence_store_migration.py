@@ -631,3 +631,40 @@ def test_sqlite_qualification_rate_and_indexed_query(
     assert len(rows) == 1_000
     assert inserted_at - started < 30
     assert queried_at - inserted_at < 5
+
+
+def test_a_target_row_lost_during_cutover_refuses_the_migration_and_leaves_no_import(
+    tmp_path: Path,
+) -> None:
+    """A row that disappears from the target while later rows are copied stops the cutover.
+
+    The trigger deletes the first frame the migration inserts as soon as the second one
+    arrives. Frames are copied in frame-identifier order, so the pair is taken from that
+    order instead of from the order of the examples.
+    """
+
+    source = tmp_path / "source.db"
+    target = tmp_path / "target.db"
+    _seed(source)
+    upgrade_database(_url(target))
+    dropped_frame_id, trigger_frame_id = sorted(frame.frame_id for frame in _examples())[:2]
+    engine = create_engine(_url(target))
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TRIGGER drop_earlier_migrated_frame "
+                "AFTER INSERT ON evidence_frames "
+                f"WHEN NEW.frame_id = '{trigger_frame_id}' "
+                f"BEGIN DELETE FROM evidence_frames WHERE frame_id = '{dropped_frame_id}'; END;"
+            )
+    finally:
+        engine.dispose()
+
+    with pytest.raises(EvidenceIntegrityError, match="no matching payload row"):
+        migrate_evidence_store(
+            _url(source),
+            _url(target),
+            "dropped-target-row",
+            backup_root=tmp_path / "backup",
+        )
+    assert _count(target) == 0
