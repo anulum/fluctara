@@ -323,3 +323,15 @@ fluctara ops partner-keys-migrate --apply --batch-size 100 \
 ```
 
 Partner keys depend on `FLUCTARA_AUTH_SECRET`. When it is rotated, list the old value in `FLUCTARA_AUTH_SECRET_PREVIOUS` until every partner has called once: each key made under it is accepted and re-keyed under the new secret. Operators rotate a partner key with `POST /api/v1/hub/partners/{partner_id}/api-key/rotate` and revoke it with `DELETE /api/v1/hub/partners/{partner_id}/api-key`.
+
+A migration counts only rows converted by that invocation. If a second
+operator rotates a key or completes the same migration during the write,
+the first invocation preserves the winning key and recounts the remaining
+plaintext rows. Retry after a failed write to finish the migration.
+
+Operators can inspect a partner's subscriptions with
+`GET /api/v1/hub/webhooks/{partner_id}`. The list follows registration order
+and skips missing records and records belonging to another partner. Keep
+the response private because it contains webhook signing secrets. The
+Python integration hub returns independent partner and webhook snapshots.
+Editing a returned event list leaves the subscription unchanged.

@@ -32,6 +32,7 @@ import hmac
 import re
 import secrets
 import uuid
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -40,11 +41,14 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.config import previous_auth_secrets
+from fluctara.db.models import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.platform.auth import get_auth_secret
 
 
 class PartnerTier(StrEnum):
+    """Service levels used to assign hourly request limits."""
+
     SANDBOX = "sandbox"
     BASIC = "basic"
     PROFESSIONAL = "professional"
@@ -53,6 +57,8 @@ class PartnerTier(StrEnum):
 
 
 class WebhookEvent(StrEnum):
+    """Event names understood by integration subscribers."""
+
     SESSION_START = "session.start"
     SESSION_END = "session.end"
     EVS_THRESHOLD = "evs.threshold"
@@ -115,6 +121,8 @@ class PartnerKeyMigrationReport:
 
 @dataclass
 class Webhook:
+    """A partner subscription with its signing secret and delivery status."""
+
     webhook_id: str
     partner_id: str
     url: str
@@ -128,6 +136,8 @@ class Webhook:
 
 @dataclass
 class IntegrationTemplate:
+    """A catalogue entry describing a supported integration."""
+
     template_id: str
     name: str
     description: str
@@ -222,12 +232,12 @@ _PARTNER_FIELDS = frozenset(f.name for f in fields(Partner))
 
 def _partner_from_record(record: dict[str, Any]) -> Partner:
     """Build a :class:`Partner` from a stored row, dropping any legacy plaintext key."""
-    return Partner(**{k: v for k, v in record.items() if k in _PARTNER_FIELDS})
+    return Partner(**_public_record(record))
 
 
 def _public_record(record: dict[str, Any]) -> dict[str, Any]:
     """Return a stored partner row without a legacy plaintext key."""
-    return {k: v for k, v in record.items() if k != _LEGACY_SECRET_FIELD}
+    return deepcopy({k: v for k, v in record.items() if k in _PARTNER_FIELDS})
 
 
 class IntegrationHub(PersistentEngineMixin):
@@ -246,6 +256,7 @@ class IntegrationHub(PersistentEngineMixin):
     _engine_name = "hub"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Bind a partner store and index the built-in templates."""
         self._init_persistent(db)
         self._templates: dict[str, IntegrationTemplate] = {
             t.template_id: t for t in _DEFAULT_TEMPLATES
@@ -287,7 +298,10 @@ class IntegrationHub(PersistentEngineMixin):
         return [_public_record(r) for r in self._list_entities("partner", limit=limit)]
 
     def update_partner_tier(self, partner_id: str, tier: str) -> Partner | None:
+        """Update the tier and its rate limit together for an existing partner."""
+
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            """Assign the limit associated with the new tier."""
             record["tier"] = tier
             record["rate_limit"] = TIER_LIMITS.get(tier, 100)
             return record
@@ -331,11 +345,13 @@ class IntegrationHub(PersistentEngineMixin):
         loaded = self._load("partner", partner_id)
         if loaded is None:
             return None
-        # Snapshot first: the in-memory backend may hand back the live record.
-        before = dict(loaded)
+        before: dict[str, Any] = {}
         api_key, key_id, issued_at = self._issue_key(partner_id)
 
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            """Retire the key actually displaced by the successful write."""
+            before.clear()
+            before.update(record)
             record.pop(_LEGACY_SECRET_FIELD, None)
             record["api_key_id"] = key_id
             record["api_key_issued_at"] = issued_at
@@ -356,12 +372,12 @@ class IntegrationHub(PersistentEngineMixin):
         bool
             ``True`` when the partner exists (its key no longer validates).
         """
-        loaded = self._load("partner", partner_id)
-        if loaded is None:
-            return False
-        before = dict(loaded)
+        before: dict[str, Any] = {}
 
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            """Capture the key from the winning revision before clearing it."""
+            before.clear()
+            before.update(record)
             record.pop(_LEGACY_SECRET_FIELD, None)
             record["api_key_id"] = None
             record["api_key_issued_at"] = None
@@ -389,19 +405,24 @@ class IntegrationHub(PersistentEngineMixin):
         if batch_size < 1:
             raise ValueError("batch_size must be at least 1")
         partners = self._list_entities("partner", limit=None)
-        plaintext = [r for r in partners if isinstance(r.get(_LEGACY_SECRET_FIELD), str)]
+        plaintext = [dict(r) for r in partners if isinstance(r.get(_LEGACY_SECRET_FIELD), str)]
         converted = 0
         if apply:
             current = _digest_keys()[0]
             for row in plaintext[:batch_size]:
-                self._convert_legacy_row(row, current)
-                converted += 1
+                converted += self._convert_legacy_row(row, current)
+        remaining = len(plaintext) - converted
+        if apply and converted < min(len(plaintext), batch_size):
+            remaining = sum(
+                isinstance(r.get(_LEGACY_SECRET_FIELD), str)
+                for r in self._list_entities("partner", limit=None)
+            )
         return PartnerKeyMigrationReport(
             applied=apply,
             partners_scanned=len(partners),
             plaintext_rows=len(plaintext),
             converted=converted,
-            remaining=len(plaintext) - converted,
+            remaining=remaining,
         )
 
     # --- API key internals ---
@@ -453,6 +474,7 @@ class IntegrationHub(PersistentEngineMixin):
         """Store ``digest`` on a key entity (re-keying it under the current secret)."""
 
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            """Refresh the digest without changing the partner reference."""
             record["digest"] = digest
             return record
 
@@ -489,6 +511,7 @@ class IntegrationHub(PersistentEngineMixin):
         self._store(_KEY_ENTITY, new_id, {**entry, "digest": digest})
 
         def _apply(record: dict[str, Any]) -> dict[str, Any]:
+            """Preserve any replacement installed since validation."""
             if record.get("api_key_id") == old_id:
                 record["api_key_id"] = new_id
             return record
@@ -497,7 +520,7 @@ class IntegrationHub(PersistentEngineMixin):
         self._delete(_KEY_ENTITY, old_id)
         return new_id
 
-    def _convert_legacy_row(self, row: dict[str, Any], current: bytes) -> None:
+    def _convert_legacy_row(self, row: dict[str, Any], current: bytes) -> bool:
         """Replace one row's plaintext key with a keyed-digest entity."""
         legacy_key = str(row[_LEGACY_SECRET_FIELD])
         partner_id = str(row["partner_id"])
@@ -510,16 +533,24 @@ class IntegrationHub(PersistentEngineMixin):
             {"partner_id": partner_id, "digest": digest, "issued_at": issued_at, "legacy": True},
         )
 
-        def _apply(record: dict[str, Any]) -> dict[str, Any]:
-            # A concurrent rotation or revocation already removed the key: leave it alone.
-            if record.get(_LEGACY_SECRET_FIELD) == legacy_key:
-                record.pop(_LEGACY_SECRET_FIELD)
-                record["api_key_id"] = entity_id
-                record["api_key_issued_at"] = issued_at
+        def _apply(record: dict[str, Any]) -> dict[str, Any] | None:
+            """Only migrate the exact plaintext value seen during the scan."""
+            if record.get(_LEGACY_SECRET_FIELD) != legacy_key:
+                return None
+            record.pop(_LEGACY_SECRET_FIELD)
+            record["api_key_id"] = entity_id
+            record["api_key_issued_at"] = issued_at
             return record
 
-        self._mutate("partner", partner_id, _apply)
+        updated = self._mutate("partner", partner_id, _apply)
         self._delete(_LEGACY_INDEX_ENTITY, _legacy_index_id(legacy_key))
+        if updated is None:
+            # Another migration can adopt the very same digest before our write.
+            live = self._authoritative_load("partner", partner_id) or {}
+            if live.get("api_key_id") != entity_id:
+                self._delete(_KEY_ENTITY, entity_id)
+            return False
+        return True
 
     def _retire_keys(self, before: dict[str, Any]) -> None:
         """Delete the key entity and any pre-migration index a partner row pointed at."""
@@ -533,9 +564,11 @@ class IntegrationHub(PersistentEngineMixin):
     # --- Webhooks ---
 
     def create_webhook(self, partner_id: str, url: str, events: list[str]) -> Webhook | None:
+        """Register an independent event subscription for an existing partner."""
         wid = uuid.uuid4().hex[:12]
 
         def _append(record: dict[str, Any]) -> dict[str, Any]:
+            """Append the assigned ID to the current roster."""
             record["webhooks"].append(wid)
             return record
 
@@ -547,7 +580,7 @@ class IntegrationHub(PersistentEngineMixin):
             webhook_id=wid,
             partner_id=partner_id,
             url=url,
-            events=events,
+            events=list(events),
             secret=hashlib.sha256(uuid.uuid4().bytes).hexdigest()[:32],
             created_at=datetime.now(UTC).isoformat(),
         )
@@ -557,22 +590,50 @@ class IntegrationHub(PersistentEngineMixin):
     def list_webhooks(self, partner_id: str) -> list[dict[str, Any]]:
         """List a partner's webhooks in creation (roster) order.
 
-        A missing partner folds to an empty list — the route contract. A
-        roster id whose webhook entity is absent (the crash window between
-        the roster append and the webhook write) is skipped.
+        Skip missing and mismatched records. Resolve at most 500 IDs per
+        database query and restore roster order independently of SQL row order.
         """
         partner = self._load("partner", partner_id)
         if partner is None:
             return []
-        hooks = (self._load("webhook", wid) for wid in partner["webhooks"])
-        return [h for h in hooks if h is not None]
+        ids = list(partner["webhooks"])
+        result = []
+        for start in range(0, len(ids), 500):
+            batch = ids[start : start + 500]
+            hooks = self._webhook_batch(batch)
+            for wid in batch:
+                hook = hooks.get(wid)
+                if (
+                    hook is not None
+                    and hook.get("partner_id") == partner_id
+                    and hook.get("webhook_id") == wid
+                ):
+                    result.append(hook)
+        return result
+
+    def _webhook_batch(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Index detached webhook snapshots by their storage key."""
+        if self._db is None:
+            return {
+                wid: deepcopy(hook)
+                for wid in ids
+                if (hook := self._load("webhook", wid)) is not None
+            }
+        rows = self._db.query(GenericStore.entity_id, GenericStore.data_json).filter(
+            GenericStore.engine == self._engine_name,
+            GenericStore.entity_type == "webhook",
+            GenericStore.entity_id.in_(ids),
+        )
+        return {wid: self._decode_payload(payload) for wid, payload in rows}
 
     def delete_webhook(self, webhook_id: str) -> bool:
+        """Remove a webhook and its partner roster entry if it exists."""
         webhook = self._load("webhook", webhook_id)
         if webhook is None or not self._delete("webhook", webhook_id):
             return False
 
         def _remove(record: dict[str, Any]) -> dict[str, Any]:
+            """Tolerate a roster already reconciled by another writer."""
             if webhook_id in record["webhooks"]:
                 record["webhooks"].remove(webhook_id)
             return record
@@ -583,11 +644,13 @@ class IntegrationHub(PersistentEngineMixin):
     # --- Templates ---
 
     def list_templates(self, category: str | None = None) -> list[dict[str, Any]]:
+        """Return copies of templates matching the optional category."""
         tpls = list(self._templates.values())
         if category:
             tpls = [t for t in tpls if t.category == category]
         return [asdict(t) for t in tpls]
 
     def get_template(self, template_id: str) -> dict[str, Any] | None:
+        """Return a single template snapshot or None for an unknown ID."""
         t = self._templates.get(template_id)
         return asdict(t) if t else None
