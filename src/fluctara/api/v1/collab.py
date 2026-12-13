@@ -35,6 +35,7 @@ router = APIRouter(prefix="/api/v1/collab", tags=["collab"])
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMCollabWorkspace:
+    """Bind the collaboration workspace to the request's database session."""
     return ORMCollabWorkspace(db=db)
 
 
@@ -58,40 +59,54 @@ def _forbidden_as_403() -> Iterator[None]:
 
 
 class ChannelRequest(BaseModel):
+    """Specify the channel name, visibility type and initial topic."""
+
     name: str
     channel_type: str = "public"
     topic: str = ""
 
 
 class InvitationRequest(BaseModel):
-    """The user a member invites into a private channel."""
+    """Identify the user to invite into a private or direct channel."""
 
     user_id: str = Field(..., min_length=1, max_length=200, pattern=r"\S")
 
 
 class MessageRequest(BaseModel):
+    """Supply message text, its destination channel and an optional thread."""
+
     channel_id: str
     content: str
     thread_id: str | None = None
 
 
 class EditMessageRequest(BaseModel):
+    """Supply replacement text for a message the caller wrote."""
+
     content: str
 
 
 class ReactionRequest(BaseModel):
+    """Identify the emoji the caller wants to add to a message."""
+
     emoji: str
 
 
 class PresenceRequest(BaseModel):
+    """Set the caller's presence status, defaulting to online."""
+
     status: str = "online"
 
 
 class TypingRequest(BaseModel):
+    """Represent a typing signal with no payload fields."""
+
     pass
 
 
 class NotifPrefRequest(BaseModel):
+    """Specify a channel's notification level and optional mute deadline."""
+
     channel_id: str
     level: str = "all"
     muted_until: str | None = None
@@ -106,6 +121,7 @@ def create_channel(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Create a channel with the caller as its first member."""
     return eng.create_channel(req.name, req.channel_type, user_id, req.topic)
 
 
@@ -114,6 +130,7 @@ def list_channels(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """List the channels the caller belongs to, including archived memberships."""
     return {"channels": eng.list_channels(user_id)}
 
 
@@ -123,6 +140,7 @@ def get_channel(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Return channel details or 404 if the channel is missing or hidden."""
     ch = eng.get_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -135,6 +153,7 @@ def join_channel(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Join an open channel or accept a pending invitation to a private or direct channel."""
     ch = eng.join_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -209,6 +228,7 @@ def leave_channel(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Remove the caller from the channel roster."""
     ch = eng.leave_channel(channel_id, user_id)
     if not ch:
         raise HTTPException(404, "Channel not found")
@@ -221,6 +241,7 @@ def archive_channel(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Mark a channel as archived if the caller created it."""
     with _forbidden_as_403():
         ch = eng.archive_channel(channel_id, user_id)
     if not ch:
@@ -235,6 +256,7 @@ def set_topic(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Replace the topic using the topic query parameter. Only members can change it."""
     with _forbidden_as_403():
         ch = eng.set_topic(channel_id, topic, user_id)
     if not ch:
@@ -251,6 +273,7 @@ def send_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Post as a channel member, optionally within a thread."""
     with _forbidden_as_403():
         msg = eng.send_message(
             req.channel_id, user_id, req.content, req.thread_id, caller_id=user_id
@@ -267,6 +290,7 @@ def edit_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Replace the caller's own message text and record the edit time."""
     with _forbidden_as_403():
         msg = eng.edit_message(message_id, req.content, user_id)
     if not msg:
@@ -280,6 +304,7 @@ def delete_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Delete a visible message written by the caller."""
     with _forbidden_as_403():
         deleted = eng.delete_message(message_id, user_id)
     if not deleted:
@@ -309,6 +334,7 @@ def add_reaction(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Add the caller's emoji reaction to a visible message."""
     msg = eng.add_reaction(message_id, user_id, req.emoji, caller_id=user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -322,6 +348,7 @@ def remove_reaction(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Remove the caller's reaction identified by the emoji query parameter."""
     msg = eng.remove_reaction(message_id, user_id, emoji, caller_id=user_id)
     if not msg:
         raise HTTPException(404, "Message not found")
@@ -334,6 +361,7 @@ def pin_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Pin a message in a channel the caller belongs to."""
     with _forbidden_as_403():
         msg = eng.pin_message(message_id, user_id)
     if not msg:
@@ -347,6 +375,7 @@ def unpin_message(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Clear a message pin in a channel the caller belongs to."""
     with _forbidden_as_403():
         msg = eng.unpin_message(message_id, user_id)
     if not msg:
@@ -375,6 +404,7 @@ def update_presence(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Record the caller's status and refresh the last-seen time."""
     return eng.update_presence(user_id, req.status)
 
 
@@ -384,15 +414,8 @@ def get_presence(
     caller_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
-    # One handler serves both forms of GET /presence. A second, identically
-    # routed ``GET /presence`` (the list form) previously sat below this one
-    # and was permanently shadowed — FastAPI matches on path + method only, so
-    # it could never be reached. Merging them recovers the list form (no
-    # ``user_id`` given) and keeps the single-user lookup (``user_id`` given).
-    # Both forms are scoped to the caller: the list returns only users sharing a
-    # channel, and a targeted lookup of a non-shared user folds to the offline
-    # default (indistinguishable from a genuinely offline account), so presence
-    # cannot be enumerated across the whole user base.
+    """List visible presence records or look up one user, treating hidden users as offline."""
+    # FastAPI matches path and method only. A separate list handler would be shadowed.
     if user_id is None:
         return {"presence": eng.list_presence(caller_id)}
     presence = eng.get_presence(user_id, caller_id)
@@ -413,6 +436,7 @@ def set_typing(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Mark the caller as typing in a visible channel."""
     res = eng.set_typing(channel_id, user_id, caller_id=user_id)
     if res is None:
         raise HTTPException(404, "Channel not found")
@@ -425,6 +449,7 @@ def clear_typing(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Clear the caller's typing indicator in a visible channel."""
     res = eng.clear_typing(channel_id, user_id, caller_id=user_id)
     if res is None:
         raise HTTPException(404, "Channel not found")
@@ -437,6 +462,7 @@ def get_typing(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """List typing indicators, returning an empty list for a hidden channel."""
     return eng.get_typing(channel_id, user_id)
 
 
@@ -449,6 +475,7 @@ def set_notification_pref(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Save the caller's notification level and optional mute deadline for a channel."""
     return eng.set_notification_pref(user_id, req.channel_id, req.level, req.muted_until)
 
 
@@ -458,6 +485,7 @@ def get_notification_pref(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """Return the caller's channel preference, defaulting to all notifications."""
     return eng.get_notification_pref(user_id, channel_id)
 
 
@@ -466,4 +494,5 @@ def list_notification_prefs(
     user_id: str = Depends(get_current_user_id),
     eng: ORMCollabWorkspace = Depends(_engine),
 ) -> Any:
+    """List the caller's saved channel notification preferences."""
     return {"prefs": eng.list_notification_prefs(user_id)}
