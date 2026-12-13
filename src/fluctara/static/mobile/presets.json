@@ -1,0 +1,25 @@
+{
+  "presets": [
+    {
+      "id": "focus_5min",
+      "name": "Quick Focus",
+      "duration": 300,
+      "goal": "focus",
+      "description": "5-minute focus timer"
+    },
+    {
+      "id": "calm_10min",
+      "name": "Quick Calm",
+      "duration": 600,
+      "goal": "relax",
+      "description": "10-minute relax timer"
+    },
+    {
+      "id": "sleep_15min",
+      "name": "Sleep Onset",
+      "duration": 900,
+      "goal": "sleep",
+      "description": "15-minute sleep timer"
+    }
+  ]
+}

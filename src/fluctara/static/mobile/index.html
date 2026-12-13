@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Mobile quick timer
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0d12">
+    <title>Quick timer · Fluctara</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icon.svg">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; color: #ecf3ff; background: #0b0d12; font: 1rem/1.5 system-ui, sans-serif; }
+        main { width: min(100%, 30rem); margin: auto; padding: 1.25rem; }
+        header, .actions { display: flex; align-items: center; gap: .75rem; }
+        header { margin-block: 1rem 2rem; }
+        a { color: #85dcff; margin-left: auto; }
+        h1 { margin: 0; font-size: 1.6rem; }
+        p { color: #bac7dc; }
+        form { padding: 1rem; background: #171d2b; border-radius: 1rem; }
+        label { display: block; margin-bottom: 1rem; }
+        input, select, button { display: block; width: 100%; min-height: 48px; border-radius: .6rem;
+            padding: .6rem; font: inherit; color: inherit; background: #101420; border: 1px solid #7d92ad; }
+        button { cursor: pointer; font-weight: 600; }
+        button[type=submit] { background: #7ee5ca; color: #091821; }
+        :focus-visible { outline: 3px solid #ffcf70; outline-offset: 3px; }
+        [role=timer] { text-align: center; font-size: clamp(2.8rem, 15vw, 5rem); font-variant-numeric: tabular-nums; }
+        [role=status] { text-align: center; margin: 0 0 1rem; }
+    </style>
+    <script src="timer.js" defer></script>
+</head>
+<body>
+<main>
+    <header><img src="icon.svg" alt="" width="36" height="36">Fluctara<a href="/static/index.html">Dashboard</a></header>
+    <h1>Quick timer</h1>
+    <p>Choose a preset or set your own duration. This timer runs on this page without audio or sensor data.</p>
+    <form>
+        <label>Preset<select id="preset" disabled><option value="">Custom</option></select></label>
+        <label>Duration in seconds<input id="duration" type="number" min="1" max="3599" value="300" required></label>
+        <div id="remaining" role="timer" aria-label="Time remaining">05:00</div>
+        <p id="state" role="status">Ready</p>
+        <div class="actions">
+            <button type="submit">Start</button>
+            <button type="reset">Reset</button>
+        </div>
+    </form>
+    <p id="offline" aria-live="polite">Online use only until offline setup completes.</p>
+</main>
+</body>
+</html>

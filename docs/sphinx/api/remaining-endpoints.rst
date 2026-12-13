@@ -33,6 +33,30 @@ catalogue. These are traditional reference labels for browsing.
   ``GET /scpn-mapping/{layer}`` for layers 1 through 16. Unknown IDs and
   unmapped layers return 404.
 
+Mobile quick timer and registration
+-----------------------------------
+
+Open ``/static/mobile/index.html`` over HTTPS or on localhost. Choose a
+5, 10 or 15 minute preset or enter 1 to 3599 seconds. Pause and resume
+keep the remaining time. Reset restores the selected duration. Keep the
+page open during a countdown. Reloading starts a fresh timer. The timer
+does not play audio, collect sensor data or deliver push notifications.
+
+Wait for the offline confirmation before disconnecting. The service worker
+covers only ``/static/mobile/`` and caches five public timer files. The
+dashboard and API require a connection. The authenticated
+``/api/v3/mobile-pwa`` routes expose the same manifest, worker and presets
+at ``/manifest.json``, ``/service-worker.js`` and ``/quick-session``.
+
+Send a signed ``POST /api/v3/mobile-pwa/register-device`` with ``device_id``
+(1 to 256 characters), ``platform`` (``ios``, ``android`` or ``web``) and an
+optional ``push_token`` (1 to 4096 characters). Blank values and unknown
+fields return 422. Reuse the same account, platform and client ID to
+replace a token. Omitting the token or sending null clears it. The native
+registry stores the token and returns it to the owner through
+``GET /api/v1/mobile/device/user``. Use the returned ``registration_id`` as
+the native device ID. A conflicting device owner returns 404.
+
 Immersive journeys and sessions
 -------------------------------
 

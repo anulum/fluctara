@@ -9,117 +9,102 @@
 
 from __future__ import annotations
 
-import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from sqlalchemy.orm import Session
+
+from fluctara.api.v1.deps import get_current_user_id
+from fluctara.db.deps import get_db
+from fluctara.mobile.pwa import PwaDevices
+from fluctara.mobile.suite import MobileNotFoundError, MobilePlatform
 
 router = APIRouter(prefix="/api/v3/mobile-pwa", tags=["mobile-pwa"])
+_ASSETS = Path(__file__).resolve().parents[2] / "static" / "mobile"
+_MANIFEST = (_ASSETS / "manifest.webmanifest").read_bytes()
+_PRESETS = (_ASSETS / "presets.json").read_bytes()
+_WORKER = (_ASSETS / "worker.js").read_text(encoding="utf-8")
+_DOCUMENT = TypeAdapter(dict[str, Any])
 
-_PWA_MANIFEST: dict[str, Any] = {
-    "name": "Fluctara — SCPN Audio Engine",
-    "short_name": "Fluctara",
-    "description": "Rust-first SCPN audio engine with biometric feedback and Python",
-    "start_url": "/",
-    "display": "standalone",
-    "background_color": "#0b0d12",
-    "theme_color": "#7c5cff",
-    "icons": [
-        {"src": "/static/img/icon-192.png", "sizes": "192x192", "type": "image/png"},
-        {"src": "/static/img/icon-512.png", "sizes": "512x512", "type": "image/png"},
-    ],
-}
 
-_SERVICE_WORKER = """// Fluctara Service Worker
-const CACHE_NAME = 'fluctara-cache-v1';
-const urlsToCache = [
-    '/',
-    '/static/index.html',
-    '/static/css/style.css',
-    '/static/js/api.js',
-    '/static/js/app.js',
-];
-self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(urlsToCache)));
-});
-self.addEventListener('fetch', (event) => {
-    event.respondWith(caches.match(event.request).then((r) => r || fetch(event.request)));
-});
-"""
+class DeviceRequest(BaseModel):
+    """Register a client device. Omit the token to clear a previous registration's token."""
 
-_QUICK_PRESETS: list[dict[str, Any]] = [
-    {
-        "id": "focus_5min",
-        "name": "Quick Focus",
-        "duration": 300,
-        "goal": "focus",
-        "description": "5-minute focus boost with beta waves",
-    },
-    {
-        "id": "calm_10min",
-        "name": "Quick Calm",
-        "duration": 600,
-        "goal": "relax",
-        "description": "10-minute alpha relaxation",
-    },
-    {
-        "id": "sleep_15min",
-        "name": "Sleep Onset",
-        "duration": 900,
-        "goal": "sleep",
-        "description": "15-minute delta sleep induction",
-    },
-]
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    device_id: str = Field(min_length=1, max_length=256)
+    platform: MobilePlatform
+    push_token: str | None = Field(default=None, min_length=1, max_length=4096)
 
 
 @router.get("/manifest.json")
 def get_pwa_manifest() -> dict[str, Any]:
-    return _PWA_MANIFEST
+    """Return the installed timer's manifest, icon, launch URL and narrow offline scope."""
+    return _DOCUMENT.validate_json(_MANIFEST)
 
 
 @router.get("/service-worker.js", response_class=PlainTextResponse)
 def get_service_worker() -> PlainTextResponse:
-    return PlainTextResponse(_SERVICE_WORKER, media_type="application/javascript")
+    """Serve the same worker as the timer with scope limited to its public resources."""
+    return PlainTextResponse(
+        _WORKER,
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/static/mobile/", "Cache-Control": "no-cache"},
+    )
 
 
 @router.get("/config")
 def get_mobile_config() -> dict[str, Any]:
+    """Describe local timer support and distinguish device registration from push delivery."""
     return {
         "version": "1.0.0",
         "api_version": "v3",
         "features": {
             "offline_mode": True,
-            "push_notifications": True,
+            "push_notifications": False,
             "biometric_auth": False,
-            "haptic_feedback": True,
+            "haptic_feedback": False,
         },
     }
 
 
 @router.get("/health")
 def mobile_health_check() -> dict[str, Any]:
+    """Report the same UTC instant as epoch seconds and whole-second ISO text."""
+    now = datetime.now(UTC)
     return {
         "status": "healthy",
-        "timestamp": time.time(),
-        "server_time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "timestamp": now.timestamp(),
+        "server_time": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
 
 @router.post("/register-device")
 def register_mobile_device(
-    device_id: str = Body(...),
-    platform: str = Body(...),
-    push_token: str | None = Body(None),
+    request: DeviceRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    """Register one device per account, platform and client ID and return its native ID."""
+    try:
+        registration = PwaDevices(db).register_client(
+            user_id, request.platform, request.device_id, request.push_token
+        )
+    except MobileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Device not found") from exc
     return {
         "success": True,
-        "device_id": device_id,
-        "platform": platform,
-        "push_token_registered": push_token is not None,
+        "device_id": request.device_id,
+        "platform": request.platform.value,
+        "registration_id": registration,
+        "push_token_registered": request.push_token is not None,
     }
 
 
 @router.get("/quick-session")
 def get_quick_session_options() -> dict[str, Any]:
-    return {"presets": _QUICK_PRESETS}
+    """Return the quick timer presets available offline, with durations in seconds."""
+    return _DOCUMENT.validate_json(_PRESETS)
