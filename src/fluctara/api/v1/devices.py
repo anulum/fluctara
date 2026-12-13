@@ -23,8 +23,8 @@ from fluctara.api.v1.privacy import (
     get_rights_store,
     require_processing_allowed,
 )
+from fluctara.contracts.exg_montage import BrainFlowExgMontage
 from fluctara.db.deps import Session, get_db
-from fluctara.devices.exg_montage import BrainFlowExgMontage
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
 
 if TYPE_CHECKING:

@@ -24,7 +24,7 @@ from fluctara.api.v1.privacy import (
     biometric_choice_refusal_reason,
     device_choice_refusal_reason,
 )
-from fluctara.devices.exg_montage import BrainFlowExgMontage
+from fluctara.contracts.exg_montage import BrainFlowExgMontage
 from fluctara.ws.auth import (
     authenticate_ws,
     biometric_choice_required_frame,
