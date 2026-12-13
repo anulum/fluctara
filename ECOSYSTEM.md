@@ -335,7 +335,7 @@ none yet.
 | `therapy/` | Therapy: scripted sessions, exercises, profiles, mood entries and questionnaire results. |
 | `wellness/` | Wellness: self-report questionnaires, crisis support and conversation rules. |
 | `wellnessai/` | Wellness values, trends, fixed-weight scores, recommendations and insights per account. |
-| `coherencehealing/` | — |
+| `coherencehealing/` | Simulate 16 coupled oscillators and resume owner-specific Lazarus sessions. |
 | `timing/` | Public end-to-end timing qualification surface. |
 | `temporal/` | — |
 | `normalisation/` | Map any device stream into one quality-weighted entrainment-control space. |

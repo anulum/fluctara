@@ -8,7 +8,7 @@
 """Coherence-healing simulator — 16-layer Kuramoto sessions (Lazarus Protocol).
 
 Core mechanics: Kuramoto phase synchronisation → global coherence order
-parameter Phi → theurgic mode (Phi >= 0.95 → 1.75x healing acceleration).
+parameter Phi → theurgic mode (Phi >= 0.95 → 1.75x model multiplier).
 Coupling matrix ``Knm`` matches the canonical 16-layer SCPN matrix
 (:func:`fluctara.scpn.parameters.build_knm_matrix` and
 ``fluctara_physics::params::build_knm_matrix``), while ``LAYER_FREQUENCIES``
@@ -106,6 +106,8 @@ CROSS_BOOSTS = {(0, 15): 0.05, (4, 6): 0.15}
 
 
 class HealingTarget(StrEnum):
+    """Name the simulation presets that select relative layer weights."""
+
     WOUND_HEALING = "wound_healing"
     IMMUNE_BOOST = "immune_boost"
     CELLULAR_REGENERATION = "cellular_regeneration"
@@ -189,6 +191,8 @@ def lcg_initial_phases(seed: int, n: int = 16) -> npt.NDArray[np.float64]:
 
 @dataclass
 class LayerState:
+    """Hold the modelled coherence, phase in radians and activation of one oscillator."""
+
     coherence: float = 0.0
     phase: float = 0.0
     activation: float = 0.0
@@ -196,6 +200,12 @@ class LayerState:
 
 @dataclass
 class HealingSession:
+    """Track the live simulation, its clocks and the latest readout for each layer.
+
+    The marker values are counters derived from the simulation. They carry
+    no measurements of gene expression or other biological activity.
+    """
+
     session_id: str = ""
     target: HealingTarget = HealingTarget.STRESS_REDUCTION
     phi: float = 0.0
@@ -222,9 +232,9 @@ class UnknownHealingTargetError(ValueError):
 
 
 class CoherenceHealingSimulator:
-    """Consciousness-mediated healing sessions, scoped to their owner.
+    """Simulate a separate oscillator network for each session owner.
 
-    A session carries live biometric-driven healing state — the coherence order
+    A session carries the current simulation state — the coherence order
     parameter Phi, per-layer activation and accumulating epigenetic markers — so
     one account's session must never be readable, mutable or stoppable by another.
     Each session (and its own Kuramoto phase vector) is stored under an owner key;
@@ -240,6 +250,7 @@ class CoherenceHealingSimulator:
     N_LAYERS = 16
 
     def __init__(self) -> None:
+        """Build the coupling matrix and start with no active sessions."""
         self._Knm = build_coupling_matrix(self.N_LAYERS)
         self._sessions: dict[str, HealingSession] = {}
         self._phases: dict[str, npt.NDArray[np.float64]] = {}
@@ -251,6 +262,7 @@ class CoherenceHealingSimulator:
 
     @staticmethod
     def _key(owner: str | None) -> str:
+        """Map direct calls without an owner to the reserved local slot."""
         return _ANON_OWNER if owner is None else owner
 
     @staticmethod
@@ -261,17 +273,21 @@ class CoherenceHealingSimulator:
 
     @staticmethod
     def _weights_for(target: HealingTarget) -> list[float]:
+        """Return floating-point layer weights for the selected preset."""
         return [float(w) for w in TARGET_WEIGHTS.get(target, [1.0] * 16)]
 
     @property
     def session(self) -> HealingSession | None:
+        """Return the live session in the default slot, or ``None`` when empty."""
         return self.session_of(None)
 
     def session_of(self, owner: str | None = None) -> HealingSession | None:
+        """Return the live session for this owner, or ``None`` when absent."""
         return self._sessions.get(self._key(owner))
 
     @property
     def coupling_matrix(self) -> npt.NDArray[np.float64]:
+        """Expose the simulator's 16 by 16 array of coupling strengths."""
         return self._Knm
 
     def forget_owner(self, owner: str | None) -> int:
@@ -323,6 +339,11 @@ class CoherenceHealingSimulator:
     def create_session(
         self, target: str = "stress_reduction", owner: str | None = None
     ) -> HealingSession:
+        """Start a fresh session with a reproducible initial phase vector for this owner.
+
+        An unknown preset raises ``UnknownHealingTargetError`` before replacing
+        any current session. Other owners keep their state.
+        """
         key = self._key(owner)
         try:
             healing_target = HealingTarget(target)
@@ -352,6 +373,12 @@ class CoherenceHealingSimulator:
     def update(
         self, dt: float = 0.01, biometric_coherence: float = 0.0, owner: str | None = None
     ) -> dict[str, Any]:
+        """Advance one owner by ``dt`` seconds and return rounded simulation values.
+
+        The coherence input affects activation and marker accumulation. The
+        phase equations use the layer frequencies and coupling matrix. An
+        absent session returns an error without starting one.
+        """
         key = self._key(owner)
         session = self._sessions.get(key)
         if session is None:
@@ -389,6 +416,12 @@ class CoherenceHealingSimulator:
         }
 
     def end_session(self, owner: str | None = None) -> dict[str, Any]:
+        """Return the final readout and release this owner's live state.
+
+        The legacy fields ``peak_alpha_heal`` and ``theurgic_activated`` reflect
+        the last simulation state. Duration is elapsed clock time in seconds.
+        An absent session returns an error.
+        """
         key = self._key(owner)
         session = self._sessions.get(key)
         if session is None:
@@ -443,6 +476,7 @@ class CoherenceHealingSimulator:
         return math.hypot(sin_mean, cos_mean)
 
     def _update_epigenetics(self, session: HealingSession, phi: float, bio: float) -> None:
+        """Accumulate simulated marker values from the latest model state and input."""
         markers = session.epigenetic_markers
         markers["telomerase_activation"] = min(
             1.0, markers.get("telomerase_activation", 0) + 0.001 * phi

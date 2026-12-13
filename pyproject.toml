@@ -241,8 +241,8 @@ markers = [
 ]
 
 [tool.interrogate]
-# Measured on the production package including the protocol generator and blueprint routes.
-fail_under = 84.177658
+# Measured on the production package including the Lazarus simulator and persistence layer.
+fail_under = 84.300221
 
 [tool.importlinter]
 root_package = "fluctara"

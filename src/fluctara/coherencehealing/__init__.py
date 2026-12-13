@@ -4,7 +4,8 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Init
+# Fluctara — Lazarus simulation
+"""Simulate 16 coupled oscillators and resume owner-specific Lazarus sessions."""
 
 from fluctara.coherencehealing.simulator import CoherenceHealingSimulator
 

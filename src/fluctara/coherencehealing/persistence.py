@@ -7,20 +7,15 @@
 # Fluctara — Lazarus session persistence
 """Durable per-user persistence for Lazarus (coherence-healing) sessions.
 
-The :class:`~fluctara.coherencehealing.simulator.CoherenceHealingSimulator` keys
-one live healing session per owner in three process-global dicts (the session,
-its Kuramoto phase vector and — when the compiled engine is present — a Rust
-handle). That working set is lost on every restart, and the REST route
-(``api/v1/lazarus``) and the WebSocket (``ws/lazarus``) each hold their own
-separate engine, so a socket cannot see a session a POST started and neither
-survives a redeploy.
+The REST routes and WebSocket share one simulator in each process.
+The simulator keeps a session, a phase vector and an optional native handle
+for each owner. A process restart discards this working state.
 
-This module records the live session (its physics readout, per-layer state,
-accumulated epigenetic markers and the phase vector) to the shared
-``GenericStore`` under engine ``"coherencehealing"``, keyed by owner, and
-replays it into an engine on first access after a restart. :class:`PersistedHealingSessions`
-composes the pure simulator with a store: both transports drive the same durable
-row, so they now share state and outlive a restart.
+With a database session, :class:`PersistedHealingSessions` records the
+session and its phases in ``GenericStore`` under engine ``coherencehealing``.
+The first access for an owner with no live session restores the stored
+state. A live session takes precedence over a stored copy. Without a
+database, each wrapper keeps its own in-memory store.
 
 Fidelity boundary
 -----------------
@@ -68,6 +63,7 @@ class LazarusSessionStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Use the supplied database session or keep records in this store instance."""
         self._init_persistent(db)
 
     @staticmethod
@@ -142,6 +138,7 @@ class PersistedHealingSessions:
     """
 
     def __init__(self, engine: CoherenceHealingSimulator, db: Session | None) -> None:
+        """Pair the simulator with a database session or an instance-local store."""
         self._engine = engine
         self._store = LazarusSessionStore(db)
 
@@ -156,27 +153,35 @@ class PersistedHealingSessions:
         self._engine.restore_session(owner, session, np.asarray(phases, dtype=np.float64))
 
     def _persist(self, owner: str) -> None:
+        """Save the live session and its phase vector together when both exist."""
         session = self._engine.session_of(owner)
         phases = self._engine.phases_of(owner)
         if session is not None and phases is not None:
             self._store.save(owner, session, phases)
 
     def start(self, target: str, owner: str) -> HealingSession:
+        """Replace this owner's simulation and save its initial phases."""
         session = self._engine.create_session(target, owner=owner)
         self._persist(owner)
         return session
 
     def update(self, dt: float, biometric_coherence: float, owner: str) -> dict[str, Any]:
+        """Restore the session if needed, advance it and save the resulting phases.
+
+        An owner without a session receives the simulator error and no new row.
+        """
         self._hydrate(owner)
         result = self._engine.update(dt, biometric_coherence, owner=owner)
         self._persist(owner)
         return result
 
     def get(self, owner: str) -> HealingSession | None:
+        """Return the live session, loading the stored state on first access if present."""
         self._hydrate(owner)
         return self._engine.session_of(owner)
 
     def stop(self, owner: str) -> dict[str, Any]:
+        """Summarise the session if present and remove the stored copy for this owner."""
         self._hydrate(owner)
         summary = self._engine.end_session(owner=owner)
         self._store.delete(owner)
