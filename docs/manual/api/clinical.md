@@ -326,3 +326,44 @@ The body names `test_type`, one of the types `GET /api/v1/genus/tests` lists, pl
   decision.
 - **Earlier versions** ignored `test_type` and recorded a forward digit span of 7 for every assessment, whatever the
   caller sent.
+
+## Clinical core compatibility API
+
+Use the prefix `/api/v3/clinical-core`. Study IDs belong to the account
+that registers them. Two accounts can use the same ID. Consent lookup
+and withdrawal use the authenticated account, regardless of the
+`path_user_id` segment.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/studies/create` | Stores the study and returns its ID. A duplicate on the same account returns 400. |
+| POST | `/consent/record` | Records consent for the caller and study ID and returns the consent ID and date. |
+| GET | `/consent/check/{path_user_id}/{study_id}` | Reports active consent. Missing and withdrawn records return `has_consent: false`. |
+| POST | `/consent/withdraw/{path_user_id}/{study_id}` | Marks active consent withdrawn. A repeat returns `success: false`. |
+| POST | `/export` | Returns a receipt with session field names and the requested validation flag. |
+| GET | `/export/formats` | Lists JSON, CSV, EDF, BIDS and FHIR format identifiers. |
+| POST | `/validate/eeg` | Checks the channel layout, duration and peak absolute amplitude. |
+| POST | `/validate/hrv` | Counts RR intervals and checks total duration and the fraction outside the accepted range. |
+| GET | `/validation/criteria` | Lists the compatibility thresholds for both checks. |
+| GET | `/compliance/checklist` | Returns static review questions grouped by category. |
+
+The export endpoint accepts format names in any letter case and
+returns 400 for unknown formats. It returns no file or session values.
+The response field `validated` echoes the request field `validate`,
+which defaults to true. To obtain a validation result, call the relevant
+validation endpoint and inspect `valid`, `errors`, `warnings` and `metrics`.
+
+### Interpreting validation results
+
+Send `eeg_data` as one row per entry in `channel_names`, with a common
+`sampling_rate` in Hz. Rows must have equal length and span at least
+10 seconds. The API rejects a peak magnitude above 500 µV. A peak
+below 1 µV or a rate below 128 Hz produces a warning. Despite the
+`artifact_detection` flag in the criteria, the validator only checks
+shape, timing and amplitude. It performs no spectral artifact analysis.
+
+Send `rr_intervals` in milliseconds. The validator requires at least ten
+intervals. The default minimum duration is 60 seconds, adjustable with
+`min_duration_seconds`. The API warns below 300 seconds. It counts
+values below 200 ms or above 2,000 ms as out of range. Exactly 20%
+outside that range passes the percentage check. Larger fractions fail.

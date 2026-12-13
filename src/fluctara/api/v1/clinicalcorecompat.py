@@ -9,7 +9,7 @@
 
 Ports the 10 routes exposed by `add_phase18_20_endpoints.py` in the CCW
 standalone application — research studies, consent lifecycle, session
-export with format validation, EEG/HRV data validation stubs, and
+export with format validation, EEG/HRV range checks, and
 compliance checklist.
 
 **Caveats (lead first):**
@@ -32,6 +32,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
+from itertools import chain
 from threading import RLock
 from typing import Any
 
@@ -46,10 +47,13 @@ router = APIRouter(prefix="/api/v3/clinical-core", tags=["clinical-core"])
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMClinicalCoreCompatStore:
+    """Bind the clinical store to the current request's database session."""
     return ORMClinicalCoreCompatStore(db=db)
 
 
 class ExportFormat(StrEnum):
+    """Identify the five format names accepted by the export receipt endpoint."""
+
     JSON = "json"
     CSV = "csv"
     EDF = "edf"
@@ -67,6 +71,8 @@ _FORMAT_DESCRIPTIONS: dict[ExportFormat, str] = {
 
 
 class StudyRequest(BaseModel):
+    """Register a caller-selected study ID, investigator, institution and retention settings."""
+
     study_id: str
     title: str
     principal_investigator: str
@@ -79,6 +85,8 @@ class StudyRequest(BaseModel):
 
 
 class ConsentRequest(BaseModel):
+    """Supply a study reference, consent version, text and signature type for the caller."""
+
     study_id: str
     consent_version: str
     consent_text: str
@@ -87,6 +95,8 @@ class ConsentRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     # "validate" shadows BaseModel.validate; use alias to preserve contract.
+    """Request a metadata receipt with the supplied session keys and validation preference."""
+
     model_config = {"populate_by_name": True}
 
     session_data: dict[str, Any]
@@ -96,12 +106,16 @@ class ExportRequest(BaseModel):
 
 
 class ValidateEEGRequest(BaseModel):
+    """Provide one sample row per named EEG channel and the sampling rate in Hz."""
+
     eeg_data: list[list[float]]
     sampling_rate: float = Field(..., gt=0.0, le=8000.0)
     channel_names: list[str]
 
 
 class ValidateHRVRequest(BaseModel):
+    """Provide RR intervals in milliseconds and a minimum total duration in seconds."""
+
     rr_intervals: list[int]
     min_duration_seconds: int = Field(60, ge=1, le=7200)
 
@@ -117,12 +131,14 @@ _LOCK = RLock()
 
 
 def _now_iso() -> str:
+    """Return the current UTC timestamp with its offset."""
     return datetime.now(UTC).isoformat()
 
 
 def _validate_eeg(
     data: list[list[float]], sampling_rate: float, channels: list[str]
 ) -> dict[str, Any]:
+    """Check channel alignment, duration and peak absolute amplitude across all rows."""
     errors: list[str] = []
     warnings: list[str] = []
     if not data:
@@ -140,10 +156,8 @@ def _validate_eeg(
         errors.append(f"Duration {duration_sec:.1f}s below minimum 10s")
     if sampling_rate < 128:
         warnings.append(f"Sampling rate {sampling_rate} Hz below recommended 256 Hz")
-    # Amplitude range check
-    all_values = [v for row in data for v in row]
-    if all_values:
-        max_abs = max(abs(v) for v in all_values)
+    max_abs = max(map(abs, chain.from_iterable(data)), default=None)
+    if max_abs is not None:
         if max_abs > 500:
             errors.append(f"Max amplitude {max_abs:.1f} µV exceeds 500 µV limit")
         if max_abs < 1:
@@ -162,6 +176,7 @@ def _validate_eeg(
 
 
 def _validate_hrv(rr_intervals: list[int], min_duration: int) -> dict[str, Any]:
+    """Measure duration and the fraction of intervals outside the configured range."""
     errors: list[str] = []
     warnings: list[str] = []
     if len(rr_intervals) < 10:
@@ -199,6 +214,7 @@ def create_study(
     user_id: str = Depends(get_current_user_id),
     store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Store a study for this account. Reusing an ID on the same account returns 400."""
     with _LOCK:
         if store.get_study(user_id, request.study_id) is not None:
             raise HTTPException(400, "Study already exists")
@@ -233,6 +249,7 @@ def record_consent(
     user_id: str = Depends(get_current_user_id),
     store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
+    """Record the caller's consent for a study ID and return its identifier and UTC time."""
     consent_id = f"con_{uuid.uuid4().hex[:12]}"
     consent_date = _now_iso()
     entry = {
@@ -263,6 +280,7 @@ def check_consent(
     store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever checks their own consent.
+    """Check the authenticated account's active consent. The user path segment is ignored."""
     del path_user_id
     with _LOCK:
         consent = store.get_consent(user_id, study_id)
@@ -284,6 +302,7 @@ def withdraw_consent(
     store: ORMClinicalCoreCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     # The path segment is ignored; a caller only ever withdraws their own consent.
+    """Withdraw the caller's consent. Missing or withdrawn records return success false."""
     del path_user_id
     with _LOCK:
         consent = store.get_consent(user_id, study_id)
@@ -308,6 +327,7 @@ def export_session_data(
     request: ExportRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return metadata only. The validated flag echoes the request without running checks."""
     try:
         fmt = ExportFormat(request.format.lower())
     except ValueError as exc:
@@ -325,6 +345,7 @@ def export_session_data(
 
 @router.get("/export/formats")
 def get_export_formats() -> dict[str, Any]:
+    """List the format identifiers, display names and descriptions accepted for export."""
     return {
         "formats": [
             {
@@ -344,16 +365,19 @@ def get_export_formats() -> dict[str, Any]:
 
 @router.post("/validate/eeg")
 def validate_eeg_data(request: ValidateEEGRequest) -> dict[str, Any]:
+    """Check EEG row lengths, channel count, duration and amplitude in microvolts."""
     return _validate_eeg(request.eeg_data, request.sampling_rate, request.channel_names)
 
 
 @router.post("/validate/hrv")
 def validate_hrv_data(request: ValidateHRVRequest) -> dict[str, Any]:
+    """Check interval count, total duration and the percentage outside 200 to 2000 ms."""
     return _validate_hrv(request.rr_intervals, request.min_duration_seconds)
 
 
 @router.get("/validation/criteria")
 def get_validation_criteria() -> dict[str, Any]:
+    """List compatibility thresholds. EEG amplitude checks do not detect signal artifacts."""
     return {
         "eeg": {
             "min_duration_seconds": 10,
@@ -380,6 +404,7 @@ def get_validation_criteria() -> dict[str, Any]:
 
 @router.get("/compliance/checklist")
 def get_compliance_checklist() -> dict[str, Any]:
+    """List review prompts for consent, privacy, data quality and export standards."""
     return {
         "checklist": [
             {

@@ -9,50 +9,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
-from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import AuditEntry, GenericStore
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from tests.clinicalcore_support import clinical_db as clinical_db
 
 _ENGINE = "clinicalcore_compat"
 
 
-@pytest.fixture(scope="module", autouse=True)
-def _cc_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    # Studies/consents now persist in the sealed GenericStore; isolate this
-    # module in its own SQLite file.
-    db_path = tmp_path_factory.mktemp("clinicalcore-compat") / "cc.sqlite"
-    db_url = sqlite_url_for_path(db_path)
-    init_db(db_url)
-    yield db_url
-
-
-@pytest.fixture(scope="module")
-def client(_cc_db: str) -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
-    return c
-
-
 @pytest.fixture(autouse=True)
-def reset_state(_cc_db: str) -> None:
-    db = get_session()
-    try:
+def reset_state(clinical_db: sessionmaker[Session]) -> None:
+    """Clear only the module's isolated clinical records and audit events between cases."""
+    with clinical_db.begin() as db:
         db.query(GenericStore).filter(GenericStore.engine == _ENGINE).delete()
         db.query(AuditEntry).delete()
-        db.commit()
-    finally:
-        db.close()
 
 
-def _raw_data_json(entity_type: str, entity_id: str) -> str:
+def _raw_data_json(sessions: sessionmaker[Session], entity_type: str, entity_id: str) -> str:
     """Return the raw ``data_json`` column for one row (at-rest bytes)."""
-    db = get_session()
+    db = sessions()
     try:
         row = (
             db.query(GenericStore)
@@ -69,16 +46,18 @@ def _raw_data_json(entity_type: str, entity_id: str) -> str:
         db.close()
 
 
-def _audit_actions() -> list[str]:
-    db = get_session()
+def _audit_actions(sessions: sessionmaker[Session]) -> list[str]:
+    """Read the action names recorded by the store."""
+    db = sessions()
     try:
         return [r.action for r in db.query(AuditEntry).order_by(AuditEntry.id).all()]
     finally:
         db.close()
 
 
-def _audit_details() -> list[str | None]:
-    db = get_session()
+def _audit_details(sessions: sessionmaker[Session]) -> list[str | None]:
+    """Read audit details independently of the route response."""
+    db = sessions()
     try:
         return [r.details_json for r in db.query(AuditEntry).all()]
     finally:
@@ -86,7 +65,10 @@ def _audit_details() -> list[str | None]:
 
 
 class TestStudies:
+    """Check study creation and duplicate handling."""
+
     def test_create_study(self, client: TestClient) -> None:
+        """Return the study ID chosen by the caller."""
         r = client.post(
             "/api/v3/clinical-core/studies/create",
             json={
@@ -101,6 +83,7 @@ class TestStudies:
         assert r.json()["study_id"] == "STUDY001"
 
     def test_create_duplicate_study(self, client: TestClient) -> None:
+        """Reject a repeated ID for the same account."""
         body = {
             "study_id": "STUDY001",
             "title": "X",
@@ -113,7 +96,10 @@ class TestStudies:
 
 
 class TestConsent:
+    """Exercise consent recording, lookup and withdrawal."""
+
     def test_record_consent(self, client: TestClient) -> None:
+        """Issue an identifier when consent is recorded."""
         r = client.post(
             "/api/v3/clinical-core/consent/record",
             json={
@@ -127,6 +113,7 @@ class TestConsent:
         assert "consent_id" in r.json()
 
     def test_check_consent_has(self, client: TestClient) -> None:
+        """Find a consent recorded by this account."""
         client.post(
             "/api/v3/clinical-core/consent/record",
             json={
@@ -140,10 +127,12 @@ class TestConsent:
         assert r.json()["has_consent"] is True
 
     def test_check_consent_none(self, client: TestClient) -> None:
+        """Return inactive status for a missing record."""
         r = client.get("/api/v3/clinical-core/consent/check/ghost/S1")
         assert r.json()["has_consent"] is False
 
     def test_withdraw_consent(self, client: TestClient) -> None:
+        """Hide a withdrawn record from the active consent view."""
         client.post(
             "/api/v3/clinical-core/consent/record",
             json={
@@ -160,10 +149,12 @@ class TestConsent:
         assert r2.json()["has_consent"] is False
 
     def test_withdraw_no_consent(self, client: TestClient) -> None:
+        """Report an unsuccessful withdrawal for a missing record."""
         r = client.post("/api/v3/clinical-core/consent/withdraw/ghost/S1")
         assert r.json()["success"] is False
 
     def test_withdraw_twice(self, client: TestClient) -> None:
+        """Avoid a second successful withdrawal."""
         client.post(
             "/api/v3/clinical-core/consent/record",
             json={
@@ -179,7 +170,10 @@ class TestConsent:
 
 
 class TestExport:
+    """Check format negotiation and receipt metadata."""
+
     def test_export_json(self, client: TestClient) -> None:
+        """Accept a JSON session with multiple fields."""
         r = client.post(
             "/api/v3/clinical-core/export",
             json={
@@ -190,7 +184,22 @@ class TestExport:
         )
         assert r.json()["format"] == "json"
 
+    def test_export_validation_flag(self, client: TestClient) -> None:
+        """Confirm that the receipt echoes validation intent and omits session values."""
+        for requested in (True, False):
+            result = client.post(
+                "/api/v3/clinical-core/export",
+                json={"session_data": {"samples": []}, "format": "CSV", "validate": requested},
+            )
+            assert result.status_code == 200
+            body = result.json()
+            assert body["validated"] is requested
+            assert body["format"] == "csv"
+            assert body["session_keys"] == ["samples"]
+            assert "session_data" not in body
+
     def test_export_every_format(self, client: TestClient) -> None:
+        """Round-trip each supported format identifier."""
         for fmt in ("json", "csv", "edf", "bids", "fhir"):
             r = client.post(
                 "/api/v3/clinical-core/export",
@@ -199,6 +208,7 @@ class TestExport:
             assert r.json()["format"] == fmt
 
     def test_export_invalid_format(self, client: TestClient) -> None:
+        """Reject unknown formats with HTTP 400."""
         r = client.post(
             "/api/v3/clinical-core/export",
             json={"user_id": "u1", "session_data": {}, "format": "BOGUS"},
@@ -206,13 +216,17 @@ class TestExport:
         assert r.status_code == 400
 
     def test_export_formats_catalogue(self, client: TestClient) -> None:
+        """List all five accepted identifiers."""
         r = client.get("/api/v3/clinical-core/export/formats")
         ids = {f["id"] for f in r.json()["formats"]}
         assert {"json", "csv", "edf", "bids", "fhir"} == ids
 
 
 class TestEEGValidation:
+    """Exercise shape, timing and amplitude checks."""
+
     def test_valid_eeg(self, client: TestClient) -> None:
+        """Accept a recording that meets the input criteria."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -225,6 +239,7 @@ class TestEEGValidation:
         assert body["valid"] is True
 
     def test_eeg_empty(self, client: TestClient) -> None:
+        """Reject a recording with no channel rows."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={"eeg_data": [], "sampling_rate": 256.0, "channel_names": []},
@@ -232,6 +247,7 @@ class TestEEGValidation:
         assert r.json()["valid"] is False
 
     def test_eeg_channel_mismatch(self, client: TestClient) -> None:
+        """Report a discrepancy between rows and channel names."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -243,6 +259,7 @@ class TestEEGValidation:
         assert r.json()["valid"] is False
 
     def test_eeg_unequal_samples(self, client: TestClient) -> None:
+        """Reject unequal sample counts across channels."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -254,6 +271,7 @@ class TestEEGValidation:
         assert r.json()["valid"] is False
 
     def test_eeg_too_short(self, client: TestClient) -> None:
+        """Require ten seconds of samples."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -265,6 +283,7 @@ class TestEEGValidation:
         assert r.json()["valid"] is False
 
     def test_eeg_low_sampling_rate_warning(self, client: TestClient) -> None:
+        """Warn on a rate below the compatibility threshold."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -277,6 +296,7 @@ class TestEEGValidation:
         assert any("Sampling rate" in w for w in body["warnings"])
 
     def test_eeg_amplitude_too_high(self, client: TestClient) -> None:
+        """Reject amplitudes above the upper limit."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -288,6 +308,7 @@ class TestEEGValidation:
         assert r.json()["valid"] is False
 
     def test_eeg_amplitude_too_low_warning(self, client: TestClient) -> None:
+        """Warn on peaks below one microvolt."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -300,7 +321,7 @@ class TestEEGValidation:
         assert any("suspiciously low" in w for w in body["warnings"])
 
     def test_eeg_empty_rows(self, client: TestClient) -> None:
-        """Data is a list of empty rows → all_values empty, skip amplitude check."""
+        """Report zero samples and a duration error for empty channel rows."""
         r = client.post(
             "/api/v3/clinical-core/validate/eeg",
             json={
@@ -309,13 +330,55 @@ class TestEEGValidation:
                 "channel_names": ["Fp1", "Fp2"],
             },
         )
-        # Other checks fail (sample count < 10s) but we still traverse the
-        # all_values-empty branch without triggering amplitude errors.
         assert r.status_code == 200
+        body = r.json()
+        assert body["metrics"]["sample_count"] == 0
+        assert body["errors"] == ["Duration 0.0s below minimum 10s"]
+        assert body["warnings"] == []
+
+    def test_peak_on_last_channel(self, client: TestClient) -> None:
+        """Include the final negative sample and accept the exact amplitude limit."""
+        rows = [[1.0] * 1280, [2.0] * 1280]
+        for peak, valid in ((-500.0, True), (-500.1, False)):
+            rows[-1][-1] = peak
+            result = client.post(
+                "/api/v3/clinical-core/validate/eeg",
+                json={"eeg_data": rows, "sampling_rate": 128, "channel_names": ["F3", "F4"]},
+            )
+            assert result.status_code == 200
+            assert result.json()["valid"] is valid
+            assert result.json()["metrics"]["duration_seconds"] == 10.0
+            assert result.json()["warnings"] == []
 
 
 class TestHRVValidation:
+    """Check RR interval counts, duration and range thresholds."""
+
+    def test_interval_thresholds(self, client: TestClient) -> None:
+        """Include both range endpoints and accept exactly twenty percent outside."""
+        for value, valid, percent in ((2000, True, 20.0), (2001, False, 30.0)):
+            result = client.post(
+                "/api/v3/clinical-core/validate/hrv",
+                json={
+                    "rr_intervals": [199, 2001, 200, value] + [1000] * 6,
+                    "min_duration_seconds": 1,
+                },
+            )
+            assert result.status_code == 200
+            assert result.json()["valid"] is valid
+            assert result.json()["metrics"]["artifact_percent"] == percent
+
+    def test_empty_intervals(self, client: TestClient) -> None:
+        """Return two input errors and zero metrics when no intervals are supplied."""
+        result = client.post("/api/v3/clinical-core/validate/hrv", json={"rr_intervals": []})
+        assert result.status_code == 200
+        body = result.json()
+        assert body["valid"] is False
+        assert len(body["errors"]) == 2
+        assert body["metrics"] == {"rr_count": 0, "duration_seconds": 0, "artifact_percent": 0}
+
     def test_valid_hrv(self, client: TestClient) -> None:
+        """Accept a series that meets the default duration."""
         r = client.post(
             "/api/v3/clinical-core/validate/hrv",
             json={
@@ -326,6 +389,7 @@ class TestHRVValidation:
         assert r.json()["valid"] is True
 
     def test_hrv_too_few(self, client: TestClient) -> None:
+        """Reject fewer than ten intervals."""
         r = client.post(
             "/api/v3/clinical-core/validate/hrv",
             json={"rr_intervals": [800] * 5},
@@ -333,6 +397,7 @@ class TestHRVValidation:
         assert r.json()["valid"] is False
 
     def test_hrv_too_short_duration(self, client: TestClient) -> None:
+        """Reject a series shorter than the requested duration."""
         r = client.post(
             "/api/v3/clinical-core/validate/hrv",
             json={"rr_intervals": [800] * 50},  # 40s < 60s min
@@ -340,7 +405,7 @@ class TestHRVValidation:
         assert r.json()["valid"] is False
 
     def test_hrv_too_many_artifacts(self, client: TestClient) -> None:
-        # 50% out of range
+        """Flag a series with half its intervals outside the range."""
         rr = [800] * 40 + [100] * 40  # 80 total, 40 out-of-range
         r = client.post(
             "/api/v3/clinical-core/validate/hrv",
@@ -349,6 +414,7 @@ class TestHRVValidation:
         assert r.json()["valid"] is False
 
     def test_hrv_below_recommended_warning(self, client: TestClient) -> None:
+        """Warn for a duration below the recommended interval."""
         r = client.post(
             "/api/v3/clinical-core/validate/hrv",
             json={"rr_intervals": [800] * 90},  # 72s < 300s recommended
@@ -367,19 +433,24 @@ class TestHRVValidation:
 
 
 class TestCriteriaAndChecklist:
+    """Check the two reference endpoints."""
+
     def test_validation_criteria(self, client: TestClient) -> None:
+        """Publish both EEG and HRV threshold groups."""
         r = client.get("/api/v3/clinical-core/validation/criteria")
         body = r.json()
         assert "eeg" in body
         assert "hrv" in body
 
     def test_compliance_checklist(self, client: TestClient) -> None:
+        """Include consent in the review categories."""
         r = client.get("/api/v3/clinical-core/compliance/checklist")
         categories = [c["category"] for c in r.json()["checklist"]]
         assert "Informed Consent" in categories
 
 
 def _record_consent(client: TestClient, study_id: str = "S1") -> None:
+    """Record consent for a persistence or audit check."""
     client.post(
         "/api/v3/clinical-core/consent/record",
         json={
@@ -391,8 +462,12 @@ def _record_consent(client: TestClient, study_id: str = "S1") -> None:
 
 
 class TestPersistenceSealingAudit:
-    def test_study_survives_a_fresh_store_read(self, client: TestClient) -> None:
-        # The capstone point: a created study is durable, not process-local.
+    """Check persisted records and audit metadata after HTTP requests."""
+
+    def test_study_survives_a_fresh_store_read(
+        self, clinical_db: sessionmaker[Session], client: TestClient
+    ) -> None:
+        """Recover the stored study from a new database session."""
         client.post(
             "/api/v3/clinical-core/studies/create",
             json={
@@ -404,7 +479,7 @@ class TestPersistenceSealingAudit:
         )
         from fluctara.clinical.orm_core_compat_store import ORMClinicalCoreCompatStore
 
-        db = get_session()
+        db = clinical_db()
         try:
             reloaded = ORMClinicalCoreCompatStore(db=db).get_study("test_user", "DURABLE1")
         finally:
@@ -412,14 +487,21 @@ class TestPersistenceSealingAudit:
         assert reloaded is not None
         assert reloaded["title"] == "T"
 
-    def test_consent_plaintext_at_rest_without_key(self, client: TestClient) -> None:
+    def test_consent_plaintext_at_rest_without_key(
+        self, clinical_db: sessionmaker[Session], client: TestClient
+    ) -> None:
+        """Verify the storage representation without an encryption key."""
         _record_consent(client)
-        raw = _raw_data_json("consent", "test_user:S1")
+        raw = _raw_data_json(clinical_db, "consent", "test_user:S1")
         assert not raw.startswith("phi1:")
 
     def test_consent_sealed_at_rest_when_key_configured(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self,
+        clinical_db: sessionmaker[Session],
+        client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """Verify that stored consent remains readable through the API with sealing enabled."""
         monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key-0123456789")
         client.post(
             "/api/v3/clinical-core/consent/record",
@@ -429,7 +511,7 @@ class TestPersistenceSealingAudit:
                 "consent_text": "SECRET-CONSENT-BODY",
             },
         )
-        raw = _raw_data_json("consent", "test_user:SEALED")
+        raw = _raw_data_json(clinical_db, "consent", "test_user:SEALED")
         assert raw.startswith("phi1:")
         # Neither the study id nor the consent-text hash appear in the sealed bytes.
         assert "SEALED" not in raw
@@ -438,8 +520,12 @@ class TestPersistenceSealingAudit:
         assert body["has_consent"] is True
 
     def test_study_sealed_at_rest_when_key_configured(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+        self,
+        clinical_db: sessionmaker[Session],
+        client: TestClient,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        """Keep the study title out of the sealed representation."""
         monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "unit-test-phi-key-0123456789")
         client.post(
             "/api/v3/clinical-core/studies/create",
@@ -450,11 +536,14 @@ class TestPersistenceSealingAudit:
                 "institution": "Inst",
             },
         )
-        raw = _raw_data_json("study", "test_user:SECRETSTUDY")
+        raw = _raw_data_json(clinical_db, "study", "test_user:SECRETSTUDY")
         assert raw.startswith("phi1:")
         assert "ConfidentialTitle" not in raw
 
-    def test_audit_on_consent_lifecycle_and_study(self, client: TestClient) -> None:
+    def test_audit_on_consent_lifecycle_and_study(
+        self, clinical_db: sessionmaker[Session], client: TestClient
+    ) -> None:
+        """Record the study and consent lifecycle actions."""
         client.post(
             "/api/v3/clinical-core/studies/create",
             json={
@@ -466,13 +555,16 @@ class TestPersistenceSealingAudit:
         )
         _record_consent(client, "AUD1")
         client.post("/api/v3/clinical-core/consent/withdraw/x/AUD1")
-        assert _audit_actions() == [
+        assert _audit_actions(clinical_db) == [
             "clinicalcore.study.create",
             "clinicalcore.consent.record",
             "clinicalcore.consent.withdraw",
         ]
 
-    def test_audit_records_no_consent_text(self, client: TestClient) -> None:
+    def test_audit_records_no_consent_text(
+        self, clinical_db: sessionmaker[Session], client: TestClient
+    ) -> None:
+        """Keep the supplied consent text out of audit metadata."""
         client.post(
             "/api/v3/clinical-core/consent/record",
             json={
@@ -481,4 +573,6 @@ class TestPersistenceSealingAudit:
                 "consent_text": "SENTINEL-CONSENT-PHRASE",
             },
         )
-        assert all(d is None or "SENTINEL-CONSENT-PHRASE" not in d for d in _audit_details())
+        assert all(
+            d is None or "SENTINEL-CONSENT-PHRASE" not in d for d in _audit_details(clinical_db)
+        )
