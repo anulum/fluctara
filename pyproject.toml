@@ -241,8 +241,8 @@ markers = [
 ]
 
 [tool.interrogate]
-# Measured on the production package including the Lazarus simulator and persistence layer.
-fail_under = 84.300221
+# Measured on the production package including the expansion session suite.
+fail_under = 84.387767
 
 [tool.importlinter]
 root_package = "fluctara"

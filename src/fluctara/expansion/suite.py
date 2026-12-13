@@ -18,11 +18,14 @@ appends and the stop transition run through the mixin's atomic ``_mutate``; the
 listing fetches the owner's sessions and sorts them by ``started_at`` in code.
 With ``db=None`` the in-memory fallback applies (tests/CLI). The protocol
 catalogue and the audio-parameter calculator are stateless reference data.
+Catalogue entries and session results are snapshots. Editing nested fields
+in one result leaves stored records and other results unchanged.
 """
 
 from __future__ import annotations
 
 import uuid
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -34,6 +37,8 @@ from fluctara.db.persistent import PersistentEngineMixin
 
 
 class ExpansionProtocol(StrEnum):
+    """Name the six entries in the expansion protocol catalogue."""
+
     PAIN_GATE = "pain_gate"
     PSYCHEDELIC_SUPPORT = "psychedelic_support"
     ADDICTION_RECOVERY = "addiction_recovery"
@@ -44,6 +49,8 @@ class ExpansionProtocol(StrEnum):
 
 @dataclass
 class ExpansionConfig:
+    """Group protocol settings, duration in minutes and additional parameters."""
+
     protocol: str
     intensity: float = 0.5
     duration_minutes: int = 30
@@ -53,6 +60,8 @@ class ExpansionConfig:
 
 @dataclass
 class ExpansionSession:
+    """Describe a session with its owner, UTC timestamps, score histories and notes."""
+
     session_id: str
     protocol: str
     config: dict[str, Any]
@@ -116,17 +125,26 @@ class ExpansionSuite(PersistentEngineMixin):
     _engine_name = "expansion"
 
     def __init__(self, sample_rate: int = 44100, db: Session | None = None) -> None:
+        """Bind the suite to a database session or use a separate in-memory store."""
         self._init_persistent(db)
         self._sr = sample_rate
 
     def get_protocols(self) -> list[dict[str, Any]]:
-        return [{"id": k, **v} for k, v in PROTOCOL_INFO.items()]
+        """List catalogue entries in declaration order with their protocol IDs."""
+        return [{"id": k, **deepcopy(v)} for k, v in PROTOCOL_INFO.items()]
 
     def get_protocol(self, protocol_id: str) -> dict[str, Any] | None:
+        """Return the catalogue entry for a protocol ID, or ``None`` if unknown."""
         info = PROTOCOL_INFO.get(protocol_id)
-        return {"id": protocol_id, **info} if info else None
+        return {"id": protocol_id, **deepcopy(info)} if info else None
 
     def generate_audio_params(self, protocol: str, intensity: float = 0.5) -> dict[str, Any]:
+        """Calculate audio settings without rendering audio or starting a session.
+
+        Intensity zero selects the lower frequency and one selects the upper.
+        The calculation uses the supplied intensity directly and rounds the target
+        to two decimal places in hertz. An unknown protocol returns an error.
+        """
         info = PROTOCOL_INFO.get(protocol)
         if not info:
             return {"error": "unknown protocol"}
@@ -145,11 +163,16 @@ class ExpansionSuite(PersistentEngineMixin):
     def start_session(
         self, protocol: str, config: dict[str, Any] | None = None, user_id: str = ""
     ) -> ExpansionSession:
+        """Save a new session with empty score lists and return its starting state.
+
+        The stored configuration is copied at creation. Read the session again
+        to see scores and notes added later.
+        """
         sid = uuid.uuid4().hex[:16]
         session = ExpansionSession(
             session_id=sid,
             protocol=protocol,
-            config=config or {},
+            config=deepcopy(config) if config else {},
             started_at=datetime.now(UTC).isoformat(),
             user_id=user_id,
         )
@@ -162,49 +185,70 @@ class ExpansionSuite(PersistentEngineMixin):
         """Atomically append a clamped score to an owner-scoped session's series."""
 
         def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            """Abort for a different owner or append a value bounded to the range 0–10."""
             if user_id is not None and s["user_id"] != user_id:
                 return None
-            s[field_name].append(max(0, min(10, score)))
-            return s
+            # Publish a new series under the store lock so a later append cannot
+            # change the snapshot between the commit and the caller's copy.
+            return {**s, field_name: [*s[field_name], max(0, min(10, score))]}
 
         updated = self._mutate("session", session_id, _apply, user_id=user_id)
         if updated is None:
             return None
-        return {"session_id": session_id, field_name: updated[field_name]}
+        return {"session_id": session_id, field_name: list(updated[field_name])}
 
     def record_pain_score(
         self, session_id: str, score: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Append a pain score bounded to 0–10 and return the updated pain history.
+
+        Return ``None`` if the session is absent or the supplied owner differs.
+        """
         return self._append_score(session_id, "pain_scores", score, user_id)
 
     def record_anxiety_score(
         self, session_id: str, score: float, user_id: str | None = None
     ) -> dict[str, Any] | None:
+        """Append an anxiety score bounded to 0–10 and return the updated anxiety history.
+
+        Return ``None`` if the session is absent or the supplied owner differs.
+        """
         return self._append_score(session_id, "anxiety_scores", score, user_id)
 
     def stop_session(
         self, session_id: str, notes: str = "", user_id: str | None = None
     ) -> ExpansionSession | None:
+        """Store the UTC end time and notes alongside the existing scores.
+
+        Return the updated session, or ``None`` for a missing session or a
+        different owner. A later stop replaces both the timestamp and notes.
+        """
+
         def _apply(s: dict[str, Any]) -> dict[str, Any] | None:
+            """Set the end time and notes only for a matching or unscoped request."""
             if user_id is not None and s["user_id"] != user_id:
                 return None
-            s["ended_at"] = datetime.now(UTC).isoformat()
-            s["outcome_notes"] = notes
-            return s
+            return {**s, "ended_at": datetime.now(UTC).isoformat(), "outcome_notes": notes}
 
         updated = self._mutate("session", session_id, _apply, user_id=user_id)
-        return ExpansionSession(**updated) if updated is not None else None
+        return ExpansionSession(**deepcopy(updated)) if updated is not None else None
 
     def get_session(self, session_id: str, user_id: str | None = None) -> dict[str, Any] | None:
+        """Return the record, or ``None`` if absent or owned by a different supplied user."""
         s = self._load("session", session_id)
         if s is None or (user_id is not None and s["user_id"] != user_id):
             return None
-        return dict(s)
+        return deepcopy(s)
 
     def list_sessions(self, limit: int = 20, user_id: str | None = None) -> list[dict[str, Any]]:
         # Fetch the owner's sessions (a very high bound stands in for "all", as
         # the in-memory backend applies its limit before the sort), then order
         # by ``started_at`` and cap — matching the in-memory suite exactly.
+        """Return the newest sessions first, including those already stopped.
+
+        A supplied user ID restricts the records before the limit is applied.
+        Omitting the ID lists sessions across users.
+        """
         rows = self._list_entities("session", user_id=user_id, limit=1_000_000)
         rows.sort(key=lambda s: s["started_at"], reverse=True)
-        return [dict(s) for s in rows[:limit]]
+        return [deepcopy(s) for s in rows[:limit]]

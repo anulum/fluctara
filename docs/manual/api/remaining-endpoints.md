@@ -4,6 +4,12 @@ This page covers API endpoints for domains not detailed in their own reference p
 
 The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body; in the body a JSON boolean is refused), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
 
+## Expansion sessions
+
+The `/api/v1/expansion` API uses the authenticated account for session reads and writes. Starting a session saves its configuration. Pain and anxiety updates return separate score histories. Stopping a session saves the end time and notes. Reading another account's session returns the same 404 as a missing session.
+
+The Python `ExpansionSuite` also returns independent snapshots in memory. Editing a returned configuration, score history or catalogue entry leaves stored data unchanged. Fetch the session again to see later updates.
+
 ## Session blueprint timing
 
 `POST /api/v1/protocolgen/blueprints`, `POST /quick-generate` and
