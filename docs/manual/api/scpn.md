@@ -118,3 +118,52 @@ Alongside the phase-only `CompiledKuramotoV1` kernel (preserved bit-exact), Fluc
 - **Three directed coupling modes:** $n:m$ frustrated harmonic phase coupling (`phase_harmonic`, $1 \le n, m \le 8$, Sakaguchi & Kuramoto 1986; Tass et al. 1998), respiratory sinus arrhythmia phase-to-frequency modulation (`rsa_phase_to_frequency`, Lehrer & Gevirtz 2014), and cross-frequency phase-to-amplitude modulation (`pac_phase_to_amplitude`).
 - **Dual-timescale delay rings & observable guards:** Fast cortical delay ring (`<= 1.0 s`) paired with a decimated slow autonomic/visceral delay ring (e.g. `50 ms` stride, up to `20.0 s`) with zero per-step heap allocation. Slow-ring sources are validated to advance by at most $2\pi \times 0.05\;\text{rad}$ per slow step ($\ge 20$ slow samples/cycle, worst-case unit-radius chord error $\le 1.23\%$), aggregate limit-cycle harmonic forcing is capped (`<= 200`), and every snapshot emits per-node `radius_clamp_counts` and `nonfinite_reset_counts`.
 - **20-node four-organ connectome (`KuramotoV2Compiler`):** Extends the SHA-256-pinned 16-node cortico-thalamo-autonomic prior with `gastric_icc_pacemaker` (`0.05 Hz`, Rebollo et al. 2018), `pupil_lc_ne_arousal` (illustrative infraslow default `0.15 Hz`), `baroreceptor_carotid_afferent` (`0.10 Hz`), and `cortical_slow_oscillation` (`0.85 Hz`, Steriade et al. 1993) with illustrative slow autonomic delay defaults (`4.5 s`, `10.0 s`, `1.5 s`). Pure-Rust `libm`, `Pcg64Mcg` (O'Neill 2014), and Marsaglia polar sampling (Marsaglia & Bray 1964) yield bit-identical IEEE-754 state trajectories across `x86_64`, PyO3, and `wasm32`. All outputs are mathematical oscillator hypotheses, not biological measurements or clinical claims.
+
+## Built-in parameter catalogue
+
+Use `/api/v3/parameters` for the compatibility catalogue. It serves
+a fixed snapshot. Reload returns counts from that snapshot without
+reading a file or changing a live solver.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/stats` | Counts of frequency, timing and coupling parameters |
+| POST | `/reload` | Acknowledgement with total and CCW counts |
+| GET | `/frequencies` | Named records with values in Hz, band labels and sources |
+| GET | `/frequencies/band/{band}` | Sorted values, count and observed bounds in Hz |
+| GET | `/frequencies/entrainment` | Sorted lists by band and their combined count |
+| GET | `/frequencies/carriers` | Carrier choices in Hz and a default of 400 Hz |
+| GET | `/timing` | Ramp, session and rest settings with units in the keys |
+| GET | `/timing/sessions` | Named session durations in minutes |
+| GET | `/coupling` | Global and band-pair coefficients |
+| GET | `/coupling/knm` | Coefficients for adjacent layer pairs |
+| GET | `/export` | Frequency records, timing, band coupling and five standard band ranges |
+| GET | `/updates` | Fixed defaults for alpha, gamma, carrier and session duration |
+| GET | `/quick/alpha` | Sorted alpha values in Hz |
+| GET | `/quick/theta` | Sorted theta values in Hz |
+| GET | `/quick/gamma` | Sorted gamma values in Hz, excluding high gamma |
+| GET | `/quick/beta` | Sorted beta values in Hz |
+| GET | `/quick/delta` | Sorted delta values in Hz |
+
+Band lookup accepts the five shortcut labels and `high_gamma` in any
+letter case. An unknown label returns HTTP 400. For example,
+`GET /api/v3/parameters/frequencies/band/ALPHA` returns the following
+catalogue entries. Their observed bounds differ from the exported
+alpha range of 8 to 13 Hz.
+
+```json
+{
+  "band": "alpha",
+  "frequencies": [8.5, 10.0, 10.5],
+  "count": 3,
+  "min_hz": 8.5,
+  "max_hz": 10.5
+}
+```
+
+The export includes the high gamma frequency record even though
+`brainwave_bands` lists only the five standard ranges. For the complete
+timing and coupling counts, include the session presets and adjacent
+layer coefficients from their separate endpoints. Carrier choices are
+outside the total. The `ccw_relevant` count includes frequency records
+and the coefficients from `/coupling`.
