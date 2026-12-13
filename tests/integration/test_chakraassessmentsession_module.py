@@ -9,19 +9,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
 from fastapi.testclient import TestClient
 
 
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.chakraassessmentsession._require_biometric_choice", lambda user_id: None
-    )
-
-
-def test_session_flow(client: TestClient) -> None:
+def test_session_flow(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+    """Record all four log types with a real biometric grant."""
+    grant_biometrics("test_user")
     # A query user_id is ignored; the session belongs to the token user.
     started = client.post(
         "/api/v1/analytics/session/start",
@@ -77,5 +75,85 @@ def test_session_flow(client: TestClient) -> None:
 
 
 def test_missing_session_returns_404(client: TestClient) -> None:
+    """Do not disclose any session when the identifier is unknown."""
     response = client.get("/api/v1/analytics/session/nonexistent")
     assert response.status_code == 404
+
+
+def _start(client: TestClient) -> str:
+    """Open a session and return its resource URL."""
+    root = "/api/v1/analytics/session"
+    response = client.post(f"{root}/start")
+    assert response.status_code == 200
+    return f"{root}/{response.json()['session']['session_id']}"
+
+
+@pytest.mark.parametrize(
+    ("kind", "params"),
+    [
+        ("frequency", {"carrier_freq": "NaN", "beat_freq": "4"}),
+        ("frequency", {"carrier_freq": "440", "beat_freq": "1e999"}),
+        ("frequency", {"carrier_freq": "440", "beat_freq": "4", "duration_secs": "-1"}),
+        ("chakra", {"chakra_num": "1", "duration_secs": "Infinity"}),
+        ("chakra", {"chakra_num": "8"}),
+        ("scpn", {"layers": "1,broken,3"}),
+        ("scpn", {"layers": "1,,3"}),
+        ("scpn", {"layers": " "}),
+    ],
+)
+def test_invalid_logs(client: TestClient, kind: str, params: dict[str, str]) -> None:
+    """Reject the whole log and keep existing records readable and unchanged."""
+    url = _start(client)
+    prior = client.post(f"{url}/log/scpn", params={"layers": "1, 3, 5"}).json()["log"]
+    assert prior["layers"] == [1, 3, 5]
+    assert client.post(f"{url}/log/{kind}", params=params).status_code == 422
+    assert client.get(url).json()["session"]["logs"] == [prior]
+
+
+@pytest.mark.parametrize("field", ["hrv_coherence", "arousal"])
+def test_reading_types(
+    client: TestClient, grant_biometrics: Callable[[str], None], field: str
+) -> None:
+    """Do not recast a checkbox or text field as a reading."""
+    grant_biometrics("test_user")
+    url = _start(client)
+    for value in (True, "0.5"):
+        payload: dict[str, object] = {"hrv_coherence": 0.75, field: value}
+        assert client.post(f"{url}/log/biofeedback", json=payload).status_code == 422
+    assert client.get(url).json()["session"]["logs"] == []
+
+
+def test_closed_session(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+    """Reject late writes but let withdrawal remove readings from a finished record."""
+    grant_biometrics("test_user")
+    url = _start(client)
+    assert client.post(f"{url}/log/chakra", params={"chakra_num": 7}).status_code == 200
+    reading = {"hrv_coherence": 0.6}
+    assert client.post(f"{url}/log/biofeedback", json=reading).status_code == 200
+    ended = client.post(f"{url}/end", params={"notes": "final"}).json()["session"]
+    assert client.post(f"{url}/end", params={"notes": "replacement"}).status_code == 409
+    assert client.post(f"{url}/log/biofeedback", json=reading).status_code == 409
+    assert client.post(f"{url}/log/chakra", params={"chakra_num": 1}).status_code == 409
+    assert client.get(url).json()["session"] == ended
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").json() == {
+        "withdrawn": True
+    }
+    assert client.get(url).json()["session"] == {**ended, "logs": [ended["logs"][0]]}
+
+
+def test_concurrent_end(client: TestClient) -> None:
+    """Only one concurrent writer can publish the final session snapshot."""
+    url = _start(client)
+    barrier = Barrier(2)
+
+    def finish(note: str) -> tuple[int, str]:
+        """Submit one of two competing results."""
+        barrier.wait(timeout=10)
+        response = client.post(f"{url}/end", params={"notes": note, "outcomes": note})
+        return response.status_code, note
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(pool.map(finish, ["first", "second"]))
+    assert [status for status, _ in results] == [200, 409]
+    saved = client.get(url).json()["session"]
+    assert saved["notes"] == saved["outcomes"] == results[0][1]

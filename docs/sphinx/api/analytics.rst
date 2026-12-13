@@ -1,8 +1,7 @@
 Analytics, Reporting & Data Collection
 =======================================
 
-Three ORM-backed API groups covering session analytics, compliance
-reporting, and GDPR-compliant data collection.
+Session analytics, assessment logs, reporting and data collection.
 
 ``/api/v1/analytics`` — Session Analytics
 -------------------------------------------
@@ -138,6 +137,33 @@ still uses every available value. Biometric changes compare the earliest
 and latest observations of each signal by session time. The compatibility
 response uses zero when there are fewer than two readings, the baseline
 is zero or the percentage falls outside the finite numeric range.
+
+Chakra assessment sessions
+--------------------------
+
+The compatibility routes under ``/api/v1/analytics/session`` hold records
+in one server process. Restarting the server clears these sessions.
+The signed-in account owns each assessment. A missing or unowned session
+returns 404. Parameters below are query parameters except for biofeedback.
+
+- ``POST /start`` opens an assessment with optional ``preset_id`` and ``goal``.
+- ``GET /{session_id}`` returns the current session and retained logs.
+- ``POST /{session_id}/log/frequency`` records a positive ``carrier_freq``
+  and nonnegative ``beat_freq``. Both must be finite.
+- ``POST /{session_id}/log/chakra`` records a ``chakra_num`` from 1 to 7.
+  Both frequency and chakra entries accept a finite, nonnegative
+  ``duration_secs`` that defaults to zero.
+- ``POST /{session_id}/log/scpn`` records ``layers`` in order. Separate
+  integers with commas and leave no empty entries.
+- ``POST /{session_id}/log/biofeedback`` requires the ``PUR-BIOMETRIC``
+  choice. Send ``hrv_coherence``, optional ``arousal`` and optional
+  ``brain_state`` in the JSON body. Both readings must be finite JSON
+  numbers. Withdrawing consent removes biofeedback entries even after
+  closure and preserves other logs.
+- ``POST /{session_id}/end`` saves the final result with optional ``rating``,
+  ``notes`` and ``outcomes``. Avoid private details in URL parameters.
+  Only the first completion succeeds. Subsequent completion and log
+  requests return 409. The final result remains readable.
 
 ``/api/v1/reporting`` — Reporting & Compliance
 ------------------------------------------------

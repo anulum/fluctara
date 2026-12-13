@@ -19,23 +19,25 @@ from a missing one (no existence oracle).
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from threading import Lock, RLock
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
+from fluctara.db.deps import Session
 
 router = APIRouter(prefix="/api/v1/analytics/session", tags=["analytics", "chakra"])
 
 
 @dataclass(slots=True)
 class ChakraAssessmentSession:
+    """An account-owned assessment with an ordered log and a single final result."""
+
     session_id: str
     user_id: str
     preset_id: str | None
@@ -47,30 +49,38 @@ class ChakraAssessmentSession:
     outcomes: str = ""
     logs: list[dict[str, Any]] = field(default_factory=list)
 
+    lock: RLock = field(default_factory=RLock, init=False, repr=False, compare=False)
+
     def as_dict(self) -> dict[str, Any]:
-        return {
-            "session_id": self.session_id,
-            "user_id": self.user_id,
-            "preset_id": self.preset_id,
-            "goal": self.goal,
-            "started_at": self.started_at,
-            "ended_at": self.ended_at,
-            "rating": self.rating,
-            "notes": self.notes,
-            "outcomes": self.outcomes,
-            "logs": list(self.logs),
-        }
+        """Capture the result and log list together, including after closure."""
+        with self.lock:
+            return {
+                "session_id": self.session_id,
+                "user_id": self.user_id,
+                "preset_id": self.preset_id,
+                "goal": self.goal,
+                "started_at": self.started_at,
+                "ended_at": self.ended_at,
+                "rating": self.rating,
+                "notes": self.notes,
+                "outcomes": self.outcomes,
+                "logs": list(self.logs),
+            }
 
 
+_REGISTRY_LOCK = Lock()
 _SESSIONS: dict[str, ChakraAssessmentSession] = {}
 
 
 def _now() -> str:
+    """Return the current UTC instant as an ISO timestamp."""
     return datetime.now(UTC).isoformat()
 
 
 def _get_owned_session(session_id: str, user_id: str) -> ChakraAssessmentSession:
-    session = _SESSIONS.get(session_id)
+    """Resolve a session without disclosing its existence to other accounts."""
+    with _REGISTRY_LOCK:
+        session = _SESSIONS.get(session_id)
     if session is None or session.user_id != user_id:
         # A session owned by another account is indistinguishable from a
         # missing one, so a foreign caller cannot probe for its existence.
@@ -86,22 +96,41 @@ def forget_biofeedback_logs(user_id: str, db: Session) -> int:
     """
     del db
     dropped = 0
-    for session in _SESSIONS.values():
+    with _REGISTRY_LOCK:
+        sessions = tuple(_SESSIONS.values())
+    for session in sessions:
         if session.user_id != user_id:
             continue
-        kept = [log for log in session.logs if log.get("kind") != "biofeedback"]
-        dropped += len(session.logs) - len(kept)
-        session.logs[:] = kept
+        with session.lock:
+            kept = [log for log in session.logs if log.get("kind") != "biofeedback"]
+            dropped += len(session.logs) - len(kept)
+            session.logs[:] = kept
     return dropped
 
 
+def _require_open(session: ChakraAssessmentSession) -> None:
+    """Reject late writes while holding the session lock."""
+    if session.ended_at is not None:
+        raise HTTPException(status_code=409, detail="session already ended")
+
+
 def _create_log(
-    session_id: str, user_id: str, kind: str, payload: dict[str, Any]
+    session_id: str,
+    user_id: str,
+    kind: str,
+    payload: dict[str, Any],
+    *,
+    authorize: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
+    """Append a validated entry to an open assessment owned by the caller."""
     session = _get_owned_session(session_id, user_id)
-    record = {"kind": kind, "timestamp": _now(), **payload}
-    session.logs.append(record)
-    return {"status": "ok", "session_id": session_id, "log": record}
+    with session.lock:
+        _require_open(session)
+        if authorize is not None:
+            authorize(user_id)
+        record = {"kind": kind, "timestamp": _now(), **payload}
+        session.logs.append(record)
+        return {"status": "ok", "session_id": session_id, "log": record}
 
 
 @router.post("/start")
@@ -110,6 +139,7 @@ def start_session(
     preset_id: str | None = None,
     goal: str | None = None,
 ) -> dict[str, Any]:
+    """Open an assessment for the signed-in account in this server process."""
     session = ChakraAssessmentSession(
         session_id=uuid.uuid4().hex[:16],
         user_id=user_id,
@@ -117,17 +147,22 @@ def start_session(
         goal=goal,
         started_at=_now(),
     )
-    _SESSIONS[session.session_id] = session
+    with _REGISTRY_LOCK:
+        _SESSIONS[session.session_id] = session
     return {"status": "ok", "session": session.as_dict()}
 
 
 @router.get("/{session_id}")
 def get_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Return the caller’s current assessment snapshot, including retained logs."""
     session = _get_owned_session(session_id, user_id)
     return {"status": "ok", "session": session.as_dict()}
 
 
-@router.post("/{session_id}/end")
+_CLOSED: dict[int | str, dict[str, Any]] = {409: {"description": "Session already ended"}}
+
+
+@router.post("/{session_id}/end", responses=_CLOSED)
 def end_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
@@ -135,22 +170,26 @@ def end_session(
     notes: str = "",
     outcomes: str = "",
 ) -> dict[str, Any]:
+    """Finalize the caller’s assessment once. Further writes return 409."""
     session = _get_owned_session(session_id, user_id)
-    session.ended_at = _now()
-    session.rating = rating
-    session.notes = notes
-    session.outcomes = outcomes
-    return {"status": "ok", "session": session.as_dict()}
+    with session.lock:
+        _require_open(session)
+        session.ended_at = _now()
+        session.rating = rating
+        session.notes = notes
+        session.outcomes = outcomes
+        return {"status": "ok", "session": session.as_dict()}
 
 
-@router.post("/{session_id}/log/frequency")
+@router.post("/{session_id}/log/frequency", responses=_CLOSED)
 def log_frequency(
     session_id: str,
-    carrier_freq: float,
-    beat_freq: float,
-    duration_secs: float = 0,
+    carrier_freq: Annotated[float, Query(gt=0, allow_inf_nan=False)],
+    beat_freq: Annotated[float, Query(ge=0, allow_inf_nan=False)],
+    duration_secs: Annotated[float, Query(ge=0, allow_inf_nan=False)] = 0,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record finite carrier and beat frequencies and a nonnegative duration."""
     return _create_log(
         session_id,
         user_id,
@@ -163,13 +202,14 @@ def log_frequency(
     )
 
 
-@router.post("/{session_id}/log/chakra")
+@router.post("/{session_id}/log/chakra", responses=_CLOSED)
 def log_chakra(
     session_id: str,
-    chakra_num: int,
-    duration_secs: float = 0,
+    chakra_num: Annotated[int, Query(ge=1, le=7)],
+    duration_secs: Annotated[float, Query(ge=0, allow_inf_nan=False)] = 0,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record a chakra number from 1 to 7 and the elapsed seconds."""
     return _create_log(
         session_id,
         user_id,
@@ -181,11 +221,15 @@ def log_chakra(
     )
 
 
-@router.post("/{session_id}/log/scpn")
+@router.post("/{session_id}/log/scpn", responses=_CLOSED)
 def log_scpn(
     session_id: str, layers: str, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
-    parsed_layers = [int(layer.strip()) for layer in layers.split(",") if layer.strip()]
+    """Record an ordered list of comma-separated layer numbers without empty entries."""
+    try:
+        parsed_layers = [int(layer.strip()) for layer in layers.split(",")]
+    except ValueError as exc:
+        raise HTTPException(422, "layers must be comma-separated integers") from exc
     return _create_log(session_id, user_id, "scpn", {"layers": parsed_layers})
 
 
@@ -204,19 +248,18 @@ class BiofeedbackLogRequest(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
 
-    hrv_coherence: float
+    hrv_coherence: float = Field(strict=True)
     brain_state: str = "unknown"
-    arousal: float = 0.5
+    arousal: float = Field(0.5, strict=True)
 
 
-@router.post("/{session_id}/log/biofeedback")
+@router.post("/{session_id}/log/biofeedback", responses=_CLOSED)
 def log_biofeedback(
     session_id: str,
     req: BiofeedbackLogRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     """Log the caller's HRV coherence and state; the reading needs the biometric choice."""
-    _require_biometric_choice(user_id)
     return _create_log(
         session_id,
         user_id,
@@ -226,4 +269,5 @@ def log_biofeedback(
             "brain_state": req.brain_state,
             "arousal": req.arousal,
         },
+        authorize=_require_biometric_choice,
     )

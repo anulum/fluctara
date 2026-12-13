@@ -37,7 +37,8 @@ in :data:`SEEN_BY_HAND` with the reason. Every gated operation is seen by the sc
 taking any operation off :data:`GATED` fails the inventory.
 
 Readings can also arrive under names the caller chooses: inside a free-form mapping (a ``dict``
-or ``Any`` body, or such a field at any depth of a body model), or in a body model that keeps
+or ``Any`` body, or such a field at any depth of a body model or typed dictionary), or in a body
+model that keeps
 unknown keys (``extra="allow"``). The scan finds every writing
 operation that has one, and fails unless the operation is gated, pending, in
 :data:`NOT_READINGS`, or in :data:`FREE_FORM_NOT_READINGS`, so a new route with a free-form body
@@ -787,7 +788,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/mobile/device/register"): _FF_SETTINGS,
         ("POST", "/api/v1/mobile/notifications/send"): _FF_METADATA,
         ("POST", "/api/v1/notifications/escalation"): _FF_CRITERIA,
-        ("POST", "/api/v1/notifications/rules"): _FF_CRITERIA,
         ("POST", "/api/v1/personalization/contraindications"): _FF_CONDITIONS,
         ("POST", "/api/v1/personalization/preferences"): _FF_SETTINGS,
         ("POST", "/api/v1/predictive/cohorts"): _FF_CRITERIA,

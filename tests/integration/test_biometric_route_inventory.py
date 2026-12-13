@@ -47,8 +47,9 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from pydantic.fields import FieldInfo
+from typing_extensions import TypedDict, is_typeddict
 
-from fluctara.api.v1.registry import ROUTERS
+from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
 from fluctara.privacy.biometric_routes import (
     BIOMETRIC_FIELD,
     FREE_FORM_NOT_READINGS,
@@ -79,8 +80,10 @@ def _collect(entries: Iterable[Any], prefix: str, found: dict[Operation, APIRout
 
 
 def _routes() -> dict[Operation, APIRoute]:
+    """Index all registered REST operations by method and path."""
     routes: dict[Operation, APIRoute] = {}
-    for lazy in ROUTERS:
+    # Mirror create_app. A router with sockets can also register REST operations.
+    for lazy in ROUTERS + WS_ROUTERS:
         _collect(lazy.load().routes, "", routes)
     return routes
 
@@ -89,7 +92,21 @@ ROUTES = _routes()
 
 
 def _is_model(annotation: Any) -> bool:
-    return isinstance(annotation, type) and issubclass(annotation, BaseModel)
+    """Recognise both Pydantic models and typed dictionaries as structured bodies."""
+    return is_typeddict(annotation) or (
+        isinstance(annotation, type) and issubclass(annotation, BaseModel)
+    )
+
+
+def _fields(annotation: Any) -> Mapping[str, FieldInfo]:
+    """Resolve typed dictionary fields including deferred annotations and field metadata."""
+    if is_typeddict(annotation):
+        return {
+            name: FieldInfo.from_annotation(hint)
+            for name, hint in typing.get_type_hints(annotation, include_extras=True).items()
+        }
+    fields: Mapping[str, FieldInfo] = annotation.model_fields
+    return fields
 
 
 def _holds_numbers_or_models(annotation: Any) -> bool:
@@ -150,7 +167,7 @@ def _model_hits(annotation: Any, seen: frozenset[type]) -> list[str]:
     if annotation in seen:
         return []
     hits: list[str] = []
-    for name, field in annotation.model_fields.items():
+    for name, field in _fields(annotation).items():
         if _reads(name, field):
             hits.append(name)
         hits += _model_hits(field.annotation, seen | {annotation})
@@ -158,6 +175,7 @@ def _model_hits(annotation: Any, seen: frozenset[type]) -> list[str]:
 
 
 def _biometric_fields(route: APIRoute) -> list[str]:
+    """Find readings in registered query parameters and nested bodies."""
     hits = [p.name for p in route.dependant.query_params if _reads(p.name, p.field_info)]
     for param in route.dependant.body_params:
         if _reads(param.name, param.field_info):
@@ -182,6 +200,7 @@ def _checks_the_biometric_purpose(node: ast.AST) -> bool:
 
 
 def _references_gate(endpoint: Callable[..., Any]) -> bool:
+    """Inspect the operation for a purpose check or a registered gate."""
     tree = ast.parse(textwrap.dedent(inspect.getsource(endpoint)))
     return any(
         (isinstance(node, ast.Name) and node.id in GATE_NAMES)
@@ -224,10 +243,14 @@ def _free_form_paths(annotation: Any, prefix: str, seen: frozenset[type]) -> lis
     if not _is_model(annotation) or annotation in seen:
         return []
     # A model that keeps unknown keys takes any field a caller names.
-    extra = [f"{here}.<extra>"] if annotation.model_config.get("extra") == "allow" else []
+    extra = (
+        [f"{here}.<extra>"]
+        if getattr(annotation, "model_config", {}).get("extra") == "allow"
+        else []
+    )
     return extra + [
         path
-        for name, field in annotation.model_fields.items()
+        for name, field in _fields(annotation).items()
         for path in _free_form_paths(
             field.annotation, f"{prefix}.{name}" if prefix else name, seen | {annotation}
         )
@@ -412,6 +435,7 @@ def test_the_purpose_check_is_recognised_in_every_call_form(call: str, checks: b
 
 
 def _query_readings(route: APIRoute) -> list[str]:
+    """List reading names that could be exposed in a URL."""
     return [p.name for p in route.dependant.query_params if _reads(p.name, p.field_info)]
 
 
@@ -469,3 +493,25 @@ def test_the_vocabulary_is_lower_case_single_tokens() -> None:
     """Quantity and unit tokens are matched against lower-case, underscore-split names."""
     for token in PHYSIOLOGICAL_QUANTITIES | PHYSIOLOGICAL_UNITS:
         assert token == token.casefold().strip("_") and "_" not in token, token
+
+
+class _AssessmentHistory(TypedDict, total=False):
+    """Nested measurements and annotations in a recursive typed body."""
+
+    hrv_coherence: float
+    context: dict[str, str]
+    previous: list[_AssessmentHistory]
+
+
+def test_typed_dictionary_readings_and_free_form_keys() -> None:
+    """Find nested readings and unstructured context without following cycles."""
+    assert _model_hits(list[_AssessmentHistory], frozenset()) == ["hrv_coherence"]
+    assert _free_form_paths(list[_AssessmentHistory], "history", frozenset()) == ["history.context"]
+
+
+def test_profile_preferences_and_rule_conditions() -> None:
+    """Profile updates keep caller-chosen keys while rule conditions have fixed fields."""
+    profile = ("PUT", "/api/v3/localization/accessibility/profile/{path_user_id}")
+    rules = ("POST", "/api/v1/notifications/rules")
+    assert FREE_FORM[profile] == ["preferences"]
+    assert rules in ROUTES and rules not in FREE_FORM
