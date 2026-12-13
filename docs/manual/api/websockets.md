@@ -340,7 +340,15 @@ Built-in notification templates: `session_complete`, `evs_milestone`, `device_di
 
 Real-time group session synchronisation. Multiple clients join a shared room, start synchronized entrainment sessions, exchange EVS scores, and chat. The host creates the room and controls session start/end.
 
-The `GroupRoomManager` manages room lifecycle: WAITING → ACTIVE → ENDED. Participants join while the room is waiting or active. EVS updates are delivered according to each participant's sharing choice (below), with a group average once at least three participants share.
+The host can end a waiting, active or paused room. The first completion
+sets `ended_at`. Retrying the end request keeps the original timestamp
+and returns the latest room state, including any later check-ins visible
+to the host. If the host leaves first, that departure sets the end time.
+The REST and WebSocket routes share the same stored room.
+
+Participants can join until the room ends, subject to capacity and
+invitation rules. Each participant controls score sharing. A group
+average requires at least three sharers and follows the release rules below.
 
 An EVS score is computed from EEG, so `evs_update` needs the explicit `PUR-BIOMETRIC` choice (since 2026-11-22). Without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` (carrying the `ProcessingGate` denial code: `missing_grant`, `withdrawn`, `expired`, `restricted`, or `objected`), stores and broadcasts nothing, and stays open. Withdrawing the choice clears the account's score and sharing choice in every room it belongs to; membership and display name stay.
 
