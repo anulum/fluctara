@@ -255,6 +255,26 @@ V3 selects by framework alone. Neither route stores these reports.
 | GET | `/frameworks` | The therapeutic frameworks. |
 | GET | `/crisis-resources` | Verified helplines and emergency numbers (`region` optional), the Find A Helpline directory and `verified_on`. |
 
+## Lesson progress
+
+Use `GET /api/v1/education/lessons` to find lesson IDs. Filter with
+`category` and `difficulty`. A missing lesson detail retains the legacy
+HTTP 200 error object. Completing an unknown lesson returns 404 and leaves
+the learner's history unchanged. The legacy ID `intro` resolves to
+`intro_brainwaves` for both lookup and completion.
+
+Send `POST /api/v1/education/lessons/{lesson_id}/complete` with an
+optional `quiz_score` query parameter. Use a finite fraction from 0 to 1.
+Invalid scores return 422. A retry preserves the first completion time.
+An explicit new score replaces the previous grade. Omitting it keeps
+that grade. Each distinct lesson counts once.
+
+Read `/api/v1/education/progress` for the records and their percentage.
+The `/api/v1/education/next` recommendation respects prerequisites.
+Learners can complete lessons in a different order. The token determines
+the learner even on the older paths with a user ID. Progress stays in the
+serving process until account erasure or restart.
+
 ## Content Library
 
 **Module:** `src/fluctara/api/v1/content.py` **Prefix:** `/api/v1/content` — 14 endpoints

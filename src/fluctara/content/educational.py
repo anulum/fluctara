@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
+from threading import Lock
 from typing import Any
 
 
@@ -53,7 +56,7 @@ class Lesson:
     quiz_questions: list[dict[str, Any]] = field(default_factory=list)
 
 
-@dataclass
+@dataclass(frozen=True)
 class LessonProgress:
     """Store one user's completion record for a lesson.
 
@@ -128,78 +131,106 @@ BUILT_IN_LESSONS: list[Lesson] = [
 class LessonLibrary:
     """Structured lessons, quizzes and per-user progress tracking."""
 
-    def __init__(self) -> None:
-        """Index the bundled lessons and start with empty per-user progress."""
-        self._lessons = {lesson.lesson_id: lesson for lesson in BUILT_IN_LESSONS}
+    def __init__(self, lessons: Iterable[Lesson] | None = None) -> None:
+        """Index a private copy of the supplied curriculum or the bundled catalogue."""
+        source = BUILT_IN_LESSONS if lessons is None else lessons
+        self._lessons = {lesson.lesson_id: deepcopy(lesson) for lesson in source}
+        self._requirements = tuple(
+            (lesson, frozenset(lesson.prerequisites)) for lesson in self._lessons.values()
+        )
+        self._lock = Lock()
         self._progress: dict[str, dict[str, LessonProgress]] = {}
+
+    @staticmethod
+    def _copy(lesson: Lesson) -> Lesson:
+        """Keep caller edits to prerequisites and nested quiz data out of the catalogue."""
+        return Lesson(
+            lesson.lesson_id,
+            lesson.title,
+            lesson.category,
+            lesson.difficulty,
+            lesson.body,
+            lesson.duration_min,
+            lesson.prerequisites.copy(),
+            deepcopy(lesson.quiz_questions) if lesson.quiz_questions else [],
+        )
 
     def list_lessons(
         self, category: str | None = None, difficulty: str | None = None
     ) -> list[Lesson]:
-        """Return matching lessons in built-in catalogue order.
+        """Return matching copies in catalogue order.
 
         A nonempty category or difficulty is matched exactly against the
         corresponding enum value. Both filters apply when supplied together.
         """
-        lessons = list(self._lessons.values())
-        if category:
-            lessons = [ls for ls in lessons if ls.category == category]
-        if difficulty:
-            lessons = [ls for ls in lessons if ls.difficulty == difficulty]
-        return lessons
+        return [
+            self._copy(ls)
+            for ls in self._lessons.values()
+            if (not category or ls.category == category)
+            and (not difficulty or ls.difficulty == difficulty)
+        ]
 
     def get_lesson(self, lesson_id: str) -> Lesson | None:
-        """Look up a lesson by ID and return None for an unknown ID."""
-        return self._lessons.get(lesson_id)
+        """Return an independent lesson or None for an unknown ID."""
+        lesson = self._lessons.get(lesson_id)
+        return self._copy(lesson) if lesson else None
 
     def complete_lesson(
         self, user_id: str, lesson_id: str, quiz_score: float | None = None
     ) -> LessonProgress:
-        """Replace the user's completion record for the supplied lesson ID.
+        """Record the first completion time and the most recent explicit score.
 
-        The optional quiz score is stored as supplied. This writes a fresh
-        UTC timestamp and accepts IDs independently of the lesson catalogue.
+        Unknown catalogue IDs raise KeyError. Scores must be fractions from zero
+        through one. Retrying without a score preserves an existing grade.
+        Prerequisites guide the next lesson without blocking independent study.
         """
-        progress = LessonProgress(
-            user_id=user_id,
-            lesson_id=lesson_id,
-            completed=True,
-            quiz_score=quiz_score,
-            completed_at=datetime.now(UTC).isoformat(),
-        )
-        self._progress.setdefault(user_id, {})[lesson_id] = progress
-        return progress
+        if lesson_id not in self._lessons:
+            raise KeyError(lesson_id)
+        if quiz_score is not None and (isinstance(quiz_score, bool) or not 0 <= quiz_score <= 1):
+            raise ValueError("Quiz score must be between zero and one")
+        with self._lock:
+            records = self._progress.setdefault(user_id, {})
+            record = records.get(lesson_id)
+            if record is None:
+                record = LessonProgress(
+                    user_id, lesson_id, True, quiz_score, datetime.now(UTC).isoformat()
+                )
+            elif quiz_score is not None and quiz_score != record.quiz_score:
+                record = replace(record, quiz_score=quiz_score)
+            records[lesson_id] = record
+            return record
 
     def erase_user(self, user_id: str) -> int:
         """Remove the account's lesson progress and return the number of records removed."""
-        return len(self._progress.pop(user_id, {}))
+        with self._lock:
+            return len(self._progress.pop(user_id, {}))
 
     def get_progress(self, user_id: str) -> list[LessonProgress]:
-        """Return the user's recorded progress in insertion order."""
-        return list(self._progress.get(user_id, {}).values())
+        """Return immutable completion records in first-completion order."""
+        with self._lock:
+            return list(self._progress.get(user_id, {}).values())
+
+    def _percentage(self, count: int) -> float:
+        """Convert the number of distinct completed lessons into a percentage."""
+        return round(count / len(self._lessons) * 100, 1) if self._lessons else 0.0
 
     def completion_pct(self, user_id: str) -> float:
-        """Return recorded completions as a percentage of the catalogue.
+        """Count each catalogue lesson once, returning zero for an empty curriculum."""
+        with self._lock:
+            return self._percentage(len(self._progress.get(user_id, {})))
 
-        The result is rounded to one decimal place. An empty catalogue yields
-        zero. The numerator counts all completed records for the user.
-        """
-        total = len(self._lessons)
-        if total == 0:
-            return 0.0
-        completed = sum(1 for p in self._progress.get(user_id, {}).values() if p.completed)
-        return round(completed / total * 100, 1)
+    def progress_snapshot(self, user_id: str) -> tuple[list[LessonProgress], float]:
+        """Derive both the records and their percentage from the same read."""
+        records = self.get_progress(user_id)
+        return records, self._percentage(len(records))
 
     def next_lesson(self, user_id: str) -> Lesson | None:
-        """Return the first incomplete lesson whose prerequisites are complete.
-
-        The search uses catalogue order and returns None when the user has
-        no remaining lesson whose prerequisite IDs are all completed.
-        """
-        completed_ids = {lid for lid, p in self._progress.get(user_id, {}).items() if p.completed}
-        for lesson in self._lessons.values():
-            if lesson.lesson_id in completed_ids:
-                continue
-            if all(pre in completed_ids for pre in lesson.prerequisites):
-                return lesson
-        return None
+        """Return a copy of the first eligible incomplete lesson in catalogue order."""
+        with self._lock:
+            done = self._progress.get(user_id, {}).keys()
+            for lesson, required in self._requirements:
+                if lesson.lesson_id not in done and required <= done:
+                    break
+            else:
+                return None
+        return self._copy(lesson)

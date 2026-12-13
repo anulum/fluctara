@@ -29,9 +29,10 @@ shared, non-personal reference content and is not scoped.
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any
+from threading import Lock
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -41,15 +42,19 @@ if TYPE_CHECKING:
 
 edu_router = APIRouter(prefix="/api/v1/education", tags=["education"])
 _edu: LessonLibrary | None = None
+_init_lock = Lock()
+_ALIASES = {"intro": "intro_brainwaves"}
 
 
 def _get_edu() -> LessonLibrary:
+    """Initialise the lesson catalogue once, on the first request."""
     global _edu
-    if _edu is None:
-        from fluctara.content.educational import LessonLibrary
+    with _init_lock:
+        if _edu is None:
+            from fluctara.content.educational import LessonLibrary
 
-        _edu = LessonLibrary()
-    return _edu
+            _edu = LessonLibrary()
+        return _edu
 
 
 def erase_user_data(user_id: str) -> int:
@@ -61,53 +66,53 @@ def erase_user_data(user_id: str) -> int:
 async def list_lessons(
     category: str | None = None, difficulty: str | None = None
 ) -> list[dict[str, Any]]:
+    """List lessons matching both optional catalogue filters."""
     return [asdict(ls) for ls in _get_edu().list_lessons(category, difficulty)]
 
 
 @edu_router.get("/lessons/{lesson_id}")
 async def get_lesson(lesson_id: str) -> Any:
-    ls = _get_edu().get_lesson(lesson_id)
+    """Read a catalogue lesson by ID, accepting the legacy intro alias."""
+    ls = _get_edu().get_lesson(_ALIASES.get(lesson_id, lesson_id))
     return asdict(ls) if ls else {"error": "Not found"}
 
 
-@edu_router.post("/lessons/{lesson_id}/complete")
+@edu_router.post(
+    "/lessons/{lesson_id}/complete", responses={404: {"description": "Lesson not found"}}
+)
 async def complete_lesson(
     lesson_id: str,
     user_id: str = Depends(get_current_user_id),
-    quiz_score: float | None = None,
+    quiz_score: Annotated[float | None, Query(ge=0, le=1, allow_inf_nan=False)] = None,
 ) -> Any:
-    # The completion is always recorded under the bearer-token subject; a
-    # still-sent `?user_id=` query is an undeclared parameter and is ignored
-    # by FastAPI, so a caller cannot forge a completion into another account.
-    progress = _get_edu().complete_lesson(user_id, lesson_id, quiz_score)
+    """Complete a known lesson for the caller and optionally set its fractional score."""
+    try:
+        progress = _get_edu().complete_lesson(
+            user_id, _ALIASES.get(lesson_id, lesson_id), quiz_score
+        )
+    except KeyError as exc:
+        raise HTTPException(404, "Lesson not found") from exc
     return asdict(progress)
 
 
 @edu_router.get("/progress")
 async def get_progress(user_id: str = Depends(get_current_user_id)) -> Any:
-    edu = _get_edu()
-    return {
-        "progress": [asdict(p) for p in edu.get_progress(user_id)],
-        "completion_pct": edu.completion_pct(user_id),
-    }
+    """Return the caller's completed lessons and percentage in a single snapshot."""
+    records, percentage = _get_edu().progress_snapshot(user_id)
+    return {"progress": [asdict(p) for p in records], "completion_pct": percentage}
 
 
 @edu_router.get("/progress/{path_user_id}")
 async def get_progress_for_user(
     path_user_id: str, user_id: str = Depends(get_current_user_id)
 ) -> Any:
-    # The path id is a frontend-URL convenience only: progress is always the
-    # caller's own, never the account named in the path.
-    del path_user_id
-    edu = _get_edu()
-    return {
-        "progress": [asdict(p) for p in edu.get_progress(user_id)],
-        "completion_pct": edu.completion_pct(user_id),
-    }
+    """Serve the authenticated caller's progress regardless of the legacy path ID."""
+    return await get_progress(user_id)
 
 
 @edu_router.get("/next")
 async def next_lesson(user_id: str = Depends(get_current_user_id)) -> Any:
+    """Recommend the first eligible lesson or report that the course is complete."""
     ls = _get_edu().next_lesson(user_id)
     return asdict(ls) if ls else {"message": "All lessons completed"}
 
@@ -116,7 +121,5 @@ async def next_lesson(user_id: str = Depends(get_current_user_id)) -> Any:
 async def next_lesson_for_user(
     path_user_id: str, user_id: str = Depends(get_current_user_id)
 ) -> Any:
-    # As with /progress/{path_user_id}: the caller's own next lesson only.
-    del path_user_id
-    ls = _get_edu().next_lesson(user_id)
-    return asdict(ls) if ls else {"message": "All lessons completed"}
+    """Serve the authenticated caller's recommendation through the legacy path."""
+    return await next_lesson(user_id)
