@@ -322,8 +322,8 @@ pub struct L16ControllerParams {
 
 impl L16Controller {
     /// Bounded fail-closed penalty added by [`Self::compute_h_rec`] for each
-    /// non-finite eigenvector/target pair, non-finite phase sample, overflowing
-    /// squared alignment term, or non-finite Frobenius-energy input.
+    /// non-finite eigenvector/target pair, non-finite phase sample, or
+    /// non-finite Frobenius-energy input.
     pub const NONFINITE_ENTRY_PENALTY: f64 = 1.0;
 
     /// Construct a validated L16 closure controller from [`L16ControllerParams`].
@@ -408,13 +408,14 @@ impl L16Controller {
     /// indexing, not exact shape validation). It sums squared alignment error,
     /// `1 - clamp(R, 0, 1)`, sine/cosine phase variance over finite phase lanes,
     /// `max(0, 0.72 - p_h1)`, and `0.01 * max(0, h_frob)`, then floors at zero.
-    /// Every non-finite `(eigvecs, phi_target)` pair, overflowing squared
-    /// alignment difference, non-finite phase lane in `theta`, or non-finite
-    /// `h_frob` fails closed by adding [`Self::NONFINITE_ENTRY_PENALTY`] (`1.0`)
-    /// per corrupted entry instead of scoring as zero error. Non-finite
-    /// `r_global` and `p_h1` fail closed to `r = 0.0` and `h1_deficit = 0.72`.
-    /// If summing finite terms overflows `f64`, the full path saturates to
-    /// `f64::MAX`.
+    /// Every non-finite `(eigvecs, phi_target)` pair, non-finite phase lane in
+    /// `theta`, or non-finite `h_frob` fails closed by adding
+    /// [`Self::NONFINITE_ENTRY_PENALTY`] (`1.0`) per corrupted entry instead of
+    /// scoring as zero error. Non-finite `r_global` and `p_h1` fail closed to
+    /// `r = 0.0` and `h1_deficit = 0.72`. A finite misalignment whose square, or
+    /// whose sum with the other terms, overflows `f64` saturates the full path
+    /// to `f64::MAX`, so a larger finite misalignment never scores lower than a
+    /// smaller one.
     ///
     /// Empty matrices or zero column counts use a fallback consisting of
     /// `1 - clamp(R, 0, 1)`, the H1 deficit, and `NONFINITE_ENTRY_PENALTY` for
@@ -464,8 +465,10 @@ impl L16Controller {
 
         // Alignment error: Frobenius squared norm of (eigvecs - phi_target) using each
         // matrix's actual column-major row stride so differing row counts or self.n < stride
-        // never mis-index across columns. Non-finite or overflowing entries fail closed with
-        // NONFINITE_ENTRY_PENALTY instead of reading as zero error.
+        // never mis-index across columns. Non-finite entries fail closed with
+        // NONFINITE_ENTRY_PENALTY instead of reading as zero error. The square of a finite
+        // difference may overflow to infinity; it is kept, so the total saturates to f64::MAX
+        // below and the score stays monotone in the misalignment.
         let k = eigvecs_cols.min(phi_cols);
         let ev_stride = eigvecs.len() / eigvecs_cols;
         let pt_stride = phi_target.len() / phi_cols;
@@ -477,12 +480,7 @@ impl L16Controller {
                 let pt = phi_target[col * pt_stride + row];
                 if ev.is_finite() && pt.is_finite() {
                     let diff = ev - pt;
-                    let sq = diff * diff;
-                    alignment_err += if sq.is_finite() {
-                        sq
-                    } else {
-                        Self::NONFINITE_ENTRY_PENALTY
-                    };
+                    alignment_err += diff * diff;
                 } else {
                     alignment_err += Self::NONFINITE_ENTRY_PENALTY;
                 }
@@ -1097,7 +1095,7 @@ mod tests {
             "non-finite h_frob must incur bounded penalty 1.0, got {nan_hfrob}"
         );
 
-        // Overflowing finite difference (1e200 - (-1e200))^2 fails closed to bounded penalty 1.0.
+        // Overflowing finite difference (1e200 - (-1e200))^2 saturates the score to f64::MAX.
         let overflow_sq = ctrl.compute_h_rec(
             &[0.0, 0.0],
             &[1e200, 0.0, 0.0, 1.0],
@@ -1109,9 +1107,10 @@ mod tests {
             0.0,
         );
         assert!(overflow_sq.is_finite());
-        assert!(
-            (overflow_sq - L16Controller::NONFINITE_ENTRY_PENALTY).abs() < 1e-12,
-            "overflowing alignment square must incur bounded penalty 1.0, got {overflow_sq}"
+        assert_eq!(
+            overflow_sq,
+            f64::MAX,
+            "an overflowing alignment square must saturate, got {overflow_sq}"
         );
 
         // Finite squared terms (each 1e308 < f64::MAX) whose sum overflows f64 saturate to f64::MAX.
@@ -1131,6 +1130,67 @@ mod tests {
         assert!(
             (nan_scalars - 1.72).abs() < 1e-12,
             "non-finite r_global and p_h1 must fail closed to 1.0 + 0.72 = 1.72, got {nan_scalars}"
+        );
+    }
+
+    #[test]
+    fn test_compute_h_rec_never_scores_a_larger_finite_misalignment_lower() {
+        let ctrl = L16Controller::new(2, 0.6, 5, 5, 0.5, 0.5, 1.5);
+        let target = [0.0, 0.0, 0.0, 1.0];
+        let mut previous = 0.0;
+        // The squared difference overflows f64 from about 1.35e154 on.
+        for magnitude in [1e100, 1e150, 1e154, 1.35e154, 1e155, 1e200, 1e300, f64::MAX] {
+            let h = ctrl.compute_h_rec(
+                &[0.0, 0.0],
+                &[magnitude, 0.0, 0.0, 1.0],
+                2,
+                &target,
+                2,
+                1.0,
+                0.72,
+                0.0,
+            );
+            assert!(
+                h.is_finite(),
+                "h_rec must stay finite at {magnitude:e}, got {h}"
+            );
+            assert!(
+                h >= previous,
+                "misalignment {magnitude:e} scored {h:e}, below the smaller one's {previous:e}"
+            );
+            previous = h;
+        }
+        assert_eq!(previous, f64::MAX);
+    }
+
+    #[test]
+    fn test_refusal_stays_engaged_while_misalignment_grows_past_f64_range() {
+        let mut ctrl = L16Controller::new(2, 0.6, 5, 3, 0.5, 0.5, 1.5);
+        let target = [0.0, 0.0, 0.0, 1.0];
+        let costs = L16CostInputs {
+            p_h1: 0.72,
+            ..L16CostInputs::default()
+        };
+        let mut last = None;
+        // h_rec rises 1e100, 1e200, 1e300, then the last square overflows f64.
+        for magnitude in [1e50, 1e100, 1e150, 1e200] {
+            last = Some(ctrl.step(
+                &[0.0, 0.0],
+                &[magnitude, 0.0, 0.0, 1.0],
+                2,
+                &target,
+                2,
+                1.0,
+                0.8,
+                &costs,
+                0.01,
+            ));
+        }
+        let last = last.expect("four steps ran");
+        assert_eq!(last.h_rec, f64::MAX);
+        assert!(
+            last.refusal,
+            "refusal must stay engaged while h_rec keeps rising past the f64 range"
         );
     }
 }
