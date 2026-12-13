@@ -7,7 +7,10 @@ research collaboration and federated learning with differential privacy.
 
 **Module:** `src/fluctara/api/v1/research.py` **Prefix:** `/api/v1/research`
 
-All endpoints are ORM-backed via `ORMResearchStore`.
+The signed-in account that creates a study owns it. Supplying another
+investigator's `pi_id` does not transfer ownership. Use that same account
+to read or update the study, its participants and measurements. A foreign
+study or participant ID returns the same 404 as an unknown ID.
 
 Institution and researcher records are shared across signed-in accounts.
 Use a directory contact for `irb_contact`. The supplied ORCID and role describe
@@ -43,8 +46,8 @@ limits below. Study statistics and exports include every matching record.
 | POST   | `/studies`                   | `StudyRequest`         | Create a new study. Accepts title, principal investigator ID, institution ID, optional template ID, and target enrollment. |
 | GET    | `/studies`                   | ---                    | List up to 50 owned studies matching the optional `status`. |
 | GET    | `/studies/{study_id}`        | ---                    | Retrieve a study by ID. Returns 404 if not found.                                                                          |
-| POST   | `/studies/{study_id}/status` | `StatusAdvanceRequest` | Advance the study lifecycle status. Returns 400 if the transition is invalid or the study is not found.                    |
-| POST   | `/studies/{study_id}/irb`    | `IRBRequest`           | Attach IRB approval to a study. Accepts protocol number, approved date, and expiry date.                                   |
+| POST   | `/studies/{study_id}/status` | `StatusAdvanceRequest` | Set a status label without enforcing a transition order. Missing or foreign studies return 404.                    |
+| POST   | `/studies/{study_id}/irb`    | `IRBRequest`           | Record the reported IRB details. Accepts protocol number, approved date, and expiry date.                                   |
 | GET    | `/studies/{study_id}/irb`    | ---                    | Read the latest reported protocol number and dates. Returns 404 if the owner has no record for this study. |
 
 ### Participants
@@ -53,7 +56,7 @@ limits below. Study statistics and exports include every matching record.
 |--------|------------------------------------------------|-----------------------|--------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/studies/{study_id}/participants`             | `EnrollRequest`       | Enroll a participant in a study. Accepts an optional demographic group designation.                                            |
 | GET    | `/studies/{study_id}/participants`             | ---                   | List up to 100 registrations in this study, including withdrawn participants. |
-| POST   | `/participants/{participant_id}/withdraw`      | ---                   | Withdraw a participant from their study. Updates status and records the withdrawal timestamp.                                  |
+| POST   | `/participants/{participant_id}/withdraw`      | ---                   | Mark the participant as withdrawn. Prior observations remain in the study and its data export.                                  |
 | POST   | `/participants/{participant_id}/adverse-event` | `AdverseEventRequest` | Record an adverse event for a participant with a description and a required severity (`mild`, `moderate`, `severe`, `urgent_help_suggested`); 422 otherwise. |
 
 ### Data Collection & Analysis

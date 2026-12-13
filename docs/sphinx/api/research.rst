@@ -10,7 +10,10 @@ Research Management
 **Module:** ``src/fluctara/api/v1/research.py``
 **Prefix:** ``/api/v1/research``
 
-All endpoints are ORM-backed via ``ORMResearchStore``.
+The signed-in account that creates a study owns it. Supplying another
+investigator's ``pi_id`` does not transfer ownership. Use that same account
+to read or update the study, its participants and measurements. A foreign
+study or participant ID returns the same 404 as an unknown ID.
 
 Institution and researcher records are shared across signed-in accounts.
 Use a directory contact for ``irb_contact``. The supplied ORCID and role describe
@@ -87,12 +90,12 @@ Studies
    * - POST
      - ``/studies/{study_id}/status``
      - ``StatusAdvanceRequest``
-     - Advance the study lifecycle status. Returns 400 if the
-       transition is invalid or the study is not found.
+     - Set a status label without enforcing a transition order.
+       Missing or foreign studies return 404.
    * - POST
      - ``/studies/{study_id}/irb``
      - ``IRBRequest``
-     - Attach IRB approval to a study. Accepts protocol number,
+     - Record the reported IRB details. Accepts protocol number,
        approved date, and expiry date.
    * - GET
      - ``/studies/{study_id}/irb``
@@ -124,8 +127,8 @@ Participants
    * - POST
      - ``/participants/{participant_id}/withdraw``
      - ---
-     - Withdraw a participant from their study. Updates status and
-       records the withdrawal timestamp.
+     - Mark the participant as withdrawn. Prior observations remain
+       in the study and its data export.
    * - POST
      - ``/participants/{participant_id}/adverse-event``
      - ``AdverseEventRequest``

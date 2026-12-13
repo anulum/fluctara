@@ -28,47 +28,44 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
-from fluctara.platform.auth import create_token
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.research.orm_store import ORMResearchStore
-from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/research"
 
 
-def _client(db_url: str, user_id: str) -> TestClient:
-    init_db(db_url)
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
-    return c
-
-
-def _as(user_id: str) -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
-    return c
-
-
 @pytest.fixture(scope="module")
-def db_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+def alice(app: FastAPI, tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
+    """Give the investigator a module-local database and a dedicated client."""
     db_path = tmp_path_factory.mktemp("research-authz") / "research.sqlite"
-    return sqlite_url_for_path(db_path)
-
-
-@pytest.fixture(scope="module")
-def alice(db_url: str) -> Iterator[TestClient]:
-    c = _client(db_url, "alice")
+    init_db(sqlite_url_for_path(db_path))
+    client = TestClient(app)
+    client.headers["Authorization"] = f"Bearer {create_token('alice', get_auth_secret())}"
     try:
-        yield c
+        yield client
     finally:
-        c.close()
+        client.close()
+
+
+@pytest.fixture
+def bob(app: FastAPI) -> Iterator[TestClient]:
+    """Send the second account's requests through the same application with fresh headers."""
+    client = TestClient(app)
+    client.headers["Authorization"] = f"Bearer {create_token('bob', get_auth_secret())}"
+    try:
+        yield client
+    finally:
+        client.close()
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(alice: TestClient) -> None:
+    """Clear only research records after the module database has been initialised."""
     db = get_session()
     try:
         db.query(GenericStore).filter(GenericStore.engine == "research").delete()
@@ -78,6 +75,7 @@ def reset_state() -> None:
 
 
 def _make_study(caller: TestClient, title: str = "Alice RCT") -> str:
+    """Create a draft attributed to a PI distinct from the signed-in investigator."""
     r = caller.post(
         f"{_BASE}/studies",
         json={"title": title, "pi_id": "dr_who", "institution_id": "mit"},
@@ -87,53 +85,68 @@ def _make_study(caller: TestClient, title: str = "Alice RCT") -> str:
 
 
 def _enrol(caller: TestClient, study_id: str, group: str = "arm_a") -> str:
+    """Enroll a subject and return the identifier assigned by the API."""
     r = caller.post(f"{_BASE}/studies/{study_id}/participants", json={"demographic_group": group})
     assert r.status_code == 200, r.text
     return str(r.json()["participant_id"])
 
 
 class TestStudyOwnerConfinement:
+    """Check study ownership across reads, updates and nested resources."""
+
     def test_owner_is_the_token_not_the_body_pi_id(self, alice: TestClient) -> None:
+        """Keep the authenticated owner distinct from the attributed investigator."""
         sid = _make_study(alice)
         body = alice.get(f"{_BASE}/studies/{sid}").json()
         # pi_id is retained as attribution metadata; the owner is the caller.
         assert body["pi_id"] == "dr_who"
         assert body["owner_id"] == "alice"
 
-    def test_outsider_cannot_read_a_foreign_study(self, alice: TestClient) -> None:
+    def test_outsider_cannot_read_a_foreign_study(self, alice: TestClient, bob: TestClient) -> None:
+        """Return 404 when another investigator requests a private study."""
         sid = _make_study(alice)
-        assert _as("bob").get(f"{_BASE}/studies/{sid}").status_code == 404
+        assert bob.get(f"{_BASE}/studies/{sid}").status_code == 404
 
-    def test_foreign_study_matches_a_genuinely_missing_one(self, alice: TestClient) -> None:
+    def test_foreign_study_matches_a_genuinely_missing_one(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Compare both the status and body for foreign and missing study IDs."""
         sid = _make_study(alice)
-        bob = _as("bob")
         foreign = bob.get(f"{_BASE}/studies/{sid}")
         missing = bob.get(f"{_BASE}/studies/does_not_exist")
         assert foreign.status_code == missing.status_code == 404
         assert foreign.json() == missing.json()
 
-    def test_listing_is_scoped_to_the_caller(self, alice: TestClient) -> None:
+    def test_listing_is_scoped_to_the_caller(self, alice: TestClient, bob: TestClient) -> None:
+        """Omit another investigator's titles from the study listing."""
         _make_study(alice, "Alice private RCT")
-        titles = [s["title"] for s in _as("bob").get(f"{_BASE}/studies").json()["studies"]]
+        titles = [s["title"] for s in bob.get(f"{_BASE}/studies").json()["studies"]]
         assert titles == []
 
-    def test_status_filter_stays_within_the_caller(self, alice: TestClient) -> None:
+    def test_status_filter_stays_within_the_caller(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Keep filtered draft listings scoped to the current account."""
         _make_study(alice)
         assert alice.get(f"{_BASE}/studies?status=draft").json()["studies"]
-        assert _as("bob").get(f"{_BASE}/studies?status=draft").json()["studies"] == []
+        assert bob.get(f"{_BASE}/studies?status=draft").json()["studies"] == []
 
-    def test_outsider_cannot_read_foreign_study_subresources(self, alice: TestClient) -> None:
+    def test_outsider_cannot_read_foreign_study_subresources(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Apply study ownership to the roster, data, statistics and export."""
         sid = _make_study(alice)
         _enrol(alice, sid)
-        bob = _as("bob")
         assert bob.get(f"{_BASE}/studies/{sid}/participants").status_code == 404
         assert bob.get(f"{_BASE}/studies/{sid}/data").status_code == 404
         assert bob.get(f"{_BASE}/studies/{sid}/statistics").status_code == 404
         assert bob.get(f"{_BASE}/studies/{sid}/export").status_code == 404
 
-    def test_outsider_cannot_mutate_a_foreign_study(self, alice: TestClient) -> None:
+    def test_outsider_cannot_mutate_a_foreign_study(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Refuse changes by another account and read back the original draft and roster."""
         sid = _make_study(alice)
-        bob = _as("bob")
         assert (
             bob.post(f"{_BASE}/studies/{sid}/status", json={"new_status": "active"}).status_code
             == 404
@@ -171,6 +184,7 @@ class TestStudyOwnerConfinement:
         assert alice.get(f"{_BASE}/studies/{sid}/participants").json()["participants"] == []
 
     def test_owner_reads_and_drives_own_study(self, alice: TestClient) -> None:
+        """Follow a draft through activation, enrollment, recording and export."""
         sid = _make_study(alice)
         pid = _enrol(alice, sid)
         assert (
@@ -193,6 +207,7 @@ class TestStudyOwnerConfinement:
     def test_owner_sets_irb_on_own_study(self, alice: TestClient) -> None:
         """Return both approval dates alongside the study and protocol identifiers."""
         sid = _make_study(alice)
+        assert alice.get(f"{_BASE}/studies/{sid}/irb").status_code == 404
         r = alice.post(
             f"{_BASE}/studies/{sid}/irb",
             json={
@@ -212,29 +227,35 @@ class TestStudyOwnerConfinement:
 
 
 class TestParticipantOwnerConfinement:
-    def test_outsider_cannot_withdraw_a_foreign_participant(self, alice: TestClient) -> None:
+    """Check how participant operations use the owning investigator's identity."""
+
+    def test_outsider_cannot_withdraw_a_foreign_participant(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Give identical responses for unknown and foreign withdrawal requests."""
         sid = _make_study(alice)
         pid = _enrol(alice, sid)
-        bob = _as("bob")
         foreign = bob.post(f"{_BASE}/participants/{pid}/withdraw")
         missing = bob.post(f"{_BASE}/participants/does_not_exist/withdraw")
         assert foreign.status_code == missing.status_code == 404
         assert foreign.json() == missing.json()
 
-    def test_outsider_cannot_report_ae_on_a_foreign_participant(self, alice: TestClient) -> None:
+    def test_outsider_cannot_report_ae_on_a_foreign_participant(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Refuse an event submitted by someone outside the participant's study."""
         sid = _make_study(alice)
         pid = _enrol(alice, sid)
         assert (
-            _as("bob")
-            .post(
+            bob.post(
                 f"{_BASE}/participants/{pid}/adverse-event",
                 json={"description": "tamper", "severity": "severe"},
-            )
-            .status_code
+            ).status_code
             == 404
         )
 
     def test_owner_withdraws_and_reports_ae(self, alice: TestClient) -> None:
+        """Associate a post-withdrawal event with the participant's original study."""
         sid = _make_study(alice)
         pid = _enrol(alice, sid)
         wd = alice.post(f"{_BASE}/participants/{pid}/withdraw")
@@ -268,41 +289,54 @@ class TestParticipantOwnerConfinement:
 
 
 class TestPublicationsAndDashboardScoping:
-    def test_publications_are_scoped_to_the_caller(self, alice: TestClient) -> None:
+    """Check account boundaries for aggregate views of research activity."""
+
+    def test_publications_are_scoped_to_the_caller(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Keep publications private with and without a study filter."""
         sid = _make_study(alice)
         alice.post(f"{_BASE}/studies/{sid}/publications", json={"title": "Alice paper"})
         assert alice.get(f"{_BASE}/publications").json()["publications"]
-        bob = _as("bob")
         # Neither the unfiltered listing nor a guessed study_id leaks alice's work.
         assert bob.get(f"{_BASE}/publications").json()["publications"] == []
         assert bob.get(f"{_BASE}/publications?study_id={sid}").json()["publications"] == []
 
-    def test_dashboard_is_scoped_to_the_caller(self, alice: TestClient) -> None:
+    def test_dashboard_is_scoped_to_the_caller(self, alice: TestClient, bob: TestClient) -> None:
+        """Count only studies owned by the account requesting the dashboard."""
         _make_study(alice)
         assert alice.get(f"{_BASE}/dashboard").json()["total_studies"] == 1
-        assert _as("bob").get(f"{_BASE}/dashboard").json()["total_studies"] == 0
+        assert bob.get(f"{_BASE}/dashboard").json()["total_studies"] == 0
 
 
 class TestSharedReferenceDirectory:
-    def test_institution_and_researcher_directory_is_shared(self, alice: TestClient) -> None:
+    """Verify which directory records investigators share across accounts."""
+
+    def test_institution_and_researcher_directory_is_shared(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Read the institution and researcher contact from a second account."""
         alice.post(f"{_BASE}/institutions", json={"name": "MIT", "country": "US"})
         alice.post(
             f"{_BASE}/researchers",
             json={"name": "Dr A", "email": "a@mit.edu", "institution_id": "mit"},
         )
-        bob = _as("bob")
         institutions = bob.get(f"{_BASE}/institutions").json()["institutions"]
         researchers = bob.get(f"{_BASE}/researchers").json()["researchers"]
         assert any(i["name"] == "MIT" for i in institutions)
         assert any(r["email"] == "a@mit.edu" for r in researchers)
 
     def test_templates_are_shared_reference(self, alice: TestClient) -> None:
+        """List protocol templates and distinguish an unknown template ID."""
         listing = alice.get(f"{_BASE}/templates")
         assert listing.status_code == 200
         assert isinstance(listing.json()["templates"], list)
         assert alice.get(f"{_BASE}/templates/nope").status_code == 404
 
-    def test_seeded_template_is_readable_by_any_caller(self, alice: TestClient) -> None:
+    def test_seeded_template_is_readable_by_any_caller(
+        self, alice: TestClient, bob: TestClient
+    ) -> None:
+        """Read the same stored template through both investigator clients."""
         # Protocol templates are system-provided reference content (there is no
         # create route); a seeded template reads back for any authenticated caller.
         db = get_session()
@@ -315,19 +349,25 @@ class TestSharedReferenceDirectory:
         got = alice.get(f"{_BASE}/templates/tmpl_rct")
         assert got.status_code == 200
         assert got.json()["template_id"] == "tmpl_rct"
-        assert _as("bob").get(f"{_BASE}/templates/tmpl_rct").json()["name"] == "RCT"
+        assert bob.get(f"{_BASE}/templates/tmpl_rct").json()["name"] == "RCT"
 
 
 class TestAuth:
-    def test_scoped_routes_require_authentication(self) -> None:
-        anon = TestClient(create_app())
-        for method, path in (
-            ("post", f"{_BASE}/studies"),
-            ("get", f"{_BASE}/studies"),
-            ("get", f"{_BASE}/studies/x"),
-            ("post", f"{_BASE}/participants/x/withdraw"),
-            ("get", f"{_BASE}/publications"),
-            ("get", f"{_BASE}/dashboard"),
-        ):
-            resp = anon.post(path, json={}) if method == "post" else anon.get(path)
-            assert resp.status_code == 401, f"{method} {path} -> {resp.status_code}"
+    """Check authentication for study resources and aggregate views."""
+
+    def test_scoped_routes_require_authentication(self, app: FastAPI) -> None:
+        """Require credentials for the scoped read and write operations."""
+        anon = TestClient(app)
+        try:
+            for method, path in (
+                ("post", f"{_BASE}/studies"),
+                ("get", f"{_BASE}/studies"),
+                ("get", f"{_BASE}/studies/x"),
+                ("post", f"{_BASE}/participants/x/withdraw"),
+                ("get", f"{_BASE}/publications"),
+                ("get", f"{_BASE}/dashboard"),
+            ):
+                resp = anon.post(path, json={}) if method == "post" else anon.get(path)
+                assert resp.status_code == 401, f"{method} {path} -> {resp.status_code}"
+        finally:
+            anon.close()

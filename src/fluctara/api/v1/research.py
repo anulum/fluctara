@@ -50,6 +50,7 @@ router.include_router(bids_router)
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMResearchStore:
+    """Bind the research store to the database session for this request."""
     return ORMResearchStore(db=db)
 
 
@@ -72,6 +73,8 @@ def _require_participant(
 
 
 class InstitutionRequest(BaseModel):
+    """Register a shared directory entry with optional IRB name and contact details."""
+
     name: str
     country: str
     irb_name: str = ""
@@ -79,6 +82,8 @@ class InstitutionRequest(BaseModel):
 
 
 class ResearcherRequest(BaseModel):
+    """Register a researcher whose role and ORCID describe attribution only."""
+
     name: str
     email: str
     institution_id: str
@@ -87,6 +92,8 @@ class ResearcherRequest(BaseModel):
 
 
 class StudyRequest(BaseModel):
+    """Describe a draft study, its investigator, optional template and enrollment target."""
+
     title: str
     pi_id: str
     institution_id: str
@@ -95,25 +102,35 @@ class StudyRequest(BaseModel):
 
 
 class StatusAdvanceRequest(BaseModel):
+    """Supply the status label to store on a study owned by the caller."""
+
     new_status: str
 
 
 class IRBRequest(BaseModel):
+    """Report the protocol number and retain approved_date and expiry_date as supplied."""
+
     protocol_number: str
     approved_date: str
     expiry_date: str
 
 
 class EnrollRequest(BaseModel):
+    """Supply a demographic group for a new subject or leave it empty for the default group."""
+
     demographic_group: str = ""
 
 
 class AdverseEventRequest(BaseModel):
+    """Describe an event with a required severity label selected by the reporter."""
+
     description: str
     severity: AdverseSeverity
 
 
 class DataPointRequest(BaseModel):
+    """Record a finite measurement and retain quality_score from 0 to 1 inclusive."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     participant_id: str
     metric: str
@@ -122,6 +139,8 @@ class DataPointRequest(BaseModel):
 
 
 class PublicationRequest(BaseModel):
+    """Link a title and optional journal, DOI and PubMed ID to a study."""
+
     title: str
     journal: str = ""
     doi: str = ""
@@ -141,6 +160,7 @@ def register_institution(req: InstitutionRequest, eng: ORMResearchStore = Depend
 
 @router.get("/institutions")
 def list_institutions(eng: ORMResearchStore = Depends(_engine)) -> Any:
+    """List the latest 100 institutions in the shared directory."""
     return {"institutions": eng.list_institutions()}
 
 
@@ -198,6 +218,7 @@ def get_study(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Read an owned study or return 404 for a missing or foreign study."""
     return _require_study(eng, study_id, user_id)
 
 
@@ -208,6 +229,7 @@ def advance_status(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Set a status label without enforcing order. Missing or foreign studies return 404."""
     s = eng.advance_status(study_id, req.new_status, user_id=user_id)
     if not s:
         raise HTTPException(404, "Study not found")
@@ -253,6 +275,7 @@ def enroll_participant(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Enroll a subject in an owned study using the supplied group or the default group."""
     _require_study(eng, study_id, user_id)
     return eng.add_participant(
         study_id,
@@ -280,6 +303,7 @@ def withdraw(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Mark an owned participant as withdrawn while retaining their recorded observations."""
     result = eng.withdraw_participant(participant_id, user_id=user_id)
     if not result:
         raise HTTPException(404, "Participant not found")
@@ -293,6 +317,7 @@ def adverse_event(
     user_id: str = Depends(get_current_user_id),
     eng: ORMResearchStore = Depends(_engine),
 ) -> Any:
+    """Record a reported event under the study of a participant owned by the caller."""
     participant = _require_participant(eng, participant_id, user_id)
     return eng.record_adverse_event(
         participant_id,
@@ -395,11 +420,13 @@ def list_publications(
 
 @router.get("/templates")
 def list_templates(eng: ORMResearchStore = Depends(_engine)) -> Any:
+    """List up to 50 stored study templates shared by signed-in accounts."""
     return {"templates": eng.list_templates()}
 
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str, eng: ORMResearchStore = Depends(_engine)) -> Any:
+    """Read a shared study template by ID or return 404 when it is absent."""
     t = eng.get_template(template_id)
     if not t:
         raise HTTPException(404, "Template not found")
