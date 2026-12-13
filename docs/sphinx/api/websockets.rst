@@ -9,7 +9,7 @@
 WebSocket Endpoints
 ===================
 
-Fluctara exposes 10 WebSocket endpoints for real-time streaming. All
+The table lists ten WebSocket endpoints for real-time streaming. All
 endpoints follow the same connection pattern:
 
 1. Client opens a WebSocket connection to the endpoint path.
@@ -62,6 +62,34 @@ actions.
    * - ``/ws/cymatics``
      - ``cymatics.py``
      - Cymatics pattern streaming
+
+Compatibility sockets
+---------------------
+
+The compatibility sockets retain settings by signed-in account and
+optional client ID in the server process. Reconnecting with the same
+account and ID reuses the state. Disconnecting does not delete it.
+
+- ``/ws/biometrics`` and ``/ws/simulate-biometrics`` accept ``update`` or
+  ``biometric_update``. Simulation uses the ID ``simulate`` by default.
+- ``/ws/adaptation`` accepts ``sample`` or ``biometric_update`` for the
+  same readings. Both interfaces accept a ``data`` or ``biometrics``
+  object. Send ``coherence`` and ``stress_index`` as numbers from 0 to 1.
+  An invalid value rejects the entire update.
+- ``/ws/audio`` manages playback settings. For ``play_chakra``, supply
+  an integer ID or an integer string. Booleans and fractions are invalid.
+- Each of these four paths also accepts a ``/{client_id}`` suffix.
+  The literal ``/ws/audio/sessions`` and ``/ws/connections`` list counts
+  of retained sessions for the caller, including disconnected sessions.
+
+Readings and audio biofeedback require the separate ``PUR-BIOMETRIC``
+choice. Withdrawal drops the readings and derived adaptation but preserves
+timing and audio settings.
+
+Send a JSON text object with a string ``action`` or the legacy ``type``.
+All numbers must be finite, including nested settings. Malformed frames
+return an error without closing the connection. Send ``ping`` to check
+the connection or ``status`` to read the retained state.
 
 Handshake Origin
 ----------------
