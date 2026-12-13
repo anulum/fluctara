@@ -969,6 +969,12 @@ when rounded to 32-bit floating point. Invalid numeric input raises
 ``ValueError`` and leaves any existing recording unchanged. The reader
 rejects an interval that would yield an infinite sampling rate.
 
+The reader multiplies each sample by its channel resolution and keeps
+the declared unit. An empty resolution field means 1. For example, a
+stored value of 12 with resolution 0.5 gives 6 in that channel's unit.
+The reader rejects missing fields, nonpositive or nonfinite resolutions,
+overflow and nonzero samples that would become zero.
+
 BrainVision channel numbers determine sample order even if the header
 lists them out of order. Each number from 1 through the channel count
 must appear once. The writer encodes commas in channel names and marker

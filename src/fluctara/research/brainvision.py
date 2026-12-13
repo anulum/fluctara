@@ -203,14 +203,17 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
     -------
     tuple[list[str], float, list[list[float]]]
         Channel names in numeric column order with commas restored, the sampling
-        rate in hertz and the sample-major value matrix.
+        rate in hertz and the sample-major matrix in each channel's declared
+        unit. Each stored value is multiplied by its channel resolution
+        (default 1 for an empty field).
 
     Raises
     ------
     ValueError
-        When the header magic, format, orientation, channel count, interval or file
+        When the header magic, format, orientation, channel count, resolution, interval or file
         references are missing or wrong, a referenced file is absent, the marker header
-        is malformed, or the binary payload is empty, misaligned or not finite.
+        is malformed, or the binary payload is empty, misaligned or not finite,
+        or scaling overflows or rounds a nonzero sample to zero.
     """
     text = vhdr_file.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -223,7 +226,7 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
     n_channels = 0
     sampling_interval_us = 0.0
     binary_format = ""
-    labels: dict[str, str] = {}
+    labels: dict[str, tuple[str, float]] = {}
     section = ""
     for raw_line in lines[1:]:
         line = raw_line.strip()
@@ -253,7 +256,13 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
         elif section == "Channel Infos" and key.startswith("Ch"):
             if key in labels:
                 raise ValueError("Duplicate BrainVision channel number.")
-            labels[key] = val.partition(",")[0].replace(r"\1", ",")
+            fields = val.split(",", 3)
+            if len(fields) < 3 or not fields[0].strip():
+                raise ValueError("Missing BrainVision channel name or resolution field.")
+            resolution = float(fields[2] or "1")
+            if not math.isfinite(resolution) or resolution <= 0:
+                raise ValueError("BrainVision channel resolution must be finite and positive.")
+            labels[key] = fields[0].replace(r"\1", ","), resolution
 
     if (
         data_format != "BINARY"
@@ -270,12 +279,15 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
         raise ValueError("Unsupported or malformed BrainVision header.")
 
     try:
-        channels = [labels[f"Ch{index}"] for index in range(1, n_channels + 1)]
+        ordered = [labels[f"Ch{index}"] for index in range(1, n_channels + 1)]
     except KeyError as exc:
         raise ValueError(
             "BrainVision channel numbers must run from 1 to NumberOfChannels."
         ) from exc
 
+    channels = [name for name, _ in ordered]
+    scales = [factor for _, factor in ordered]
+    calibrate = any(factor != 1.0 for factor in scales)
     data_path = vhdr_file.parent / data_file_name
     marker_path = vhdr_file.parent / marker_file_name
     if not data_path.is_file():
@@ -295,7 +307,13 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
             for row in frame.iter_unpack(block):
                 if not all(map(math.isfinite, row)):
                     raise ValueError("BrainVision binary payload contains non-finite samples.")
-                rows.append(list(row))
+                values = list(row)
+                if calibrate:
+                    for index, factor in enumerate(scales):
+                        values[index] *= factor
+                        if not math.isfinite(values[index]) or (row[index] and not values[index]):
+                            raise ValueError("BrainVision sample cannot be scaled without loss.")
+                rows.append(values)
     if not rows:
         raise ValueError("BrainVision binary payload length is empty or misaligned.")
     return channels, 1_000_000.0 / sampling_interval_us, rows
