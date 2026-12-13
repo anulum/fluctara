@@ -598,3 +598,10 @@ before writing any file. A nonzero value must remain finite and nonzero
 when rounded to 32-bit floating point. Invalid numeric input raises
 `ValueError` and leaves any existing recording unchanged. The reader
 rejects an interval that would yield an infinite sampling rate.
+
+BrainVision channel numbers determine sample order even if the header
+lists them out of order. Each number from 1 through the channel count
+must appear once. The writer encodes commas in channel names and marker
+descriptions as `\1`. The reader restores commas in channel names.
+Use printable labels without a literal `\1` and keep commas out of units.
+The file stem must be a printable name without directory components.

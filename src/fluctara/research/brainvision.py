@@ -22,6 +22,13 @@ from pathlib import Path
 from fluctara.research.bids_model import BidsChannelSpec, BidsEventRecord
 
 
+def _encode_label(value: str, *, allow_comma: bool = True) -> str:
+    """Encode commas in channel names and marker descriptions without losing literal text."""
+    if not value.isprintable() or r"\1" in value or (not allow_comma and "," in value):
+        raise ValueError("BrainVision cannot represent this label unambiguously.")
+    return value.replace(",", r"\1")
+
+
 def write_brainvision_eeg(
     eeg_dir: Path,
     stem: str,
@@ -35,7 +42,10 @@ def write_brainvision_eeg(
 
     The marker file starts with one ``New Segment`` marker at the first sample and no
     acquisition date, so no clock time reaches the dataset. Events follow, ordered by
-    onset, as ``Stimulus`` markers.
+    onset, as ``Stimulus`` markers. Commas in channel names and marker descriptions
+    use the BrainVision comma placeholder. Literal placeholders, nonprintable
+    labels and commas in units are refused before writing. The file stem must
+    be a printable name without directory components.
 
     Parameters
     ----------
@@ -77,6 +87,7 @@ def write_brainvision_eeg(
     if not samples_uv:
         raise ValueError("BrainVision export requires at least one sample row.")
 
+    _sibling_file_name(stem, "stem")
     eeg_file = eeg_dir / f"{stem}_eeg.eeg"
     vhdr_file = eeg_dir / f"{stem}_eeg.vhdr"
     vmrk_file = eeg_dir / f"{stem}_eeg.vmrk"
@@ -108,8 +119,9 @@ def write_brainvision_eeg(
         "[Channel Infos]",
     ]
     for idx, ch in enumerate(channels, start=1):
-        unit = ch.units if ch.units else "uV"
-        vhdr_lines.append(f"Ch{idx}={ch.name},,1,{unit}")
+        name = _encode_label(ch.name)
+        unit = _encode_label(ch.units or "uV", allow_comma=False)
+        vhdr_lines.append(f"Ch{idx}={name},,1,{unit}")
 
     vmrk_lines = [
         "Brain Vision Data Exchange Marker File, Version 1.0",
@@ -128,7 +140,7 @@ def write_brainvision_eeg(
             dur_pts = max(1, round(ev.duration_s * sampling_frequency_hz))
         except OverflowError as exc:
             raise ValueError("BrainVision marker timing exceeds the numeric range.") from exc
-        desc = ev.trial_type.replace(",", ";")
+        desc = _encode_label(ev.trial_type)
         vmrk_lines.append(f"Mk{idx}=Stimulus,{desc},{pos_1based},{dur_pts},0")
 
     frame = struct.Struct(f"<{n_channels}f")
@@ -172,9 +184,9 @@ def _sibling_file_name(value: str, key: str) -> str:
     Raises
     ------
     ValueError
-        When the value is empty, ``.`` or ``..``, or carries any path component.
+        When the value is nonprintable, empty, ``.`` or ``..``, or carries any path component.
     """
-    if value in {"", ".", ".."} or "/" in value or "\\" in value:
+    if not value.isprintable() or value in {"", ".", ".."} or "/" in value or "\\" in value:
         raise ValueError(f"BrainVision {key} must name a file beside the header, got {value!r}.")
     return value
 
@@ -190,7 +202,8 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
     Returns
     -------
     tuple[list[str], float, list[list[float]]]
-        Channel names, sampling rate in hertz, and the sample-major value matrix.
+        Channel names in numeric column order with commas restored, the sampling
+        rate in hertz and the sample-major value matrix.
 
     Raises
     ------
@@ -210,7 +223,7 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
     n_channels = 0
     sampling_interval_us = 0.0
     binary_format = ""
-    channels: list[str] = []
+    labels: dict[str, str] = {}
     section = ""
     for raw_line in lines[1:]:
         line = raw_line.strip()
@@ -238,14 +251,16 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
         elif section == "Binary Infos" and key == "BinaryFormat":
             binary_format = val
         elif section == "Channel Infos" and key.startswith("Ch"):
-            channels.append(val.split(",", 1)[0])
+            if key in labels:
+                raise ValueError("Duplicate BrainVision channel number.")
+            labels[key] = val.partition(",")[0].replace(r"\1", ",")
 
     if (
         data_format != "BINARY"
         or data_orientation != "MULTIPLEXED"
         or binary_format != "IEEE_FLOAT_32"
         or n_channels <= 0
-        or len(channels) != n_channels
+        or len(labels) != n_channels
         or not math.isfinite(sampling_interval_us)
         or sampling_interval_us <= 0
         or not math.isfinite(1_000_000.0 / sampling_interval_us)
@@ -253,6 +268,13 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
         or not marker_file_name
     ):
         raise ValueError("Unsupported or malformed BrainVision header.")
+
+    try:
+        channels = [labels[f"Ch{index}"] for index in range(1, n_channels + 1)]
+    except KeyError as exc:
+        raise ValueError(
+            "BrainVision channel numbers must run from 1 to NumberOfChannels."
+        ) from exc
 
     data_path = vhdr_file.parent / data_file_name
     marker_path = vhdr_file.parent / marker_file_name
