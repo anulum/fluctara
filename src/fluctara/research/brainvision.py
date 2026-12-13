@@ -47,6 +47,7 @@ def write_brainvision_eeg(
         Ordered channels; their names and units go into the header.
     samples_uv : Sequence[Sequence[float]]
         Sample-major matrix of finite microvolt values, one value per channel.
+        A nonzero value must remain finite and nonzero when rounded to float32.
     sampling_frequency_hz : float
         Positive, finite sampling rate.
     events : Sequence[BidsEventRecord]
@@ -61,8 +62,13 @@ def write_brainvision_eeg(
     ------
     ValueError
         When the rate is not positive and finite, there are no channels or samples, a
-        row does not match the channel count, or a sample is not finite.
+        row does not match the channel count, or the samples, interval or marker
+        positions cannot be represented. Numeric checks precede every file write.
     """
+    try:
+        sampling_frequency_hz = float(sampling_frequency_hz)
+    except OverflowError as exc:
+        raise ValueError("sampling_frequency_hz exceeds the numeric range.") from exc
     if not math.isfinite(sampling_frequency_hz) or sampling_frequency_hz <= 0:
         raise ValueError("sampling_frequency_hz must be positive and finite.")
     n_channels = len(channels)
@@ -75,18 +81,9 @@ def write_brainvision_eeg(
     vhdr_file = eeg_dir / f"{stem}_eeg.vhdr"
     vmrk_file = eeg_dir / f"{stem}_eeg.vmrk"
 
-    flat_values: list[float] = []
-    for row in samples_uv:
-        if len(row) != n_channels:
-            raise ValueError("Each EEG sample row must match channel count.")
-        for val in row:
-            fval = float(val)
-            if not math.isfinite(fval):
-                raise ValueError("BrainVision samples must be finite numbers.")
-            flat_values.append(fval)
-    eeg_file.write_bytes(struct.pack(f"<{len(flat_values)}f", *flat_values))
-
     sampling_interval_us = 1_000_000.0 / sampling_frequency_hz
+    if not math.isfinite(sampling_interval_us) or round(sampling_interval_us, 6) == 0:
+        raise ValueError("sampling_frequency_hz cannot yield a usable BrainVision interval.")
     interval_str = (
         str(int(round(sampling_interval_us)))
         if abs(sampling_interval_us - round(sampling_interval_us)) < 1e-9
@@ -113,7 +110,6 @@ def write_brainvision_eeg(
     for idx, ch in enumerate(channels, start=1):
         unit = ch.units if ch.units else "uV"
         vhdr_lines.append(f"Ch{idx}={ch.name},,1,{unit}")
-    vhdr_file.write_text("\n".join(vhdr_lines) + "\n", encoding="utf-8")
 
     vmrk_lines = [
         "Brain Vision Data Exchange Marker File, Version 1.0",
@@ -127,10 +123,33 @@ def write_brainvision_eeg(
     ]
     sorted_events = sorted(events, key=lambda e: e.onset_s)
     for idx, ev in enumerate(sorted_events, start=2):
-        pos_1based = max(1, int(round(ev.onset_s * sampling_frequency_hz)) + 1)
-        dur_pts = max(1, int(round(ev.duration_s * sampling_frequency_hz)))
+        try:
+            pos_1based = max(1, round(ev.onset_s * sampling_frequency_hz) + 1)
+            dur_pts = max(1, round(ev.duration_s * sampling_frequency_hz))
+        except OverflowError as exc:
+            raise ValueError("BrainVision marker timing exceeds the numeric range.") from exc
         desc = ev.trial_type.replace(",", ";")
         vmrk_lines.append(f"Mk{idx}=Stimulus,{desc},{pos_1based},{dur_pts},0")
+
+    frame = struct.Struct(f"<{n_channels}f")
+    payload = bytearray(frame.size * len(samples_uv))
+    try:
+        for index, row in enumerate(samples_uv):
+            if len(row) != n_channels:
+                raise ValueError("Each EEG sample row must match channel count.")
+            values = list(map(float, row))
+            for value in values:
+                if not math.isfinite(value):
+                    raise ValueError("BrainVision samples must be finite numbers.")
+                # Half the smallest subnormal rounds to zero under ties-to-even.
+                if -(2.0**-150) <= value <= 2.0**-150 and value != 0.0:
+                    raise ValueError("BrainVision sample would round to zero in float32.")
+            frame.pack_into(payload, index * frame.size, *values)
+    except OverflowError as exc:
+        raise ValueError("BrainVision sample exceeds the float32 range.") from exc
+
+    eeg_file.write_bytes(payload)
+    vhdr_file.write_text("\n".join(vhdr_lines) + "\n", encoding="utf-8")
     vmrk_file.write_text("\n".join(vmrk_lines) + "\n", encoding="utf-8")
     return vhdr_file, vmrk_file, eeg_file
 
@@ -229,6 +248,7 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
         or len(channels) != n_channels
         or not math.isfinite(sampling_interval_us)
         or sampling_interval_us <= 0
+        or not math.isfinite(1_000_000.0 / sampling_interval_us)
         or not data_file_name
         or not marker_file_name
     ):
@@ -244,12 +264,16 @@ def read_brainvision_eeg(vhdr_file: Path) -> tuple[list[str], float, list[list[f
     if not vmrk_lines or "Brain Vision Data Exchange Marker File" not in vmrk_lines[0]:
         raise ValueError("Malformed BrainVision marker file header.")
 
-    eeg_bytes = data_path.read_bytes()
-    if not eeg_bytes or len(eeg_bytes) % (4 * n_channels) != 0:
+    frame = struct.Struct(f"<{n_channels}f")
+    rows: list[list[float]] = []
+    with data_path.open("rb") as stream:
+        while block := stream.read(frame.size * 1024):
+            if len(block) % frame.size:
+                raise ValueError("BrainVision binary payload length is empty or misaligned.")
+            for row in frame.iter_unpack(block):
+                if not all(map(math.isfinite, row)):
+                    raise ValueError("BrainVision binary payload contains non-finite samples.")
+                rows.append(list(row))
+    if not rows:
         raise ValueError("BrainVision binary payload length is empty or misaligned.")
-    total_floats = len(eeg_bytes) // 4
-    values = struct.unpack(f"<{total_floats}f", eeg_bytes)
-    if any(not math.isfinite(v) for v in values):
-        raise ValueError("BrainVision binary payload contains non-finite samples.")
-    rows = [list(values[i : i + n_channels]) for i in range(0, total_floats, n_channels)]
     return channels, 1_000_000.0 / sampling_interval_us, rows

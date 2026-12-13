@@ -963,6 +963,12 @@ datasets with HED v8.3.0 event annotations. The responsibilities live in separat
 - An official validator that times out is an error.
 - The marker file carries no acquisition date.
 
+The writer checks sample values, the sampling interval and event positions
+before writing any file. A nonzero value must remain finite and nonzero
+when rounded to 32-bit floating point. Invalid numeric input raises
+``ValueError`` and leaves any existing recording unchanged. The reader
+rejects an interval that would yield an infinite sampling rate.
+
 .. automodule:: fluctara.research.bids_model
    :members:
 

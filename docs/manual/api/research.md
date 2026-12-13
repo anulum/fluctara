@@ -592,3 +592,9 @@ An identified export that would give two participants one label is refused. A pa
 **Multimodal physiological and eye-tracking details.** Continuous physiological and BIDS v1.11.1 eye-tracking streams are written as headerless deterministic `mtime=0` gzipped `*_physio.tsv.gz` files paired with `*_physio.json` sidecars inside `beh/` or `eeg/` (`run` preceding `recording`). Eye-tracking exports declare `PhysioType: "eyetrack"`, lowercase `RecordedEye` (`left`, `right`, or `cyclopean`), required initial columns `timestamp`, `x_coordinate`, and `y_coordinate` (plus optional `pupil_size`), and task-level `StimulusPresentation` in `*_events.json` whenever `SampleCoordinateSystem` is `gaze-on-screen`. Blink-occluded gaze or pupil cells use `"n/a"` and raw ocular video is never persisted.
 
 **BrainVision details.** The marker file carries no acquisition date. The reader refuses a `DataFile` or `MarkerFile` that is not a file beside the header.
+
+The writer checks sample values, the sampling interval and event positions
+before writing any file. A nonzero value must remain finite and nonzero
+when rounded to 32-bit floating point. Invalid numeric input raises
+`ValueError` and leaves any existing recording unchanged. The reader
+rejects an interval that would yield an infinite sampling rate.
