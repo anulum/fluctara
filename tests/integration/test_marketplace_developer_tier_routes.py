@@ -23,16 +23,11 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
 
 import fluctara.api.v1.marketplacecompat as mp_module
-from fluctara.db.deps import get_db
-from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import Base
-from fluctara.platform.auth import create_token
+from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.server import _AUTH_SECRET, create_app
+from tests.marketplace_support import marketplace_database
 
 OPERATOR = "market-operator"
 
@@ -41,13 +36,13 @@ def _client(app: FastAPI, user_id: str | None) -> TestClient:
     """A test client for ``user_id``, or an anonymous one for ``None``."""
     c = TestClient(app)
     if user_id is not None:
-        c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+        c.headers["Authorization"] = f"Bearer {create_token(user_id, get_auth_secret())}"
     return c
 
 
 @pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
-    """One application on its own database file, with one configured operator."""
+def app(app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
+    """Run the shared application on a fresh database file with one configured operator."""
     monkeypatch.setenv(OPERATOR_ENV, OPERATOR)
     for state in (
         mp_module._developers,
@@ -58,24 +53,11 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FastAPI]:
         mp_module._collections,
     ):
         state.clear()
-    engine = create_engine(
-        sqlite_url_for_path(tmp_path / "app.db"), connect_args={"check_same_thread": False}
-    )
-    Base.metadata.create_all(engine)
-    sessions = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-
-    def _db() -> Iterator[Session]:
-        """Yield one session per request on this test's database file."""
-        with sessions() as db:
-            yield db
-
-    application = create_app()
-    application.dependency_overrides[get_db] = _db
     try:
-        yield application
+        with marketplace_database(app, tmp_path):
+            yield app
     finally:
         mp_module._developers.clear()
-        engine.dispose()
 
 
 class TestPersistentRoutes:

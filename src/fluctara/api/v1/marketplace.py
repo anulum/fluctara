@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api/v1/marketplace", tags=["marketplace"])
 
 
 def _engine(db: Session = Depends(get_db)) -> ORMPluginStore:
+    """Bind the marketplace store to the database session for this request."""
     return ORMPluginStore(db=db)
 
 
@@ -32,6 +33,7 @@ _PRIVATE_DEVELOPER_FIELDS = frozenset({"user_id", "total_revenue", "tier_grants"
 
 
 def _public_developer(developer: dict[str, Any]) -> dict[str, Any]:
+    """Copy the public fields while withholding the account, earnings and grant history."""
     return {k: v for k, v in developer.items() if k not in _PRIVATE_DEVELOPER_FIELDS}
 
 
@@ -62,6 +64,8 @@ def _owned_plugin(eng: ORMPluginStore, plugin_id: str, user_id: str) -> dict[str
 
 
 class RegisterDevRequest(BaseModel):
+    """Specify a display name and the tier requested for operator review."""
+
     display_name: str
     tier: str = "free"
 
@@ -73,6 +77,8 @@ class TierGrantRequest(BaseModel):
 
 
 class PublishRequest(BaseModel):
+    """Describe the listing, initial version, pricing and search tags for a plugin."""
+
     developer_id: str
     name: str
     description: str
@@ -84,17 +90,23 @@ class PublishRequest(BaseModel):
 
 
 class VersionRequest(BaseModel):
+    """Supply a release version and optional changelog for an existing plugin."""
+
     version: str
     changelog: str = ""
 
 
 class ReviewRequest(BaseModel):
+    """Rate a plugin from one to five stars with an optional title and review text."""
+
     rating: int = Field(..., ge=1, le=5)
     title: str = ""
     body: str = ""
 
 
 class CollectionRequest(BaseModel):
+    """Name a curated list of plugin IDs and optionally describe it."""
+
     name: str
     description: str = ""
     plugin_ids: list[str] = []
@@ -118,6 +130,7 @@ def register_developer(
 
 @router.get("/developers")
 def list_developers(eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """List developer profiles without account IDs, earnings or tier grant history."""
     return {"developers": [_public_developer(d) for d in eng.list_developers()]}
 
 
@@ -148,6 +161,7 @@ def grant_developer_tier(
 
 @router.get("/developers/{developer_id}")
 def get_developer(developer_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Return the public developer profile or 404 for an unknown developer."""
     d = eng.get_developer(developer_id)
     if not d:
         raise HTTPException(404, "Developer not found")
@@ -160,6 +174,7 @@ def developer_revenue(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Return earnings, tier terms and plugin count to the developer's owner."""
     # Earnings are private to the owning developer.
     _owned_developer(eng, developer_id, user_id)
     return eng.developer_revenue_stats(developer_id)
@@ -171,6 +186,7 @@ def publish_plugin(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Publish a plugin and its initial version under a developer account the caller owns."""
     # Publishing is bound to the caller's own developer identity; the body's
     # developer_id cannot be used to publish under someone else's account.
     _owned_developer(eng, req.developer_id, user_id)
@@ -193,6 +209,7 @@ def add_version(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Append a release and update the current version for a plugin the caller owns."""
     # Only the plugin's own developer may ship new versions of it.
     _owned_plugin(eng, plugin_id, user_id)
     return eng.add_version(plugin_id, req.version, req.changelog)
@@ -200,7 +217,7 @@ def add_version(
 
 @router.get("/plugins")
 def list_plugins(eng: ORMPluginStore = Depends(_engine)) -> Any:
-    """List published plugins ordered by install count."""
+    """Return up to 20 plugins ordered by descending install count."""
     return eng.search_plugins("", None)
 
 
@@ -215,6 +232,7 @@ def list_versions(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any
 
 @router.get("/plugins/{plugin_id}")
 def get_plugin(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Look up a plugin by ID or return 404 if the ID is unknown."""
     p = eng.get_plugin(plugin_id)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -223,6 +241,7 @@ def get_plugin(plugin_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
 
 @router.get("/plugins/slug/{slug}")
 def get_plugin_by_slug(slug: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Look up a plugin by its unique catalogue slug or return 404 if absent."""
     p = eng.get_plugin_by_slug(slug)
     if not p:
         raise HTTPException(404, "Plugin not found")
@@ -238,16 +257,19 @@ def search_plugins(
     limit: int = Query(20, ge=1, le=200),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Match names, descriptions, slugs and tags, then filter and rank before applying the limit."""
     return {"plugins": eng.search_plugins(query, category, pricing, sort, limit)}
 
 
 @router.get("/featured")
 def featured(eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Return up to ten recently published plugins for the featured shelf."""
     return {"plugins": eng.featured_plugins()}
 
 
 @router.get("/trending")
 def trending(eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Return up to ten plugins ranked by descending install count."""
     return {"plugins": eng.trending_plugins()}
 
 
@@ -257,6 +279,7 @@ def install_plugin(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Install once for the caller. Missing plugins and duplicate installs return 400."""
     inst = eng.install_plugin(plugin_id, user_id)
     if not inst:
         raise HTTPException(400, "Cannot install (not found or already installed)")
@@ -269,6 +292,7 @@ def uninstall_plugin(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Remove the caller's active install or return 404 if none exists."""
     if not eng.uninstall_plugin(plugin_id, user_id):
         raise HTTPException(404, "Install not found")
     return {"uninstalled": True}
@@ -279,6 +303,7 @@ def user_installs(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """List the caller's active installations across the catalogue."""
     return {"installs": eng.list_user_installs(user_id)}
 
 
@@ -289,6 +314,7 @@ def add_review(
     user_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Create or replace the caller's review while retaining its ID and helpful votes."""
     r = eng.add_review(plugin_id, user_id, req.rating, req.title, req.body)
     if not r:
         raise HTTPException(404, "Plugin not found")
@@ -301,6 +327,7 @@ def list_reviews(
     limit: int = Query(20, ge=1, le=200),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Return the newest reviews for this plugin, up to the requested limit."""
     return {"reviews": eng.list_reviews(plugin_id, limit)}
 
 
@@ -330,16 +357,19 @@ def create_collection(
     curator_id: str = Depends(get_current_user_id),
     eng: ORMPluginStore = Depends(_engine),
 ) -> Any:
+    """Save a collection of plugin IDs with the caller as curator."""
     return eng.create_collection(req.name, req.description, req.plugin_ids, curator_id)
 
 
 @router.get("/collections")
 def list_collections(eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """List curated collections across the marketplace."""
     return {"collections": eng.list_collections()}
 
 
 @router.get("/collections/{collection_id}")
 def get_collection(collection_id: str, eng: ORMPluginStore = Depends(_engine)) -> Any:
+    """Return the collection and its plugin IDs or 404 for an unknown collection."""
     c = eng.get_collection(collection_id)
     if not c:
         raise HTTPException(404, "Collection not found")
