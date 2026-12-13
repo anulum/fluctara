@@ -10,6 +10,7 @@ trends, insights, goals, charts, biometrics, leaderboard, export."""
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -36,9 +37,12 @@ from .state import (
     _generate_insights,
     _goals,
     _insights,
+    _metric_value,
     _safe_metric,
     _safe_time_range,
+    _session_metrics,
     _sessions,
+    _summary,
 )
 
 router = APIRouter(prefix="/api/v3/analytics", tags=["analytics-v3"])
@@ -71,13 +75,14 @@ def _safe_chart(value: str) -> ChartType:
 def analytics_status() -> dict[str, Any]:
     """Return how many accounts, sessions and goals the service holds."""
     with _LOCK:
+        user_count = len(_sessions)
         total_sessions = sum(len(v) for v in _sessions.values())
         total_goals = sum(len(v) for v in _goals.values())
     return {
         "service": "analytics-insights",
         "phase": 46,
         "available": True,
-        "users_with_sessions": len(_sessions),
+        "users_with_sessions": user_count,
         "total_sessions": total_sessions,
         "total_goals": total_goals,
     }
@@ -92,8 +97,6 @@ def record_session(
 ) -> dict[str, Any]:
     """Record a session for the caller; readings in ``biometrics`` need the biometric choice."""
     user_id = require_same_account(request.user_id, caller)
-    if request.biometrics:
-        require_biometric_choice(user_id)
     session_id = f"sess_{uuid.uuid4().hex[:12]}"
     entry = {
         "session_id": session_id,
@@ -111,6 +114,8 @@ def record_session(
         "notes": request.notes,
     }
     with _LOCK:
+        if request.biometrics:
+            require_biometric_choice(user_id)
         _append_bounded(_sessions, user_id, [entry])
     return {"recorded": True, "session_id": session_id, "session": entry}
 
@@ -129,7 +134,7 @@ def get_session_history(
     sessions = sorted(sessions, key=lambda s: s["started_at"], reverse=True)[:limit]
     return {
         "user_id": user_id,
-        "time_range": time_range,
+        "time_range": tr.value,
         "count": len(sessions),
         "sessions": sessions,
     }
@@ -148,45 +153,22 @@ def get_user_metrics(
     require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
     metrics = _calc_metrics(user_id, tr)
-    return {"user_id": user_id, "time_range": time_range, "metrics": metrics}
+    return {"user_id": user_id, "time_range": tr.value, "metrics": metrics}
 
 
 @router.get("/metrics/{user_id}/summary")
 def get_metrics_summary(user_id: str, caller: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return the caller's session counts and minutes today, this week, month and ever."""
     require_same_account(user_id, caller)
-    today = _calc_metrics(user_id, TimeRange.TODAY)
-    week = _calc_metrics(user_id, TimeRange.WEEK)
-    month = _calc_metrics(user_id, TimeRange.MONTH)
-    all_time = _calc_metrics(user_id, TimeRange.ALL_TIME)
-    return {
-        "user_id": user_id,
-        "summary": {
-            "today": {
-                "sessions": today["total_sessions"],
-                "minutes": today["total_duration_minutes"],
-            },
-            "week": {
-                "sessions": week["total_sessions"],
-                "minutes": week["total_duration_minutes"],
-                "effectiveness": week["effectiveness_score"],
-            },
-            "month": {
-                "sessions": month["total_sessions"],
-                "minutes": month["total_duration_minutes"],
-                "effectiveness": month["effectiveness_score"],
-                "streak": month["current_streak"],
-            },
-            "all_time": {
-                "sessions": all_time["total_sessions"],
-                "minutes": all_time["total_duration_minutes"],
-                "longest_streak": all_time["longest_streak"],
-            },
-        },
-    }
+    return {"user_id": user_id, "summary": _summary(user_id)}
 
 
-# ── Trends ──────────────────────────────────────────────────────────
+def _daily_points(user_id: str, tr: TimeRange, metric: MetricType) -> list[tuple[str, float]]:
+    """Group by UTC start date and evaluate the same metric for charts and trends."""
+    days: dict[str, list[dict[str, Any]]] = {}
+    for session in _filter_sessions(user_id, tr):
+        days.setdefault(session["started_at"][:10], []).append(session)
+    return [(day, _metric_value(items, tr, metric)) for day, items in sorted(days.items())]
 
 
 @router.get("/trends/{user_id}")
@@ -196,25 +178,15 @@ def analyse_trends(
     time_range: str = Query("month"),
     caller: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Return the caller's sessions per day and the change from first to last day."""
+    """Compare the selected metric across the first and last observed UTC days."""
     require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
-    _safe_metric(metric)
-    sessions = _filter_sessions(user_id, tr)
-    buckets: dict[str, float] = {}
-    for s in sessions:
-        started = s["started_at"]
-        day = (
-            datetime.fromisoformat(started).date().isoformat()
-            if isinstance(started, str)
-            else started.date().isoformat()
-        )
-        buckets[day] = buckets.get(day, 0.0) + 1.0
-    points = sorted(buckets.items())
+    selected = _safe_metric(metric)
+    points = _daily_points(user_id, tr, selected)
     if len(points) >= 2:
         first = points[0][1]
         last = points[-1][1]
-        trend_percent = ((last - first) / first * 100.0) if first else 0.0
+        trend_percent = ((last - first) / abs(first) * 100.0) if first else 0.0
         direction = (
             "increasing" if trend_percent > 5 else "decreasing" if trend_percent < -5 else "stable"
         )
@@ -223,8 +195,8 @@ def analyse_trends(
         direction = "stable"
     return {
         "user_id": user_id,
-        "metric": metric,
-        "time_range": time_range,
+        "metric": selected.value,
+        "time_range": tr.value,
         "trend": {
             "direction": direction,
             "percent_change": round(trend_percent, 1),
@@ -259,8 +231,8 @@ def generate_insights_route(
 ) -> dict[str, Any]:
     """Generate insights from the caller's sessions and keep them."""
     require_same_account(user_id, caller)
-    new = _generate_insights(user_id)
     with _LOCK:
+        new = _generate_insights(user_id)
         _append_bounded(_insights, user_id, new)
     return {
         "user_id": user_id,
@@ -369,21 +341,9 @@ def generate_chart_data(
     chart_type = _safe_chart(request.chart_type)
     metric = _safe_metric(request.metric)
     tr = _safe_time_range(request.time_range)
-    sessions = _filter_sessions(user_id, tr)
-    buckets: dict[str, float] = {}
-    for s in sessions:
-        started = s["started_at"]
-        day = (
-            datetime.fromisoformat(started).date().isoformat()
-            if isinstance(started, str)
-            else started.date().isoformat()
-        )
-        if metric == MetricType.SESSION_COUNT:
-            buckets[day] = buckets.get(day, 0.0) + 1.0
-        else:
-            buckets[day] = buckets.get(day, 0.0) + (s.get("duration_seconds", 0) / 60.0)
-    labels = sorted(buckets.keys())
-    values = [buckets[d] for d in labels]
+    points = _daily_points(user_id, tr, metric)
+    labels = [day for day, _ in points]
+    values = [value for _, value in points]
     return {
         "chart_type": chart_type.value,
         "title": f"{metric.value} over {tr.value}",
@@ -415,18 +375,16 @@ def get_biometric_summary(
     """Compare biometrics of the caller's first and last session in a time range."""
     require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
-    sessions = _filter_sessions(user_id, tr)
+    sessions = sorted(_filter_sessions(user_id, tr), key=lambda s: s["started_at"])
     if len(sessions) >= 2:
-        first_bio = sessions[0].get("biometrics", {})
-        last_bio = sessions[-1].get("biometrics", {})
 
         def _delta(key: str) -> float:
-            """Return the percentage change of ``key`` from the first to the last session."""
-            before = float(first_bio.get(key, 0.0))
-            after = float(last_bio.get(key, 0.0))
-            if before == 0.0:
+            """Compare the earliest and latest actual readings for one signal."""
+            values = [s["biometrics"][key] for s in sessions if key in s["biometrics"]]
+            if len(values) < 2 or values[0] == 0:
                 return 0.0
-            return (after - before) / before * 100.0
+            change = (values[-1] / values[0] - 1.0) * 100.0
+            return change if math.isfinite(change) else 0.0
 
         summary = {
             "hrv_improvement_percent": round(_delta("hrv"), 1),
@@ -445,7 +403,7 @@ def get_biometric_summary(
             "focus_improvement_percent": 0.0,
             "coherence_improvement_percent": 0.0,
         }
-    return {"user_id": user_id, "time_range": time_range, "biometrics": summary}
+    return {"user_id": user_id, "time_range": tr.value, "biometrics": summary}
 
 
 # ── Leaderboard ─────────────────────────────────────────────────────
@@ -464,19 +422,7 @@ def get_leaderboard(
     with _LOCK:
         user_ids = list(_sessions.keys())
     for user_id in user_ids:
-        metrics = _calc_metrics(user_id, tr)
-        if m == MetricType.SESSION_COUNT:
-            value = metrics["total_sessions"]
-        elif m == MetricType.TOTAL_DURATION:
-            value = metrics["total_duration_minutes"]
-        elif m == MetricType.EFFECTIVENESS:
-            value = metrics["effectiveness_score"]
-        elif m == MetricType.ENGAGEMENT:
-            value = metrics["engagement_score"]
-        elif m == MetricType.CONSISTENCY:
-            value = metrics["consistency_score"]
-        else:
-            value = metrics["improvement_rate"]
+        value = _metric_value(_filter_sessions(user_id, tr), tr, m)
         entries.append(
             {
                 "user_id": user_id[:3] + "***",
@@ -485,8 +431,8 @@ def get_leaderboard(
         )
     entries.sort(key=lambda e: -float(e["value"]))
     return {
-        "metric": metric,
-        "time_range": time_range,
+        "metric": m.value,
+        "time_range": tr.value,
         "leaderboard": entries[:limit],
     }
 
@@ -504,15 +450,15 @@ def export_analytics(
     """Export the caller's metrics, sessions, insights and goals."""
     require_same_account(user_id, caller)
     tr = _safe_time_range(time_range)
-    metrics = _calc_metrics(user_id, tr)
     sessions = _filter_sessions(user_id, tr)
+    metrics = _session_metrics(sessions, tr)
     with _LOCK:
         insights = list(_insights.get(user_id, ()))
         goals = list(_goals.get(user_id, ()))
     return {
         "user_id": user_id,
         "exported_at": datetime.now(UTC).isoformat(),
-        "time_range": time_range,
+        "time_range": tr.value,
         "format": format,
         "metrics": {
             "total_sessions": metrics["total_sessions"],

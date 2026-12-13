@@ -13,24 +13,19 @@ refused with 403 (see ``TestAccountBinding``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.analyticscompat as analytics_module
+from fluctara.api.v1.analyticscompat.models import RecordSessionRequest
+from fluctara.api.v1.analyticscompat.routes import MAX_ITEMS_PER_ACCOUNT, record_session
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 USER = "test_user"
-
-
-@pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.analyticscompat.routes.require_biometric_choice", lambda user_id: None
-    )
 
 
 @pytest.fixture(scope="module")
@@ -64,6 +59,7 @@ def _session_payload(
     completed: bool = True,
     biometrics: dict[str, float] | None = None,
 ) -> dict[str, object]:
+    """Build a complete record with an optional set of measurements."""
     now = datetime.now(UTC)
     started = now - timedelta(minutes=minutes_ago)
     ended = started + timedelta(seconds=duration_seconds)
@@ -77,7 +73,7 @@ def _session_payload(
         "completed": completed,
         "pre_rating": pre,
         "post_rating": post,
-        "biometrics": biometrics or {"hrv": 55, "resting_hr": 65, "stress": 40},
+        "biometrics": biometrics or {},
     }
 
 
@@ -296,6 +292,7 @@ class TestGoals:
     """Goal creation, listing and progress."""
 
     def _create_goal(self, client: TestClient, user: str = USER) -> str:
+        """Create a weekly session goal over HTTP and return its server-assigned ID."""
         future = (datetime.now(UTC) + timedelta(days=30)).isoformat()
         r = client.post(
             "/api/v3/analytics/goals",
@@ -429,9 +426,12 @@ class TestBiometrics:
         body = r.json()
         assert body["biometrics"]["hrv_improvement_percent"] == 0.0
 
-    def test_biometrics_improvement(self, client: TestClient) -> None:
+    def test_biometrics_improvement(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         # Two sessions: second has better biometrics
         """HRV change is computed between the first and last session."""
+        grant_biometrics(USER)
         client.post(
             "/api/v3/analytics/sessions/record",
             json={
@@ -455,8 +455,11 @@ class TestBiometrics:
         assert bio["hrv_improvement_percent"] > 0
         assert bio["stress_reduction_percent"] > 0
 
-    def test_biometrics_zero_baseline_delta(self, client: TestClient) -> None:
+    def test_biometrics_zero_baseline_delta(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """Baseline biometric == 0 → delta returns 0.0 (safe divide)."""
+        grant_biometrics(USER)
         client.post(
             "/api/v3/analytics/sessions/record",
             json={**_session_payload(minutes_ago=120, biometrics={"hrv": 0})},
@@ -580,55 +583,47 @@ class TestStreakCalculation:
         r = client.get(f"/api/v3/analytics/metrics/{USER}")
         assert r.json()["metrics"]["current_streak"] == 0
 
-    def test_streak_direct_unit(self) -> None:
-        """Direct helper test: empty and malformed sessions."""
+    def test_streak_direct_unit(self, client: TestClient) -> None:
+        """An empty history and a refused timestamp leave both streak values at zero."""
         assert analytics_module._calc_streak([]) == (0, 0)
-        # All malformed started_at → days_seen empty
         assert analytics_module._calc_streak([{"started_at": "garbage"}]) == (0, 0)
+        body = _session_payload() | {"started_at": "garbage"}
+        assert client.post("/api/v3/analytics/sessions/record", json=body).status_code == 422
+        metrics = client.get(f"/api/v3/analytics/metrics/{USER}").json()["metrics"]
+        assert (metrics["current_streak"], metrics["longest_streak"]) == (0, 0)
 
-    def test_streak_with_datetime_objects(self) -> None:
-        """_calc_streak accepts datetime objects directly (not just ISO strings)."""
+    def _streak(self, client: TestClient, days: list[int]) -> tuple[int, int]:
+        """Record actual sessions on specific UTC days before requesting metrics."""
         now = datetime.now(UTC)
-        sessions = [
-            {"started_at": now - timedelta(days=2)},
-            {"started_at": now - timedelta(days=1)},
-            {"started_at": now},
-        ]
-        current, longest = analytics_module._calc_streak(sessions)
-        assert current == 3
-        assert longest == 3
+        for offset in days:
+            start = (now - timedelta(days=offset)).isoformat()
+            body = _session_payload() | {"started_at": start, "ended_at": start}
+            assert client.post("/api/v3/analytics/sessions/record", json=body).status_code == 200
+        metrics = client.get(f"/api/v3/analytics/metrics/{USER}").json()["metrics"]
+        return metrics["current_streak"], metrics["longest_streak"]
 
-    def test_streak_broken_then_current(self) -> None:
-        """Gap in the middle → run resets mid-sequence (line 200)."""
+    def test_streak_with_datetime_objects(self, client: TestClient) -> None:
+        """Successive UTC dates contribute once each regardless of arrival order."""
         now = datetime.now(UTC)
-        sessions = [
-            {"started_at": now - timedelta(days=10)},
-            {"started_at": now - timedelta(days=5)},
-            {"started_at": now - timedelta(days=4)},
-            {"started_at": now},
-        ]
-        current, longest = analytics_module._calc_streak(sessions)
-        # Longest run was 2 (days -5, -4); current is 1 (just today)
-        assert longest == 2
-        assert current == 1
+        assert analytics_module._calc_streak(
+            [{"started_at": now - timedelta(days=d)} for d in (2, 1, 0)]
+        ) == (3, 3)
+        assert self._streak(client, [2, 0, 1, 1]) == (3, 3)
 
-    def test_streak_current_walks_back_and_breaks(self) -> None:
-        """Backwards walk breaks on gap (line 213)."""
-        now = datetime.now(UTC)
-        sessions = [
-            {"started_at": now - timedelta(days=5)},
-            {"started_at": now - timedelta(days=1)},
-            {"started_at": now},
-        ]
-        current, longest = analytics_module._calc_streak(sessions)
-        # Current streak is 2 (yesterday + today); backwards walk hits day -5 and breaks
-        assert current == 2
+    def test_streak_broken_then_current(self, client: TestClient) -> None:
+        """An older run can be longer than the current one."""
+        assert self._streak(client, [10, 5, 4, 0]) == (1, 2)
+
+    def test_streak_current_walks_back_and_breaks(self, client: TestClient) -> None:
+        """A gap separates the current pair from a past session."""
+        assert self._streak(client, [5, 1, 0]) == (2, 2)
 
 
 class TestDatetimeObjectPaths:
     """Exercise paths where started_at is a datetime object, not a string."""
 
     def _inject(self, user_id: str, started_at: datetime) -> None:
+        """Read a legacy native datetime record through the registered HTTP handlers."""
         analytics_module._sessions[user_id] = [
             {
                 "session_id": "s1",
@@ -717,7 +712,7 @@ class TestDatetimeObjectPaths:
 
 
 class TestInsightEffectivenessSkip:
-    """Cover the 448->463 skip branch — improvement_rate <= 10."""
+    """Avoid suggesting an improvement when paired ratings remain flat."""
 
     def test_no_effectiveness_trend_insight(self, client: TestClient) -> None:
         # pre=5, post=5 → improvement_rate == 0 → effectiveness_trend skipped
@@ -732,17 +727,18 @@ class TestInsightEffectivenessSkip:
 
 
 class TestDismissAndGoalLoopContinuation:
-    """Cover loop-continuation branches (504->503 and 550->549)."""
+    """Resolve a requested item after earlier items in the same account."""
 
     def test_dismiss_skips_other_insights(self, client: TestClient) -> None:
         """Insight loop iterates past non-matching entries."""
-        # Seed 3 insights directly
-        analytics_module._insights[USER] = [
-            {"insight_id": "a", "dismissed": False},
-            {"insight_id": "b", "dismissed": False},
-            {"insight_id": "c", "dismissed": False},
-        ]
-        r = client.post(f"/api/v3/analytics/insights/{USER}/dismiss/c")
+        assert (
+            client.post("/api/v3/analytics/sessions/record", json=_session_payload()).status_code
+            == 200
+        )
+        response = client.post(f"/api/v3/analytics/insights/{USER}/generate").json()
+        assert response["generated"] == 2
+        target = response["insights"][-1]["insight_id"]
+        r = client.post(f"/api/v3/analytics/insights/{USER}/dismiss/{target}")
         assert r.status_code == 200
 
     def test_update_goal_skips_other_goals(self, client: TestClient) -> None:
@@ -760,7 +756,7 @@ class TestDismissAndGoalLoopContinuation:
                 },
             )
         # Update the last one (forces loop to continue past first two)
-        last_id = analytics_module._goals[USER][-1]["goal_id"]
+        last_id = client.get(f"/api/v3/analytics/goals/{USER}").json()["goals"][-1]["goal_id"]
         r = client.patch(
             f"/api/v3/analytics/goals/{USER}/{last_id}",
             json={"current_value": 2.0},
@@ -920,13 +916,13 @@ class TestAccountBinding:
         own = app_client.get("/api/v3/analytics/sessions/history/mallory", headers=mallory).json()
         assert own["count"] == 0
 
-    def test_oldest_sessions_are_dropped_beyond_the_cap(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An account keeps its most recent sessions."""
-        monkeypatch.setattr(analytics_module.routes, "MAX_ITEMS_PER_ACCOUNT", 2)
-        for minutes in (30, 20, 10):
-            client.post(
-                "/api/v3/analytics/sessions/record", json=_session_payload(minutes_ago=minutes)
-            )
-        assert len(analytics_module._sessions[USER]) == 2
+    def test_oldest_sessions_are_dropped_beyond_the_cap(self, client: TestClient) -> None:
+        """Exercise the production retention limit and verify both boundaries over HTTP."""
+        request = RecordSessionRequest.model_validate(_session_payload())
+        for index in range(MAX_ITEMS_PER_ACCOUNT + 1):
+            request.notes = str(index)
+            record_session(request, caller=USER)
+        data = client.get(f"/api/v3/analytics/export/{USER}").json()
+        sessions = data["sessions"]
+        assert len(sessions) == data["metrics"]["total_sessions"] == 10_000
+        assert (sessions[0]["notes"], sessions[-1]["notes"]) == ("1", "10000")

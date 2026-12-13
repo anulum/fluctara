@@ -14,21 +14,22 @@ analytics, NOT real ML, NOT real statistical models.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from threading import RLock
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+from fluctara.db.deps import Session
 
 from .models import (
     InsightPriority,
     InsightType,
     MetricType,
     TimeRange,
+    _utc,
 )
 
 # ── In-memory stores ────────────────────────────────────────────────
 
-if TYPE_CHECKING:
-    from sqlalchemy.orm import Session
 
 _LOCK = RLock()
 _sessions: dict[str, list[dict[str, Any]]] = {}
@@ -43,13 +44,13 @@ _RANGE_DAYS: dict[TimeRange, int] = {
     TimeRange.MONTH: 30,
     TimeRange.QUARTER: 90,
     TimeRange.YEAR: 365,
-    TimeRange.ALL_TIME: 3650,
 }
 
 # ── Safe enum parsers ───────────────────────────────────────────────
 
 
 def _safe_time_range(value: str) -> TimeRange:
+    """Use the monthly window for unknown range names."""
     try:
         return TimeRange(value)
     except ValueError:
@@ -57,6 +58,7 @@ def _safe_time_range(value: str) -> TimeRange:
 
 
 def _safe_metric(value: str) -> MetricType:
+    """Use the session count when the metric is unknown."""
     try:
         return MetricType(value)
     except ValueError:
@@ -66,78 +68,53 @@ def _safe_metric(value: str) -> MetricType:
 # ── Filtering ───────────────────────────────────────────────────────
 
 
-def _range_start(now: datetime, tr: TimeRange) -> datetime:
-    return now - timedelta(days=_RANGE_DAYS[tr])
+def _session_start(raw: str | datetime) -> datetime | None:
+    """Interpret legacy datetime records and ignore unreadable stored timestamps."""
+    try:
+        start = datetime.fromisoformat(raw) if isinstance(raw, str) else raw
+        return start if start.tzinfo is UTC else _utc(start)
+    except (ValueError, OverflowError):
+        return None
 
 
 def _filter_sessions(user_id: str, tr: TimeRange) -> list[dict[str, Any]]:
+    """Compare UTC instants before pagination and normalise legacy records on read."""
     with _LOCK:
         sessions = list(_sessions.get(user_id, ()))
-    now = datetime.now(UTC)
-    cutoff = _range_start(now, tr)
+    cutoff = (
+        None if tr == TimeRange.ALL_TIME else datetime.now(UTC) - timedelta(days=_RANGE_DAYS[tr])
+    )
     filtered = []
-    for s in sessions:
-        started = s["started_at"]
-        if isinstance(started, str):
-            try:
-                started = datetime.fromisoformat(started)
-            except ValueError:
-                continue
-        if started.tzinfo is None:
-            started = started.replace(tzinfo=UTC)
-        if started >= cutoff:
-            filtered.append(s)
+    for session in sessions:
+        raw = session["started_at"]
+        start = _session_start(raw)
+        if start is None or (cutoff is not None and start < cutoff):
+            continue
+        if not isinstance(raw, str) or not raw.endswith("+00:00"):
+            session = {**session, "started_at": start.isoformat()}
+        filtered.append(session)
     return filtered
 
 
-# ── Streak calculator ───────────────────────────────────────────────
-
-
 def _calc_streak(sessions: list[dict[str, Any]]) -> tuple[int, int]:
-    """Return (current_streak, longest_streak) in days."""
-    if not sessions:
-        return 0, 0
-    days_seen: set[str] = set()
-    for s in sessions:
-        started = s["started_at"]
-        if isinstance(started, str):
-            try:
-                started = datetime.fromisoformat(started)
-            except ValueError:
-                continue
-        days_seen.add(started.date().isoformat())
-    if not days_seen:
-        return 0, 0
-    sorted_days = sorted(days_seen)
-    longest = 1
-    run = 1
-    for i in range(1, len(sorted_days)):
-        prev = datetime.fromisoformat(sorted_days[i - 1]).date()
-        curr = datetime.fromisoformat(sorted_days[i]).date()
-        if (curr - prev).days == 1:
-            run += 1
-            longest = max(longest, run)
-        else:
-            run = 1
-    today = datetime.now(UTC).date()
-    last = datetime.fromisoformat(sorted_days[-1]).date()
-    if (today - last).days > 1:
-        return 0, longest
-    current = 1
-    for i in range(len(sorted_days) - 2, -1, -1):
-        prev = datetime.fromisoformat(sorted_days[i]).date()
-        next_ = datetime.fromisoformat(sorted_days[i + 1]).date()
-        if (next_ - prev).days == 1:
-            current += 1
-        else:
-            break
+    """Count runs of distinct UTC dates, including legacy datetime inputs."""
+    days = set()
+    for raw in {s["started_at"] for s in sessions}:
+        start = _session_start(raw)
+        if start is not None:
+            days.add(start.date().toordinal())
+    current = longest = previous = 0
+    for day in sorted(days):
+        current = current + 1 if day == previous + 1 else 1
+        longest = max(longest, current)
+        previous = day
+    if datetime.now(UTC).date().toordinal() - previous > 1:
+        current = 0
     return current, longest
 
 
-# ── Aggregation helpers ─────────────────────────────────────────────
-
-
 def _duration_stats(sessions: list[dict[str, Any]]) -> dict[str, float]:
+    """Aggregate active minutes and completion rates."""
     total = len(sessions)
     completed = sum(1 for s in sessions if s.get("completed", True))
     total_duration_sec = sum(int(s.get("duration_seconds", 0)) for s in sessions)
@@ -152,18 +129,31 @@ def _duration_stats(sessions: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def _rating_stats(sessions: list[dict[str, Any]]) -> dict[str, float]:
-    pre = [s["pre_rating"] for s in sessions if s.get("pre_rating") is not None]
-    post = [s["post_rating"] for s in sessions if s.get("post_rating") is not None]
-    avg_pre = sum(pre) / len(pre) if pre else 0.0
-    avg_post = sum(post) / len(post) if post else 0.0
+    """Average all available ratings and calculate improvement on paired observations only."""
+    pre_total = post_total = pre_count = post_count = baseline = change = 0
+    for session in sessions:
+        pre = session.get("pre_rating")
+        post = session.get("post_rating")
+        if pre is not None:
+            pre_total += pre
+            pre_count += 1
+        if post is not None:
+            post_total += post
+            post_count += 1
+        if pre is not None and post is not None:
+            baseline += pre
+            change += post - pre
+    avg_pre = pre_total / pre_count if pre_count else 0.0
+    avg_post = post_total / post_count if post_count else 0.0
     return {
         "avg_pre": avg_pre,
         "avg_post": avg_post,
-        "improvement_rate": ((avg_post - avg_pre) / avg_pre * 100.0) if avg_pre else 0.0,
+        "improvement_rate": change / baseline * 100.0 if baseline else 0.0,
     }
 
 
 def _favourites(sessions: list[dict[str, Any]]) -> dict[str, list[Any]]:
+    """Rank protocols and layers by frequency with deterministic tie breaks."""
     protocol_counts: dict[str, int] = {}
     layer_counts: dict[int, int] = {}
     for s in sessions:
@@ -181,14 +171,67 @@ def _favourites(sessions: list[dict[str, Any]]) -> dict[str, list[Any]]:
 # ── Composite metric calculation ────────────────────────────────────
 
 
+def _consistency(sessions: list[dict[str, Any]], tr: TimeRange) -> float:
+    """Score session frequency over the selected window or retained UTC date span."""
+    days = _RANGE_DAYS.get(tr, 1)
+    if tr == TimeRange.ALL_TIME and sessions:
+        first = min(s["started_at"] for s in sessions)
+        days = max(1, (datetime.now(UTC).date() - date.fromisoformat(first[:10])).days + 1)
+    return min(100.0, len(sessions) / days * 200.0)
+
+
+def _metric_value(sessions: list[dict[str, Any]], tr: TimeRange, metric: MetricType) -> float:
+    """Compute only the requested series, using the same units as account metrics."""
+    if metric == MetricType.SESSION_COUNT:
+        return len(sessions)
+    if metric == MetricType.TOTAL_DURATION:
+        return round(float(sum(s["duration_seconds"] for s in sessions)) / 60.0, 1)
+    if metric == MetricType.CONSISTENCY:
+        return round(_consistency(sessions, tr), 1)
+    if metric == MetricType.ENGAGEMENT:
+        return round(_duration_stats(sessions)["completion_rate"], 1)
+    if metric == MetricType.EFFECTIVENESS:
+        scores = [s["post_rating"] for s in sessions if s.get("post_rating") is not None]
+        return round(sum(scores) / len(scores) * 10.0, 1) if scores else 0.0
+    return round(_rating_stats(sessions)["improvement_rate"], 1)
+
+
+def _summary(user_id: str) -> dict[str, dict[str, float]]:
+    """Build the four summary windows from one account snapshot and one cutoff clock."""
+    now = datetime.now(UTC)
+    sessions = _filter_sessions(user_id, TimeRange.ALL_TIME)
+    summary: dict[str, dict[str, float]] = {}
+    for window in (TimeRange.TODAY, TimeRange.WEEK, TimeRange.MONTH, TimeRange.ALL_TIME):
+        items = sessions
+        if window != TimeRange.ALL_TIME:
+            cutoff = (now - timedelta(days=_RANGE_DAYS[window])).isoformat()
+            items = [s for s in sessions if s["started_at"] >= cutoff]
+        row: dict[str, float] = {
+            "sessions": len(items),
+            "minutes": _metric_value(items, window, MetricType.TOTAL_DURATION),
+        }
+        if window in (TimeRange.WEEK, TimeRange.MONTH):
+            row["effectiveness"] = _metric_value(items, window, MetricType.EFFECTIVENESS)
+        if window == TimeRange.MONTH:
+            row["streak"] = _calc_streak(items)[0]
+        if window == TimeRange.ALL_TIME:
+            row["longest_streak"] = _calc_streak(items)[1]
+        summary[window.value] = row
+    return summary
+
+
 def _calc_metrics(user_id: str, tr: TimeRange) -> dict[str, Any]:
-    sessions = _filter_sessions(user_id, tr)
+    """Summarise the caller's filtered session snapshots."""
+    return _session_metrics(_filter_sessions(user_id, tr), tr)
+
+
+def _session_metrics(sessions: list[dict[str, Any]], tr: TimeRange) -> dict[str, Any]:
+    """Calculate a consistent summary for one snapshot, including retained lifetime data."""
     duration = _duration_stats(sessions)
     ratings = _rating_stats(sessions)
     favourites = _favourites(sessions)
     current_streak, longest_streak = _calc_streak(sessions)
-    range_days = max(_RANGE_DAYS[tr], 1)
-    consistency_score = min(100.0, duration["total_sessions"] / range_days * 100.0 * 2.0)
+    consistency_score = _consistency(sessions, tr)
 
     return {
         "total_sessions": int(duration["total_sessions"]),
@@ -213,6 +256,7 @@ def _calc_metrics(user_id: str, tr: TimeRange) -> dict[str, Any]:
 
 
 def _generate_insights(user_id: str) -> list[dict[str, Any]]:
+    """Describe streaks, consistency and paired rating changes from the last month."""
     metrics = _calc_metrics(user_id, TimeRange.MONTH)
     new_insights: list[dict[str, Any]] = []
     if metrics["current_streak"] >= 7:

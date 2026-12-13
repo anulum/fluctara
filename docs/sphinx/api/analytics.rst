@@ -111,6 +111,34 @@ Request Models
      "target_days": 30
    }
 
+Session analytics in the compatibility API
+------------------------------------------
+
+The compatibility API keeps the last 10,000 sessions per account in
+process memory. Restarting the process clears them. The ``all_time`` window
+covers every retained session. Other windows cover the last 1, 7, 30, 90
+or 365 days.
+
+Send ``started_at`` and ``ended_at`` to ``POST /api/v3/analytics/sessions/record``.
+The service treats timestamps without offsets as UTC and converts explicit
+offsets to UTC. An end before the start returns 422. Active duration is a
+separate nonnegative whole number of seconds. Ratings are integers from
+1 to 10. Readings must be finite JSON numbers and require biometric consent.
+
+History orders sessions by start time before applying the limit. Streaks,
+charts and trends use the UTC start date. Each chart and trend reports the
+selected metric for that day. Duration is in minutes. Effectiveness is the
+mean post-session score times ten. Engagement is the completion percentage.
+Consistency uses the session count divided by the reporting period in days,
+multiplied by 200 and capped at 100. For lifetime reports the period starts
+on the earliest retained date.
+
+Improvement compares only sessions with both ratings. Each average rating
+still uses every available value. Biometric changes compare the earliest
+and latest observations of each signal by session time. The compatibility
+response uses zero when there are fewer than two readings, the baseline
+is zero or the percentage falls outside the finite numeric range.
+
 ``/api/v1/reporting`` — Reporting & Compliance
 ------------------------------------------------
 
