@@ -936,6 +936,12 @@ datasets with HED v8.3.0 event annotations. The responsibilities live in separat
 - Participant and session IDs accept text and finite numbers. A missing
   or null ``session_id`` groups with an empty label. Session zero has its
   own label and stays separate from an unlabelled recording.
+- Sample timestamps without a time zone use UTC. Timestamps with an
+  offset refer to the corresponding UTC instant. This rule applies to
+  both sample order and run order on every server.
+- Conversion refuses timing values that overflow the recording duration,
+  sampling rate or BrainVision interval. An interval that rounds to zero
+  at six decimal places in microseconds is also refused.
 - Content comes only from de-identified rows. Participant ids serve the consent check and the
   subject label, and sample times serve ordering and the sample interval.
 - Physiological and eye-tracking streams are written as deterministic ``mtime=0`` headerless

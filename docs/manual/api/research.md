@@ -555,6 +555,12 @@ The native `/api/v1/hub` partner and webhook reads/writes also require an operat
 - Participant and session IDs accept text and finite numbers. A missing
   or null `session_id` groups with an empty label. Session zero has its
   own label and stays separate from an unlabelled recording.
+- Sample timestamps without a time zone use UTC. Timestamps with an
+  offset refer to the corresponding UTC instant. This rule applies to
+  both sample order and run order on every server.
+- Conversion refuses timing values that overflow the recording duration,
+  sampling rate or BrainVision interval. An interval that rounds to zero
+  at six decimal places in microseconds is also refused.
 - Each participant's id is used only for the consent check and the subject label.
 - Each sample's time is used only for ordering and the sample interval, never written.
 - Everything written comes from the de-identified rows: channel values, device, session label, protocol name, and age. A field that `full` de-identification drops never reaches the dataset.

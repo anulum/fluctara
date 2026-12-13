@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import statistics
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fluctara.research.bids_model import BidsChannelSpec, BidsEegRecording, BidsEventRecord
@@ -51,13 +51,22 @@ class BidsConversionError(ValueError):
     """Raised when EEG rows cannot become a faithful BIDS recording."""
 
 
-def _timestamp_seconds(value: Any) -> float | None:
+def _timing_float(value: int | float) -> float:
+    """Convert a numeric time or rate, refusing integers outside floating-point range."""
+    try:
+        return float(value)
+    except OverflowError as exc:
+        raise BidsConversionError("EEG timing exceeds the supported numeric range.") from exc
+
+
+def _timestamp_seconds(value: object) -> float | None:
     """Return a row time as POSIX seconds, or ``None`` when it is absent or unreadable.
 
     Parameters
     ----------
-    value : Any
+    value : object
         Seconds since the epoch, a :class:`~datetime.datetime`, or an ISO 8601 string.
+        Times without an explicit offset are interpreted as UTC.
 
     Returns
     -------
@@ -67,15 +76,18 @@ def _timestamp_seconds(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, (int, float)):
-        return float(value) if math.isfinite(value) else None
-    if isinstance(value, datetime):
-        return value.timestamp()
+        seconds = _timing_float(value)
+        return seconds if math.isfinite(seconds) else None
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+            value = datetime.fromisoformat(value)
         except ValueError:
             return None
-    return None
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.timestamp()
 
 
 def _identifier(value: object) -> str:
@@ -191,9 +203,10 @@ def _declared_rate(shown_rows: Sequence[dict[str, Any]]) -> float | None:
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise BidsConversionError(f"Declared sampling rate {key!r} is not a number.")
-            if not math.isfinite(value) or value <= 0:
+            rate = _timing_float(value)
+            if not math.isfinite(rate) or rate <= 0:
                 raise BidsConversionError(f"Declared sampling rate {key!r} must be positive.")
-            rates.add(float(value))
+            rates.add(rate)
     if len(rates) > 1:
         raise BidsConversionError("EEG rows of one recording declare different sampling rates.")
     return next(iter(rates), None)
@@ -223,18 +236,21 @@ def _rate_from_times(times: Sequence[float]) -> float:
         raise BidsConversionError(
             "EEG sample times are irregular; a BIDS recording needs a constant sampling rate."
         )
-    return 1.0 / median
+    rate = 1.0 / median
+    if not math.isfinite(rate) or rate <= 0:
+        raise BidsConversionError("EEG timing cannot yield a finite positive sampling rate.")
+    return rate
 
 
 def _samples(
-    source_rows: Sequence[dict[str, Any]], shown_rows: Sequence[dict[str, Any]]
+    sample_times: Sequence[float | None], shown_rows: Sequence[dict[str, Any]]
 ) -> tuple[list[str], list[tuple[float, ...]], list[float] | None]:
     """Assemble the sample matrix of one group.
 
     Parameters
     ----------
-    source_rows : Sequence[dict[str, Any]]
-        The group's source rows, for times.
+    sample_times : Sequence[float | None]
+        Parsed timestamps in the same order as the shown rows.
     shown_rows : Sequence[dict[str, Any]]
         The group's de-identified rows, for values.
 
@@ -250,13 +266,12 @@ def _samples(
         When some rows have times and others do not, a channel repeats at one time, or a
         sample lacks a channel.
     """
-    read = [_timestamp_seconds(source.get("timestamp")) for source in source_rows]
-    times = [t for t in read if t is not None]
+    times = [t for t in sample_times if t is not None]
     by_time: dict[float | int, dict[str, float]] = {}
     if not times:
         for index, shown in enumerate(shown_rows):
             by_time[index] = _shown_values(shown)
-    elif len(times) != len(read):
+    elif len(times) != len(sample_times):
         raise BidsConversionError("Some EEG rows of one recording have a time and others do not.")
     else:
         for t, shown in zip(times, shown_rows, strict=True):
@@ -301,7 +316,7 @@ def _first(shown_rows: Sequence[dict[str, Any]], key: str) -> str | None:
 
 def _recording(
     participant: str,
-    source_rows: Sequence[dict[str, Any]],
+    sample_times: Sequence[float | None],
     shown_rows: Sequence[dict[str, Any]],
     run_label: str | None,
 ) -> BidsEegRecording:
@@ -311,8 +326,8 @@ def _recording(
     ----------
     participant : str
         The source participant id, for consent and the pseudonym.
-    source_rows : Sequence[dict[str, Any]]
-        The session's source rows.
+    sample_times : Sequence[float | None]
+        Source timestamps in seconds, or None for untimed rows.
     shown_rows : Sequence[dict[str, Any]]
         The session's de-identified rows.
     run_label : str | None
@@ -328,7 +343,7 @@ def _recording(
     BidsConversionError
         When the samples are incomplete or irregular, or no sampling rate can be found.
     """
-    channels, matrix, times = _samples(source_rows, shown_rows)
+    channels, matrix, times = _samples(sample_times, shown_rows)
     declared = _declared_rate(shown_rows)
     if times is not None and len(times) > 1:
         inferred = _rate_from_times(times)
@@ -345,6 +360,9 @@ def _recording(
             f"({', '.join(RATE_KEYS)})."
         )
     duration = len(matrix) / rate
+    interval_us = 1e6 / rate
+    if not math.isfinite(duration) or not math.isfinite(interval_us) or round(interval_us, 6) == 0:
+        raise BidsConversionError("EEG timing exceeds the BrainVision recording range.")
     session_text = _first(shown_rows, "session_id")
     protocol = _first(shown_rows, "protocol_name")
     description = "Fluctara BIDS-EEG v1.9.0 research export"
@@ -401,19 +419,19 @@ def bids_recordings_from_rows(
     """
     if len(source_rows) != len(shown_rows):
         raise ValueError("Source and de-identified EEG rows must correspond one to one.")
-    groups: dict[tuple[str, str], tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {}
+    groups: dict[tuple[str, str], tuple[list[float | None], list[dict[str, Any]]]] = {}
     for source, shown in zip(source_rows, shown_rows, strict=True):
         key = (_participant(source), _identifier(source.get("session_id")))
-        sources, shows = groups.setdefault(key, ([], []))
-        sources.append(source)
+        sample_times, shows = groups.setdefault(key, ([], []))
+        sample_times.append(_timestamp_seconds(source.get("timestamp")))
         shows.append(shown)
 
     def start(
-        item: tuple[tuple[str, str], tuple[list[dict[str, Any]], list[dict[str, Any]]]],
+        item: tuple[tuple[str, str], tuple[list[float | None], list[dict[str, Any]]]],
     ) -> tuple[str, float, str]:
         """Order groups by participant, then first sample time, then session key."""
-        (participant, session), (sources, _shows) = item
-        times = [t for s in sources if (t := _timestamp_seconds(s.get("timestamp"))) is not None]
+        (participant, session), (sample_times, _shows) = item
+        times = (t for t in sample_times if t is not None)
         return participant, min(times, default=math.inf), session
 
     ordered = sorted(groups.items(), key=start)
@@ -424,12 +442,12 @@ def bids_recordings_from_rows(
     recordings: list[BidsEegRecording] = []
     ages: dict[str, str] = {}
     run_index: dict[str, int] = {}
-    for (participant, _session), (sources, shows) in ordered:
+    for (participant, _session), (sample_times, shows) in ordered:
         run_index[participant] = run_index.get(participant, 0) + 1
         run_label = (
             f"{run_index[participant]:02d}" if sessions_per_participant[participant] > 1 else None
         )
-        recordings.append(_recording(participant, sources, shows, run_label))
+        recordings.append(_recording(participant, sample_times, shows, run_label))
         age = _first(shows, "age")
         if age is not None:
             ages.setdefault(participant, age)
