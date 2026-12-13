@@ -263,6 +263,18 @@ object. Mixing the two shapes or nesting `data` inside `request` returns
 An explicit empty list returns 400. If a selection contains no participants,
 stop before requesting the export.
 
+When you select participants, every ID on a row must belong to your
+selection. Rows without an ID are left out. The filter reads
+`participant_id`, `user_id` and `subject_id` in any letter case. It
+compares IDs as text, ignoring surrounding spaces. A blank ID in the
+selection returns HTTP 400.
+
+The ZIP metadata and Python result configuration now report
+`participant_filter_applied` instead of listing `participant_ids`.
+The account audit log retains the selection. In Python,
+`ExportConfig.to_dict()` still includes the input IDs. Use
+`ExportConfig.delivery_options()` for the shareable configuration.
+
 The filter selects records before the service withholds participants
 whose consent was withdrawn. Set `study_id` to check that study and
 unscoped withdrawals. Without a study, a withdrawal in any study counts.

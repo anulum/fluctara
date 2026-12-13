@@ -298,6 +298,12 @@ class ExportConfig:
     compress: bool = True
     include_data_dictionary: bool = True
 
+    def delivery_options(self) -> dict[str, Any]:
+        """Describe the export without copying the account's participant list into the ZIP."""
+        options = self.to_dict()
+        options["participant_filter_applied"] = bool(options.pop("participant_ids"))
+        return options
+
     def to_dict(self) -> dict[str, Any]:
         """Return the configuration in its wire shape."""
         return {
@@ -430,7 +436,7 @@ class Deidentifier:
         for key, value in record.items():
             normalized_key = key.lower()
             current = value
-            if normalized_key in {"participant_id", "user_id", "subject_id"} and value:
+            if normalized_key in PARTICIPANT_FIELDS and value is not None and value != "":
                 current = self.pseudonymize_id(str(value))
             if level is DeidentificationLevel.FULL and self._should_remove_field(normalized_key):
                 continue
@@ -626,12 +632,14 @@ class ResearchExportCompatibilityService:
         participant's consent again lets the records through.
 
         Set ``participant_ids`` to None to omit the participant filter. An explicit
-        empty list raises :class:`ResearchExportRefusal` before creating an archive
+        empty list or blank ID raises :class:`ResearchExportRefusal` before creating an archive
         or audit entry. The same exception applies to a data key outside
         :data:`RECORD_TYPES`: the keys name the export's files, so nothing else may reach a path.
         """
-        if config.participant_ids == []:
-            raise ResearchExportRefusal("participant_ids must not be empty")
+        if config.participant_ids is not None and (
+            not config.participant_ids or any(not item.strip() for item in config.participant_ids)
+        ):
+            raise ResearchExportRefusal("participant_ids must contain nonblank IDs")
         if any(key not in RECORD_TYPES for key in data):
             raise ResearchExportRefusal(
                 f"data keys must be among: {', '.join(sorted(RECORD_TYPES))}"
@@ -691,7 +699,7 @@ class ResearchExportCompatibilityService:
         result["archive_name"] = f"{export_name}.zip"
         result["compressed"] = config.compress
         result["withheld_records"] = withheld_records
-        result["config"] = config.to_dict()
+        result["config"] = config.delivery_options()
         self._log_audit(
             action="export_data",
             user_id=user_id,
@@ -795,18 +803,16 @@ class ResearchExportCompatibilityService:
         data: dict[str, list[dict[str, Any]]],
         participant_ids: list[str],
     ) -> dict[str, list[dict[str, Any]]]:
-        """Keep records matching a selected participant, user or subject ID."""
-        filtered: dict[str, list[dict[str, Any]]] = {}
-        allowed = set(participant_ids)
-        for data_type, records in data.items():
-            filtered[data_type] = [
+        """Require at least one participant and keep every named ID inside the selection."""
+        allowed = {item.strip() for item in participant_ids}
+        return {
+            data_type: [
                 record
                 for record in records
-                if record.get("participant_id") in allowed
-                or record.get("user_id") in allowed
-                or record.get("subject_id") in allowed
+                if (named := _named_participants(record)) and named <= allowed
             ]
-        return filtered
+            for data_type, records in data.items()
+        }
 
     @staticmethod
     def _withhold_participants(
@@ -890,7 +896,7 @@ class ResearchExportCompatibilityService:
                     {
                         "export_timestamp": _iso(_now()),
                         "format": ExportFormat.CSV.value,
-                        "config": config.to_dict(),
+                        "config": config.delivery_options(),
                         "record_counts": self._record_counts(data),
                     },
                     indent=2,
@@ -919,7 +925,7 @@ class ResearchExportCompatibilityService:
                 {
                     "export_timestamp": _iso(_now()),
                     "format": ExportFormat.JSON.value,
-                    "config": config.to_dict(),
+                    "config": config.delivery_options(),
                     "data": data,
                 },
                 indent=2,

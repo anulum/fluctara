@@ -242,7 +242,7 @@ markers = [
 
 [tool.interrogate]
 # Measured on the production package including the expansion session suite.
-fail_under = 84.567829
+fail_under = 84.568729
 
 [tool.importlinter]
 root_package = "fluctara"
