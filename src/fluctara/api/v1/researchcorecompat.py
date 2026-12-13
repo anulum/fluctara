@@ -7,30 +7,18 @@
 # Fluctara — Research Core Standalone Compatibility (Batch D)
 """Standalone-compatible /api/v3/research-core/* routes.
 
-Ports the 11 routes exposed by `add_phase26_30_endpoints.py` in the CCW
-standalone application — study creation, IRB approval, participant
-enrolment, study export, templates, paired t-test, one-way ANOVA, and
-publication abstract generation.
+Studies and participants live in one server process until restart.
+The creator owns the study. Missing and foreign studies return 404 for
+details, IRB updates, enrolment and export. Participant lists are empty
+in either case. Status counts only the authenticated account's records.
+Export returns a receipt without participant data. Templates, analyses
+and abstract generation require authentication and use no saved studies.
 
-**Authorisation (lead first):**
-- Every study is bound to the account that created it (`user_id` on the
-  record). Reads, IRB approval, participant enrolment, listing and export
-  resolve ownership through `_require_owned_study`, which returns 404
-  (identical to "missing") for a study owned by another account — no
-  existence oracle. `list_participants` returns an empty list for an
-  unknown-or-unowned study (its documented "no such study" shape) rather
-  than leaking a 404. `/status` counts only the caller's own studies and
-  participants. The stateless template and analysis routes
-  (`templates`, `ttest`, `anova`, `generate-abstract`) carry no per-user
-  state and are guarded by bearer authentication alone.
-
-**Caveats (lead first):**
-- Closed-form paired t-test and one-way ANOVA. The p-values are exact
-  (Student-t and F upper tails via the regularised incomplete beta in
-  `fluctara.stats`, validated against `scipy.stats`), not approximations.
-- Publication abstract is template-driven, not LLM-generated.
-- Export returns metadata only; no actual file output.
-- In-memory state resets on restart.
+The paired test uses a two-sided Student t probability. One-way ANOVA
+uses the upper tail of the F distribution. If all observations are equal,
+F and p are undefined and the significant flag is false.
+Distinct constant groups yield infinite F and p = 0. Both cases encode
+F as JSON null. The abstract formatter uses a fixed template.
 """
 
 from __future__ import annotations
@@ -52,6 +40,8 @@ router = APIRouter(prefix="/api/v3/research-core", tags=["research-core"])
 
 
 class StudyStatus(StrEnum):
+    """Represent the study lifecycle labels used by compatibility clients."""
+
     DRAFT = "draft"
     IRB_PENDING = "irb_pending"
     ENROLLING = "enrolling"
@@ -61,6 +51,8 @@ class StudyStatus(StrEnum):
 
 
 class ParticipantStatus(StrEnum):
+    """Identify participant states, starting with enrolled on admission."""
+
     ENROLLED = "enrolled"
     ACTIVE = "active"
     COMPLETED = "completed"
@@ -78,6 +70,8 @@ _STUDY_TEMPLATES: tuple[str, ...] = (
 
 
 class StudyCreateRequest(BaseModel):
+    """Describe a study and its recruitment target of 1 to 100,000 participants."""
+
     title: str
     pi_name: str
     institution: str
@@ -87,33 +81,43 @@ class StudyCreateRequest(BaseModel):
 
 
 class IRBApprovalRequest(BaseModel):
+    """Supply the review board reference to record on an owned study."""
+
     irb_number: str = ""
 
 
 class ParticipantEnrollRequest(BaseModel):
+    """Provide demographics and the consent version for one enrolment."""
+
     demographics: dict[str, Any] = Field(default_factory=dict)
     consent_version: str = "1.0"
 
 
 class ExportRequest(BaseModel):
+    """Specify the format and privacy preference echoed in the export receipt."""
+
     format: str = "csv"
     include_pii: bool = False
 
 
 class TTestRequest(BaseModel):
+    """Supply two equally sized series of at least two finite observations each."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     pre_data: list[float] = Field(..., min_length=2)
     post_data: list[float] = Field(..., min_length=2)
 
 
 class AnovaRequest(BaseModel):
-    """Supply at least two groups of finite measurements for one-way ANOVA."""
+    """Supply at least two groups, each with two or more finite measurements."""
 
     model_config = ConfigDict(allow_inf_nan=False)
     groups: list[list[float]] = Field(..., min_length=2)
 
 
 class AbstractRequest(BaseModel):
+    """Provide the title and three sections to format as a Markdown abstract."""
+
     title: str
     methods: str
     results: str
@@ -126,19 +130,23 @@ _participants: dict[str, list[dict[str, Any]]] = {}
 
 
 def _now_iso() -> str:
+    """Return the current UTC timestamp with its offset."""
     return datetime.now(UTC).isoformat()
 
 
 def _mean(values: list[float]) -> float:
+    """Compute the arithmetic mean, returning zero for an empty series."""
     return sum(values) / len(values) if values else 0.0
 
 
 def _variance(values: list[float], mean: float) -> float:
     # Caller (paired t-test) guarantees len >= 2 via pydantic min_length.
+    """Calculate sample variance from at least two values and their mean."""
     return sum((v - mean) ** 2 for v in values) / (len(values) - 1)
 
 
 def _paired_ttest(pre: list[float], post: list[float]) -> dict[str, Any]:
+    """Test paired post-minus-pre differences against zero using a two-sided test."""
     if len(pre) != len(post):
         raise HTTPException(400, "pre_data and post_data must have equal length")
     diffs = [post[i] - pre[i] for i in range(len(pre))]
@@ -205,10 +213,12 @@ def _one_way_anova(groups: list[list[float]]) -> dict[str, Any]:
 
 
 def _owned_study_ids(user_id: str) -> set[str]:
+    """Collect the account's study identifiers while the caller holds the lock."""
     return {sid for sid, s in _studies.items() if s.get("user_id") == user_id}
 
 
 def _require_owned_study(study_id: str, user_id: str) -> dict[str, Any]:
+    """Return an owned study or raise the same 404 for absent and foreign IDs."""
     study = _studies.get(study_id)
     if study is None or study.get("user_id") != user_id:
         raise HTTPException(404, "Study not found")
@@ -222,6 +232,7 @@ def _require_owned_study(study_id: str, user_id: str) -> dict[str, Any]:
 
 @router.get("/status")
 def research_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Count the caller's studies and participants in this process and list templates."""
     with _LOCK:
         owned = _owned_study_ids(user_id)
         return {
@@ -238,6 +249,7 @@ def research_status(user_id: str = Depends(get_current_user_id)) -> dict[str, An
 def create_study(
     request: StudyCreateRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Create an in-memory draft for the caller. Unknown study types return 400."""
     if request.study_type not in _STUDY_TEMPLATES:
         raise HTTPException(400, f"Unknown study type: {request.study_type}")
     study_id = f"study_{uuid.uuid4().hex[:10]}"
@@ -267,6 +279,7 @@ def create_study(
 
 @router.get("/study/{study_id}")
 def get_study(study_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """Read an owned study's recruitment counts, status and approval flag."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
     return {
@@ -287,6 +300,7 @@ def approve_irb(
     request: IRBApprovalRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Record the IRB number, set the approval flag and switch status to irb_pending."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         study["irb_approved"] = True
@@ -301,6 +315,7 @@ def enroll_participant(
     request: ParticipantEnrollRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Enrol a participant and advance a draft to enrolling. Other states stay unchanged."""
     with _LOCK:
         study = _require_owned_study(study_id, user_id)
         participant_id = f"p_{uuid.uuid4().hex[:10]}"
@@ -325,6 +340,7 @@ def enroll_participant(
 
 @router.get("/study/{study_id}/participants")
 def list_participants(study_id: str, user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List IDs, states and enrolment times. Missing or foreign studies yield an empty list."""
     with _LOCK:
         study = _studies.get(study_id)
         if study is None or study.get("user_id") != user_id:
@@ -348,6 +364,7 @@ def export_study_data(
     request: ExportRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return an export receipt with a count and no participant records, even with include_pii."""
     with _LOCK:
         _require_owned_study(study_id, user_id)
         participant_count = len(_participants.get(study_id, ()))
@@ -367,6 +384,7 @@ def export_study_data(
 
 @router.get("/templates")
 def list_study_templates(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
+    """List the study type identifiers accepted when creating a draft."""
     return {"templates": list(_STUDY_TEMPLATES)}
 
 
@@ -375,6 +393,7 @@ def run_ttest(
     request: TTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Test paired differences using post minus pre. Unequal lengths return 400."""
     return _paired_ttest(request.pre_data, request.post_data)
 
 
@@ -385,9 +404,33 @@ def run_anova(
 ) -> dict[str, Any]:
     """Compare group means using the upper tail of the F distribution.
 
-    Each group needs at least two observations. Identical constant samples
-    have no defined F or p value. Both fields are null and significant is false.
-    Distinct constant groups give an infinite F (null in JSON) and p = 0.
+    Supply at least two groups of finite values. A group with fewer than two
+    observations returns 400. Fewer than two groups or nonfinite values return 422.
+
+    When all observations are equal, F and p are undefined.
+
+    ```json
+    {
+      "request": {"groups": [[5, 5], [5, 5]]},
+      "response": {
+        "f_statistic": null, "df_between": 1, "df_within": 2,
+        "p_value": null, "significant": false
+      }
+    }
+    ```
+
+    When each group is constant and the constants differ, F is infinite.
+    The API also encodes this F as null, but the p value is zero.
+
+    ```json
+    {
+      "request": {"groups": [[5, 5], [6, 6]]},
+      "response": {
+        "f_statistic": null, "df_between": 1, "df_within": 2,
+        "p_value": 0, "significant": true
+      }
+    }
+    ```
     """
     return _one_way_anova(request.groups)
 
@@ -397,6 +440,7 @@ def generate_abstract(
     request: AbstractRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Format a Markdown abstract and count words in the three sections excluding the title."""
     abstract = (
         f"**{request.title}**\n\n"
         f"**Methods:** {request.methods}\n\n"

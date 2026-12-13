@@ -315,6 +315,76 @@ recorded; until 2026-11-25 an omitted value was recorded as ``mild``.
      "pmid": "39876543"
    }
 
+Research core compatibility API
+-------------------------------
+
+Use the prefix ``/api/v3/research-core`` and authenticate each request.
+A restart clears these studies. Workers do not share them. The account
+that creates a study owns it. Missing and foreign studies return 404
+for details, IRB updates, enrolment and export. The participant list
+is empty in either case.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 38 50
+
+   * - Method
+     - Path
+     - Result
+   * - GET
+     - ``/status``
+     - Study and participant counts for this account and the list of templates
+   * - GET
+     - ``/templates``
+     - Accepted values for ``study_type``
+   * - POST
+     - ``/study/create``
+     - A draft with an ID, title and status
+   * - GET
+     - ``/study/{study_id}``
+     - Investigator, institution, recruitment counts, status and IRB approval flag
+   * - POST
+     - ``/study/{study_id}/approve-irb``
+     - Records ``irb_number``, sets ``irb_approved`` to true and sets status to ``irb_pending``
+   * - POST
+     - ``/study/{study_id}/participant/enroll``
+     - Adds a participant and advances only a draft to ``enrolling``
+   * - GET
+     - ``/study/{study_id}/participants``
+     - Participant IDs, statuses and enrolment timestamps
+   * - POST
+     - ``/study/{study_id}/export``
+     - A receipt with the study ID, format, privacy preference, participant count and timestamp
+   * - POST
+     - ``/analysis/ttest``
+     - A two-sided paired test of post minus pre
+   * - POST
+     - ``/analysis/anova``
+     - A one-way comparison of group means
+   * - POST
+     - ``/publication/generate-abstract``
+     - Markdown and a word count excluding the title
+
+Create a study with ``title``, ``pi_name`` and ``institution``. The default
+template is ``rct_parallel``. An unknown template returns 400. The
+``target_n`` field accepts 1 through 100,000 and defaults to 100.
+The enrolment route accepts ``demographics`` and ``consent_version``.
+Recording an IRB number does not independently verify approval.
+Even with ``include_pii`` set to true, export returns no participant
+records or downloadable file.
+
+Supply equal-length ``pre_data`` and ``post_data`` arrays with at least
+two finite values each for the paired test. Unequal lengths return 400.
+For ANOVA, send a ``groups`` array with at least two groups of finite
+measurements. A group with fewer than two observations returns 400.
+Fewer than two groups or a nonfinite measurement returns 422.
+The abstract formatter uses the supplied ``title``, ``methods``,
+``results`` and ``conclusions``.
+
+A null F statistic can mean either an undefined ratio or an infinite
+one. For identical observations the p value is null. For distinct
+constant groups it is zero. See the one-way ANOVA examples below.
+
 One-way ANOVA
 -------------
 
