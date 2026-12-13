@@ -147,8 +147,53 @@ Small-bin spectra can have empty pixel columns between bins.
 These are motionless mathematical studies, independent of moving field-pair
 delivery. `qualified_visual_output` is always false. Generating a still does not
 start playback, authorise a visual dose, qualify emitted-light timing, or grant
-sale rights. The existing v3 compatibility placeholder family and legacy panel
-remain until a separately authorised deployed replacement exists.
+sale rights.
+
+## Standalone cymatic images
+
+The authenticated Premium routes under `/api/v3/cymatics` return opaque
+square stills. Use `GET /status`, `GET /media` and `GET /colors` to populate
+the controls. The renderer uses indexed PNG and works without PIL.
+
+Send this body to `POST /api/v3/cymatics/generate` for a base64 PNG in
+`image_base64`, the resolved selections and the `pattern_info` estimates.
+
+```json
+{
+  "frequency_hz": 7.83,
+  "medium": "membrane",
+  "color_scheme": "water",
+  "resolution": 384
+}
+```
+
+Use `GET /generate/image` or `GET /presets/{preset_name}/image` for the same
+bytes as `image/png`. These two requests reproduce the example above.
+
+```text
+/api/v3/cymatics/generate/image?frequency_hz=7.83&medium=membrane&color_scheme=water&resolution=384
+/api/v3/cymatics/presets/schumann/image?medium=membrane&resolution=384
+```
+
+Use `GET /presets` and `GET /presets/{preset_name}` to find a preset and
+its assigned palette. An unknown name returns 404. The default medium is
+`chladni` and the default palette is `classic`. Unknown choices fall back
+to these defaults. The generator accepts 0.5 to 20,000 Hz and 64 to 2,048
+pixels per side, inclusive. The default side is 512 pixels. Invalid sizes
+or drive values return 422. The separate `GET /frequency/{frequency_hz}`
+lookup returns 400 for non-finite or out-of-range numbers.
+
+The drive selects a static mix on a logarithmic scale. The plate uses
+the reported heuristic mode indices. The membrane uses the gallery's
+circular modes. Water maps the drive onto a 10 to 160 Hz display range
+for the Faraday field. Sand draws a mandala and `3d` shades a plate
+height map. These are illustrations. They cannot predict material
+motion, establish a brain state or qualify a visual stimulus.
+
+The renderer averages four samples per pixel up to 256 pixels per side.
+From 257 through 512 it samples the requested grid directly. Larger
+images use bilinear enlargement of the 512 grid. Extra output pixels
+add no physical detail.
 
 ## Saved workspace controls
 
@@ -192,8 +237,8 @@ Version 2 replaces the historically different native geometry, applies the
 previously ignored damping/amplitude, puts phase on x, corrects sample times and
 refuses formerly fabricated/random defaults. Existing route names and response
 keys remain; provenance and explicit silent-peak semantics are added. Consumers
-must accept the silent null peak and input refusals. The separate v3 compatibility
-image family is not implemented or retired by this model correction.
+must accept the silent null peak and input refusals. The standalone stills use
+their own selection rules and retain the v3 response fields.
 
 For a source rollback, restore Python contracts/reference/generator, Rust kernels,
 bindings and transport schemas together, then rebuild the matching native

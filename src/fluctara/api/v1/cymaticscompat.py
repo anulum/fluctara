@@ -4,34 +4,12 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Cymatics Standalone Compatibility (Batch E Phase 3)
-"""Standalone-compatible /api/v3/cymatics/* routes.
+# Fluctara — Standalone cymatic images and selection metadata
+"""Serve standalone-compatible mathematical stills under /api/v3/cymatics.
 
-Mirrors the contract surface of CCW Standalone
-`add_cymatics_endpoints.py` — cymatics pattern generation, frequency
-info, presets catalogue, media types, and colour schemes.
-
-**Caveats (lead first):**
-- Closed-form stub only — there is NO real Chladni / Faraday wave
-  simulation, NO real PIL image rendering. The /generate endpoints
-  return a 1×1 transparent PNG placeholder; the /generate/image
-  endpoint returns the same as `image/png`. Pattern info is
-  derived from frequency via simple closed-form formulae (mode
-  numbers, brainwave-band classification).
-- The static preset and media catalogues mirror the standalone
-  shapes but are kept short.
-- The fluctara `/api/v1/cymatics/*` router (chladni / faraday /
-  lissajous) uses a real CymaticsGenerator — this compat shim does
-  NOT call it.
-- Tests verify SHAPE only — they do NOT verify physical wave
-  behaviour or image fidelity.
-
-**Contract-locked American spellings:** the `/colors` URL path,
-the `color_scheme` request/response field, the `_COLOR_SCHEMES`
-catalogue key, and the `"color"` preset metadata key all use
-American spelling because they MUST match the standalone
-contract exactly. Internal helpers and prose comments use
-British (`colour`).
+Use the shared field generators and study palettes. Legacy frequency labels,
+wavelengths and mode estimates are display heuristics. The colour field and
+route spellings follow the standalone wire contract.
 """
 
 from __future__ import annotations
@@ -44,6 +22,10 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from fluctara.cymatics.catalogue import FrequencyPreset, cymatics_catalogue
+from fluctara.cymatics.compat_png import plate_modes, render_png
+from fluctara.cymatics.studies import ColourScheme as ColorScheme
+
 router = APIRouter(prefix="/api/v3/cymatics", tags=["cymatics"])
 
 
@@ -53,6 +35,8 @@ router = APIRouter(prefix="/api/v3/cymatics", tags=["cymatics"])
 
 
 class CymaticMedium(StrEnum):
+    """Legacy media names for the five mathematical still styles."""
+
     CHLADNI_PLATE = "chladni"
     WATER = "water"
     MEMBRANE = "membrane"
@@ -60,53 +44,19 @@ class CymaticMedium(StrEnum):
     THREE_D = "3d"
 
 
-class ColorScheme(StrEnum):
-    CLASSIC = "classic"
-    WATER = "water"
-    GOLDEN = "golden"
-    THERMAL = "thermal"
-    CHAKRA = "chakra"
-    SCPN = "scpn"
-
-
-# -----------------------------------------------------------------------------
-# Static catalogues
-# -----------------------------------------------------------------------------
-
-# 1×1 transparent PNG (smallest valid PNG, 67 bytes)
-_TRANSPARENT_PNG = bytes.fromhex(
-    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
-    "890000000d49444154789c6300010000000500010d0a2db40000000049454e44"
-    "ae426082"
-)
-_TRANSPARENT_PNG_B64 = base64.b64encode(_TRANSPARENT_PNG).decode()
-
-
-_PRESETS: dict[str, dict[str, Any]] = {
-    "delta_deep": {"freq": 2.5, "color": "scpn", "category": "brainwave"},
-    "theta_meditate": {"freq": 6.0, "color": "scpn", "category": "brainwave"},
-    "alpha_relax": {"freq": 10.0, "color": "scpn", "category": "brainwave"},
-    "beta_focus": {"freq": 18.0, "color": "scpn", "category": "brainwave"},
-    "gamma_insight": {"freq": 40.0, "color": "scpn", "category": "brainwave"},
-    "solfeggio_528": {"freq": 528.0, "color": "golden", "category": "solfeggio"},
-    "solfeggio_396": {"freq": 396.0, "color": "golden", "category": "solfeggio"},
-    "root_chakra": {"freq": 256.0, "color": "chakra", "category": "chakra"},
-    "heart_chakra": {"freq": 341.3, "color": "chakra", "category": "chakra"},
-    "third_eye": {"freq": 426.7, "color": "chakra", "category": "chakra"},
-    "schumann": {"freq": 7.83, "color": "water", "category": "special"},
-}
+_PRESETS = {item.id: item for item in cymatics_catalogue().presets}
 
 _MEDIA_TYPES: list[dict[str, str]] = [
     {
         "id": "chladni",
         "name": "Chladni Plate",
-        "description": "Metal plate with sand showing nodal patterns",
+        "description": "Plate modes with bright nodal lines",
         "best_for": "All frequencies, classic cymatics",
     },
     {
         "id": "water",
         "name": "Water Surface",
-        "description": "Faraday waves on water surface",
+        "description": "Bessel rings with a threefold angular pattern",
         "best_for": "Low to mid frequencies, organic patterns",
     },
     {
@@ -118,14 +68,14 @@ _MEDIA_TYPES: list[dict[str, str]] = [
     {
         "id": "sand",
         "name": "Sand Mandala",
-        "description": "Fine sand on vibrating surface",
+        "description": "Sand-inspired mandala with radial symmetry",
         "best_for": "Complex patterns, sacred geometry",
     },
     {
         "id": "3d",
         "name": "3D Standing Waves",
-        "description": "Three-dimensional wave simulation",
-        "best_for": "Immersive visualisation, WebXR",
+        "description": "Shaded relief of a standing wave",
+        "best_for": "Viewing plate gradients",
     },
 ]
 
@@ -169,6 +119,7 @@ _COLOR_SCHEMES: list[dict[str, str]] = [
 
 
 def _classify_brainwave(frequency_hz: float) -> str:
+    """Label a validated frequency using the standalone band boundaries."""
     if frequency_hz < 4.0:
         return "delta"
     if frequency_hz < 8.0:
@@ -183,10 +134,8 @@ def _classify_brainwave(frequency_hz: float) -> str:
 
 
 def _frequency_info(frequency_hz: float) -> dict[str, Any]:
-    """Closed-form cymatic property derivation — NOT a real model."""
-    # Chladni mode estimates: m, n based on frequency band
-    m = max(1, int(frequency_hz**0.25) % 12 + 1)
-    n = max(1, int(frequency_hz**0.3) % 12 + 1)
+    """Report heuristic mode numbers, wavelength and a frequency label."""
+    m, n = plate_modes(frequency_hz)
     # Faraday wavelength approx (water surface, c ≈ 1500 mm/s)
     faraday_wavelength_mm = round(1500.0 / max(0.5, frequency_hz), 3)
     # Symmetry order — heuristic
@@ -202,18 +151,28 @@ def _frequency_info(frequency_hz: float) -> dict[str, Any]:
     }
 
 
+def _preset(preset_name: str) -> FrequencyPreset:
+    """Resolve a catalogue name or report a missing standalone selection."""
+    preset = _PRESETS.get(preset_name)
+    if preset is None:
+        raise HTTPException(404, f"Preset not found: {preset_name}")
+    return preset
+
+
 def _parse_medium(value: str) -> str:
+    """Use the classic plate when the supplied medium is unknown."""
     try:
         return CymaticMedium(value).value
     except ValueError:
         return CymaticMedium.CHLADNI_PLATE.value
 
 
-def _parse_color(value: str) -> str:
+def _parse_color(value: str) -> ColorScheme:
+    """Resolve a palette with the standalone greyscale fallback."""
     try:
-        return ColorScheme(value).value
+        return ColorScheme(value)
     except ValueError:
-        return ColorScheme.CLASSIC.value
+        return ColorScheme.CLASSIC
 
 
 # -----------------------------------------------------------------------------
@@ -222,6 +181,8 @@ def _parse_color(value: str) -> str:
 
 
 class CymaticsGenerateRequest(BaseModel):
+    """Select the drive, display medium, palette and square resolution."""
+
     frequency_hz: float = Field(..., ge=0.5, le=20000)
     medium: str = "chladni"
     color_scheme: str = "classic"
@@ -235,6 +196,7 @@ class CymaticsGenerateRequest(BaseModel):
 
 @router.get("/status")
 def cymatics_status() -> dict[str, Any]:
+    """Report supported choices and the size of the shared preset catalogue."""
     return {
         "status": "operational",
         "engine": "Cymatics Visualiser",
@@ -248,6 +210,7 @@ def cymatics_status() -> dict[str, Any]:
 
 @router.post("/generate")
 def generate_cymatics(request: CymaticsGenerateRequest) -> dict[str, Any]:
+    """Return an indexed PNG encoded as base64 with the resolved selection."""
     medium = _parse_medium(request.medium)
     color = _parse_color(request.color_scheme)
     return {
@@ -256,32 +219,40 @@ def generate_cymatics(request: CymaticsGenerateRequest) -> dict[str, Any]:
         "medium": medium,
         "color_scheme": color,
         "resolution": request.resolution,
-        "image_base64": _TRANSPARENT_PNG_B64,
+        "image_base64": base64.b64encode(
+            render_png(request.frequency_hz, medium, color, request.resolution)
+        ).decode("ascii"),
         "image_format": "png",
         "pattern_info": _frequency_info(request.frequency_hz),
     }
 
 
-@router.get("/generate/image")
+_PNG_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}}
+}
+
+
+@router.get("/generate/image", response_class=Response, responses=_PNG_RESPONSES)
 def generate_cymatics_image(
     frequency_hz: float = Query(..., ge=0.5, le=20000),
     medium: str = Query("chladni"),
     color_scheme: str = Query("classic"),
     resolution: int = Query(512, ge=64, le=2048),
 ) -> Response:
-    _parse_medium(medium)
-    _parse_color(color_scheme)
-    return Response(content=_TRANSPARENT_PNG, media_type="image/png")
+    """Render a downloadable still using the same defaults as JSON generation."""
+    png = render_png(frequency_hz, _parse_medium(medium), _parse_color(color_scheme), resolution)
+    return Response(content=png, media_type="image/png")
 
 
 @router.get("/presets")
 def list_presets() -> dict[str, Any]:
+    """List the shared frequencies and palettes under their standalone keys."""
     presets = [
         {
             "name": name,
-            "frequency_hz": data["freq"],
-            "color_scheme": data["color"],
-            "category": data["category"],
+            "frequency_hz": data.frequency_hz,
+            "color_scheme": data.colour_scheme,
+            "category": data.category,
         }
         for name, data in _PRESETS.items()
     ]
@@ -294,32 +265,32 @@ def list_presets() -> dict[str, Any]:
 
 @router.get("/presets/{preset_name}")
 def get_preset(preset_name: str) -> dict[str, Any]:
-    preset = _PRESETS.get(preset_name)
-    if preset is None:
-        raise HTTPException(404, f"Preset not found: {preset_name}")
+    """Return a named frequency with its display palette and mode estimates."""
+    preset = _preset(preset_name)
     return {
         "name": preset_name,
-        "frequency_hz": preset["freq"],
-        "color_scheme": preset["color"],
-        "pattern_info": _frequency_info(preset["freq"]),
+        "frequency_hz": preset.frequency_hz,
+        "color_scheme": preset.colour_scheme,
+        "pattern_info": _frequency_info(preset.frequency_hz),
     }
 
 
-@router.get("/presets/{preset_name}/image")
+@router.get("/presets/{preset_name}/image", response_class=Response, responses=_PNG_RESPONSES)
 def get_preset_image(
     preset_name: str,
     medium: str = Query("chladni"),
     resolution: int = Query(512, ge=64, le=2048),
 ) -> Response:
-    if preset_name not in _PRESETS:
-        raise HTTPException(404, f"Preset not found: {preset_name}")
-    _parse_medium(medium)
-    return Response(content=_TRANSPARENT_PNG, media_type="image/png")
+    """Render a preset with its assigned palette and the requested medium."""
+    preset = _preset(preset_name)
+    png = render_png(preset.frequency_hz, _parse_medium(medium), preset.colour_scheme, resolution)
+    return Response(content=png, media_type="image/png")
 
 
 @router.get("/frequency/{frequency_hz}")
 def frequency_info(frequency_hz: float) -> dict[str, Any]:
-    if frequency_hz < 0.5 or frequency_hz > 20000:
+    """Return display estimates or HTTP 400 for out-of-range and non-finite input."""
+    if not 0.5 <= frequency_hz <= 20000:
         raise HTTPException(400, "Frequency must be between 0.5 and 20000 Hz")
     return {
         "frequency_hz": frequency_hz,
@@ -329,9 +300,11 @@ def frequency_info(frequency_hz: float) -> dict[str, Any]:
 
 @router.get("/media")
 def list_media_types() -> dict[str, Any]:
+    """Describe the available mathematical representations of each medium."""
     return {"media_types": list(_MEDIA_TYPES)}
 
 
 @router.get("/colors")
 def list_color_schemes() -> dict[str, Any]:
+    """Describe the colour schemes available on both generation routes."""
     return {"color_schemes": list(_COLOR_SCHEMES)}
