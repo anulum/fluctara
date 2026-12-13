@@ -9,39 +9,55 @@
 
 Identity is taken from the bearer token: the accessibility-profile owner and the
 user-locale subject come from the token, never the request body or path. The
-default ``client`` fixture authenticates as ``alice``; ``_as("bob")`` mints a
+default ``client`` fixture authenticates as ``alice``; ``_as(app, "bob")`` mints a
 second authenticated caller sharing the same process-local profile store.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.localizationcompat as loc_module
-from fluctara.platform.auth import create_token
-from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.platform.auth import create_token, get_auth_secret
 
 
-@pytest.fixture(scope="module")
-def client() -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('alice', _AUTH_SECRET)}"
-    return c
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
+    """Authenticate Alice on the session application."""
+    return _as(app, "alice")
 
 
-def _as(user_id: str) -> TestClient:
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
+def _as(app: FastAPI, user_id: str) -> TestClient:
+    """Create a separate HTTP client with its own account identity."""
+    c = TestClient(app)
+    c.headers["Authorization"] = f"Bearer {create_token(user_id, get_auth_secret())}"
     return c
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
-    loc_module._PROFILES.clear()
+def reset_state() -> Iterator[None]:
+    """Isolate the two accounts and restore any pre-existing profiles after the test."""
+    accounts = ("alice", "bob")
+    with loc_module._PROFILES_LOCK:
+        saved = {
+            key: loc_module._PROFILES.pop(key) for key in accounts if key in loc_module._PROFILES
+        }
+    try:
+        yield
+    finally:
+        with loc_module._PROFILES_LOCK:
+            for key in accounts:
+                loc_module._PROFILES.pop(key, None)
+            loc_module._PROFILES.update(saved)
 
 
 class TestStatusAndCatalogue:
+    """Check the language catalogue and account-specific profile indicator."""
+
     def test_status_reports_the_catalogue_and_the_callers_own_profile(
         self, client: TestClient
     ) -> None:
@@ -53,10 +69,12 @@ class TestStatusAndCatalogue:
         assert "profiles_active" not in body
 
     def test_languages(self, client: TestClient) -> None:
+        """List English among the supported locale codes."""
         body = client.get("/api/v3/localization/languages").json()
         assert any(item["code"] == "en" for item in body["languages"])
 
     def test_translate_fallback_to_key(self, client: TestClient) -> None:
+        """Echo an unknown key when no fallback was supplied."""
         body = client.post(
             "/api/v3/localization/translate",
             json={"key": "definitely.missing", "language": "en"},
@@ -64,13 +82,16 @@ class TestStatusAndCatalogue:
         assert body["translation"] == "definitely.missing"
 
     def test_translate_coverage_unknown_language_404(self, client: TestClient) -> None:
+        """Return 404 for coverage of an unsupported language."""
         r = client.get("/api/v3/localization/translate/coverage/zz")
         assert r.status_code == 404
 
 
 class TestAccessibilityProfile:
+    """Check profile ownership, partial updates and validation."""
+
     def test_create_profile_owned_by_token(self, client: TestClient) -> None:
-        # A spoofed body user_id is ignored; the profile belongs to the token.
+        """Assign a new profile to the caller regardless of the submitted user ID."""
         body = client.post(
             "/api/v3/localization/accessibility/profile",
             json={"user_id": "victim", "mode": "high_contrast"},
@@ -80,6 +101,7 @@ class TestAccessibilityProfile:
         assert body["mode"] == "high_contrast"
 
     def test_get_profile_serves_token_user(self, client: TestClient) -> None:
+        """Read the authenticated profile regardless of the path ID."""
         client.post(
             "/api/v3/localization/accessibility/profile",
             json={"mode": "screen_reader"},
@@ -90,20 +112,22 @@ class TestAccessibilityProfile:
         assert body["mode"] == "screen_reader"
 
     def test_get_profile_missing_404(self, client: TestClient) -> None:
-        # The token user has no profile yet.
+        """Return 404 until the caller creates a profile."""
         r = client.get("/api/v3/localization/accessibility/profile/alice")
         assert r.status_code == 404
 
-    def test_profile_isolated_by_token(self, client: TestClient) -> None:
+    def test_profile_isolated_by_token(self, app: FastAPI, client: TestClient) -> None:
+        """Keep Alice's profile out of Bob's account."""
         client.post(
             "/api/v3/localization/accessibility/profile",
             json={"mode": "high_contrast"},
         )
         # bob cannot read alice's profile by passing her id in the path.
-        r = _as("bob").get("/api/v3/localization/accessibility/profile/alice")
+        r = _as(app, "bob").get("/api/v3/localization/accessibility/profile/alice")
         assert r.status_code == 404
 
-    def test_update_profile_is_owner_only(self, client: TestClient) -> None:
+    def test_update_profile_is_owner_only(self, app: FastAPI, client: TestClient) -> None:
+        """Update only the caller's profile when the path names another account."""
         client.post(
             "/api/v3/localization/accessibility/profile",
             json={"mode": "standard"},
@@ -115,7 +139,7 @@ class TestAccessibilityProfile:
         assert ok.status_code == 200
         assert ok.json()["mode"] == "dyslexia"
         # bob editing alice's path edits only his own (absent) profile → 404.
-        hijack = _as("bob").put(
+        hijack = _as(app, "bob").put(
             "/api/v3/localization/accessibility/profile/alice",
             json={"mode": "low_vision"},
         )
@@ -124,9 +148,46 @@ class TestAccessibilityProfile:
             "dyslexia"
         )
 
+    @pytest.mark.parametrize(
+        "updates",
+        [
+            {"mode": "unknown", "preferences": {"zoom": 2}},
+            {"mode": None},
+            {"mode": "screen_reader", "preferences": None},
+            {"preferences": [["zoom", 2]]},
+        ],
+    )
+    def test_invalid_update_preserves_profile(
+        self, client: TestClient, updates: dict[str, object]
+    ) -> None:
+        """Reject the entire update before either the mode or preferences can change."""
+        url = "/api/v3/localization/accessibility/profile"
+        original = {"mode": "high_contrast", "preferences": {"zoom": 1, "speech": True}}
+        assert client.post(url, json=original).status_code == 200
+        before = client.get(url + "/me").json()
+        assert before["preferences"] == original["preferences"]
+        assert client.put(url + "/me", json=updates).status_code == 422
+        assert client.get(url + "/me").json() == before
+
+    def test_partial_settings_survive_mode_changes(self, client: TestClient) -> None:
+        """Keep unrelated preferences and allow an explicit return to standard mode."""
+        url = "/api/v3/localization/accessibility/profile"
+        original = {"mode": "low_vision", "preferences": {"zoom": 2, "speech": True}}
+        assert client.post(url, json=original).status_code == 200
+        response = client.put(url + "/me", json={"preferences": {"speech": False}})
+        assert response.json() == {"success": True, "mode": "low_vision"}
+        assert client.put(url + "/me", json={"mode": "standard"}).status_code == 200
+        assert client.put(url + "/me", json={}).json() == {"success": True, "mode": "standard"}
+        profile = client.get(url + "/me").json()
+        assert profile["preferences"] == {"zoom": 2, "speech": False}
+        assert profile["mode"] == "standard"
+
 
 class TestUserLocale:
+    """Check locale acknowledgement and language selection."""
+
     def test_set_locale_subject_is_token(self, client: TestClient) -> None:
+        """Bind the locale receipt to the authenticated caller."""
         body = client.post(
             "/api/v3/localization/user-locale",
             json={"user_id": "victim", "locale": "en", "region": "EU"},
@@ -135,6 +196,7 @@ class TestUserLocale:
         assert body["locale"] == "en"
 
     def test_set_locale_unsupported_400(self, client: TestClient) -> None:
+        """Reject an unsupported locale code."""
         r = client.post(
             "/api/v3/localization/user-locale",
             json={"locale": "zz"},
@@ -151,7 +213,10 @@ class TestUserLocale:
 
 
 class TestLocalizationTranslateBatchAndCultural:
+    """Check multilingual batches and regional settings."""
+
     def test_translate_batch(self, client: TestClient) -> None:
+        """Translate session controls into Slovak in one request."""
         r = client.post(
             "/api/v3/localization/translate/batch",
             json={"keys": ["session.start", "session.stop"], "language": "sk"},
@@ -161,33 +226,41 @@ class TestLocalizationTranslateBatchAndCultural:
         assert body["translations"]["session.start"] == "Spustiť reláciu"
 
     def test_cultural(self, client: TestClient) -> None:
+        """Return Swiss currency conventions for the CH region."""
         r = client.get("/api/v3/localization/cultural/CH")
         assert r.status_code == 200
         body = r.json()
         assert body["currency"] == "CHF"
 
     def test_cultural_unknown(self, client: TestClient) -> None:
+        """Reject an unknown region."""
         r = client.get("/api/v3/localization/cultural/XX")
         assert r.status_code == 404
 
 
 class TestLocalizationAccessibilityGuidance:
+    """Check control labels, guidance text and narration receipts."""
+
     def test_aria(self, client: TestClient) -> None:
+        """Label the play control in English."""
         r = client.get("/api/v3/localization/accessibility/aria/play_button")
         assert r.status_code == 200
         assert r.json()["label"] == "Start session"
 
     def test_aria_with_value(self, client: TestClient) -> None:
+        """Include the slider value in the volume label."""
         r = client.get("/api/v3/localization/accessibility/aria/volume_slider?value=75")
         assert r.status_code == 200
         assert "75" in r.json()["label"]
 
     def test_voice_guidance(self, client: TestClient) -> None:
+        """Select the German session start phrase."""
         r = client.get("/api/v3/localization/voice-guidance/de/session_starting")
         assert r.status_code == 200
         assert "beginnt" in r.json()["text"]
 
     def test_narration(self, client: TestClient) -> None:
+        """Return a queued narration acknowledgement."""
         r = client.post(
             "/api/v3/localization/voice-guidance/narration",
             json={"text": "Hello world", "language": "en"},
@@ -197,7 +270,10 @@ class TestLocalizationAccessibilityGuidance:
 
 
 class TestLocalizationTranslateSuccess:
+    """Check single-key translations and catalogue coverage."""
+
     def test_translate_found_key(self, client: TestClient) -> None:
+        """Resolve the German start command."""
         r = client.post(
             "/api/v3/localization/translate",
             json={"key": "session.start", "language": "de"},
@@ -206,14 +282,27 @@ class TestLocalizationTranslateSuccess:
         assert r.json()["translation"] == "Sitzung starten"
 
     def test_translate_coverage_known_language(self, client: TestClient) -> None:
+        """Report coverage for a language with its own table."""
         r = client.get("/api/v3/localization/translate/coverage/de")
         assert r.status_code == 200
         assert r.json()["coverage_percent"] >= 0
 
+    def test_english_fallback_does_not_inflate_coverage(self, client: TestClient) -> None:
+        """Distinguish a supported locale from a translated catalogue."""
+        url = "/api/v3/localization/translate"
+        body = client.post(url, json={"key": "session.start", "language": "fr"}).json()
+        assert body == {"key": "session.start", "language": "fr", "translation": "Start session"}
+        coverage = client.get(url + "/coverage/fr").json()
+        assert coverage["covered"] == 0
+        assert coverage["coverage_percent"] == 0
+        assert coverage["total_keys"] > 0
+
 
 class TestLocalizationProfileUpdate:
+    """Exercise successive changes to one profile."""
+
     def test_accessibility_profile_create_get_update(self, client: TestClient) -> None:
-        # create (identity comes from the token, not the body/path)
+        """Read the contrast scheme and update mode and preferences independently."""
         r = client.post(
             "/api/v3/localization/accessibility/profile",
             json={"user_id": "u1", "mode": "high_contrast", "preferences": {"font_size": "large"}},

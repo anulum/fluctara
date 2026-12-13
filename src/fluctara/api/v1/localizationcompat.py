@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import re
 from threading import RLock
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from typing_extensions import TypedDict
 
 from fluctara.api.v1.deps import get_current_user_id
 
@@ -105,6 +106,8 @@ _PROFILES: dict[str, dict[str, Any]] = {}
 
 
 class TranslationRequest(BaseModel):
+    """Look up a key with optional fallback text and named substitutions."""
+
     key: str
     language: str = Field("en")
     fallback: str | None = None
@@ -112,19 +115,34 @@ class TranslationRequest(BaseModel):
 
 
 class TranslationBatchRequest(BaseModel):
+    """Request multiple translation keys in one language."""
+
     keys: list[str]
     language: str = Field("en")
 
 
-_ACCESSIBILITY_MODE_PATTERN = "^(standard|low_vision|high_contrast|screen_reader|dyslexia)$"
+_AccessibilityMode = Annotated[
+    str, Field(pattern="^(standard|low_vision|high_contrast|screen_reader|dyslexia)$")
+]
 
 
 class AccessibilityProfileRequest(BaseModel):
-    mode: str = Field("standard", pattern=_ACCESSIBILITY_MODE_PATTERN)
+    """Set the caller's display mode and preferences, defaulting to standard mode."""
+
+    mode: _AccessibilityMode = "standard"
     preferences: dict[str, Any] = Field(default_factory=dict)
 
 
+class AccessibilityProfileUpdate(TypedDict, total=False):
+    """Supply a mode, top-level preferences to merge, or both. Omitted values stay unchanged."""
+
+    mode: _AccessibilityMode
+    preferences: dict[str, Any]
+
+
 class NarrationRequest(BaseModel):
+    """Describe the text, language and voice for a narration duration estimate."""
+
     text: str
     language: str = Field("en")
     voice: str = Field("default")
@@ -134,6 +152,7 @@ _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 def _format_string(template: str, params: dict[str, Any] | None) -> str:
+    """Replace simple named placeholders only when all their values are available."""
     if not params:
         return template
     keys = _PLACEHOLDER.findall(template)
@@ -161,11 +180,13 @@ def localization_status(user_id: str = Depends(get_current_user_id)) -> dict[str
 
 @router.get("/languages")
 def list_languages() -> dict[str, Any]:
+    """List locale codes and display names, including locales that use English fallback."""
     return {"languages": [{"code": code, "name": name} for code, name in _LANGUAGES.items()]}
 
 
 @router.post("/translate")
 def get_translation(request: TranslationRequest) -> dict[str, Any]:
+    """Translate a key or use its nonempty fallback text, then the key itself."""
     lang_table = _TRANSLATIONS.get(request.language, _TRANSLATIONS["en"])
     raw = lang_table.get(request.key, request.fallback or request.key)
     return {
@@ -177,6 +198,7 @@ def get_translation(request: TranslationRequest) -> dict[str, Any]:
 
 @router.post("/translate/batch")
 def get_translations_batch(request: TranslationBatchRequest) -> dict[str, Any]:
+    """Translate a batch using English for missing language tables and keys for missing entries."""
     lang_table = _TRANSLATIONS.get(request.language, _TRANSLATIONS["en"])
     return {
         "language": request.language,
@@ -186,6 +208,7 @@ def get_translations_batch(request: TranslationBatchRequest) -> dict[str, Any]:
 
 @router.get("/translate/coverage/{language}")
 def get_translation_coverage(language: str) -> dict[str, Any]:
+    """Measure the English keys present in the requested language before fallback."""
     if language not in _LANGUAGES:
         raise HTTPException(404, "Language not supported")
     en_keys = set(_TRANSLATIONS["en"].keys())
@@ -202,6 +225,7 @@ def get_translation_coverage(language: str) -> dict[str, Any]:
 
 @router.get("/cultural/{region}")
 def get_cultural_adaptation(region: str) -> dict[str, Any]:
+    """Look up regional date, time, currency and week conventions without regard to case."""
     adaptation = _CULTURAL.get(region.upper())
     if not adaptation:
         raise HTTPException(404, "Region not supported")
@@ -213,6 +237,7 @@ def create_accessibility_profile(
     request: AccessibilityProfileRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Create or replace the signed-in account's profile in the current server process."""
     with _PROFILES_LOCK:
         profile = {
             "profile_id": f"prof_{user_id}",
@@ -230,6 +255,7 @@ def get_accessibility_profile(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     # The accessibility profile is private; serve the token user's own.
+    """Return the caller's profile, colour scheme and shortcuts. The path ID is ignored."""
     del path_user_id
     with _PROFILES_LOCK:
         profile = _PROFILES.get(user_id)
@@ -245,19 +271,23 @@ def get_accessibility_profile(
 @router.put("/accessibility/profile/{path_user_id}")
 def update_accessibility_profile(
     path_user_id: str,
-    updates: dict[str, Any] = Body(...),
+    updates: AccessibilityProfileUpdate,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Merge settings into the caller's profile. Invalid input leaves it intact."""
     del path_user_id
     with _PROFILES_LOCK:
         profile = _PROFILES.get(user_id)
         if not profile:
             raise HTTPException(404, "Profile not found")
-        if "mode" in updates:
-            profile["mode"] = updates["mode"]
-        if "preferences" in updates:
-            profile["preferences"].update(updates["preferences"])
-    return {"success": True, "mode": profile["mode"]}
+        # Publish one replacement so readers keep a consistent snapshot.
+        mode = updates.get("mode", profile["mode"])
+        _PROFILES[user_id] = {
+            **profile,
+            "mode": mode,
+            "preferences": {**profile["preferences"], **updates.get("preferences", {})},
+        }
+    return {"success": True, "mode": mode}
 
 
 @router.get("/accessibility/aria/{element}")
@@ -267,6 +297,7 @@ def get_aria_label(
     minutes: int | None = Query(None),
     seconds: int | None = Query(None),
 ) -> dict[str, Any]:
+    """Format a control label, retaining the template if a required value is absent."""
     template = _ARIA_LABELS.get(element)
     if not template:
         raise HTTPException(404, "ARIA element not found")
@@ -282,6 +313,7 @@ def get_aria_label(
 
 @router.get("/voice-guidance/{language}/{key}")
 def get_voice_guidance(language: str, key: str) -> dict[str, Any]:
+    """Look up a guidance phrase, using English for languages without a guidance table."""
     guidance = _VOICE_GUIDANCE.get(language, _VOICE_GUIDANCE["en"]).get(key)
     if not guidance:
         raise HTTPException(404, "Guidance not found")
@@ -290,6 +322,7 @@ def get_voice_guidance(language: str, key: str) -> dict[str, Any]:
 
 @router.post("/voice-guidance/narration")
 def generate_narration(request: NarrationRequest) -> dict[str, Any]:
+    """Estimate narration duration. The queued status does not start audio synthesis."""
     return {
         "text": request.text,
         "language": request.language,
@@ -305,6 +338,7 @@ def set_user_locale(
     region: str | None = Body(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Acknowledge a supported locale and region for this request without saving a preference."""
     if locale not in _LANGUAGES:
         raise HTTPException(400, "Locale not supported")
     return {
