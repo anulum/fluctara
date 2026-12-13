@@ -33,14 +33,14 @@ rights coordinator's generic component. The routes hold no state of their own.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from fluctara.db.deps import Session, get_db
 from fluctara.sdk.orm_store import ORMSDKSuiteStore
-from fluctara.sdk.suite import protocol, protocols
+from fluctara.sdk.suite import LicenseTier, protocol, protocols
 from fluctara.sdk.suite import widget_types as _widget_types
 
 router = APIRouter(prefix="/api/v1/sdk", tags=["sdk"])
@@ -59,45 +59,69 @@ def _require_org(store: ORMSDKSuiteStore, org_id: str, owner: str) -> dict[str, 
     return org
 
 
+_Required = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+_Contact = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[^@\s]+@[^@\s]+$")]
+
+
 class OrgRequest(BaseModel):
-    name: str
-    contact_email: str
-    tier: str = "trial"
-    branding: dict[str, Any] | None = None
+    """Register a named organisation with a contact and a catalogue licence."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    name: _Required
+    contact_email: _Contact
+    tier: LicenseTier = LicenseTier.TRIAL
+    branding: dict[str, JsonValue] | None = None
 
 
 class BrandingRequest(BaseModel):
-    branding: dict[str, Any]
+    """Merge finite JSON settings into the existing brand."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    branding: dict[str, JsonValue]
 
 
 class ClinicianRequest(BaseModel):
-    name: str
-    email: str
+    """Identify the clinician who will occupy a licence seat."""
+
+    name: _Required
+    email: _Contact
     specialty: str = ""
 
 
 class PatientRequest(BaseModel):
-    clinician_id: str
-    identifier: str
-    protocol_ids: list[str] = []
+    """Enrol a patient with an active clinician and optional protocol references."""
+
+    clinician_id: _Required
+    identifier: _Required
+    protocol_ids: list[_Required] = Field(default_factory=list)
 
 
 class ProtocolAssignRequest(BaseModel):
-    protocol_id: str
+    """Add one nonblank protocol identifier to the patient's assignments."""
+
+    protocol_id: _Required
 
 
 class WidgetRequest(BaseModel):
-    widget_type: str
+    """Describe a widget by type, optional title and finite JSON configuration."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    widget_type: _Required
     title: str = ""
-    config: dict[str, Any] | None = None
+    config: dict[str, JsonValue] | None = None
 
 
 class UsageRequest(BaseModel):
-    event_type: str
-    metadata: dict[str, Any] | None = None
+    """Record a named event with optional finite JSON metadata."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    event_type: _Required
+    metadata: dict[str, JsonValue] | None = None
 
 
 class ApiKeyRequest(BaseModel):
+    """Supply a licence key verbatim for validation without normalisation."""
+
     api_key: str
 
 
@@ -107,7 +131,9 @@ def register_org(
 ) -> Any:
     """Register an organisation owned by the caller, with its licence."""
     owner: str = http_request.state.user_id
-    return store.register_organization(owner, req.name, req.contact_email, req.tier, req.branding)
+    return store.register_organization(
+        owner, req.name, req.contact_email, req.tier.value, req.branding
+    )
 
 
 @router.get("/organizations")
@@ -148,10 +174,10 @@ def get_license(
 
 @router.post("/organizations/{org_id}/license/upgrade")
 def upgrade_license(
-    org_id: str, tier: str, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
+    org_id: str, tier: LicenseTier, http_request: Request, store: ORMSDKSuiteStore = Depends(_store)
 ) -> Any:
     """Replace the organisation's licence with one at ``tier``; the old key stops working."""
-    lic = store.upgrade_license(http_request.state.user_id, org_id, tier)
+    lic = store.upgrade_license(http_request.state.user_id, org_id, tier.value)
     if lic is None:
         raise HTTPException(404, "Organization not found")
     return lic

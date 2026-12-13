@@ -27,6 +27,28 @@ The SDK suite models tiered licensing, clinician/patient management and embeddab
 - replacing a licence (`/license/upgrade`) stops the old key validating at once;
 - account export and erasure cover the records through the rights component `CMP-GENERIC` (manifest `2026-11-26.1`), without the licence key in the export.
 
+### SDK Admin
+
+In SDK Admin, enter the organization name and contact email, select a
+license tier and choose Register. Each card shows the saved name, contact
+and organization ID. Open Change license on the intended card, select the
+new tier and acknowledge that replacement immediately invalidates the
+current key. Even choosing the same tier rotates the key. The panel keeps
+keys out of the page. If a save cannot be confirmed, check the organization
+and its license before trying again.
+
+For `POST /organizations`, send `name`, `contact_email`, optional
+`branding` and optional `tier` (default `trial`). Unknown fields and
+tiers return 422. Use `POST /organizations/{org_id}/license/upgrade`
+with the `tier` query parameter. An invalid tier leaves the current key
+active. Required names, identifiers, widget types and events must contain
+non-whitespace text. Contact and clinician addresses need a local part
+and domain separated by one @ without spaces. Branding, widget settings
+and usage metadata accept only finite JSON numbers, including inside lists.
+
+To verify the dashboard locally with the browser extra and Chromium, run
+`python -m pytest tests/e2e/qualify_sdk_admin.py --timeout=300`.
+
 ### License Tiers
 
 | Tier           | Clinicians | Patients | Branding | API | White-label | Analytics |

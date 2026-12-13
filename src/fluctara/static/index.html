@@ -1142,17 +1142,41 @@ Fluctara — Geometry dashboard
 
 <!-- ═══════════ SDK Admin ═══════════ -->
 <section id="panel-sdkadmin" class="panel">
-    <div class="panel-header"><h2>SDK &amp; White-Label</h2><p>Organization licensing, clinician management, widget embedding</p></div>
-    <div class="card">
-        <h4>Register Organization</h4>
-        <div class="flex-row" style="gap:var(--space-sm)">
-            <input type="text" id="sdk-org-name" placeholder="Organization name" style="flex:1">
-            <select id="sdk-tier"><option value="trial">Trial</option><option value="basic">Basic</option><option value="professional">Professional</option><option value="enterprise">Enterprise</option></select>
-            <button class="btn btn-primary" onclick="sdkadminPanel.registerOrg()">Register</button>
-        </div>
-    </div>
-    <div id="sdk-orgs" style="margin-top:var(--space-md)"><p class="text-muted">Loading...</p></div>
-    <div id="sdk-licenses" style="margin-top:var(--space-md)"></div>
+    <div class="panel-header"><h2>SDK &amp; White-Label</h2><p>Register an organization or replace its SDK license.</p></div>
+    <form id="sdk-register" class="card flex-col">
+        <h3>Register organization</h3>
+        <label for="sdk-org-name">Organization name</label>
+        <input id="sdk-org-name" name="name" required pattern=".*\S.*" autocomplete="organization">
+        <label for="sdk-org-email">Contact email</label>
+        <input type="email" id="sdk-org-email" name="contact_email" required autocomplete="email">
+        <label for="sdk-tier">License tier</label>
+        <select id="sdk-tier" name="tier">
+            <option value="trial">Trial</option>
+            <option value="basic">Basic</option>
+            <option value="professional">Professional</option>
+            <option value="enterprise">Enterprise</option>
+            <option value="unlimited">Unlimited</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Register</button>
+    </form>
+    <p role="status" id="sdk-status"></p>
+    <h3>Your organizations</h3>
+    <div id="sdk-orgs"></div>
+    <template id="sdk-organization">
+        <article class="card flex-col">
+            <h4></h4>
+            <p class="text-secondary"></p>
+            <code></code>
+            <details>
+                <summary>Change license</summary>
+                <form class="flex-col">
+                    <label>New tier <select name="tier" required><option value="">Choose a tier</option></select></label>
+                    <label><input type="checkbox" required> I understand the current SDK key will stop working immediately.</label>
+                    <button class="btn btn-primary" type="submit">Replace license</button>
+                </form>
+            </details>
+        </article>
+    </template>
 </section>
 
 <!-- ═══════════ i18n & Accessibility ═══════════ -->
