@@ -120,7 +120,10 @@ the sky and from measured space weather to carrier and beat adjustments. No phys
   2 h.
 - **F10.7 and the sunspot number** come from the monthly solar-cycle product, read only when
   `FLUCTARA_SPACEWEATHER_LIVE` is set.
-- **The seismic index** comes from the USGS day feed.
+- **The seismic index** normally comes from the USGS day feed. Only finite
+  numeric magnitudes count. A catalogue with no usable magnitudes leaves
+  the index unset. The index combines the largest magnitude with the
+  number of valid events in the feed. It does not estimate local risk.
 
 **Without a measurement:**
 
@@ -129,12 +132,45 @@ the sky and from measured space weather to carrier and beat adjustments. No phys
 - its influence is absent, its alignment is `null`, and a warning says no geomagnetic modulation was applied;
 - the space-weather multiplier is neutral (1.0).
 
-**Not measured.** The Schumann resonance, IMF Bz, Dst, the ap index and the particle and X-ray fluxes are not measured
-by any feed the server reads. They are always `null` and listed under `not_measured`.
+**Other inputs.** The built-in space-weather feeds provide no Schumann
+resonance, IMF Bz, Dst, ap index or particle and X-ray fluxes. These fields
+remain `null` in the space-weather record.
+
+The combined context can use a separate JSON source configured through
+`FLUCTARA_BABYLON_COSMIC_URL`. A nonempty object takes precedence over
+the USGS catalogue. Omitted measurements stay unset or retain their
+space-weather values. A reported `schumann_frequency` in hertz can
+contribute to the combined context without changing the space-weather
+record. An empty object, failed request or non-object response falls
+back to USGS.
 
 **Earlier versions** substituted fixed values when NOAA failed: Kp 2, F10.7 100, sunspot 50, wind 400 km/s at
 5 cm⁻³, Bz 0 and seismic 0.1. They also modelled a Schumann frequency from Kp and the time of day, and read
 solar-wind rows from inactive spacecraft.
+
+## Reusing a cosmic observation
+
+The context timestamp identifies the sky snapshot. Consecutive requests
+can reuse that snapshot for up to a minute while reading newer world-state
+values. To compare two audio settings against exactly the same inputs,
+collect once and reuse the context.
+
+```python
+from fluctara.cosmic.babylon_integration import get_cgp_babylon_integration
+
+
+async def compare_carriers():
+    integration = get_cgp_babylon_integration()
+    context = await integration.get_cosmic_context()
+    return [integration.modulation_from_context(context, base_carrier=hz) for hz in (432.0, 440.0)]
+```
+
+With an existing `CGPRealtimeData` and `BabylonWorldState`, call
+`integration.context_from_snapshot(sky, world_state)` to rebuild the
+context without any feed requests. To examine a selection of contributions
+in isolation, use `integration.context_from_influences(selected, sky.timestamp)`.
+The selection has no source records. Its warnings reflect only those
+contributions. The derived settings are exploratory.
 
 ## Operating the JPL file
 

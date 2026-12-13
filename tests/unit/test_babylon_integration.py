@@ -5,26 +5,19 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Babylon Integration
-"""Tests for the CGP/Babylon cosmic-influence integration.
-
-Covers the clamp helper and every dataclass to_dict, the CGP and Babylon
-influence extractors across their direction and modifier branches, composite
-metric aggregation with the empty-influences guard and each alignment, warning
-generation, the world-state collector (measured inputs only: unmeasured Kp,
-F10.7, seismic index and Schumann stay ``None``; the remote world-state URL
-override takes only finite numbers; the USGS seismic index with its malformed,
-empty and valid feature paths), and the async context and CCW modulation across
-the intensity bands and geomagnetic/solar safety flags, including the context
-without space weather, plus the module-level singleton and async wrappers. The
-realtime provider and all network are mocked.
-"""
+"""Exercise Babylon with real HTTP files, typed snapshots and the offline sky provider."""
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+from collections.abc import Callable, Iterator
+from functools import partial
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+from threading import Thread
 from typing import Any
 
-import httpx
 import pytest
 
 import fluctara.cosmic.babylon_integration as bab
@@ -36,11 +29,11 @@ from fluctara.cosmic.babylon_integration import (
     CosmicContext,
     CosmicInfluence,
     CosmicInfluenceType,
-    _clamp,
     get_cgp_babylon_integration,
 )
 from fluctara.cosmic.realtime import (
     CGPRealtimeData,
+    CGPRealtimeProvider,
     LunarData,
     SpaceWeatherData,
     SpaceWeatherLevel,
@@ -54,8 +47,9 @@ def _cgp_data(
     kp_index: float = 6.0,
     level: SpaceWeatherLevel = SpaceWeatherLevel.STORM,
     solar_flux: float | None = 180.0,
-    aspects: Any = None,
+    aspects: list[dict[str, Any]] | None = None,
 ) -> CGPRealtimeData:
+    """Build a typed sky observation with adjustable lunar and weather inputs."""
     return CGPRealtimeData(
         lunar=LunarData(phase_name=phase_name, illumination=illumination),
         space_weather=SpaceWeatherData(
@@ -67,22 +61,86 @@ def _cgp_data(
     )
 
 
+_Publish = Callable[[str, object], str]
+
+
+@pytest.fixture(scope="module")
+def publish(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Publish]:
+    """Serve input files with the standard library HTTP server on an ephemeral port."""
+    root = tmp_path_factory.mktemp("cosmic")
+    handler = partial(SimpleHTTPRequestHandler, directory=str(root))
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
+
+        def save(name: str, payload: object) -> str:
+            """Publish one input file and return its loopback URL."""
+            (root / name).write_text(json.dumps(payload), encoding="utf-8")
+            return f"http://127.0.0.1:{server.server_port}/{name}"
+
+        worker = Thread(target=server.serve_forever, args=(0.02,))
+        worker.start()
+        try:
+            yield save
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+@pytest.fixture
+def collector(publish: _Publish) -> BabylonWorldStateCollector:
+    """Use an empty local catalogue unless the case supplies other measurements."""
+    source = BabylonWorldStateCollector()
+    source.world_state_url = None
+    source.USGS_DAY_URL = publish("events.json", {"features": []})
+    return source
+
+
+@pytest.fixture
+def offline(collector: BabylonWorldStateCollector) -> Iterator[CGPBabylonIntegration]:
+    """Run the shared integration with offline astronomy and restore its configuration."""
+    from fluctara.cosmic.realtime import SpaceWeatherCollector
+    from fluctara.spaceweather.provider import SpaceWeatherProvider
+
+    settings = {"FLUCTARA_SPACEWEATHER_LIVE", "FLUCTARA_ENABLE_SKYFIELD_DOWNLOAD"}
+    integration = get_cgp_babylon_integration()
+    provider, source = integration.cgp_provider, integration.babylon
+    saved = {key: os.environ.pop(key) for key in settings.intersection(os.environ)}
+    try:
+        integration.cgp_provider = CGPRealtimeProvider()
+        integration.cgp_provider.space_weather = SpaceWeatherCollector(
+            provider=SpaceWeatherProvider()
+        )
+        integration.babylon = collector
+        yield integration
+    finally:
+        integration.cgp_provider, integration.babylon = provider, source
+        os.environ.update(saved)
+
+
 class TestClampAndDataclasses:
+    """Check normalisation and the exported record formats."""
+
     def test_clamp(self) -> None:
-        assert _clamp(1.5) == 1.0
-        assert _clamp(-0.5) == 0.0
-        assert _clamp(0.5) == 0.5
+        """Bound lunar alignment at both ends and preserve interior values."""
+        session = CGPBabylonIntegration()
+        for value, expected in [(1.5, 1.0), (-0.5, 0.0), (0.5, 0.5)]:
+            ctx = session.context_from_snapshot(
+                _cgp_data(illumination=value * 100), BabylonWorldState()
+            )
+            assert ctx.lunar_alignment == expected
 
     def test_cosmic_influence_to_dict(self) -> None:
+        """Use the category label and supplied intensity in the exported contribution."""
         d = CosmicInfluence(influence_type=CosmicInfluenceType.LUNAR, intensity=0.8).to_dict()
         assert d["type"] == "lunar"
         assert d["intensity"] == 0.8
 
     def test_world_state_to_dict(self) -> None:
+        """Retain reported seismic activity."""
         d = BabylonWorldState(seismic_activity=0.3).to_dict()
         assert d["seismic_activity"] == 0.3
 
     def test_cosmic_context_to_dict(self) -> None:
+        """Include alignment fields and the supplied solar contribution."""
         ctx = CosmicContext()
         ctx.influences.append(CosmicInfluence(influence_type=CosmicInfluenceType.SOLAR))
         d = ctx.to_dict()
@@ -90,24 +148,30 @@ class TestClampAndDataclasses:
         assert len(d["influences"]) == 1
 
     def test_modulation_to_dict(self) -> None:
+        """Group the intensity flag with the session flags."""
         d = CCWCosmicModulation(reduce_intensity=True).to_dict()
         assert d["safety_flags"]["reduce_intensity"] is True
 
 
 class TestInfluenceExtractors:
+    """Check each contribution through the combined snapshot."""
+
     def test_cgp_influences_storm_full_moon(self) -> None:
+        """Resolve a storm, a full moon and a majority of trines independently."""
         integration = CGPBabylonIntegration()
-        influences = integration._extract_cgp_influences(
-            _cgp_data(aspects=[{"aspect": "trine"}, {"aspect": "trine"}, {"aspect": "square"}])
-        )
+        influences = integration.context_from_snapshot(
+            _cgp_data(aspects=[{"aspect": "trine"}, {"aspect": "trine"}, {"aspect": "square"}]),
+            BabylonWorldState(),
+        ).influences
         by_type = {inf.influence_type: inf for inf in influences}
         assert by_type[CosmicInfluenceType.LUNAR].direction == "positive"  # full moon
         assert by_type[CosmicInfluenceType.GEOMAGNETIC].direction == "negative"  # storm
         assert by_type[CosmicInfluenceType.PLANETARY].direction == "positive"  # trines > squares
 
     def test_cgp_influences_quiet_new_moon_square_dominant(self) -> None:
+        """Distinguish square dominance from quiet weather and a new moon."""
         integration = CGPBabylonIntegration()
-        influences = integration._extract_cgp_influences(
+        influences = integration.context_from_snapshot(
             _cgp_data(
                 phase_name="new",
                 illumination=0.0,
@@ -115,8 +179,9 @@ class TestInfluenceExtractors:
                 level=SpaceWeatherLevel.QUIET,
                 solar_flux=80.0,
                 aspects=[{"aspect": "square"}, {"aspect": "square"}, {"aspect": "trine"}],
-            )
-        )
+            ),
+            BabylonWorldState(),
+        ).influences
         by_type = {inf.influence_type: inf for inf in influences}
         assert by_type[CosmicInfluenceType.LUNAR].direction == "neutral"
         assert by_type[CosmicInfluenceType.GEOMAGNETIC].direction == "neutral"
@@ -129,7 +194,10 @@ class TestInfluenceExtractors:
         integration = CGPBabylonIntegration()
         data = _cgp_data()
         data.space_weather = SpaceWeatherData(unavailable={"kp": "down"})
-        types = {inf.influence_type for inf in integration._extract_cgp_influences(data)}
+        types = {
+            inf.influence_type
+            for inf in integration.context_from_snapshot(data, BabylonWorldState()).influences
+        }
         assert types == {CosmicInfluenceType.LUNAR, CosmicInfluenceType.PLANETARY}
 
     def test_cgp_influence_of_a_kp_without_a_level(self) -> None:
@@ -139,22 +207,27 @@ class TestInfluenceExtractors:
         data.space_weather = SpaceWeatherData(kp_index=2.0)
         geo = next(
             i
-            for i in integration._extract_cgp_influences(data)
+            for i in integration.context_from_snapshot(data, BabylonWorldState()).influences
             if i.influence_type == CosmicInfluenceType.GEOMAGNETIC
         )
         assert geo.description == "Geomagnetic: Kp=2.0 (unknown)" and geo.direction == "neutral"
 
     def test_cgp_influences_high_solar_shift(self) -> None:
+        """Increase the frequency shift for high solar flux."""
         integration = CGPBabylonIntegration()
-        influences = integration._extract_cgp_influences(_cgp_data(solar_flux=200.0))
+        influences = integration.context_from_snapshot(
+            _cgp_data(solar_flux=200.0), BabylonWorldState()
+        ).influences
         solar = next(i for i in influences if i.influence_type == CosmicInfluenceType.SOLAR)
         assert solar.frequency_shift == 0.1
 
     def test_babylon_influences(self) -> None:
+        """Combine seismic, resonance and solar inputs without assuming an amplitude."""
         integration = CGPBabylonIntegration()
-        influences = integration._extract_babylon_influences(
-            BabylonWorldState(seismic_activity=0.8, schumann_frequency=7.83, solar_activity=0.6)
-        )
+        influences = integration.context_from_snapshot(
+            CGPRealtimeData(),
+            BabylonWorldState(seismic_activity=0.8, schumann_frequency=7.83, solar_activity=0.6),
+        ).influences
         by_type = {inf.influence_type: inf for inf in influences}
         assert by_type[CosmicInfluenceType.SEISMIC].direction == "negative"  # > 0.5
         assert by_type[CosmicInfluenceType.SCHUMANN].direction == "positive"
@@ -164,23 +237,32 @@ class TestInfluenceExtractors:
     def test_babylon_influences_only_for_measured_quantities(self) -> None:
         """Babylon influences exist only for the quantities some source measured."""
         integration = CGPBabylonIntegration()
-        assert integration._extract_babylon_influences(BabylonWorldState()) == []
-        amplitude = integration._extract_babylon_influences(
-            BabylonWorldState(schumann_frequency=8.0, schumann_amplitude=0.05)
-        )
-        assert [i.influence_type for i in amplitude] == [CosmicInfluenceType.SCHUMANN]
-        assert amplitude[0].amplitude_scale == 0.1 and amplitude[0].direction == "neutral"
+        assert {
+            i.influence_type
+            for i in integration.context_from_snapshot(
+                CGPRealtimeData(), BabylonWorldState()
+            ).influences
+        } == {CosmicInfluenceType.LUNAR, CosmicInfluenceType.PLANETARY}
+        amplitude = integration.context_from_snapshot(
+            CGPRealtimeData(), BabylonWorldState(schumann_frequency=8.0, schumann_amplitude=0.05)
+        ).influences
+        (reading,) = [i for i in amplitude if i.influence_type == CosmicInfluenceType.SCHUMANN]
+        assert reading.amplitude_scale == 0.1 and reading.direction == "neutral"
 
 
 class TestCompositeAndWarnings:
+    """Verify the weighted context and its threshold warnings."""
+
     def test_empty_influences_returns_unchanged(self) -> None:
+        """Leave an empty selection neutral with no measured alignments."""
         integration = CGPBabylonIntegration()
         ctx = CosmicContext()
-        result = integration._calculate_composite_metrics(ctx)
+        result = integration.context_from_influences(ctx.influences, ctx.timestamp)
         assert result.overall_intensity == 0.5
         assert (result.schumann_alignment, result.geomagnetic_alignment) == (None, None)
 
     def test_composite_metrics_and_alignments(self) -> None:
+        """Derive four alignments from the selected contributions."""
         integration = CGPBabylonIntegration()
         ctx = CosmicContext()
         ctx.influences = [
@@ -189,7 +271,7 @@ class TestCompositeAndWarnings:
             CosmicInfluence(CosmicInfluenceType.PLANETARY, coherence_modifier=0.1),
             CosmicInfluence(CosmicInfluenceType.GEOMAGNETIC, intensity=0.6),
         ]
-        result = integration._calculate_composite_metrics(ctx)
+        result = integration.context_from_influences(ctx.influences, ctx.timestamp)
         assert 0.0 <= result.overall_intensity <= 1.0
         assert result.schumann_alignment is not None and result.schumann_alignment > 0.0
         assert result.lunar_alignment == 0.8
@@ -197,6 +279,7 @@ class TestCompositeAndWarnings:
         assert result.geomagnetic_alignment is not None and result.geomagnetic_alignment < 1.0
 
     def test_warnings_generated(self) -> None:
+        """Report all three elevated inputs in a single context."""
         integration = CGPBabylonIntegration()
         ctx = CosmicContext()
         ctx.influences = [
@@ -204,327 +287,282 @@ class TestCompositeAndWarnings:
             CosmicInfluence(CosmicInfluenceType.SOLAR, intensity=0.9),
             CosmicInfluence(CosmicInfluenceType.SEISMIC, intensity=0.8),
         ]
-        warnings = integration._generate_warnings(ctx)
+        warnings = integration.context_from_influences(ctx.influences, ctx.timestamp).warnings
         assert any("geomagnetic" in w.lower() for w in warnings)
         assert any("solar" in w.lower() for w in warnings)
         assert any("seismic" in w.lower() for w in warnings)
 
     def test_no_warnings_when_calm(self) -> None:
+        """Produce no warnings for low geomagnetic activity."""
         integration = CGPBabylonIntegration()
         ctx = CosmicContext()
         ctx.influences = [CosmicInfluence(CosmicInfluenceType.GEOMAGNETIC, intensity=0.1)]
-        assert integration._generate_warnings(ctx) == []
+        assert integration.context_from_influences(ctx.influences, ctx.timestamp).warnings == []
 
 
 class TestWorldStateCollector:
-    def test_world_state_from_measured_inputs(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The world state carries measured Kp and F10.7, and no seismic or Schumann value."""
-        collector = BabylonWorldStateCollector()
-        collector.world_state_url = None
+    """Read primary and fallback feeds over real HTTP."""
 
-        async def _fetch_json(_url: Any) -> Any:
-            return {"features": []}  # no seismic features → not measured
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        state = asyncio.run(_world_state(collector, _cgp_data(kp_index=4.5)))
-        assert state.geomagnetic_activity == _clamp(4.5 / 9.0)
-        assert state.solar_activity == _clamp(180.0 / 200.0)
+    def test_world_state_from_measured_inputs(self, collector: BabylonWorldStateCollector) -> None:
+        """Normalise Kp and flux without inventing a seismic or resonance reading."""
+        state = asyncio.run(collector.get_world_state(_cgp_data(kp_index=4.5)))
+        assert state.geomagnetic_activity == 0.5 and state.solar_activity == 0.9
         assert state.seismic_activity is None and state.schumann_frequency is None
         assert state.source_flags == {"cgp_space_weather": True, "usgs_seismic": False}
 
-    def test_world_state_without_space_weather(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Without space weather the world state has no geomagnetic or solar value."""
-        collector = BabylonWorldStateCollector()
-        collector.world_state_url = None
-
-        async def _fetch_json(_url: Any) -> Any:
-            """Answer the USGS request with one magnitude-4 event."""
-            return {"features": [{"properties": {"mag": 4.0}}]}
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        data = _cgp_data()
-        data.space_weather = SpaceWeatherData()
-        state = asyncio.run(_world_state(collector, data))
-        assert (state.geomagnetic_activity, state.solar_activity) == (None, None)
-        assert state.seismic_activity is not None
+    def test_world_state_without_space_weather(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Allow seismic data independently of space weather."""
+        collector.USGS_DAY_URL = publish("one.json", {"features": [{"properties": {"mag": 4}}]})
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert state.geomagnetic_activity is state.solar_activity is None
+        assert state.seismic_activity == 0.364
         assert state.source_flags == {"cgp_space_weather": False, "usgs_seismic": True}
 
-    def test_world_state_remote_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-        collector.world_state_url = "https://example.test/world"
+    def test_world_state_remote_override(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Use the configured readings in preference to the fallback."""
+        collector.world_state_url = publish(
+            "override.json",
+            {"geomagnetic_activity": 0.9, "seismic_activity": 0.4, "solar_activity": 0.7},
+        )
+        state = asyncio.run(collector.get_world_state(_cgp_data()))
+        assert (state.geomagnetic_activity, state.seismic_activity, state.solar_activity) == (
+            0.9,
+            0.4,
+            0.7,
+        )
+        assert state.source_flags == {"cgp_space_weather": True, "babylon_world_state": True}
 
-        async def _fetch_json(_url: Any) -> Any:
-            return {"geomagnetic_activity": 0.9, "seismic_activity": 0.4, "solar_activity": 0.7}
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        state = asyncio.run(_world_state(collector, _cgp_data()))
-        assert state.geomagnetic_activity == 0.9
-        assert state.source_flags["babylon_world_state"] is True
-
-    def test_world_state_remote_empty_falls_through(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-        collector.world_state_url = "https://example.test/world"
-        calls = []
-
-        async def _fetch_json(url: Any) -> Any:
-            calls.append(url)
-            return {} if "world" in url else {"features": []}
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        state = asyncio.run(_world_state(collector, _cgp_data()))
+    def test_world_state_remote_empty_falls_through(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Read the seismic catalogue after an empty world-state response."""
+        collector.world_state_url = publish("empty.json", {})
+        state = asyncio.run(collector.get_world_state(_cgp_data()))
         assert state.source_flags["babylon_world_state"] is False
+        assert state.source_flags["usgs_seismic"] is False
         assert state.seismic_activity is None
 
-    def test_usgs_seismic_index_valid(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
+    def test_usgs_seismic_index_valid(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Count only finite magnitudes when a feed mixes usable and malformed entries."""
+        features: list[object] = [
+            {"properties": {"mag": m}} for m in (5, 6.5, 4, True, None, 10**400)
+        ]
+        features.extend(["not a feature", {"properties": "invalid"}])
+        collector.USGS_DAY_URL = publish("mixed.json", {"features": features})
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert state.seismic_activity == 0.606
 
-        async def _fetch_json(_url: Any) -> Any:
-            return {
-                "features": [
-                    {"properties": {"mag": 5.0}},
-                    {"properties": {"mag": 6.5}},
-                    "not_a_dict",
-                    {"properties": "not_a_dict"},
-                    {"properties": {"mag": None}},
-                ]
-            }
+    def test_usgs_seismic_index_no_features(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Reject a catalogue with a non-list feature field."""
+        collector.USGS_DAY_URL = publish("bad.json", {"features": "invalid"})
+        assert asyncio.run(collector.get_world_state(CGPRealtimeData())).seismic_activity is None
 
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        index = asyncio.run(collector._fetch_usgs_seismic_index())
-        assert index is not None and 0.0 <= index <= 1.0
-
-    def test_usgs_seismic_index_no_features(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-
-        async def _fetch_json(_url: Any) -> Any:
-            return {"features": "not a list"}
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        assert asyncio.run(collector._fetch_usgs_seismic_index()) is None
-
-    def test_usgs_seismic_index_empty_magnitudes(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-
-        async def _fetch_json(_url: Any) -> Any:
-            return {"features": [{"properties": {"mag": None}}]}
-
-        monkeypatch.setattr(collector, "_fetch_json", _fetch_json)
-        assert asyncio.run(collector._fetch_usgs_seismic_index()) is None
-
-    def test_apply_remote_world_state(self) -> None:
-        state = BabylonWorldState()
-        BabylonWorldStateCollector._apply_remote_world_state(
-            state, {"schumann_amplitude": 2.0, "schumann_frequency": 8.0}
+    @pytest.mark.parametrize(
+        "value", [None, True, False, "4.1", float("inf"), float("nan"), 10**400]
+    )
+    def test_usgs_seismic_index_empty_magnitudes(
+        self, collector: BabylonWorldStateCollector, publish: _Publish, value: object
+    ) -> None:
+        """Do not count invalid magnitudes as measurements."""
+        collector.USGS_DAY_URL = publish(
+            "invalid.json", {"features": [{"properties": {"mag": value}}]}
         )
-        assert state.schumann_amplitude == 2.0
-        assert state.schumann_frequency == 8.0
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert state.seismic_activity is None and not state.source_flags["usgs_seismic"]
 
-    def test_apply_remote_world_state_takes_only_finite_numbers(self) -> None:
-        """The remote world state contributes only finite, non-boolean numbers."""
-        state = BabylonWorldState(geomagnetic_activity=0.3)
-        BabylonWorldStateCollector._apply_remote_world_state(
-            state,
+    def test_apply_remote_world_state(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Preserve a source's measured frequency and amplitude."""
+        collector.world_state_url = publish(
+            "resonance.json", {"schumann_amplitude": 2.0, "schumann_frequency": 8.0}
+        )
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert state.schumann_amplitude == 2 and state.schumann_frequency == 8
+
+    def test_apply_remote_world_state_takes_only_finite_numbers(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Ignore invalid overrides and bound negative amplitude at zero."""
+        collector.world_state_url = publish(
+            "partial.json",
             {
                 "geomagnetic_activity": "high",
                 "seismic_activity": True,
                 "solar_activity": float("nan"),
                 "schumann_frequency": None,
-                "schumann_amplitude": -1.0,
+                "schumann_amplitude": -1,
             },
         )
-        assert state.geomagnetic_activity == 0.3
-        assert (state.seismic_activity, state.solar_activity, state.schumann_frequency) == (
-            None,
-            None,
-            None,
-        )
-        assert state.schumann_amplitude == 0.0
-
-
-async def _world_state(collector: Any, cgp_data: Any) -> Any:
-    return await collector.get_world_state(cgp_data)
-
-
-def _integration_with_stub(
-    monkeypatch: Any, cgp_data: Any, seismic_payload: Any = None
-) -> CGPBabylonIntegration:
-    integration = CGPBabylonIntegration()
-
-    async def _get_realtime(_dt: Any = None) -> Any:
-        return cgp_data
-
-    monkeypatch.setattr(integration.cgp_provider, "get_realtime_data", _get_realtime)
-    integration.babylon.world_state_url = None
-
-    async def _fetch_json(_url: Any) -> Any:
-        return seismic_payload if seismic_payload is not None else {"features": []}
-
-    monkeypatch.setattr(integration.babylon, "_fetch_json", _fetch_json)
-    return integration
+        state = asyncio.run(collector.get_world_state(_cgp_data(kp_index=2.7, solar_flux=None)))
+        assert state.geomagnetic_activity == pytest.approx(0.3)
+        assert state.seismic_activity is state.solar_activity is state.schumann_frequency is None
+        assert state.schumann_amplitude == 0
 
 
 class TestAsyncContextAndModulation:
-    def test_get_cosmic_context(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(monkeypatch, _cgp_data())
-        ctx = asyncio.run(integration.get_cosmic_context())
-        assert isinstance(ctx, CosmicContext)
-        assert ctx.influences  # both CGP and Babylon influences present
-        assert ctx.data_sources["cgp_realtime"] is True
-        assert ctx.data_sources["noaa_space_weather"] is True
-        assert ctx.geomagnetic_alignment is not None and ctx.schumann_alignment is None
+    """Compare captured inputs and real provider observations."""
 
-    def test_cosmic_context_without_space_weather(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No measurement: no geomagnetic or solar influence, null alignments and a warning."""
+    def test_get_cosmic_context(self) -> None:
+        """Preserve the observation time and combine contributions from both sources."""
         data = _cgp_data()
-        data.space_weather = SpaceWeatherData(unavailable={"kp": "NOAA did not answer."})
-        integration = _integration_with_stub(monkeypatch, data)
-        ctx = asyncio.run(integration.get_cosmic_context())
-        types = {i.influence_type for i in ctx.influences}
-        assert types == {CosmicInfluenceType.LUNAR, CosmicInfluenceType.PLANETARY}
-        assert ctx.data_sources["noaa_space_weather"] is False
-        assert ctx.geomagnetic_alignment is None and ctx.schumann_alignment is None
+        ctx = CGPBabylonIntegration().context_from_snapshot(
+            data, BabylonWorldState(seismic_activity=0.7)
+        )
+        assert ctx.timestamp == data.timestamp
+        assert ctx.data_sources["cgp_realtime"] and ctx.data_sources["noaa_space_weather"]
+        assert ctx.geomagnetic_alignment is not None and ctx.schumann_alignment is None
+        assert CosmicInfluenceType.SEISMIC in {i.influence_type for i in ctx.influences}
+
+    def test_cosmic_context_without_space_weather(self) -> None:
+        """Preserve the outage reason and neutral settings without measurements."""
+        integration = CGPBabylonIntegration()
+        data = CGPRealtimeData(
+            space_weather=SpaceWeatherData(unavailable={"kp": "NOAA did not answer."})
+        )
+        ctx = integration.context_from_snapshot(data, BabylonWorldState())
+        assert {i.influence_type for i in ctx.influences} == {
+            CosmicInfluenceType.LUNAR,
+            CosmicInfluenceType.PLANETARY,
+        }
+        assert not ctx.data_sources["noaa_space_weather"]
+        assert ctx.geomagnetic_alignment is ctx.schumann_alignment is None
         assert ctx.to_dict()["alignments"]["geomagnetic"] is None
-        assert ctx.warnings[-1] == (
-            "Space weather unavailable (NOAA did not answer.): no geomagnetic modulation applied"
+        assert (
+            ctx.warnings[-1]
+            == "Space weather unavailable (NOAA did not answer.): no geomagnetic modulation applied"
         )
-        bare = _cgp_data()
-        bare.space_weather = SpaceWeatherData()
-        warning = asyncio.run(
-            _integration_with_stub(monkeypatch, bare).get_cosmic_context()
-        ).warnings[-1]
-        assert warning.startswith("Space weather unavailable (No fresh measurement.)")
-        modulation = asyncio.run(integration.get_ccw_modulation(base_carrier=432.0))
-        assert modulation.schumann_depth == 0.5  # the configured depth, not a derived one
-        assert modulation.reduce_intensity is False and modulation.enhance_grounding is False
+        bare = integration.context_from_snapshot(CGPRealtimeData(), BabylonWorldState())
+        assert bare.warnings[-1].startswith("Space weather unavailable (No fresh measurement.)")
+        modulation = integration.modulation_from_context(ctx)
+        assert modulation.schumann_depth == 0.5
+        assert not modulation.reduce_intensity and not modulation.enhance_grounding
 
-    def test_ccw_modulation_storm_reduces_intensity(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(
-            monkeypatch, _cgp_data(kp_index=8.0, level=SpaceWeatherLevel.SEVERE_STORM)
+    def test_ccw_modulation_storm_reduces_intensity(self) -> None:
+        """Apply the severe storm flag and highest intensity band."""
+        integration = CGPBabylonIntegration()
+        data = _cgp_data(kp_index=8, level=SpaceWeatherLevel.SEVERE_STORM)
+        result = integration.modulation_from_context(
+            integration.context_from_snapshot(data, BabylonWorldState())
         )
-        modulation = asyncio.run(integration.get_ccw_modulation())
-        assert modulation.reduce_intensity is True
-        assert modulation.cosmic_storm_warning is True
+        assert result.reduce_intensity and result.cosmic_storm_warning
+        assert result.optimal_session_duration_min == 15
 
-    def test_ccw_modulation_high_solar_enhances_grounding(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        integration = _integration_with_stub(monkeypatch, _cgp_data(solar_flux=200.0))
-        modulation = asyncio.run(integration.get_ccw_modulation())
-        assert modulation.enhance_grounding is True
+    def test_ccw_modulation_high_solar_enhances_grounding(self) -> None:
+        """Set the high-flux flag for the captured observation."""
+        integration = CGPBabylonIntegration()
+        ctx = integration.context_from_snapshot(_cgp_data(solar_flux=200), BabylonWorldState())
+        assert integration.modulation_from_context(ctx).enhance_grounding
 
-    def test_ccw_modulation_quiet_long_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(
-            monkeypatch,
-            _cgp_data(
-                phase_name="new",
-                illumination=0.0,
-                kp_index=0.5,
-                level=SpaceWeatherLevel.QUIET,
-                solar_flux=70.0,
-                aspects=[],
-            ),
+    def test_ccw_modulation_quiet_long_session(self) -> None:
+        """Select the low band for a quiet new moon with no aspects."""
+        integration = CGPBabylonIntegration()
+        data = _cgp_data(
+            phase_name="new",
+            illumination=0,
+            kp_index=0.5,
+            level=SpaceWeatherLevel.QUIET,
+            solar_flux=70,
+            aspects=[],
         )
-        modulation = asyncio.run(integration.get_ccw_modulation())
-        assert modulation.optimal_session_duration_min in (20.0, 30.0)
+        ctx = integration.context_from_snapshot(data, BabylonWorldState())
+        assert integration.modulation_from_context(ctx).optimal_session_duration_min == 30
 
-    def test_get_cgp_modulation_params_delegates(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(monkeypatch, _cgp_data())
-
-        async def _params(_dt: Any = None) -> Any:
-            return {"cgp_intensity": 1.2}
-
-        monkeypatch.setattr(integration.cgp_provider, "get_cgp_modulation_params", _params)
-        result = asyncio.run(integration.get_cgp_modulation_params())
-        assert result["cgp_intensity"] == 1.2
+    def test_get_cgp_modulation_params_delegates(self, offline: CGPBabylonIntegration) -> None:
+        """Compare the real provider and integration at the same sky time."""
+        dt = CGPRealtimeData().timestamp
+        result = asyncio.run(offline.get_cgp_modulation_params(dt))
+        assert result == asyncio.run(offline.cgp_provider.get_cgp_modulation_params(dt))
+        assert result["space_weather_modulation"] == 1.0
 
 
 class TestRemoteSchumann:
-    """A Schumann value from the configured world-state source is the only one that counts."""
+    """Connect a supplied resonance reading to the derived session settings."""
 
-    def test_a_reported_schumann_sets_the_depth(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A world-state Schumann reading gives an alignment and a derived depth."""
-        integration = _integration_with_stub(monkeypatch, _cgp_data())
-        integration.babylon.world_state_url = "https://example.test/world"
-
-        async def _fetch_json(_url: Any) -> Any:
-            return {"schumann_frequency": 7.93, "schumann_amplitude": 0.8}
-
-        monkeypatch.setattr(integration.babylon, "_fetch_json", _fetch_json)
-        context = asyncio.run(integration.get_cosmic_context())
+    def test_a_reported_schumann_sets_the_depth(
+        self, offline: CGPBabylonIntegration, publish: _Publish
+    ) -> None:
+        """Derive the depth from the reported frequency offset."""
+        offline.babylon.world_state_url = publish(
+            "world.json", {"schumann_frequency": 7.93, "schumann_amplitude": 0.8}
+        )
+        context = asyncio.run(offline.get_cosmic_context())
         assert context.schumann_alignment == pytest.approx(0.8)
-        modulation = asyncio.run(integration.get_ccw_modulation())
+        modulation = asyncio.run(offline.get_ccw_modulation())
         assert modulation.schumann_depth == pytest.approx(0.3 + 0.8 * 0.4)
+        assert modulation == offline.modulation_from_context(context)
 
 
 class TestModuleLevel:
+    """Verify the shared entry points against real observations."""
+
     def test_singleton(self) -> None:
-        bab._integration_instance = None
+        """Reuse the same integration for consecutive calls."""
         first = get_cgp_babylon_integration()
-        second = get_cgp_babylon_integration()
-        assert first is second
+        assert first is get_cgp_babylon_integration()
 
-    def test_get_cosmic_context_wrapper(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(monkeypatch, _cgp_data())
-        monkeypatch.setattr(bab, "_integration_instance", integration)
+    def test_get_cosmic_context_wrapper(self, offline: CGPBabylonIntegration) -> None:
+        """Expose the offline sky without claiming NOAA coverage."""
         result = asyncio.run(bab.get_cosmic_context())
-        assert "influences" in result
+        assert result["influences"]
+        assert result["data_sources"]["noaa_space_weather"] is False
+        assert (
+            result["timestamp"]
+            == asyncio.run(offline.cgp_provider.get_realtime_data()).timestamp.isoformat()
+        )
 
-    def test_get_ccw_cosmic_modulation_wrapper(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        integration = _integration_with_stub(monkeypatch, _cgp_data())
-        monkeypatch.setattr(bab, "_integration_instance", integration)
-        result = asyncio.run(bab.get_ccw_cosmic_modulation())
-        assert "carrier_frequency_hz" in result
-
-
-class _JsonResp:
-    def __init__(self, data: Any) -> None:
-        self._data = data
-
-    def raise_for_status(self) -> None:
-        return None
-
-    def json(self) -> Any:
-        return self._data
+    def test_get_ccw_cosmic_modulation_wrapper(self, offline: CGPBabylonIntegration) -> None:
+        """Keep custom base frequencies through the public dictionary interface."""
+        result = asyncio.run(bab.get_ccw_cosmic_modulation(440, 8))
+        assert result["carrier_frequency_hz"] == result["carrier_hz"] == 440
+        assert result["base_binaural"] == 8
+        assert (
+            result
+            == asyncio.run(offline.get_ccw_modulation(base_carrier=440, base_binaural=8)).to_dict()
+        )
 
 
 class TestFetchJsonAndBands:
-    def test_fetch_json_success(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
+    """Exercise HTTP failure handling and duration boundaries."""
 
-        async def _get(self: object, _url: Any, **_kw: object) -> Any:
-            return _JsonResp({"ok": True})
-
-        monkeypatch.setattr(httpx.AsyncClient, "get", _get)
-        assert asyncio.run(collector._fetch_json("https://x.test")) == {"ok": True}
-
-    def test_fetch_json_non_dict_returns_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-
-        async def _get(self: object, _url: Any, **_kw: object) -> Any:
-            return _JsonResp([1, 2, 3])  # list, not dict
-
-        monkeypatch.setattr(httpx.AsyncClient, "get", _get)
-        assert asyncio.run(collector._fetch_json("https://x.test")) == {}
-
-    def test_fetch_json_error_returns_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        collector = BabylonWorldStateCollector()
-
-        async def _get(self: object, _url: Any, **_kw: object) -> Any:
-            raise httpx.HTTPError("boom")
-
-        monkeypatch.setattr(httpx.AsyncClient, "get", _get)
-        assert asyncio.run(collector._fetch_json("https://x.test")) == {}
-
-    def test_ccw_modulation_low_intensity_long_session(
-        self, monkeypatch: pytest.MonkeyPatch
+    def test_fetch_json_success(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
     ) -> None:
-        integration = CGPBabylonIntegration()
+        """Read an object through the configured endpoint."""
+        collector.world_state_url = publish("read.json", {"seismic_activity": 0.7})
+        assert asyncio.run(collector.get_world_state(CGPRealtimeData())).seismic_activity == 0.7
 
-        async def _ctx(_dt: Any = None) -> Any:
-            ctx = CosmicContext()
-            ctx.overall_intensity = 0.2
-            return ctx
+    def test_fetch_json_non_dict_returns_empty(
+        self, collector: BabylonWorldStateCollector, publish: _Publish
+    ) -> None:
+        """Use the fallback catalogue when the primary response is a list."""
+        collector.world_state_url = publish("array.json", [1, 2, 3])
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert not state.source_flags["babylon_world_state"] and state.seismic_activity is None
 
-        monkeypatch.setattr(integration, "get_cosmic_context", _ctx)
-        modulation = asyncio.run(integration.get_ccw_modulation())
-        assert modulation.optimal_session_duration_min == 30.0
+    def test_fetch_json_error_returns_empty(self, collector: BabylonWorldStateCollector) -> None:
+        """A real HTTP 404 on the primary source allows the fallback to run."""
+        collector.world_state_url = collector.USGS_DAY_URL + "/missing"
+        state = asyncio.run(collector.get_world_state(CGPRealtimeData()))
+        assert not state.source_flags["babylon_world_state"]
+        assert "usgs_seismic" in state.source_flags
+
+    @pytest.mark.parametrize(
+        ("intensity", "duration"), [(0.2, 30), (0.3, 20), (0.7, 20), (0.71, 15)]
+    )
+    def test_ccw_modulation_low_intensity_long_session(
+        self, intensity: float, duration: int
+    ) -> None:
+        """Keep both threshold values in the middle band."""
+        result = CGPBabylonIntegration.modulation_from_context(
+            CosmicContext(overall_intensity=intensity)
+        )
+        assert result.optimal_session_duration_min == duration

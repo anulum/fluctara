@@ -33,6 +33,8 @@ from fluctara.cosmic.realtime import (
 
 
 class CosmicInfluenceType(StrEnum):
+    """Categories used to weight individual contributions to the context."""
+
     GEOMAGNETIC = "geomagnetic"
     SOLAR = "solar"
     LUNAR = "lunar"
@@ -44,6 +46,8 @@ class CosmicInfluenceType(StrEnum):
 
 @dataclass
 class CosmicInfluence:
+    """One exploratory contribution to frequency, amplitude and coherence."""
+
     influence_type: CosmicInfluenceType
     intensity: float = 0.5
     direction: str = "neutral"
@@ -53,6 +57,7 @@ class CosmicInfluence:
     description: str = ""
 
     def to_dict(self) -> dict[str, Any]:
+        """Serialize the category by value alongside its modulation parameters."""
         return {
             "type": self.influence_type.value,
             "intensity": self.intensity,
@@ -76,6 +81,7 @@ class BabylonWorldState:
     source_flags: dict[str, bool] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """Report measured values and source availability, retaining missing values."""
         return {
             "geomagnetic_activity": self.geomagnetic_activity,
             "seismic_activity": self.seismic_activity,
@@ -88,6 +94,8 @@ class BabylonWorldState:
 
 @dataclass
 class CosmicContext:
+    """Combined contributions, available alignments and the inputs behind them."""
+
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     influences: list[CosmicInfluence] = field(default_factory=list)
     overall_intensity: float = 0.5
@@ -105,6 +113,7 @@ class CosmicContext:
     babylon_world_state: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """Export the snapshot with an ISO timestamp and grouped alignments."""
         return {
             "timestamp": self.timestamp.isoformat(),
             "influences": [influence.to_dict() for influence in self.influences],
@@ -128,6 +137,8 @@ class CosmicContext:
 
 @dataclass
 class CCWCosmicModulation:
+    """Exploratory session settings derived from one context and two base frequencies."""
+
     carrier_frequency_hz: float = 432.0
     binaural_frequency_hz: float = 10.0
     schumann_depth: float = 0.5
@@ -143,6 +154,7 @@ class CCWCosmicModulation:
     base_binaural: float = 10.0
 
     def to_dict(self) -> dict[str, Any]:
+        """Return frequency aliases and the grouped flags expected by CCW clients."""
         return {
             "carrier_frequency_hz": self.carrier_frequency_hz,
             "binaural_frequency_hz": self.binaural_frequency_hz,
@@ -165,6 +177,7 @@ class CCWCosmicModulation:
 
 
 def _clamp(value: float, lower: float = 0.0, upper: float = 1.0) -> float:
+    """Bound a scalar to the supplied inclusive interval."""
     return max(lower, min(upper, value))
 
 
@@ -174,6 +187,7 @@ class BabylonWorldStateCollector:
     USGS_DAY_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
 
     def __init__(self, timeout_s: float = 4.0) -> None:
+        """Read the optional world-state URL and configure the HTTP timeout in seconds."""
         self.timeout_s = timeout_s
         self.world_state_url = os.getenv("FLUCTARA_BABYLON_COSMIC_URL")
 
@@ -201,6 +215,7 @@ class BabylonWorldStateCollector:
         return state
 
     async def _fetch_json(self, url: str) -> dict[str, Any]:
+        """Read a JSON object, treating unavailable or malformed responses as empty."""
         try:
             async with httpx.AsyncClient(timeout=self.timeout_s) as client:
                 response = await client.get(url)
@@ -216,20 +231,22 @@ class BabylonWorldStateCollector:
         features = payload.get("features")
         if not isinstance(features, list):
             return None
-        magnitudes: list[float] = []
+        count = 0
+        max_magnitude = -math.inf
         for feature in features:
             if not isinstance(feature, dict):
                 continue
             properties = feature.get("properties")
             if not isinstance(properties, dict):
                 continue
-            magnitude = properties.get("mag")
-            if isinstance(magnitude, int | float):
-                magnitudes.append(float(magnitude))
-        if not magnitudes:
+            magnitude = self._remote_number(properties, "mag")
+            if magnitude is not None:
+                count += 1
+                if magnitude > max_magnitude:
+                    max_magnitude = magnitude
+        if not count:
             return None
-        max_magnitude = max(magnitudes)
-        count_factor = min(1.0, math.log1p(len(magnitudes)) / math.log1p(500.0))
+        count_factor = min(1.0, math.log1p(count) / math.log1p(500.0))
         magnitude_factor = _clamp(max_magnitude / 8.0)
         return round(_clamp(0.65 * magnitude_factor + 0.35 * count_factor), 3)
 
@@ -239,7 +256,10 @@ class BabylonWorldStateCollector:
         value = payload.get(key)
         if not isinstance(value, int | float) or isinstance(value, bool):
             return None
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
         return number if math.isfinite(number) else None
 
     @classmethod
@@ -271,16 +291,27 @@ class CGPBabylonIntegration:
     }
 
     def __init__(self) -> None:
+        """Connect the shared sky provider to the configured world-state collector."""
         self.cgp_provider = get_cgp_provider()
         self.babylon = BabylonWorldStateCollector()
 
     async def get_cgp_modulation_params(self, dt: datetime | None = None) -> dict[str, Any]:
+        """Return the sky provider's modulation parameters without Babylon adjustments."""
         return await self.cgp_provider.get_cgp_modulation_params(dt)
 
     async def get_cosmic_context(self, dt: datetime | None = None) -> CosmicContext:
+        """Combine the requested sky snapshot with the available world-state measurements."""
         cgp_data = await self.cgp_provider.get_realtime_data(dt)
         world_state = await self.babylon.get_world_state(cgp_data)
-        context = CosmicContext(timestamp=dt or datetime.now(UTC))
+        return self.context_from_snapshot(cgp_data, world_state)
+
+    def context_from_snapshot(
+        self, cgp_data: CGPRealtimeData, world_state: BabylonWorldState
+    ) -> CosmicContext:
+        """Combine captured inputs without fetching new data. Keep the sky snapshot time."""
+        influences = self._extract_cgp_influences(cgp_data)
+        influences.extend(self._extract_babylon_influences(world_state))
+        context = self.context_from_influences(influences, cgp_data.timestamp)
         context.data_sources = {
             "cgp_realtime": True,
             "noaa_space_weather": cgp_data.space_weather.kp_index is not None,
@@ -289,10 +320,6 @@ class CGPBabylonIntegration:
         context.lunar = cgp_data.lunar.to_dict()
         context.space_weather = cgp_data.space_weather.to_dict()
         context.babylon_world_state = world_state.to_dict()
-        context.influences.extend(self._extract_cgp_influences(cgp_data))
-        context.influences.extend(self._extract_babylon_influences(world_state))
-        context = self._calculate_composite_metrics(context)
-        context.warnings = self._generate_warnings(context)
         if cgp_data.space_weather.kp_index is None:
             reason = cgp_data.space_weather.unavailable.get("kp", "No fresh measurement.")
             context.warnings.append(
@@ -301,6 +328,7 @@ class CGPBabylonIntegration:
         return context
 
     def _extract_cgp_influences(self, cgp_data: CGPRealtimeData) -> list[CosmicInfluence]:
+        """Derive lunar and aspect contributions and include available space weather."""
         influences: list[CosmicInfluence] = []
         lunar = cgp_data.lunar
         lunar_intensity = _clamp(lunar.illumination / 100.0)
@@ -422,7 +450,11 @@ class CGPBabylonIntegration:
             )
         return influences
 
-    def _calculate_composite_metrics(self, context: CosmicContext) -> CosmicContext:
+    def context_from_influences(
+        self, influences: list[CosmicInfluence], timestamp: datetime
+    ) -> CosmicContext:
+        """Aggregate a selection of influences and their warnings at a given time."""
+        context = CosmicContext(timestamp=timestamp, influences=list(influences))
         if not context.influences:
             return context
         total_weight = 0.0
@@ -451,9 +483,11 @@ class CGPBabylonIntegration:
                 context.planetary_alignment = _clamp(0.5 + influence.coherence_modifier)
             elif influence.influence_type == CosmicInfluenceType.GEOMAGNETIC:
                 context.geomagnetic_alignment = _clamp(1.0 - influence.intensity * 0.5)
+        context.warnings = self._generate_warnings(context)
         return context
 
     def _generate_warnings(self, context: CosmicContext) -> list[str]:
+        """Collect threshold warnings for reported geomagnetic, solar and seismic values."""
         warnings: list[str] = []
         for influence in context.influences:
             if (
@@ -478,7 +512,15 @@ class CGPBabylonIntegration:
         base_carrier: float = 432.0,
         base_binaural: float = 10.0,
     ) -> CCWCosmicModulation:
+        """Fetch one context and apply it to the supplied base frequencies in hertz."""
         context = await self.get_cosmic_context(dt)
+        return self.modulation_from_context(context, base_carrier, base_binaural)
+
+    @staticmethod
+    def modulation_from_context(
+        context: CosmicContext, base_carrier: float = 432.0, base_binaural: float = 10.0
+    ) -> CCWCosmicModulation:
+        """Map an existing context to exploratory settings without rereading any feed."""
         modulation = CCWCosmicModulation(base_carrier=base_carrier, base_binaural=base_binaural)
         modulation.carrier_frequency_hz = base_carrier + context.net_frequency_shift
         modulation.binaural_frequency_hz = base_binaural * context.net_amplitude_scale
@@ -524,6 +566,7 @@ _integration_instance: CGPBabylonIntegration | None = None
 
 
 def get_cgp_babylon_integration() -> CGPBabylonIntegration:
+    """Reuse one integration and its provider across calls in this process."""
     global _integration_instance
     if _integration_instance is None:
         _integration_instance = CGPBabylonIntegration()
@@ -531,6 +574,7 @@ def get_cgp_babylon_integration() -> CGPBabylonIntegration:
 
 
 async def get_cosmic_context() -> dict[str, Any]:
+    """Return the current combined context as a dictionary."""
     return (await get_cgp_babylon_integration().get_cosmic_context()).to_dict()
 
 
@@ -538,6 +582,7 @@ async def get_ccw_cosmic_modulation(
     base_carrier: float = 432.0,
     base_binaural: float = 10.0,
 ) -> dict[str, Any]:
+    """Return current exploratory settings for the supplied base frequencies."""
     modulation = await get_cgp_babylon_integration().get_ccw_modulation(
         base_carrier=base_carrier,
         base_binaural=base_binaural,
