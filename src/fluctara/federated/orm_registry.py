@@ -11,8 +11,7 @@ Participants, experiments and training rounds persist in the ORM
 ``GenericStore`` (engine ``"federated"``); without a database session the
 mixin falls back to an in-memory store. The surface is operator-shaped by
 contract — the roster and experiments are shared across the federation, so
-reads are deliberately unscoped (the role/scope layer is queued with the
-operator-surface work and pinned by a strict xfail in the route tests).
+the router restricts the shared records to authenticated operators.
 Owner provenance is still recorded: a participant row carries its
 registering account on the ``GenericStore.user_id`` column.
 
@@ -32,6 +31,7 @@ active members' updates. Refusals raise :class:`FederatedRefusal` (state) or
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -43,6 +43,7 @@ from fluctara.federated.refusals import FederatedRefusal, FederatedUpdateShapeEr
 
 
 def _now_iso() -> str:
+    """Timestamp a registry change in UTC."""
     return datetime.now(UTC).isoformat()
 
 
@@ -80,6 +81,8 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         data_samples:
             Self-reported local sample count.
         """
+        if type(data_samples) is not int or not 0 <= data_samples < 2**63:
+            raise ValueError("Invalid sample count")
         pid = uuid.uuid4().hex[:12]
         participant = {
             "participant_id": pid,
@@ -105,6 +108,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         """Mark a participant revoked; ``None`` when the id is unknown."""
 
         def _revoke(data: dict[str, Any]) -> dict[str, Any]:
+            """Keep the revocation on subsequent reads."""
             data["revoked"] = True
             return data
 
@@ -119,6 +123,8 @@ class ORMFederatedRegistry(PersistentEngineMixin):
 
     def create_experiment(self, name: str, min_participants: int) -> dict[str, Any]:
         """Create an experiment shell (no rounds, no participants yet)."""
+        if type(min_participants) is not int or not 1 <= min_participants < 2**63:
+            raise ValueError("Invalid participant minimum")
         eid = uuid.uuid4().hex[:12]
         experiment = {
             "experiment_id": eid,
@@ -144,17 +150,18 @@ class ORMFederatedRegistry(PersistentEngineMixin):
     def join_experiment(self, eid: str, participant_id: str) -> dict[str, Any] | None:
         """Append a participant to an experiment's member list.
 
-        Returns ``None`` when the experiment is unknown. Matching the
-        pre-persistence contract, the append is unconditional (a repeated
-        join records a repeated entry); the atomic mutation only guarantees
-        that two concurrent joins both land.
+        Return None when either record is missing. Repeated enrollment
+        retains the original join order without duplicating membership.
         """
 
         participant = self._load("participant", participant_id)
-        if participant is not None and participant["revoked"]:
+        if participant is None:
+            return None
+        if participant["revoked"]:
             raise FederatedRefusal("participant is revoked")
 
         def _append(data: dict[str, Any]) -> dict[str, Any]:
+            """Serialize enrollment with concurrent membership changes."""
             if participant_id not in data["participants"]:
                 data["participants"].append(participant_id)
             return data
@@ -164,9 +171,9 @@ class ORMFederatedRegistry(PersistentEngineMixin):
     def _active_members(self, experiment: dict[str, Any]) -> list[str]:
         """Joined participants that exist and are not revoked, each once, in join order."""
         members: list[str] = []
-        for pid in experiment["participants"]:
+        for pid in dict.fromkeys(experiment["participants"]):
             participant = self._load("participant", pid)
-            if pid not in members and participant is not None and not participant["revoked"]:
+            if participant is not None and not participant["revoked"]:
                 members.append(pid)
         return members
 
@@ -183,7 +190,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         if experiment is None:
             return None
         active = len(self._active_members(experiment))
-        if active < experiment["min_participants"]:
+        if active < max(1, experiment["min_participants"]):
             raise FederatedRefusal(
                 f"experiment has {active} active members; a round needs "
                 f"{experiment['min_participants']}"
@@ -200,6 +207,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         self._store("round", rid, rnd)
 
         def _register(data: dict[str, Any]) -> dict[str, Any]:
+            """Append the new round to the history in commit order."""
             data["rounds"].append(rid)
             return data
 
@@ -224,12 +232,24 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         if current is None:
             return None
         experiment = self._load("experiment", current["experiment_id"])
-        if experiment is None or participant_id not in self._active_members(experiment):
+        participant = self._load("participant", participant_id)
+        if (
+            experiment is None
+            or participant_id not in experiment["participants"]
+            or participant is None
+            or participant["revoked"]
+        ):
             raise FederatedRefusal("participant is not an active member of this experiment")
+        if type(num_samples) is not int or not 0 <= num_samples < 2**63:
+            raise FederatedUpdateShapeError("Invalid sample count")
         if not weights:
             raise FederatedUpdateShapeError("an update needs at least one weight")
 
+        if not all(type(value) in (int, float) and math.isfinite(value) for value in weights):
+            raise FederatedUpdateShapeError("Weights must be finite numbers")
+
         def _append(data: dict[str, Any]) -> dict[str, Any]:
+            """Check the current round before consuming the submission slot."""
             if data["aggregated"]:
                 raise FederatedRefusal("round is already aggregated")
             submissions = data["submissions"]
@@ -267,38 +287,45 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         """
 
         current = self._load("round", rid)
-        experiment = (
-            self._load("experiment", current["experiment_id"]) if current is not None else None
-        )
-        active = set(self._active_members(experiment)) if experiment is not None else set()
-        quorum = int(experiment["min_participants"]) if experiment is not None else 1
+        if current is None:
+            return None
+        experiment = self._load("experiment", current["experiment_id"])
+        if experiment is None:
+            raise FederatedRefusal("round has no experiment")
+        active = set(self._active_members(experiment))
+        quorum = max(1, int(experiment["min_participants"]))
 
         def _aggregate(data: dict[str, Any]) -> dict[str, Any] | None:
+            """Select the first active update per member and close the round once."""
             if data["aggregated"]:
                 raise FederatedRefusal("round is already aggregated")
             if not data["submissions"]:
                 return None
-            subs: list[dict[str, Any]] = []
-            for sub in data["submissions"]:  # first update per active member counts
-                if sub["participant_id"] in active and all(
-                    kept["participant_id"] != sub["participant_id"] for kept in subs
-                ):
+            remaining = active.copy()
+            subs = []
+            for sub in data["submissions"]:
+                pid = sub["participant_id"]
+                if pid in remaining:
+                    remaining.remove(pid)
                     subs.append(sub)
             if len(subs) < quorum:
                 raise FederatedRefusal(
                     f"round has {len(subs)} updates from active members; aggregation needs {quorum}"
                 )
+            dim = len(subs[0]["weights"])
+            if not dim or any(len(sub["weights"]) != dim for sub in subs):
+                raise FederatedRefusal("round contains inconsistent weight dimensions")
             sample_weights = [s["num_samples"] for s in subs]
+            if any(type(n) is not int or not 0 <= n < 2**63 for n in sample_weights):
+                raise FederatedRefusal("round contains an invalid sample count")
             total_samples = sum(sample_weights)
-            if total_samples <= 0:
+            if not total_samples:
                 sample_weights = [1] * len(subs)
                 total_samples = len(subs)
-            dim = len(subs[0]["weights"])
-            global_weights = [0.0] * dim
-            for sub, w in zip(subs, sample_weights, strict=True):
-                for i in range(min(dim, len(sub["weights"]))):
-                    global_weights[i] += sub["weights"][i] * w
-            data["global_weights"] = [gw / total_samples for gw in global_weights]
+            columns = zip(*(sub["weights"] for sub in subs), strict=True)
+            data["global_weights"] = [
+                _weighted_mean(column, sample_weights, total_samples) for column in columns
+            ]
             data["aggregated"] = True
             return data
 
@@ -308,3 +335,17 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         """The rounds among ``round_ids`` that exist, in the given order."""
         rounds = (self._load("round", rid) for rid in round_ids)
         return [r for r in rounds if r is not None]
+
+
+def _weighted_mean(column: tuple[float, ...], counts: list[int], total: int) -> float:
+    """Avoid infinite products and cancellation in sample-weighted sums.
+
+    Binary floats have power-of-two denominators. Aligning them on the largest
+    denominator keeps all products and the sum exact until the final division.
+    """
+    ratios = [value.as_integer_ratio() for value in column]
+    denominator = max(d for _, d in ratios)
+    numerator = sum(
+        n * (denominator // d) * weight for (n, d), weight in zip(ratios, counts, strict=True)
+    )
+    return numerator / (denominator * total)

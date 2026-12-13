@@ -479,6 +479,26 @@ Stored training rounds use plain FedAvg without differential privacy. Their priv
 
 Round rules: a revoked participant cannot join, submit or count in an aggregate; a repeated join is listed once; a round starts only with at least `min_participants` active members; each active member submits once, with the round's weight length; a round is aggregated once, from at least `min_participants` active members' updates (updates of members revoked after submitting are left out). Refusals answer 409, a malformed update 422.
 
+Use nonblank labels for participants and experiments. Set
+`min_participants` to at least 1 (default 2). The sample counts
+`data_samples` and `num_samples` default to zero. Counts must be
+nonnegative signed 64-bit integers. Send finite JSON numbers for
+weights, scores, parameters and privacy settings. Booleans and quoted
+numbers return 422. A rejected submission leaves the member's slot open.
+
+Each round weights updates by sample count. If all counts are zero,
+the round uses equal weights. Otherwise a zero count contributes no
+weight. The registry sums weighted values exactly before dividing, so
+large opposing terms can cancel without losing smaller contributions.
+A round with invalid stored counts or inconsistent dimensions returns
+409 and stays open.
+
+For `/aggregate`, use the same nonblank `protocol_id` for every update.
+A mixed batch returns 422. For `/stats/private`, supply an increasing
+interval whose sensitivity can be represented as a positive finite
+number. Gaussian calibration supports epsilon up to 500. An unavailable
+calibration or unrepresentable release returns 400.
+
 The native `/api/v1/hub` partner and webhook reads/writes also require an operator because their shared records include managed API keys and webhook secrets. Authenticated template catalogue reads remain available. Research collaboration membership and recipient-sharing qualification remain separate requirements.
 
 | Method | Path | Request model | Access | Behaviour |
