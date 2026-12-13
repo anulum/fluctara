@@ -302,6 +302,30 @@ provenance. This correction establishes no clinical validation. Restart trackers
 after restoring legacy databases. See the ARSIS observation-provenance section
 of the Intelligence API documentation for the null/score-source contract.
 
+## GENUS session tracking
+
+The six compatibility routes under `/api/v5/genus` track sessions in
+one server process. A restart clears the records. These routes do not
+generate stimuli or perform the cognitive assessments below.
+
+- `POST /enroll` replaces the signed-in account's enrollment, sessions
+  and counters after successful validation. Earlier completion links expire.
+- `POST /session/start` returns a session ID, settings and a completion
+  link. An optional `protocol_type` selects the mode for this session.
+- `POST /session/{session_id}/complete` accepts `duration_minutes`
+  from 0 to 180. A second submission returns 409 and preserves the first
+  result. Unknown and unowned sessions both return 404.
+- `GET /compliance/{path_user_id}` counts each submitted session once.
+  Sessions of at least 45 minutes qualify for the completed count.
+  Streaks count consecutive UTC dates with qualifying reports. Multiple
+  sessions on one date add at most one day. The quality average includes
+  short sessions and uses the reported quality or the lock percentage
+  divided by 100. The weekly adherence field compares qualifying sessions
+  with the prorated five-per-week target since enrollment, capped at 100%.
+- `GET /progress/{path_user_id}` counts all starts, including open sessions.
+  Both private reads use the signed-in account regardless of the path ID.
+- `GET /research-summary` returns a static study description.
+
 ## GENUS cognitive assessments
 
 `POST /api/v1/genus/assess/pre` and `/assess/post` score one administered test with its own cognitive-battery scorer.

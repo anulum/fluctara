@@ -32,10 +32,12 @@ from fluctara.server import _AUTH_SECRET, create_app
 
 @pytest.fixture(scope="module")
 def app() -> TestClient:
+    """Build the application shared by the signed clients."""
     return TestClient(create_app())
 
 
 def _as(app: TestClient, user_id: str) -> TestClient:
+    """Sign requests for one account."""
     c = TestClient(app.app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
@@ -43,12 +45,14 @@ def _as(app: TestClient, user_id: str) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def reset_state() -> None:
+    """Isolate enrollment and session data between accounts under test."""
     g_module._enrollments.clear()
     g_module._sessions.clear()
     g_module._compliance.clear()
 
 
 def _enrol_and_start(caller: TestClient) -> str:
+    """Return the first session ID under a new enrollment."""
     r = caller.post("/api/v5/genus/enroll", json={"protocol_type": "combined_av", "age": 65})
     assert r.status_code == 200, r.text
     start = caller.post("/api/v5/genus/session/start")
@@ -58,7 +62,10 @@ def _enrol_and_start(caller: TestClient) -> str:
 
 
 class TestSessionCompletionIsOwnerOnly:
+    """Verify owner isolation for terminal updates."""
+
     def test_attacker_cannot_complete_another_users_session(self, app: TestClient) -> None:
+        """Reject foreign writes without saving notes or changing compliance."""
         owner, attacker = _as(app, "owner"), _as(app, "attacker")
         sid = _enrol_and_start(owner)
         r = attacker.post(
@@ -68,11 +75,12 @@ class TestSessionCompletionIsOwnerOnly:
         assert r.status_code == 404
         # The victim's clinical record is untouched: session not completed, no
         # note injected, compliance not bumped.
-        assert g_module._sessions["owner"][0]["completed_at"] is None
-        assert g_module._sessions["owner"][0]["notes"] is None
+        assert g_module._sessions["owner"][sid]["completed_at"] is None
+        assert g_module._sessions["owner"][sid]["notes"] is None
         assert g_module._compliance["owner"]["completed_sessions"] == 0
 
     def test_owner_can_complete_their_own_session(self, app: TestClient) -> None:
+        """Credit a qualifying report to its owner."""
         owner = _as(app, "owner")
         sid = _enrol_and_start(owner)
         r = owner.post(f"/api/v5/genus/session/{sid}/complete?duration_minutes=60")
@@ -80,6 +88,7 @@ class TestSessionCompletionIsOwnerOnly:
         assert r.json()["compliance"]["completed_sessions"] == 1
 
     def test_completing_an_unknown_session_is_404(self, app: TestClient) -> None:
+        """Return the same status for absent and unowned sessions."""
         owner = _as(app, "owner")
         _enrol_and_start(owner)
         r = owner.post("/api/v5/genus/session/does-not-exist/complete?duration_minutes=60")
@@ -87,7 +96,10 @@ class TestSessionCompletionIsOwnerOnly:
 
 
 class TestComplianceAndProgressAreTokenBound:
+    """Use only authenticated ownership for private reads."""
+
     def test_compliance_path_id_is_ignored_in_favour_of_token(self, app: TestClient) -> None:
+        """Ignore a different account named in the compliance path."""
         owner, attacker = _as(app, "owner"), _as(app, "attacker")
         _enrol_and_start(owner)
         # The attacker asks for the owner's compliance by path id; the path id is
@@ -97,6 +109,7 @@ class TestComplianceAndProgressAreTokenBound:
         assert owner.get("/api/v5/genus/compliance/somebody-else").status_code == 200
 
     def test_progress_path_id_is_ignored_in_favour_of_token(self, app: TestClient) -> None:
+        """Resolve progress using the authenticated subject."""
         owner, attacker = _as(app, "owner"), _as(app, "attacker")
         _enrol_and_start(owner)
         assert attacker.get("/api/v5/genus/progress/owner").status_code == 404

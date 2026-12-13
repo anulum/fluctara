@@ -27,7 +27,7 @@ compliance, progress, and research summary.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from threading import RLock
 from typing import Any
@@ -41,6 +41,8 @@ router = APIRouter(prefix="/api/v5/genus", tags=["genus"])
 
 
 class GENUSProtocolType(StrEnum):
+    """Protocol identifiers supported by the compatibility client."""
+
     AUDIO_ONLY = "audio_only"
     VISUAL_ONLY = "visual_only"
     COMBINED_AV = "combined_av"
@@ -49,6 +51,8 @@ class GENUSProtocolType(StrEnum):
 
 
 class ProtocolPhase(StrEnum):
+    """Progress categories derived from elapsed days and qualifying sessions."""
+
     SCREENING = "screening"
     BASELINE = "baseline"
     ACTIVE = "active"
@@ -66,6 +70,8 @@ _GENUS_PARAMS: dict[str, Any] = {
 
 
 class GENUSEnrollmentRequest(BaseModel):
+    """Enrollment details for the caller and the two screening flags."""
+
     protocol_type: str = "combined_av"
     target_duration_months: int = Field(6, ge=1, le=24)
     cognitive_concerns: list[str] = Field(default_factory=list)
@@ -77,15 +83,17 @@ class GENUSEnrollmentRequest(BaseModel):
 
 _LOCK = RLock()
 _enrollments: dict[str, dict[str, Any]] = {}
-_sessions: dict[str, list[dict[str, Any]]] = {}
+_sessions: dict[str, dict[str, dict[str, Any]]] = {}
 _compliance: dict[str, dict[str, Any]] = {}
 
 
 def _now() -> datetime:
+    """Read the current UTC instant for enrollment or session accounting."""
     return datetime.now(UTC)
 
 
 def _parse_protocol(value: str) -> GENUSProtocolType:
+    """Resolve a supported protocol or reject the request with HTTP 400."""
     try:
         return GENUSProtocolType(value)
     except ValueError as exc:
@@ -93,6 +101,7 @@ def _parse_protocol(value: str) -> GENUSProtocolType:
 
 
 def _generate_audio_params() -> dict[str, Any]:
+    """Describe the audio settings returned to compatible clients."""
     return {
         "carrier_frequency_hz": 440.0,
         "beat_frequency_hz": 40.0,
@@ -103,6 +112,7 @@ def _generate_audio_params() -> dict[str, Any]:
 
 
 def _generate_visual_params() -> dict[str, Any]:
+    """Describe the visual settings returned to compatible clients."""
     return {
         "flicker_frequency_hz": 40.0,
         "luminance_range": [0.1, 0.9],
@@ -113,6 +123,7 @@ def _generate_visual_params() -> dict[str, Any]:
 
 
 def _check_safety_contraindications(request: GENUSEnrollmentRequest) -> None:
+    """Reject either flagged condition before changing enrollment."""
     if request.has_epilepsy_history:
         raise HTTPException(
             400,
@@ -134,6 +145,7 @@ def _build_enrollment_record(
     enrollment_id: str,
     enrollment_date: datetime,
 ) -> dict[str, Any]:
+    """Capture a fresh account enrollment and its original UTC timestamp."""
     return {
         "enrollment_id": enrollment_id,
         "user_id": user_id,
@@ -149,6 +161,7 @@ def _build_enrollment_record(
 
 
 def _build_compliance_record(user_id: str, enrollment_date: datetime) -> dict[str, Any]:
+    """Initialize counters for a new enrollment."""
     return {
         "user_id": user_id,
         "enrollment_date": enrollment_date.isoformat(),
@@ -168,6 +181,7 @@ def _enrollment_response(
     protocol: GENUSProtocolType,
     target_duration_months: int,
 ) -> dict[str, Any]:
+    """Describe the accepted enrollment without exposing screening answers."""
     return {
         "status": "enrolled",
         "enrollment_id": enrollment_id,
@@ -199,6 +213,7 @@ def enroll_in_genus_protocol(
     request: GENUSEnrollmentRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Enroll the caller, replacing any prior sessions and counters on success."""
     _check_safety_contraindications(request)
     protocol = _parse_protocol(request.protocol_type)
     enrollment_id = str(uuid.uuid4())
@@ -208,11 +223,12 @@ def enroll_in_genus_protocol(
             request, user_id, protocol, enrollment_id, enrollment_date
         )
         _compliance[user_id] = _build_compliance_record(user_id, enrollment_date)
-        _sessions[user_id] = []
+        _sessions[user_id] = {}
     return _enrollment_response(enrollment_id, protocol, request.target_duration_months)
 
 
 def _resolve_session_modes(protocol: GENUSProtocolType) -> tuple[bool, bool]:
+    """Determine which visual and audio settings to include."""
     visual_enabled = protocol in (
         GENUSProtocolType.VISUAL_ONLY,
         GENUSProtocolType.COMBINED_AV,
@@ -235,6 +251,7 @@ def _build_session_record(
     visual_enabled: bool,
     audio_enabled: bool,
 ) -> dict[str, Any]:
+    """Create a pending session owned by the enrolled caller."""
     return {
         "session_id": session_id,
         "user_id": user_id,
@@ -257,6 +274,7 @@ def _session_start_response(
     visual_enabled: bool,
     audio_enabled: bool,
 ) -> dict[str, Any]:
+    """Return settings and the completion link for a new session."""
     return {
         "session_id": session_id,
         "status": "started",
@@ -283,29 +301,29 @@ def start_genus_session(
     protocol_type: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Start a session for the current enrollment with an optional protocol override."""
     with _LOCK:
         enrollment = _enrollments.get(user_id)
-    if enrollment is None:
-        raise HTTPException(404, "User not enrolled in GENUS protocol. Please enroll first.")
-    if protocol_type is not None:
-        protocol = _parse_protocol(protocol_type)
-    else:
-        protocol = GENUSProtocolType(enrollment["protocol_type"])
-    session_id = str(uuid.uuid4())
-    visual_enabled, audio_enabled = _resolve_session_modes(protocol)
-    session = _build_session_record(session_id, user_id, protocol, visual_enabled, audio_enabled)
-    with _LOCK:
-        _sessions[user_id].append(session)
+        if enrollment is None:
+            raise HTTPException(404, "User not enrolled in GENUS protocol. Please enroll first.")
+        if protocol_type is not None:
+            protocol = _parse_protocol(protocol_type)
+        else:
+            protocol = GENUSProtocolType(enrollment["protocol_type"])
+        session_id = str(uuid.uuid4())
+        visual_enabled, audio_enabled = _resolve_session_modes(protocol)
+        session = _build_session_record(
+            session_id, user_id, protocol, visual_enabled, audio_enabled
+        )
+        _sessions[user_id][session_id] = session
     return _session_start_response(session_id, protocol, visual_enabled, audio_enabled)
 
 
-def _find_session(session_id: str) -> tuple[dict[str, Any], str]:
-    """Locate session by ID; raises 404 if not found. Caller holds _LOCK."""
-    for uid, sessions in _sessions.items():
-        for s in sessions:
-            if s["session_id"] == session_id:
-                return s, uid
-    raise HTTPException(404, "Session not found")
+def advance_streak(previous: date | None, days: int, today: date) -> int:
+    """Count consecutive qualifying UTC dates, ignoring repeats and older dates."""
+    if previous is None or today - previous > timedelta(days=1):
+        return 1
+    return days + int(today > previous)
 
 
 def _apply_completion_data(
@@ -316,6 +334,7 @@ def _apply_completion_data(
     interruptions: int,
     notes: str | None,
 ) -> None:
+    """Record the first submitted result and derive quality when omitted."""
     session["completed_at"] = _now().isoformat()
     session["duration_minutes"] = duration_minutes
     session["frequency_lock_percent"] = frequency_lock_percent
@@ -331,24 +350,27 @@ def _update_compliance_after_session(
     session: dict[str, Any],
     duration_minutes: float,
 ) -> dict[str, Any]:
+    """Count one report and update the running mean and qualifying UTC dates under lock."""
     compliance = _compliance[owner_id]
     compliance["total_sessions"] += 1
     compliance["total_minutes"] += duration_minutes
     compliance["last_session_date"] = session["completed_at"]
+    enrollment = _enrollments[owner_id]
+    completed = datetime.fromisoformat(session["completed_at"])
     if duration_minutes >= _GENUS_PARAMS["min_session_minutes"]:
         compliance["completed_sessions"] += 1
-        compliance["current_streak_days"] += 1
-        # current_streak_days was just incremented, so it is always strictly
-        # greater than the previous longest_streak_days value.
-        compliance["longest_streak_days"] = compliance["current_streak_days"]
-    # At least the session we just completed is in the list.
-    completed = [s for s in _sessions[owner_id] if s["completed_at"] is not None]
-    compliance["avg_session_quality"] = sum(
-        float(s["entrainment_quality"]) for s in completed
-    ) / len(completed)
-    enrollment = _enrollments[owner_id]
+        today = completed.date()
+        previous = enrollment.get("last_qualifying_day")
+        streak = advance_streak(previous, compliance["current_streak_days"], today)
+        enrollment["last_qualifying_day"] = max(today, previous or today)
+        compliance["current_streak_days"] = streak
+        compliance["longest_streak_days"] = max(streak, compliance["longest_streak_days"])
+    mean = compliance["avg_session_quality"]
+    compliance["avg_session_quality"] = (
+        mean + (session["entrainment_quality"] - mean) / compliance["total_sessions"]
+    )
     days_enrolled = max(
-        (_now() - datetime.fromisoformat(enrollment["enrollment_date"])).days + 1,
+        (completed - datetime.fromisoformat(enrollment["enrollment_date"])).days + 1,
         1,
     )
     expected = days_enrolled * _GENUS_PARAMS["min_days_per_week"] / 7
@@ -358,7 +380,13 @@ def _update_compliance_after_session(
     return compliance
 
 
-@router.post("/session/{session_id}/complete")
+@router.post(
+    "/session/{session_id}/complete",
+    responses={
+        404: {"description": "Unknown or unowned session"},
+        409: {"description": "Session already completed"},
+    },
+)
 def complete_genus_session(
     session_id: str,
     duration_minutes: float = Query(..., ge=0.0, le=180.0),
@@ -368,14 +396,13 @@ def complete_genus_session(
     notes: str | None = Query(None),
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Finish an owned session once. Repeat submissions return 409 without changing totals."""
     with _LOCK:
-        target_session, owner_id = _find_session(session_id)
-        # A session may only be completed by the enrolled user who owns it —
-        # otherwise a caller could write into another user's clinical session
-        # record and mutate/read their compliance. A non-owned session reads as
-        # missing so ids stay unprobeable.
-        if owner_id != user_id:
+        target_session = _sessions.get(user_id, {}).get(session_id)
+        if target_session is None:
             raise HTTPException(404, "Session not found")
+        if target_session["completed_at"] is not None:
+            raise HTTPException(409, "Session already completed")
         _apply_completion_data(
             target_session,
             duration_minutes,
@@ -384,7 +411,9 @@ def complete_genus_session(
             interruptions,
             notes,
         )
-        compliance = _update_compliance_after_session(owner_id, target_session, duration_minutes)
+        compliance = _update_compliance_after_session(
+            user_id, target_session, duration_minutes
+        ).copy()
     return {
         "status": "completed",
         "session_id": session_id,
@@ -406,10 +435,11 @@ def get_genus_compliance(
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
     # GENUS compliance is private clinical data; serve the token user's own.
+    """Read the signed-in account’s compliance snapshot regardless of the path ID."""
     del path_user_id
     with _LOCK:
-        compliance = _compliance.get(user_id)
-    if compliance is None:
+        compliance = _compliance.get(user_id, {}).copy()
+    if not compliance:
         raise HTTPException(404, "User not found in GENUS protocol")
     return compliance
 
@@ -419,12 +449,13 @@ def get_genus_progress(
     path_user_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Return the caller’s phase, compliance and count of all sessions including open ones."""
     del path_user_id
     with _LOCK:
         enrollment = _enrollments.get(user_id)
-        compliance = _compliance.get(user_id)
-        sessions = list(_sessions.get(user_id, ()))
-    if enrollment is None or compliance is None:
+        compliance = _compliance.get(user_id, {}).copy()
+        session_count = len(_sessions.get(user_id, {}))
+    if enrollment is None or not compliance:
         raise HTTPException(404, "User not enrolled in GENUS protocol")
     days_enrolled = (_now() - datetime.fromisoformat(enrollment["enrollment_date"])).days
     next_assessment = (
@@ -447,7 +478,7 @@ def get_genus_progress(
         "enrollment_date": enrollment["enrollment_date"],
         "days_enrolled": days_enrolled,
         "compliance": compliance,
-        "session_count": len(sessions),
+        "session_count": session_count,
         "recommendations": [
             "Aim for 5+ sessions per week for best cognitive outcomes",
             "Schedule sessions at a consistent time of day",
@@ -459,6 +490,7 @@ def get_genus_progress(
 
 @router.get("/research-summary")
 def get_genus_research_summary() -> dict[str, Any]:
+    """Return static research information without running a stimulus or assessment."""
     return {
         "title": "GENUS: Gamma ENtrainment Using Sensory Stimulation",
         "institution": "MIT Picower Institute for Learning and Memory",
