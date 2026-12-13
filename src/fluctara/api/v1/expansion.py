@@ -32,15 +32,15 @@ module-global in-memory suite is gone.
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.db.deps import get_db
-from fluctara.expansion.suite import ExpansionSuite
+from fluctara.expansion.suite import ExpansionProtocol, ExpansionSuite
 
 router = APIRouter(prefix="/api/v1/expansion", tags=["expansion"])
 
@@ -51,21 +51,28 @@ def _suite(db: Session = Depends(get_db)) -> ExpansionSuite:
 
 
 class SessionStartRequest(BaseModel):
-    protocol: str
-    config: dict[str, Any] | None = None
+    """Select a catalogue protocol and optional settings with finite JSON numbers."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+    protocol: ExpansionProtocol
+    config: dict[str, JsonValue] | None = None
 
 
 class ScoreRequest(BaseModel):
-    score: float = Field(..., ge=0, le=10)
+    """Report a numeric score from zero to ten inclusive. Fractions are accepted."""
+
+    score: float = Field(strict=True, ge=0, le=10, allow_inf_nan=False)
 
 
 @router.get("/protocols")
 def list_protocols(suite: ExpansionSuite = Depends(_suite)) -> Any:
+    """List the shared catalogue with protocol IDs, frequency bands and durations."""
     return {"protocols": suite.get_protocols()}
 
 
 @router.get("/protocols/{protocol_id}")
 def get_protocol(protocol_id: str, suite: ExpansionSuite = Depends(_suite)) -> Any:
+    """Read one catalogue entry or return 404 for an unknown protocol ID."""
     p = suite.get_protocol(protocol_id)
     if not p:
         raise HTTPException(404, "Protocol not found")
@@ -74,8 +81,11 @@ def get_protocol(protocol_id: str, suite: ExpansionSuite = Depends(_suite)) -> A
 
 @router.post("/protocols/{protocol_id}/params")
 def audio_params(
-    protocol_id: str, intensity: float = 0.5, suite: ExpansionSuite = Depends(_suite)
+    protocol_id: str,
+    intensity: Annotated[float, Query(ge=0, le=1, allow_inf_nan=False)] = 0.5,
+    suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """Interpolate within the protocol band at intensity 0 to 1. Unknown IDs return an error."""
     return suite.generate_audio_params(protocol_id, intensity)
 
 
@@ -85,7 +95,8 @@ def start_session(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    s = suite.start_session(req.protocol, req.config, user_id=user_id)
+    """Save a new session for the authenticated account with empty score histories."""
+    s = suite.start_session(req.protocol.value, req.config, user_id=user_id)
     return asdict(s)
 
 
@@ -96,6 +107,7 @@ def record_pain(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """Append a pain score to an owned session and return its pain history."""
     r = suite.record_pain_score(session_id, req.score, user_id=user_id)
     if not r:
         raise HTTPException(404, "Session not found")
@@ -109,6 +121,7 @@ def record_anxiety(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """Append an anxiety score to an owned session and return its anxiety history."""
     r = suite.record_anxiety_score(session_id, req.score, user_id=user_id)
     if not r:
         raise HTTPException(404, "Session not found")
@@ -122,6 +135,7 @@ def stop_session(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """Save the end time and outcome notes. Repeating this request replaces both."""
     s = suite.stop_session(session_id, notes, user_id=user_id)
     if not s:
         raise HTTPException(404, "Session not found")
@@ -134,6 +148,7 @@ def get_session(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
+    """Read a saved session. Missing and foreign session IDs both return 404."""
     s = suite.get_session(session_id, user_id=user_id)
     if not s:
         raise HTTPException(404, "Session not found")

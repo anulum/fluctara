@@ -64,10 +64,29 @@ counts and ratings through ``GET /insights``.
 Expansion sessions
 ------------------
 
-The ``/api/v1/expansion`` API uses the authenticated account for session reads and writes.
-Starting a session saves its configuration. Pain and anxiety updates return
-separate score histories. Stopping a session saves the end time and notes.
-Reading another account's session returns the same 404 as a missing session.
+Use ``GET /api/v1/expansion/protocols`` to find valid protocol IDs.
+``GET /api/v1/expansion/protocols/{protocol_id}`` returns one catalogue
+entry or 404. To preview its parameters, send
+``POST /api/v1/expansion/protocols/{protocol_id}/params`` with the query
+parameter ``intensity`` between 0 and 1 inclusive. The default is 0.5.
+The endpoints of this interval select the lower and upper band edges.
+For an unknown ID the preview retains its previous response, HTTP 200
+with ``{"error":"unknown protocol"}``.
+
+Start a session with ``POST /api/v1/expansion/sessions/start`` and a body
+such as ``{"protocol":"pain_gate","config":{"adaptive":true}}``. Use a
+catalogue ID and an optional configuration object. Numbers must be finite
+at every depth. Empty or unknown IDs, invalid configuration numbers and
+out-of-range preview intensities return 422.
+
+Under ``/api/v1/expansion/sessions/{session_id}``, send ``POST /pain`` or
+``POST /anxiety`` with a numeric score from 0 to 10, for example
+``{"score":4.5}``. Boolean values and quoted numbers return 422 and leave
+both histories unchanged. Use ``POST /stop`` with the optional ``notes``
+query parameter to save the end time and notes. A repeated stop replaces
+both. Read that session with GET or list your sessions, newest first,
+with ``GET /api/v1/expansion/sessions``. Missing and foreign session IDs
+both return 404. The authenticated account owns the stored records.
 
 The Python ``ExpansionSuite`` also returns independent snapshots in memory.
 Editing a returned configuration, score history or catalogue entry leaves
