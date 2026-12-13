@@ -4,6 +4,28 @@ This page covers API endpoints for domains not detailed in their own reference p
 
 The list routes of `/api/v1/expansion/sessions`, `/api/v1/immersive/sessions`, `/api/v1/knowledge/search` (query and body; in the body a JSON boolean is refused), `/api/v1/protocolgen/blueprints` and `/outcomes`, `/api/v1/voiceai/voice/history` and `/api/v2/closedloop/history/adaptations` and `/signatures` take `limit` 1–200 (their defaults are unchanged) and answer 422 outside it. Since 2026-11-24; a bare integer used to return every item for `0` or drop items for a negative value, and on a database-backed store `-1` read every row.
 
+## Immersive journeys and sessions
+
+Use `GET /api/v1/immersive/journeys` to discover the catalogue and
+`GET /api/v1/immersive/journeys/{journey_id}` to read its waypoints.
+Concurrent requests share one catalogue per server process. Refresh IDs
+after a restart. A missing journey returns 404.
+
+Send `POST /api/v1/immersive/sessions/start` with an optional journey
+reference and optional `spatial` and `noise` objects. Nested numbers must
+be finite. Invalid settings return 422 before the session is stored.
+For example, `{"noise":{"color":"pink"},"spatial":{"azimuth":45}}`
+stores settings without rendering audio. To preview them separately, send
+the individual objects to `POST /api/v1/immersive/noise/generate` and
+`POST /api/v1/immersive/spatial/compute`. The noise preview reports sample
+count, RMS and peak. The spatial preview reports gains and interaural
+differences in microseconds and decibels.
+
+`GET /api/v1/immersive/sessions` returns the caller's latest 20 sessions
+by default. `POST /api/v1/immersive/sessions/{session_id}/stop` sets
+the end time and keeps the session listed. Unknown and foreign IDs both
+return 404. Sessions live in memory in the process that created them.
+
 ## Cloud sessions and protocol visibility
 
 Under `/api/v3/cloud`, call `POST /login` with a bearer token and an empty

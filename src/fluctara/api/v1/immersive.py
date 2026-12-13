@@ -34,7 +34,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 
@@ -50,22 +50,27 @@ _inmem: ImmersiveSuite | None = None
 # so the serialised ImmersiveSession record stays wire-identical.
 _session_owner: dict[str, str] = {}
 _session_lock = Lock()
+_suite_lock = Lock()
 
 
 def _get_inmem() -> ImmersiveSuite:
+    """Construct one catalogue per process, even on concurrent first requests."""
     global _inmem
-    if _inmem is None:
-        from fluctara.immersive.suite import ImmersiveSuite
+    with _suite_lock:
+        if _inmem is None:
+            from fluctara.immersive.suite import ImmersiveSuite
 
-        _inmem = ImmersiveSuite()
-    return _inmem
+            _inmem = ImmersiveSuite()
+        return _inmem
 
 
 def erase_user_data(user_id: str) -> int:
     """Remove an account's sessions and their owner-index entries."""
     with _session_lock:
         owned = {session_id for session_id, owner in _session_owner.items() if owner == user_id}
-        removed = _inmem.erase_sessions(owned) if _inmem is not None else 0
+        if not owned:
+            return 0
+        removed = _get_inmem().erase_sessions(owned)
         for session_id in owned:
             del _session_owner[session_id]
     return removed
@@ -77,12 +82,16 @@ NoiseColourName = Literal["white", "pink", "brown", "blue", "violet", "grey"]
 
 
 class NoiseRequest(BaseModel):
+    """Choose the noise colour, duration in seconds and peak amplitude for a preview."""
+
     color: NoiseColourName = "pink"
     duration_s: float = Field(10.0, gt=0, le=300)
     amplitude: float = Field(0.3, ge=0, le=1)
 
 
 class SpatialRequest(BaseModel):
+    """Specify angles in degrees and a relative distance for the stereo preview."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     azimuth: float = 0.0
     elevation: float = 0.0
@@ -90,33 +99,41 @@ class SpatialRequest(BaseModel):
 
 
 class SessionStartRequest(BaseModel):
+    """Attach an optional journey reference and finite JSON settings to a session."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
     journey_id: str | None = None
-    spatial: dict[str, Any] | None = None
-    noise: dict[str, Any] | None = None
+    spatial: dict[str, JsonValue] | None = None
+    noise: dict[str, JsonValue] | None = None
 
 
 @router.post("/noise/generate")
 def generate_noise(req: NoiseRequest) -> Any:
+    """Return sample count, RMS and peak amplitude without storing the generated audio."""
     return _get_inmem().generate_noise(req.color, req.duration_s, req.amplitude)
 
 
 @router.get("/noise/types")
 def noise_types() -> Any:
+    """List supported noise colours and their spectral descriptions."""
     return {"types": _get_inmem().get_noise_types()}
 
 
 @router.post("/spatial/compute")
 def compute_spatial(req: SpatialRequest) -> Any:
+    """Estimate stereo gains, time delay in microseconds and level difference in decibels."""
     return _get_inmem().compute_spatial(req.azimuth, req.elevation, req.distance)
 
 
 @router.get("/journeys")
 def list_journeys() -> Any:
+    """List built-in journeys with identifiers local to this server process."""
     return {"journeys": _get_inmem().list_journeys()}
 
 
 @router.get("/journeys/{journey_id}")
 def get_journey(journey_id: str) -> Any:
+    """Look up a journey by its current catalogue ID or return 404."""
     j = _get_inmem().get_journey(journey_id)
     if not j:
         raise HTTPException(404, "Journey not found")
@@ -125,6 +142,7 @@ def get_journey(journey_id: str) -> Any:
 
 @router.post("/sessions/start")
 def start_session(req: SessionStartRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Open a session owned by the authenticated account and return its settings."""
     with _session_lock:
         session = _get_inmem().start_session(req.journey_id, req.spatial, req.noise)
         _session_owner[session.session_id] = user_id
@@ -133,6 +151,7 @@ def start_session(req: SessionStartRequest, user_id: str = Depends(get_current_u
 
 @router.post("/sessions/{session_id}/stop")
 def stop_session(session_id: str, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Set the end time on an owned session and return 404 for unknown or foreign IDs."""
     with _session_lock:
         if _session_owner.get(session_id) != user_id:
             raise HTTPException(404, "Session not found")
