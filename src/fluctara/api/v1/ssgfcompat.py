@@ -5,33 +5,17 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — SSGF Geometry Bridge Standalone Compatibility (Batch E Phase 1)
-"""Standalone-compatible /api/v3/ssgf/* live-bridge routes.
+"""Provide deterministic, account-local previews for Standalone SSGF clients.
 
-Mirrors the contract surface of CCW Standalone `ssgf_bridge.py` —
-the four REST endpoints (init, step, state, costs) that drive the SSGF
-geometry engine and expose its state and cost breakdown to clients.
-The existing fluctara `/api/v1/ssgf/*` routes remain unchanged; this
-module is a sibling at `/api/v3/ssgf/*`.
-
-**Caveats (lead first):**
-- This is a **shape-parity shim**, NOT a wired SSGF engine. The real
-  fluctara SSGF engine (`fluctara.ssgf.engine.SSGFEngine`) and the
-  Rust `RustSSGFEngine` both exist with similar interfaces, but the
-  contract response shapes differ. Wiring this compat through real
-  engines is deferred to a follow-up sweep.
-- All cost values are deterministic closed-form derivations of the
-  step counter and config — they are NOT computed from a real
-  geometry/PGBO/TCBO outer cycle.
-- Tests verify SHAPE only (key set, types, monotonicity of step
-  counter, cost roll-up consistency). They do NOT verify physical
-  SSGF dynamics or graph spectral properties.
-- In-memory state with `threading.RLock`; resets on restart.
-- WebSocket `/ws/ssgf/stream` is NOT included — REST endpoints only.
+The four V3 REST routes derive illustrative costs and phases from a counter,
+seed and switches. Use V1 for compiled geometry. V3 keeps no durable state
+and does not control the WebSocket stream.
 """
 
 from __future__ import annotations
 
 import math
+from decimal import Context, Decimal
 from threading import RLock
 from typing import Any
 
@@ -39,6 +23,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.scpn.ssgf_contract import MAX_SEED
 
 router = APIRouter(prefix="/api/v3/ssgf", tags=["ssgf-bridge"])
 
@@ -49,22 +34,36 @@ router = APIRouter(prefix="/api/v3/ssgf", tags=["ssgf-bridge"])
 
 
 class SSGFInitRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
+    """Configure an account preview using an unsigned 64-bit seed."""
+
+    model_config = ConfigDict(
+        allow_inf_nan=False, strict=True, extra="forbid", str_strip_whitespace=True
+    )
     N: int = Field(default=16, ge=2, le=64)
-    decoder: str = Field(default="gram_softplus")
+    decoder: str = Field(default="gram_softplus", min_length=1, max_length=64)
     n_micro: int = Field(default=10, ge=1, le=100)
     pgbo_enabled: bool = Field(default=True)
     tcbo_enabled: bool = Field(default=True)
     lr_z: float = Field(default=0.01, gt=0.0, le=1.0)
     sigma_g: float = Field(default=0.1, ge=0.0, le=10.0)
-    seed: int = Field(default=42)
+    seed: int = Field(
+        default=42,
+        ge=0,
+        lt=MAX_SEED + 1,
+        description=f"Unsigned integer from 0 through {MAX_SEED} inclusive.",
+    )
 
 
 class SSGFStepRequest(BaseModel):
+    """Advance a preview by a positive integer number of ticks."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
     n_steps: int = Field(default=10, ge=1, le=1000)
 
 
 class SSGFStateResponse(BaseModel):
+    """Describe one consistent preview snapshot including audio controls."""
+
     step: int
     theta: list[float]
     R_global: float
@@ -76,6 +75,8 @@ class SSGFStateResponse(BaseModel):
 
 
 class SSGFCostResponse(BaseModel):
+    """Report illustrative component costs and their rounded sum."""
+
     C_micro: float
     C7_symbolic: float
     C8_phase: float
@@ -100,32 +101,21 @@ class SSGFCostResponse(BaseModel):
 _LOCK = RLock()
 
 
-def _new_state() -> dict[str, Any]:
-    return {
-        "N": 16,
-        "decoder": "gram_softplus",
-        "n_micro": 10,
-        "pgbo_enabled": True,
-        "tcbo_enabled": True,
-        "lr_z": 0.01,
-        "sigma_g": 0.1,
-        "seed": 42,
-        "step_count": 0,
-    }
-
-
+_DEFAULT = {**SSGFInitRequest().model_dump(), "step_count": 0}
 _states: dict[str, dict[str, Any]] = {}
 
 
-def _state_for(user_id: str) -> dict[str, Any]:
-    with _LOCK:
-        return _states.setdefault(user_id, _new_state())
-
-
 def _theta(state: dict[str, Any]) -> list[float]:
+    """Sample phase angles in radians at half-radian intervals."""
     n = int(state["N"])
     seed = int(state["seed"]) + int(state["step_count"])
-    return [round(math.sin(seed * 0.1 + i * 0.5) * math.pi, 6) for i in range(n)]
+    # One turn spans 20*pi counter ticks. Reduce before converting to
+    # binary64 so adjacent uint64 seeds and single steps remain distinct.
+    ticks = Context(prec=40).remainder(
+        Decimal(seed), Decimal("62.83185307179586476925286766559005768394")
+    )
+    phase = float(ticks) / 10
+    return [round(math.sin(phase + i * 0.5) * math.pi, 6) for i in range(n)]
 
 
 def _r_global(theta: list[float]) -> float:
@@ -140,14 +130,17 @@ def _r_global(theta: list[float]) -> float:
 
 
 def _fiedler_value(step: int) -> float:
+    """Estimate the preview connectivity indicator from elapsed ticks."""
     return round(0.4 + 0.3 * math.tanh(step / 50.0), 4)
 
 
 def _spectral_gap(step: int) -> float:
+    """Return the bounded preview gap at the specified tick."""
     return round(0.6 + 0.2 * math.tanh(step / 80.0), 4)
 
 
 def _cost_breakdown(state: dict[str, Any]) -> dict[str, float]:
+    """Sum rounded contributions with disabled controls contributing zero."""
     step = int(state["step_count"])
     base = max(0.05, 1.0 / (1.0 + step * 0.05))
     pgbo = 0.05 * float(state["pgbo_enabled"])
@@ -167,6 +160,7 @@ def _cost_breakdown(state: dict[str, Any]) -> dict[str, float]:
 
 
 def _audio_mapping(state: dict[str, Any], r_global: float) -> dict[str, Any]:
+    """Map coherence and step count to preview audio controls."""
     return {
         "master_intensity": round(r_global, 4),
         "binaural_beat_hz": round(0.5 + r_global * 39.5, 3),
@@ -176,6 +170,7 @@ def _audio_mapping(state: dict[str, Any], r_global: float) -> dict[str, Any]:
 
 
 def _l16_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Derive the preview gate and recovery indicator for this tick."""
     step = int(state["step_count"])
     return {
         "gate_open": step % 3 == 0,
@@ -185,6 +180,7 @@ def _l16_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def _build_state_response(state: dict[str, Any]) -> SSGFStateResponse:
+    """Compute all indicators from the same account snapshot."""
     theta = _theta(state)
     r = _r_global(theta)
     step = int(state["step_count"])
@@ -209,18 +205,11 @@ def _build_state_response(state: dict[str, Any]) -> SSGFStateResponse:
 def init_engine(
     request: SSGFInitRequest, user_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
+    """Reset your V3 preview after validating the complete configuration."""
+    state = {**request.model_dump(), "step_count": 0}
+    response = _build_state_response(state)
     with _LOCK:
-        state = _state_for(user_id)
-        state["N"] = request.N
-        state["decoder"] = request.decoder
-        state["n_micro"] = request.n_micro
-        state["pgbo_enabled"] = request.pgbo_enabled
-        state["tcbo_enabled"] = request.tcbo_enabled
-        state["lr_z"] = request.lr_z
-        state["sigma_g"] = request.sigma_g
-        state["seed"] = request.seed
-        state["step_count"] = 0
-        response = _build_state_response(state)
+        _states[user_id] = state
     return {"success": True, "state": response.model_dump()}
 
 
@@ -228,23 +217,29 @@ def init_engine(
 def step_engine(
     request: SSGFStepRequest, user_id: str = Depends(get_current_user_id)
 ) -> SSGFStateResponse:
+    """Advance your preview atomically, starting at defaults if absent."""
     with _LOCK:
-        state = _state_for(user_id)
+        state = _states.get(user_id, _DEFAULT).copy()
         state["step_count"] += request.n_steps
-        return _build_state_response(state)
+        response = _build_state_response(state)
+        _states[user_id] = state
+        return response
 
 
 @router.get("/state", response_model=SSGFStateResponse)
 def get_state(user_id: str = Depends(get_current_user_id)) -> SSGFStateResponse:
+    """Read your current preview or the initial defaults without advancing."""
     with _LOCK:
-        return _build_state_response(_state_for(user_id))
+        state = _states.get(user_id, _DEFAULT)
+    return _build_state_response(state)
 
 
 @router.get("/costs", response_model=SSGFCostResponse)
 def get_costs(user_id: str = Depends(get_current_user_id)) -> SSGFCostResponse:
+    """Read cost components for your current preview without advancing."""
     with _LOCK:
-        breakdown = _cost_breakdown(_state_for(user_id))
-        return SSGFCostResponse(**breakdown)
+        state = _states.get(user_id, _DEFAULT)
+    return SSGFCostResponse(**_cost_breakdown(state))
 
 
 def erase_user_data(user_id: str) -> int:

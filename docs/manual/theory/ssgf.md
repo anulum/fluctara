@@ -156,6 +156,21 @@ WebSocket `native_unavailable` error. Invalid socket commands give a fixed
 handled generically by the HTTP/WebSocket framework; exception text is not put
 into the socket protocol. Invalid initialisation never replaces prior state.
 
+## V3 compatibility preview
+
+Use `/api/v3/ssgf` for a deterministic preview. Each account has its own
+state in the current process. Restarting clears that state. The preview
+derives phases and costs from the seed, step count, node count and switches.
+It accepts decoder and optimiser settings for compatibility only. Use V1
+for compiled geometry.
+
+Send JSON to `POST /init` to reset. Supply `seed` as an integer from 0
+through 18446744073709551615 and `N` from 2 to 64. The decoder name must
+contain 1 to 64 characters after trimming. Use `POST /step` with an integer
+`n_steps` from 1 to 1000. An empty object selects defaults. Unknown fields,
+quoted numbers and incorrect JSON types return 422 and leave the previous
+snapshot intact. Read it with `GET /state` and `GET /costs`.
+
 ## Audio intent and units
 
 The actual mapping has seventeen fields. `beat_hz` is
