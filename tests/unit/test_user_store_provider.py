@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -36,6 +37,33 @@ def test_reset_rebuilds_the_store(monkeypatch: pytest.MonkeyPatch) -> None:
     first = provider.get_user_store()
     provider.reset_user_store()
     assert provider.get_user_store() is not first
+
+
+def test_reset_closes_the_in_memory_store_it_drops(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shared connection of a dropped in-memory store is closed, not left to the collector."""
+    monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_AUTH_DB_PATH", raising=False)
+    store = provider.get_user_store()
+    keeper = store._keeper_conn
+    keeper.execute("SELECT 1")
+    provider.reset_user_store()
+    with pytest.raises(sqlite3.ProgrammingError):
+        keeper.execute("SELECT 1")
+
+
+def test_reset_closes_this_threads_connection_to_a_file_store(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A dropped file-backed store releases the connection the resetting thread opened."""
+    monkeypatch.setenv("FLUCTARA_AUTH_DB_PATH", str(tmp_path / "auth.db"))
+    store = provider.get_user_store()
+    connection = store._get_conn()
+    refresh = provider.get_refresh_store()
+    assert refresh.is_active("no-such-token") is False
+    provider.reset_user_store()
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+    assert provider.get_user_store() is not store
 
 
 def test_security_stores_are_singletons_on_the_auth_database(
