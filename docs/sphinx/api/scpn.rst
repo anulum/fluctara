@@ -195,6 +195,8 @@ Source Files
      - ``src/fluctara/ws/scpn.py``
    * - SCPN bridge (Python)
      - ``src/fluctara/scpn/bridge.py``
+   * - Ground-truth knowledge store (Python)
+     - ``src/fluctara/scpn/knowledge.py``
    * - Stuart-Landau v2 compiler (Python)
      - ``src/fluctara/scpn/kuramoto_v2_compiler.py``
    * - Stuart-Landau v2 engine (Rust)
@@ -236,3 +238,17 @@ polar draws (Marsaglia & Bray 1964) guarantee bit-identical IEEE-754 state
 trajectories across native Rust, PyO3 (``RustCompiledKuramotoV2``), and
 WebAssembly (``WasmCompiledKuramotoV2``). Outputs are computational oscillator
 hypotheses, not biological measurements or clinical claims.
+
+Ground-Truth Knowledge Store
+----------------------------
+
+``GET /api/v1/scpn/knowledge/search?query=<text>`` queries the in-memory
+``KnowledgeStore`` (``src/fluctara/scpn/knowledge.py``, mirroring Rust
+``InMemoryKnowledge``) using case-insensitive whitespace-token matching across
+stored fact keys while preserving stored display casing (``<key> is <value>``
+joined by ``"; "``, or ``null`` when the query is blank or unmatched).
+``POST /api/v1/scpn/knowledge/sync`` loads UTF-8 parameter records from
+``parameter_catalogue.json`` and returns the loaded parameter count. Fact keys
+and values must be non-blank strings free of ASCII control characters; blank
+catalogue names fall back to their parameter IDs, and values without a
+description omit empty parentheses.

@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — SCPN knowledge base documentation
+-->
+
 # SCPN — Live Physics Bridge
 
 **Module:** `src/fluctara/api/v1/scpn.py` **Prefix:** `/api/v1/scpn`
@@ -104,6 +114,7 @@ Error frames have the shape `{"type": "error", "msg": "..."}` and are sent when 
 | REST routes            | `src/fluctara/api/v1/scpn.py`                               |
 | WebSocket handler      | `src/fluctara/ws/scpn.py`                                   |
 | SCPN bridge (Python)   | `src/fluctara/scpn/bridge.py`                               |
+| Ground-truth knowledge store (Python) | `src/fluctara/scpn/knowledge.py`             |
 | Stuart-Landau v2 compiler (Python) | `src/fluctara/scpn/kuramoto_v2_compiler.py`     |
 | Stuart-Landau v2 engine (Rust) | `fluctara-rs/crates/fluctara-physics/src/kuramoto_v2.rs` |
 | UPDE integrator (Rust) | `fluctara-rs/crates/fluctara-physics/src/upde.rs`           |
@@ -167,3 +178,16 @@ timing and coupling counts, include the session presets and adjacent
 layer coefficients from their separate endpoints. Carrier choices are
 outside the total. The `ccw_relevant` count includes frequency records
 and the coefficients from `/coupling`.
+
+## Ground-Truth Knowledge Store
+
+`GET /api/v1/scpn/knowledge/search?query=<text>` queries the in-memory
+`KnowledgeStore` (`src/fluctara/scpn/knowledge.py`, mirroring Rust
+`InMemoryKnowledge`) using case-insensitive whitespace-token matching across
+stored fact keys while preserving stored display casing (`<key> is <value>`
+joined by `"; "`, or `null` when the query is blank or unmatched).
+`POST /api/v1/scpn/knowledge/sync` loads UTF-8 parameter records from
+`parameter_catalogue.json` and returns the loaded parameter count. Fact keys
+and values must be non-blank strings free of ASCII control characters; blank
+catalogue names fall back to their parameter IDs, and values without a
+description omit empty parentheses.
