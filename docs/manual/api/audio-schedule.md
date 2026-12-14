@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Personal Audio Schedule API
+-->
+
 # Personal audio schedule — `/api/v1/schedule`
 
 The authenticated account holder can save local-time preferences and inspect a seven-day, optional listening plan. This is a transparent planning aid, not a diagnosis, treatment or claim that listening improves an outcome. Nothing plays automatically.
@@ -21,6 +31,18 @@ The app exports the returned week as an iCalendar file with `VALARM` entries. Th
 
 Preferences live in owner-scoped, sealed `GenericStore` rows. The generic rights adapter exports and erases them with the account's other records. Tracker readings are read from that same caller only and are not copied into the schedule store.
 
-## Solar day timing & Kleitman 90-minute BRAC ultradian blocks
+## Strict preference and observation contracts
+
+`SchedulePreferences` enforces strict field types with `extra="forbid"`: `time_zone` must be a non-empty IANA string, `wake_time` / `sleep_time` / `quiet_start` / `quiet_end` require local `HH:MM` strings or `time` objects without seconds or timezone offsets, `goals` requires unique supported strings, `meq_score` and `reminder_minutes` require strict integers (booleans and strings are rejected with `422`), `rules` requires strict booleans for every named rule, and paired `latitude`/`longitude` coordinates require finite numbers.
+
+`AudioScheduleStore.get()` normalises legacy stored preference rows against `DEFAULT_RULES` so missing opt-in keys, `rules: null`, or retired rule names never fail deserialisation. Direct calls to `build_week()` reject non-boolean `include_brac`, unpaired `latitude`/`longitude` overrides (even when saved preferences carry coordinates), and boolean, non-finite, or out-of-range coordinates with `ValueError`. `_daily_values()` ignores boolean and non-finite (`NaN`/`inf`) observation readings before selecting at most one valid sample per local day.
+
+## Solar day timing and 90-minute BRAC ultradian blocks
 
 `SchedulePreferences` accepts optional paired geographic coordinates (`latitude` in `[-90, 90]`, `longitude` in `[-180, 180]`; supplying only one is rejected with `422`). `GET /api/v1/schedule/week` accepts optional `include_brac` (default `true`; `false` returns `ultradian_days: []`) and optional paired `latitude`/`longitude` query overrides (unpaired rejected with `422`). When enabled, `ultradian_days` spans seven local-timezone days with deterministic Kleitman 90-minute Basic Rest-Activity Cycle (`70 min` focus / `20 min` recovery / `60 min` pre-sleep wind-down) blocks and, when coordinates are provided, apparent sunrise, solar noon, sunset, and daylight windows computed by `fluctara.cosmic.solar_day` (Meeus/NOAA `90.833°` apparent zenith; civil twilight is not emitted). Both ordinary listening slots and BRAC blocks follow the same DST rule: nonexistent spring-forward wall times are skipped rather than silently shifted, while autumn fall-back transitions preserve exact elapsed durations.
+
+## Scheduling module reference
+
+| Module | Public Symbols | Role |
+|---|---|---|
+| `fluctara.scheduling.audio_schedule` | `GOALS`, `SchedulePreferences`, `AudioScheduleStore`, `build_week` | Strict owner preference model, sealed persistent store with legacy rule normalisation, finite daily observation aggregation, and 7-day slot and BRAC schedule builder. |
