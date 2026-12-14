@@ -226,6 +226,7 @@ jobs:
             tests/integration/test_ws_evs_sample_rate.py \
             tests/integration/test_scpn_bridge_runtime.py \
             tests/integration/test_ws_scpn.py \
+            tests/integration/test_scpn_consent.py \
             tests/integration/test_l16_closure_and_topology.py \
             tests/integration/test_ssgf_routes.py \
             tests/integration/test_ssgf_workspace.py \
