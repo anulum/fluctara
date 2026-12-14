@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import gc
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -125,18 +126,47 @@ def test_the_audit_store_closes_its_shared_in_memory_connection(tmp_path: Path) 
     on_disk.close()
 
 
-def test_a_main_thread_connection_waits_for_an_explicit_release() -> None:
-    """Nothing is scheduled for the main thread, so interpreter shutdown closes no handle."""
+def test_a_main_thread_connection_is_closed_by_an_explicit_release() -> None:
     local = threading.local()
     connection = sqlite3.connect(":memory:")
     adopt_thread_connection(local, connection)
     assert local.conn is connection
-    assert local.release is None
+    release = local.release
+    assert release.alive
+    assert release.atexit is False
     release_thread_connection(local)
     assert local.conn is None
+    assert not release.alive
     with pytest.raises(sqlite3.ProgrammingError):
         connection.execute("SELECT 1")
     release_thread_connection(local)
+
+
+@pytest.mark.usefixtures("tracked")
+@pytest.mark.parametrize("build", _FILE_STORES, ids=lambda build: build.__name__)
+def test_a_store_dropped_in_the_main_thread_closes_its_connection(
+    build: Callable[[Path], Any], tmp_path: Path
+) -> None:
+    """A store built and dropped by one thread, as a test or a script does, leaves nothing open."""
+    store = build(tmp_path / "auth.db")
+    connection = _thread_connection(store)
+    del store
+    gc.collect()
+    assert connection.closed
+
+
+def test_a_thread_bound_connection_is_left_alone_by_another_threads_collector() -> None:
+    """A connection that refuses other threads is not closed, and no error escapes."""
+    local = threading.local()
+    connection = sqlite3.connect(":memory:")
+    adopt_thread_connection(local, connection)
+    release = local.release
+    worker = threading.Thread(target=release)
+    worker.start()
+    worker.join()
+    assert not release.alive
+    assert connection.execute("SELECT 1").fetchone() == (1,)
+    connection.close()
 
 
 def test_an_explicit_release_in_a_worker_cancels_the_pending_one() -> None:

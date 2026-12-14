@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 import time
@@ -35,13 +36,24 @@ class _Workers(threading.local):
 _workers = _Workers()
 
 
+def _close_from_its_thread(connection: sqlite3.Connection) -> None:
+    """Close ``connection`` unless it is bound to another thread than the caller's.
+
+    A connection opened without ``check_same_thread=False`` refuses to be closed from any
+    other thread. A collector running elsewhere then leaves it as it found it.
+    """
+    with contextlib.suppress(sqlite3.ProgrammingError):
+        connection.close()
+
+
 def adopt_thread_connection(local: threading.local, connection: sqlite3.Connection) -> None:
     """Publish ``connection`` as this thread's handle in ``local`` and retire it with the thread.
 
     Request workers outlive individual sockets and end without telling the stores. A
-    connection opened in a worker is closed when that worker exits; one opened in the main
-    thread is closed only by :func:`release_thread_connection`, never during interpreter
-    shutdown.
+    connection opened in a worker is closed when that worker exits. One opened in the main
+    thread is closed when the store's thread-local state is dropped with the store. Neither
+    is closed during interpreter shutdown, and :func:`release_thread_connection` closes
+    either at once.
 
     Parameters
     ----------
@@ -50,10 +62,10 @@ def adopt_thread_connection(local: threading.local, connection: sqlite3.Connecti
     connection:
         The connection this thread opened and configured.
     """
-    release = None
-    if threading.current_thread() is not threading.main_thread():
-        release = weakref.finalize(_workers.lifetime, connection.close)
-        release.atexit = False
+    in_main_thread = threading.current_thread() is threading.main_thread()
+    lifetime: object = local if in_main_thread else _workers.lifetime
+    release = weakref.finalize(lifetime, _close_from_its_thread, connection)
+    release.atexit = False
     local.release = release
     local.conn = connection
 
@@ -71,9 +83,10 @@ def close_with_owner(owner: object, connection: sqlite3.Connection) -> None:
     owner:
         The store that opened the connection.
     connection:
-        The connection the store holds; it must be closable from any thread.
+        The connection the store holds. One bound to its opening thread is closed only
+        when the store is collected in that thread.
     """
-    weakref.finalize(owner, connection.close)
+    weakref.finalize(owner, _close_from_its_thread, connection)
 
 
 def release_thread_connection(local: threading.local) -> None:
