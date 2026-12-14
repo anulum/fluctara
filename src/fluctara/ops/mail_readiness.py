@@ -186,7 +186,7 @@ class SocketTlsProbe:
     def smtp_starttls(self, host: str, port: int) -> str:
         """Verify SMTP STARTTLS with certificate validation."""
         context = ssl.create_default_context()
-        with socket.create_connection((host, port), timeout=self._timeout_s) as raw:
+        with _connect("SMTP", host, port, self._timeout_s) as raw:
             _read_smtp_response(raw)
             _write_line(raw, f"EHLO {socket.getfqdn()}")
             _read_smtp_multiline(raw)
@@ -202,7 +202,7 @@ class SocketTlsProbe:
         """Verify IMAP TLS with certificate validation."""
         context = ssl.create_default_context()
         with (
-            socket.create_connection((host, port), timeout=self._timeout_s) as raw,
+            _connect("IMAP", host, port, self._timeout_s) as raw,
             context.wrap_socket(raw, server_hostname=host) as tls,
         ):
             version = tls.version() or "unknown"
@@ -469,8 +469,23 @@ def _unquote_txt_record(record: str) -> str:
     return record.strip()
 
 
+def _connect(protocol: str, host: str, port: int, timeout_s: float) -> socket.socket:
+    """Open the probe's TCP connection; a refused, reset or timed-out connect is a finding."""
+    try:
+        return socket.create_connection((host, port), timeout=timeout_s)
+    except TimeoutError as exc:
+        raise MailReadinessError(f"{protocol} connection to {host}:{port} timed out") from exc
+    except OSError as exc:
+        raise MailReadinessError(f"{protocol} connection to {host}:{port} failed: {exc}") from exc
+
+
 def _write_line(sock: socket.socket, line: str) -> None:
-    sock.sendall(f"{line}\r\n".encode("ascii"))
+    try:
+        sock.sendall(f"{line}\r\n".encode("ascii"))
+    except TimeoutError as exc:
+        raise MailReadinessError("SMTP server timed out while receiving") from exc
+    except OSError as exc:
+        raise MailReadinessError(f"SMTP socket write failed: {exc}") from exc
 
 
 def _read_smtp_response(sock: socket.socket) -> str:

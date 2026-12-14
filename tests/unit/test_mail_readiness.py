@@ -591,7 +591,11 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
 
     port, thread, listener = _run_loopback_peer(_abort_with_rst)
     try:
-        with pytest.raises(MailReadinessError, match="SMTP socket read failed"):
+        # The reset can land on the connect, on the greeting read or on the first write.
+        with pytest.raises(
+            MailReadinessError,
+            match=r"SMTP (socket (read|write)|connection to 127\.0\.0\.1:\d+) failed",
+        ):
             SocketTlsProbe().smtp_starttls("127.0.0.1", port)
     finally:
         thread.join(timeout=2.0)
@@ -609,5 +613,35 @@ def test_unreadable_role_mailbox_inventory_and_real_loopback_smtp_errors(
             SocketTlsProbe(timeout_s=0.05).smtp_starttls("127.0.0.1", port)
     finally:
         release.set()
+        thread.join(timeout=2.0)
+        listener.close()
+
+
+def test_a_refused_smtp_connection_is_a_readiness_finding() -> None:
+    """A port nobody listens on is reported by the probe, not raised as a socket error."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    port = int(listener.getsockname()[1])
+    listener.close()
+    with pytest.raises(MailReadinessError, match=rf"SMTP connection to 127\.0\.0\.1:{port} failed"):
+        SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+    with pytest.raises(MailReadinessError, match=rf"IMAP connection to 127\.0\.0\.1:{port} failed"):
+        SocketTlsProbe().imap_tls("127.0.0.1", port)
+
+
+def test_a_peer_that_closes_before_the_command_is_a_readiness_finding() -> None:
+    """A connection the server resets after its greeting is reported as a finding."""
+
+    def _greet_then_reset(conn: socket.socket) -> None:
+        conn.sendall(b"220 ready\r\n")
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+    port, thread, listener = _run_loopback_peer(_greet_then_reset)
+    try:
+        with pytest.raises(
+            MailReadinessError, match=r"SMTP (socket (read|write) failed|server closed)"
+        ):
+            SocketTlsProbe().smtp_starttls("127.0.0.1", port)
+    finally:
         thread.join(timeout=2.0)
         listener.close()
