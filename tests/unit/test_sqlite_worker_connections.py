@@ -35,8 +35,8 @@ class _TrackedConnection(sqlite3.Connection):
     closed = False
 
     def close(self) -> None:
-        self.closed = True
         super().close()
+        self.closed = True
 
 
 @pytest.fixture
@@ -152,6 +152,25 @@ def test_a_store_dropped_in_the_main_thread_closes_its_connection(
     connection = _thread_connection(store)
     del store
     gc.collect()
+    assert connection.closed
+
+
+@pytest.mark.usefixtures("tracked")
+@pytest.mark.parametrize("build", _FILE_STORES, ids=lambda build: build.__name__)
+def test_a_store_dropped_by_another_thread_closes_the_first_threads_connection(
+    build: Callable[[Path], Any], tmp_path: Path
+) -> None:
+    """The thread that drops a store need not be the one that opened its connection."""
+    held = [build(tmp_path / "auth.db")]
+    connection = _thread_connection(held[0])
+
+    def _drop() -> None:
+        held.clear()
+        gc.collect()
+
+    worker = threading.Thread(target=_drop)
+    worker.start()
+    worker.join()
     assert connection.closed
 
 

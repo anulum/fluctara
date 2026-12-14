@@ -201,9 +201,9 @@ class UserStore:
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = (
-                sqlite3.connect(self._memory_uri, uri=True)
+                sqlite3.connect(self._memory_uri, uri=True, check_same_thread=False)
                 if self._in_memory
-                else sqlite3.connect(self._db_path, timeout=15.0)
+                else sqlite3.connect(self._db_path, timeout=15.0, check_same_thread=False)
             )
             conn.row_factory = sqlite3.Row
             if not self._in_memory:

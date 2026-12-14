@@ -60,7 +60,9 @@ def adopt_thread_connection(local: threading.local, connection: sqlite3.Connecti
     local:
         The store's thread-local state. It gains ``conn`` and ``release``.
     connection:
-        The connection this thread opened and configured.
+        The connection this thread opened and configured. Only this thread uses it, but the
+        store may be dropped by another one, so it is opened with
+        ``check_same_thread=False`` to let that thread close it.
     """
     in_main_thread = threading.current_thread() is threading.main_thread()
     lifetime: object = local if in_main_thread else _workers.lifetime

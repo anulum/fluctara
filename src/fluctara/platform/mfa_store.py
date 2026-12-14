@@ -222,7 +222,7 @@ class MFAStore:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path, timeout=5.0)
+            conn = sqlite3.connect(self._db_path, timeout=5.0, check_same_thread=False)
             with sqlite_bootstrap(conn):
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA journal_mode=WAL")

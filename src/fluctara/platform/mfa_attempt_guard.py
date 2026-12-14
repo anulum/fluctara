@@ -64,7 +64,7 @@ class MFAAttemptGuard:
             return self._shared
         conn = getattr(getattr(self, "_local", None), "conn", None)
         if conn is None:
-            conn = sqlite3.connect(self._db_path)
+            conn = sqlite3.connect(self._db_path, check_same_thread=False)
             conn.row_factory = sqlite3.Row
             conn.execute(_CREATE_MFA_ATTEMPTS)
             conn.commit()
