@@ -18,6 +18,7 @@ from fluctara.audio.tagging import SessionTags, ffmpeg_metadata_arguments
 from fluctara.audiovisual.film_manifest import VisualEnvelope
 from fluctara.audiovisual.film_media import (
     FilmRenderError,
+    close_process_pipes,
     enforce_visual_envelope,
     scan_visual_envelope,
 )
@@ -117,6 +118,8 @@ def encode_phase_cycle(
         process.kill()
         process.wait()
         raise FilmRenderError("ffmpeg stopped while receiving programme frames") from exc
+    finally:
+        close_process_pipes(process)
     if return_code != 0:
         raise FilmRenderError(stderr.decode("utf-8", errors="replace").strip())
 

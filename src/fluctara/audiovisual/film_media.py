@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 from math import pi
@@ -68,6 +69,21 @@ def _run(command: list[str], *, input_bytes: bytes | None = None) -> None:
         raise FilmRenderError(detail or f"command failed: {command[0]}") from exc
 
 
+def close_process_pipes(process: subprocess.Popen[bytes]) -> None:
+    """Close a child process's pipes and wait for it to exit.
+
+    Flushing buffered input into a pipe whose reader has gone raises ``BrokenPipeError``.
+    The caller reports a stopped encoder itself, so that flush is not raised again here.
+    """
+    for stream in (process.stdout, process.stderr):
+        if stream is not None:
+            stream.close()
+    if process.stdin is not None:
+        with contextlib.suppress(BrokenPipeError):
+            process.stdin.close()
+    process.wait()
+
+
 def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> None:
     """Stream deterministic RGB frames into a lossless FFV1 intermediate."""
 
@@ -114,6 +130,8 @@ def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> 
     except BrokenPipeError as exc:
         process.kill()
         raise FilmRenderError("ffmpeg stopped while receiving frames") from exc
+    finally:
+        close_process_pipes(process)
     if return_code != 0:
         raise FilmRenderError(stderr.decode("utf-8", errors="replace").strip())
 
@@ -293,42 +311,49 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError as exc:
         raise FilmRenderError(f"could not start {ffmpeg}") from exc
-    raw_output = cast(BinaryIO, process.stdout)
-    frame_bytes = VISUAL_SCAN_WIDTH * VISUAL_SCAN_HEIGHT * 3
-    previous_mean: float | None = None
-    previous_bright: float | None = None
-    maximum_mean_step = 0.0
-    maximum_bright_step = 0.0
-    maximum_red_share = 0.0
-    frames = 0
-    while True:
-        raw = raw_output.read(frame_bytes)
-        if not raw:
-            break
-        if len(raw) != frame_bytes:
-            process.kill()
-            raise FilmRenderError("ffmpeg returned a partial visual-scan frame")
-        rgb = np.frombuffer(raw, dtype=np.uint8).reshape(VISUAL_SCAN_HEIGHT, VISUAL_SCAN_WIDTH, 3)
-        floating = rgb.astype(np.float32) / 255.0
-        luma = 0.2126 * floating[:, :, 0] + 0.7152 * floating[:, :, 1] + 0.0722 * floating[:, :, 2]
-        mean_luma = float(np.mean(luma))
-        bright_share = float(np.mean(luma >= 0.80))
-        red_share = float(
-            np.mean(
-                (floating[:, :, 0] >= 0.80)
-                & (floating[:, :, 0] >= floating[:, :, 1] * 1.5)
-                & (floating[:, :, 0] >= floating[:, :, 2] * 1.5)
+    try:
+        raw_output = cast(BinaryIO, process.stdout)
+        frame_bytes = VISUAL_SCAN_WIDTH * VISUAL_SCAN_HEIGHT * 3
+        previous_mean: float | None = None
+        previous_bright: float | None = None
+        maximum_mean_step = 0.0
+        maximum_bright_step = 0.0
+        maximum_red_share = 0.0
+        frames = 0
+        while True:
+            raw = raw_output.read(frame_bytes)
+            if not raw:
+                break
+            if len(raw) != frame_bytes:
+                process.kill()
+                raise FilmRenderError("ffmpeg returned a partial visual-scan frame")
+            rgb = np.frombuffer(raw, dtype=np.uint8).reshape(
+                VISUAL_SCAN_HEIGHT, VISUAL_SCAN_WIDTH, 3
             )
-        )
-        if previous_mean is not None and previous_bright is not None:
-            maximum_mean_step = max(maximum_mean_step, abs(mean_luma - previous_mean))
-            maximum_bright_step = max(maximum_bright_step, abs(bright_share - previous_bright))
-        previous_mean = mean_luma
-        previous_bright = bright_share
-        maximum_red_share = max(maximum_red_share, red_share)
-        frames += 1
-    stderr = process.stderr.read() if process.stderr is not None else b""
-    return_code = process.wait()
+            floating = rgb.astype(np.float32) / 255.0
+            luma = (
+                0.2126 * floating[:, :, 0] + 0.7152 * floating[:, :, 1] + 0.0722 * floating[:, :, 2]
+            )
+            mean_luma = float(np.mean(luma))
+            bright_share = float(np.mean(luma >= 0.80))
+            red_share = float(
+                np.mean(
+                    (floating[:, :, 0] >= 0.80)
+                    & (floating[:, :, 0] >= floating[:, :, 1] * 1.5)
+                    & (floating[:, :, 0] >= floating[:, :, 2] * 1.5)
+                )
+            )
+            if previous_mean is not None and previous_bright is not None:
+                maximum_mean_step = max(maximum_mean_step, abs(mean_luma - previous_mean))
+                maximum_bright_step = max(maximum_bright_step, abs(bright_share - previous_bright))
+            previous_mean = mean_luma
+            previous_bright = bright_share
+            maximum_red_share = max(maximum_red_share, red_share)
+            frames += 1
+        stderr = process.stderr.read() if process.stderr is not None else b""
+        return_code = process.wait()
+    finally:
+        close_process_pipes(process)
     if return_code != 0:
         raise FilmRenderError(stderr.decode("utf-8", errors="replace").strip())
     if frames == 0:

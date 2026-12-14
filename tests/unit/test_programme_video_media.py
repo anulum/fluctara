@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
+import numpy as np
 import pytest
 
+from fluctara.audiovisual import programme_video_media as media
 from fluctara.audiovisual.film_manifest import sha256_file
 from fluctara.audiovisual.film_media import FilmRenderError
 from fluctara.audiovisual.programme_video_media import (
@@ -246,9 +249,13 @@ def test_cycle_encoder_reports_pipe_timeout_and_encoder_refusal(
         def read(self) -> bytes:
             return b"encoder refused"
 
+        def close(self) -> None:
+            return None
+
     class Process:
         def __init__(self, *, broken: bool = False, timeout: bool = False, code: int = 0) -> None:
             self.stdin = Input(broken)
+            self.stdout = None
             self.stderr = Output()
             self.timeout = timeout
             self.code = code
@@ -270,3 +277,30 @@ def test_cycle_encoder_reports_pipe_timeout_and_encoder_refusal(
         monkeypatch.setattr(subprocess, "Popen", lambda *args, _process=process, **kwargs: _process)
         with pytest.raises(FilmRenderError, match=match):
             encode_phase_cycle(plan, plan.phases[0], tmp_path / "cycle.mp4")
+
+
+def test_a_dead_encoder_fed_small_frames_reports_the_render_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A real encoder that has exited is reported as a render error, not a broken pipe.
+
+    Frames of at most half the write buffer (2,700 bytes here) fail part-way: one write
+    raises while earlier bytes are still buffered, and closing the input then raises again.
+    The encoder is a real process that exits at once, and the frames are held back until it
+    has gone.
+    """
+    encoder = tmp_path / "encoder"
+    encoder.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    encoder.chmod(0o755)
+
+    started = time.monotonic()
+
+    def small_frame(*_arguments: object) -> np.ndarray:
+        while time.monotonic() - started < 0.5:
+            time.sleep(0.05)
+        return np.zeros((30, 30, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(media, "render_programme_frame", small_frame)
+    plan = sample_plan()
+    with pytest.raises(FilmRenderError, match="stopped while receiving programme frames"):
+        encode_phase_cycle(plan, plan.phases[0], tmp_path / "cycle.mp4", ffmpeg=str(encoder))
