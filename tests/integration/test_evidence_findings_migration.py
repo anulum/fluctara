@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import DateTime, bindparam, create_engine, inspect, text
 
 from fluctara.db.engine import sqlite_url_for_path
 from tests.migration_support import REVERSIBLE_HEAD
@@ -107,7 +107,7 @@ def test_populated_downgrade_refuses_data_loss(tmp_path: Path) -> None:
                 ") VALUES ("
                 ":owner, :finding, :request, :digest, :subject, 1, :digest, :mac, :mac, "
                 ":key_id, :now, :now)"
-            ),
+            ).bindparams(bindparam("now", type_=DateTime(timezone=True))),
             {
                 "owner": "owner",
                 "finding": "finding",
