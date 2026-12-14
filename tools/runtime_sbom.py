@@ -24,9 +24,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 LOCK_RELATIVE_PATH = Path("docs/trust/sbom/requirements-runtime-py3.12.txt")
 SBOM_RELATIVE_PATH = Path("docs/trust/sbom/fluctara-python-runtime.cdx.json")
 PYTHON_VERSION = "3.12"
-UV_VERSION = "0.12.23"
-CYCLONEDX_VERSION = "7.5.0"
-CYCLONEDX_LIBRARY_VERSION = "11.12.0"
+UV_VERSION = "0.13.15"
+CYCLONEDX_VERSION = "9.0.2"
+CYCLONEDX_LIBRARY_VERSION = "11.14.0"
 CYCLONEDX_SPEC_VERSION = "1.6"
 
 _NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")

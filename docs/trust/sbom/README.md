@@ -30,7 +30,7 @@ locks it audits.
 
 ```bash
 # Install the pinned generators inside this project's virtual environment:
-.venv/bin/python -m pip install "uv==0.12.23" "cyclonedx-bom==7.5.0"
+.venv/bin/python -m pip install "uv==0.13.15" "cyclonedx-bom==9.0.2"
 
 # Generate both Python artefacts, then validate their full parity:
 .venv/bin/python tools/runtime_sbom.py generate
@@ -83,7 +83,7 @@ window. The locks are therefore maintained on a fixed cadence:
   generated from it.
 
 Each lock's command is recorded in its header (`#    uv pip compile …`), run from
-the checkout root with the pinned `uv` (`.venv/bin/uv`, 0.12.23).
+the checkout root with the pinned `uv` (`.venv/bin/uv`, 0.13.15).
 `requirements-ci-hdf5-py3.{11,12,13}.txt` and
 `requirements-ci-parquet-py3.{11,12,13}.txt` have no generated header; they are
 the `--no-deps` locks for the optional `hdf5` (`h5py`) and `parquet` (`pyarrow`)
