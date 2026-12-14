@@ -940,21 +940,8 @@ def render_sensorics_t8_golden_json(be_commit: str = PINNED_T8_BE_COMMIT) -> str
     return json.dumps(build_sensorics_t8_golden(be_commit), indent=2, ensure_ascii=False) + "\n"
 
 
-def build_sensorics_t810_thermal_golden(
-    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
-) -> dict[str, Any]:
-    """Derive the T8.10 thermal/biochemical golden fixture live from ``fluctara.devices``.
-
-    Parameters
-    ----------
-    be_commit
-        Backend Git commit SHA embedded in the fixture provenance metadata.
-
-    Returns
-    -------
-    dict[str, Any]
-        JSON-serialisable fixture matching ``sensorics-t810-thermal-golden.json``.
-    """
+def _require_t810_thermal_refusals() -> None:
+    """Check that every invalid thermal and biochemical vector is still refused."""
     for name, bad_hex in _GREENTEG_INVALID_CASES:
         _require_refusal(
             f"greentegCoreCases.invalidHex[{name}]",
@@ -990,6 +977,24 @@ def build_sensorics_t810_thermal_golden(
             f"cosinussSfloatMetricCases.perfusionInvalidHex[{name}]",
             partial(parse_cosinuss_perfusion_sfloat, bytes.fromhex(bad_hex)),
         )
+
+
+def build_sensorics_t810_thermal_golden(
+    be_commit: str = PINNED_T810_THERMAL_BE_COMMIT,
+) -> dict[str, Any]:
+    """Derive the T8.10 thermal/biochemical golden fixture live from ``fluctara.devices``.
+
+    Parameters
+    ----------
+    be_commit
+        Backend Git commit SHA embedded in the fixture provenance metadata.
+
+    Returns
+    -------
+    dict[str, Any]
+        JSON-serialisable fixture matching ``sensorics-t810-thermal-golden.json``.
+    """
+    _require_t810_thermal_refusals()
 
     greenteg_valid: list[dict[str, Any]] = []
     for name, raw_hex in _GREENTEG_VALID_CASES:
