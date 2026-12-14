@@ -30,6 +30,7 @@ channel labelled ``"EDF Annotations"``.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -82,13 +83,52 @@ class EdfHeader:
     signals: tuple[EdfSignalHeader, ...]
 
 
+def _decode_ascii(raw: bytes) -> str:
+    """Decode an ASCII EDF header slice and strip padding whitespace."""
+    return raw.decode("ascii", "replace").strip()
+
+
+def _parse_signal_headers(path: Path, block: bytes, n_signals: int) -> tuple[EdfSignalHeader, ...]:
+    """Decode and validate per-signal headers from the concatenated EDF signal block."""
+
+    def _text(index: int, field_offset: int, width: int) -> str:
+        """Extract and decode one per-signal ASCII field from the signal block."""
+        return _decode_ascii(block[_seg(n_signals, index, field_offset, width)])
+
+    signals = tuple(
+        EdfSignalHeader(
+            label=_text(i, 0, 16),
+            transducer=_text(i, 16, 80),
+            physical_dimension=_text(i, 96, 8),
+            physical_min=float(_text(i, 104, 8)),
+            physical_max=float(_text(i, 112, 8)),
+            digital_min=int(_text(i, 120, 8)),
+            digital_max=int(_text(i, 128, 8)),
+            prefiltering=_text(i, 136, 80),
+            samples_per_record=int(_text(i, 216, 8)),
+        )
+        for i in range(n_signals)
+    )
+    for sig in signals:
+        if sig.samples_per_record <= 0:
+            raise ValueError(
+                f"{path}: signal {sig.label!r} declares {sig.samples_per_record} samples per record"
+            )
+        if not (math.isfinite(sig.physical_min) and math.isfinite(sig.physical_max)):
+            raise ValueError(f"{path}: signal {sig.label!r} has non-finite physical range")
+    return signals
+
+
 def _parse_header(path: Path) -> EdfHeader:
     """Parse the fixed + per-signal EDF header from ``path``.
 
     Raises
     ------
     ValueError
-        If the file is shorter than a complete header or declares no signals.
+        If the file is shorter than a complete header, declares no signals,
+        reports an inconsistent ``header_bytes`` length, a negative record count,
+        a non-positive or non-finite record duration, a non-positive per-record
+        sample count, or a non-finite physical range.
     NotImplementedError
         If the first header byte marks a 24-bit BDF file.
     """
@@ -107,37 +147,31 @@ def _parse_header(path: Path) -> EdfHeader:
         if len(block) < _SIGNAL_HEADER_BYTES * n_signals:
             raise ValueError(f"{path}: truncated EDF signal headers")
 
-    def _ascii(raw: bytes) -> str:
-        return raw.decode("ascii", "replace").strip()
-
-    def _text(index: int, field_offset: int, width: int) -> str:
-        return _ascii(block[_seg(n_signals, index, field_offset, width)])
-
-    signals = tuple(
-        EdfSignalHeader(
-            label=_text(i, 0, 16),
-            transducer=_text(i, 16, 80),
-            physical_dimension=_text(i, 96, 8),
-            physical_min=float(_text(i, 104, 8)),
-            physical_max=float(_text(i, 112, 8)),
-            digital_min=int(_text(i, 120, 8)),
-            digital_max=int(_text(i, 128, 8)),
-            prefiltering=_text(i, 136, 80),
-            samples_per_record=int(_text(i, 216, 8)),
+    header_bytes = int(fixed[184:192])
+    expected_header_bytes = _FIXED_HEADER_BYTES + _SIGNAL_HEADER_BYTES * n_signals
+    if header_bytes != expected_header_bytes:
+        raise ValueError(
+            f"{path}: EDF header_bytes {header_bytes} != expected {expected_header_bytes}"
         )
-        for i in range(n_signals)
-    )
+    n_records = int(fixed[236:244])
+    if n_records < 0:
+        raise ValueError(f"{path}: invalid EDF record count {n_records}")
+    record_duration_s = float(fixed[244:252])
+    if not math.isfinite(record_duration_s) or record_duration_s <= 0.0:
+        raise ValueError(f"{path}: invalid EDF record duration {record_duration_s!r}")
+
+    signals = _parse_signal_headers(path, block, n_signals)
 
     return EdfHeader(
-        version=_ascii(fixed[0:8]),
-        patient_id=_ascii(fixed[8:88]),
-        recording_id=_ascii(fixed[88:168]),
-        start_date=_ascii(fixed[168:176]),
-        start_time=_ascii(fixed[176:184]),
-        header_bytes=int(fixed[184:192]),
-        reserved=_ascii(fixed[192:236]),
-        n_records=int(fixed[236:244]),
-        record_duration_s=float(fixed[244:252]),
+        version=_decode_ascii(fixed[0:8]),
+        patient_id=_decode_ascii(fixed[8:88]),
+        recording_id=_decode_ascii(fixed[88:168]),
+        start_date=_decode_ascii(fixed[168:176]),
+        start_time=_decode_ascii(fixed[176:184]),
+        header_bytes=header_bytes,
+        reserved=_decode_ascii(fixed[192:236]),
+        n_records=n_records,
+        record_duration_s=record_duration_s,
         n_signals=n_signals,
         signals=signals,
     )
@@ -179,6 +213,7 @@ class EdfReader:
     """
 
     def __init__(self, path: str | Path) -> None:
+        """Open the EDF recording, validate its header, and memory-map its sample records."""
         self._path = Path(path)
         self._header = _parse_header(self._path)
         samples = [signal.samples_per_record for signal in self._header.signals]
@@ -212,14 +247,23 @@ class EdfReader:
         """Ordered channel labels (e.g. ``("FP1-F7", "F7-T7", ...)``)."""
         return tuple(signal.label for signal in self._header.signals)
 
+    def _validate_signal(self, signal: int) -> EdfSignalHeader:
+        """Return metadata for ``signal`` after checking ``0 <= signal < n_signals``."""
+        if isinstance(signal, bool) or signal < 0 or signal >= self._header.n_signals:
+            raise ValueError(
+                f"signal index {signal!r} out of range for {self._header.n_signals} signals"
+            )
+        return self._header.signals[signal]
+
     def sample_rate(self, signal: int) -> float:
         """Sampling rate of ``signal`` in hertz (``samples_per_record / record_duration``)."""
-        header = self._header.signals[signal]
+        header = self._validate_signal(signal)
         return header.samples_per_record / self._header.record_duration_s
 
     def n_samples(self, signal: int) -> int:
         """Total number of samples available for ``signal``."""
-        return self._header.signals[signal].samples_per_record * self._header.n_records
+        header = self._validate_signal(signal)
+        return header.samples_per_record * self._header.n_records
 
     def read_physical(
         self, signal: int, start: int = 0, count: int | None = None
@@ -243,7 +287,8 @@ class EdfReader:
         Raises
         ------
         ValueError
-            If the requested window falls outside the channel.
+            If ``signal`` is invalid, window bounds are booleans, or the
+            requested window falls outside the channel.
         """
         count = self._resolve_window(signal, start, count)
         if count == 0:
@@ -266,7 +311,10 @@ class EdfReader:
         return self._gather_digital(signal, start, count)
 
     def _resolve_window(self, signal: int, start: int, count: int | None) -> int:
+        """Validate ``signal`` and ``(start, count)`` and return the resolved window length."""
         total = self.n_samples(signal)
+        if isinstance(start, bool) or (count is not None and isinstance(count, bool)):
+            raise ValueError("window bounds must be integers, not booleans")
         if count is None:
             count = total - start
         if start < 0 or count < 0 or start + count > total:
@@ -277,6 +325,7 @@ class EdfReader:
         return count
 
     def _gather_digital(self, signal: int, start: int, count: int) -> npt.NDArray[np.int16]:
+        """Collect ``count`` contiguous ``int16`` samples for ``signal`` across EDF records."""
         per_record = self._header.signals[signal].samples_per_record
         first_record = start // per_record
         last_record = (start + count - 1) // per_record
@@ -297,6 +346,7 @@ class EdfReader:
             del self._data
 
     def __enter__(self) -> EdfReader:
+        """Return ``self`` on context-manager entry."""
         return self
 
     def __exit__(
@@ -305,4 +355,5 @@ class EdfReader:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        """Release the memory map on context-manager exit."""
         self.close()

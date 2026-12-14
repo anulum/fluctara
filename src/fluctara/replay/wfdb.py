@@ -19,6 +19,7 @@ Decoding is verified against the per-signal checksum stored in the header.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,16 +60,24 @@ class WfdbHeader:
 def _parse_header(path: Path) -> WfdbHeader:
     """Parse a ``.hea`` header, skipping comment (``#``) and blank lines."""
     lines = [
-        line
+        stripped
         for line in path.read_text(encoding="ascii").splitlines()
-        if line.strip() and not line.startswith("#")
+        if (stripped := line.strip()) and not stripped.startswith("#")
     ]
     if not lines:
         raise ValueError(f"{path}: empty WFDB header")
     record = lines[0].split()
+    if len(record) < 2:
+        raise ValueError(f"{path}: malformed WFDB record line")
     n_signals = int(record[1])
+    if n_signals <= 0:
+        raise ValueError(f"{path}: WFDB header declares {n_signals} signals")
     sample_rate = float(record[2].split("/")[0]) if len(record) > 2 else 250.0
+    if not math.isfinite(sample_rate) or sample_rate <= 0.0:
+        raise ValueError(f"{path}: invalid WFDB sample rate {sample_rate!r}")
     n_samples = int(record[3]) if len(record) > 3 else 0
+    if n_samples < 0:
+        raise ValueError(f"{path}: invalid WFDB sample count {n_samples}")
     if len(lines) < 1 + n_signals:
         raise ValueError(f"{path}: header declares {n_signals} signals but has fewer lines")
 
@@ -77,7 +86,10 @@ def _parse_header(path: Path) -> WfdbHeader:
 
 
 def _parse_signal_line(line: str) -> WfdbSignal:
+    """Parse one WFDB signal-specification line into :class:`WfdbSignal`."""
     fields = line.split()
+    if len(fields) < 2:
+        raise ValueError(f"malformed WFDB signal line: {line!r}")
     fmt_match = re.match(r"\d+", fields[1])
     if fmt_match is None:
         raise ValueError(f"unparseable WFDB signal format: {fields[1]!r}")
@@ -85,6 +97,8 @@ def _parse_signal_line(line: str) -> WfdbSignal:
     gain = float(fields[2].split("/")[0].split("(")[0]) if len(fields) > 2 else 0.0
     if gain == 0.0:
         gain = _DEFAULT_GAIN
+    if not math.isfinite(gain) or gain < 0.0:
+        raise ValueError(f"invalid WFDB signal gain: {gain!r}")
     adc_zero = int(fields[4]) if len(fields) > 4 else 0
     initial_value = int(fields[5]) if len(fields) > 5 else 0
     checksum = int(fields[6]) if len(fields) > 6 else 0
@@ -112,8 +126,12 @@ class WfdbReader:
     """
 
     def __init__(self, header_path: str | Path) -> None:
+        """Open the WFDB header and validate single-file format 16 or 212."""
         self._path = Path(header_path)
         self._header = _parse_header(self._path)
+        file_names = {signal.file_name for signal in self._header.signals}
+        if len(file_names) != 1:
+            raise NotImplementedError("multi-file WFDB records are not supported")
         formats = {signal.fmt for signal in self._header.signals}
         if len(formats) != 1:
             raise NotImplementedError("mixed WFDB signal formats are not supported")
@@ -137,15 +155,26 @@ class WfdbReader:
         """Ordered signal labels."""
         return tuple(signal.label for signal in self._header.signals)
 
+    def _validate_signal(self, signal: int) -> WfdbSignal:
+        """Return metadata for ``signal`` after checking ``0 <= signal < n_signals``."""
+        if isinstance(signal, bool) or signal < 0 or signal >= self._header.n_signals:
+            raise ValueError(
+                f"signal index {signal!r} out of range for {self._header.n_signals} signals"
+            )
+        return self._header.signals[signal]
+
     def sample_rate(self, signal: int = 0) -> float:
         """Sampling rate in hertz (shared across signals)."""
+        self._validate_signal(signal)
         return self._header.sample_rate
 
     def n_samples(self, signal: int = 0) -> int:
         """Number of samples (frames) per signal."""
+        self._validate_signal(signal)
         return self._header.n_samples
 
     def _read_digital(self, signal: int, start: int, count: int) -> npt.NDArray[np.int32]:
+        """Decode ``count`` raw ADC samples starting at frame ``start`` for ``signal``."""
         n_signals = self._header.n_signals
         first_sample = start * n_signals
         last_sample = (start + count) * n_signals
@@ -162,6 +191,12 @@ class WfdbReader:
                 self._dat, dtype="<i2", count=last_sample - first_sample, offset=first_sample * 2
             )
             interleaved = block.astype(np.int32)
+        expected = last_sample - first_sample
+        if interleaved.size < expected:
+            raise ValueError(
+                f"{self._dat}: truncated WFDB data (expected {expected} samples, "
+                f"got {interleaved.size})"
+            )
         return interleaved[signal::n_signals]
 
     def read_physical(
@@ -172,14 +207,17 @@ class WfdbReader:
         Raises
         ------
         ValueError
-            If the requested window falls outside the record.
+            If ``signal`` is invalid, window bounds are booleans, the requested
+            window falls outside the record, or the ``.dat`` file is truncated.
         """
-        total = self.n_samples(signal)
+        header = self._validate_signal(signal)
+        if isinstance(start, bool) or (count is not None and isinstance(count, bool)):
+            raise ValueError("window bounds must be integers, not booleans")
+        total = self._header.n_samples
         if count is None:
             count = total - start
         if start < 0 or count < 0 or start + count > total:
             raise ValueError(f"window [{start}, {start + count}) out of range for length {total}")
-        header = self._header.signals[signal]
         if count == 0:
             return np.empty(0, dtype=np.float64)
         digital = self._read_digital(signal, start, count).astype(np.float64)
@@ -187,14 +225,19 @@ class WfdbReader:
 
     def verify_checksum(self, signal: int) -> bool:
         """Whether the decoded signal's 16-bit sum matches the header checksum."""
-        digital = self._read_digital(signal, 0, self.n_samples(signal))
+        header = self._validate_signal(signal)
+        total = self._header.n_samples
+        if total == 0:
+            return header.checksum == 0
+        digital = self._read_digital(signal, 0, total)
         computed = int(np.sum(digital).astype(np.int16))
-        return computed == self._header.signals[signal].checksum
+        return computed == header.checksum
 
     def close(self) -> None:
         """No-op; reads are stateless (kept for API parity with :class:`EdfReader`)."""
 
     def __enter__(self) -> WfdbReader:
+        """Return ``self`` on context-manager entry."""
         return self
 
     def __exit__(
@@ -203,4 +246,5 @@ class WfdbReader:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        """Close the reader on context-manager exit."""
         self.close()
