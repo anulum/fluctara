@@ -44,6 +44,7 @@ class BodyProfileRevisionRecord(Base):
         Index("uq_body_profile_revision", "profile_id", "revision", unique=True),
         Index("uq_body_profile_replay", "owner_id", "idempotency_key", unique=True),
         Index("ix_body_profile_owner_created", "owner_id", "created_at"),
+        Index("uq_body_profile_digest", "digest", unique=True),
     )
 
     row_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_gen_id)
@@ -58,7 +59,7 @@ class BodyProfileRevisionRecord(Base):
     fields_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
     field_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
     previous_digest: Mapped[str | None] = mapped_column(String(64))
-    digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -84,6 +85,7 @@ class ContextEventRecord(Base):
         Index("uq_context_event_revision", "context_id", "revision", unique=True),
         Index("uq_context_event_replay", "owner_id", "idempotency_key", unique=True),
         Index("ix_context_event_retention", "owner_id", "expires_at"),
+        Index("uq_context_event_digest", "digest", unique=True),
     )
 
     event_id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_gen_id)
@@ -98,7 +100,7 @@ class ContextEventRecord(Base):
     field_ids_json: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     previous_digest: Mapped[str | None] = mapped_column(String(64))
-    digest: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

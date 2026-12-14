@@ -208,6 +208,28 @@ class TestMigrationsOnPostgres:
         with pytest.raises(EvidenceMigrationError, match="extension is not installed"):
             configure_timescale(plain_pg_engine, required=True)
 
+    def test_alembic_check_and_notification_schema_round_trip(
+        self,
+        plain_pg_engine: Engine,
+    ) -> None:
+        """PostgreSQL head schema matches ORM metadata and reverses f9a0b1c2d3e4 cleanly."""
+
+        from alembic import command
+        from alembic.config import Config
+
+        repo_root = Path(__file__).resolve().parents[2]
+        config = Config(str(repo_root / "alembic.ini"))
+        config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
+        config.attributes["fluctara_explicit_database_url"] = plain_pg_engine.url.render_as_string(
+            hide_password=False
+        )
+
+        command.upgrade(config, "head")
+        command.check(config)
+        command.downgrade(config, "c3d4e5f6a7b9")
+        command.upgrade(config, "head")
+        command.check(config)
+
 
 class TestGenericStoreParityOnPostgres:
     def test_upsert_insert_then_update(self, pg_session: Session) -> None:

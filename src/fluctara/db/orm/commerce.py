@@ -253,6 +253,12 @@ class CommercePurchaseAccessRecord(Base):
         Index("uq_commerce_purchase_access_id", "merchant_id", "purchase_id", unique=True),
         Index("uq_commerce_purchase_access_order", "merchant_id", "order_id", unique=True),
         Index("ix_commerce_purchase_access_email", "merchant_id", "email_digest", "created_at"),
+        Index(
+            "ix_commerce_purchase_access_payer_email",
+            "merchant_id",
+            "payer_email_digest",
+            "created_at",
+        ),
         Index("uq_commerce_purchase_access_token", "access_token_digest", unique=True),
         Index("uq_commerce_purchase_session_token", "session_token_digest", unique=True),
     )

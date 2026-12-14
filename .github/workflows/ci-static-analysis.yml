@@ -142,6 +142,8 @@ jobs:
         # directory slices), plus the benchmark, example and validation
         # trees. Keep it whole; never loosen the config.
         run: mypy --strict src/fluctara/ tests benchmarks examples validation
+      - name: Check Alembic migration schema parity
+        run: python tools/check_alembic_drift.py
 
   licence:
     runs-on: ubuntu-26.04

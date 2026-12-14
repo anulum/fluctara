@@ -10,11 +10,18 @@ from __future__ import annotations
 
 import contextlib
 import os
+import runpy
+import subprocess
+import sys
 import tempfile
+from pathlib import Path
 
+import pytest
 from alembic import command
+from alembic.util.exc import CommandError
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import DatabaseError
+from tools import check_alembic_drift
 
 from fluctara.db.engine import sqlite_url_for_path
 from tests.alembic_support import alembic_config
@@ -38,6 +45,8 @@ def test_upgrade_creates_tables() -> None:
     assert "ent_sessions" in tables
     assert "biometric_records" in tables
     assert "notification_escalation_policies" in tables
+    assert "notification_preferences" in tables
+    assert "notification_rules" in tables
     assert "qualification_claims" in tables
     assert "qualification_audit_events" in tables
     assert "programmes" in tables
@@ -589,3 +598,212 @@ def test_user_statistics_migration_is_append_only_and_reversible() -> None:
         os.unlink(db_path)
     assert "user_statistics_snapshots" not in tables
     assert triggers == []
+
+
+def test_notification_and_nullable_alignment_migration_round_trip() -> None:
+    """Revision f9a0b1c2d3e4 aligns notifications, backfills NULLs, passes check, and reverses."""
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-align-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "align.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "c3d4e5f6a7b9")
+
+        engine = create_engine(db_url)
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users "
+                    "(id, email, display_name, password_hash, created_at, is_active) "
+                    "VALUES ('u_align_01', 'align@example.invalid', 'Align User', 'hash', "
+                    "'2026-12-14 00:00:00', 1)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO notifications "
+                    "(id, user_id, channel, title, body, is_read, created_at, read_at) "
+                    "VALUES ('n_align_01', 'u_align_01', 'in_app', 'Existing', 'Body', 0, "
+                    "'2026-12-14 00:00:00', NULL)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO generic_store "
+                    "(engine, entity_type, entity_id, user_id, data_json, version, "
+                    "created_at, updated_at) "
+                    "VALUES ('eng', 'item', 'null_row', 'u_align_01', NULL, 1, NULL, NULL)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO notification_escalation_policies "
+                    "(id, user_id, name, stages_json, created_at) "
+                    "VALUES ('ep_01', 'u_align_01', 'Default', NULL, NULL)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO questionnaire_responses "
+                    "(id, template_id, session_id, user_id, timing, responses_json, submitted_at) "
+                    "VALUES ('qr_01', 'tpl', 'sess_1', 'u_align_01', 'pre', NULL, NULL)"
+                )
+            )
+        engine.dispose()
+
+        with pytest.raises(CommandError, match="not up to date"):
+            command.check(cfg)
+
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+
+        engine = create_engine(db_url)
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+        assert {"notification_preferences", "notification_rules"} <= tables
+        notif_cols = {col["name"]: col for col in inspector.get_columns("notifications")}
+        assert {
+            "template_id",
+            "channels_json",
+            "priority",
+            "status",
+            "category",
+            "metadata_json",
+            "dismissed_at",
+        } <= set(notif_cols)
+        assert notif_cols["dismissed_at"]["nullable"] is True
+        for col_name in (
+            "template_id",
+            "channels_json",
+            "priority",
+            "status",
+            "category",
+            "metadata_json",
+        ):
+            assert notif_cols[col_name]["nullable"] is False
+
+        gs_cols = {col["name"]: col for col in inspector.get_columns("generic_store")}
+        for col_name in ("data_json", "created_at", "updated_at"):
+            assert gs_cols[col_name]["nullable"] is False
+        ep_cols = {
+            col["name"]: col for col in inspector.get_columns("notification_escalation_policies")
+        }
+        for col_name in ("stages_json", "created_at"):
+            assert ep_cols[col_name]["nullable"] is False
+        qr_cols = {col["name"]: col for col in inspector.get_columns("questionnaire_responses")}
+        for col_name in ("responses_json", "submitted_at"):
+            assert qr_cols[col_name]["nullable"] is False
+
+        assert "uq_gs_entity" in {idx["name"] for idx in inspector.get_indexes("generic_store")}
+        assert {"ix_qr_session", "ix_qr_user_ts"} <= {
+            idx["name"] for idx in inspector.get_indexes("questionnaire_responses")
+        }
+        assert "ix_notif_user_read" in {
+            idx["name"] for idx in inspector.get_indexes("notifications")
+        }
+        assert "ix_notification_rules_user_active" in {
+            idx["name"] for idx in inspector.get_indexes("notification_rules")
+        }
+        assert "ix_commerce_purchase_access_payer_email" in {
+            idx["name"] for idx in inspector.get_indexes("commerce_purchase_access")
+        }
+        assert "uq_body_profile_digest" in {
+            idx["name"] for idx in inspector.get_indexes("body_profile_revisions")
+        }
+        assert "uq_context_event_digest" in {
+            idx["name"] for idx in inspector.get_indexes("context_events")
+        }
+        qr_fks = {
+            fk["referred_table"] for fk in inspector.get_foreign_keys("questionnaire_responses")
+        }
+        assert qr_fks == {"users"}
+
+        with engine.connect() as conn:
+            notif_row = conn.execute(
+                text(
+                    "SELECT template_id, channels_json, priority, status, category, metadata_json, "
+                    "dismissed_at FROM notifications WHERE id = 'n_align_01'"
+                )
+            ).fetchone()
+            gs_row = conn.execute(
+                text(
+                    "SELECT data_json, created_at, updated_at FROM generic_store "
+                    "WHERE entity_id = 'null_row'"
+                )
+            ).fetchone()
+            ep_row = conn.execute(
+                text(
+                    "SELECT stages_json, created_at FROM notification_escalation_policies "
+                    "WHERE id = 'ep_01'"
+                )
+            ).fetchone()
+            qr_row = conn.execute(
+                text(
+                    "SELECT responses_json, submitted_at FROM questionnaire_responses "
+                    "WHERE id = 'qr_01'"
+                )
+            ).fetchone()
+        engine.dispose()
+
+        assert notif_row == ("", '["in_app"]', "normal", "delivered", "system", "{}", None)
+        assert (
+            gs_row is not None
+            and gs_row[0] == "{}"
+            and gs_row[1] is not None
+            and gs_row[2] is not None
+        )
+        assert ep_row is not None and ep_row[0] == "[]" and ep_row[1] is not None
+        assert qr_row is not None and qr_row[0] == "{}" and qr_row[1] is not None
+
+        command.downgrade(cfg, "c3d4e5f6a7b9")
+        engine = create_engine(db_url)
+        down_inspector = inspect(engine)
+        down_tables = set(down_inspector.get_table_names())
+        down_notif_cols = {col["name"] for col in down_inspector.get_columns("notifications")}
+        engine.dispose()
+        assert "notification_preferences" not in down_tables
+        assert "notification_rules" not in down_tables
+        assert down_notif_cols == {
+            "id",
+            "user_id",
+            "channel",
+            "title",
+            "body",
+            "is_read",
+            "created_at",
+            "read_at",
+        }
+
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+
+
+def test_check_alembic_drift_cli_reports_clean_and_drifted_revisions(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The Alembic drift gate CLI exits 0 at head and 1 with diagnostics on drifted revisions."""
+    assert check_alembic_drift.main(["--revision", "882bcf62f48f"]) == 1
+    captured = capsys.readouterr()
+    assert "Alembic schema drift detected at revision 882bcf62f48f" in captured.err
+
+    script_path = Path(check_alembic_drift.__file__).resolve()
+    saved_argv = sys.argv[:]
+    try:
+        sys.argv = [str(script_path)]
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(script_path), run_name="__main__")
+        assert exit_info.value.code == 0
+    finally:
+        sys.argv = saved_argv
+
+    repo_root = Path(__file__).resolve().parents[2]
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{repo_root / 'src'}{os.pathsep}{repo_root}"
+    drift_proc = subprocess.run(
+        [sys.executable, str(script_path), "--revision", "882bcf62f48f"],
+        cwd=repo_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert drift_proc.returncode == 1
+    assert "Alembic schema drift detected" in drift_proc.stderr
