@@ -10,10 +10,10 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -25,10 +25,14 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
+_NonBlankStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+_EVSGrade = Literal["A", "B", "C", "D", "F"]
+
 _store: SessionStore | None = None
 
 
 def get_store() -> SessionStore:
+    """Return the process-wide SQLite session store, opening it on first use."""
     global _store
     if _store is None:
         from fluctara.config import sibling_db_path
@@ -39,6 +43,7 @@ def get_store() -> SessionStore:
 
 
 def set_store(store: SessionStore) -> None:
+    """Replace the process-wide SQLite session store with ``store``."""
     global _store
     _store = store
 
@@ -61,38 +66,43 @@ def _owned_session_or_404(s: SessionStore, session_id: str, user_id: str) -> Any
 
 
 class CreateSessionRequest(BaseModel):
-    protocol_id: str | None = None
+    """Request body for opening a persisted session record."""
+
+    model_config = ConfigDict(strict=True)
+    protocol_id: _NonBlankStr | None = None
     state: dict[str, Any] | None = None
 
 
 class UpdateSessionRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    duration_s: float | None = None
-    evs_grade: str | None = None
-    evs_avg: float | None = None
-    evs_peak: float | None = None
+    """Request body for patching session progress, state, or final EVS summary."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    duration_s: float | None = Field(default=None, ge=0.0)
+    evs_grade: _EVSGrade | None = None
+    evs_avg: float | None = Field(default=None, ge=0.0, le=100.0)
+    evs_peak: float | None = Field(default=None, ge=0.0, le=100.0)
     state: dict[str, Any] | None = None
 
 
 class RecordingSampleRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    """Single telemetry sample from the frontend."""
+    """Single timestamped telemetry sample from the frontend."""
 
-    t_s: float
-    evs_score: float | None = None
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    t_s: float = Field(ge=0.0)
+    evs_score: float | None = Field(default=None, ge=0.0, le=100.0)
     evs_verified: bool = False
-    phase_name: str | None = None
-    target_hz: float | None = None
-    carrier_hz: float | None = None
-    intensity: float | None = None
-    hrv_rmssd: float | None = None
-    hrv_coherence: float | None = None
-    heart_rate: float | None = None
-    eeg_delta: float | None = None
-    eeg_theta: float | None = None
-    eeg_alpha: float | None = None
-    eeg_beta: float | None = None
-    eeg_gamma: float | None = None
+    phase_name: _NonBlankStr | None = None
+    target_hz: float | None = Field(default=None, ge=0.0)
+    carrier_hz: float | None = Field(default=None, ge=0.0)
+    intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+    hrv_rmssd: float | None = Field(default=None, ge=0.0)
+    hrv_coherence: float | None = Field(default=None, ge=0.0)
+    heart_rate: float | None = Field(default=None, ge=0.0)
+    eeg_delta: float | None = Field(default=None, ge=0.0)
+    eeg_theta: float | None = Field(default=None, ge=0.0)
+    eeg_alpha: float | None = Field(default=None, ge=0.0)
+    eeg_beta: float | None = Field(default=None, ge=0.0)
+    eeg_gamma: float | None = Field(default=None, ge=0.0)
     extra: dict[str, Any] | None = None
 
 
@@ -119,9 +129,10 @@ def forget_session_recordings(user_id: str, db: DBSession) -> int:
 
 
 class RecordingBatchRequest(BaseModel):
-    """Batch of telemetry samples."""
+    """Non-empty batch of timestamped telemetry samples."""
 
-    samples: list[RecordingSampleRequest]
+    model_config = ConfigDict(strict=True)
+    samples: list[RecordingSampleRequest] = Field(min_length=1)
 
 
 @router.post("", summary="Create a session")
@@ -215,6 +226,7 @@ async def delete_session(
 
 
 def _to_recording_sample(r: RecordingSampleRequest) -> RecordingSample:
+    """Convert a validated ``RecordingSampleRequest`` into a store ``RecordingSample``."""
     from fluctara.db.sessions import RecordingSample as RS
 
     return RS(

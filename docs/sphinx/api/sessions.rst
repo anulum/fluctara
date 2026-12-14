@@ -74,6 +74,27 @@ REST Endpoints
      - ---
      - Delete a session. Returns ``{"status": "deleted"}``. 404 if not
        found.
+   * - POST
+     - ``/{session_id}/recording``
+     - ``RecordingBatchRequest``
+     - Append a non-empty batch of timestamped telemetry samples to the
+       caller's session recording. Samples with readings require
+       ``PUR-BIOMETRIC``. 404 if not found.
+   * - GET
+     - ``/{session_id}/recording``
+     - ---
+     - Retrieve the caller's full recording timeline ordered by ``t_s``,
+       with ``sample_count`` and ``duration_s``. 404 if not found.
+   * - GET
+     - ``/{session_id}/recording/summary``
+     - ---
+     - Retrieve recording metadata (``sample_count``, ``duration_s``,
+       ``has_recording``) without sample payloads. 404 if not found.
+   * - DELETE
+     - ``/{session_id}/recording``
+     - ---
+     - Delete all recording samples for the caller's session and return
+       ``samples_deleted``. 404 if not found.
 
 Saving an EVS grade, average or peak requires an explicit PUR-BIOMETRIC
 grant, including for a zero score. A refused update returns 403 before
@@ -93,11 +114,22 @@ direct rewards are labelled and retained.
 
 ``POST /{session_id}/recording`` appends a batch of timeline samples (protocol
 phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band
-values); ``GET /{session_id}/recording`` and ``/recording/summary`` read the
-caller's timeline. A batch whose samples carry readings needs the explicit
-``PUR-BIOMETRIC`` choice (403 ``privacy_choice_required`` without it, since
-2026-11-19); protocol-only samples need none. Withdrawing ``PUR-BIOMETRIC``
-deletes the recording samples of the caller's sessions and keeps the sessions.
+values); ``GET /{session_id}/recording``, ``/recording/summary``, and
+``DELETE /{session_id}/recording`` read or clear the caller's timeline. A batch
+whose samples carry readings needs the explicit ``PUR-BIOMETRIC`` choice (403
+``privacy_choice_required`` without it, since 2026-11-19); protocol-only
+samples need none. Withdrawing ``PUR-BIOMETRIC`` deletes the recording samples
+of the caller's sessions and keeps the sessions.
+
+**Request validation.** All four session request models enforce strict JSON
+types (``ConfigDict(strict=True)``, rejecting booleans and numeric strings for
+numbers or booleans, and rejecting ``NaN`` or ``Infinity`` with HTTP 422).
+``protocol_id`` and ``phase_name`` must be non-blank strings when supplied;
+``evs_grade`` must be one of ``A``, ``B``, ``C``, ``D``, ``F``. ``evs_avg``,
+``evs_peak``, and ``evs_score`` lie in ``0–100``; ``intensity`` lies in
+``0–1``; ``duration_s``, ``t_s``, frequencies, HRV, heart rate, and EEG band
+powers are non-negative finite numbers; ``RecordingBatchRequest.samples``
+requires at least one item.
 
 Request Models
 ^^^^^^^^^^^^^^
@@ -118,9 +150,29 @@ Request Models
    {
      "duration_s": 1820.5,
      "evs_grade": "A",
-     "evs_avg": 0.87,
-     "evs_peak": 0.96,
+     "evs_avg": 87.0,
+     "evs_peak": 96.0,
      "state": {"phase": "cooldown"}
+   }
+
+**RecordingBatchRequest:**
+
+.. code-block:: json
+
+   {
+     "samples": [
+       {
+         "t_s": 1.0,
+         "phase_name": "entraining",
+         "target_hz": 10.0,
+         "carrier_hz": 220.0,
+         "intensity": 0.75,
+         "evs_score": 84.0,
+         "evs_verified": true,
+         "hrv_rmssd": 48.5,
+         "heart_rate": 64.0
+       }
+     ]
    }
 
 ``/api/v1/orchestrator`` — Autonomous Session Orchestrator

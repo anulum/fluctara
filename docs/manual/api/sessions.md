@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — sessions and orchestrator documentation
+-->
+
 # Sessions & Orchestrator
 
 This page covers session persistence (`/api/v1/sessions`) and the autonomous session orchestrator (`/api/v1/orchestrator`), which manages the full lifecycle of an entrainment session: baseline capture, active entrainment, closed-loop adaptation, and cooldown.
@@ -30,19 +40,25 @@ CRUD endpoints for session records. Each session stores its protocol binding, du
 
 ### REST Endpoints
 
-| Method | Path            | Request Model          | Description                                                                                                                                                       |
-|--------|-----------------|------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| POST   | `/`             | `CreateSessionRequest` | Create a new session record. Optionally bind to a `protocol_id` and attach initial `state` (arbitrary JSON). Returns the full session object with generated UUID. |
-| GET    | `/`             | Query params           | List recent sessions. Accepts `limit` (1–200, default 20). Returns sessions ordered by creation time, newest first.                                                      |
-| GET    | `/{session_id}` | ---                    | Retrieve a single session by ID. 404 if not found.                                                                                                                |
-| PATCH  | `/{session_id}` | `UpdateSessionRequest` | Update session fields: `duration_s`, `evs_grade`, `evs_avg`, `evs_peak`, and/or `state`. Only provided fields are updated. 404 if not found.                      |
-| DELETE | `/{session_id}` | ---                    | Delete a session. Returns `{"status": "deleted"}`. 404 if not found.                                                                                              |
+| Method | Path                             | Request Model           | Description                                                                                                                                                       |
+|--------|----------------------------------|-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POST   | `/`                              | `CreateSessionRequest`  | Create a new session record. Optionally bind to a `protocol_id` and attach initial `state` (arbitrary JSON). Returns the full session object with generated UUID. |
+| GET    | `/`                              | Query params            | List recent sessions. Accepts `limit` (1–200, default 20). Returns sessions ordered by creation time, newest first.                                               |
+| GET    | `/{session_id}`                  | ---                     | Retrieve a single session by ID. 404 if not found.                                                                                                                |
+| PATCH  | `/{session_id}`                  | `UpdateSessionRequest`  | Update session fields: `duration_s`, `evs_grade`, `evs_avg`, `evs_peak`, and/or `state`. Only provided fields are updated. 404 if not found.                      |
+| DELETE | `/{session_id}`                  | ---                     | Delete a session. Returns `{"status": "deleted"}`. 404 if not found.                                                                                              |
+| POST   | `/{session_id}/recording`        | `RecordingBatchRequest` | Append a non-empty batch of timestamped telemetry samples to the caller's session recording. Samples with readings require `PUR-BIOMETRIC`. 404 if not found.     |
+| GET    | `/{session_id}/recording`        | ---                     | Retrieve the caller's full recording timeline ordered by `t_s`, with `sample_count` and `duration_s`. 404 if not found.                                           |
+| GET    | `/{session_id}/recording/summary`| ---                     | Retrieve recording metadata (`sample_count`, `duration_s`, `has_recording`) without sample payloads. 404 if not found.                                            |
+| DELETE | `/{session_id}/recording`        | ---                     | Delete all recording samples for the caller's session and return `samples_deleted`. 404 if not found.                                                             |
 
 Saving an EVS grade, average or peak requires an explicit PUR-BIOMETRIC grant, including for a zero score. A refused update returns 403 before saving any fields. You can update duration or progress separately. A score needs an attributed session. Withdrawal or denial clears the owner's session scores, associated ARSIS observations and linked optimiser rewards. The protocol, duration and separate personal ratings remain. The optimiser rebuilds a profile that used session scores from the remaining direct rewards on the next request. Profiles without session scores stay in memory until ordinary account cleanup.
 
 Older optimiser rewards have no origin label. Withdrawal also removes an unlabelled reward from your account if it matches the historical EVS format exactly. This includes a manual reward stored in that same format. New direct rewards are labelled and retained.
 
-`POST /{session_id}/recording` appends a batch of timeline samples (protocol phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band values); `GET /{session_id}/recording` and `/recording/summary` read the caller's timeline. A batch whose samples carry readings needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); protocol-only samples need none. Withdrawing `PUR-BIOMETRIC` deletes the recording samples of the caller's sessions and keeps the sessions.
+`POST /{session_id}/recording` appends a batch of timeline samples (protocol phase, target and carrier, and optionally EVS, HRV, heart rate and EEG band values); `GET /{session_id}/recording`, `/recording/summary`, and `DELETE /{session_id}/recording` read or clear the caller's timeline. A batch whose samples carry readings needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19); protocol-only samples need none. Withdrawing `PUR-BIOMETRIC` deletes the recording samples of the caller's sessions and keeps the sessions.
+
+**Request validation.** All four session request models enforce strict JSON types (`ConfigDict(strict=True)`, rejecting booleans and numeric strings for numbers or booleans, and rejecting `NaN` or `Infinity` with HTTP 422). `protocol_id` and `phase_name` must be non-blank strings when supplied; `evs_grade` must be one of `A`, `B`, `C`, `D`, `F`. `evs_avg`, `evs_peak`, and `evs_score` lie in `0–100`; `intensity` lies in `0–1`; `duration_s`, `t_s`, frequencies, HRV, heart rate, and EEG band powers are non-negative finite numbers; `RecordingBatchRequest.samples` requires at least one item.
 
 ### Request Models
 
@@ -61,9 +77,29 @@ Older optimiser rewards have no origin label. Withdrawal also removes an unlabel
 {
   "duration_s": 1820.5,
   "evs_grade": "A",
-  "evs_avg": 0.87,
-  "evs_peak": 0.96,
+  "evs_avg": 87.0,
+  "evs_peak": 96.0,
   "state": {"phase": "cooldown"}
+}
+```
+
+**RecordingBatchRequest:**
+
+``` json
+{
+  "samples": [
+    {
+      "t_s": 1.0,
+      "phase_name": "entraining",
+      "target_hz": 10.0,
+      "carrier_hz": 220.0,
+      "intensity": 0.75,
+      "evs_score": 84.0,
+      "evs_verified": true,
+      "hrv_rmssd": 48.5,
+      "heart_rate": 64.0
+    }
+  ]
 }
 ```
 
