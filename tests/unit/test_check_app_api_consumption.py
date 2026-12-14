@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — App API Consumption Copy Check Tests
-"""Prove the copy check reports absence, drift and missing copies, and updates on request."""
+"""Prove the copy check fails closed on absence, drift and missing copies, and updates cleanly."""
 
 from __future__ import annotations
 
@@ -24,13 +24,25 @@ def _app(root: Path, text: str) -> Path:
     return snapshot
 
 
-def test_absent_app_checkout_is_reported_not_failed(
+def test_absent_app_checkout_fails_closed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Exit 0 and say the check did not run when the sibling repository is missing."""
+    """Exit 1 to stderr for both check and ``--update`` when the sibling repo is absent."""
 
-    assert main(["--app-root", str(tmp_path / "missing"), "--copy", str(tmp_path / "c.json")]) == 0
-    assert "not checked" in capsys.readouterr().out
+    copy = tmp_path / "c.json"
+    copy.write_text('{"schema": 1}\n')
+    arguments = ["--app-root", str(tmp_path / "missing"), "--copy", str(copy)]
+    assert main(arguments) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "is absent from this checkout" in captured.err
+    assert "--app-root" in captured.err
+
+    assert main([*arguments, "--update"]) == 1
+    captured_update = capsys.readouterr()
+    assert captured_update.out == ""
+    assert "is absent from this checkout" in captured_update.err
+    assert copy.read_text() == '{"schema": 1}\n'
 
 
 def test_matching_copy_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -64,7 +76,9 @@ def test_stale_or_missing_copy_fails_and_update_repairs_it(
 
 
 def test_script_entrypoint_exits_with_the_check_status(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Running the file as a script exits with the status ``main`` returns."""
 
@@ -72,4 +86,7 @@ def test_script_entrypoint_exits_with_the_check_status(
     monkeypatch.setattr(sys, "argv", [str(script), "--app-root", str(tmp_path / "absent")])
     with pytest.raises(SystemExit) as result:
         runpy.run_path(str(script), run_name="__main__")
-    assert result.value.code == 0
+    assert result.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "is absent from this checkout" in captured.err

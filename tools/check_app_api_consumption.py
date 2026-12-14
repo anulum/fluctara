@@ -13,11 +13,11 @@ The API surface ledger decides which routes the app uses from
 the other. A stale copy is the dangerous direction: a route the app started calling
 after the copy was taken would look unused.
 
-The tool compares the two files byte for byte and contacts nothing. A checkout without
-the sibling app repository is normal, so its absence is reported and exits 0; a check
-that cannot see its subject says so instead of passing quietly. ``--update`` replaces the
-copy; the source commit recorded in :mod:`fluctara.api.v1.surface_ledger` must then be
-updated in the same commit.
+The tool compares the two files byte for byte and contacts nothing. When the sibling
+app repository or its snapshot is absent, the check fails closed with exit status 1
+instead of passing quietly; pass ``--app-root`` when ``fluctara-app`` is checked out
+at another path. ``--update`` replaces the copy; the source commit recorded in
+:mod:`fluctara.api.v1.surface_ledger` must then be updated in the same commit.
 """
 
 from __future__ import annotations
@@ -65,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     Returns
     -------
     int
-        ``0`` when the copy is current, was updated, or the app checkout is absent;
-        ``1`` when the copy is stale or missing.
+        ``0`` when the copy is current or was updated; ``1`` when the copy is stale or
+        missing, or when the sibling app snapshot is absent.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app-root", type=Path, default=DEFAULT_APP_ROOT)
@@ -75,8 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     source = args.app_root / APP_SNAPSHOT
     if not source.is_file():
-        print(f"not checked: {source} absent from this checkout")
-        return 0
+        print(
+            f"{source} is absent from this checkout; pass --app-root pointing to fluctara-app",
+            file=sys.stderr,
+        )
+        return 1
     if args.update:
         shutil.copyfile(source, args.copy)
         print(f"copied {source} to {args.copy}; record the app commit in surface_ledger.py")

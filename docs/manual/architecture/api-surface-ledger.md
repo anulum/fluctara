@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — API surface ledger documentation
+-->
+
 # API surface ledger
 
 Every capability of Fluctara is moving into the web app (`fluctara-app`). A route the server mounts may only be retired once nothing depends on it, and until now nothing recorded who depends on which route. The API surface ledger does: one record for every lazy router registration and every route the server mounts outside the registry, each with its product area, its disposition and its consumers other than the app.
@@ -85,7 +95,7 @@ python tools/check_app_api_consumption.py              # compare with ../fluctar
 python tools/check_app_api_consumption.py --update     # copy, then record the app commit
 ```
 
-The tool exits 1 when the copy differs from the app's snapshot and reports, without failing, when the sibling checkout is absent.
+The tool exits 1 when the copy is missing, differs from the app's snapshot, or the sibling app checkout is absent; pass `--app-root` when `fluctara-app` is checked out at another path.
 
 ## State on 2026-09-15
 
