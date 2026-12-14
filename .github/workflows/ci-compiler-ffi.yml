@@ -201,6 +201,7 @@ jobs:
             tests/integration/test_tick_and_evs_socket_biometric_choice.py \
             tests/integration/test_ws_vibrana.py \
             tests/integration/test_wellnessai_routes.py \
+            tests/integration/test_wellnessai_consent.py \
             tests/unit/test_federated_aggregation.py \
             tests/unit/test_intelligence_adaptive.py \
             tests/unit/test_input_validator.py \
