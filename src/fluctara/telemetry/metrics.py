@@ -22,6 +22,7 @@ hostile paths and method tokens from expanding ``/metrics`` without bound.
 
 from __future__ import annotations
 
+import math
 import threading
 from typing import Any
 
@@ -69,6 +70,24 @@ _DB_WAIT_BUCKETS = (0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5
 _PLAIN_TEXT = "text/plain; charset=utf-8"
 
 
+def _require_int(value: int, name: str) -> int:
+    """Validate that ``value`` is a true integer and not a ``bool``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{name} must be an integer")
+    return value
+
+
+def _clamp_duration(duration_s: float, name: str = "duration_s") -> float:
+    """Validate a finite numeric duration in seconds and clamp negative drift to ``0.0``."""
+    if (
+        isinstance(duration_s, bool)
+        or not isinstance(duration_s, int | float)
+        or not math.isfinite(duration_s)
+    ):
+        raise ValueError(f"{name} must be a finite number")
+    return max(0.0, float(duration_s))
+
+
 class MetricsRegistry:
     """Own the service-health metrics on a private registry, or no-op without the SDK.
 
@@ -83,7 +102,8 @@ class MetricsRegistry:
     """
 
     def __init__(self, registry: Any = None, *, max_routes: int = MAX_TRACKED_ROUTES) -> None:
-        if max_routes < 1:
+        """Initialise the metrics registry or degrade to a no-op without the SDK."""
+        if _require_int(max_routes, "max_routes") < 1:
             raise ValueError("max_routes must be >= 1")
         self.enabled = HAS_PROMETHEUS
         self._max_routes = max_routes
@@ -203,12 +223,18 @@ class MetricsRegistry:
         duration_s:
             Wall-clock duration of the request in seconds.
         """
+        checked_status = _require_int(status, "status")
+        if checked_status < 100 or checked_status > 599:
+            raise ValueError("status must be an HTTP status code between 100 and 599")
+        clamped_duration = _clamp_duration(duration_s)
         if not self.enabled:
             return
         bounded_method = method if method in HTTP_METHODS else METHOD_OTHER_LABEL
         bounded_route = self._bound_label(route, self._seen_routes)
-        self._requests.labels(method=bounded_method, route=bounded_route, status=str(status)).inc()
-        self._latency.labels(method=bounded_method, route=bounded_route).observe(duration_s)
+        self._requests.labels(
+            method=bounded_method, route=bounded_route, status=str(checked_status)
+        ).inc()
+        self._latency.labels(method=bounded_method, route=bounded_route).observe(clamped_duration)
 
     def inc_ws_connections(self, endpoint: str) -> str:
         """Increment active WebSocket connections for ``endpoint`` and return its bounded label."""
@@ -225,10 +251,11 @@ class MetricsRegistry:
 
     def inc_ws_dropped_messages(self, endpoint: str, count: int = 1) -> None:
         """Record ``count`` dropped outbound WebSocket frames on ``endpoint``."""
-        if not self.enabled or count <= 0:
+        checked_count = _require_int(count, "count")
+        if not self.enabled or checked_count <= 0:
             return
         bounded = self._bound_label(endpoint, self._seen_ws_endpoints)
-        self._ws_dropped.labels(endpoint=bounded).inc(count)
+        self._ws_dropped.labels(endpoint=bounded).inc(checked_count)
 
     def set_export_utilisation(
         self,
@@ -238,24 +265,30 @@ class MetricsRegistry:
         workers_capacity: int,
     ) -> None:
         """Publish point-in-time Studio export queue depth and worker utilisation."""
+        checked_depth = _require_int(queue_depth, "queue_depth")
+        checked_active = _require_int(workers_active, "workers_active")
+        checked_capacity = _require_int(workers_capacity, "workers_capacity")
         if not self.enabled:
             return
-        self._export_queue_depth.set(max(0, queue_depth))
-        self._export_workers_active.set(max(0, workers_active))
-        self._export_workers_capacity.set(max(0, workers_capacity))
+        self._export_queue_depth.set(max(0, checked_depth))
+        self._export_workers_active.set(max(0, checked_active))
+        self._export_workers_capacity.set(max(0, checked_capacity))
 
     def set_db_pool_state(self, *, checked_out: int, overflow: int) -> None:
         """Publish current ORM pool checked-out and overflow connection counts."""
+        checked_active = _require_int(checked_out, "checked_out")
+        checked_overflow = _require_int(overflow, "overflow")
         if not self.enabled:
             return
-        self._db_pool_checked_out.set(max(0, checked_out))
-        self._db_pool_overflow.set(max(0, overflow))
+        self._db_pool_checked_out.set(max(0, checked_active))
+        self._db_pool_overflow.set(max(0, checked_overflow))
 
     def observe_db_pool_wait(self, duration_s: float) -> None:
         """Record one ORM pool connection acquisition wait time in seconds."""
+        clamped_duration = _clamp_duration(duration_s)
         if not self.enabled:
             return
-        self._db_pool_wait.observe(max(0.0, duration_s))
+        self._db_pool_wait.observe(clamped_duration)
 
     def snapshot(self) -> dict[str, float] | None:
         """Return the recorded request totals, or ``None`` when nothing is recording.
@@ -298,6 +331,8 @@ class MetricsRegistry:
         alert_opened: bool,
     ) -> None:
         """Project one controlled durable signal into low-cardinality metrics."""
+        if not isinstance(alert_opened, bool):
+            raise ValueError("alert_opened must be a boolean")
         if not self.enabled:
             return
         self._operational_signals.labels(

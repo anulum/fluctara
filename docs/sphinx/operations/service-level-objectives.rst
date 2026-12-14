@@ -94,6 +94,33 @@ distinct labels have been registered, any additional distinct label folds into
 ``<overflow>``, guaranteeing that ``/metrics`` memory and scrape payload size
 stay strictly bounded regardless of caller traffic.
 
+:class:`~fluctara.telemetry.metrics.MetricsRegistry` also validates inputs before
+recording or returning a no-op: ``max_routes``, HTTP ``status`` (``100`` to
+``599``), WebSocket drop ``count``, Studio export utilisation counts, and
+database pool counts reject booleans and non-integers; ``alert_opened`` requires
+a boolean; and request and pool-wait durations reject booleans and non-finite
+(``NaN``/``inf``) values while clamping negative clock drift to ``0.0`` so
+cumulative histogram sums cannot be corrupted.
+
+Distributed Tracing
+-------------------
+
+When ``FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT`` is set to a non-blank ``http://``
+or ``https://`` collector URL and the optional OpenTelemetry SDK is installed,
+:func:`~fluctara.telemetry.tracing.init_tracing` installs a ``TracerProvider``
+with an OTLP/HTTP ``BatchSpanProcessor`` and wires
+:class:`~fluctara.telemetry.tracing.TracingMiddleware` around incoming requests
+using :func:`~fluctara.telemetry.tracing.get_tracer`. Blank or ``None`` endpoints
+skip initialisation and return ``False``; non-HTTP(S) endpoint values and blank
+``service_name`` arguments raise :exc:`ValueError`.
+
+:class:`~fluctara.telemetry.tracing.TracingMiddleware` opens a span per request
+and renames and tags it in a ``finally`` block once routing resolves
+(``http.request.method``, ``http.route``, and ``http.response.status_code``).
+Parameterised routes collapse to their Starlette route templates, and unhandled
+downstream exceptions still record the matched route template alongside HTTP
+status ``500``.
+
 Measured Service-Level Objectives
 ---------------------------------
 
@@ -136,3 +163,15 @@ concurrency tier requires a fresh measured baseline after scaling changes land.
      - Bounded by ``job_seconds``
      - ``0 %`` lost reservations
      - Alert if ``queue_depth > 0`` for ``> 10 min`` with ``workers_active == 0``
+
+Telemetry Module Reference
+--------------------------
+
+The sections below render the native Python API reference for Prometheus
+metrics and OpenTelemetry request tracing.
+
+.. automodule:: fluctara.telemetry.metrics
+   :members:
+
+.. automodule:: fluctara.telemetry.tracing
+   :members:

@@ -7,14 +7,18 @@
 # Fluctara — Test Prometheus Metrics
 """Tests for the Prometheus metrics registry.
 
-Covers the enabled path (counter/histogram/gauge recording, the exposition
-payload and content type) and the no-op degradation when ``prometheus-client``
-is absent (constructing with ``HAS_PROMETHEUS`` flipped off, so every method is
-a safe no-op and the exposition is empty). The enabled tests skip when the
-optional SDK is not installed; the disabled test always runs.
+Covers the enabled path (counter/histogram/gauge recording, strict numeric and
+boolean input validation, and the exposition payload and content type) and the
+no-op degradation when ``prometheus-client`` is absent (re-executing the module
+with the optional SDK hidden from ``sys.modules``).
 """
 
 from __future__ import annotations
+
+import importlib.util
+import sys
+from types import ModuleType
+from typing import Any, cast
 
 import pytest
 
@@ -26,7 +30,6 @@ from fluctara.telemetry.metrics import (
     EXPORT_QUEUE_DEPTH,
     EXPORT_WORKERS_ACTIVE,
     EXPORT_WORKERS_CAPACITY,
-    HAS_PROMETHEUS,
     METHOD_OTHER_LABEL,
     OPERATIONAL_ALERTS_OPENED_TOTAL,
     OPERATIONAL_SIGNALS_TOTAL,
@@ -38,15 +41,40 @@ from fluctara.telemetry.metrics import (
     WS_DROPPED_MESSAGES_TOTAL,
     MetricsRegistry,
 )
-from tests.unit._module_copy import fresh_copy
+
+_MISSING = object()
+
+
+def _copy_without_modules(module: ModuleType, *blocked: str) -> Any:
+    """Execute ``module`` in an isolated namespace with ``blocked`` imports hidden."""
+    path = module.__file__
+    assert path is not None
+    name = f"{module.__name__}__isolated_copy"
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    copy = importlib.util.module_from_spec(spec)
+    modules_map: dict[str, Any] = cast(Any, sys.modules)
+    saved = {key: modules_map.get(key, _MISSING) for key in (*blocked, name)}
+    try:
+        for key in blocked:
+            modules_map[key] = None
+        modules_map[name] = copy
+        spec.loader.exec_module(copy)
+    finally:
+        for key, prior in saved.items():
+            if prior is _MISSING:
+                modules_map.pop(key, None)
+            else:
+                modules_map[key] = prior
+    return copy
 
 
 class TestDisabled:
     """Verify no-op degradation when ``prometheus-client`` is unavailable."""
 
-    def test_no_op_without_sdk(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_no_op_without_sdk(self) -> None:
         """Importing without ``prometheus_client`` degrades every recorder and export to no-ops."""
-        absent = fresh_copy(metrics_module, monkeypatch, modules={"prometheus_client": None})
+        absent = _copy_without_modules(metrics_module, "prometheus_client")
         assert absent.HAS_PROMETHEUS is False
         absent_registry = absent.MetricsRegistry()
         assert absent_registry.enabled is False
@@ -66,35 +94,15 @@ class TestDisabled:
             severity="warning",
             alert_opened=True,
         )
-        assert absent_registry.exposition() == (b"", "text/plain; charset=utf-8")
+        payload, content_type = absent_registry.exposition()
+        assert payload == b""
+        assert content_type == "text/plain; charset=utf-8"
         assert absent_registry.snapshot() is None
 
-        monkeypatch.setattr(metrics_module, "HAS_PROMETHEUS", False)
-        registry = MetricsRegistry()
-        assert registry.enabled is False
-        # None of these touch prometheus symbols or raise.
-        registry.inc_in_flight()
-        registry.dec_in_flight()
-        registry.observe(method="GET", route="/x", status=200, duration_s=0.1)
-        registry.record_operational(
-            domain="queue",
-            signal="backlog",
-            outcome="degraded",
-            severity="warning",
-            alert_opened=True,
-        )
-        payload, content_type = registry.exposition()
-        assert payload == b""
-        assert "text/plain" in content_type
-        # Nothing is recording, so there are no totals to report — not totals of zero.
-        assert registry.snapshot() is None
-
-    def test_service_health_recorders_are_no_ops_without_sdk(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_service_health_recorders_are_no_ops_without_sdk(self) -> None:
         """WebSocket, export and pool recorders accept calls and record nothing without the SDK."""
-        monkeypatch.setattr(metrics_module, "HAS_PROMETHEUS", False)
-        registry = MetricsRegistry(max_routes=1)
+        absent = _copy_without_modules(metrics_module, "prometheus_client")
+        registry = absent.MetricsRegistry(max_routes=1)
         assert registry.inc_ws_connections("/ws/group") == "/ws/group"
         assert registry.inc_ws_connections("/ws/other") == "/ws/other"
         registry.dec_ws_connections("/ws/group")
@@ -110,7 +118,6 @@ class TestDisabled:
             MetricsRegistry(max_routes=0)
 
 
-@pytest.mark.skipif(not HAS_PROMETHEUS, reason="prometheus-client not installed")
 class TestEnabled:
     """Verify Prometheus metrics recording and exposition when the SDK is installed."""
 
@@ -237,3 +244,64 @@ class TestEnabled:
         assert f"{DB_POOL_OVERFLOW} 0.0" in text
         assert f"{DB_POOL_WAIT_SECONDS}_count 2.0" in text
         assert f"{DB_POOL_WAIT_SECONDS}_sum 0.02" in text
+
+    def test_strict_numeric_and_boolean_contracts(self) -> None:
+        """Reject booleans, non-finite durations and invalid HTTP codes; clamp negative latency."""
+        with pytest.raises(ValueError, match="max_routes"):
+            MetricsRegistry(max_routes=True)
+        with pytest.raises(ValueError, match="max_routes"):
+            MetricsRegistry(max_routes=cast(Any, "2"))
+
+        registry = MetricsRegistry()
+        for bad_status in (True, 99, 600):
+            with pytest.raises(ValueError, match="status"):
+                registry.observe(
+                    method="GET",
+                    route="/x",
+                    status=bad_status,
+                    duration_s=0.01,
+                )
+
+        for bad_duration in (True, cast(Any, "0.1"), float("nan"), float("inf"), float("-inf")):
+            with pytest.raises(ValueError, match="duration_s"):
+                registry.observe(
+                    method="GET",
+                    route="/x",
+                    status=200,
+                    duration_s=bad_duration,
+                )
+
+        registry.observe(method="GET", route="/x", status=200, duration_s=-0.25)
+        totals = registry.snapshot()
+        assert totals is not None
+        assert totals["duration_count"] == 1.0
+        assert totals["duration_sum"] == 0.0
+
+        for bad_count in (True, cast(Any, "1")):
+            with pytest.raises(ValueError, match="count"):
+                registry.inc_ws_dropped_messages("/ws/group", bad_count)
+
+        with pytest.raises(ValueError, match="queue_depth"):
+            registry.set_export_utilisation(queue_depth=True, workers_active=0, workers_capacity=1)
+        with pytest.raises(ValueError, match="workers_active"):
+            registry.set_export_utilisation(queue_depth=0, workers_active=False, workers_capacity=1)
+        with pytest.raises(ValueError, match="workers_capacity"):
+            registry.set_export_utilisation(queue_depth=0, workers_active=0, workers_capacity=True)
+
+        with pytest.raises(ValueError, match="checked_out"):
+            registry.set_db_pool_state(checked_out=True, overflow=0)
+        with pytest.raises(ValueError, match="overflow"):
+            registry.set_db_pool_state(checked_out=0, overflow=False)
+
+        for bad_wait in (True, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match="duration_s"):
+                registry.observe_db_pool_wait(bad_wait)
+
+        with pytest.raises(ValueError, match="alert_opened"):
+            registry.record_operational(
+                domain="queue",
+                signal="backlog",
+                outcome="degraded",
+                severity="warning",
+                alert_opened=cast(Any, 1),
+            )

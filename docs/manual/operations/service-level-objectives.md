@@ -34,6 +34,14 @@ When `FLUCTARA_METRICS_ENABLED=1` is set and the optional `prometheus-client` de
 
 Unmatched HTTP paths collapse to `<unmatched>`, path parameters collapse to `{name}` route templates, request methods outside `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE` and `CONNECT` are recorded as `OTHER`, and both HTTP routes and WebSocket endpoints enforce a hard cardinality ceiling (`MAX_TRACKED_ROUTES = 512`). Once 512 distinct labels have been registered, any additional distinct label folds into `<overflow>`, guaranteeing that `/metrics` memory and scrape payload size stay strictly bounded regardless of caller traffic.
 
+`MetricsRegistry` also validates inputs before recording or returning a no-op: `max_routes`, HTTP `status` (`100` to `599`), WebSocket drop `count`, Studio export utilisation counts, and database pool counts reject booleans and non-integers; `alert_opened` requires a boolean; and request and pool-wait durations reject booleans and non-finite (`NaN`/`inf`) values while clamping negative clock drift to `0.0` so cumulative histogram sums cannot be corrupted.
+
+## Distributed Tracing
+
+When `FLUCTARA_OTEL_EXPORTER_OTLP_ENDPOINT` is set to a non-blank `http://` or `https://` collector URL and the optional OpenTelemetry SDK is installed, `init_tracing` (`src/fluctara/telemetry/tracing.py`) installs a `TracerProvider` with an OTLP/HTTP `BatchSpanProcessor` and wires `TracingMiddleware` around incoming requests using `get_tracer()`. Blank or `None` endpoints skip initialisation and return `False`; non-HTTP(S) endpoint values and blank `service_name` arguments raise `ValueError`.
+
+`TracingMiddleware` opens a span per request and renames and tags it in a `finally` block once routing resolves (`http.request.method`, `http.route`, and `http.response.status_code`). Parameterised routes collapse to their Starlette route templates, and unhandled downstream exceptions still record the matched route template alongside HTTP status `500`.
+
 ## Measured Service-Level Objectives
 
 The objectives below are derived directly from the single-process production-like load baseline measured on ML350 (`god-of-the-math`, 4 pinned server CPUs, SQLite WAL, 1,024 provisioned accounts; see `tools/load_baseline.py`). Any higher concurrency tier requires a fresh measured baseline after scaling changes land.
@@ -45,3 +53,10 @@ The objectives below are derived directly from the single-process production-lik
 | WebSocket group fan-out | `<= 64` active rooms (`512` sockets, `~1,850 deliveries/s`) | `p99 <= 200 ms`, `p50 <= 15 ms` | `0 %` undelivered frames on healthy clients | `fluctara_ws_dropped_messages_total` increases only on stalled peers; OS `RLIMIT_NOFILE` sized above peak sockets |
 | Group session lifecycle | `<= 8` concurrent room lifecycles (`~17 cycles/s`) | `p99 <= 900 ms`, `p50 <= 450 ms` | `< 0.5 %` cycle error rate | Single-process CPU below sustained `95 %` |
 | Studio export worker | Local worker with `FLUCTARA_STUDIO_EXPORT_WORKERS` slots (default 1), reported by `fluctara_export_workers_capacity` | Bounded by `StudioExportRuntime.job_seconds` | `0 %` lost reservations across restart | Alert when `fluctara_export_queue_depth > 0` for `> 10 min` with `workers_active == 0` |
+
+## Telemetry Module Reference
+
+| Module | Public Symbols | Role |
+|---|---|---|
+| `fluctara.telemetry.metrics` | `MetricsRegistry`, metric name constants, `MAX_TRACKED_ROUTES`, `ROUTE_OVERFLOW_LABEL`, `HTTP_METHODS`, `METHOD_OTHER_LABEL` | Private Prometheus registry with strict numeric/boolean validation, bounded route/method labels, snapshot aggregation, and text exposition. |
+| `fluctara.telemetry.tracing` | `DEFAULT_SERVICE_NAME`, `init_tracing`, `get_tracer`, `TracingMiddleware` | Optional OTLP/HTTP tracer provider initialisation and per-request span middleware with route-template naming and HTTP `500` error attribution. |

@@ -56,11 +56,20 @@ def init_tracing(endpoint: str | None, *, service_name: str = DEFAULT_SERVICE_NA
         ``True`` when a tracer provider was installed, ``False`` when skipped
         (the SDK is absent or no endpoint was given).
     """
-    if not HAS_OTEL or not endpoint:
+    if not isinstance(service_name, str) or not service_name.strip():
+        raise ValueError("service_name must be a non-empty string")
+    if not HAS_OTEL or endpoint is None:
         return False
-    resource = Resource.create({"service.name": service_name})
+    if not isinstance(endpoint, str):
+        raise ValueError("endpoint must be a string or None")
+    cleaned_endpoint = endpoint.strip()
+    if not cleaned_endpoint:
+        return False
+    if not cleaned_endpoint.startswith(("http://", "https://")):
+        raise ValueError("endpoint must use http:// or https://")
+    resource = Resource.create({"service.name": service_name.strip()})
     provider = TracerProvider(resource=resource)
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=cleaned_endpoint)))
     trace.set_tracer_provider(provider)
     return True
 
@@ -80,6 +89,7 @@ class TracingMiddleware(BaseHTTPMiddleware):
     """
 
     def __init__(self, app: Any, *, tracer: Any) -> None:
+        """Bind the ASGI application and the OpenTelemetry tracer."""
         super().__init__(app)
         self._tracer = tracer
 
@@ -88,13 +98,18 @@ class TracingMiddleware(BaseHTTPMiddleware):
 
         The span is created before routing (so it wraps the whole request), then
         renamed to include the route template once routing has resolved it — the
-        matched route is not on the scope until ``call_next`` has run.
+        matched route is not on the scope until ``call_next`` has run. Unhandled
+        exceptions still receive the matched route template and status ``500``.
         """
         with self._tracer.start_as_current_span(request.method) as span:
-            response = await call_next(request)
-            route = _route_label(request)
-            span.update_name(f"{request.method} {route}")
-            span.set_attribute("http.request.method", request.method)
-            span.set_attribute("http.route", route)
-            span.set_attribute("http.response.status_code", response.status_code)
-            return response
+            status_code = 500
+            try:
+                response = await call_next(request)
+                status_code = response.status_code
+                return response
+            finally:
+                route = _route_label(request)
+                span.update_name(f"{request.method} {route}")
+                span.set_attribute("http.request.method", request.method)
+                span.set_attribute("http.route", route)
+                span.set_attribute("http.response.status_code", status_code)
