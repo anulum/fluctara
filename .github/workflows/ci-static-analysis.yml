@@ -177,7 +177,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
           components: clippy, rustfmt
@@ -268,9 +268,9 @@ jobs:
             | sha256sum -c -
           gunzip -c "$RUNNER_TEMP/taplo.gz" > "$RUNNER_TEMP/taplo"
           chmod 0755 "$RUNNER_TEMP/taplo"
-      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.8"
+          version: "0.13.15"
           enable-cache: false
       - name: Check the Python CI lock exports
         env:

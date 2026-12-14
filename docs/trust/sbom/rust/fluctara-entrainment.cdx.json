@@ -7,7 +7,7 @@
       {
         "vendor": "CycloneDX",
         "name": "cargo-cyclonedx",
-        "version": "0.5.9"
+        "version": "0.5.10"
       }
     ],
     "component": {
@@ -29,6 +29,11 @@
           "bom-ref": "path+file://fluctara-rs/crates/fluctara-entrainment#0.1.0 bin-target-0",
           "name": "fluctara_entrainment",
           "version": "0.1.0",
+          "licenses": [
+            {
+              "expression": "AGPL-3.0-or-later"
+            }
+          ],
           "purl": "pkg:cargo/fluctara-entrainment@0.1.0?download_url=file://.#src/lib.rs"
         }
       ]

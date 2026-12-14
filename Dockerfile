@@ -28,7 +28,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
 WORKDIR /build
 COPY fluctara-rs/ fluctara-rs/
 
-RUN pip install --no-cache-dir maturin==1.15.0 \
+RUN pip install --no-cache-dir maturin==1.16.0 \
     && maturin build --release --locked \
         --manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml \
         --interpreter python3.12 --out /wheels

@@ -87,7 +87,7 @@ def test_no_build_step_hides_a_failure() -> None:
 def test_the_engine_wheel_is_built_for_the_runtime_interpreter_from_the_locked_graph() -> None:
     """maturin builds the extension crate from Cargo.lock for CPython 3.12."""
     builder = " ".join(_instructions(_stages()[1]))
-    assert "pip install --no-cache-dir maturin==1.15.0" in builder
+    assert "pip install --no-cache-dir maturin==1.16.0" in builder
     assert (
         "maturin build --release --locked "
         "--manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml "

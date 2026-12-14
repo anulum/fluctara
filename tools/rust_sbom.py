@@ -34,7 +34,7 @@ from typing import Any
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_RELATIVE_PATH = Path("fluctara-rs")
 OUTPUT_RELATIVE_PATH = Path("docs/trust/sbom/rust")
-CARGO_CYCLONEDX_VERSION = "0.5.9"
+CARGO_CYCLONEDX_VERSION = "0.5.10"
 NEUTRAL_WORKSPACE_URI = "path+file://fluctara-rs"
 
 _VERSION_REPORT = re.compile(r"cargo-cyclonedx(?:-cyclonedx)? (\S+)")

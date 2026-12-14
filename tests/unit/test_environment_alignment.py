@@ -30,7 +30,7 @@ def _repo(
     hook_rev: str = "v0.16.8",
     pyproject_ruff: str = "0.16.8",
     lock_ruff: str = "0.16.8",
-    docker_maturin: str = "==1.15.0",
+    docker_maturin: str = "==1.16.0",
     docker_rust: str = "1.98.1",
     docker_python: str = "3.12.16",
     ci_rust: str = "1.98.1",
@@ -46,11 +46,11 @@ def _repo(
     )
     (root / "pyproject.toml").write_text(
         f'[project]\nname = "x"\ndependencies = []\n'
-        f'# dev\n_dev = ["ruff=={pyproject_ruff}", "maturin==1.15.0"]\n',
+        f'# dev\n_dev = ["ruff=={pyproject_ruff}", "maturin==1.16.0"]\n',
         encoding="utf-8",
     )
     (root / "requirements-ci-py3.12.txt").write_text(
-        f"ruff=={lock_ruff} \\\nmaturin==1.15.0 \\\n", encoding="utf-8"
+        f"ruff=={lock_ruff} \\\nmaturin==1.16.0 \\\n", encoding="utf-8"
     )
     (root / "Dockerfile").write_text(
         f"FROM rust:{docker_rust}-slim AS rust-builder\n"

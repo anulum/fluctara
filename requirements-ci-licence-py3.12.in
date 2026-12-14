@@ -7,4 +7,4 @@
 # Fluctara — Licence-compliance gate dependencies
 # Constrain overlapping runtime packages to the base CI lock.
 -c requirements-ci-py3.12.txt
-reuse==6.2.0
+reuse==6.3.0

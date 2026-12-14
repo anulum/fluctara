@@ -92,7 +92,7 @@ main() {
   run_as_app bash -c "cd '${app_dir}' \
     && '${app_dir}/.venv/bin/pip' install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt \
     && '${app_dir}/.venv/bin/pip' install --no-deps -e . \
-    && '${app_dir}/.venv/bin/pip' install maturin==1.15.0"
+    && '${app_dir}/.venv/bin/pip' install maturin==1.16.0"
   run_as_app bash -c "${rust_path} cd '${app_dir}/fluctara-rs' \
     && source '${app_dir}/.venv/bin/activate' \
     && CARGO_BUILD_JOBS='${build_jobs}' nice -n 15 maturin develop --release -m crates/fluctara-python/Cargo.toml"

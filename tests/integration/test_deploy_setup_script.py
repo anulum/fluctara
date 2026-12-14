@@ -183,7 +183,7 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     installs = [
         calls.index(lock),
         calls.index("pip install --no-deps -e ."),
-        calls.index("pip install maturin==1.15.0"),
+        calls.index("pip install maturin==1.16.0"),
         calls.index("maturin develop"),
     ]
     assert installs == sorted(installs)

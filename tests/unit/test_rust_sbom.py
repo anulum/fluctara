@@ -56,7 +56,7 @@ def _sbom(name: str, uri: str = NEUTRAL_WORKSPACE_URI, version: str = "1.0.0") -
         "specVersion": "1.3",
         "version": 1,
         "metadata": {
-            "tools": [{"vendor": "CycloneDX", "name": "cargo-cyclonedx", "version": "0.5.9"}],
+            "tools": [{"vendor": "CycloneDX", "name": "cargo-cyclonedx", "version": "0.5.10"}],
             "component": {"name": name, "version": "0.1.0", "bom-ref": crate},
         },
         "components": [{"name": "serde", "version": version, "bom-ref": serde, "components": []}],

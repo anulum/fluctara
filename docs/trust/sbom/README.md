@@ -16,7 +16,7 @@ committed inputs.
 | Artefact | Scope | Spec | Generated from |
 | --- | --- | --- | --- |
 | `fluctara-python-runtime.cdx.json` | Python runtime dependency set — what production installs: `deploy/setup.sh` and `deploy/update.sh` install exactly this lock with `--require-hashes`, then the project with `--no-deps`; resolved for CPython 3.12/linux | CycloneDX 1.6 | `requirements-runtime-py3.12.txt` (committed alongside, hash-pinned) |
-| `rust/<crate>.cdx.json` (one file per workspace member) | Per-crate dependency graph of the Rust workspace, path-neutral and reproducible | CycloneDX 1.3 (cargo-cyclonedx 0.5.9) | `fluctara-rs/Cargo.lock` (committed) |
+| `rust/<crate>.cdx.json` (one file per workspace member) | Per-crate dependency graph of the Rust workspace, path-neutral and reproducible | CycloneDX 1.3 (cargo-cyclonedx 0.5.10) | `fluctara-rs/Cargo.lock` (committed) |
 
 CI-environment inventories (runtime + dev/test toolchain) are the
 hash-locked `requirements-ci-py3.{11,12,13}.txt` files at the repository
@@ -38,8 +38,8 @@ locks it audits.
 # Check committed artefacts without network access or regeneration:
 .venv/bin/python tools/runtime_sbom.py check
 
-# Rust per-crate SBOMs with the pinned cargo-cyclonedx 0.5.9 on PATH
-# (cargo install cargo-cyclonedx --version 0.5.9 --locked):
+# Rust per-crate SBOMs with the pinned cargo-cyclonedx 0.5.10 on PATH
+# (cargo install cargo-cyclonedx --version 0.5.10 --locked):
 .venv/bin/python tools/rust_sbom.py generate
 
 # Check the committed Rust SBOMs without running cargo:
