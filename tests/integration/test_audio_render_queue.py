@@ -372,6 +372,8 @@ with TestClient(create_app()) as app:
     finally:
         child.send_signal(signal.SIGKILL)
         assert child.wait(timeout=30) == -signal.SIGKILL
+        if child.stdout is not None:
+            child.stdout.close()
     headers = {"Idempotency-Key": "killed"}
     assert not hasattr(queue_app.state, "resource_stores")
     queue_app.middleware_stack = None

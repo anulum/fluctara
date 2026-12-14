@@ -496,6 +496,7 @@ class TestServerLifecycle:
         )
         server.stop(timeout_s=0.3)
         assert server._proc.returncode == -9
+        server._proc.stdout.close()
         server.stop()
 
     def test_an_unstarted_server_has_no_pid_and_stops_quietly(self, tmp_path: Path) -> None:

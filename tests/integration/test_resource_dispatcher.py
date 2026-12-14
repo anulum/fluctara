@@ -460,6 +460,8 @@ time.sleep(120)
     finally:
         child.send_signal(signal.SIGKILL)
         assert child.wait(timeout=30) == -signal.SIGKILL
+        if child.stdout is not None:
+            child.stdout.close()
     recorder = Recorder()
     recorder.gate.set()
     dispatcher = _dispatcher(stores, recorder)
