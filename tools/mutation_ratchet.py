@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,34 +81,63 @@ def _rust_score(report: Mapping[str, object]) -> MutationScore:
 
 
 def _baseline_score(report: Mapping[str, object], language: str) -> MutationScore:
-    """Read the committed observed counts for one qualified language."""
+    """Read the committed observed counts for one qualified target."""
     counts = report.get(language)
     if not isinstance(counts, dict):
         raise ValueError(f"No mutation baseline for {language}")
     return MutationScore(_count(counts, "caught"), _count(counts, "viable"))
 
 
-def main() -> None:
-    """Enforce both mutation baselines and return a failing status on regression."""
+def _default_safety_rust_path(rust_outcomes: Path) -> Path:
+    """Locate the sibling safety-supervisor Cargo Mutants outcomes report."""
+    return rust_outcomes.parent.parent / "safety-mutants" / "mutants.out" / "outcomes.json"
+
+
+def _collect_observed(
+    baseline: Mapping[str, object],
+    python_report: Path,
+    rust_report: Path,
+    safety_rust_report: Path | None,
+) -> dict[str, MutationScore]:
+    """Read and score every mutation report required by the baseline."""
+    observed = {
+        "python": _python_score(_read_report(python_report)),
+        "rust": _rust_score(_read_report(rust_report)),
+    }
+    if "safety_rust" in baseline or safety_rust_report is not None:
+        safety_path = (
+            _default_safety_rust_path(rust_report)
+            if safety_rust_report is None
+            else safety_rust_report
+        )
+        observed["safety_rust"] = _rust_score(_read_report(safety_path))
+    return observed
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Enforce all mutation baselines and return a failing status on regression."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path, help="committed mutation counts")
     parser.add_argument("python", type=Path, help="Mutmut statistics JSON")
     parser.add_argument("rust", type=Path, help="Cargo Mutants outcomes JSON")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--safety-rust",
+        type=Path,
+        default=None,
+        help="Optional path to safety-supervisor Cargo Mutants outcomes JSON",
+    )
+    args = parser.parse_args(argv)
     try:
         baseline = _read_report(args.baseline)
-        observed = {
-            "python": _python_score(_read_report(args.python)),
-            "rust": _rust_score(_read_report(args.rust)),
-        }
-        for language, score in observed.items():
-            previous = _baseline_score(baseline, language)
+        observed = _collect_observed(baseline, args.python, args.rust, args.safety_rust)
+        for target, score in observed.items():
+            previous = _baseline_score(baseline, target)
             if not score.meets(previous):
                 raise ValueError(
-                    f"{language} mutation score {score.caught}/{score.viable} is below "
+                    f"{target} mutation score {score.caught}/{score.viable} is below "
                     f"the measured baseline {previous.caught}/{previous.viable}"
                 )
-            print(f"{language}: caught {score.caught}/{score.viable} viable mutants")
+            print(f"{target}: caught {score.caught}/{score.viable} viable mutants")
     except (OSError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 

@@ -1,10 +1,14 @@
 {
   "python": {
-    "caught": 6,
-    "viable": 6
+    "caught": 189,
+    "viable": 207
   },
   "rust": {
     "caught": 16,
     "viable": 17
+  },
+  "safety_rust": {
+    "caught": 87,
+    "viable": 154
   }
 }

@@ -255,8 +255,14 @@ forbidden_modules = ["fluctara.api", "fluctara.cli", "fluctara.db", "fluctara.se
 
 [tool.mutmut]
 source_paths = ["src"]
-only_mutate = ["src/fluctara/embed/contract.py"]
-pytest_add_cli_args_test_selection = ["tests/unit/test_embed_contract.py"]
+only_mutate = [
+    "src/fluctara/embed/contract.py",
+    "src/fluctara/safety/flight_recorder.py",
+]
+pytest_add_cli_args_test_selection = [
+    "tests/unit/test_embed_contract.py",
+    "tests/unit/test_safety_flight_chain.py",
+]
 
 [tool.mypy]
 # 3.12 so mypy accepts the PEP 695 `type` statements in modern numpy stubs; the

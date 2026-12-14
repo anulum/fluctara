@@ -83,7 +83,7 @@ jobs:
         run: |
           pip install --require-hashes -r requirements-ci-py3.12.txt -r requirements-ci-defensive-testing-py3.12.txt
           cargo install --locked cargo-mutants --version 27.1.0
-      - name: Test mutations in the embedded Python contract
+      - name: Test mutations in embedded and safety Python modules
         run: |
           mutmut run --max-children 2
           mutmut export-cicd-stats
@@ -93,6 +93,17 @@ jobs:
           result=0
           cargo mutants --in-place --cargo-arg=--locked --package fluctara-types \
             --file 'crates/fluctara-types/src/config.rs' --timeout 40 || result=$?
+          # Exit 2 reports surviving mutants. The ratchet scores them below.
+          if [[ "$result" != 0 && "$result" != 2 ]]; then
+            exit "$result"
+          fi
+      - name: Test mutations in the Rust physiological safety supervisor
+        working-directory: fluctara-rs
+        run: |
+          result=0
+          cargo mutants --in-place --cargo-arg=--locked --package fluctara-closedloop \
+            --file 'crates/fluctara-closedloop/src/safety_supervisor/mod.rs' \
+            --output safety-mutants --timeout 60 || result=$?
           # Exit 2 reports surviving mutants. The ratchet scores them below.
           if [[ "$result" != 0 && "$result" != 2 ]]; then
             exit "$result"
@@ -111,4 +122,6 @@ jobs:
             mutants/mutmut-cicd-stats.json
             fluctara-rs/mutants.out/outcomes.json
             fluctara-rs/mutants.out/missed.txt
+            fluctara-rs/safety-mutants/mutants.out/outcomes.json
+            fluctara-rs/safety-mutants/mutants.out/missed.txt
           retention-days: 14
