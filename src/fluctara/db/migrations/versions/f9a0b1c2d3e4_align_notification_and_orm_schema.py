@@ -14,6 +14,8 @@ Create Date: 2026-12-14
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -23,9 +25,29 @@ branch_labels = None
 depends_on = None
 
 
+def _create_table_if_absent(existing: set[str], name: str, *columns: sa.Column[Any]) -> None:
+    """Create ``name`` unless the application's own ``create_all`` already created it."""
+    if name not in existing:
+        op.create_table(name, *columns)
+
+
+def _add_column_if_absent(batch_op: Any, present: set[str], column: sa.Column[Any]) -> None:
+    """Add ``column`` unless the table already carries it."""
+    if column.name not in present:
+        batch_op.add_column(column)
+
+
 def upgrade() -> None:
-    """Create missing notification tables, add extended columns, and enforce non-null fields."""
-    op.create_table(
+    """Create missing notification tables, add extended columns, and enforce non-null fields.
+
+    The application creates every table its models register when it starts, so a database
+    that has served the application already holds ``notification_preferences`` and
+    ``notification_rules``. Each table, index and column is therefore created only when absent.
+    """
+    inspector = sa.inspect(op.get_bind())
+    existing_tables = set(inspector.get_table_names())
+    _create_table_if_absent(
+        existing_tables,
         "notification_preferences",
         sa.Column(
             "user_id",
@@ -61,7 +83,8 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
     )
-    op.create_table(
+    _create_table_if_absent(
+        existing_tables,
         "notification_rules",
         sa.Column("id", sa.String(length=16), primary_key=True, nullable=False),
         sa.Column(
@@ -90,38 +113,59 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
     )
-    op.create_index(
-        "ix_notification_rules_user_active",
-        "notification_rules",
-        ["user_id", "active"],
-        unique=False,
-    )
+    rule_indexes = {
+        index["name"] for index in sa.inspect(op.get_bind()).get_indexes("notification_rules")
+    }
+    if "ix_notification_rules_user_active" not in rule_indexes:
+        op.create_index(
+            "ix_notification_rules_user_active",
+            "notification_rules",
+            ["user_id", "active"],
+            unique=False,
+        )
+    notification_columns = {column["name"] for column in inspector.get_columns("notifications")}
 
     with op.batch_alter_table("notifications") as batch_op:
-        batch_op.add_column(
-            sa.Column("template_id", sa.String(length=128), nullable=False, server_default="")
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("template_id", sa.String(length=128), nullable=False, server_default=""),
         )
-        batch_op.add_column(
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
             sa.Column(
                 "channels_json",
                 sa.Text(),
                 nullable=False,
                 server_default='["in_app"]',
-            )
+            ),
         )
-        batch_op.add_column(
-            sa.Column("priority", sa.String(length=32), nullable=False, server_default="normal")
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("priority", sa.String(length=32), nullable=False, server_default="normal"),
         )
-        batch_op.add_column(
-            sa.Column("status", sa.String(length=32), nullable=False, server_default="delivered")
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("status", sa.String(length=32), nullable=False, server_default="delivered"),
         )
-        batch_op.add_column(
-            sa.Column("category", sa.String(length=64), nullable=False, server_default="system")
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("category", sa.String(length=64), nullable=False, server_default="system"),
         )
-        batch_op.add_column(
-            sa.Column("metadata_json", sa.Text(), nullable=False, server_default="{}")
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("metadata_json", sa.Text(), nullable=False, server_default="{}"),
         )
-        batch_op.add_column(sa.Column("dismissed_at", sa.DateTime(timezone=True), nullable=True))
+        _add_column_if_absent(
+            batch_op,
+            notification_columns,
+            sa.Column("dismissed_at", sa.DateTime(timezone=True), nullable=True),
+        )
 
     op.execute(
         "UPDATE generic_store "

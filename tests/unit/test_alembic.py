@@ -776,6 +776,50 @@ def test_notification_and_nullable_alignment_migration_round_trip() -> None:
         command.check(cfg)
 
 
+def test_notification_alignment_migration_runs_on_a_database_the_application_has_started_on() -> (
+    None
+):
+    """A served database already holds the tables the application created for its models.
+
+    ``init_db`` runs ``create_all`` at every start, so after the previous head a production
+    database has ``notification_preferences`` and ``notification_rules`` without any
+    migration having created them. The revision must still apply, add the columns that
+    ``create_all`` cannot add to an existing table, and leave nothing for a further migration.
+    """
+    from fluctara.db.models import Base
+
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-started-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "started.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "c3d4e5f6a7b9")
+
+        engine = create_engine(db_url)
+        Base.metadata.create_all(bind=engine)
+        started = inspect(engine)
+        assert {"notification_preferences", "notification_rules"} <= set(started.get_table_names())
+        assert "template_id" not in {c["name"] for c in started.get_columns("notifications")}
+        engine.dispose()
+
+        command.upgrade(cfg, "f9a0b1c2d3e4")
+
+        engine = create_engine(db_url)
+        migrated = inspect(engine)
+        columns = {c["name"] for c in migrated.get_columns("notifications")}
+        indexes = {i["name"] for i in migrated.get_indexes("notification_rules")}
+        engine.dispose()
+        assert {
+            "template_id",
+            "channels_json",
+            "priority",
+            "status",
+            "category",
+            "metadata_json",
+            "dismissed_at",
+        } <= columns
+        assert "ix_notification_rules_user_active" in indexes
+        command.check(cfg)
+
+
 def test_check_alembic_drift_cli_reports_clean_and_drifted_revisions(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
