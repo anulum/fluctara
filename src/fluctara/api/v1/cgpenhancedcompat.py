@@ -25,11 +25,12 @@ recommendations, and reference catalogues.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from enum import StrEnum
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 
@@ -42,6 +43,8 @@ router = APIRouter(prefix="/api/v2/cgp-enhanced", tags=["cgp-enhanced"])
 
 
 class Planet(StrEnum):
+    """Traditional planetary and luminary bodies supported by the CGP shim."""
+
     SUN = "sun"
     MOON = "moon"
     MERCURY = "mercury"
@@ -55,6 +58,8 @@ class Planet(StrEnum):
 
 
 class TransitAspect(StrEnum):
+    """Major and quincunx angular aspects supported by transit readings."""
+
     CONJUNCTION = "conjunction"
     SEXTILE = "sextile"
     SQUARE = "square"
@@ -64,6 +69,8 @@ class TransitAspect(StrEnum):
 
 
 class CCWRecommendation(StrEnum):
+    """Traditional session recommendation presets mapped from transit aspects."""
+
     DEEP_MEDITATION = "deep_meditation"
     ENERGIZING = "energizing"
     BALANCING = "balancing"
@@ -240,6 +247,7 @@ _CCW_TRANSIT_FREQUENCIES: dict[str, dict[str, Any]] = {
 
 
 def _aspect_to_recommendation(aspect: TransitAspect) -> CCWRecommendation:
+    """Map a validated transit aspect to its traditional session recommendation."""
     mapping = {
         TransitAspect.CONJUNCTION: CCWRecommendation.DEEP_MEDITATION,
         TransitAspect.SEXTILE: CCWRecommendation.CREATIVITY,
@@ -252,15 +260,17 @@ def _aspect_to_recommendation(aspect: TransitAspect) -> CCWRecommendation:
 
 
 def _parse_planet(value: str) -> Planet:
+    """Trim and resolve a case-insensitive planet identifier, or raise HTTP 400."""
     try:
-        return Planet(value.lower())
+        return Planet(value.strip().lower())
     except ValueError as exc:
         raise HTTPException(400, f"Invalid parameter: {value}") from exc
 
 
 def _parse_aspect(value: str) -> TransitAspect:
+    """Trim and resolve a case-insensitive transit aspect, or raise HTTP 400."""
     try:
-        return TransitAspect(value.lower())
+        return TransitAspect(value.strip().lower())
     except ValueError as exc:
         raise HTTPException(400, f"Invalid parameter: {value}") from exc
 
@@ -271,7 +281,11 @@ def _parse_aspect(value: str) -> TransitAspect:
 
 
 class DailyForecastRequest(BaseModel):
-    transits: list[dict[str, Any]] = Field(default_factory=list)
+    """Payload for traditional daily transit and retrograde forecast generation."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    transits: list[dict[str, JsonValue]] = Field(default_factory=list)
     current_retrogrades: list[str] | None = None
 
 
@@ -326,15 +340,15 @@ def get_retrograde_info(planet: str) -> dict[str, Any]:
     p = _parse_planet(planet)
     info = _RETROGRADE_INFO.get(p.value)
     if info is None:
-        raise HTTPException(404, f"No retrograde info for {planet}")
-    return {"planet": p.value, **info, "disclaimer": TRADITION_DISCLAIMER}
+        raise HTTPException(404, f"No retrograde info for {p.value}")
+    return {"planet": p.value, **deepcopy(info), "disclaimer": TRADITION_DISCLAIMER}
 
 
 @router.get("/retrogrades")
 def get_all_retrograde_info() -> dict[str, Any]:
     """Return every planet's traditional retrograde reading."""
     return {
-        "retrogrades": {p: dict(info) for p, info in _RETROGRADE_INFO.items()},
+        "retrogrades": deepcopy(_RETROGRADE_INFO),
         "disclaimer": TRADITION_DISCLAIMER,
     }
 
@@ -344,9 +358,13 @@ def generate_daily_forecast(request: DailyForecastRequest) -> dict[str, Any]:
     """Summarise the transits the caller supplied and the practice they suggest by tradition."""
     valid_retrogrades: list[str] = []
     if request.current_retrogrades is not None:
-        valid_retrogrades = [
-            r.lower() for r in request.current_retrogrades if r.lower() in {p.value for p in Planet}
-        ]
+        valid_retrogrades = list(
+            dict.fromkeys(
+                cleaned
+                for raw in request.current_retrogrades
+                if (cleaned := raw.strip().lower()) in _RETROGRADE_INFO
+            )
+        )
     transit_count = len(request.transits)
     return {
         "transit_count": transit_count,
@@ -392,16 +410,16 @@ def get_ccw_session_for_transit(
 @router.get("/ccw-frequencies")
 def get_all_ccw_frequencies() -> dict[str, Any]:
     """Return the entrainment frequency and preset offered for each recommendation."""
-    return {k: dict(v) for k, v in _CCW_TRANSIT_FREQUENCIES.items()}
+    return deepcopy(_CCW_TRANSIT_FREQUENCIES)
 
 
 @router.get("/aspect-properties")
 def get_aspect_properties() -> dict[str, Any]:
     """Return the traditional nature and keywords of each aspect."""
-    return {k: dict(v) for k, v in _ASPECT_PROPERTIES.items()}
+    return deepcopy(_ASPECT_PROPERTIES)
 
 
 @router.get("/planet-meanings")
 def get_planet_meanings() -> dict[str, Any]:
     """Return the traditional domain and keywords of each planet."""
-    return {k: dict(v) for k, v in _PLANET_MEANINGS.items()}
+    return deepcopy(_PLANET_MEANINGS)

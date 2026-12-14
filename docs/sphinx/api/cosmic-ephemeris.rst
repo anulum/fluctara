@@ -316,3 +316,18 @@ Solar day timing (``fluctara.cosmic.solar_day``)
 noon, sunset, daylight duration, and polar day/night regimes atop ``julian_day_ut`` using
 the Meeus / NOAA ``90.833°`` apparent horizon zenith equations, paired with DST-safe
 Kleitman 90-minute BRAC planning blocks in ``build_brac_ultradian_day``.
+
+Standalone CGP transit compatibility (``/api/v2/cgp-enhanced``)
+---------------------------------------------------------------
+
+``/api/v2/cgp-enhanced/*`` (``src/fluctara/api/v1/cgpenhancedcompat.py``) is a
+closed-form cultural-tradition compatibility surface carrying
+``TRADITION_DISCLAIMER``, with no ephemeris calculation or physiological claim.
+Planet (``sun`` to ``pluto``) and aspect (``conjunction``, ``sextile``, ``square``,
+``trine``, ``opposition``, ``quincunx``) path parameters are trimmed and matched
+case-insensitively, returning HTTP 400 when unrecognised and HTTP 404 on
+``/retrograde/sun`` and ``/retrograde/moon`` because luminaries have no retrograde
+catalogue entry. ``POST /api/v2/cgp-enhanced/daily-forecast`` forbids unknown
+fields, requires strict JSON types and finite ``transits`` values, and filters
+``current_retrogrades`` to deduplicated retrograde-capable planets (``mercury`` to
+``pluto``). Catalogue endpoints return detached deep copies of the static tables.

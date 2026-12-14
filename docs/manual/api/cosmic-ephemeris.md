@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — cosmic ephemeris API documentation
+-->
+
 # COSMIC Ephemeris
 
 Every chart, transit, return, lunation scan and realtime position in the COSMIC surfaces reads body positions from `fluctara.cosmic.ephemeris`. The positions are astronomy. What the product derives from them — signs, aspects, houses, dignities, entrainment or audio profiles — is cultural tradition or openly speculative, unvalidated exploration. It is never presented as evidence-based science and must not inform clinical decisions.
@@ -185,3 +195,17 @@ Production runs on the approximate model until an operator provisions the file. 
 ## Solar day timing (`fluctara.cosmic.solar_day`)
 
 `fluctara.cosmic.solar_day.compute_solar_day` computes apparent local sunrise, solar noon, sunset, daylight duration, and polar day/night regimes on top of `julian_day_ut` using the Meeus (*Astronomical Algorithms*, Ch. 15 & 25) / NOAA `90.833°` apparent horizon zenith equations. `build_brac_ultradian_day` pairs those daylight windows with DST-safe Kleitman 90-minute BRAC planning blocks.
+
+## Standalone CGP transit compatibility (`/api/v2/cgp-enhanced`)
+
+`/api/v2/cgp-enhanced/*` (`src/fluctara/api/v1/cgpenhancedcompat.py`) is a
+closed-form cultural-tradition compatibility surface carrying
+`TRADITION_DISCLAIMER`, with no ephemeris calculation or physiological claim.
+Planet (`sun` to `pluto`) and aspect (`conjunction`, `sextile`, `square`,
+`trine`, `opposition`, `quincunx`) path parameters are trimmed and matched
+case-insensitively, returning HTTP 400 when unrecognised and HTTP 404 on
+`/retrograde/sun` and `/retrograde/moon` because luminaries have no retrograde
+catalogue entry. `POST /api/v2/cgp-enhanced/daily-forecast` forbids unknown
+fields, requires strict JSON types and finite `transits` values, and filters
+`current_retrogrades` to deduplicated retrograde-capable planets (`mercury` to
+`pluto`). Catalogue endpoints return detached deep copies of the static tables.
