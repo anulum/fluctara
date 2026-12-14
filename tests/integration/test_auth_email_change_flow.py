@@ -129,7 +129,8 @@ def test_verified_change_suspends_operator_and_revokes_prior_session(
     ):
         pass
     assert denied_socket.value.code == 1008
-    stale_refresh = client.post("/api/v1/auth/refresh", cookies={"fl_refresh": old_refresh})
+    client.cookies.set("fl_refresh", old_refresh)
+    stale_refresh = client.post("/api/v1/auth/refresh")
     assert stale_refresh.status_code == 401
 
     login = client.post(
