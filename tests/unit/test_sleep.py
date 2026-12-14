@@ -5,6 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Test Sleep
+"""Unit tests for the in-memory SleepSuite reported-record facade."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from tests.unit._optional import must
 
 
 def test_start_sleep_session() -> None:
+    """Starting a sleep session creates a document with the target stage and awake default."""
     eng = SleepSuite()
     s = eng.start_sleep_session("n3")
     assert s.session_id
@@ -21,6 +23,7 @@ def test_start_sleep_session() -> None:
 
 
 def test_update_stage() -> None:
+    """Updating a stage records the editorial frequency and returns None for unknown IDs."""
     eng = SleepSuite()
     s = eng.start_sleep_session()
     result = eng.update_stage(s.session_id, "n2", duration_min=10.0)
@@ -31,6 +34,7 @@ def test_update_stage() -> None:
 
 
 def test_update_stage_deep_accumulates() -> None:
+    """Reported N3 and REM durations accumulate into their respective minute totals."""
     eng = SleepSuite()
     s = eng.start_sleep_session()
     eng.update_stage(s.session_id, "n3", duration_min=15.0)
@@ -41,6 +45,7 @@ def test_update_stage_deep_accumulates() -> None:
 
 
 def test_stop_sleep_session() -> None:
+    """Stopping a session freezes completion time with unknown score and user provenance."""
     eng = SleepSuite()
     s = eng.start_sleep_session()
     eng.update_stage(s.session_id, "n3", duration_min=30.0)
@@ -54,6 +59,7 @@ def test_stop_sleep_session() -> None:
 
 
 def test_get_sleep_session() -> None:
+    """Direct lookup returns the stored session snapshot and None when absent."""
     eng = SleepSuite()
     s = eng.start_sleep_session()
     result = eng.get_sleep_session(s.session_id)
@@ -63,6 +69,7 @@ def test_get_sleep_session() -> None:
 
 
 def test_list_sleep_sessions() -> None:
+    """Listing sleep sessions returns all started sessions for the suite."""
     eng = SleepSuite()
     eng.start_sleep_session()
     eng.start_sleep_session()
@@ -71,6 +78,7 @@ def test_list_sleep_sessions() -> None:
 
 
 def test_set_circadian_profile() -> None:
+    """Saving a circadian profile stores clocks while leaving hormone and light fields None."""
     eng = SleepSuite()
     p = eng.set_circadian_profile("u1", "early", "06:00", "22:00")
     assert p.user_id == "u1"
@@ -81,6 +89,7 @@ def test_set_circadian_profile() -> None:
 
 
 def test_get_circadian_profile() -> None:
+    """Reading a circadian profile returns the saved record and None for unknown users."""
     eng = SleepSuite()
     eng.set_circadian_profile("u1")
     result = eng.get_circadian_profile("u1")
@@ -89,6 +98,7 @@ def test_get_circadian_profile() -> None:
 
 
 def test_circadian_recommendation_morning() -> None:
+    """Morning civil hours map to the morning phase and editorial 18 Hz tone."""
     eng = SleepSuite()
     eng.set_circadian_profile("u1", wake_time="07:00", sleep_time="23:00")
     rec = eng.get_circadian_recommendation("u1", 8)
@@ -97,6 +107,7 @@ def test_circadian_recommendation_morning() -> None:
 
 
 def test_circadian_recommendation_night() -> None:
+    """Bedtime civil hours map to the night phase and editorial 2 Hz tone."""
     eng = SleepSuite()
     eng.set_circadian_profile("u1", wake_time="07:00", sleep_time="23:00")
     rec = eng.get_circadian_recommendation("u1", 23)
@@ -105,6 +116,7 @@ def test_circadian_recommendation_night() -> None:
 
 
 def test_start_dream_session() -> None:
+    """Starting a dream session stores the requested protocol and editorial target frequency."""
     eng = SleepSuite()
     d = eng.start_dream_session("lucid_induction")
     assert d.session_id
@@ -113,6 +125,7 @@ def test_start_dream_session() -> None:
 
 
 def test_send_lucidity_cue() -> None:
+    """Lucidity cue requests increment intent counters while reporting zero emitted output."""
     eng = SleepSuite()
     d = eng.start_dream_session()
     result = eng.send_lucidity_cue(d.session_id)
@@ -128,6 +141,7 @@ def test_send_lucidity_cue() -> None:
 
 
 def test_stop_dream_session() -> None:
+    """Stopping a dream session stores the caller report and returns None for unknown IDs."""
     eng = SleepSuite()
     d = eng.start_dream_session("dream_recall")
     stopped = eng.stop_dream_session(d.session_id, "I flew over mountains")
@@ -138,6 +152,7 @@ def test_stop_dream_session() -> None:
 
 
 def test_list_dream_sessions() -> None:
+    """Listing dream sessions returns every started dream journal record."""
     eng = SleepSuite()
     eng.start_dream_session("lucid_induction")
     eng.start_dream_session("nightmare_relief")

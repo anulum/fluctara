@@ -13,9 +13,10 @@ editorial tone choices and explicit unknown measurements, without output emissio
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypedDict
 
 from fluctara.sleep.observations import (
     STAGE_FREQUENCIES as STAGE_FREQUENCIES,
@@ -135,7 +136,7 @@ class SleepSuite:
         return self._records.get_sleep_session(session_id)
 
     def list_sleep_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        """List at most100 independent reported snapshots in reverse insertion order."""
+        """List at most 100 independent reported snapshots in reverse insertion order."""
         return self._records.list_sleep_sessions(limit)
 
     def set_circadian_profile(
@@ -172,8 +173,27 @@ class SleepSuite:
         return DreamSession(**record) if record is not None else None
 
     def list_dream_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
-        """List at most100 independent journal-intent snapshots, newest first."""
+        """List at most 100 independent journal-intent snapshots, newest first."""
         return self._records.list_dream_sessions(limit)
+
+
+class SessionAdjustment(TypedDict):
+    """Unqualified editorial session-intensity suggestion derived from running sleep deficit."""
+
+    intensity_factor: float
+    recommended_protocol: str | None
+    note: str
+
+
+def _finite_float(value: float, name: str) -> float:
+    """Reject booleans, non-numeric values, and non-finite floats before bounds checks."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a finite number")
+    numeric = float(value)
+    if not math.isfinite(numeric):
+        raise ValueError(f"{name} must be a finite number")
+    return numeric
 
 
 class SleepDebtTracker:
@@ -186,29 +206,73 @@ class SleepDebtTracker:
     """
 
     def __init__(self, target_hours: float = 8.0, decay_rate: float = 0.1) -> None:
-        """Choose an editorial target in hours; no sensor data is obtained."""
-        self.target_hours = target_hours
-        self.decay_rate = decay_rate
+        """Choose an editorial target in hours; no sensor data is obtained.
+
+        Parameters
+        ----------
+        target_hours : float, default=8.0
+            Positive finite daily sleep target in hours, bounded within ``(0, 24]``.
+        decay_rate : float, default=0.1
+            Finite editorial decay parameter within ``[0, 1]``.
+
+        Raises
+        ------
+        ValueError
+            If ``target_hours`` or ``decay_rate`` is a boolean, non-numeric,
+            non-finite, or outside its declared bounds.
+        """
+        checked_target = _finite_float(target_hours, "target_hours")
+        if not 0.0 < checked_target <= 24.0:
+            raise ValueError("target_hours must be within (0, 24]")
+        checked_decay = _finite_float(decay_rate, "decay_rate")
+        if not 0.0 <= checked_decay <= 1.0:
+            raise ValueError("decay_rate must be within [0, 1]")
+        self.target_hours = checked_target
+        self.decay_rate = checked_decay
         self._debt_hours: float = 0.0
         self._log: list[dict[str, float]] = []
 
     def log_sleep(self, hours: float) -> float:
-        """Record caller-reported hours and return the editorial running difference."""
-        deficit = self.target_hours - hours
-        self._debt_hours = max(0.0, self._debt_hours + deficit)
-        # Partial recovery: sleeping extra reduces debt with diminishing returns
-        if deficit < 0:
-            recovery = min(abs(deficit) * 0.7, self._debt_hours)
-            self._debt_hours -= recovery
-        self._log.append({"hours": hours, "debt_after": round(self._debt_hours, 2)})
-        return round(self._debt_hours, 2)
+        """Record caller-reported hours and return the editorial running difference.
+
+        Shortfall nights add ``target_hours - hours`` to the running deficit;
+        oversleep nights recover ``0.7`` times the surplus above ``target_hours``
+        down to a floor of ``0.0`` hours.
+
+        Parameters
+        ----------
+        hours : float
+            Finite caller-reported sleep duration within ``[0, 24]`` hours.
+
+        Returns
+        -------
+        float
+            Updated editorial running deficit in hours, rounded to two decimal places.
+
+        Raises
+        ------
+        ValueError
+            If ``hours`` is a boolean, non-numeric, non-finite, or outside ``[0, 24]``.
+        """
+        checked_hours = _finite_float(hours, "hours")
+        if not 0.0 <= checked_hours <= 24.0:
+            raise ValueError("hours must be within [0, 24]")
+        deficit = self.target_hours - checked_hours
+        if deficit >= 0.0:
+            self._debt_hours += deficit
+        else:
+            # Partial recovery: sleeping extra reduces debt with diminishing returns.
+            self._debt_hours = max(0.0, self._debt_hours + deficit * 0.7)
+        rounded = round(self._debt_hours, 2)
+        self._log.append({"hours": checked_hours, "debt_after": rounded})
+        return rounded
 
     @property
     def current_debt_hours(self) -> float:
         """Return the editorial running difference in hours, rounded to two places."""
         return round(self._debt_hours, 2)
 
-    def recommended_session_adjustment(self) -> dict[str, Any]:
+    def recommended_session_adjustment(self) -> SessionAdjustment:
         """Return unqualified editorial factors; this method does not control output."""
         if self._debt_hours > 10:
             return {

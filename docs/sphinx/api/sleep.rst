@@ -1,3 +1,11 @@
+.. SPDX-License-Identifier: AGPL-3.0-or-later
+.. Commercial license available
+.. © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+.. © Code 2020–2026 Miroslav Šotek. All rights reserved.
+.. ORCID: 0009-0009-3560-0851
+.. Contact: www.anulum.li | protoscience@anulum.li
+.. Fluctara — Sleep, circadian and dream protocols documentation
+
 Reported sleep, clock preferences and dream records
 ===================================================
 
@@ -271,3 +279,16 @@ decision), keeps open-loop cueing OFF by default unless
 explicitly opted in with sleep-disturbance warning acknowledgement (badged
 ``contested_research``), and seals TMR plans and morning recall logs at rest in
 :class:`fluctara.sleep.orm_store.ORMSleepStore`.
+
+Python API
+----------
+
+``SleepSuite`` exposes the direct in-memory reported-record facade over the
+same contracts as ``ORMSleepStore``. ``SleepDebtTracker`` enforces finite
+non-boolean bounds (``target_hours`` in ``(0, 24]``, ``decay_rate`` in
+``[0, 1]``, and reported ``hours`` in ``[0, 24]``), adds daily shortfalls
+directly, and applies ``0.7`` diminishing-returns recovery to oversleep
+surpluses down to a ``0.0`` floor.
+
+.. automodule:: fluctara.sleep.suite
+   :members:

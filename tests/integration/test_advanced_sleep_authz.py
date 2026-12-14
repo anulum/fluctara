@@ -45,15 +45,19 @@ _ROUTES = [
 
 @pytest.fixture(scope="module")
 def anon() -> TestClient:
+    """Return an unauthenticated TestClient with no Authorization header."""
     # A bare client with no Authorization header — unlike the shared ``client``
     # fixture, which injects a bearer token.
     return TestClient(create_app())
 
 
 class TestUnauthenticated:
+    """Anonymous rejection matrix for all /api/v3/advanced-sleep routes."""
+
     @pytest.mark.parametrize(("method", "path", "kwargs"), _ROUTES)
     def test_anonymous_is_rejected(
         self, anon: TestClient, method: str, path: str, kwargs: dict[str, Any]
     ) -> None:
+        """Every advanced-sleep endpoint refuses unauthenticated requests with 401."""
         response = anon.request(method.upper(), f"{_BASE}{path}", **kwargs)
         assert response.status_code == 401, f"{method} {path} -> {response.status_code}"

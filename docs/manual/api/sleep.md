@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Sleep, circadian and dream protocols documentation
+-->
+
 # Reported sleep, clock preferences and dream records
 
 **Module:** `src/fluctara/api/v1/sleep.py` **Prefix:** `/api/v1/sleep`
@@ -142,6 +152,24 @@ Shared projections and input contracts live in `sleep/observations.py`; explicit
 clock-only rules in `sleep/clock_rules.py`. The direct memory facade and SQL API
 share the same recording semantics. This repair requires no stored-data migration.
 
+## Unified causal sleep cue gate and ONNX weight verification
+
+`fluctara.sleep.sleep_gate` wraps the native Rust `SleepCueGate`
+(`fluctara_closedloop::sleep_gate`) and fail-closed ONNX SHA-256
+verification helpers (`fluctara_onnx`):
+
+- `UnifiedSleepCueGate` enforces sustained `0.5–4.0 Hz` delta/total
+  ratio and slow-wave RMS entry hysteresis (`60 s` default) before
+  admitting overnight cues, and enforces an immediate `30 s` cooldown
+  veto upon `8–13 Hz` alpha bursts, `18–30 Hz` high-beta arousals,
+  dynamic IMU motion, or non-finite samples.
+- `verify_onnx_model_sha256` and `resolve_biosignal_backend` refuse
+  unpinned or tampered ONNX weights fail-closed while falling back to the
+  deterministic rule-based DSP gate when no ONNX model is configured.
+- All outputs carry an explicit non-clinical scope boundary: they are
+  deterministic cue-safety gating signals, not clinical polysomnography
+  or medical sleep staging.
+
 ## Sleep audio synthesis and 24-hour Targeted Memory Reactivation (TMR)
 
 `POST /api/v1/sleep/audio/render` streams bounded phase-continuous 16-bit stereo WAV
@@ -170,3 +198,13 @@ explicit opt-in and acknowledgement of the sleep-disturbance warning, and carrie
 `contested_research` evidence badge. TMR plans and morning recall logs are stored sealed
 at rest in `ORMSleepStore` (`GenericStore`) and follow owner-scoped privacy export and
 erasure.
+
+## Python API
+
+`SleepSuite` exposes the direct in-memory reported-record facade over the same
+contracts as `ORMSleepStore`. `SleepDebtTracker` enforces finite non-boolean
+bounds (`target_hours` in `(0, 24]`, `decay_rate` in `[0, 1]`, and reported
+`hours` in `[0, 24]`), adds daily shortfalls directly, and applies `0.7`
+diminishing-returns recovery to oversleep surpluses down to a `0.0` floor.
+
+::: fluctara.sleep.suite

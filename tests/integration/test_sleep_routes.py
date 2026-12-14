@@ -12,7 +12,7 @@ The per-user owner confinement of sleep sessions and dream sessions (start/stop/
 stage/list, foreign id -> 404) is pinned in
 ``tests/integration/test_byid_owner_authz.py``. This file pins the residual
 caller-scoped circadian surface and the static stage catalogue those leave
-uncovered (no mocks; the routes run the real ORM sleep store on an isolated
+uncovered (zero test doubles; the routes run the real ORM sleep store on an isolated
 in-memory database): the circadian profile round-trip (null before set; no invented
 hormone, light or nap measurements after), the time-of-day recommendation, the sleep
 -stage frequency catalogue, and the auth contract (non-exempt prefix -> 401
@@ -47,6 +47,7 @@ _TestSession = sessionmaker(bind=_test_engine, autoflush=False, expire_on_commit
 
 
 def _override_get_db() -> Iterator[Any]:
+    """Yield an isolated in-memory SQLite session for each FastAPI request."""
     db = _TestSession()
     try:
         yield db
@@ -60,6 +61,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 @pytest.fixture(autouse=True)
 def _fresh_db() -> Iterator[None]:
+    """Reset the in-memory ORM schema before each test case."""
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
@@ -67,17 +69,22 @@ def _fresh_db() -> Iterator[None]:
 
 @pytest.fixture
 def app() -> FastAPI:
+    """Return the shared FastAPI test application with isolated DB overrides."""
     return _app
 
 
 def _as(user_id: str = "sleep-user") -> TestClient:
+    """Build an authenticated TestClient bearing a token for ``user_id``."""
     c = TestClient(_app)
     c.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return c
 
 
 class TestStageCatalogue:
+    """Contract tests for the static sleep-stage editorial frequency catalogue."""
+
     def test_stages_reference(self, app: FastAPI) -> None:
+        """GET /api/v1/sleep/stages returns non-empty stages with low_hz and high_hz bounds."""
         stages = _as().get(f"{_BASE}/stages").json()["stages"]
         assert stages
         sample = next(iter(stages.values()))
@@ -85,7 +92,10 @@ class TestStageCatalogue:
 
 
 class TestCircadian:
+    """Contract tests for caller-scoped circadian profile and hour recommendations."""
+
     def test_profile_round_trip(self, app: FastAPI) -> None:
+        """Circadian profile reads null before creation and persists declared clocks afterwards."""
         cm = _as("alice")
         # No profile yet -> read returns null.
         assert cm.get(f"{_BASE}/circadian").json() is None
@@ -103,6 +113,7 @@ class TestCircadian:
         assert stored["wake_time"] == "07:00"
 
     def test_recommendation_by_hour(self, app: FastAPI) -> None:
+        """Circadian recommendations map midday and small hours to editorial phases."""
         cm = _as("bob")
         # Default hour 12 with a 07:00 wake time -> the midday productivity block.
         midday = cm.get(f"{_BASE}/circadian/recommend").json()
@@ -117,7 +128,10 @@ class TestCircadian:
 
 
 class TestAuthContract:
+    """Authentication enforcement checks for the /api/v1/sleep surface."""
+
     def test_surface_requires_authentication(self) -> None:
+        """Anonymous requests to stage and circadian endpoints fail with 401."""
         anon = TestClient(_app)
         assert anon.get(f"{_BASE}/stages").status_code == 401
         assert anon.get(f"{_BASE}/circadian").status_code == 401
