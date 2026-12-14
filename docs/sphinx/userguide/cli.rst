@@ -497,3 +497,17 @@ and skips missing records and records belonging to another partner. Keep
 the response private because it contains webhook signing secrets. The
 Python integration hub returns independent partner and webhook snapshots.
 Editing a returned event list leaves the subscription unchanged.
+
+The ``/api/v1/hub`` operator routes reject unknown fields, non-string values,
+ASCII control characters, and blank tokens with HTTP 422 before changing
+stored partners or webhook rosters. ``POST /api/v1/hub/partners`` requires a
+non-blank ``name``, a whitespace-free ``tier`` token (default ``sandbox``;
+unrecognised tiers default to 100 requests per hour), and either an empty
+``contact_email`` or a ``local@domain`` address without spaces.
+``POST /api/v1/hub/webhooks`` requires a whitespace-free ``partner_id``, an
+``http`` or ``https`` callback ``url`` with an explicit hostname, and a list of
+whitespace-free event tokens (which may be empty). Path identifiers
+(``partner_id``, ``webhook_id``, ``template_id``), the ``tier`` query parameter on
+``PATCH /api/v1/hub/partners/{partner_id}/tier``, and an explicitly supplied
+``category`` filter on ``GET /api/v1/hub/templates`` must likewise be non-blank
+tokens without spaces or control characters.
