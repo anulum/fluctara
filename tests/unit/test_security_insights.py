@@ -367,7 +367,7 @@ def test_the_record_agrees_with_the_package_and_citation_metadata() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
     repository = record["repository"]
-    assert repository["license"]["expression"] == project["license"]["text"] == citation["license"]
+    assert repository["license"]["expression"] == project["license"] == citation["license"]
     assert repository["release"]["license"] == repository["license"]
     listed = record["project"]["repositories"][0]["url"]
     assert repository["url"] == citation["repository-code"] == listed
