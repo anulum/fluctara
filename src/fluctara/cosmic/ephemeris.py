@@ -56,6 +56,7 @@ import importlib
 import logging
 import math
 import os
+import weakref
 from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -631,10 +632,17 @@ class SpkEphemeris:
         self.path = path
         self._timescale: Any = api.load.timescale(builtin=True)
         self._kernel: Any = api.load_file(str(path))
+        # The kernel keeps the file open for as long as it is read. Close it when this
+        # object goes, including when the process-wide cache that holds it is cleared.
+        self._closer = weakref.finalize(self, self._kernel.close)
         self._earth: Any = self._kernel["earth"]
         self._targets: dict[str, Any] = {
             body: self._kernel[target] for body, target in _SPK_TARGETS.items()
         }
+
+    def close(self) -> None:
+        """Close the ephemeris file. The object cannot serve positions afterwards."""
+        self._closer()
 
     def longitudes(self, jds_ut: Sequence[float]) -> dict[str, list[float]]:
         """Apparent longitudes of date per body for each UTC Julian day.

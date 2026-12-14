@@ -16,6 +16,7 @@ model, rounded up; they are what the module docstring promises, not a target to 
 
 from __future__ import annotations
 
+import gc
 import importlib
 import json
 import logging
@@ -451,6 +452,37 @@ def test_configured_file_serves_series_inside_coverage(monkeypatch: pytest.Monke
     assert series.extrapolated == ()
     outside = eph.body_states([datetime(2026, 3, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)])
     assert outside.source is eph.EphemerisSource.APPROXIMATE
+
+
+def test_closing_the_reader_closes_its_kernel_file() -> None:
+    """``close()`` releases the JPL file at once and may be called again."""
+    reader = eph.SpkEphemeris(_KERNEL)
+    kernel_file = reader._kernel.spk.daf.file
+    assert not kernel_file.closed
+    reader.close()
+    assert kernel_file.closed
+    reader.close()
+
+
+def test_a_dropped_reader_closes_its_kernel_file() -> None:
+    """A reader that is no longer referenced does not leave its file to the collector."""
+    reader = eph.SpkEphemeris(_KERNEL)
+    kernel_file = reader._kernel.spk.daf.file
+    del reader
+    gc.collect()
+    assert kernel_file.closed
+
+
+def test_clearing_the_cache_closes_the_configured_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dropping the process-wide reader, as the tests and a reconfiguration do, closes it."""
+    _configure(monkeypatch, **{eph.EPHEMERIS_PATH_ENV: str(_KERNEL)})
+    reader = eph.spk_ephemeris()
+    assert reader is not None
+    kernel_file = reader._kernel.spk.daf.file
+    del reader
+    eph.spk_ephemeris.cache_clear()
+    gc.collect()
+    assert kernel_file.closed
 
 
 def test_unusable_file_is_logged_once(
