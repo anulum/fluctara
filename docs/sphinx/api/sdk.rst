@@ -45,12 +45,12 @@ the application database:
 SDK Admin
 ~~~~~~~~~
 
-In SDK Admin, enter the organization name and contact email, select a
+In SDK Admin, enter the organisation name and contact email, select a
 license tier and choose Register. Each card shows the saved name, contact
-and organization ID. Open Change license on the intended card, select the
+and organisation ID. Open Change license on the intended card, select the
 new tier and acknowledge that replacement immediately invalidates the
 current key. Even choosing the same tier rotates the key. The panel keeps
-keys out of the page. If a save cannot be confirmed, check the organization
+keys out of the page. If a save cannot be confirmed, check the organisation
 and its license before trying again.
 
 For ``POST /organizations``, send ``name``, ``contact_email``, optional
