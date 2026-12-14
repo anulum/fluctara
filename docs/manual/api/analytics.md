@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — analytics and reporting API documentation
+-->
+
 # Analytics, Reporting & Data Collection
 
 Session analytics, assessment logs, reporting and data collection.
@@ -108,27 +118,27 @@ returns 404. Parameters below are query parameters except for biofeedback.
 
 **Module:** `src/fluctara/api/v1/reporting.py` **Prefix:** `/api/v1/reporting`
 
-Generate, schedule, and submit compliance reports. Supports multi-tenant operation with per-tenant report isolation. All endpoints are backed by the `ORMReportStore`.
+Record owner-scoped report requests, schedules, and regulatory submissions backed by `ORMReportStore`. No report document is compiled and no compliance rule is evaluated on these endpoints: each report record carries `status: "requested"` and `content_status: "not_generated"`, and `tenant_id` acts only as a free-text label filter within the authenticated caller's own records.
 
 ### REST Endpoints
 
 | Method | Path                                  | Request Model       | Description                                                                                                                                                                     |
 |--------|---------------------------------------|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| GET    | `/types`                              | ---                 | List available report types (e.g. `"clinical_outcomes"`, `"compliance_audit"`, `"usage_summary"`).                                                                              |
-| POST   | `/reports`                            | `ReportRequest`     | Generate a report. Specify `report_type`, optional `title`, `tenant_id`, and `metadata` dict.                                                                                   |
-| GET    | `/reports`                            | Query params        | List reports, optionally filtered by `tenant_id`. `limit` controls pagination (default 20).                                                                                     |
+| GET    | `/types`                              | ---                 | List available report types (`"summary"`, `"compliance"`, `"clinical"`, `"operational"`).                                                                                       |
+| POST   | `/reports`                            | `ReportRequest`     | Record an owner-scoped report request (`status: "requested"`, `content_status: "not_generated"`, no export unit charged). Specify `report_type`, optional `title`, `tenant_id`, and `metadata` dict. |
+| GET    | `/reports`                            | Query params        | List reports owned by the caller, optionally filtered by `tenant_id`. `limit` controls pagination (1–500, default 20).                                                          |
 | GET    | `/reports/{report_id}`                | ---                 | Retrieve a single report by ID. 404 if not found.                                                                                                                               |
 | POST   | `/schedules`                          | `ScheduleRequest`   | Create a recurring report schedule. Specify `report_type`, `frequency` (e.g. `"daily"`, `"weekly"`, `"monthly"`), and `tenant_id`.                                              |
 | GET    | `/schedules`                          | Query params        | List report schedules, optionally filtered by `tenant_id`.                                                                                                                      |
 | GET    | `/schedules/{schedule_id}`            | ---                 | Retrieve a single schedule by ID. 404 if not found.                                                                                                                             |
 | PATCH  | `/schedules/{schedule_id}/toggle`     | ---                 | Toggle a schedule between active and paused. 404 if not found.                                                                                                                  |
 | DELETE | `/schedules/{schedule_id}`            | ---                 | Delete a report schedule. 404 if not found.                                                                                                                                     |
-| POST   | `/submissions`                        | `SubmissionRequest` | Create a regulatory submission record for a generated report. Specify `report_id`, `authority` (e.g. `"FDA"`, `"EMA"`), and optional `notes`. 404 if the report does not exist. |
+| POST   | `/submissions`                        | `SubmissionRequest` | Create a regulatory submission record for an owned report. Specify `report_id`, `authority` (e.g. `"FDA"`, `"EMA"`), and optional `notes`. 404 if the report does not exist.    |
 | POST   | `/submissions/{submission_id}/submit` | ---                 | Mark a submission as officially submitted. 404 if not found.                                                                                                                    |
-| PATCH  | `/submissions/{submission_id}/status` | Query params        | Update submission status (e.g. `"under_review"`, `"accepted"`, `"rejected"`). Pass `status` as a query parameter. 404 if not found.                                             |
+| PATCH  | `/submissions/{submission_id}/status` | Query params        | Update submission status (e.g. `"under_review"`, `"approved"`, `"rejected"`). Pass `status` as a query parameter. 404 if not found.                                             |
 | GET    | `/submissions`                        | Query params        | List submissions, optionally filtered by `report_id`.                                                                                                                           |
 | GET    | `/submissions/{submission_id}`        | ---                 | Retrieve a single submission by ID. 404 if not found.                                                                                                                           |
-| GET    | `/dashboard`                          | Query params        | Aggregate dashboard metrics for a `tenant_id`. Returns report counts, schedule status, and submission pipeline statistics.                                                      |
+| GET    | `/dashboard`                          | Query params        | Count caller-scoped reports (`total_reports`, `tenant_id`), optionally filtered by `tenant_id`.                                                                                 |
 
 ### Request Models
 
@@ -136,7 +146,7 @@ Generate, schedule, and submit compliance reports. Supports multi-tenant operati
 
 ``` json
 {
-  "report_type": "clinical_outcomes",
+  "report_type": "compliance",
   "title": "Q1 2026 Outcomes",
   "tenant_id": "clinic_north",
   "metadata": {"quarter": "Q1", "year": 2026}
@@ -147,7 +157,7 @@ Generate, schedule, and submit compliance reports. Supports multi-tenant operati
 
 ``` json
 {
-  "report_type": "usage_summary",
+  "report_type": "operational",
   "frequency": "weekly",
   "tenant_id": "clinic_north"
 }
@@ -236,5 +246,10 @@ Quoted scores or ratings and boolean values in numeric fields return 422.
 | Analytics ORM engine       | `src/fluctara/analytics/orm_engine.py`     |
 | Reporting routes           | `src/fluctara/api/v1/reporting.py`         |
 | Reporting ORM engine       | `src/fluctara/reporting/orm_reports.py`    |
+| Reporting reference suite  | `src/fluctara/reporting/suite.py`          |
 | Data collection routes     | `src/fluctara/api/v1/datacollection.py`    |
 | Data collection ORM engine | `src/fluctara/datacollection/orm_store.py` |
+
+## Reference Reporting Suite
+
+`fluctara.reporting.suite` provides the standalone, non-persistent `ReportingSuite` reference model (not wired to `/api/v1/reporting`, which uses `ORMReportStore`). It lists unevaluated rule checklists (`passed=None` with `NOT_EVALUATED_REASON`) for `soc2`, `hipaa`, `gdpr`, `data_residency`, and `custom` reports, returns detached deep copies from `generate_report()`, `create_schedule()`, and `create_submission()`, rejects boolean limits in `list_reports()`, requires non-blank `tenant_id` on schedules and non-blank `authority` on submissions, refuses resubmission of decided (`approved`/`rejected`) submissions, and maintains consistent `submitted_at`/`response_at` timestamps across status transitions.
