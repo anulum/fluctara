@@ -301,13 +301,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
                 raise FederatedRefusal("round is already aggregated")
             if not data["submissions"]:
                 return None
-            remaining = active.copy()
-            subs = []
-            for sub in data["submissions"]:
-                pid = sub["participant_id"]
-                if pid in remaining:
-                    remaining.remove(pid)
-                    subs.append(sub)
+            subs = _first_active_updates(data["submissions"], active)
             if len(subs) < quorum:
                 raise FederatedRefusal(
                     f"round has {len(subs)} updates from active members; aggregation needs {quorum}"
@@ -315,13 +309,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
             dim = len(subs[0]["weights"])
             if not dim or any(len(sub["weights"]) != dim for sub in subs):
                 raise FederatedRefusal("round contains inconsistent weight dimensions")
-            sample_weights = [s["num_samples"] for s in subs]
-            if any(type(n) is not int or not 0 <= n < 2**63 for n in sample_weights):
-                raise FederatedRefusal("round contains an invalid sample count")
-            total_samples = sum(sample_weights)
-            if not total_samples:
-                sample_weights = [1] * len(subs)
-                total_samples = len(subs)
+            sample_weights, total_samples = _sample_weights(subs)
             columns = zip(*(sub["weights"] for sub in subs), strict=True)
             data["global_weights"] = [
                 _weighted_mean(column, sample_weights, total_samples) for column in columns
@@ -335,6 +323,37 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         """The rounds among ``round_ids`` that exist, in the given order."""
         rounds = (self._load("round", rid) for rid in round_ids)
         return [r for r in rounds if r is not None]
+
+
+def _first_active_updates(
+    submissions: list[dict[str, Any]], active: set[str]
+) -> list[dict[str, Any]]:
+    """The first stored update of each active member, in submission order."""
+    remaining = active.copy()
+    selected = []
+    for submission in submissions:
+        participant = submission["participant_id"]
+        if participant in remaining:
+            remaining.remove(participant)
+            selected.append(submission)
+    return selected
+
+
+def _sample_weights(submissions: list[dict[str, Any]]) -> tuple[list[int], int]:
+    """Sample counts and their total; equal weights when no member reports a sample.
+
+    Raises
+    ------
+    FederatedRefusal
+        A count is not an integer in the signed 64-bit non-negative range.
+    """
+    counts = [submission["num_samples"] for submission in submissions]
+    if any(type(count) is not int or not 0 <= count < 2**63 for count in counts):
+        raise FederatedRefusal("round contains an invalid sample count")
+    total = sum(counts)
+    if not total:
+        return [1] * len(submissions), len(submissions)
+    return counts, total
 
 
 def _weighted_mean(column: tuple[float, ...], counts: list[int], total: int) -> float:
