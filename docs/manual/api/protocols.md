@@ -26,8 +26,19 @@ For the underlying clinical evidence and protocol design rationale, see [Clinica
 | POST   | `/vagus/generate`             | `VagusRequest`        | Queued. WAV of the mode's rhythm on a `carrier_hz` tone (default 432 Hz), amplitude-modulated or binaural, peaking at `intensity`. The result names its carrier and delivered level like `/gamma/generate`. |
 | POST   | `/hrv/generate`               | `HRVRequest`          | Queued. Mono WAV breathing pacer gliding 300–400 Hz once per breath at `breathing_rate` breaths/min.                                                                     |
 | POST   | `/tinnitus/generate`          | `TinnitusRequest`     | Queued. Mono WAV of notched pink noise, pink masking noise, residual-inhibition bursts or brown noise.                                                                    |
-| GET    | `/info/{protocol_type}`       | —                     | Retrieve protocol metadata: description, parameters, clinical references, and default configuration for the given type.                                                   |
+| GET    | `/info/{protocol_type}`       | —                     | Retrieve protocol metadata (`name`, `duration_minutes`, clinical `references`, and protocol-specific fields) for all eight built-in protocol types. Unknown types return HTTP 404. |
 | GET    | `/types`                      | —                     | List all available protocol types: `gamma`, `vagus`, `hrv`, `tinnitus`, `iaf`, `theta_gamma`, `ans`, `breath_pacer`.                                                      |
+| GET    | `/templates`                  | —                     | List all built-in phase-scheduled protocol templates with their canonical `template_sha256` digests. |
+| GET    | `/templates/categories`       | —                     | List protocol template categories and counts. |
+| GET    | `/templates/popular`          | —                     | List the most popular protocol templates (`limit` query parameter 1–50, default 10; values outside 1–50 return HTTP 422). |
+| GET    | `/templates/search`           | —                     | Search protocol templates with a non-blank query `q` (1–128 characters; empty or whitespace-only queries return HTTP 422). |
+| GET    | `/templates/category/{category}` | —                  | List protocol templates in one category (unknown category returns HTTP 404). |
+| GET    | `/templates/{protocol_id}`    | —                     | Fetch one protocol template by identifier with its `template_sha256` digest (unknown identifier returns HTTP 404). |
+| POST   | `/templates/{protocol_id}/audio` | `TemplateAudioBody` | Queued. Stream a phase-scheduled WAV render of the named template (`extra="forbid"`, unknown identifier returns HTTP 404 before admission). |
+| POST   | `/templates/{protocol_id}/session/start` | —          | Start a persisted, owner-scoped guided template session (`POST /session/start/{protocol_id}` is the standalone alias; unknown template returns HTTP 404). |
+| GET    | `/session/{session_id}`       | —                     | Return the caller's own guided template session state (`GET /templates/session/{session_id}` alias; unknown or foreign sessions return HTTP 404). |
+| POST   | `/session/{session_id}/next`  | —                     | Advance the caller's own guided template session to its next phase (`POST /templates/session/{session_id}/next` alias; unknown or foreign sessions return HTTP 404). |
+| POST   | `/session/{session_id}/stop`  | —                     | Stop the caller's own guided template session (`POST /templates/session/{session_id}/stop` alias; unknown or foreign sessions return HTTP 404). |
 | POST   | `/iaf/estimate`               | `IAFEstimateRequest`  | Estimate individual alpha frequency from age and traits. Returns `iaf_hz`, personalised band boundaries, and an entrainment recommendation for the given cognitive state. |
 | POST   | `/iaf/from-eeg`               | `IAFFromEEGRequest`   | Detect IAF from a raw EEG signal of 1–65 536 finite numeric samples with `sample_rate` above 0 and at most 100 000 Hz (default 256 Hz; booleans, empty/oversized signals, or out-of-range rates are 422, since 2026-11-24): the alpha peak above the 1/f background (see Clinical Protocols → IAF). Returns `iaf_hz`, bands, and confidence. Keeps nothing; the recording is biometric, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-21). |
 | POST   | `/theta-gamma/pac`            | `PACRequest`          | Measure phase-amplitude coupling (PAC) between theta phase and gamma amplitude via the scale-invariant Tort et al. (2010) 18-bin KL-divergence Modulation Index (`modulation_index` and `coupling_strength` in `[0, 1]`, rounded to 6 decimals) alongside raw Canolty et al. (2006) Mean Vector Length (`raw_mvl`) in an EEG signal of 1–65 536 finite numeric samples with `sample_rate` above 0 and at most 100 000 Hz and `theta_hz`, `gamma_hz`, `bandwidth` (theta half-width, default `2.0` Hz), and optional `gamma_bandwidth` (amplitude half-width, default `theta_hz + 4.0` Hz so `gamma_hz ± theta_hz` modulation sidebands stay inside the band; explicit values `<= theta_hz` are refused with 422) above 0 and at most 50 000 Hz (booleans or out-of-range values are 422, since 2026-11-24). Finite-length uncoupled noise carries a small positive bias (at `n = 1024` samples, white-noise median MI ≈ `0.0014`, 95th percentile ≈ `0.0027`; at `n = 4096`, median ≈ `0.0004`, 95th percentile ≈ `0.0006`), so values near `0.001` on short windows should not be treated as coupling without a longer window or surrogate control. Signed in; the signal is a reading, so it needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-22). |
@@ -127,7 +138,7 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
 }
 ```
 
-`age` must be 5–100. `cognitive_state` accepts `resting`, `focused`, `relaxed`, `meditative`.
+`age` must be a strict integer from 5 to 100, `meditation_experience` must be a strict boolean, and unknown fields are rejected with HTTP 422 (`extra="forbid"`). `cognitive_state` (1–64 characters, default `resting`, which yields `"recommendation": null`) returns a target recommendation for `relaxation`, `meditation`, `focus`, `creativity`, `sleep`, and `memory`.
 
 **IAFFromEEGRequest:**
 
@@ -137,6 +148,8 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
   "sample_rate": 256.0
 }
 ```
+
+Unknown fields are rejected with HTTP 422 (`extra="forbid"`).
 
 **PACRequest:**
 
@@ -151,7 +164,7 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
 }
 ```
 
-`gamma_bandwidth` is optional and defaults to `theta_hz + 4.0` Hz so amplitude modulation sidebands at `gamma_hz ± theta_hz` remain inside the gamma band while theta stays at `theta_hz ± bandwidth`. Explicit `gamma_bandwidth <= theta_hz` is refused with HTTP 422.
+`gamma_bandwidth` is optional and defaults to `theta_hz + 4.0` Hz so amplitude modulation sidebands at `gamma_hz ± theta_hz` remain inside the gamma band while theta stays at `theta_hz ± bandwidth`. Explicit `gamma_bandwidth <= theta_hz` and unknown fields (`extra="forbid"`) are refused with HTTP 422.
 
 **ANSSelectRequest:**
 
@@ -165,14 +178,17 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
 }
 ```
 
+`rmssd_ms`, `sdnn_ms`, `lf_power`, and `hf_power` must be finite non-negative JSON numbers (`>= 0`, rejecting booleans and numeric strings), `goal` must be a non-empty string (1–64 characters), and unknown fields are rejected with HTTP 422 (`extra="forbid"`).
+
 **BreathStartRequest:**
 
 ``` json
 {
-  "pattern": "coherence",
-  "user_id": "anonymous"
+  "pattern": "coherence"
 }
 ```
+
+Caller identity is bound from the bearer token rather than the request body. `pattern` must be one of `coherence`, `box`, `relaxation_478`, or `physiological_sigh`; unknown patterns or extra fields return HTTP 422 (`BreathHRVRequest` likewise requires a strict positive finite `ibi_ms` with `extra="forbid"`).
 
 **SessionStartRequest:**
 
@@ -182,6 +198,8 @@ These routes produce sound; they make no clinical-outcome claim. Their signals f
   "config": {"carrier_frequency": 300.0}
 }
 ```
+
+`protocol_type` must be one of the eight built-in protocol types listed by `GET /types`, `config` accepts optional finite JSON key-value settings, and unknown fields are rejected with HTTP 422 (`extra="forbid"`). The four `/…/generate` models (`GammaRequest`, `VagusRequest`, `HRVRequest`, `TinnitusRequest`) and `TemplateAudioBody` also enforce `extra="forbid"` (and strict boolean `include_binaural` on `GammaRequest`).
 
 ## Breath pacer: HRV coherence
 

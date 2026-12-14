@@ -15,10 +15,21 @@ queue and return a 44.1 kHz WAV rendered block by block
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from copy import deepcopy
+from typing import Annotated, Any, Literal, Protocol
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
 
 from fluctara.api.v1.audio_accounting import AudioResourceRoute
 from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated_output_bytes
@@ -30,25 +41,117 @@ from fluctara.audio.rhythm_delivery import CARRIER_MAX_HZ, CARRIER_MIN_HZ, DEFAU
 from fluctara.db.deps import Session, get_db
 from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL, WITHDRAWN_TINNITUS_MODE
 
-if TYPE_CHECKING:
-    from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
-    from fluctara.protocols.template_persistence import PersistedTemplateSessions
-
 router = APIRouter(prefix="/api/v1/protocols", tags=["protocols"])
 
 #: Sample rate of every generated protocol render.
 GENERATOR_SAMPLE_RATE = 44_100
 #: Longest admitted generated render, matching the other queued audio generators.
 MAX_GENERATE_SECONDS = 3600.0
+#: Ordered built-in clinical protocol identifiers advertised by ``GET /types``.
+BUILTIN_PROTOCOL_TYPES: tuple[str, ...] = (
+    "gamma",
+    "vagus",
+    "hrv",
+    "tinnitus",
+    "iaf",
+    "theta_gamma",
+    "ans",
+    "breath_pacer",
+)
+#: Accepted built-in clinical protocol identifier literal.
+ProtocolType = Literal[
+    "gamma",
+    "vagus",
+    "hrv",
+    "tinnitus",
+    "iaf",
+    "theta_gamma",
+    "ans",
+    "breath_pacer",
+]
+#: Accepted cited breathing pattern identifier literal for ``POST /breath/start``.
+BreathPatternId = Literal[
+    "coherence",
+    "box",
+    "relaxation_478",
+    "physiological_sigh",
+]
+
+_SUPPLEMENTAL_PROTOCOL_INFO: dict[str, dict[str, Any]] = {
+    "iaf": {
+        "name": "Individual Alpha Frequency Personalisation",
+        "duration_minutes": 20,
+        "references": [
+            "Klimesch, Brain Res. Rev. 1999",
+            "Grandy et al., Psychophysiology 2013",
+        ],
+    },
+    "theta_gamma": {
+        "name": "Theta-Gamma Phase-Amplitude Coupling",
+        "duration_minutes": 20,
+        "references": [
+            "Canolty et al., Science 2006",
+            "Tort et al., J. Neurophysiol. 2010",
+        ],
+    },
+    "ans": {
+        "name": "Autonomic Nervous System Targeting",
+        "duration_minutes": 20,
+        "references": ["Lehrer & Gevirtz, Front. Psychol. 2014"],
+    },
+    "breath_pacer": {
+        "name": "HRV Resonance Breath Pacer",
+        "duration_minutes": 10,
+        "references": ["Lehrer et al., Appl. Psychophysiol. Biofeedback 2000"],
+    },
+}
 
 
-def _engine(db: Session = Depends(get_db)) -> ORMProtocolSessionStore:
+class _ProtocolSessionStore(Protocol):
+    """ORM session-store operations used without importing the storage layer eagerly."""
+
+    def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
+        """Return metadata for a built-in protocol type."""
+
+    def start_session(
+        self,
+        protocol_type: str,
+        config: dict[str, Any] | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Create and persist a protocol session owned by ``owner``."""
+
+    def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
+        """Stop ``owner``'s protocol session, or return ``None`` if absent."""
+
+    def list_sessions(self, limit: int = 20, owner: str | None = None) -> list[dict[str, Any]]:
+        """List up to ``limit`` protocol sessions owned by ``owner``."""
+
+
+class _TemplateSessions(Protocol):
+    """Store-backed guided template-session operations used by the routes."""
+
+    def start(self, protocol_id: str, user_id: str) -> dict[str, Any]:
+        """Start and persist a template session for ``user_id``."""
+
+    def get(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Return ``owner``'s template session."""
+
+    def advance(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Advance ``owner``'s template session to its next phase."""
+
+    def stop(self, session_id: str, owner: str) -> dict[str, Any]:
+        """Stop ``owner``'s template session."""
+
+
+def _engine(db: Session = Depends(get_db)) -> _ProtocolSessionStore:
+    """Request-scoped ORM-backed clinical protocol session store."""
     from fluctara.protocols.orm_sessions import ORMProtocolSessionStore
 
     return ORMProtocolSessionStore(db=db)
 
 
-def _template_sessions(db: Session = Depends(get_db)) -> PersistedTemplateSessions:
+def _template_sessions(db: Session = Depends(get_db)) -> _TemplateSessions:
     """Store-backed template-session lifecycle for this request (persistence
     import deferred so importing the route does not pull in the DB layer)."""
     from fluctara.protocols.template_persistence import PersistedTemplateSessions
@@ -59,7 +162,7 @@ def _template_sessions(db: Session = Depends(get_db)) -> PersistedTemplateSessio
 class _GenerateRequest(BaseModel):
     """Duration shared by every generated protocol render."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     duration_s: float = Field(30.0, gt=0, le=MAX_GENERATE_SECONDS)
 
 
@@ -68,7 +171,7 @@ class GammaRequest(_GenerateRequest):
 
     carrier_frequency: float = Field(250.0, ge=20.0, le=16000.0)
     modulation_depth: float = Field(0.8, ge=0.0, le=1.0)
-    include_binaural: bool = True
+    include_binaural: StrictBool = True
 
 
 class VagusRequest(_GenerateRequest):
@@ -119,14 +222,17 @@ class TinnitusRequest(_GenerateRequest):
 
 
 class SessionStartRequest(BaseModel):
-    protocol_type: str
-    config: dict[str, Any] | None = None
+    """Select a built-in protocol type and optional JSON settings for a session."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    protocol_type: ProtocolType
+    config: dict[str, JsonValue] | None = None
 
 
 class TemplateAudioBody(BaseModel):
     """Render options of a protocol template; the template itself is named in the path."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     duration_s: float | None = Field(
         default=None, gt=0, le=3600, description="Seconds; omitted, the template's own length."
     )
@@ -275,33 +381,29 @@ for _path, _endpoint, _summary in (
 @router.get("/info/{protocol_type}", summary="Get protocol info")
 def protocol_info(
     protocol_type: str,
-    eng: ORMProtocolSessionStore = Depends(_engine),
+    eng: _ProtocolSessionStore = Depends(_engine),
 ) -> Any:
-    """Return metadata for one built-in protocol type."""
-    return eng.get_protocol_info(protocol_type)
+    """Return metadata for one built-in protocol type, or 404 if unknown."""
+    supplemental = _SUPPLEMENTAL_PROTOCOL_INFO.get(protocol_type)
+    if supplemental is not None:
+        return deepcopy(supplemental)
+    info = eng.get_protocol_info(protocol_type)
+    if "error" in info:
+        raise HTTPException(404, "Protocol type not found")
+    return info
 
 
 @router.get("/types", summary="List protocol types")
 def list_protocol_types() -> Any:
     """List the built-in protocol types."""
-    return {
-        "types": [
-            "gamma",
-            "vagus",
-            "hrv",
-            "tinnitus",
-            "iaf",
-            "theta_gamma",
-            "ans",
-            "breath_pacer",
-        ]
-    }
+    return {"types": list(BUILTIN_PROTOCOL_TYPES)}
 
 
 # --- Pre-built phase-scheduled audio templates ---
 
 
 def _template_with_digest(protocol: dict[str, Any]) -> dict[str, Any]:
+    """Attach ``template_sha256`` to a protocol-template payload."""
     from fluctara.protocols.templates import protocol_template_sha256
 
     return {
@@ -328,24 +430,24 @@ def list_template_categories() -> Any:
 
 
 @router.get("/templates/popular", summary="List popular templates")
-def list_popular_templates(limit: int = 10) -> Any:
-    """List the most-used protocol templates."""
+def list_popular_templates(limit: Annotated[int, Query(ge=1, le=50)] = 10) -> Any:
+    """List the most-used protocol templates (1–50 results)."""
     from fluctara.protocols.templates import list_popular_protocol_templates
 
-    bounded_limit = min(max(limit, 1), 50)
-    protocols = [
-        _template_with_digest(item) for item in list_popular_protocol_templates(bounded_limit)
-    ]
+    protocols = [_template_with_digest(item) for item in list_popular_protocol_templates(limit)]
     return {"protocols": protocols, "total": len(protocols)}
 
 
 @router.get("/templates/search", summary="Search templates")
-def search_templates(q: str) -> Any:
-    """Full-text search across protocol templates."""
+def search_templates(q: Annotated[str, Query(min_length=1, max_length=128)]) -> Any:
+    """Full-text search across protocol templates using a non-blank query."""
     from fluctara.protocols.templates import search_protocol_templates
 
-    results = [_template_with_digest(item) for item in search_protocol_templates(q)]
-    return {"query": q, "results": results, "total": len(results)}
+    cleaned = q.strip()
+    if not cleaned:
+        raise HTTPException(422, "Search query must not be blank")
+    results = [_template_with_digest(item) for item in search_protocol_templates(cleaned)]
+    return {"query": cleaned, "results": results, "total": len(results)}
 
 
 @router.get("/templates/category/{category}", summary="List templates in a category")
@@ -380,7 +482,7 @@ def get_template(protocol_id: str) -> Any:
 def start_template_session(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
-    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+    sessions: _TemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Begin a guided session from a protocol template."""
     try:
@@ -393,7 +495,7 @@ def start_template_session(
 def start_template_session_standalone_shape(
     protocol_id: str,
     user_id: str = Depends(get_current_user_id),
-    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+    sessions: _TemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Begin a session directly from a protocol id."""
     try:
@@ -407,7 +509,7 @@ def start_template_session_standalone_shape(
 def get_template_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+    sessions: _TemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Return the state of a running protocol session (the caller's own)."""
     try:
@@ -421,7 +523,7 @@ def get_template_session(
 def advance_template_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+    sessions: _TemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Move the caller's own protocol session to its next phase."""
     try:
@@ -435,7 +537,7 @@ def advance_template_session(
 def stop_template_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    sessions: PersistedTemplateSessions = Depends(_template_sessions),
+    sessions: _TemplateSessions = Depends(_template_sessions),
 ) -> Any:
     """Stop the caller's own running protocol session."""
     try:
@@ -510,17 +612,18 @@ _StrictNumber = StrictFloat | StrictInt
 
 
 class IAFEstimateRequest(BaseModel):
-    """Inputs for age-and-trait IAF estimation."""
+    """Inputs for age-and-trait IAF estimation (carries no biometric signal)."""
 
+    model_config = ConfigDict(extra="forbid", strict=True)
     age: int = Field(ge=5, le=100)
     meditation_experience: bool = False
-    cognitive_state: str = "resting"
+    cognitive_state: str = Field("resting", min_length=1, max_length=64)
 
 
 class IAFFromEEGRequest(BaseModel):
     """Raw EEG signal (1–65 536 samples) and sample rate (0–100 000 Hz) for IAF detection."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     signal: list[_StrictNumber] = Field(..., min_length=1, max_length=MAX_IAF_SAMPLES)
     sample_rate: _StrictNumber = Field(256.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ)
 
@@ -580,7 +683,7 @@ MAX_PAC_SAMPLES = 65536
 class PACRequest(BaseModel):
     """Raw EEG signal (1–65 536 samples) and finite positive frequency settings for PAC."""
 
-    model_config = ConfigDict(allow_inf_nan=False)
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
     signal: list[_StrictNumber] = Field(..., min_length=1, max_length=MAX_PAC_SAMPLES)
     sample_rate: _StrictNumber = Field(256.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ)
     theta_hz: _StrictNumber = Field(6.0, gt=0.0, le=MAX_EEG_SAMPLE_RATE_HZ / 2.0)
@@ -706,12 +809,14 @@ def theta_gamma_modes() -> Any:
 
 
 class ANSSelectRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    rmssd_ms: float
-    sdnn_ms: float
-    lf_power: float
-    hf_power: float
-    goal: str = "balance"
+    """Non-negative HRV metrics and target goal for ANS protocol selection."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    rmssd_ms: _StrictNumber = Field(..., ge=0.0)
+    sdnn_ms: _StrictNumber = Field(..., ge=0.0)
+    lf_power: _StrictNumber = Field(..., ge=0.0)
+    hf_power: _StrictNumber = Field(..., ge=0.0)
+    goal: StrictStr = Field("balance", min_length=1, max_length=64)
 
 
 @router.post("/ans/select", summary="Select an ANS protocol")
@@ -727,10 +832,10 @@ def ans_select(req: ANSSelectRequest, user_id: str = Depends(get_current_user_id
     from fluctara.protocols.ans import HRVMetrics, select_protocol
 
     metrics = HRVMetrics(
-        rmssd_ms=req.rmssd_ms,
-        sdnn_ms=req.sdnn_ms,
-        lf_power=req.lf_power,
-        hf_power=req.hf_power,
+        rmssd_ms=float(req.rmssd_ms),
+        sdnn_ms=float(req.sdnn_ms),
+        lf_power=float(req.lf_power),
+        hf_power=float(req.hf_power),
     )
     result = select_protocol(metrics, req.goal)
     return asdict(result)
@@ -750,12 +855,17 @@ def ans_protocols() -> Any:
 
 
 class BreathStartRequest(BaseModel):
-    pattern: str = "coherence"
+    """Select a cited breathing pattern to start a breath-pacer session."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pattern: BreathPatternId = "coherence"
 
 
 class BreathHRVRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    ibi_ms: float
+    """Positive finite inter-beat interval in milliseconds."""
+
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    ibi_ms: _StrictNumber = Field(..., gt=0.0)
 
 
 @router.post("/breath/start", summary="Start a breath protocol")
@@ -788,7 +898,7 @@ def breath_patterns() -> Any:
 def start_session(
     req: SessionStartRequest,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMProtocolSessionStore = Depends(_engine),
+    eng: _ProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """Start a generic protocol session owned by the caller."""
     return eng.start_session(req.protocol_type, req.config, owner=user_id)
@@ -798,7 +908,7 @@ def start_session(
 def stop_session(
     session_id: str,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMProtocolSessionStore = Depends(_engine),
+    eng: _ProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """Stop the caller's own protocol session (a foreign id reads as not found)."""
     s = eng.stop_session(session_id, owner=user_id)
@@ -811,7 +921,7 @@ def stop_session(
 def list_sessions(
     limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
-    eng: ORMProtocolSessionStore = Depends(_engine),
+    eng: _ProtocolSessionStore = Depends(_engine),
 ) -> Any:
     """List the caller's protocol sessions."""
     return {"sessions": eng.list_sessions(limit, owner=user_id)}

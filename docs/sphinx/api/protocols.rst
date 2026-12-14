@@ -69,14 +69,74 @@ Endpoints
    * - GET
      - ``/info/{protocol_type}``
      - —
-     - Retrieve protocol metadata: description, parameters, clinical
-       references, and default configuration for the given type.
+     - Retrieve protocol metadata (``name``, ``duration_minutes``, clinical
+       ``references``, and protocol-specific fields) for all eight built-in
+       protocol types. Unknown types return HTTP 404.
    * - GET
      - ``/types``
      - —
      - List all available protocol types: ``gamma``, ``vagus``,
        ``hrv``, ``tinnitus``, ``iaf``, ``theta_gamma``, ``ans``,
        ``breath_pacer``.
+   * - GET
+     - ``/templates``
+     - —
+     - List all built-in phase-scheduled protocol templates with their
+       canonical ``template_sha256`` digests.
+   * - GET
+     - ``/templates/categories``
+     - —
+     - List protocol template categories and counts.
+   * - GET
+     - ``/templates/popular``
+     - —
+     - List the most popular protocol templates (``limit`` query parameter
+       1–50, default 10; values outside 1–50 return HTTP 422).
+   * - GET
+     - ``/templates/search``
+     - —
+     - Search protocol templates with a non-blank query ``q`` (1–128
+       characters; empty or whitespace-only queries return HTTP 422).
+   * - GET
+     - ``/templates/category/{category}``
+     - —
+     - List protocol templates in one category (unknown category returns
+       HTTP 404).
+   * - GET
+     - ``/templates/{protocol_id}``
+     - —
+     - Fetch one protocol template by identifier with its
+       ``template_sha256`` digest (unknown identifier returns HTTP 404).
+   * - POST
+     - ``/templates/{protocol_id}/audio``
+     - ``TemplateAudioBody``
+     - Queued. Stream a phase-scheduled WAV render of the named template
+       (``extra="forbid"``; unknown identifier returns HTTP 404 before
+       admission).
+   * - POST
+     - ``/templates/{protocol_id}/session/start``
+     - —
+     - Start a persisted, owner-scoped guided template session
+       (``POST /session/start/{protocol_id}`` standalone alias; unknown
+       template returns HTTP 404).
+   * - GET
+     - ``/session/{session_id}``
+     - —
+     - Return the caller's own guided template session state
+       (``GET /templates/session/{session_id}`` alias; unknown or foreign
+       sessions return HTTP 404).
+   * - POST
+     - ``/session/{session_id}/next``
+     - —
+     - Advance the caller's own guided template session to its next phase
+       (``POST /templates/session/{session_id}/next`` alias; unknown or
+       foreign sessions return HTTP 404).
+   * - POST
+     - ``/session/{session_id}/stop``
+     - —
+     - Stop the caller's own guided template session
+       (``POST /templates/session/{session_id}/stop`` alias; unknown or
+       foreign sessions return HTTP 404).
    * - POST
      - ``/iaf/estimate``
      - ``IAFEstimateRequest``
@@ -336,8 +396,12 @@ the migration had reduced to returning peak statistics without audio.
      "cognitive_state": "resting"
    }
 
-``age`` must be 5–100. ``cognitive_state`` accepts ``resting``,
-``focused``, ``relaxed``, ``meditative``.
+``age`` must be a strict integer from 5 to 100, ``meditation_experience``
+must be a strict boolean, and unknown fields are rejected with HTTP 422
+(``extra="forbid"``). ``cognitive_state`` (1–64 characters, default
+``resting``, which yields ``"recommendation": null``) returns a target
+recommendation for ``relaxation``, ``meditation``, ``focus``, ``creativity``,
+``sleep``, and ``memory``.
 
 **IAFFromEEGRequest:**
 
@@ -347,6 +411,8 @@ the migration had reduced to returning peak statistics without audio.
      "signal": [0.12, -0.05, 0.33, "..."],
      "sample_rate": 256.0
    }
+
+Unknown fields are rejected with HTTP 422 (``extra="forbid"``).
 
 **PACRequest:**
 
@@ -364,7 +430,8 @@ the migration had reduced to returning peak statistics without audio.
 ``gamma_bandwidth`` is optional and defaults to ``theta_hz + 4.0`` Hz so
 amplitude modulation sidebands at ``gamma_hz ± theta_hz`` remain inside the
 gamma band while theta stays at ``theta_hz ± bandwidth``. Explicit
-``gamma_bandwidth <= theta_hz`` is refused with HTTP 422.
+``gamma_bandwidth <= theta_hz`` and unknown fields (``extra="forbid"``) are
+refused with HTTP 422.
 
 **ANSSelectRequest:**
 
@@ -378,14 +445,24 @@ gamma band while theta stays at ``theta_hz ± bandwidth``. Explicit
      "goal": "balance"
    }
 
+``rmssd_ms``, ``sdnn_ms``, ``lf_power``, and ``hf_power`` must be finite
+non-negative JSON numbers (``>= 0``, rejecting booleans and numeric strings),
+``goal`` must be a non-empty string (1–64 characters), and unknown fields are
+rejected with HTTP 422 (``extra="forbid"``).
+
 **BreathStartRequest:**
 
 .. code-block:: json
 
    {
-     "pattern": "coherence",
-     "user_id": "anonymous"
+     "pattern": "coherence"
    }
+
+Caller identity is bound from the bearer token rather than the request body.
+``pattern`` must be one of ``coherence``, ``box``, ``relaxation_478``, or
+``physiological_sigh``; unknown patterns or extra fields return HTTP 422
+(``BreathHRVRequest`` likewise requires a strict positive finite ``ibi_ms``
+with ``extra="forbid"``).
 
 **SessionStartRequest:**
 
@@ -395,6 +472,14 @@ gamma band while theta stays at ``theta_hz ± bandwidth``. Explicit
      "protocol_type": "gamma",
      "config": {"carrier_frequency": 300.0}
    }
+
+``protocol_type`` must be one of the eight built-in protocol types listed by
+``GET /types``, ``config`` accepts optional finite JSON key-value settings,
+and unknown fields are rejected with HTTP 422 (``extra="forbid"``). The four
+``/…/generate`` models (``GammaRequest``, ``VagusRequest``, ``HRVRequest``,
+``TinnitusRequest``) and ``TemplateAudioBody`` also enforce
+``extra="forbid"`` (and strict boolean ``include_binaural`` on
+``GammaRequest``).
 
 Breath pacer: HRV coherence
 ---------------------------
@@ -571,3 +656,6 @@ last phase sets ``status`` to ``completed`` and clears ``current_phase``.
 the current phase. Once either action ends the session, both return the
 same final state and ``stopped_at`` time. If a response is lost while the
 session is active, read its phase before retrying an advance.
+
+.. automodule:: fluctara.api.v1.protocols
+   :members:
