@@ -336,6 +336,19 @@ live publication, and payments remain owner-gated external operations. The
 closed Draft 2020-12 wire contract is
 ``schemas/fluctara.creator-programme-pipeline.v1.schema.json``.
 
+Audiovisual Media Subprocess Transport
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Channel-film and paid-programme renderers stream deterministic raw RGB24 frames
+into ``ffmpeg`` over standard input, decode visual-envelope screening frames
+over standard output, and enforce a positive finite completion timeout before
+reading diagnostic standard error. Every spawned ``subprocess.Popen`` handle
+runs inside a ``try`` / ``finally`` block that invokes ``close_process_pipes``
+to close ``stdin``, ``stdout``, and ``stderr`` pipes (suppressing secondary
+broken-pipe flush errors on ``stdin``) and reap terminated child processes
+across normal completion, broken pipes, partial visual-scan frames, and encoder
+timeouts, failing closed with ``FilmRenderError``.
+
 .. automodule:: fluctara.contracts.programme_passport
    :members:
 
@@ -349,4 +362,10 @@ closed Draft 2020-12 wire contract is
    :members:
 
 .. automodule:: fluctara.programmes.creator_pipeline
+   :members:
+
+.. automodule:: fluctara.audiovisual.film_media
+   :members:
+
+.. automodule:: fluctara.audiovisual.programme_video_media
    :members:

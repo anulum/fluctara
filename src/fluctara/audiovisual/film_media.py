@@ -60,6 +60,8 @@ def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
 
 
 def _run(command: list[str], *, input_bytes: bytes | None = None) -> None:
+    """Execute a media subprocess and translate failures into FilmRenderError."""
+
     try:
         subprocess.run(command, input=input_bytes, check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError) as exc:
@@ -85,7 +87,23 @@ def close_process_pipes(process: subprocess.Popen[bytes]) -> None:
 
 
 def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> None:
-    """Stream deterministic RGB frames into a lossless FFV1 intermediate."""
+    """Stream deterministic RGB frames into a lossless FFV1 intermediate.
+
+    Parameters
+    ----------
+    profile : FilmProfile
+        Verified channel-film dimensions, frame rate, and duration profile.
+    destination : Path
+        Filesystem target for the lossless FFV1 intermediate video file.
+    ffmpeg : str
+        Executable name or path used to encode the raw RGB24 stream.
+
+    Raises
+    ------
+    FilmRenderError
+        If the encoder cannot start, stops reading frames early, or exits
+        with a non-zero status.
+    """
 
     command = [
         ffmpeg,
@@ -121,11 +139,12 @@ def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> 
     except OSError as exc:
         raise FilmRenderError(f"could not start {ffmpeg}") from exc
     raw_input = cast(BinaryIO, process.stdin)
+    raw_error = cast(BinaryIO, process.stderr)
     try:
         for frame_index in range(profile.frame_count):
             raw_input.write(render_mathematical_frame(profile, frame_index).tobytes())
         raw_input.close()
-        stderr = process.stderr.read() if process.stderr is not None else b""
+        stderr = raw_error.read()
         return_code = process.wait()
     except BrokenPipeError as exc:
         process.kill()
@@ -290,7 +309,27 @@ def write_png(
 
 
 def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
-    """Measure conservative frame-to-frame brightness and red-area bounds."""
+    """Measure conservative frame-to-frame brightness and red-area bounds.
+
+    Parameters
+    ----------
+    video : Path
+        Encoded video file to decode into downscaled RGB24 screening frames.
+    ffmpeg : str, default="ffmpeg"
+        Executable name or path used to decode the video into raw RGB24 frames.
+
+    Returns
+    -------
+    VisualEnvelope
+        Measured frame count, brightness step, bright-area step, saturated-red
+        share, and pass/fail status against the screening envelope.
+
+    Raises
+    ------
+    FilmRenderError
+        If the decoder cannot start, emits a partial frame, exits with a
+        non-zero status, or yields zero frames.
+    """
 
     command = [
         ffmpeg,
@@ -313,6 +352,7 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
         raise FilmRenderError(f"could not start {ffmpeg}") from exc
     try:
         raw_output = cast(BinaryIO, process.stdout)
+        raw_error = cast(BinaryIO, process.stderr)
         frame_bytes = VISUAL_SCAN_WIDTH * VISUAL_SCAN_HEIGHT * 3
         previous_mean: float | None = None
         previous_bright: float | None = None
@@ -350,7 +390,7 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
             previous_bright = bright_share
             maximum_red_share = max(maximum_red_share, red_share)
             frames += 1
-        stderr = process.stderr.read() if process.stderr is not None else b""
+        stderr = raw_error.read()
         return_code = process.wait()
     finally:
         close_process_pipes(process)

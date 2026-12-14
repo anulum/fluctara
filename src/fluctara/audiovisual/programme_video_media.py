@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import math
 import subprocess
 import tempfile
 from pathlib import Path
@@ -29,6 +30,8 @@ COMMAND_TIMEOUT_SECONDS = 900
 
 
 def _run(command: list[str]) -> None:
+    """Run one bounded media command and translate process failures into FilmRenderError."""
+
     try:
         result = subprocess.run(
             command,
@@ -49,9 +52,37 @@ def encode_phase_cycle(
     destination: Path,
     *,
     ffmpeg: str = "ffmpeg",
+    timeout_seconds: float = COMMAND_TIMEOUT_SECONDS,
 ) -> None:
-    """Encode one loop-closing H.264 field cycle from deterministic RGB frames."""
+    """Encode one loop-closing H.264 field cycle from deterministic RGB frames.
 
+    Parameters
+    ----------
+    plan : ProgrammeVideoPlan
+        Verified programme-video dimensions, frame rate, figure, and phase schedule.
+    phase : VideoPhase
+        Phase cycle descriptor defining frame count, start angle, and angular step.
+    destination : Path
+        Filesystem target for the encoded H.264 phase-cycle MP4 segment.
+    ffmpeg : str, default="ffmpeg"
+        Executable name or path used to encode the raw RGB24 stream.
+    timeout_seconds : float, default=COMMAND_TIMEOUT_SECONDS
+        Positive finite completion deadline in seconds after frame streaming closes.
+
+    Raises
+    ------
+    FilmRenderError
+        If ``timeout_seconds`` is non-positive, boolean, or non-finite, or if the
+        encoder cannot start, closes its input pipe early, exceeds its timeout, or
+        exits with a non-zero status.
+    """
+
+    if (
+        isinstance(timeout_seconds, bool)
+        or not math.isfinite(timeout_seconds)
+        or timeout_seconds <= 0
+    ):
+        raise FilmRenderError("programme phase encoding timeout must be a positive finite number")
     pair = visual_field(plan.figure, plan.width, plan.height)
     command = [
         ffmpeg,
@@ -107,16 +138,16 @@ def encode_phase_cycle(
     except OSError as exc:
         raise FilmRenderError(f"could not start {ffmpeg}") from exc
     raw_input = cast(BinaryIO, process.stdin)
+    raw_error = cast(BinaryIO, process.stderr)
     try:
         for frame_index in range(phase.cycle_frames):
             angle = phase.start_angle + frame_index * phase.angle_step
             raw_input.write(render_programme_frame(pair, plan.figure, angle).tobytes())
         raw_input.close()
-        stderr = process.stderr.read() if process.stderr is not None else b""
-        return_code = process.wait(timeout=COMMAND_TIMEOUT_SECONDS)
+        return_code = process.wait(timeout=timeout_seconds)
+        stderr = raw_error.read()
     except (BrokenPipeError, subprocess.TimeoutExpired) as exc:
         process.kill()
-        process.wait()
         raise FilmRenderError("ffmpeg stopped while receiving programme frames") from exc
     finally:
         close_process_pipes(process)
@@ -163,6 +194,8 @@ def repeat_phase_cycle(
 
 
 def _concat_path(path: Path) -> str:
+    """Format an absolute POSIX path escaped for an ffmpeg ffconcat manifest."""
+
     return path.resolve().as_posix().replace("'", "'\\''")
 
 
@@ -236,6 +269,8 @@ def mux_programme(
 
 
 def _combined_envelope(envelopes: list[VisualEnvelope]) -> VisualEnvelope:
+    """Aggregate per-phase visual screening measurements into one summary envelope."""
+
     return VisualEnvelope(
         frames_scanned=sum(item.frames_scanned for item in envelopes),
         maximum_mean_luma_step=max(item.maximum_mean_luma_step for item in envelopes),

@@ -186,6 +186,10 @@ PYTHONPATH=src python tools/creator_programme_pipeline.py review \
 
 Use `verify` to revalidate a receipt, `withdraw` to append an independent withdrawal, and `reconcile` to produce a no-payment accounting preview. None of the commands has a network, invitation, contract, provider, upload, publish, sale, or payment path. Creator onboarding, legal acceptance, monetary terms, live publication, and payments remain owner-gated external operations. The closed Draft 2020-12 wire contract is `schemas/fluctara.creator-programme-pipeline.v1.schema.json`.
 
+### Audiovisual Media Subprocess Transport
+
+Channel-film and paid-programme renderers stream deterministic raw RGB24 frames into `ffmpeg` over standard input, decode visual-envelope screening frames over standard output, and enforce a positive finite completion timeout before reading diagnostic standard error. Every spawned `subprocess.Popen` handle runs inside a `try` / `finally` block that invokes `close_process_pipes` to close `stdin`, `stdout`, and `stderr` pipes (suppressing secondary broken-pipe flush errors on `stdin`) and reap terminated child processes across normal completion, broken pipes, partial visual-scan frames, and encoder timeouts, failing closed with `FilmRenderError`.
+
 ::: fluctara.contracts.programme_passport
 
 ::: fluctara.programmes.build
@@ -195,3 +199,7 @@ Use `verify` to revalidate a receipt, `withdraw` to append an independent withdr
 ::: fluctara.programmes.authenticity
 
 ::: fluctara.programmes.creator_pipeline
+
+::: fluctara.audiovisual.film_media
+
+::: fluctara.audiovisual.programme_video_media
