@@ -214,5 +214,5 @@ def test_build_check_drift_self_test_and_cli_entrypoint(
     # Exercise __main__ block cleanly.
     monkeypatch.setattr(sys, "argv", ["public_explore_site", "--site", str(site), "--check"])
     with pytest.raises(SystemExit) as exc_info:
-        runpy.run_module("tools.public_explore_site", run_name="__main__")
+        runpy.run_path(str(SITE.parents[1] / "tools/public_explore_site.py"), run_name="__main__")
     assert exc_info.value.code == 0
