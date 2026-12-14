@@ -320,8 +320,9 @@ def test_live_inventory_is_complete_unique_bounded_and_green(
 
     assert policy["schema_version"] == 1
     assert len(policy["categories"]) == 9
-    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 38
+    assert len(jobs) == len(set(jobs)) == len(policy["job_order"]) == 39
     assert len(policy["standalone_workflows"]) == 8
+    assert inventory.workflow_path_for_job("redis").name == "ci-integration-runtime.yml"
     assert inventory.workflow_path_for_job("python-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-review").name == "dependency-review.yml"
     assert inventory.workflow_path_for_job("rust-coverage").name == "rust-validation.yml"
