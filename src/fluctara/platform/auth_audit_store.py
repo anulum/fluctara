@@ -299,6 +299,11 @@ class AuthAuditStore:
         finally:
             conn.close()
 
+    def close(self) -> None:
+        """Close the shared in-memory connection; a file-backed store holds none open."""
+        if self._shared is not None:
+            self._shared.close()
+
     def _fingerprint(self, label: bytes, *parts: str) -> str:
         payload = b"\0".join(part.strip().encode("utf-8") for part in parts)
         return hmac.new(self._integrity_key, label + b"\0" + payload, hashlib.sha256).hexdigest()

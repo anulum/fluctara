@@ -22,7 +22,12 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.platform.email_identity import normalise_email as _normalise_email
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, sqlite_bootstrap
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+    sqlite_bootstrap,
+)
 
 EMAIL_VERIFICATION_SCHEMA_VERSION = 1
 DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60
@@ -455,10 +460,7 @@ class EmailVerificationStore:
         if self._in_memory:
             self._shared.close()
             return
-        conn = getattr(self._local, "conn", None)
-        if conn is not None:
-            conn.close()
-            self._local.conn = None
+        release_thread_connection(self._local)
 
     def _conn(self) -> sqlite3.Connection:
         """Publish the thread connection only after its schema is ready."""
@@ -471,7 +473,7 @@ class EmailVerificationStore:
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA busy_timeout = 5000")
                 self._ensure_schema(conn)
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:

@@ -33,7 +33,11 @@ from fluctara.platform.passkey_records import (
     passkey_security_epoch,
     rotate_passkey_security_epoch,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+)
 
 PASSKEY_CHALLENGE_TTL_S = 300
 # Live authentication ceremonies across every client. One client cannot fill this
@@ -83,7 +87,7 @@ class PasskeyStore:
             conn = sqlite3.connect(self._db_path, timeout=5.0)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout = 5000")
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
 
     def begin_challenge(
@@ -485,10 +489,7 @@ class PasskeyStore:
             if self._in_memory:
                 self._shared.close()
                 return
-            conn = getattr(self._local, "conn", None)
-            if conn is not None:
-                conn.close()
-                self._local.conn = None
+            release_thread_connection(self._local)
 
 
 # Two fixed statements rather than one assembled at run time: every value is a bound

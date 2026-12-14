@@ -51,6 +51,23 @@ def test_reset_closes_the_in_memory_store_it_drops(monkeypatch: pytest.MonkeyPat
         keeper.execute("SELECT 1")
 
 
+def test_reset_closes_the_guards_and_the_audit_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The attempt guards and the audit log are closed with the other account stores."""
+    monkeypatch.delenv("FLUCTARA_DB_PATH", raising=False)
+    monkeypatch.delenv("FLUCTARA_AUTH_DB_PATH", raising=False)
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "s" * 48)
+    shared = [
+        provider.get_login_guard()._shared,
+        provider.get_mfa_attempt_guard()._shared,
+        provider.get_auth_audit_store()._shared,
+    ]
+    provider.reset_user_store()
+    for connection in shared:
+        assert connection is not None
+        with pytest.raises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+
+
 def test_reset_closes_this_threads_connection_to_a_file_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

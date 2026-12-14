@@ -10,12 +10,65 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
+import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
 _WAL_INIT_RETRIES = 25
+
+
+class _WorkerLifetime:
+    """A weak-reference target owned only by the current worker thread."""
+
+
+class _Workers(threading.local):
+    """Keep a worker's lifetime independent of stores released by other threads."""
+
+    def __init__(self) -> None:
+        """Create one lifetime per thread, shared by the connections it opened."""
+        self.lifetime = _WorkerLifetime()
+
+
+_workers = _Workers()
+
+
+def adopt_thread_connection(local: threading.local, connection: sqlite3.Connection) -> None:
+    """Publish ``connection`` as this thread's handle in ``local`` and retire it with the thread.
+
+    Request workers outlive individual sockets and end without telling the stores. A
+    connection opened in a worker is closed when that worker exits; one opened in the main
+    thread is closed only by :func:`release_thread_connection`, never during interpreter
+    shutdown.
+
+    Parameters
+    ----------
+    local:
+        The store's thread-local state. It gains ``conn`` and ``release``.
+    connection:
+        The connection this thread opened and configured.
+    """
+    release = None
+    if threading.current_thread() is not threading.main_thread():
+        release = weakref.finalize(_workers.lifetime, connection.close)
+        release.atexit = False
+    local.release = release
+    local.conn = connection
+
+
+def release_thread_connection(local: threading.local) -> None:
+    """Close the connection this thread holds in ``local`` and cancel its pending release."""
+    connection = getattr(local, "conn", None)
+    if connection is None:
+        return
+    connection.close()
+    release = getattr(local, "release", None)
+    if release is not None:
+        release.detach()
+    local.release = None
+    local.conn = None
 
 
 @contextmanager

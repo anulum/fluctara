@@ -135,7 +135,16 @@ def reset_user_store() -> None:
     global _email_verification_store, _auth_audit_store, _passkey_store
     # Release the connections the dropped stores hold in this thread, and each in-memory
     # store's shared connection, so none is left for the collector to close.
-    for provider in (_store, _refresh_store, _mfa_store, _email_verification_store, _passkey_store):
+    for provider in (
+        _store,
+        _refresh_store,
+        _login_guard,
+        _mfa_attempt_guard,
+        _mfa_store,
+        _email_verification_store,
+        _auth_audit_store,
+        _passkey_store,
+    ):
         if provider is not None:
             provider.close()
     _store = None

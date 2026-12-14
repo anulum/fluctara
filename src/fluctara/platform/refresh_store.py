@@ -26,7 +26,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fluctara.platform.auth import REFRESH_TTL_S, hash_refresh
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, sqlite_bootstrap
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+    sqlite_bootstrap,
+)
 
 _CREATE_REFRESH = """
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -93,7 +98,7 @@ class RefreshTokenStore:
                 conn.execute(_CREATE_REFRESH)
                 self._ensure_epoch_column(conn)
                 conn.commit()
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
 
     def close(self) -> None:
@@ -101,10 +106,7 @@ class RefreshTokenStore:
         if self._in_memory:
             self._shared.close()
             return
-        conn = getattr(getattr(self, "_local", None), "conn", None)
-        if conn is not None:
-            conn.close()
-            self._local.conn = None
+        release_thread_connection(self._local)
 
     def _commit_write(self, sql: str, params: tuple[object, ...]) -> int:
         """Run one write statement and commit it, rolling back when it fails.

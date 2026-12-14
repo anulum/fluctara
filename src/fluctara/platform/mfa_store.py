@@ -45,7 +45,12 @@ from fluctara.platform.auth_tx import (
     ensure_security_notice_outbox,
     rotate_security_epoch_and_revoke_in_tx,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, sqlite_bootstrap
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+    sqlite_bootstrap,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +229,7 @@ class MFAStore:
                 conn.execute("PRAGMA busy_timeout=5000")
                 conn.execute("PRAGMA foreign_keys=ON")
                 self._ensure_schema(conn)
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
@@ -259,10 +264,7 @@ class MFAStore:
         if self._in_memory:
             self._shared.close()
             return
-        conn = getattr(getattr(self, "_local", None), "conn", None)
-        if conn is not None:
-            conn.close()
-            self._local.conn = None
+        release_thread_connection(self._local)
 
     def is_enabled(self, user_id: str) -> bool:
         """Whether the user has confirmed MFA enrollment."""

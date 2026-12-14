@@ -14,7 +14,11 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+)
 
 MAX_FAILURES = 5
 BASE_LOCKOUT_S = 900
@@ -64,8 +68,15 @@ class MFAAttemptGuard:
             conn.row_factory = sqlite3.Row
             conn.execute(_CREATE_MFA_ATTEMPTS)
             conn.commit()
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
+
+    def close(self) -> None:
+        """Close the shared in-memory connection, or this thread's connection to the file."""
+        if self._in_memory:
+            self._shared.close()
+            return
+        release_thread_connection(self._local)
 
     def retry_after(self, user_id: str, action: str) -> int:
         """Return seconds until the MFA action may be retried, or 0."""

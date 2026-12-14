@@ -22,7 +22,11 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import (
+    adopt_thread_connection,
+    ensure_sqlite_parent,
+    release_thread_connection,
+)
 
 # After this many consecutive failures the account locks.
 MAX_FAILURES = 5
@@ -72,8 +76,15 @@ class LoginGuard:
             conn.row_factory = sqlite3.Row
             conn.execute(_CREATE_ATTEMPTS)
             conn.commit()
-            self._local.conn = conn
+            adopt_thread_connection(self._local, conn)
         return conn
+
+    def close(self) -> None:
+        """Close the shared in-memory connection, or this thread's connection to the file."""
+        if self._in_memory:
+            self._shared.close()
+            return
+        release_thread_connection(self._local)
 
     def retry_after(self, email: str) -> int:
         """Seconds until `email` may try again, or 0 if it is not locked."""
