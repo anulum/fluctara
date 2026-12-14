@@ -334,7 +334,8 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
-            proc.wait(timeout=20)
+        # Reading to the end also closes the runtime's output pipes.
+        proc.communicate(timeout=20)
 
     assert proc.returncode == 0
     assert not state_file.exists()

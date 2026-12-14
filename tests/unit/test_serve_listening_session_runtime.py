@@ -324,7 +324,8 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
-            proc.communicate(timeout=20)
+        # Reading to the end also closes the runtime's output pipes.
+        proc.communicate(timeout=20)
 
     assert proc.returncode == 0
     assert not state_path.exists()

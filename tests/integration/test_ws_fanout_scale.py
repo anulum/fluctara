@@ -887,6 +887,7 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
             except OSError:
                 time.sleep(0.05)
         proc.kill()
+        proc.communicate()
         raise RuntimeError(f"redis-server failed to listen on 127.0.0.1:{port}")
 
     del bp_mod
@@ -928,7 +929,7 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
 
             # 2. Kill and restart the real redis-server process on the same port.
             proc.terminate()
-            proc.wait(timeout=30.0)
+            proc.communicate(timeout=30.0)
             await asyncio.sleep(0.15)
             proc = _start_redis()
 
@@ -960,9 +961,11 @@ def test_real_redis_restart_resubscribes_sharded_room_channel(
     try:
         asyncio.run(_exercise())
     finally:
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
-            proc.wait(timeout=30.0)
+        if proc is not None:
+            if proc.poll() is None:
+                proc.terminate()
+            # Reading to the end also closes the server's output pipes.
+            proc.communicate(timeout=30.0)
 
 
 def test_socket_without_a_send_method_fails_its_first_frame_and_is_evicted() -> None:
