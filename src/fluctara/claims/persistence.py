@@ -27,7 +27,7 @@ from fluctara.claims.contracts import (
     claim_record_digest,
 )
 from fluctara.config import is_production, privacy_hmac_key
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent
 
 _DEV_KEY = b"fluctara-claim-lifecycle-development-only-key-v1"
 
@@ -112,6 +112,7 @@ class ClaimLifecyclePersistence:
         ensure_sqlite_parent(self.path)
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._configure(self._shared)
         with self._connection() as connection:
             connection.execute(_CREATE_HEADS)

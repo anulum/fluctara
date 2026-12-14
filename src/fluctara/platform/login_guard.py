@@ -24,6 +24,7 @@ from pathlib import Path
 
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
+    close_with_owner,
     ensure_sqlite_parent,
     release_thread_connection,
 )
@@ -57,6 +58,7 @@ class LoginGuard:
         self._in_memory = self._db_path == ":memory:"
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._shared.row_factory = sqlite3.Row
             self._shared.execute(_CREATE_ATTEMPTS)
             self._shared.commit()

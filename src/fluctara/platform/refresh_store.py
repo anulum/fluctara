@@ -28,6 +28,7 @@ from pathlib import Path
 from fluctara.platform.auth import REFRESH_TTL_S, hash_refresh
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
+    close_with_owner,
     ensure_sqlite_parent,
     release_thread_connection,
     sqlite_bootstrap,
@@ -62,6 +63,7 @@ class RefreshTokenStore:
         self._epoch_resolver = epoch_resolver or (lambda _user_id: 0)
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._shared.row_factory = sqlite3.Row
             self._shared.execute(_CREATE_REFRESH)
             self._ensure_epoch_column(self._shared)

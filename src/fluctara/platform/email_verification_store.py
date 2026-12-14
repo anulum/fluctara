@@ -24,6 +24,7 @@ from typing import Any
 from fluctara.platform.email_identity import normalise_email as _normalise_email
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
+    close_with_owner,
     ensure_sqlite_parent,
     release_thread_connection,
     sqlite_bootstrap,
@@ -136,6 +137,7 @@ class EmailVerificationStore:
         self._lock = threading.RLock()
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._shared.row_factory = sqlite3.Row
             self._ensure_schema(self._shared)
         else:

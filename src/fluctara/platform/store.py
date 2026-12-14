@@ -28,6 +28,7 @@ from fluctara.platform.passkey_records import (
 )
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
+    close_with_owner,
     ensure_sqlite_parent,
     init_sqlite_wal,
     release_thread_connection,
@@ -189,6 +190,7 @@ class UserStore:
             self._memory_uri = f"file:fluctara-users-{uuid.uuid4().hex}?mode=memory&cache=shared"
             # Only the keeper crosses threads, for shutdown after all users have stopped.
             self._keeper_conn = sqlite3.connect(self._memory_uri, uri=True, check_same_thread=False)
+            close_with_owner(self, self._keeper_conn)
             with sqlite_bootstrap(self._keeper_conn):
                 self._keeper_conn.row_factory = sqlite3.Row
                 _ensure_users_schema(self._keeper_conn)

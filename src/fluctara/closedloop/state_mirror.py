@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.db import field_seal
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent, init_sqlite_wal
 
 _SCHEMA_DDL: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS closedloop_state (
@@ -155,6 +155,7 @@ class ClosedLoopStateMirror:
             keeper.row_factory = sqlite3.Row
             self._ensure_schema(keeper)
             keeper.commit()
+            close_with_owner(self, keeper)
             self._conns.append(keeper)
         else:
             ensure_sqlite_parent(self._db_path)
@@ -248,6 +249,7 @@ class ClosedLoopStateMirror:
                     raise
             self._local.conn = conn
             with self._conns_lock:
+                close_with_owner(self, conn)
                 self._conns.append(conn)
         return conn
 

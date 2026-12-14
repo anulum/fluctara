@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent, init_sqlite_wal
 
 _SCHEMA_DDL: tuple[str, ...] = (
     """CREATE TABLE IF NOT EXISTS rate_limit_hits (
@@ -212,6 +212,7 @@ class SqliteSharedCounterStore:
             for stmt in _SCHEMA_DDL:
                 keeper.execute(stmt)
             keeper.commit()
+            close_with_owner(self, keeper)
             self._conns.append(keeper)
         else:
             ensure_sqlite_parent(self._db_path)
@@ -231,6 +232,7 @@ class SqliteSharedCounterStore:
                 init_sqlite_wal(conn, synchronous_normal=True, ddl=_SCHEMA_DDL)
             self._local.conn = conn
             with self._conns_lock:
+                close_with_owner(self, conn)
                 self._conns.append(conn)
         return conn
 

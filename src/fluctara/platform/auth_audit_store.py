@@ -37,7 +37,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent
 
 _GENESIS_MAC = "0" * 64
 _EVENT_TYPE_RE = re.compile(r"[a-z][a-z0-9_]{2,63}\Z")
@@ -275,6 +275,7 @@ class AuthAuditStore:
         self._shared: sqlite3.Connection | None = None
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._configure(self._shared)
         with self._connection() as conn:
             conn.execute(_CREATE_EVENTS)

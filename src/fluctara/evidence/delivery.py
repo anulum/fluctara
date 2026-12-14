@@ -42,7 +42,7 @@ from fluctara.contracts.delivery import (
     DeliveryReceipt,
     EvidenceAvailability,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent
 
 _DEV_KEY = b"fluctara-delivery-development-only-key-v1"
 _LIFECYCLE = {
@@ -202,6 +202,7 @@ class DeliveryReceiptStore:
         self._shared: sqlite3.Connection | None = None
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._configure(self._shared)
         with self._connection() as conn:
             conn.execute(_CREATE_RECEIPTS)

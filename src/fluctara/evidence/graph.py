@@ -34,7 +34,7 @@ from fluctara.contracts.evidence_graph import (
     evidence_graph_digest,
     summarize_evidence_graph,
 )
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent
 
 _DEV_KEY = b"fluctara-evidence-graph-development-only-key-v1"
 _MAX_QUERY_SCAN = 10_000
@@ -167,6 +167,7 @@ class EvidenceGraphStore:
         self._shared: sqlite3.Connection | None = None
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._configure(self._shared)
         with self._connection() as conn:
             conn.execute(_CREATE_SUBJECTS)

@@ -35,6 +35,7 @@ from fluctara.platform.passkey_records import (
 )
 from fluctara.platform.sqlite_paths import (
     adopt_thread_connection,
+    close_with_owner,
     ensure_sqlite_parent,
     release_thread_connection,
 )
@@ -73,6 +74,7 @@ class PasskeyStore:
         self._lock = threading.RLock()
         if self._in_memory:
             self._shared = sqlite3.connect(":memory:", check_same_thread=False)
+            close_with_owner(self, self._shared)
             self._shared.row_factory = sqlite3.Row
             ensure_passkey_schema(self._shared)
         else:
