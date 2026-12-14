@@ -55,6 +55,19 @@ Raw traces remain in owner- or partner-controlled storage. The registry stores t
 
 `build_loopback_upper_bound_report` (and the byte-identical Rust/WASM `fluctara_signal::build_loopback_timing_report_json`) constructs a canonical `fluctara.timing-qualification.v1` report in `EvidencePhase.LOOPBACK` with budget `loopback-round-trip-upper-bound.v1` (`maximum_latency_ns = 39_999_999`, `maximum_uncertainty_ns = 5_000_000`). Only `TimingStage.ACTUATOR` records directly measured round-trip intervals when peak-to-sidelobe SNR is `>= 18.0 dB`; upstream stages and downstream physical delivery stages remain explicitly `UNAVAILABLE`, so `total.state` never promotes a loopback report to `within_budget`.
 
+## Software Safety Chaos Harness
+
+`tools/hil_metrology/chaos_harness.py` executes six deterministic software fault-injection drills against the live local runtime stack without test doubles:
+
+- BrainFlow synthetic stream disconnect and staleness `OFF` latch via `BrainFlowAdapter`, `AcquisitionMonitor`, and `ControlTrustGate`;
+- in-process `pylsl` outlet stall loss (`STREAM_LOST_STALLED`) and `ControlTrustGate` `OFF` latch via `LslAdapter`;
+- real 64-slot `SharedArrayBuffer` SPSC lock-free ring overflow into the compiled `fluctara_worklet_wasm_bg.wasm` AudioWorklet engine alongside Python `ControlTrustGate`, verifying silent latched `Off` output without auto-restart until explicit atomic trust reset;
+- mid-session audio output route hot-swap across calibrated wired, Bluetooth A2DP, and unmeasured sinks through `fluctara_worklet_wasm_bg.wasm`, `build_loopback_upper_bound_report`, and `CalibrationPassportService`;
+- physiological safety supervisor sustained rail fault, immediate `0 ms` optical cutoff, monotonic `3.0 s` audio and haptic grounding ramp, clock-regression refusal, latched idle non-auto-restart, confirmed resume, and `verify_flight_record_bundle` SHA-256 chain validation; and
+- end-to-end replay `TimingQualificationReport` generation timing all five production software stages (`sensor_to_frame`, `clock_correction`, `controller`, `protocol_compile`, and `scheduler`) with observed host monotonic clock ticks and live fault-detection receipts while keeping actuator, physical-output, and delivery-receipt boundaries explicitly `unavailable`.
+
+Physical hardware-in-the-loop bench loopback and acoustic or optical metrology require dedicated physical instrumentation and remain strictly separated from software replay evidence.
+
 ## Current Hardware Boundary
 
 The repository includes representative replay/failure evidence and executable contracts. No loopback or instrumented hardware pass is claimed until the owner supplies an exact setup, clock references, loopback path, output instrument, and retained trace custody. A local software test cannot satisfy that hardware gate.
