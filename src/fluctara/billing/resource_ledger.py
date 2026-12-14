@@ -24,6 +24,7 @@ from pathlib import Path
 
 from fluctara.billing.resource_results import result_identity
 from fluctara.billing.resource_schema import initialise_resource_schema
+from fluctara.platform.sqlite_paths import close_with_owner
 
 
 class ResourceConflict(ValueError):
@@ -121,6 +122,7 @@ class ResourceLedger:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+        close_with_owner(self, self._db)
         try:
             self._db.execute("BEGIN IMMEDIATE")
             self._db.row_factory = sqlite3.Row

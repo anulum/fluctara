@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fluctara.platform.membership import Tier, get_limits
+from fluctara.platform.sqlite_paths import close_with_owner
 
 #: Bounded prefetch and seek-reanchor allowance beyond ``duration_s`` (32 two-second chunks).
 AMBIENT_ADMISSION_PREFETCH_SLACK_S = 64.0
@@ -77,6 +78,7 @@ class ListeningStore:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._connection = sqlite3.connect(path, timeout=10, check_same_thread=False)
+        close_with_owner(self, self._connection)
         self._connection.row_factory = sqlite3.Row
         self._connection.executescript(
             """

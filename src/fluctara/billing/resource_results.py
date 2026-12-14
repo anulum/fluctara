@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from fluctara.billing.resource_result_stream import VerifiedResultStream
 from fluctara.billing.resource_schema import initialise_resource_schema
 from fluctara.db.field_seal import PHISealCorruption, PHISealError, seal, unseal
+from fluctara.platform.sqlite_paths import close_with_owner
 
 _CHUNK_BYTES = 262144
 
@@ -120,6 +121,7 @@ class ResourceResults:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+        close_with_owner(self, self._db)
         try:
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("BEGIN IMMEDIATE")

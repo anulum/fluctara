@@ -17,6 +17,10 @@ from typing import Any
 
 import pytest
 
+from fluctara.billing.listening_store import ListeningStore
+from fluctara.billing.resource_ledger import ResourceLedger
+from fluctara.billing.resource_queue import ResourceQueue
+from fluctara.billing.resource_results import ResourceResults
 from fluctara.billing.sqlite_store import SQLiteBillingStore
 from fluctara.clinical.outcomes import AdverseEventTracker, OutcomeTracker
 from fluctara.db.sessions import SessionStore
@@ -26,9 +30,15 @@ from fluctara.mail.sqlite_store import SQLiteMailStore
 from fluctara.platform.sqlite_paths import close_with_owner
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.safety.flight_bundle_store import SqliteFlightBundleStore
+from fluctara.studio.export_store import StudioExportStore
 from fluctara.webhooks.replay_store import SqliteReplayStore
 
 _STORES: tuple[Callable[[str], Any], ...] = (
+    ListeningStore,
+    ResourceLedger,
+    ResourceQueue,
+    ResourceResults,
+    StudioExportStore,
     SQLiteBillingStore,
     AdverseEventTracker,
     OutcomeTracker,
@@ -50,11 +60,19 @@ def _is_closed(connection: sqlite3.Connection) -> bool:
     return False
 
 
+def _connection_of(store: Any) -> sqlite3.Connection:
+    for name in ("_conn", "_db", "_connection"):
+        connection = getattr(store, name, None)
+        if isinstance(connection, sqlite3.Connection):
+            return connection
+    raise AssertionError(f"{type(store).__name__} holds no connection under a known name")
+
+
 @pytest.mark.parametrize("build", _STORES, ids=lambda build: build.__name__)
 def test_a_dropped_store_closes_its_connection(build: Callable[[str], Any], tmp_path: Path) -> None:
     """A store nobody closed does not leave its connection for the collector."""
     store = build(str(tmp_path / "store.db"))
-    connection = store._conn
+    connection = _connection_of(store)
     assert not _is_closed(connection)
     del store
     gc.collect()
@@ -67,7 +85,7 @@ def test_an_explicit_close_is_still_the_end_of_the_connection(
 ) -> None:
     """Dropping a store after ``close()`` closes nothing a second time with an error."""
     store = build(str(tmp_path / "store.db"))
-    connection = store._conn
+    connection = _connection_of(store)
     store.close()
     assert _is_closed(connection)
     del store

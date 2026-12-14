@@ -36,6 +36,7 @@ from fluctara.contracts.studio_export import (
     studio_export_manifest_digest,
 )
 from fluctara.db.field_seal import PHISealCorruption
+from fluctara.platform.sqlite_paths import close_with_owner
 from fluctara.studio.export_custody import (
     open_export_failure,
     open_export_manifest,
@@ -73,6 +74,7 @@ class StudioExportStore:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
         self._db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+        close_with_owner(self, self._db)
         self._db.row_factory = sqlite3.Row
         try:
             self._db.execute("BEGIN IMMEDIATE")

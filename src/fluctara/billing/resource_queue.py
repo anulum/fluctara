@@ -43,6 +43,7 @@ from fluctara.db.field_seal import (
     seal,
     unseal,
 )
+from fluctara.platform.sqlite_paths import close_with_owner
 
 QUEUE_ENTRY_SCHEMA = "fluctara.resource-queue-entry.v1"
 QUEUE_FAILURE_SCHEMA = "fluctara.resource-queue-failure.v1"
@@ -165,6 +166,7 @@ class ResourceQueue:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+        close_with_owner(self, self._db)
         self._db.row_factory = sqlite3.Row
         try:
             self._db.execute("BEGIN IMMEDIATE")
