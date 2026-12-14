@@ -19,6 +19,7 @@ from typing import Any
 
 from fluctara.clinical.arsis_quarantine import annotate_legacy_arsis
 from fluctara.contracts.self_tracking_study import AdverseSeverity
+from fluctara.platform.sqlite_paths import close_with_owner
 
 _CREATE_OUTCOMES = """
 CREATE TABLE IF NOT EXISTS outcomes (
@@ -109,6 +110,7 @@ class OutcomeTracker:
         """Open the outcome store and annotate known legacy ARSIS links additively."""
         self._closed = False
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_OUTCOMES)
         self._migrate_user_id()
@@ -469,6 +471,7 @@ class AdverseEventTracker:
     def __init__(self, db_path: str | Path = ":memory:"):
         """Open the reported adverse-event store."""
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_ADVERSE_EVENTS)
         self._conn.commit()

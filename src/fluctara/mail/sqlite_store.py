@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from fluctara.mail.schema import MAIL_SCHEMA_SQL, MAIL_SCHEMA_VERSION, UPSERT_SCHEMA_VERSION_SQL
-from fluctara.platform.sqlite_paths import sqlite_bootstrap
+from fluctara.platform.sqlite_paths import close_with_owner, sqlite_bootstrap
 
 DEFAULT_MAIL_UNSUBSCRIBE_TOKEN_TTL_SECONDS = 180 * 24 * 60 * 60
 
@@ -63,6 +63,7 @@ class SQLiteMailStore:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(path, check_same_thread=False)
+        close_with_owner(self, self._conn)
         with sqlite_bootstrap(self._conn):
             self._conn.row_factory = sqlite3.Row
             self._configure_connection()

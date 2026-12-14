@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+from fluctara.platform.sqlite_paths import close_with_owner
+
 INBOUND_SCHEMA_VERSION = 1
 
 INBOUND_SCHEMA_SQL = """
@@ -73,6 +75,7 @@ class SQLiteInboundMailStore:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(path, check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._ensure_schema()
 

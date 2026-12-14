@@ -26,6 +26,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from fluctara.config import is_production, privacy_hmac_key
 from fluctara.db import field_seal
+from fluctara.platform.sqlite_paths import close_with_owner
 from fluctara.privacy import consent_proof
 from fluctara.privacy.consent_proof import ConsentProof
 from fluctara.privacy.processing_retirement import retire_processing_under_hold
@@ -241,6 +242,7 @@ class RightsJobStore:
         if path != ":memory:":
             Path(path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(path, check_same_thread=False, timeout=5.0)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA busy_timeout = 5000")
         self._conn.execute("PRAGMA foreign_keys = ON")

@@ -24,7 +24,7 @@ import uuid
 from pathlib import Path
 from typing import Protocol
 
-from fluctara.platform.sqlite_paths import ensure_sqlite_parent, init_sqlite_wal
+from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent, init_sqlite_wal
 
 SAFETY_FLIGHT_RETENTION_PROFILE = "RET-BIOMETRIC"
 # The worklet ring and the sealed export both cover this many seconds.
@@ -168,6 +168,7 @@ class SqliteFlightBundleStore:
         self._path = str(db_path)
         ensure_sqlite_parent(self._path)
         self._conn = sqlite3.connect(self._path, timeout=15.0, check_same_thread=False)
+        close_with_owner(self, self._conn)
         init_sqlite_wal(self._conn, synchronous_normal=True, ddl=_SCHEMA)
 
     def append(self, user_id: str, payload: str, now: float) -> int:

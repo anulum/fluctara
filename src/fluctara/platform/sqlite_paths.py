@@ -58,6 +58,24 @@ def adopt_thread_connection(local: threading.local, connection: sqlite3.Connecti
     local.conn = connection
 
 
+def close_with_owner(owner: object, connection: sqlite3.Connection) -> None:
+    """Close ``connection`` when ``owner`` is collected without having been closed.
+
+    For a store that holds one connection for its whole life and shares it between threads
+    (``check_same_thread=False``). An explicit ``close()`` remains the normal path. A store
+    that is dropped instead closes its connection at its own end, so the handle is not left
+    for the collector to find.
+
+    Parameters
+    ----------
+    owner:
+        The store that opened the connection.
+    connection:
+        The connection the store holds; it must be closable from any thread.
+    """
+    weakref.finalize(owner, connection.close)
+
+
 def release_thread_connection(local: threading.local) -> None:
     """Close the connection this thread holds in ``local`` and cancel its pending release."""
     connection = getattr(local, "conn", None)

@@ -20,6 +20,7 @@ from typing import Any
 
 from fluctara.clinical.outcomes import SessionOutcome
 from fluctara.intelligence.arsis_observations import ScoreObservation
+from fluctara.platform.sqlite_paths import close_with_owner
 
 _OUTCOME_FIELDS = frozenset(item.name for item in fields(SessionOutcome))
 
@@ -184,6 +185,7 @@ class _ARSISProfileStore:
 
     def __init__(self, db_path: str = ":memory:") -> None:
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute(_CREATE_ARSIS_PROFILES)
         self._conn.commit()

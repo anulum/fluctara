@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.billing.stripe_lifecycle import StripeSubscriptionState
+from fluctara.platform.sqlite_paths import close_with_owner
 
 #: 5 adds nullable user_id on grant_retirements (additive; older files upgrade in place).
 BILLING_SCHEMA_VERSION = 5
@@ -37,6 +38,7 @@ class SQLiteBillingStore:
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(path, check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._ensure_schema()
 

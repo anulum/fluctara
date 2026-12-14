@@ -28,6 +28,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fluctara.platform.sqlite_paths import close_with_owner
+
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY,
@@ -177,6 +179,7 @@ class SessionStore:
         self._db_path = str(db_path)
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
+        close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
         self._configure_connection()
         with self._lock:
