@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from math import pi
+from typing import Any, cast
 
 import pytest
 
@@ -155,3 +156,69 @@ def test_srt_and_transcript_are_clock_free_and_boundary_complete() -> None:
     assert srt_timestamp(3_661.234) == "01:01:01,234"
     with pytest.raises(TimelineError):
         srt_timestamp(-0.001)
+
+
+def test_strict_finite_and_boolean_timeline_contracts() -> None:
+    """Refuse booleans, non-integers, non-finite floats and malformed cues across timeline APIs."""
+    for bad_cue in (
+        (float("nan"), 1.0, "cue"),
+        (0.0, float("nan"), "cue"),
+        (0.0, float("inf"), "cue"),
+        (False, True, "cue"),
+        (cast(Any, "0"), 1.0, "cue"),
+        (0.0, 1.0, cast(Any, 123)),
+    ):
+        with pytest.raises(TimelineError):
+            CaptionCue(*bad_cue)
+
+    valid = four_oscillator_profile(width=160, height=90, frame_rate=24, duration_s=2.0)
+    strict_overrides: tuple[dict[str, Any], ...] = (
+        {"slug": 123},
+        {"title": 123},
+        {"status_label": 123},
+        {"width": True},
+        {"width": 160.0},
+        {"height": 90.0},
+        {"frame_rate": 30.0},
+        {"frame_rate": True},
+        {"duration_s": float("nan")},
+        {"duration_s": float("inf")},
+        {"duration_s": True},
+        {"vertical": 0},
+        {"captions": list(valid.captions)},
+        {"captions": ("not-a-cue",)},
+    )
+    for override in strict_overrides:
+        with pytest.raises(TimelineError):
+            FilmProfile(**(valid.__dict__ | override))
+
+    for bad_duration in (float("nan"), float("inf"), True):
+        with pytest.raises(TimelineError):
+            four_oscillator_profile(duration_s=bad_duration)
+        with pytest.raises(TimelineError):
+            app_trailer_profile(duration_s=bad_duration)
+    with pytest.raises(TimelineError):
+        app_trailer_profile(vertical=cast(Any, 1))
+
+    for bad_control in (
+        (float("nan"), 100.0),
+        (10.0, float("nan")),
+        (0.0, 0.0),
+        (0.0, -5.0),
+        (True, 100.0),
+    ):
+        with pytest.raises(TimelineError):
+            coherence_control(*bad_control)
+
+    for bad_phases in ((float("nan"), 0.0, 0.0, 0.0), (float("inf"),), (True, 0.0)):
+        with pytest.raises(TimelineError):
+            order_parameter(bad_phases)
+
+    with pytest.raises(TimelineError):
+        oscillator_frame(True, valid)
+    with pytest.raises(TimelineError):
+        oscillator_frame(cast(Any, 0.0), valid)
+
+    for bad_ts in (float("nan"), float("inf"), True):
+        with pytest.raises(TimelineError):
+            srt_timestamp(bad_ts)

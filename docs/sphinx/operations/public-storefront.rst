@@ -70,6 +70,31 @@ transcoded previews for discovery and education. They must retain captions,
 static alternatives, stimulus intent and safety context, and must never be
 presented as the exact downloadable programme or calibrated delivery surface.
 
+Channel film timelines
+----------------------
+
+Deterministic preview and mathematical-illustration timelines live in
+:mod:`fluctara.audiovisual.film_timeline`.
+:func:`~fluctara.audiovisual.film_timeline.four_oscillator_profile` defines the
+180-second ``16:9`` oscillator study with six non-overlapping captions, and
+:func:`~fluctara.audiovisual.film_timeline.app_trailer_profile` defines the
+60-second ``16:9`` and 45-second ``9:16`` app-first trailer cuts. Every builder
+and helper fails closed with
+:exc:`~fluctara.audiovisual.film_timeline.TimelineError`:
+:class:`~fluctara.audiovisual.film_timeline.CaptionCue` and
+:class:`~fluctara.audiovisual.film_timeline.FilmProfile` reject booleans,
+non-integers on frame dimensions and native frame rates (``24``, ``25``, ``30``,
+``50``, ``60``), non-finite (``NaN``/``inf``) or non-positive durations,
+mismatched ``vertical`` orientation flags, non-tuple or overlapping captions,
+and blank text; :func:`~fluctara.audiovisual.film_timeline.coherence_control`,
+:func:`~fluctara.audiovisual.film_timeline.order_parameter`,
+:func:`~fluctara.audiovisual.film_timeline.oscillator_frame`, and
+:func:`~fluctara.audiovisual.film_timeline.srt_timestamp` apply the same
+finite-number and strict-integer guards while keeping
+:func:`~fluctara.audiovisual.film_timeline.captions_as_srt` and
+:func:`~fluctara.audiovisual.film_timeline.captions_as_transcript` independent
+of the system clock.
+
 Activation sequence
 -------------------
 
@@ -170,6 +195,15 @@ with a temporary session, redirect customers through the Fluctara app, invent a
 fallback price, expose the bucket, or upload a different file under the old
 digest. Provider order records remain with the provider and must not be deleted
 as an outage response.
+
+Audiovisual timeline module reference
+-------------------------------------
+
+The section below renders the native Python API reference for deterministic
+channel-film profiles, timeline guards, and companion caption formatting.
+
+.. automodule:: fluctara.audiovisual.film_timeline
+   :members:
 
 References
 ----------

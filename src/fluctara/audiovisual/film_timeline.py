@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import cos, sin, sqrt
+from math import cos, isfinite, sin, sqrt
 
 BASE_PHASES = (0.0, 1.8, 3.6, 5.2)
 BASE_FREQUENCIES = (0.70, 1.10, 0.90, 1.30)
@@ -18,6 +18,20 @@ BASE_FREQUENCIES = (0.70, 1.10, 0.90, 1.30)
 
 class TimelineError(ValueError):
     """A film profile or frame request that cannot be rendered."""
+
+
+def _finite_number(value: float, label: str) -> float:
+    """Require ``value`` to be a finite real number and not a ``bool``."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not isfinite(value):
+        raise TimelineError(f"{label} must be a finite number")
+    return float(value)
+
+
+def _strict_int(value: int, label: str) -> int:
+    """Require ``value`` to be an integer and not a ``bool``."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TimelineError(f"{label} must be an integer")
+    return value
 
 
 @dataclass(frozen=True)
@@ -39,9 +53,12 @@ class CaptionCue:
     text: str
 
     def __post_init__(self) -> None:
-        if self.start_s < 0 or self.end_s <= self.start_s:
+        """Validate positive finite cue interval bounds and non-blank text."""
+        start = _finite_number(self.start_s, "caption start_s")
+        end = _finite_number(self.end_s, "caption end_s")
+        if start < 0.0 or end <= start:
             raise TimelineError("a caption must occupy a positive time interval")
-        if not self.text.strip():
+        if not isinstance(self.text, str) or not self.text.strip():
             raise TimelineError("a caption must contain text")
 
 
@@ -60,19 +77,37 @@ class FilmProfile:
     vertical: bool = False
 
     def __post_init__(self) -> None:
-        if not self.slug or any(char.isspace() for char in self.slug):
+        """Validate film identity, dimensions, frame rate, orientation, and cues."""
+        if (
+            not isinstance(self.slug, str)
+            or not self.slug
+            or any(char.isspace() for char in self.slug)
+        ):
             raise TimelineError("a film slug must be non-empty and contain no spaces")
-        if not self.title.strip() or not self.status_label.strip():
+        if (
+            not isinstance(self.title, str)
+            or not isinstance(self.status_label, str)
+            or not self.title.strip()
+            or not self.status_label.strip()
+        ):
             raise TimelineError("a film needs a title and status label")
-        if self.width < 64 or self.height < 64:
+        width = _strict_int(self.width, "film width")
+        height = _strict_int(self.height, "film height")
+        if width < 64 or height < 64:
             raise TimelineError("a film frame must be at least 64 pixels on each axis")
-        if self.frame_rate not in (24, 25, 30, 50, 60):
+        rate = _strict_int(self.frame_rate, "film frame_rate")
+        if rate not in (24, 25, 30, 50, 60):
             raise TimelineError("a film must use a permitted native frame rate")
-        if self.duration_s <= 0:
+        duration = _finite_number(self.duration_s, "film duration_s")
+        if duration <= 0.0:
             raise TimelineError("a film duration must be positive")
-        if bool(self.height > self.width) != self.vertical:
+        if not isinstance(self.vertical, bool) or bool(height > width) != self.vertical:
             raise TimelineError("the vertical flag must match the frame orientation")
-        if any(cue.end_s > self.duration_s for cue in self.captions):
+        if not isinstance(self.captions, tuple) or not all(
+            isinstance(cue, CaptionCue) for cue in self.captions
+        ):
+            raise TimelineError("captions must be a tuple of CaptionCue entries")
+        if any(cue.end_s > duration for cue in self.captions):
             raise TimelineError("a caption cannot extend beyond the film")
         if any(
             current.end_s > following.start_s
@@ -104,6 +139,7 @@ def _cue(
     duration_s: float,
     source_duration_s: float,
 ) -> CaptionCue:
+    """Scale one reference cue interval proportionally to ``duration_s``."""
     scale = duration_s / source_duration_s
     return CaptionCue(start_s * scale, end_s * scale, text)
 
@@ -116,8 +152,8 @@ def four_oscillator_profile(
     duration_s: float = 180.0,
 ) -> FilmProfile:
     """Return the public oscillator-film profile or a shorter verification profile."""
-
-    if duration_s < 2.0:
+    checked_duration = _finite_number(duration_s, "duration_s")
+    if checked_duration < 2.0:
         raise TimelineError("the oscillator film needs at least two seconds")
     cues = (
         _cue(
@@ -183,8 +219,13 @@ def app_trailer_profile(
     duration_s: float | None = None,
 ) -> FilmProfile:
     """Return the app-first trailer profile for 16:9 or a distinct 9:16 cut."""
-
-    resolved_duration = duration_s if duration_s is not None else (45.0 if vertical else 60.0)
+    if not isinstance(vertical, bool):
+        raise TimelineError("vertical must be a boolean")
+    resolved_duration = (
+        _finite_number(duration_s, "duration_s")
+        if duration_s is not None
+        else (45.0 if vertical else 60.0)
+    )
     if resolved_duration < 2.0:
         raise TimelineError("the trailer needs at least two seconds")
     width, height = (1080, 1920) if vertical else (1920, 1080)
@@ -241,36 +282,39 @@ def app_trailer_profile(
 
 def coherence_control(time_s: float, duration_s: float) -> float:
     """Return the landing-model control value for a film time."""
-
-    if time_s < 0 or time_s > duration_s:
+    checked_time = _finite_number(time_s, "time_s")
+    checked_duration = _finite_number(duration_s, "duration_s")
+    if checked_duration <= 0.0:
+        raise TimelineError("film duration must be positive")
+    if checked_time < 0.0 or checked_time > checked_duration:
         raise TimelineError("frame time must lie within the film")
-    start = duration_s * 0.20
-    end = duration_s * 0.82
-    if time_s <= start:
+    start = checked_duration * 0.20
+    end = checked_duration * 0.82
+    if checked_time <= start:
         return 0.12
-    if time_s >= end:
+    if checked_time >= end:
         return 0.92
-    x = (time_s - start) / (end - start)
+    x = (checked_time - start) / (end - start)
     eased = x * x * (3.0 - 2.0 * x)
     return 0.12 + 0.80 * eased
 
 
 def order_parameter(phases: tuple[float, ...]) -> float:
     """Return the magnitude of the mean phase vector for non-empty phases."""
-
     if not phases:
         raise TimelineError("the order parameter needs at least one phase")
-    real = sum(cos(value) for value in phases) / len(phases)
-    imaginary = sum(sin(value) for value in phases) / len(phases)
+    checked = tuple(_finite_number(value, "phase") for value in phases)
+    real = sum(cos(value) for value in checked) / len(checked)
+    imaginary = sum(sin(value) for value in checked) / len(checked)
     return sqrt(real * real + imaginary * imaginary)
 
 
 def oscillator_frame(frame_index: int, profile: FilmProfile) -> OscillatorFrame:
     """Return the exact mathematical state for one progressive frame."""
-
-    if frame_index < 0 or frame_index >= profile.frame_count:
+    idx = _strict_int(frame_index, "frame_index")
+    if idx < 0 or idx >= profile.frame_count:
         raise TimelineError("frame index lies outside the film")
-    time_s = frame_index / profile.frame_rate
+    time_s = idx / profile.frame_rate
     control = coherence_control(time_s, profile.duration_s)
     shared = time_s * BASE_FREQUENCIES[0]
     phases = tuple(
@@ -288,10 +332,10 @@ def oscillator_frame(frame_index: int, profile: FilmProfile) -> OscillatorFrame:
 
 def srt_timestamp(seconds: float) -> str:
     """Return an SRT timestamp without reading the system clock."""
-
-    if seconds < 0:
+    checked = _finite_number(seconds, "seconds")
+    if checked < 0.0:
         raise TimelineError("an SRT timestamp cannot be negative")
-    milliseconds = int(round(seconds * 1000.0))
+    milliseconds = int(round(checked * 1000.0))
     hours, remainder = divmod(milliseconds, 3_600_000)
     minutes, remainder = divmod(remainder, 60_000)
     whole_seconds, millis = divmod(remainder, 1000)

@@ -19,6 +19,7 @@ from fluctara.audiovisual.programme_video_audio import (
 
 
 def test_analytic_beat_measurement_handles_even_and_odd_windows() -> None:
+    """Measure stereo beat frequency on even and odd windows and reject mismatched lengths."""
     time = np.arange(48_000 * 3 + 1, dtype=np.float64) / 48_000
     left = np.sin(2.0 * np.pi * 427.0 * time)
     right = np.sin(2.0 * np.pi * 437.0 * time)

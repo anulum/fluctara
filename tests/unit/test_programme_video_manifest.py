@@ -32,6 +32,7 @@ from tests.unit._programme_video_samples import (
 
 
 def test_manifest_identity_and_exact_file_verification(tmp_path: Path) -> None:
+    """Order-independent build identities verify exact manifest files and reject size drift."""
     plan = sample_plan()
     video = tmp_path / "instant-calm-1min-1080p30.mp4"
     video.write_bytes(b"video bytes")
@@ -66,6 +67,7 @@ def test_manifest_identity_and_exact_file_verification(tmp_path: Path) -> None:
 
 
 def test_manifest_verifier_rejects_every_asset_integrity_failure(tmp_path: Path) -> None:
+    """Refuse malformed slugs, path escapes, digest mismatches, failed envelopes and symlinks."""
     video = tmp_path / "video.mp4"
     video.write_bytes(b"abc")
     entry = video_entry(
@@ -77,6 +79,7 @@ def test_manifest_verifier_rejects_every_asset_integrity_failure(tmp_path: Path)
     )
 
     def verify_changed(change: Callable[[dict[str, object]], None], match: str) -> None:
+        """Mutate one manifest copy and assert verification raises the expected error."""
         changed = json_roundtrip(entry)
         change(changed)
         manifest = tmp_path / "changed.json"
@@ -150,14 +153,17 @@ def assert_manifest_refusal(tmp_path: Path, document: str, match: str) -> None:
 
 
 def test_manifest_refuses_a_non_object_document(tmp_path: Path) -> None:
+    """Reject a top-level JSON array in place of a manifest object."""
     assert_manifest_refusal(tmp_path, "[]", "object")
 
 
 def test_manifest_refuses_a_missing_schema(tmp_path: Path) -> None:
+    """Reject a manifest object missing its declared schema identifier."""
     assert_manifest_refusal(tmp_path, "{}", "schema")
 
 
 def test_manifest_refuses_a_non_list_video_collection(tmp_path: Path) -> None:
+    """Reject a manifest whose ``videos`` field is not a JSON array."""
     assert_manifest_refusal(
         tmp_path,
         '{"schema_id":"fluctara.public-offer-videos.v1","videos":{}}',
@@ -166,6 +172,7 @@ def test_manifest_refuses_a_non_list_video_collection(tmp_path: Path) -> None:
 
 
 def test_manifest_refuses_an_entry_without_formats(tmp_path: Path) -> None:
+    """Reject a video entry missing its required ``formats`` mapping."""
     assert_manifest_refusal(
         tmp_path,
         '{"schema_id":"fluctara.public-offer-videos.v1","videos":[{"slug":"x"}]}',
@@ -174,6 +181,7 @@ def test_manifest_refuses_an_entry_without_formats(tmp_path: Path) -> None:
 
 
 def test_manifest_refuses_missing_invalid_and_unsafe_assets(tmp_path: Path) -> None:
+    """Reject absent assets, failed visual envelopes, absent manifests and invalid JSON."""
     with pytest.raises(ProgrammeVideoManifestError, match="ordinary file"):
         video_entry(
             sample_plan(),

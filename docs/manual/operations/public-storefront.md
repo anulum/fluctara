@@ -37,6 +37,10 @@ The landing page includes self-hosted static studies of phase geometry, simulate
 
 A dedicated video channel is preparatory only until the owner separately approves the channel and each release. Future platform-hosted videos are transcoded previews for discovery and education. They must retain captions, static alternatives, stimulus intent and safety context, and must never be presented as the exact downloadable programme or calibrated delivery surface.
 
+## Channel film timelines
+
+Deterministic preview and mathematical-illustration timelines live in `src/fluctara/audiovisual/film_timeline.py`. `four_oscillator_profile()` defines the 180-second `16:9` oscillator study with six non-overlapping captions, and `app_trailer_profile()` defines the 60-second `16:9` and 45-second `9:16` app-first trailer cuts. Every builder and helper fails closed with `TimelineError`: `CaptionCue` and `FilmProfile` reject booleans, non-integers on frame dimensions and native frame rates (`24`, `25`, `30`, `50`, `60`), non-finite (`NaN`/`inf`) or non-positive durations, mismatched `vertical` orientation flags, non-tuple or overlapping captions, and blank text; `coherence_control()`, `order_parameter()`, `oscillator_frame()`, and `srt_timestamp()` apply the same finite-number and strict-integer guards while keeping `captions_as_srt()` and `captions_as_transcript()` independent of the system clock.
+
 ## Activation sequence
 
 1. Complete the product definition, proprietary media licence, tax, refund, withdrawal, support, privacy, and customer-communication review. Do not state an absolute no-refund rule: record the immediate-delivery request and notice, preserve mandatory statutory rights, and have the final customer wording reviewed for every offered territory.
@@ -78,6 +82,12 @@ The customer enters an email on the public programme page. The backend creates a
 A non-public root, unlisted content-addressed paths, passwordless sessions, and short signed URLs keep crawlers and harvesters away from the origin. The URLs are bearer credentials and access logs must redact their token path component. These controls do not constitute DRM and cannot prevent an authorised buyer from copying a file after delivery. The service must not claim otherwise.
 
 If checkout or delivery is unhealthy, remove the price approval from the manifest or set the publication state to `disabled`, regenerate, validate, and deploy under the normal authority boundary. Do not replace the durable link with a temporary session, redirect customers through the Fluctara app, invent a fallback price, expose the bucket, or upload a different file under the old digest. Provider order records remain with the provider and must not be deleted as an outage response.
+
+## Audiovisual timeline module reference
+
+| Module | Public Symbols | Role |
+|---|---|---|
+| `fluctara.audiovisual.film_timeline` | `TimelineError`, `CaptionCue`, `FilmProfile`, `OscillatorFrame`, `four_oscillator_profile`, `app_trailer_profile`, `coherence_control`, `order_parameter`, `oscillator_frame`, `srt_timestamp`, `captions_as_srt`, `captions_as_transcript` | Deterministic channel-film profiles, finite-number and strict-integer validation, mean phase-vector order parameter, eased coherence control, and clock-free SRT/transcript formatting. |
 
 ## References
 

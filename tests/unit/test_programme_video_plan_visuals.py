@@ -30,6 +30,7 @@ from fluctara.protocols.templates import PROTOCOL_TEMPLATES
 
 
 def test_catalogue_plan_uses_every_accepted_family_and_every_real_phase() -> None:
+    """Confirm all 15 catalogue video plans balance visual families and phase beat accuracy."""
     planned = plans()
 
     assert len(planned) == 15
@@ -46,6 +47,7 @@ def test_catalogue_plan_uses_every_accepted_family_and_every_real_phase() -> Non
 
 
 def test_closed_cycles_are_whole_frame_loops_and_reject_impossible_timing() -> None:
+    """Verify exact whole-frame beat loops and fail-closed refusal of impossible rates."""
     assert closed_cycle(10.0) == (24, 1, 10.0)
     frames, exchanges, effective = closed_cycle(7.83)
     assert frames <= 480
@@ -60,6 +62,7 @@ def test_closed_cycles_are_whole_frame_loops_and_reject_impossible_timing() -> N
 
 
 def test_plan_refuses_unreviewed_or_drifting_offer_inputs() -> None:
+    """Refuse unreviewed slugs, undeliverable figures, title/duration drift and tiny frames."""
     template = PROTOCOL_TEMPLATES["instant_calm"]
     with pytest.raises(ProgrammeVideoPlanError, match="no reviewed video figure"):
         build_programme_video_plan(
@@ -93,6 +96,7 @@ def test_plan_refuses_unreviewed_or_drifting_offer_inputs() -> None:
 
 
 def test_visual_frame_uses_position_not_a_full_field_brightness_pulse() -> None:
+    """Confirm visual frames evolve spatially without pulsing luminance or clipping red."""
     pair = visual_field("faraday", 160, 90)
     first = render_programme_frame(pair, "faraday", 0.0)
     moved = render_programme_frame(pair, "faraday", np.pi / 3.0)
