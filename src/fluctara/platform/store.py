@@ -212,7 +212,7 @@ class UserStore:
                 with sqlite_bootstrap(conn):
                     init_sqlite_wal(conn, enable_foreign_keys=True)
                     _ensure_users_schema(conn)
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def create_user(

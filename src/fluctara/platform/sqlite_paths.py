@@ -46,26 +46,33 @@ def _close_from_its_thread(connection: sqlite3.Connection) -> None:
         connection.close()
 
 
-def adopt_thread_connection(local: threading.local, connection: sqlite3.Connection) -> None:
+def adopt_thread_connection(
+    local: threading.local, connection: sqlite3.Connection, owner: object
+) -> None:
     """Publish ``connection`` as this thread's handle in ``local`` and retire it with the thread.
 
     Request workers outlive individual sockets and end without telling the stores. A
     connection opened in a worker is closed when that worker exits. One opened in the main
-    thread is closed when the store's thread-local state is dropped with the store. Neither
-    is closed during interpreter shutdown, and :func:`release_thread_connection` closes
-    either at once.
+    thread is closed when ``owner``, the store, is dropped. Neither is closed during
+    interpreter shutdown, and :func:`release_thread_connection` closes either at once.
+
+    The pending close is never attached to ``local`` itself. Under concurrent creation and
+    dropping of stores, a weak-reference callback on the ``threading.local`` object ended
+    the interpreter with a segmentation fault on CPython 3.12 and 3.13.
 
     Parameters
     ----------
     local:
         The store's thread-local state. It gains ``conn`` and ``release``.
+    owner:
+        The store that holds ``local``. It outlives every use of the connection.
     connection:
         The connection this thread opened and configured. Only this thread uses it, but the
         store may be dropped by another one, so it is opened with
         ``check_same_thread=False`` to let that thread close it.
     """
     in_main_thread = threading.current_thread() is threading.main_thread()
-    lifetime: object = local if in_main_thread else _workers.lifetime
+    lifetime: object = owner if in_main_thread else _workers.lifetime
     release = weakref.finalize(lifetime, _close_from_its_thread, connection)
     release.atexit = False
     local.release = release

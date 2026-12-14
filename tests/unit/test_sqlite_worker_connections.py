@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import gc
 import sqlite3
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +39,10 @@ class _TrackedConnection(sqlite3.Connection):
     def close(self) -> None:
         super().close()
         self.closed = True
+
+
+class _Owner:
+    """Stands in for the store that holds the thread-local state."""
 
 
 @pytest.fixture
@@ -129,9 +135,10 @@ def test_the_audit_store_closes_its_shared_in_memory_connection(tmp_path: Path) 
 
 def test_a_main_thread_connection_is_closed_by_an_explicit_release() -> None:
     """A release closes the connection, cancels the pending close and may be repeated."""
+    owner = _Owner()
     local = threading.local()
     connection = sqlite3.connect(":memory:")
-    adopt_thread_connection(local, connection)
+    adopt_thread_connection(local, connection, owner)
     assert local.conn is connection
     release = local.release
     assert release.alive
@@ -178,9 +185,10 @@ def test_a_store_dropped_by_another_thread_closes_the_first_threads_connection(
 
 def test_a_thread_bound_connection_is_left_alone_by_another_threads_collector() -> None:
     """A connection that refuses other threads is not closed, and no error escapes."""
+    owner = _Owner()
     local = threading.local()
     connection = sqlite3.connect(":memory:")
-    adopt_thread_connection(local, connection)
+    adopt_thread_connection(local, connection, owner)
     release = local.release
     worker = threading.Thread(target=release)
     worker.start()
@@ -192,11 +200,12 @@ def test_a_thread_bound_connection_is_left_alone_by_another_threads_collector() 
 
 def test_an_explicit_release_in_a_worker_cancels_the_pending_one() -> None:
     """After ``close()`` in a worker, the worker's exit has nothing left to close."""
+    owner = _Owner()
     local = threading.local()
     seen: list[tuple[bool, bool]] = []
 
     def _work() -> None:
-        adopt_thread_connection(local, sqlite3.connect(":memory:"))
+        adopt_thread_connection(local, sqlite3.connect(":memory:"), owner)
         release = local.release
         pending = bool(release.alive)
         release_thread_connection(local)
@@ -206,3 +215,64 @@ def test_an_explicit_release_in_a_worker_cancels_the_pending_one() -> None:
     worker.start()
     worker.join()
     assert seen == [(True, False)]
+
+
+_CHURN = """
+import gc, sys, threading
+from fluctara.platform.login_guard import LoginGuard
+from fluctara.platform.store import UserStore
+
+path, rounds = sys.argv[1], int(sys.argv[2])
+stop = False
+
+
+def churn():
+    while not stop:
+        store, guard = UserStore(path), LoginGuard(path)
+        store._get_conn().execute("SELECT 1")
+        guard.retry_after("a@example.test")
+        def use():
+            store._get_conn().execute("SELECT 1")
+            guard.retry_after("b@example.test")
+
+        worker = threading.Thread(target=use)
+        worker.start()
+        worker.join()
+        del store, guard
+
+
+threads = [threading.Thread(target=churn) for _ in range(3)]
+for thread in threads:
+    thread.start()
+for index in range(rounds):
+    store, guard = UserStore(path), LoginGuard(path)
+    store._get_conn().execute("SELECT 1")
+    guard.retry_after("a@example.test")
+    del store, guard
+    if index % 50 == 0:
+        gc.collect()
+stop = True
+for thread in threads:
+    thread.join()
+print("done")
+"""
+
+
+def test_stores_created_and_dropped_across_threads_do_not_crash_the_interpreter(
+    tmp_path: Path,
+) -> None:
+    """Main-thread stores are built and dropped while other threads do the same.
+
+    A pending close attached to the stores' ``threading.local`` object ended this workload
+    with a segmentation fault. It runs in a child process, so a crash is a failed
+    assertion here and does not take the test run with it.
+    """
+    result = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-c", _CHURN, str(tmp_path / "auth.db"), "1500"],
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.strip() == "done"

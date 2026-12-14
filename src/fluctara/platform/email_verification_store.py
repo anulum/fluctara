@@ -475,7 +475,7 @@ class EmailVerificationStore:
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA busy_timeout = 5000")
                 self._ensure_schema(conn)
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:

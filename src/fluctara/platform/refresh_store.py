@@ -100,7 +100,7 @@ class RefreshTokenStore:
                 conn.execute(_CREATE_REFRESH)
                 self._ensure_epoch_column(conn)
                 conn.commit()
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def close(self) -> None:

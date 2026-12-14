@@ -89,7 +89,7 @@ class PasskeyStore:
             conn = sqlite3.connect(self._db_path, timeout=5.0, check_same_thread=False)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA busy_timeout = 5000")
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def begin_challenge(

@@ -70,7 +70,7 @@ class MFAAttemptGuard:
             conn.row_factory = sqlite3.Row
             conn.execute(_CREATE_MFA_ATTEMPTS)
             conn.commit()
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def close(self) -> None:

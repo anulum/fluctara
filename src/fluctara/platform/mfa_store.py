@@ -231,7 +231,7 @@ class MFAStore:
                 conn.execute("PRAGMA busy_timeout=5000")
                 conn.execute("PRAGMA foreign_keys=ON")
                 self._ensure_schema(conn)
-            adopt_thread_connection(self._local, conn)
+            adopt_thread_connection(self._local, conn, self)
         return conn
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
