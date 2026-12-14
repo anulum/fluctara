@@ -655,7 +655,7 @@ def test_disclosures_check_live_evidence_integrity_and_filter_before_limit(
     from fluctara.api.v1 import claims as claims_api
     from fluctara.api.v1 import evidence_graph as evidence_api
 
-    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", _AUTH_SECRET)
+    monkeypatch.setenv("FLUCTARA_AUTH_SECRET", str(_AUTH_SECRET))
     monkeypatch.setenv("FLUCTARA_CLAIM_LIFECYCLE_DB_PATH", str(tmp_path / "claims_v4.db"))
     monkeypatch.setenv("FLUCTARA_EVIDENCE_GRAPH_DB_PATH", str(tmp_path / "evidence_v4.db"))
     monkeypatch.setenv("FLUCTARA_CLAIM_INTEGRITY_KEY", "claim-mac-key-0123456789abcdef")
