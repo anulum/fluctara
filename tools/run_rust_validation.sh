@@ -51,6 +51,48 @@ case "$mode" in
         UBSAN_OPTIONS=halt_on_error=1 "$output/c_abi_ubsan" > "$output/c_abi_ubsan.json"
         jq -e '.abi_version >= 1 and (.binaural_block1_bits | length > 0)' "$output/c_abi_ubsan.json"
         ;;
+    wasm32)
+        cargo test --locked -p fluctara-wasm -p fluctara-worklet-wasm --lib
+        cargo build --locked --release --target wasm32-unknown-unknown \
+            -p fluctara-wasm -p fluctara-worklet-wasm
+        python3 - "$CARGO_TARGET_DIR" "$output/wasm32-validation.json" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+target_dir = Path(sys.argv[1]) / "wasm32-unknown-unknown" / "release"
+report_path = Path(sys.argv[2])
+artifacts = []
+for name in ("fluctara_wasm.wasm", "fluctara_worklet_wasm.wasm"):
+    wasm_path = target_dir / name
+    if not wasm_path.is_file():
+        raise SystemExit(f"Missing WebAssembly artefact: {wasm_path}")
+    raw = wasm_path.read_bytes()
+    if len(raw) < 8 or raw[:8] != b"\x00asm\x01\x00\x00\x00":
+        raise SystemExit(f"Invalid WebAssembly v1 header in {wasm_path}")
+    artifacts.append(
+        {
+            "artifact": name,
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    )
+report_path.write_text(
+    json.dumps(
+        {
+            "schema_version": 1,
+            "target": "wasm32-unknown-unknown",
+            "artifacts": artifacts,
+        },
+        indent=2,
+    )
+    + "\n",
+    encoding="utf-8",
+)
+PY
+        jq -e '.schema_version == 1 and .target == "wasm32-unknown-unknown" and (.artifacts | length == 2) and all(.artifacts[]; .bytes >= 8 and (.sha256 | length == 64))' "$output/wasm32-validation.json"
+        ;;
     careful)
         cargo careful test --locked -p fluctara-dsp-core --features alloc --lib fft::tests
         ;;
