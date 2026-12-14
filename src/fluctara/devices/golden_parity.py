@@ -19,6 +19,7 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping
 from functools import partial
+from ipaddress import IPv4Address
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -245,7 +246,7 @@ _GAZEPOINT_HOST_INVALID_CASES: tuple[str, ...] = (
     "172.15.255.255",
     "172.32.0.1",
     "169.254.1.1",
-    "0.0.0.0",
+    str(IPv4Address(0)),  # the unspecified address
     "224.0.0.1",
     "fe80::1",
     "ff02::1",
