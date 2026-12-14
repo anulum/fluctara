@@ -328,6 +328,8 @@ generate stimuli or perform the cognitive assessments below.
 
 ## GENUS cognitive assessments
 
+`GET /api/v1/genus/protocol` returns a detached copy of the static 40 Hz GENUS protocol descriptor, `GET /api/v1/genus/tests` lists the eleven supported cognitive-battery types, and `GET /api/v1/genus/results` returns the authenticated caller's recorded assessments.
+
 `POST /api/v1/genus/assess/pre` and `/assess/post` score one administered test with its own cognitive-battery scorer.
 The body names `test_type`, one of the types `GET /api/v1/genus/tests` lists, plus the inputs that test needs:
 
@@ -343,7 +345,9 @@ The body names `test_type`, one of the types `GET /api/v1/genus/tests` lists, pl
 | `adas_cog` | the seven subtest error counts |
 | `cdr_sb` | the six domain ratings, each 0–3 |
 
-- **Refusals.** An unknown type, a missing input or an out-of-range value is refused with 422; nothing is recorded.
+Dedicated per-test scoring routes are also served under `/api/v1/genus/score/{face-name,trail-making,verbal-fluency,stroop,n-back,clock-drawing}` using `CognitiveScoreRequest`.
+
+- **Refusals.** Both `CognitiveAssessmentRequest` and `CognitiveScoreRequest` enforce `extra="forbid"`, finite numeric inputs, strict integer/number/boolean types (rejecting coerced booleans or integers in place of booleans), non-negative counts and timings, positive `total` and `duration_s`, trail version `A` or `B`, `n_level` in `1–9`, `correct <= total` on face-name, and `total > hits + misses` when `total` is supplied on N-back. Any unknown type, extra field, missing input, coerced type, or out-of-range value returns HTTP 422 and records nothing.
 - **The answer** names the `test_type` it scored, with the result and the change from the caller's first result of that
   type.
 - **Storage.** Results stay in process memory. Persisting cognitive screening results waits for the GDPR Article 9
@@ -391,3 +395,7 @@ intervals. The default minimum duration is 60 seconds, adjustable with
 `min_duration_seconds`. The API warns below 300 seconds. It counts
 values below 200 ms or above 2,000 ms as out of range. Exactly 20%
 outside that range passes the percentage check. Larger fractions fail.
+
+## GENUS module reference
+
+`fluctara.api.v1.genus` exposes the bearer-guarded `/api/v1/genus` router (`router`), detached static descriptor (`GENUS_PROTOCOL`), per-test required-input table (`ASSESSMENT_INPUTS`), request contracts (`GenusSessionRequest`, `CognitiveScoreRequest`, `CognitiveAssessmentRequest`), and lazy in-memory erasure helper (`erase_user_data`).

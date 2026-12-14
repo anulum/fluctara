@@ -585,6 +585,11 @@ generate stimuli or perform the cognitive assessments below.
 GENUS cognitive assessments
 ---------------------------
 
+``GET /api/v1/genus/protocol`` returns a detached copy of the static 40 Hz GENUS
+protocol descriptor, ``GET /api/v1/genus/tests`` lists the eleven supported
+cognitive-battery types, and ``GET /api/v1/genus/results`` returns the
+authenticated caller's recorded assessments.
+
 ``POST /api/v1/genus/assess/pre`` and ``/assess/post`` score one administered
 test with its own cognitive-battery scorer. The body names ``test_type`` (a type
 ``GET /api/v1/genus/tests`` lists) and the inputs that test needs.
@@ -614,11 +619,94 @@ test with its own cognitive-battery scorer. The body names ``test_type`` (a type
    * - ``cdr_sb``
      - the six domain ratings, each 0–3
 
-- **Refusals.** An unknown type, a missing input or an out-of-range value is
-  refused with 422; nothing is recorded.
+Dedicated per-test scoring routes are also served under
+``/api/v1/genus/score/{face-name,trail-making,verbal-fluency,stroop,n-back,clock-drawing}``
+using ``CognitiveScoreRequest``.
+
+- **Refusals.** Both ``CognitiveAssessmentRequest`` and ``CognitiveScoreRequest``
+  enforce ``extra="forbid"``, finite numeric inputs, strict integer/number/boolean
+  types (rejecting coerced booleans or integers in place of booleans),
+  non-negative counts and timings, positive ``total`` and ``duration_s``, trail
+  version ``A`` or ``B``, ``n_level`` in ``1–9``, ``correct <= total`` on
+  face-name, and ``total > hits + misses`` when ``total`` is supplied on N-back.
+  Any unknown type, extra field, missing input, coerced type, or out-of-range
+  value returns HTTP 422 and records nothing.
 - **The answer** names the ``test_type`` it scored, with the result and the
   change from the caller's first result of that type.
 - **Storage.** Results stay in process memory. Persisting cognitive screening
   results waits for the GDPR Article 9 decision.
 - **Earlier versions** ignored ``test_type`` and recorded a forward digit span
   of 7 for every assessment.
+
+Clinical core compatibility API
+-------------------------------
+
+Use the prefix ``/api/v3/clinical-core``. Study IDs belong to the account
+that registers them. Two accounts can use the same ID. Consent lookup
+and withdrawal use the authenticated account, regardless of the
+``path_user_id`` segment.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Path
+     - Result
+   * - POST
+     - ``/studies/create``
+     - Stores the study and returns its ID. A duplicate on the same account returns 400.
+   * - POST
+     - ``/consent/record``
+     - Records consent for the caller and study ID and returns the consent ID and date.
+   * - GET
+     - ``/consent/check/{path_user_id}/{study_id}``
+     - Reports active consent. Missing and withdrawn records return ``has_consent: false``.
+   * - POST
+     - ``/consent/withdraw/{path_user_id}/{study_id}``
+     - Marks active consent withdrawn. A repeat returns ``success: false``.
+   * - POST
+     - ``/export``
+     - Returns a receipt with session field names and the requested validation flag.
+   * - GET
+     - ``/export/formats``
+     - Lists JSON, CSV, EDF, BIDS and FHIR format identifiers.
+   * - POST
+     - ``/validate/eeg``
+     - Checks the channel layout, duration and peak absolute amplitude.
+   * - POST
+     - ``/validate/hrv``
+     - Counts RR intervals and checks total duration and the fraction outside the accepted range.
+   * - GET
+     - ``/validation/criteria``
+     - Lists the compatibility thresholds for both checks.
+   * - GET
+     - ``/compliance/checklist``
+     - Returns static review questions grouped by category.
+
+The export endpoint accepts format names in any letter case and
+returns 400 for unknown formats. It returns no file or session values.
+The response field ``validated`` echoes the request field ``validate``,
+which defaults to true. To obtain a validation result, call the relevant
+validation endpoint and inspect ``valid``, ``errors``, ``warnings`` and ``metrics``.
+
+Interpreting validation results
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Send ``eeg_data`` as one row per entry in ``channel_names``, with a common
+``sampling_rate`` in Hz. Rows must have equal length and span at least
+10 seconds. The API rejects a peak magnitude above 500 µV. A peak
+below 1 µV or a rate below 128 Hz produces a warning. Despite the
+``artifact_detection`` flag in the criteria, the validator only checks
+shape, timing and amplitude. It performs no spectral artefact analysis.
+
+Send ``rr_intervals`` in milliseconds. The validator requires at least ten
+intervals. The default minimum duration is 60 seconds, adjustable with
+``min_duration_seconds``. The API warns below 300 seconds. It counts
+values below 200 ms or above 2,000 ms as out of range. Exactly 20%
+outside that range passes the percentage check. Larger fractions fail.
+
+GENUS module reference
+----------------------
+
+.. automodule:: fluctara.api.v1.genus
+   :members:

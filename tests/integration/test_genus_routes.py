@@ -7,14 +7,14 @@
 # Fluctara — GENUS Protocol Route Contract Tests
 """Route-level contract for the GENUS protocol surface at ``/api/v1/genus``.
 
-Real end-to-end tests against ``create_app()`` — no mocks; every route runs the
-real in-memory :class:`CognitiveBattery` and the scores are pinned from its
+Real end-to-end tests against ``create_app()``; every route runs the real
+in-memory :class:`CognitiveBattery` and the scores are pinned from its
 deterministic formulae (normative z-scores, the d-prime N-back metric, the
-Shulman clock scale). Covered: the static protocol/test catalogues, the
-pre/post assessment dispatched on each test type (refusing unknown types and missing
-inputs), per-test scoring (face-name, trail-making A/B,
-verbal fluency, Stroop, N-back, clock-drawing), the caller-scoped results feed,
-the lazy battery singleton's memoisation, and the anonymous auth contract.
+Shulman clock scale). Covered: the static protocol/test catalogues and detached
+snapshots, user erasure before and after battery initialisation, pre/post
+assessment dispatch with strict validation, per-test scoring with cross-field
+and strict-type refusals, the caller-scoped results feed, the lazy battery
+singleton's memoisation, and the anonymous auth contract.
 
 ``/api/v1/genus`` is not in ``EXEMPT_PREFIXES`` — every route is bearer-guarded,
 and the scoring/results routes bind the subject from the token (never a body id).
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 import fluctara.api.v1.genus as genus_module
 from fluctara.clinical import cognitive_battery
@@ -35,6 +36,8 @@ _BASE = "/api/v1/genus"
 
 @pytest.fixture(scope="module")
 def client() -> TestClient:
+    """Build one bearer-authenticated test client for the GENUS route suite."""
+
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('genus-user', _AUTH_SECRET)}"
     return c
@@ -42,13 +45,17 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _reset_battery() -> None:
-    # Rebuild the lazy in-memory cognitive battery so recorded results and
-    # baselines do not leak between tests.
+    """Reset the lazy in-memory battery so results and baselines never leak across tests."""
+
     genus_module._battery = None
 
 
 class TestCatalogue:
+    """Verify static GENUS protocol descriptors, detached snapshots, and test listings."""
+
     def test_protocol_descriptor(self, client: TestClient) -> None:
+        """Verify the GENUS protocol descriptor fields and detached copy semantics."""
+
         body = client.get(f"{_BASE}/protocol").json()
         assert body["id"] == "genus_40hz"
         assert body["frequency_hz"] == 40.0
@@ -57,7 +64,14 @@ class TestCatalogue:
         assert body["contraindications"] == ["epilepsy", "photosensitive_seizures", "pacemaker"]
         assert len(body["research_refs"]) == 3
 
+        snapshot = genus_module.get_protocol()
+        assert snapshot is not genus_module.GENUS_PROTOCOL
+        snapshot["contraindications"].append("tampered")
+        assert "tampered" not in genus_module.GENUS_PROTOCOL["contraindications"]
+
     def test_list_tests_enumerates_every_battery_type(self, client: TestClient) -> None:
+        """Verify the battery catalogue enumerates all eleven GENUS assessment types."""
+
         tests = client.get(f"{_BASE}/tests").json()["tests"]
         assert tests == [
             "face_name",
@@ -93,7 +107,7 @@ _ASSESSMENTS: dict[str, tuple[dict[str, object], float, str]] = {
             "hands_correct_time": False,
         },
         4.0,
-        "",
+        "mild impairment",
     ),
     "adas_cog": (
         {
@@ -131,6 +145,7 @@ class TestAssessment:
         self, client: TestClient, test_type: str
     ) -> None:
         """The answer names and scores the requested type from the supplied inputs."""
+
         inputs, raw, interpretation = _ASSESSMENTS[test_type]
         r = client.post(f"{_BASE}/assess/pre", json={"test_type": test_type, **inputs})
         assert r.status_code == 200, r.text
@@ -142,17 +157,18 @@ class TestAssessment:
         )
         assert body["result"]["test_type"] == test_type
         assert body["result"]["raw_score"] == pytest.approx(raw, abs=0.01)
-        if interpretation:
-            assert body["result"]["interpretation"] == interpretation
+        assert body["result"]["interpretation"] == interpretation
 
     def test_every_battery_type_is_assessable(self) -> None:
         """Each battery type has required inputs and a scorer, and the fixtures cover them."""
+
         types = {t.value for t in cognitive_battery.TestType}
         assert set(_ASSESSMENTS) == types
         assert {t.value for t in genus_module.ASSESSMENT_INPUTS} == types
 
     def test_post_records_the_change_from_the_pre_baseline(self, client: TestClient) -> None:
         """A post assessment of the same type compares against the pre baseline."""
+
         pre = {"test_type": "digit_span_forward", "max_span": 5}
         assert client.post(f"{_BASE}/assess/pre", json=pre).status_code == 200
         post = client.post(f"{_BASE}/assess/post", json={**pre, "max_span": 7}).json()
@@ -163,12 +179,14 @@ class TestAssessment:
     @pytest.mark.parametrize("test_type", ["all", "iq", "", "DIGIT_SPAN_FORWARD"])
     def test_an_unknown_type_is_refused(self, client: TestClient, test_type: str) -> None:
         """A type outside the battery is a 422, and nothing is recorded."""
+
         r = client.post(f"{_BASE}/assess/pre", json={"test_type": test_type, "max_span": 7})
         assert r.status_code == 422
         assert client.get(f"{_BASE}/results").json() == []
 
     def test_missing_inputs_are_refused_not_defaulted(self, client: TestClient) -> None:
         """No more invented digit span: an empty body and a type without its inputs are 422s."""
+
         assert client.post(f"{_BASE}/assess/pre", json={}).status_code == 422
         r = client.post(f"{_BASE}/assess/post", json={"test_type": "stroop", "errors": 1})
         assert r.status_code == 422
@@ -187,6 +205,9 @@ class TestAssessment:
         [
             ("face_name", "correct", -1),
             ("digit_span_forward", "max_span", 99),
+            ("digit_span_forward", "max_span", True),
+            ("trail_making_a", "time_s", True),
+            ("clock_drawing", "contour_ok", 1),
             ("cdr_sb", "memory", 4.0),
             ("adas_cog", "naming_errors", -2),
             ("n_back", "n_level", 0),
@@ -196,7 +217,8 @@ class TestAssessment:
     def test_out_of_range_inputs_are_refused(
         self, client: TestClient, test_type: str, field: str, value: object
     ) -> None:
-        """One out-of-range value among complete inputs is a 422, and nothing is recorded."""
+        """One out-of-range or coerced value among complete inputs is a 422 with no record."""
+
         inputs, _raw, _interpretation = _ASSESSMENTS[test_type]
         complete = {"test_type": test_type, **inputs}
         assert client.post(f"{_BASE}/assess/pre", json=complete).status_code == 200
@@ -207,7 +229,11 @@ class TestAssessment:
 
 
 class TestScoring:
+    """Verify per-test GENUS scoring routes, defaults, and strict refusal contracts."""
+
     def test_face_name_perfect_recall(self, client: TestClient) -> None:
+        """Verify face-name scoring for perfect recall on 8 pairs."""
+
         res = client.post(f"{_BASE}/score/face-name", json={"correct": 8, "total": 8}).json()
         assert res["test_type"] == "face_name"
         assert res["raw_score"] == 1.0
@@ -215,6 +241,8 @@ class TestScoring:
         assert res["interpretation"] == "excellent"
 
     def test_trail_making_version_a_at_the_mean(self, client: TestClient) -> None:
+        """Verify trail-making version A scoring at the normative mean."""
+
         res = client.post(
             f"{_BASE}/score/trail-making",
             json={"time_s": 29.0, "errors": 0, "version": "A"},
@@ -225,6 +253,8 @@ class TestScoring:
         assert res["interpretation"] == "average"
 
     def test_trail_making_version_b_selects_the_b_norms(self, client: TestClient) -> None:
+        """Verify trail-making version B selects the B normative reference."""
+
         res = client.post(
             f"{_BASE}/score/trail-making",
             json={"time_s": 75.0, "version": "B"},
@@ -234,17 +264,25 @@ class TestScoring:
         assert res["normalized_score"] == 50.0
 
     def test_verbal_fluency(self, client: TestClient) -> None:
+        """Verify verbal-fluency scoring with both default and explicit duration."""
+
         res = client.post(f"{_BASE}/score/verbal-fluency", json={"word_count": 20}).json()
         assert res["test_type"] == "verbal_fluency"
         assert res["raw_score"] == 20.0
         assert res["normalized_score"] == 80.0
         assert res["interpretation"] == "excellent"
 
+        short = client.post(
+            f"{_BASE}/score/verbal-fluency",
+            json={"word_count": 10, "duration_s": 30.0},
+        ).json()
+        assert short["normalized_score"] == 80.0
+
     def test_stroop_interference_from_congruent_and_incongruent_times(
         self, client: TestClient
     ) -> None:
-        # The fixed wiring feeds congruent + incongruent times (not response_ms):
-        # interference = 22 - 10 = 12s, the normative mean → z=0 → 50.0.
+        """Verify Stroop interference scoring from congruent and incongruent times."""
+
         res = client.post(
             f"{_BASE}/score/stroop",
             json={"congruent_time_s": 10.0, "incongruent_time_s": 22.0, "errors": 0},
@@ -255,17 +293,27 @@ class TestScoring:
         assert res["interpretation"] == "average"
 
     def test_n_back_d_prime(self, client: TestClient) -> None:
+        """Verify N-back probit d-prime scoring with explicit and omitted total trials."""
+
         res = client.post(
             f"{_BASE}/score/n-back",
             json={"hits": 9, "misses": 1, "false_alarms": 1, "total": 20, "n_level": 2},
         ).json()
         assert res["test_type"] == "n_back"
-        # d' = Φ⁻¹(0.9) − Φ⁻¹(0.1) = 2.56 (probit sensitivity, not the old logit).
         assert res["raw_score"] == 2.56
         assert res["normalized_score"] == 64.1
         assert res["interpretation"] == "good 2-back"
 
+        balanced = client.post(
+            f"{_BASE}/score/n-back",
+            json={"hits": 9, "misses": 1, "false_alarms": 1},
+        )
+        assert balanced.status_code == 200
+        assert balanced.json()["raw_score"] == 2.56
+
     def test_clock_drawing_all_criteria(self, client: TestClient) -> None:
+        """Verify clock-drawing scoring across all six Shulman criteria."""
+
         res = client.post(
             f"{_BASE}/score/clock-drawing",
             json={
@@ -282,21 +330,61 @@ class TestScoring:
         assert res["normalized_score"] == 100.0
         assert res["interpretation"] == "normal"
 
+    @pytest.mark.parametrize(
+        ("route", "payload"),
+        [
+            ("/score/face-name", {"correct": 6, "total": 8, "extra": 1}),
+            ("/score/face-name", {"correct": 10, "total": 8}),
+            ("/score/face-name", {"correct": 0, "total": 0}),
+            ("/score/face-name", {"correct": -1, "total": 8}),
+            ("/score/face-name", {"correct": True, "total": 8}),
+            ("/score/trail-making", {"time_s": 29.0, "version": "C"}),
+            ("/score/trail-making", {"time_s": -1.0, "version": "A"}),
+            ("/score/trail-making", {"time_s": 29.0, "errors": -1}),
+            ("/score/verbal-fluency", {"word_count": -1}),
+            ("/score/verbal-fluency", {"word_count": 10, "duration_s": 0.0}),
+            ("/score/stroop", {"congruent_time_s": -1.0, "incongruent_time_s": 22.0}),
+            ("/score/stroop", {"congruent_time_s": 10.0, "incongruent_time_s": True}),
+            ("/score/n-back", {"hits": 18, "misses": 2, "false_alarms": 2, "total": 5}),
+            ("/score/n-back", {"hits": 9, "misses": 1, "false_alarms": -1}),
+            ("/score/n-back", {"hits": 9, "misses": 1, "false_alarms": 1, "n_level": 0}),
+            ("/score/clock-drawing", {"contour_ok": 1}),
+        ],
+    )
+    def test_score_routes_reject_invalid_strict_and_cross_field_inputs(
+        self, client: TestClient, route: str, payload: dict[str, object]
+    ) -> None:
+        """Verify per-test scoring routes refuse invalid, coerced, extra, or impossible payloads."""
+
+        res = client.post(f"{_BASE}{route}", json=payload)
+        assert res.status_code == 422, res.text
+        assert client.get(f"{_BASE}/results").json() == []
+
 
 class TestResultsFeed:
-    def test_results_accumulate_for_the_caller(self, client: TestClient) -> None:
-        # Two calls in one test also exercise the lazy battery's memoised arc:
-        # the score call builds it, get_results reuses the same instance.
+    """Verify caller-scoped result accumulation and lazy battery erasure semantics."""
+
+    def test_results_accumulate_and_erase_without_eager_init(self, client: TestClient) -> None:
+        """Verify erasure before init is a no-op, scoring records, and erasure clears results."""
+
+        assert genus_module.erase_user_data("genus-user") == 0
+        assert genus_module._battery is None
         assert client.get(f"{_BASE}/results").json() == []
         client.post(f"{_BASE}/score/face-name", json={"correct": 8, "total": 8})
         results = client.get(f"{_BASE}/results").json()
         assert len(results) == 1
         assert results[0]["test_type"] == "face_name"
         assert results[0]["user_id"] == "genus-user"
+        assert genus_module.erase_user_data("genus-user") == 1
+        assert client.get(f"{_BASE}/results").json() == []
 
 
 class TestUnauthenticated:
+    """Verify anonymous callers receive HTTP 401 across the GENUS route surface."""
+
     def test_routes_require_a_token(self) -> None:
+        """Verify GET and POST GENUS endpoints reject anonymous requests with HTTP 401."""
+
         anon = TestClient(create_app())
         assert anon.get(f"{_BASE}/protocol").status_code == 401
         assert anon.get(f"{_BASE}/tests").status_code == 401
@@ -314,7 +402,11 @@ class TestUnauthenticated:
 
 
 class TestAssessmentCrossFieldAndExtraRefusals:
+    """Verify cross-field assessment invariants, extra-field refusal, and session model bounds."""
+
     def test_extra_unknown_field_is_refused(self, client: TestClient) -> None:
+        """Verify unknown extra fields are refused with HTTP 422 on assessment routes."""
+
         res = client.post(
             f"{_BASE}/assess/pre",
             json={"test_type": "trail_making_b", "time_s": 75.0, "error": 5},
@@ -323,6 +415,8 @@ class TestAssessmentCrossFieldAndExtraRefusals:
         assert client.get(f"{_BASE}/results").json() == []
 
     def test_face_name_correct_exceeding_total_is_refused(self, client: TestClient) -> None:
+        """Verify face-name assessments refuse correct counts exceeding total pairs."""
+
         res = client.post(
             f"{_BASE}/assess/pre",
             json={"test_type": "face_name", "correct": 10, "total": 8},
@@ -331,9 +425,25 @@ class TestAssessmentCrossFieldAndExtraRefusals:
         assert client.get(f"{_BASE}/results").json() == []
 
     def test_n_back_total_not_exceeding_targets_is_refused(self, client: TestClient) -> None:
+        """Verify N-back assessments refuse totals that do not exceed hits plus misses."""
+
         res = client.post(
             f"{_BASE}/assess/post",
             json={"test_type": "n_back", "hits": 18, "misses": 2, "false_alarms": 2, "total": 5},
         )
         assert res.status_code == 422
         assert client.get(f"{_BASE}/results").json() == []
+
+    def test_genus_session_request_strict_bounds(self) -> None:
+        """Verify GenusSessionRequest enforces strict bounds and rejects booleans or extras."""
+
+        req = genus_module.GenusSessionRequest(duration_min=45, include_visual=False)
+        assert req.duration_min == 45
+        assert req.include_visual is False
+        for invalid in (
+            {"duration_min": True},
+            {"duration_min": 5},
+            {"duration_min": 45, "extra": 1},
+        ):
+            with pytest.raises(ValidationError):
+                genus_module.GenusSessionRequest.model_validate(invalid)
