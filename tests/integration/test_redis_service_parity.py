@@ -19,6 +19,7 @@ are skipped.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import uuid
@@ -123,7 +124,13 @@ def test_redis_service_url_contract_enforces_strict_mode_and_external_ping(
         with pytest.raises(RuntimeError, match="FLUCTARA_REQUIRE_REDIS_SERVICE=1"):
             _redis_service_url(tmp_path).__enter__()
 
-        with isolated_redis(tmp_path) as live_url:
+        # A job that supplies the service has no local server binary; the supplied URL is
+        # then the live endpoint. Without one, a disposable local server stands in.
+        supplied = saved["FLUCTARA_TEST_REDIS_URL"]
+        live: contextlib.AbstractContextManager[str] = (
+            contextlib.nullcontext(supplied) if supplied else isolated_redis(tmp_path)
+        )
+        with live as live_url:
             os.environ["FLUCTARA_TEST_REDIS_URL"] = live_url
             os.environ["FLUCTARA_REQUIRE_REDIS_SERVICE"] = "1"
             with _redis_service_url(tmp_path) as resolved:
