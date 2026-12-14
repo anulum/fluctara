@@ -72,9 +72,9 @@ def test_a_failing_audit_prints_each_violation_and_fails(
         ),
         (["COVERAGE_FILE=x", "pytest", "-q"], None, "pytest -q"),
         (
-            ["$RUNNER_TEMP/actionlint-bin/actionlint", "-shellcheck="],
+            ["$RUNNER_TEMP/actionlint-bin/actionlint"],
             None,
-            "actionlint -shellcheck=",
+            "actionlint",
         ),
         (
             ["$RUNNER_TEMP/gitleaks-bin/gitleaks", "git", "--redact", "."],

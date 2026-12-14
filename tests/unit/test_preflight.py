@@ -78,7 +78,7 @@ class TestGateRoster:
     """The static gate list must mirror the ci.yml gate chain."""
 
     def test_static_gates_cover_the_ci_chain(self) -> None:
-        """Every static CI gate has a local counterpart; actionlint runs without shellcheck."""
+        """Every static CI gate has a local counterpart, including actionlint with ShellCheck."""
         names = {name for name, _, _ in preflight.STATIC_GATES}
         assert {
             "CI workflow modularity",
@@ -90,7 +90,7 @@ class TestGateRoster:
             "bandit (medium+)",
         } <= names
         actionlint = next(cmd for name, cmd, _ in preflight.STATIC_GATES if name == "actionlint")
-        assert actionlint == ["actionlint", "-shellcheck="]
+        assert actionlint == ["actionlint"]
 
     def test_pytest_gate_matches_ci_flags(self) -> None:
         """The suite gate runs every test file, TestClient e2e included, except browser files."""

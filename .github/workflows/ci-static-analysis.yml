@@ -33,12 +33,11 @@ jobs:
         env:
           GOBIN: ${{ runner.temp }}/actionlint-bin
         run: go install github.com/rhysd/actionlint/cmd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca
-      - name: Validate GitHub Actions syntax
-        # The historical 300-line coverage shell block makes ShellCheck 0.9
-        # deadlock inside Actionlint. YAML, expressions, action inputs and the
-        # complete workflow graph remain checked; shell scripts execute in CI.
+      - name: Validate GitHub Actions syntax and shell scripts
+        # Actionlint checks YAML, expressions, action inputs and the workflow graph,
+        # and runs ShellCheck over every run block.
         run: |
-          "$RUNNER_TEMP/actionlint-bin/actionlint" -shellcheck=
+          "$RUNNER_TEMP/actionlint-bin/actionlint"
       - name: Audit the contract between what each job installs and runs
         # Static, so it needs no runner: every `python -m` a job invokes must be
         # pinned by a requirement file that job installs, a job running the tests
@@ -65,14 +64,14 @@ jobs:
           COVERAGE_FILE: ${{ runner.temp }}/ci-workflow-policy.coverage
         run: |
           sources="tools.ci_workflow_inventory,tools.audit_ci_workflow_modularity,tools.ci_environment_gate"
-          sources="$sources,tools.audit_ci_command_parity,tools.ci_test_shards"
+          sources="$sources,tools.audit_ci_command_parity,tools.ci_test_shards,tools.verify_full_coverage_modules"
           python -m coverage run --branch \
             --source="$sources" \
             -m pytest tests/unit/test_ci_workflow_modularity.py \
             tests/unit/test_ci_environment_gate.py tests/unit/test_ci_command_parity.py \
-            tests/unit/test_ci_test_shards.py -q --timeout=30
+            tests/unit/test_ci_test_shards.py tests/unit/test_verify_full_coverage_modules.py -q --timeout=30
           includes="tools/ci_workflow_inventory.py,tools/audit_ci_workflow_modularity.py,tools/ci_environment_gate.py"
-          includes="$includes,tools/audit_ci_command_parity.py,tools/ci_test_shards.py"
+          includes="$includes,tools/audit_ci_command_parity.py,tools/ci_test_shards.py,tools/verify_full_coverage_modules.py"
           python -m coverage report \
             --include="$includes" \
             --show-missing --precision=2 --fail-under=100
