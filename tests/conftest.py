@@ -13,6 +13,7 @@ import os
 import sys
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from secrets import token_urlsafe
@@ -21,6 +22,8 @@ from tempfile import TemporaryDirectory
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.engine import Connection, Engine
 from starlette.types import ASGIApp
 
 from tests.thread_custody_support import (
@@ -48,6 +51,30 @@ from fluctara.server import create_app  # noqa: E402
 
 # The public site's unittest modules need the site lock and run in pages.yml, not here.
 collect_ignore = ["website"]
+
+
+_ENGINE_POOLS: weakref.WeakKeyDictionary[Engine, set[int]] = weakref.WeakKeyDictionary()
+"""Pools already bound to their engine's lifetime, by engine."""
+
+
+@event.listens_for(Engine, "engine_connect")
+def _close_pooled_connections_with_their_engine(connection: Connection) -> None:
+    """Dispose an engine's pool when the engine itself is garbage collected.
+
+    A fixture or a store that drops its engine without ``dispose()`` leaves the pooled
+    database connections to the collector. Python 3.13 reports each such SQLite connection
+    as an unclosed database, at whatever test happens to be running when the collector
+    gets to it, and the suite turns that warning into a failure of the wrong test. Tying
+    the pool to the engine closes those connections at the moment the engine dies, which
+    is when an explicit ``dispose()`` would have run. An engine still in use is untouched,
+    and a pool the engine creates after a ``dispose()`` is bound in the same way.
+    """
+    engine = connection.engine
+    pool = engine.pool
+    bound = _ENGINE_POOLS.setdefault(engine, set())
+    if id(pool) not in bound:
+        bound.add(id(pool))
+        weakref.finalize(engine, pool.dispose)
 
 
 def _sqlite_database_url(database: Path) -> str:
