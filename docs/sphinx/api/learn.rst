@@ -16,21 +16,6 @@ findings. Every section and every fact carries an evidence class, so astrology
 and esoteric teaching are reported as what they are and never as findings.
 Nothing in the library is medical advice.
 
-Chart readings in the app
--------------------------
-
-Sky and Natal chart expose the existing placement and aspect routes on demand.
-Select a body and choose **Read … placement**, or choose **Read tradition** beside
-a supported aspect. A known observer place supplies the chart's computed house;
-otherwise the placement uses only the planet and sign. The panel labels the
-prose **Cultural tradition** and opens related Learn entries for evidence classes
-and sources. North Node, Chiron and unsupported aspect kinds show a content gap.
-
-Changing the chart context clears the reading and drops pending old replies.
-A failed reading offers retry with a fixed message. The requests contain only
-body/sign/house or the aspect pair and kind, without birth time or birthplace.
-There is no new persistence, public sharing or calculation.
-
 Origin
 ------
 
@@ -133,6 +118,21 @@ the library disclaimer.
      - A correlation described in words; a positive lag means ``signal_a``
        leads
 
+Chart readings in the app
+-------------------------
+
+Sky and Natal chart expose the existing placement and aspect routes on demand.
+Select a body and choose **Read … placement**, or choose **Read tradition** beside
+a supported aspect. A known observer place supplies the chart's computed house;
+otherwise the placement uses only the planet and sign. The panel labels the
+prose **Cultural tradition** and opens related Learn entries for evidence classes
+and sources. North Node, Chiron and unsupported aspect kinds show a content gap.
+
+Changing the chart context clears the reading and drops pending old replies.
+A failed reading offers retry with a fixed message. The requests contain only
+body/sign/house or the aspect pair and kind, without birth time or birthplace.
+There is no new persistence, public sharing or calculation.
+
 Computed figures
 ----------------
 
@@ -144,6 +144,38 @@ The tests recompute samples against the stored values. To regenerate them::
     F.ingress_windows(1950, 2050)
     F.retrograde_summary("mercury", 2000, 2050)
     [F.saturn_return_age_range(F.sample_births(1900, 1999), cycle) for cycle in (1, 2, 3)]
+
+Knowledge-base endpoints
+------------------------
+
+Alongside the structured Learn library, ``/api/v1/knowledge`` exposes keyword
+search and direct entry retrieval over the offline in-memory knowledge store
+(``fluctara.intelligence.knowledge.KnowledgeBase``). The engine imports lazily
+on the first request under a module lock so startup stays lightweight while
+concurrent callers remain safe.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Method
+     - Path
+     - Returns
+   * - GET
+     - ``/api/v1/knowledge/categories``
+     - Sorted unique category names
+   * - GET
+     - ``/api/v1/knowledge/search?q=&category=&limit=``
+     - Up to ``limit`` (1–200) matching entries; rejects control characters,
+       blank categories and oversized inputs with ``422``
+   * - POST
+     - ``/api/v1/knowledge/search``
+     - Same bounded search from a strict JSON body (``KnowledgeSearchRequest``)
+       forbidding unknown fields, non-string fields, boolean limits and control
+       characters
+   * - GET
+     - ``/api/v1/knowledge/{entry_id}``
+     - One knowledge entry by printable identifier (1–64 characters), or
+       ``{"error": "Not found"}`` when absent
 
 Python API
 ----------
@@ -161,4 +193,7 @@ Python API
    :members:
 
 .. automodule:: fluctara.learn.sky_facts
+   :members:
+
+.. automodule:: fluctara.api.v1.knowledgebase
    :members:

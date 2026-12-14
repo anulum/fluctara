@@ -24,36 +24,46 @@ from tests.unit._perf_budget import perf_budget
 
 
 class TestKnowledgeBase:
+    """Behavioural contracts for the offline in-memory knowledge store."""
+
     def test_search_matches_body(self) -> None:
+        """Substring queries match text inside entry bodies."""
         results = KnowledgeBase().search("difference frequency")
         assert any(e.entry_id == "k_binaural" for e in results)
 
     def test_search_matches_tag(self) -> None:
+        """Substring queries match entry tags regardless of case."""
         results = KnowledgeBase().search("alzheimers")
         assert any(e.entry_id == "k_gamma40" for e in results)
 
     def test_search_by_category(self) -> None:
+        """Passing a category restricts search matches to that category."""
         results = KnowledgeBase().search("tones", category="entrainment")
         assert results
         assert all(e.category == "entrainment" for e in results)
 
     def test_search_category_filter_excludes_other_categories(self) -> None:
+        """Entries outside the requested category are excluded even when text matches."""
         # "contraindications" only appears in the safety entry.
         assert KnowledgeBase().search("contraindications", category="entrainment") == []
 
     def test_search_no_match(self) -> None:
+        """Queries absent from every entry return an empty list."""
         assert KnowledgeBase().search("zzxqwertynomatch") == []
 
     def test_search_respects_limit(self) -> None:
+        """Search truncates results to the requested maximum count."""
         # A single common letter matches every entry; the limit caps the result.
         assert len(KnowledgeBase().search("e", limit=2)) == 2
 
     def test_get_found_and_missing(self) -> None:
+        """Direct lookup returns the entry when present and None otherwise."""
         kb = KnowledgeBase()
         assert kb.get("k_binaural") is not None
         assert kb.get("ghost") is None
 
     def test_add_entry(self) -> None:
+        """Adding a custom entry makes it retrievable by its identifier."""
         kb = KnowledgeBase()
         kb.add(KnowledgeEntry("custom", "Custom", "Custom body", "test"))
         added = kb.get("custom")
@@ -61,6 +71,7 @@ class TestKnowledgeBase:
         assert added.title == "Custom"
 
     def test_list_categories_sorted_unique(self) -> None:
+        """Category listing returns sorted unique category names."""
         cats = KnowledgeBase().list_categories()
         assert "entrainment" in cats
         assert "safety" in cats
@@ -83,6 +94,7 @@ class TestKnowledgePerformance:
     """Search runs on every knowledge-panel query; keep it cheap."""
 
     def test_search_budget(self) -> None:
+        """Five thousand searches across 200+ entries complete within the latency budget."""
         kb = KnowledgeBase()
         for i in range(200):
             kb.add(KnowledgeEntry(f"e{i}", f"Title {i}", f"Body about topic {i}", "extra"))

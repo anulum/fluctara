@@ -1,3 +1,13 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Learn library and knowledge-base documentation
+-->
+
 # Learn Library
 
 The Learn library explains the vocabulary of the COSMIC observatory and of FLUCTARA's sessions: planets, signs, houses, aspects, lunar phases, sacred geometry, biological rhythms, EEG bands and the statistics behind correlation findings. Every section and every fact carries an evidence class, so astrology and esoteric teaching are reported as what they are and never as findings. Nothing in the library is medical advice.
@@ -98,6 +108,17 @@ F.retrograde_summary("mercury", 2000, 2050)
 
 Ingress dates are UTC; a local calendar can differ by one day.
 
+## Knowledge-base endpoints
+
+Alongside the structured Learn library, `/api/v1/knowledge` exposes keyword search and direct entry retrieval over the offline in-memory knowledge store (`fluctara.intelligence.knowledge.KnowledgeBase`). The engine imports lazily on the first request under a module lock so startup stays lightweight while concurrent callers remain safe.
+
+| Method | Path | Returns |
+|--------|------|---------|
+| GET | `/api/v1/knowledge/categories` | Sorted unique category names. |
+| GET | `/api/v1/knowledge/search?q=&category=&limit=` | Up to `limit` (1–200) matching entries; rejects control characters, blank categories and oversized inputs with `422`. |
+| POST | `/api/v1/knowledge/search` | Same bounded search from a strict JSON body (`KnowledgeSearchRequest`) forbidding unknown fields, non-string fields, boolean limits and control characters. |
+| GET | `/api/v1/knowledge/{entry_id}` | One knowledge entry by printable identifier (1–64 characters), or `{"error": "Not found"}` when absent. |
+
 ## Python API
 
 ::: fluctara.learn.entries
@@ -109,3 +130,5 @@ Ingress dates are UTC; a local calendar can differ by one day.
 ::: fluctara.learn.statistics
 
 ::: fluctara.learn.sky_facts
+
+::: fluctara.api.v1.knowledgebase

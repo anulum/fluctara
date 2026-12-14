@@ -40,10 +40,12 @@ _ASTROLOGY_TOPICS = {Topic.PLANET, Topic.SIGN, Topic.HOUSE, Topic.ASPECT, Topic.
 
 
 def _facts(entry: Entry) -> dict[str, Fact]:
+    """Index an entry's facts by their display label."""
     return {fact.label: fact for fact in entry.facts}
 
 
 def _entry(topic: Topic, key: str) -> Entry:
+    """Return a required catalogue entry and fail the test if absent."""
     found = catalogue.entry(topic, key)
     assert found is not None, (topic, key)
     return found
@@ -53,6 +55,7 @@ def _entry(topic: Topic, key: str) -> Entry:
 
 
 def test_ids_are_unique_and_every_link_resolves() -> None:
+    """All 66 catalogue entry identifiers are unique and every related/path reference resolves."""
     ids = [item.id for item in catalogue.ENTRIES]
     assert len(ids) == len(set(ids)) == 66
     for item in catalogue.ENTRIES:
@@ -64,6 +67,7 @@ def test_ids_are_unique_and_every_link_resolves() -> None:
 
 
 def test_every_entry_is_labelled_and_sourced() -> None:
+    """Every entry carries summary, keywords, sections, evidence labels and valid citations."""
     for item in catalogue.ENTRIES:
         assert item.summary and item.keywords and item.sections, item.id
         assert item.evidence, item.id
@@ -75,6 +79,7 @@ def test_every_entry_is_labelled_and_sourced() -> None:
 
 
 def test_astrology_is_never_presented_as_science() -> None:
+    """Astrology topics carry cultural-tradition labels and controlled-test sections."""
     for item in catalogue.ENTRIES:
         if item.topic in _ASTROLOGY_TOPICS:
             assert item.summary_evidence is Evidence.CULTURAL_TRADITION, item.id
@@ -85,6 +90,7 @@ def test_astrology_is_never_presented_as_science() -> None:
 
 
 def test_entry_evidence_and_sources_are_ordered_and_deduplicated() -> None:
+    """Entry evidence classes and sources preserve canonical order without duplicates."""
     first = Source("a", "A")
     second = Source("b", "B")
     item = Entry(
@@ -105,6 +111,7 @@ def test_entry_evidence_and_sources_are_ordered_and_deduplicated() -> None:
 
 
 def test_section_constructors_label_their_evidence() -> None:
+    """Tradition and esoteric section helpers attach the expected evidence class and source."""
     assert tradition("H").evidence is Evidence.CULTURAL_TRADITION
     assert tradition("H").sources == (CCW_COMPILATION,)
     assert esoteric("H", "T", ("I",), ()).evidence is Evidence.ESOTERIC_TRADITION
@@ -114,6 +121,7 @@ def test_section_constructors_label_their_evidence() -> None:
 
 
 def test_zodiac_scheme() -> None:
+    """Elements, modalities, opposites, domiciles, rulerships and exaltations match the scheme."""
     assert [zodiac.element(sign).value for sign in SIGN_LIST[:4]] == [
         "fire",
         "earth",
@@ -139,6 +147,7 @@ def test_zodiac_scheme() -> None:
 
 
 def test_planet_dignities_agree_with_the_charts() -> None:
+    """Planet detriment, exaltation and fall facts agree with the astrology dignity table."""
     for item in PLANET_ENTRIES:
         planet = Planet(item.key)
         facts = _facts(item)
@@ -159,6 +168,7 @@ def test_planet_dignities_agree_with_the_charts() -> None:
 
 
 def test_sign_facts_use_the_computed_windows() -> None:
+    """Sign entries cite the computed UTC ingress windows and zodiac elements."""
     for item in SIGN_ENTRIES:
         sign = ZodiacSign(item.key)
         facts = _facts(item)
@@ -173,6 +183,7 @@ def test_sign_facts_use_the_computed_windows() -> None:
 
 
 def test_lunar_phase_facts_match_the_moon_view() -> None:
+    """Lunar phase elongation sectors and illuminated disc fractions match the Moon view."""
     for index, item in enumerate(lunar.LUNAR_PHASE_ENTRIES):
         centre = index * lunar.PHASE_WIDTH_DEG
         for elongation in (centre - 22.0, centre, centre + 22.0):
@@ -190,6 +201,7 @@ def test_lunar_phase_facts_match_the_moon_view() -> None:
 
 
 def test_aspect_entries_use_chart_angles() -> None:
+    """Aspect entries display the exact angles and orbs from ASPECT_DEFS."""
     for item in catalogue.search(topic=Topic.ASPECT):
         angle, orb = ASPECT_DEFS[item.key]
         assert _facts(item)["Angle"].value == f"{angle:g}°"
@@ -197,6 +209,7 @@ def test_aspect_entries_use_chart_angles() -> None:
 
 
 def test_house_names_mark_angles() -> None:
+    """House entries name the angular houses and link their related houses."""
     houses = {item.key: item for item in catalogue.search(topic=Topic.HOUSE)}
     assert houses["10"].name == "Tenth House (Midheaven)"
     assert houses["10"].corrections and not houses["2"].corrections
@@ -204,6 +217,7 @@ def test_house_names_mark_angles() -> None:
 
 
 def test_brain_wave_ranges_are_the_preset_ranges() -> None:
+    """Brain-wave band symbols match FLUCTARA's preset frequency ranges."""
     for item in BRAIN_WAVE_ENTRIES:
         low, high = BAND_RANGES[item.key]
         assert item.symbol == f"{low:g}–{high:g} Hz"
@@ -215,6 +229,7 @@ def test_brain_wave_ranges_are_the_preset_ranges() -> None:
 
 
 def _projection(vertices: np.ndarray, axis: tuple[float, float, float]) -> np.ndarray:
+    """Orthogonally project 3D vertices onto a plane perpendicular to ``axis``."""
     normal = np.array(axis, dtype=float) / np.linalg.norm(axis)
     helper = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     u = np.cross(normal, helper)
@@ -254,6 +269,7 @@ def _fits_metatron(points: np.ndarray) -> bool:
 
 
 def test_platonic_solid_claim_is_recomputed() -> None:
+    """Recompute which Platonic solids project onto Metatron's Cube centres."""
     phi = geometry.PHI
     cube = np.array(list(product((1.0, -1.0), repeat=3)))
     tetrahedron = np.array([v for v in cube if np.prod(v) > 0])
@@ -292,6 +308,7 @@ def test_platonic_solid_claim_is_recomputed() -> None:
 
 
 def test_vesica_figures() -> None:
+    """Vesica Piscis height ratio, lens area and golden ratio satisfy exact identities."""
     radius = 1.0
     half_height = math.sqrt(radius**2 - (radius / 2) ** 2)
     assert 2 * half_height / radius == pytest.approx(geometry.VESICA_HEIGHT_TO_WIDTH)
@@ -304,6 +321,7 @@ def test_vesica_figures() -> None:
 
 
 def test_lookup_normalises_keys() -> None:
+    """Catalogue lookups normalise whitespace, hyphens and case."""
     assert catalogue.entry(Topic.LUNAR_PHASE, " Full-Moon ") is lunar.LUNAR_PHASE_ENTRIES[4]
     assert catalogue.entry(Topic.SACRED_GEOMETRY, "Flower of Life") is geometry.FLOWER_OF_LIFE
     assert catalogue.entry(Topic.PLANET, "chiron") is None
@@ -311,6 +329,7 @@ def test_lookup_normalises_keys() -> None:
 
 
 def test_search() -> None:
+    """Catalogue search handles empty queries, topic filters, multi-term matches and misses."""
     assert catalogue.search() == catalogue.ENTRIES
     assert catalogue.search("   ") == catalogue.ENTRIES
     assert {item.topic for item in catalogue.search(topic=Topic.RHYTHM)} == {Topic.RHYTHM}
@@ -322,6 +341,7 @@ def test_search() -> None:
 
 
 def test_topic_counts_and_gaps() -> None:
+    """Topic counts sum to the full catalogue and known gaps and evidence descriptions match."""
     counts = catalogue.topic_counts()
     assert list(counts) == list(Topic)
     assert sum(counts.values()) == len(catalogue.ENTRIES)
@@ -337,6 +357,7 @@ def test_topic_counts_and_gaps() -> None:
 
 
 def test_placement_reading_with_blend_dignity_and_house() -> None:
+    """A placement with a house blends planet, sign, dignity, house prose and disclaimer."""
     reading = readings.read_placement(Planet.MARS, ZodiacSign.ARIES, 1)
     assert reading.title == "Mars in Aries, house 1"
     assert reading.paragraphs[0] == (
@@ -354,6 +375,7 @@ def test_placement_reading_with_blend_dignity_and_house() -> None:
 
 
 def test_placement_reading_peregrine_without_house() -> None:
+    """A peregrine placement without a house omits house prose and uses vowel articles."""
     reading = readings.read_placement(Planet.VENUS, ZodiacSign.GEMINI)
     assert reading.title == "Venus in Gemini"
     assert "an air mutable sign" in reading.paragraphs[0]
@@ -363,6 +385,7 @@ def test_placement_reading_peregrine_without_house() -> None:
 
 
 def test_placement_reading_rejects_bad_input() -> None:
+    """Placement readings reject unsupported bodies and out-of-range houses."""
     with pytest.raises(KeyError):
         readings.read_placement(Planet.CHIRON, ZodiacSign.LEO)
     with pytest.raises(ValueError, match="house"):
@@ -370,6 +393,7 @@ def test_placement_reading_rejects_bad_input() -> None:
 
 
 def test_aspect_reading_matches_pairs_in_either_order() -> None:
+    """Aspect readings are symmetric in planet order and reject duplicate or unknown inputs."""
     forward = readings.read_aspect(Planet.SUN, Planet.MOON, "opposition")
     backward = readings.read_aspect(Planet.MOON, Planet.SUN, "opposition")
     assert forward.paragraphs[1] == backward.paragraphs[1]
@@ -403,10 +427,12 @@ def test_aspect_reading_matches_pairs_in_either_order() -> None:
 def test_strength_bands_are_inclusive_at_their_lower_edge(
     coefficient: float, strength: Strength
 ) -> None:
+    """Correlation strength thresholds classify exact boundary values inclusively."""
     assert strength_of(coefficient) is strength
 
 
 def test_positive_correlation_with_lead() -> None:
+    """Positive correlation readings state rising co-movement and first-signal lead."""
     reading = read_correlation("breathing", "HRV", 0.45, 30, "seconds")
     assert reading.direction is Direction.POSITIVE and reading.strength is Strength.MODERATE
     assert reading.text.startswith(
@@ -420,6 +446,7 @@ def test_positive_correlation_with_lead() -> None:
 
 
 def test_negative_correlation_is_opposite_movement() -> None:
+    """Negative correlation readings describe opposite movement and second-signal lead."""
     reading = read_correlation("A", "B", -0.8, -2.5, "minutes")
     assert reading.direction is Direction.NEGATIVE
     assert "When A rises, B tends to fall" in reading.text
@@ -427,6 +454,7 @@ def test_negative_correlation_is_opposite_movement() -> None:
 
 
 def test_zero_correlation_has_no_direction() -> None:
+    """Zero correlation reports no direction, no strength and simultaneous timing."""
     reading = read_correlation("A", "B", 0.0)
     assert reading.direction is Direction.NONE and reading.strength is Strength.NONE
     assert reading.text.startswith("A and B show no correlation (r = 0.00). A and B show no linear")
@@ -436,5 +464,6 @@ def test_zero_correlation_has_no_direction() -> None:
 
 @pytest.mark.parametrize(("coefficient", "lag"), [(1.5, 0.0), (math.nan, 0.0), (0.5, math.inf)])
 def test_correlation_rejects_invalid_numbers(coefficient: float, lag: float) -> None:
+    """Out-of-range coefficients and non-finite correlation inputs raise ValueError."""
     with pytest.raises(ValueError):
         read_correlation("A", "B", coefficient, lag)
