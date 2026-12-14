@@ -11,6 +11,7 @@ import signal
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -175,7 +176,7 @@ def test_failed_store_construction_preserves_original_queued_custody(
         monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "0")
         error: type[ValueError] | type[ResourceSchemaError] = ValueError
     else:
-        with sqlite3.connect(stores.runtime.billing_path) as db:
+        with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
             db.execute("UPDATE schema_version SET version=99 WHERE component='studio-exports'")
         error = ResourceSchemaError
     try:
@@ -183,7 +184,7 @@ def test_failed_store_construction_preserves_original_queued_custody(
             execute_studio_export(stores.runtime, operation, execution_guard.descriptor)
     finally:
         if component == "job-schema":
-            with sqlite3.connect(stores.runtime.billing_path) as db:
+            with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
                 db.execute("UPDATE schema_version SET version=1 WHERE component='studio-exports'")
     assert stores.jobs.job("owner", operation).state == "queued"
     assert stores.ledger.usage("owner", "exports", now=100).reserved == 1

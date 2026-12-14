@@ -9,6 +9,7 @@
 
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -187,7 +188,7 @@ def test_confirmed_failure_releases_capacity_without_retrying_old_intent(
 
     try:
         if failure == "storage":
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute(
                     "CREATE TRIGGER refuse_result BEFORE INSERT ON resource_results "
                     "BEGIN SELECT RAISE(ABORT,'storage refusal'); END"
@@ -228,7 +229,7 @@ def test_dispatch_transition_observes_concurrent_database_winner(
         pytest.fail("Database winner must prevent duplicate dispatch")
 
     try:
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute(
                 "CREATE TRIGGER competing_transition BEFORE UPDATE ON resource_operations "
                 "WHEN OLD.status='reserved' AND NEW.status='started' BEGIN "
@@ -295,7 +296,7 @@ def test_completed_custody_failure_does_not_refund_or_rerender(
 
     try:
         first = execute_resource(ledger, results, intent, now=110, render=export)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             if fault == "missing":
                 db.execute("DELETE FROM resource_result_chunks")
                 db.execute("DELETE FROM resource_results")
@@ -511,7 +512,7 @@ def test_stream_settlement_mismatch_closes_the_verified_spool(
         output = execute_resource(
             ledger, results, intent, now=110, render=lambda: (wav, "audio/wav")
         )
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("UPDATE resource_operations SET artifact_sha256=?", ("c" * 64,))
         descriptors = len(os.listdir("/proc/self/fd"))
         with pytest.raises(PHISealCorruption, match="does not match"):

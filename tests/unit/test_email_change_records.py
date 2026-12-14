@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -78,7 +79,7 @@ def test_failed_commit_keeps_proof_and_identity_unchanged(tmp_path: Path) -> Non
     owner = users.create_user("old@example.test", "Owner", "valid-password")
     proof = users.request_email_change(owner.id, "new@example.test")
     assert proof is not None
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(
             "INSERT INTO email_change_reservations "
             "(email, user_id, change_id, created_at) VALUES (?, ?, ?, ?)",
@@ -90,7 +91,7 @@ def test_failed_commit_keeps_proof_and_identity_unchanged(tmp_path: Path) -> Non
     assert users.session_epoch(owner.id) == 0
     assert not users.has_grant_suspension(owner.id)
     assert not users.has_operator_suspension(owner.id)
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("DELETE FROM email_change_reservations WHERE change_id = ?", ("conflict",))
     assert users.confirm_email_change(owner.id, proof.new_email, proof.token)
 
@@ -107,7 +108,7 @@ def test_unverified_and_expired_proofs_do_not_change_identity(tmp_path: Path) ->
     assert users.request_email_change(owner.id, owner.email) is None
     proof = users.request_email_change(owner.id, "new@example.test")
     assert proof is not None
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(
             "UPDATE email_change_requests SET expires_at = ? WHERE id = ?",
             ("2020-01-01T00:00:00+00:00", proof.id),
@@ -215,12 +216,12 @@ def test_exhausted_security_epoch_cannot_partially_change_identity(tmp_path: Pat
     owner = users.create_user("old@example.test", "Owner", "valid-password")
     proof = users.request_email_change(owner.id, "new@example.test")
     assert proof is not None
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("UPDATE users SET security_epoch = ? WHERE id = ?", (2**63 - 1, owner.id))
     with pytest.raises(RuntimeError, match="exhausted"):
         users.confirm_email_change(owner.id, proof.new_email, proof.token)
     assert users.get_user(owner.id) == owner
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         assert conn.execute(
             "SELECT consumed_at FROM email_change_requests WHERE id = ?", (proof.id,)
         ).fetchone() == (None,)
@@ -240,7 +241,7 @@ def test_email_change_validation_unsuspended_noop_and_approval_rollback(tmp_path
     transition = users.confirm_email_change(owner.id, proof.new_email, proof.token)
     assert transition is not None
 
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.row_factory = sqlite3.Row
         with pytest.raises(ValueError, match="lifetime must be positive"):
             issue_email_change(conn, user_id=owner.id, new_email="x@example.test", ttl_seconds=0)
@@ -263,7 +264,7 @@ def test_email_change_validation_unsuspended_noop_and_approval_rollback(tmp_path
         authority="grant",
     )
 
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(
             "CREATE TRIGGER reject_email_approval "
             "BEFORE INSERT ON email_change_approvals "

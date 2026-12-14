@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -177,7 +178,7 @@ def test_the_store_keeps_each_decision_once_and_hides_the_account_id(tmp_path: P
         }
     ]
     store.close()
-    with sqlite3.connect(tmp_path / "rights.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "rights.db")) as conn, conn:
         refs = [row[0] for row in conn.execute("SELECT subject_ref FROM rights_consent_proofs")]
     assert refs == [store.subject_ref("alice")]
     assert "alice" not in refs[0]

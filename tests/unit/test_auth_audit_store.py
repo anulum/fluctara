@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -89,7 +90,7 @@ def test_mutating_a_persisted_event_is_detected_at_the_exact_sequence(tmp_path: 
     store = _store(db_path)
     store.append("login_failed", "failure", subject="one@example.test")
     second = store.append("password_reset_requested", "accepted", subject="one@example.test")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "UPDATE auth_audit_events SET outcome = 'success' WHERE sequence = ?",
             (second.sequence,),
@@ -110,7 +111,7 @@ def test_deleting_an_event_breaks_the_next_chain_link(tmp_path: Path) -> None:
     store = _store(db_path)
     first = store.append("login_failed", "failure")
     second = store.append("login_failed", "locked")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("DELETE FROM auth_audit_events WHERE sequence = ?", (first.sequence,))
         conn.commit()
 
@@ -125,7 +126,7 @@ def test_negative_sequence_renumbering_is_detected(tmp_path: Path) -> None:
     store = _store(db_path)
     store.append("login_failed", "failure")
     store.append("login_failed", "locked")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("UPDATE auth_audit_events SET sequence = sequence - 3")
         conn.commit()
 
@@ -141,7 +142,7 @@ def test_sequence_gap_is_detected_and_blocks_further_appends(tmp_path: Path) -> 
     store = _store(db_path)
     store.append("login_failed", "failure")
     store.append("login_failed", "locked")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("UPDATE auth_audit_events SET sequence = 4 WHERE sequence = 2")
         conn.commit()
 
@@ -159,7 +160,7 @@ def test_positive_sequence_shift_is_detected(tmp_path: Path) -> None:
     store = _store(db_path)
     store.append("login_failed", "failure")
     store.append("login_failed", "locked")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("UPDATE auth_audit_events SET sequence = sequence + 10")
         conn.commit()
 
@@ -222,7 +223,7 @@ def test_login_without_source_context_does_not_claim_a_new_client(tmp_path: Path
 def test_failed_atomic_login_record_rolls_back_new_client_event(tmp_path: Path) -> None:
     db_path = tmp_path / "auth.db"
     store = _store(db_path)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             """
             CREATE TRIGGER reject_login_audit
@@ -345,7 +346,7 @@ def test_query_rejects_corrupted_metadata_shapes(
     db_path = tmp_path / "auth.db"
     store = _store(db_path)
     event = store.append("login_failed", "failure")
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "UPDATE auth_audit_events SET metadata_json = ? WHERE sequence = ?",
             (metadata_json, event.sequence),

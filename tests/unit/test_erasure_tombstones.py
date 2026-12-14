@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -72,7 +73,7 @@ def test_store_epoch_of_an_erased_account_matches_no_token(tmp_path: Path) -> No
     path = tmp_path / "auth.db"
     store = UserStore(db_path=path)
     user = store.create_user("erase@fluctara.test", "Erase", "supersecret1")
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("UPDATE users SET security_epoch = 2 WHERE id = ?", (user.id,))
     assert store.session_epoch(user.id) == 2
     assert store.erasure_epoch(user.id) is None
@@ -90,7 +91,7 @@ def test_privacy_erasure_tombstones_the_account(tmp_path: Path) -> None:
     path = tmp_path / "auth.db"
     store = UserStore(db_path=path)
     user = store.create_user("rights@fluctara.test", "Rights", "supersecret1")
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("UPDATE users SET security_epoch = 4 WHERE id = ?", (user.id,))
     result = SQLiteAuthRightsAdapter(str(path)).process(RightsOperation.ERASURE, user.id, "job-1")
     assert result.action_code == "auth.erased"

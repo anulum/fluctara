@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -134,7 +135,7 @@ def _outbox_security_notices(mail_db: Path, email: str) -> list[tuple[str, str, 
     """Return queued security notice rows for a recipient in insertion order."""
     if not mail_db.exists():
         return []
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         return cast(
             list[tuple[str, str, str, str]],
             conn.execute(
@@ -157,7 +158,7 @@ def test_mfa_store_migrates_legacy_sealed_secret_to_versioned_aead_row(
     secret = pyotp.random_base32()
     store = MFAStore(auth_db)
     store.start_enrollment("legacy-user", secret)
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         legacy = conn.execute(
             "SELECT pending_sealed FROM mfa WHERE user_id = ?",
             ("legacy-user",),
@@ -175,7 +176,7 @@ def test_mfa_store_migrates_legacy_sealed_secret_to_versioned_aead_row(
     migrated = MFAStore(auth_db)
 
     assert migrated.active_secret("legacy-user") == secret
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         row = conn.execute(
             "SELECT secret_sealed, secret_version FROM mfa WHERE user_id = ?",
             ("legacy-user",),
@@ -480,7 +481,7 @@ def test_repeated_bad_mfa_codes_are_throttled(
     assert int(locked.headers["Retry-After"]) > 0
     mfa_user = get_user_store().get_by_email("mfa@test.io")
     assert mfa_user is not None
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         row = conn.execute(
             """
             SELECT failures, locked_until
@@ -894,7 +895,7 @@ def test_mfa_enable_disable_and_verify_refuse_missing_prerequisites_and_audit(
         {"detail": "User not found"},
     )
 
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         event_types = [
             row[0]
             for row in conn.execute(
@@ -976,7 +977,7 @@ def test_oversized_request_id_header_is_hashed_in_auth_audit(
     )
     assert response.status_code == 401
     expected_digest = hashlib.sha256(long_rid.encode("utf-8")).hexdigest()
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         stored_rids = [
             row[0] for row in conn.execute("SELECT request_id FROM auth_audit_events").fetchall()
         ]

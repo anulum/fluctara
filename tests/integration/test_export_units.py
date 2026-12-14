@@ -17,6 +17,7 @@ import hashlib
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -256,7 +257,7 @@ def test_an_error_response_returned_by_a_handler_releases_the_unit(client: TestC
     assert _usage() == (0, 1, 0)
     settle_export(json_admission, {"records": [1, 2]})
     assert _usage() == (0, 0, 1)
-    with sqlite3.connect(billing_db_path()) as conn:
+    with closing(sqlite3.connect(billing_db_path())) as conn, conn:
         digest = conn.execute(
             "SELECT artifact_sha256 FROM resource_operations WHERE operation_id = ?",
             (json_admission.operation_id,),

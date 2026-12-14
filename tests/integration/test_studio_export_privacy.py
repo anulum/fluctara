@@ -13,6 +13,7 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -208,7 +209,7 @@ def test_atomic_dispatch_refusal_rolls_back_worker_and_guard_provenance(
 ) -> None:
     """Cancellation inside dispatch custody cannot leave a charged started worker or stale token."""
     queued = reserve(stores, "queued")
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         db.execute(
             "UPDATE studio_export_jobs SET cancellation_requested=1 WHERE operation_id=?", (queued,)
         )
@@ -217,7 +218,7 @@ def test_atomic_dispatch_refusal_rolls_back_worker_and_guard_provenance(
             "owner", queued, guard_identity=identity, within=stores.jobs.dispatch_custody()
         )
     assert stores.ledger.get("owner", queued).status == "reserved"
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         assert (
             db.execute(
                 "SELECT COUNT(*) FROM resource_worker_guards WHERE operation_id=?", (queued,)
@@ -244,7 +245,7 @@ def test_privacy_refuses_missing_key_and_altered_sealed_custody(
             if fault == "manifest"
             else "UPDATE studio_export_jobs SET receipt='plaintext' WHERE operation_id=?"
         )
-        with sqlite3.connect(stores.runtime.billing_path) as db:
+        with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
             db.execute(statement, (operation,))
     result = SQLiteBillingRightsAdapter(stores.runtime.billing_path).process(
         RightsOperation.ACCESS, "owner", "access"

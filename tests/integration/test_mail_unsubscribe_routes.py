@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -82,7 +83,7 @@ def test_unsubscribe_route_withdraws_optional_mail_and_suppresses_scope(
     assert unsubscribed["preferences"]["marketing_enabled"] is False
     assert unsubscribed["preferences"]["consents"]["marketing"] is False
 
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         consent_rows = conn.execute(
             """
             SELECT purpose, granted, source, withdrawn_at
@@ -158,7 +159,7 @@ def test_public_unsubscribe_link_requires_no_auth_and_suppresses_optional_mail(
     assert response.status_code == 200
     payload = _json(response)
     assert payload == {"unsubscribed": True, "purpose": "digest"}
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         consent_rows = conn.execute(
             """
             SELECT purpose, granted, source, withdrawn_at

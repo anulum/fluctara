@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,7 @@ def _clean_provider() -> Iterator[None]:
 def _sqlite_tables(path: Path) -> set[str]:
     if not path.exists():
         return set()
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         rows = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
     return {str(row[0]) for row in rows}
 

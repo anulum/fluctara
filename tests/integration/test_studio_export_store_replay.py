@@ -8,6 +8,7 @@
 """Resolve real ledger intents without inventing missing orchestration custody."""
 
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -53,7 +54,7 @@ def test_replay_refuses_conflicting_resource_and_missing_job_without_refund(
         operation = stores.ledger.reserve(
             intent(frozen, key="original"), now=110, within=stores.jobs.admission(frozen)
         )
-        with sqlite3.connect(stores.path) as db:
+        with closing(sqlite3.connect(stores.path)) as db, db:
             db.execute(
                 "DELETE FROM studio_export_jobs WHERE operation_id=?", (operation.operation_id,)
             )

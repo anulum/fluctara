@@ -8,6 +8,7 @@
 """Export actual terminal records and refuse inconsistent retained account data."""
 
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -69,7 +70,7 @@ def test_inconsistent_custody_refuses_portability_without_erasing_original_data(
         retained = stores.results.read("owner", operation)
     elif fault == "missing-terminal":
         stores.ledger.release("owner", operation)
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         if fault == "unknown-status":
             db.execute("PRAGMA ignore_check_constraints=ON")
             db.execute(
@@ -95,7 +96,7 @@ def test_inconsistent_custody_refuses_portability_without_erasing_original_data(
     )
     assert result.status == ComponentStatus.FAILED
     assert result.exception_code == "custody.unreadable" and result.artifact is None
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         assert list(db.iterdump()) == before
     if retained is not None:
         assert stores.results.read("owner", operation) == retained
@@ -195,11 +196,11 @@ def test_unknown_job_schema_refuses_retirement_and_releases_opened_connections(
 ) -> None:
     """Unknown job schema never creates a fence or leaks an opened ledger connection."""
     reserve(stores, "preserved-unknown-schema")
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         db.execute("UPDATE schema_version SET version=2 WHERE component='studio-exports'")
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         retire_studio_export_processing(stores.runtime.billing_path, "owner")
-    with sqlite3.connect(stores.runtime.billing_path, timeout=0) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before

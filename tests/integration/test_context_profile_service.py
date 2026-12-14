@@ -13,6 +13,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
@@ -167,7 +168,7 @@ def test_http_context_is_encrypted_gated_and_safety_dominant(
     assert stranger.get("/api/v1/context-profile/snapshot").status_code == 404
     assert stranger.get("/api/v1/context-profile/events").status_code == 404
     assert anonymous.get("/api/v1/context-profile/snapshot").status_code == 401
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         ciphertext = connection.execute("SELECT fields_ciphertext FROM context_events").fetchone()[
             0
         ]
@@ -266,7 +267,7 @@ def test_concurrent_context_writers_have_one_successor(
             )
         )
     assert sorted(results) == ["conflict", "created"]
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         assert connection.execute(
             "SELECT current_revision FROM context_profiles WHERE owner_id='owner-race'"
         ).fetchone() == (1,)

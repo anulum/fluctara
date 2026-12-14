@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def test_unsubscribe_token_creation_stores_hash_only_and_audit_event(
     )
 
     assert len(issued.raw_token) >= 43
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         row = conn.execute(
             """
             SELECT user_id, email, purpose, token_hash, lookup_hash
@@ -142,7 +143,7 @@ def test_unsubscribe_token_tamper_and_naive_expiry_paths_are_safe(
         email="tampered@example.test",
         purpose="marketing",
     )
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "UPDATE mail_unsubscribe_tokens SET token_hash = ? WHERE id = ?",
             ("tampered-hash", tampered.id),

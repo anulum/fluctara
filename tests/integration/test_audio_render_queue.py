@@ -26,6 +26,7 @@ import threading
 import time
 import wave
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -94,7 +95,7 @@ def _until(predicate: Callable[[], bool], timeout: float = 30.0) -> None:
 
 def _status(path: Path, operation_id: str) -> str:
     """Read one operation status directly from the billing database."""
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         row = db.execute(
             "SELECT status FROM resource_operations WHERE operation_id=?", (operation_id,)
         ).fetchone()
@@ -285,7 +286,7 @@ def test_client_disconnect_does_not_cancel_the_admitted_render(
         with pytest.raises(httpx.ReadTimeout):
             httpx.post(f"{base}/api/v1/audio/noise", json=BODY, headers=headers, timeout=1.5)
         assert gate.entered.wait(10)
-        with sqlite3.connect(env) as db:
+        with closing(sqlite3.connect(env)) as db, db:
             [(operation_id, status)] = db.execute(
                 "SELECT operation_id, status FROM resource_operations"
             ).fetchall()
@@ -460,14 +461,14 @@ def test_published_unsettled_replay_is_delivered_without_requeue(
     rendered = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
     assert rendered.status_code == 200, rendered.text
     operation_id = rendered.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         db.execute(
             "UPDATE resource_operations SET status='started',artifact=NULL,artifact_sha256=NULL"
         )
     replay = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
     assert replay.status_code == 200 and replay.content == rendered.content
     assert _status(env, operation_id) == "succeeded" and gate.calls == 1
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_queue").fetchone() == (1,)
         assert db.execute(
             "SELECT COUNT(*) FROM resource_queue WHERE request IS NOT NULL"
@@ -547,7 +548,7 @@ def test_invalid_queue_configuration_refuses_before_admission(
     assert response.status_code == 503, response.text
     assert response.json() == {"detail": "Audio render queue configuration is invalid"}
     if env.exists():
-        with sqlite3.connect(env) as db:
+        with closing(sqlite3.connect(env)) as db, db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
             if "resource_operations" in tables:
                 assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (0,)
@@ -565,7 +566,7 @@ def test_damaged_failure_reason_is_unavailable_not_invented(
     first = client.post("/api/v1/audio/generative", json=BODY, headers=headers)
     assert first.status_code == 503 and first.headers["x-fluctara-failure-recorded"] == "true"
     operation_id = first.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         db.execute("UPDATE resource_queue SET failure=?", (seal('{"schema":"unknown"}'),))
     for response in (
         client.post("/api/v1/audio/generative", json=BODY, headers=headers),
@@ -700,7 +701,7 @@ def test_generator_answer_that_is_not_audio_is_released_never_published(
         status = app.get(f"/api/v1/audio/operations/{operation_id}").json()
         assert status["failure"] == {"status": 500, "detail": "Audio generation failed"}
         assert app.get("/api/v1/audio/usage").json()["remaining"] == 100
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
 
 
@@ -718,7 +719,7 @@ def test_result_removed_between_receipt_check_and_verification_keeps_work_runnin
     rendered = client.post("/api/v1/audio/noise", json=BODY, headers=headers)
     assert rendered.status_code == 200, rendered.text
     operation_id = rendered.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         db.execute(
             "UPDATE resource_operations SET status='started',artifact=NULL,artifact_sha256=NULL"
         )
@@ -728,7 +729,7 @@ def test_result_removed_between_receipt_check_and_verification_keeps_work_runnin
     def receipt_then_removed(owner: str, operation: str) -> object:
         """Return the real receipt, then remove the custody rows before verification."""
         value = checked(owner, operation)
-        with sqlite3.connect(env) as db:
+        with closing(sqlite3.connect(env)) as db, db:
             db.execute("DELETE FROM resource_result_chunks")
             db.execute("DELETE FROM resource_results")
         return value
@@ -793,7 +794,7 @@ def test_resume_failure_is_logged_and_other_routes_keep_serving(env: Path, damag
         env.write_bytes(b"this is not an SQLite database" * 100)
     else:
         ResourceQueue(str(env)).close()
-        with sqlite3.connect(env) as db:
+        with closing(sqlite3.connect(env)) as db, db:
             db.execute("UPDATE schema_version SET version=2 WHERE component='resource-queue'")
     before = env.read_bytes()
     with TestClient(create_app()) as app:
@@ -841,7 +842,7 @@ def test_admission_without_encryption_and_unreadable_receipt_are_unavailable(
 
     rendered = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "kept"})
     assert rendered.status_code == 200
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         db.execute("UPDATE resource_operations SET status='started'")
         db.execute("UPDATE resource_results SET receipt=?", (seal("{}"),))
     damaged = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "kept"})
@@ -851,7 +852,7 @@ def test_admission_without_encryption_and_unreadable_receipt_are_unavailable(
     refused = client.post("/api/v1/audio/noise", json=BODY, headers={"Idempotency-Key": "nokey"})
     assert refused.status_code == 503
     assert refused.json() == {"detail": "Audio result custody is unavailable"}
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (1,)
 
 
@@ -875,7 +876,7 @@ def test_streamed_generator_result_is_sealed_and_delivered_byte_exact(
     assert result.status_code == 200
     assert result.content == _STREAM_BLOCK * 2
     assert result.headers["content-disposition"] == "attachment; filename=streamed.bin"
-    with sqlite3.connect(env) as db:
+    with closing(sqlite3.connect(env)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (2,)
 
 

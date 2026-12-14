@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -80,7 +81,7 @@ def test_registration_rejects_password_found_in_breach_data(
     assert response.status_code == 400
     assert response.json()["detail"] == "Choose a password not found in known breach data"
     if auth_db.exists():
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
 
 
@@ -103,7 +104,7 @@ def test_registration_queues_verification_mail_without_session(
     assert REFRESH_COOKIE not in client.cookies
     assert CSRF_COOKIE not in client.cookies
 
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         user = conn.execute(
             "SELECT id, email_verified_at FROM users WHERE email = ?",
             ("verify@example.test",),
@@ -116,7 +117,7 @@ def test_registration_queues_verification_mail_without_session(
             """,
             (user[0],),
         ).fetchone()
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         outbox = conn.execute(
             """
             SELECT to_email, template_key, class, status, metadata_json
@@ -217,7 +218,7 @@ def test_resend_is_non_enumerating_and_idempotent_while_recent(
     assert known.status_code == 202
     assert unknown.status_code == 202
     assert known.json() == unknown.json() == {"status": "verification_if_needed"}
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",
             ("resend@example.test",),
@@ -246,7 +247,7 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
 
     old_recent_cutoff = (datetime.now(UTC) - timedelta(minutes=30)).isoformat()
     for _ in range(2):
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             conn.execute(
                 "UPDATE email_verification_tokens SET created_at = ?",
                 (old_recent_cutoff,),
@@ -260,7 +261,7 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
             == 202
         )
 
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         conn.execute(
             "UPDATE email_verification_tokens SET created_at = ?",
             (old_recent_cutoff,),
@@ -272,7 +273,7 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
     )
 
     assert capped.status_code == 202
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         capped_rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",
             ("cap@example.test",),
@@ -291,7 +292,7 @@ def test_resend_skips_verified_accounts_and_hourly_cap(
         ).status_code
         == 202
     )
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         verified_rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",
             ("cap@example.test",),

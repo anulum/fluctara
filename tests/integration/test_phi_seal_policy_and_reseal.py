@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -354,7 +355,7 @@ def test_phi_reseal_reports_wal_contention_vacuum_error_and_retires_sqlite_plain
     bind = _sa_create_engine(sqlite_url_for_path(db_path))
     try:
         Base.metadata.create_all(bind)
-        with sqlite3.connect(db_path) as raw:
+        with closing(sqlite3.connect(db_path)) as raw, raw:
             raw.execute("PRAGMA journal_mode=WAL")
             raw.commit()
 

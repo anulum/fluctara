@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
@@ -124,7 +125,7 @@ def test_transfer_grant_rolls_back_atomically_on_retirement_insert_failure(tmp_p
                 }
             ]
         )
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute(
                 "CREATE TRIGGER reject_grant_retirement "
                 "BEFORE INSERT ON grant_retirements "
@@ -140,7 +141,7 @@ def test_transfer_grant_rolls_back_atomically_on_retirement_insert_failure(tmp_p
     missing_db = tmp_path / "missing_receipt.db"
     missing_billing = SQLiteBillingStore(str(missing_db))
     try:
-        with sqlite3.connect(missing_db) as conn:
+        with closing(sqlite3.connect(missing_db)) as conn, conn:
             conn.execute(
                 "CREATE TRIGGER drop_committed_grant_action "
                 "AFTER INSERT ON grant_actions "

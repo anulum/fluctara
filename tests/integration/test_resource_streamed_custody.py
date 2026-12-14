@@ -19,6 +19,7 @@ import sqlite3
 import tempfile
 import tracemalloc
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -62,7 +63,7 @@ def _started(ledger: ResourceLedger, intent_key: str = "stream") -> tuple[Resour
 
 def _stored_rows(path: str) -> tuple[int, int]:
     """Count retained receipts and chunks."""
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         receipts = db.execute("SELECT COUNT(*) FROM resource_results").fetchone()[0]
         chunks = db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone()[0]
     return int(receipts), int(chunks)

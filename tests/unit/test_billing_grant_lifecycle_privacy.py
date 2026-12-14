@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -484,7 +485,7 @@ def test_subscription_billing_threads_user_id_into_v5_grant_retirements(
     )
     assert (approved_2, transferred_2) == (True, True)
 
-    with sqlite3.connect(db_path) as check:
+    with closing(sqlite3.connect(db_path)) as check, check:
         row = check.execute(
             "SELECT user_id FROM grant_retirements WHERE change_id = ?", ("chg-unbound-1",)
         ).fetchone()

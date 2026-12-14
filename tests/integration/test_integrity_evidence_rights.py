@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -292,7 +293,7 @@ def test_a_graph_whose_chain_no_longer_verifies_fails_the_export(
     """A tampered graph head raises instead of being left out of the export."""
     seed_evidence(_client(evidence_app, "alice"), "alice")
     reset_evidence_graph_store()
-    with sqlite3.connect(tmp_path / "evidence-graph.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "evidence-graph.db")) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_heads SET head_mac = ? WHERE owner_id = ?", ("0" * 64, "alice")
         )
@@ -306,7 +307,7 @@ def test_a_receipt_whose_chain_no_longer_verifies_fails_the_export(
     """A tampered delivery receipt raises too, as graphs and claims do, on both exports."""
     seed_evidence(_client(evidence_app, "alice"), "alice")
     reset_delivery_store()
-    with sqlite3.connect(tmp_path / "delivery.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "delivery.db")) as conn, conn:
         conn.execute(
             "UPDATE delivery_events SET event_json = '{}' WHERE receipt_id IN "
             "(SELECT receipt_id FROM delivery_receipts WHERE owner_id = ?)",

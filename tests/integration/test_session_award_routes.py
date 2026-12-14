@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -156,7 +157,7 @@ def test_other_accounts_and_unknown_sessions_are_not_found(
 
 def _sql(path: Path, statement: str, receipt_id: str) -> None:
     """Run one tampering statement against the delivery database."""
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute(statement, (receipt_id,))
 
 
@@ -187,7 +188,7 @@ def test_missing_receipt_is_not_found(
 ) -> None:
     """A history record whose receipt is gone from the delivery authority earns nothing."""
     _, delivery_db, owner, history = session
-    with sqlite3.connect(delivery_db) as conn:
+    with closing(sqlite3.connect(delivery_db)) as conn, conn:
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("DELETE FROM delivery_events WHERE receipt_id=?", (history["receipt_id"],))
         conn.execute("DELETE FROM delivery_receipts WHERE receipt_id=?", (history["receipt_id"],))

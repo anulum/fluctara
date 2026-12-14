@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -197,10 +197,10 @@ def test_runtime_seeds_both_accounts_and_cleans_up_on_sigterm(tmp_path: Path) ->
         subject_id = str(payload["subject"]["user"]["id"])
         bystander_id = str(payload["bystander"]["user"]["id"])
 
-        with sqlite3.connect(stores["auth_db"]) as conn:
+        with closing(sqlite3.connect(stores["auth_db"])) as conn, conn:
             emails = {row[0] for row in conn.execute("SELECT email FROM users").fetchall()}
         assert emails == {SUBJECT_EMAIL, BYSTANDER_EMAIL}
-        with sqlite3.connect(stores["rights_db"]) as conn:
+        with closing(sqlite3.connect(stores["rights_db"])) as conn, conn:
             grants = conn.execute(
                 "SELECT subject_id, purpose_id, granted FROM rights_grants ORDER BY sequence"
             ).fetchall()

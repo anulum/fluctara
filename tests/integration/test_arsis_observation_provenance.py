@@ -13,6 +13,7 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -211,12 +212,12 @@ def test_legacy_values_are_retained_and_never_ranked(
     # Seed a real pre-upgrade profile in the actual durable store schema.
     arsis.get_arsis_service().close()
     arsis._service = None
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         conn.execute(
             "INSERT INTO arsis_profiles VALUES (?, ?, ?)",
             ("observer", json.dumps(raw), old.timestamp),
         )
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         before = conn.execute("SELECT * FROM outcomes ORDER BY session_id").fetchall()
     response = observation_client.post(
         "/api/v1/arsis/recommendations", json={"requested_goal": "focus", "num_recommendations": 10}
@@ -253,11 +254,11 @@ def test_legacy_values_are_retained_and_never_ranked(
         "/api/v1/arsis/effectiveness", json={"goal_or_protocol": "beta_focus", "score": 0.8}
     )
     assert response.status_code == 200
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         restored = json.loads(conn.execute("SELECT profile_json FROM arsis_profiles").fetchone()[0])
     for key in ("session_history", "outcomes", "effectiveness_scores", "retained_note"):
         assert restored[key] == raw[key]
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         assert conn.execute("SELECT * FROM outcomes ORDER BY session_id").fetchall() == before
         assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 1
     clinical._tracker = OutcomeTracker(tmp_path / "outcomes.db")
@@ -316,7 +317,7 @@ def test_metadata_with_unrecognised_goal_uses_editorial_fallback(
 @pytest.mark.parametrize("has_table", [False, True])
 def test_missing_legacy_profile_table_changes_no_outcomes(tmp_path: Path, has_table: bool) -> None:
     """An unrelated or empty sibling database never establishes a legacy ARSIS link."""
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as profiles:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as profiles, profiles:
         if has_table:
             profiles.execute("CREATE TABLE unrelated(value TEXT)")
     tracker = OutcomeTracker(tmp_path / "outcomes.db")
@@ -330,7 +331,7 @@ def test_missing_legacy_profile_table_changes_no_outcomes(tmp_path: Path, has_ta
         assert tracker.list_recent(user_id="owner") == [outcome]
     finally:
         tracker.close()
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 0
 
 
@@ -346,7 +347,7 @@ def test_all_legacy_metadata_links_are_annotated_without_truncation(tmp_path: Pa
     ]
     history.append({"session_id": mismatch.session_id, "protocol": "old", "duration_minutes": 1})
     history.append({"session_id": "new-metadata", "observation_source": "session_metadata"})
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as profiles:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as profiles, profiles:
         profiles.execute("CREATE TABLE arsis_profiles(user_id TEXT, profile_json TEXT)")
         profiles.execute(
             "INSERT INTO arsis_profiles VALUES (?, ?)",
@@ -359,7 +360,7 @@ def test_all_legacy_metadata_links_are_annotated_without_truncation(tmp_path: Pa
         assert tracker.compliance_summary(user_id="owner")["total_sessions"] == 0
     finally:
         tracker.close()
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0] == 52
         assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 51
 
@@ -370,7 +371,7 @@ def test_new_metadata_source_never_annotations_a_supplied_outcome(tmp_path: Path
     outcome = tracker.record("supplied", 60.0, evs_avg=42.0, user_id="owner")
     tracker.close()
     history = [{"session_id": outcome.session_id, "observation_source": "session_metadata"}]
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as profiles:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as profiles, profiles:
         profiles.execute("CREATE TABLE arsis_profiles(user_id TEXT, profile_json TEXT)")
         profiles.execute(
             "INSERT INTO arsis_profiles VALUES (?, ?)",
@@ -382,7 +383,7 @@ def test_new_metadata_source_never_annotations_a_supplied_outcome(tmp_path: Path
         assert tracker.list_recent(user_id="owner") == [outcome]
     finally:
         tracker.close()
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 0
 
 
@@ -392,7 +393,7 @@ def test_native_database_refusal_does_not_publish_unpersisted_state(
     """A real SQLite refusal leaves public cached statistics and SQL history unchanged."""
     service = arsis.get_arsis_service()
     service.update_preferences("observer", preferred_goals=["focus"])
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         conn.execute(
             "CREATE TRIGGER refuse_profile_update BEFORE UPDATE ON arsis_profiles "
             "BEGIN SELECT RAISE(ABORT, 'owned test write refusal'); END"
@@ -597,7 +598,7 @@ def test_http_bridge_rating_refusal_leaves_memory_and_sql_unchanged(
     )
     assert response.status_code == 200
     assert response.json()["success"]
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         conn.execute(
             "CREATE TRIGGER refuse_bridge_rating BEFORE UPDATE ON arsis_profiles "
             "BEGIN SELECT RAISE(ABORT, 'owned bridge write refusal'); END"
@@ -609,7 +610,7 @@ def test_http_bridge_rating_refusal_leaves_memory_and_sql_unchanged(
         is None
     )
     assert service.get_user_stats("observer")["score_summaries"]["user_rating"]["samples"] == 0
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         stored = json.loads(conn.execute("SELECT profile_json FROM arsis_profiles").fetchone()[0])
     assert stored["score_observations"] == []
 
@@ -632,7 +633,7 @@ def test_monitor_reports_corrupt_observation_and_recovers_without_fabrication(
             }
         ],
     }
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         conn.execute(
             "INSERT INTO arsis_profiles VALUES (?, ?, ?)",
             ("observer", json.dumps(invalid), datetime.now(UTC).isoformat()),
@@ -649,7 +650,7 @@ def test_monitor_reports_corrupt_observation_and_recovers_without_fabrication(
         assert bridge.get_status()["monitor_error"] == "Recommendations unavailable"
         time.sleep(0.25)
         assert bridge.get_status()["adaptations_this_hour"] == 0
-        with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+        with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
             conn.execute(
                 "UPDATE arsis_profiles SET profile_json = ?", (json.dumps({"user_id": "observer"}),)
             )

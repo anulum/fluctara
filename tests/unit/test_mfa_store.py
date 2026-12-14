@@ -651,7 +651,7 @@ def test_mfa_store_refuses_missing_pending_and_corrupt_v2_payloads(tmp_path: Pat
         store.confirm_enrollment("no-such-user", ["CODE-1"], expected_enrollment_id="any-eid")
 
     short_v2 = "v2:" + base64.urlsafe_b64encode(b"short").decode("ascii")
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute(
             "INSERT INTO mfa (user_id, pending_sealed, pending_version, enabled) "
             "VALUES ('bad-b64', 'v2:A', 2, 0)"

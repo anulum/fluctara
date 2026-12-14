@@ -16,6 +16,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -247,7 +248,7 @@ def _authentication_credential(
 
 def _latest_token_from_mail(mail_db: Path, template_key: str) -> str:
     """Extract the ``token`` query parameter from the newest queued outbox email."""
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         row = conn.execute(
             "SELECT text_body FROM mail_outbox WHERE template_key = ? ORDER BY rowid DESC LIMIT 1",
             (template_key,),
@@ -664,7 +665,7 @@ def test_verified_email_passkey_recovery_rotates_sessions_and_recovers_access(
     )
 
     # Mandatory security alert was queued in the mail outbox.
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         alert_count = conn.execute(
             "SELECT COUNT(*) FROM mail_outbox WHERE template_key = 'security.passkey_recovered'"
         ).fetchone()[0]
@@ -1482,7 +1483,7 @@ def test_passkey_edge_branches_for_complete_coverage(tmp_path: Path) -> None:
         "/api/v1/auth/passkeys/reauthentication/options",
         headers={"Authorization": f"Bearer {access}"},
     ).json()
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         conn.execute(
             "CREATE TRIGGER ignore_reauth_update BEFORE UPDATE ON passkey_credentials "
             "BEGIN SELECT RAISE(IGNORE); END"
@@ -1500,7 +1501,7 @@ def test_passkey_edge_branches_for_complete_coverage(tmp_path: Path) -> None:
         ).status_code
         == 409
     )
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         conn.execute("DROP TRIGGER ignore_reauth_update")
 
     # 4. Recovery verify edge branches: locked at options & verify, duplicate credential (409),
@@ -1621,7 +1622,7 @@ def test_passkey_edge_branches_for_complete_coverage(tmp_path: Path) -> None:
     # 5. Missing user row on reauthentication/options returns 404.
     ghost_user = provider.get_user_store().create_user("ghost@fluctara.test", "Ghost", "secret123")
     ghost_tok = create_token(ghost_user.id, get_auth_secret())
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         conn.execute("DELETE FROM users WHERE id = ?", (ghost_user.id,))
     assert (
         client.post(
@@ -1754,7 +1755,7 @@ def test_atomic_passkey_recovery_rollback_and_idempotent_durable_handoff(tmp_pat
     assert provider.get_passkey_store().security_epoch(user_id) == pk_epoch_before + 1
 
     # 3. Durable handoff row exists and repeated drainer runs are strictly idempotent.
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         row = conn.execute(
             "SELECT token_id, refresh_revoked_at, alert_queued_at "
             "FROM passkey_recovery_handoffs WHERE user_id = ?",
@@ -1790,7 +1791,7 @@ def test_atomic_passkey_recovery_rollback_and_idempotent_durable_handoff(tmp_pat
         )
         == 0
     )
-    with sqlite3.connect(mail_db) as mconn:
+    with closing(sqlite3.connect(mail_db)) as mconn, mconn:
         alert_count = mconn.execute(
             "SELECT COUNT(*) FROM mail_outbox WHERE template_key = 'security.passkey_recovered'"
         ).fetchone()[0]
@@ -1978,7 +1979,7 @@ def test_passkey_recovery_commits_on_mail_outage_and_lifespan_restart_drains_ale
         assert verify_resp.status_code == 200, verify_resp.text
         assert verify_resp.json()["recovered"] is True
 
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             row = conn.execute(
                 "SELECT refresh_revoked_at, alert_queued_at "
                 "FROM passkey_recovery_handoffs WHERE user_id = ?",
@@ -1995,7 +1996,7 @@ def test_passkey_recovery_commits_on_mail_outage_and_lifespan_restart_drains_ale
     reset_mail_provider()
     app2 = create_app()
     with TestClient(app2, base_url=_ORIGIN) as client2:
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             row2 = conn.execute(
                 "SELECT refresh_revoked_at, alert_queued_at "
                 "FROM passkey_recovery_handoffs WHERE user_id = ?",
@@ -2005,7 +2006,7 @@ def test_passkey_recovery_commits_on_mail_outage_and_lifespan_restart_drains_ale
         assert row2[0] is not None
         assert row2[1] is not None
 
-        with sqlite3.connect(mail_db) as mconn:
+        with closing(sqlite3.connect(mail_db)) as mconn, mconn:
             count1 = mconn.execute(
                 "SELECT COUNT(*) FROM mail_outbox WHERE template_key = 'security.passkey_recovered'"
             ).fetchone()[0]
@@ -2033,7 +2034,7 @@ def test_passkey_recovery_commits_on_mail_outage_and_lifespan_restart_drains_ale
     reset_mail_provider()
     app3 = create_app()
     with TestClient(app3, base_url=_ORIGIN):
-        with sqlite3.connect(mail_db) as mconn:
+        with closing(sqlite3.connect(mail_db)) as mconn, mconn:
             count2 = mconn.execute(
                 "SELECT COUNT(*) FROM mail_outbox WHERE template_key = 'security.passkey_recovered'"
             ).fetchone()[0]

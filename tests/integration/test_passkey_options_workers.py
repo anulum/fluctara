@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import closing
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
@@ -62,7 +63,7 @@ def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[str, str]
 
 
 def _challenge_counts(auth_db: str) -> dict[str, int]:
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         rows = conn.execute(
             """
             SELECT client_key, COUNT(*) FROM passkey_challenges
@@ -155,7 +156,7 @@ def test_workers_keep_a_ceremony_while_other_sources_fill_their_quota(
         assert report["codes"]
         assert set(report["codes"]) == {200}
 
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         hog = conn.execute(
             """
             SELECT COUNT(*) FROM passkey_challenges

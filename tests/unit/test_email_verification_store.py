@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -29,7 +30,7 @@ def test_token_creation_stores_hash_only_and_audit_event(tmp_path: Path) -> None
     )
 
     assert len(issued.raw_token) >= 43
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         row = conn.execute(
             """
             SELECT user_id, email, purpose, token_hash, requested_ip_hash, user_agent_hash
@@ -225,7 +226,7 @@ def test_file_backed_store_creates_parent_and_exposes_schema_version(tmp_path: P
     db_path = tmp_path / "missing" / "auth.db"
     store = EmailVerificationStore(db_path=db_path)
 
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         tables = {
             str(row[0])
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")

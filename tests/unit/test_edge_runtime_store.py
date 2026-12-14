@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -221,7 +222,7 @@ def test_store_rejects_authenticated_package_and_metadata_corruption(tmp_path: P
         store.current_package()
     store.close()
 
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("DELETE FROM packages")
         db.execute("DELETE FROM metadata WHERE key = 'key_nonce'")
     with pytest.raises(EdgeStoreError, match="key authentication"):

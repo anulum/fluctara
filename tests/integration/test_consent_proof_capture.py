@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -195,7 +196,7 @@ def test_an_erasure_keeps_proofs_from_every_real_store_and_no_personal_content(
         ("CMP-ORM", "research"),
     ]
     rights.close()
-    with sqlite3.connect(tmp_path / "rights.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "rights.db")) as conn, conn:
         stored = repr(conn.execute("SELECT * FROM rights_consent_proofs").fetchall())
     for personal in (SUBJECT, EMAIL, "1.2.3.4", "203.0.113.9"):
         assert personal not in stored

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -299,7 +300,7 @@ def test_revision_tamper_is_detected(tmp_path: Path, column: str) -> None:
     claim = store.submit_claim("owner", _submission())
     store.close()
     value = "{}" if column == "record_json" else "tampered"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             f"UPDATE claim_lifecycle_revisions SET {column}=? WHERE claim_id=?",  # nosec B608
             (value, claim.claim_id),
@@ -321,7 +322,7 @@ def test_head_tamper_is_detected(tmp_path: Path, column: str) -> None:
     claim = store.submit_claim("owner", _submission())
     store.close()
     value: object = 2 if column == "latest_revision" else "tampered"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             f"UPDATE claim_lifecycle_heads SET {column}=? WHERE claim_id=?",  # nosec B608
             (value, claim.claim_id),
@@ -364,7 +365,7 @@ def test_head_without_revisions_is_detected(tmp_path: Path) -> None:
     store = _store(path)
     claim = store.submit_claim("owner", _submission())
     store.close()
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "DELETE FROM claim_lifecycle_revisions WHERE claim_id=?",
             (claim.claim_id,),

@@ -79,7 +79,7 @@ def test_expired_token_cannot_rotate(tmp_path: Path) -> None:
     replacement = new_refresh_token()
     store.issue("u1", old)
 
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "UPDATE refresh_tokens SET expires_at = 0 WHERE token_hash = ?",
             (hash_refresh(old),),
@@ -125,7 +125,7 @@ def test_purge_expired_removes_dead_rows() -> None:
 
 def test_legacy_store_adds_security_epoch_before_issuing_tokens(tmp_path: Path) -> None:
     db_path = tmp_path / "legacy-auth.db"
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "CREATE TABLE refresh_tokens ("
             "token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, family_id TEXT NOT NULL, "
@@ -138,7 +138,7 @@ def test_legacy_store_adds_security_epoch_before_issuing_tokens(tmp_path: Path) 
     store.issue("u1", old)
     assert store.rotate_with_epoch(old, new) == ("u1", 0)
     assert store.is_active(new)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(refresh_tokens)")}
     assert "security_epoch" in columns
 

@@ -16,6 +16,7 @@ import io
 import json
 import os
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -57,7 +58,7 @@ KEY = b"r" * 32
 
 
 def _database(path: Path) -> None:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("CREATE TABLE evidence (id TEXT PRIMARY KEY, value TEXT NOT NULL)")
         connection.execute("INSERT INTO evidence VALUES ('one', 'portable')")
 
@@ -151,7 +152,7 @@ def test_bundle_encrypts_authenticates_and_decrypts_real_files(tmp_path: Path) -
         destination,
         recovery_key=KEY,
     )
-    with sqlite3.connect(destination) as connection:
+    with closing(sqlite3.connect(destination)) as connection, connection:
         assert connection.execute("SELECT value FROM evidence").fetchone() == ("portable",)
     assert oct(destination.stat().st_mode & 0o777) == "0o600"
 

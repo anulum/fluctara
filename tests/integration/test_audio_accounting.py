@@ -15,6 +15,7 @@ import time
 import wave
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -113,7 +114,7 @@ def test_independent_http_workers_contend_for_last_unit(
         0,
         1,
     )
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (100,)
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
 
@@ -158,7 +159,7 @@ def test_real_audio_replays_and_rejects_changed_intent(client: TestClient, tmp_p
     assert (changed.status_code, changed.json()) == (409, reused)
     other_generator = client.post("/api/v1/audio/noise", json=body)
     assert (other_generator.status_code, other_generator.json()) == (409, reused)
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT resource,status,units FROM resource_operations").fetchall() == [
             ("audio_generations", "succeeded", 1)
         ]
@@ -173,7 +174,7 @@ def test_validation_identity_and_catalogue_do_not_consume_units(
     del client.headers["Idempotency-Key"]
     assert client.post("/api/v1/audio/binaural", json={"duration_s": 0.1}).status_code == 428
     assert client.get("/api/v1/audio/generators").status_code == 200
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert (
             db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
             is None
@@ -199,7 +200,7 @@ def test_restart_and_foreign_account_keep_separate_results(
         other = restarted.post("/api/v1/audio/noise", json=body)
         assert other.status_code == 200
         assert other.headers["x-fluctara-operation-id"] != first.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (2,)
 
 
@@ -243,7 +244,7 @@ def test_stale_account_guard_prevents_admission(client: TestClient, tmp_path: Pa
     assert response.json() == {
         "detail": "Account changed; reopen the render in the current account"
     }
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert (
             db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
             is None
@@ -303,7 +304,7 @@ def test_running_intent_replay_waits_for_original_worker(
         assert response.headers["location"] == f"/api/v1/audio/operations/{row.operation_id}"
         assert ledger.get("audio-owner", row.operation_id).status == "started"
         assert ledger.used("audio-owner", "audio_generations", start, end) == 1
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
         ledger.release("audio-owner", row.operation_id, worker=worker)
     finally:
@@ -327,7 +328,7 @@ def test_confirmed_generator_failure_requires_new_intent(
     )
     assert replay.headers["x-fluctara-operation-state"] == "released"
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT status FROM resource_operations").fetchall() == [("released",)]
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
 
@@ -349,7 +350,7 @@ def test_nonfinite_attractor_state_is_refused_before_admission(
     assert response.status_code == 422, response.text
     (error,) = response.json()["detail"]
     assert (error["type"], error["loc"]) == ("finite_number", ["body", "initial_state", 0])
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert (
             db.execute("SELECT name FROM sqlite_master WHERE name='resource_operations'").fetchone()
             is None
@@ -397,7 +398,7 @@ def test_result_storage_overflow_releases_without_audio(
     assert response.headers["x-fluctara-operation-state"] == "released"
     assert response.json() == {"detail": "Audio result storage capacity is exhausted"}
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT status FROM resource_operations").fetchall() == [("released",)]
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (0,)

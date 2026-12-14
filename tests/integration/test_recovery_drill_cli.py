@@ -16,6 +16,7 @@ import json
 import os
 import sqlite3
 import threading
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -166,7 +167,7 @@ def _seed_commerce(
         entitlement_id = view.entitlements[0].entitlement_id
     engine.dispose()
     if include_rights_table:
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             connection.execute(
                 """
                 CREATE TABLE rights_tombstones (

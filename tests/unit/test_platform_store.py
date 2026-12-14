@@ -21,6 +21,7 @@ import hashlib
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -153,7 +154,7 @@ class TestFileBackedStore:
         db_path = tmp_path / "legacy-auth.db"
         created_at = "2026-06-20T10:00:00+00:00"
         password_hash = hash_password("pass")
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute(
                 """
                 CREATE TABLE users (

@@ -8,6 +8,7 @@
 """Qualify schema adoption and refusal through the real resource-store constructors."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -36,7 +37,7 @@ def test_unversioned_custody_adoption_preserves_rows_and_replays(
     finally:
         ledger.close()
         results.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("DELETE FROM schema_version")
         db.execute("DROP TABLE resource_worker_guards")
         db.execute("INSERT INTO schema_version VALUES ('billing',91,'unchanged')")
@@ -49,7 +50,7 @@ def test_unversioned_custody_adoption_preserves_rows_and_replays(
     finally:
         ledger.close()
         results.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("SELECT * FROM resource_results").fetchall() == original
         assert db.execute("SELECT * FROM resource_result_chunks").fetchall() == chunks
         assert db.execute(
@@ -78,7 +79,7 @@ def test_incompatible_schema_refuses_without_mutation(
         ResourceResults: "resource_result_chunks",
         ResourceQueue: "resource_queue",
     }[store]
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         if fault in {"future", "old"}:
             db.execute("UPDATE schema_version SET version=?", (2 if fault == "future" else 0,))
         elif fault == "missing":
@@ -88,7 +89,7 @@ def test_incompatible_schema_refuses_without_mutation(
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         store(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before
 
@@ -110,7 +111,7 @@ def test_worker_guard_schema_refuses_incompatible_recovery(tmp_path: Path, fault
     path = str(tmp_path / "billing.db")
     ledger = ResourceLedger(path)
     ledger.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         if fault == "future":
             db.execute("UPDATE schema_version SET version=2 WHERE component='resource-workers'")
         else:
@@ -118,7 +119,7 @@ def test_worker_guard_schema_refuses_incompatible_recovery(tmp_path: Path, fault
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         ResourceLedger(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before
 
@@ -126,7 +127,7 @@ def test_worker_guard_schema_refuses_incompatible_recovery(tmp_path: Path, fault
 def test_unversioned_queue_shape_is_adopted_without_rewriting_entries(tmp_path: Path) -> None:
     """An exact pre-version queue table gains its version marker and keeps stored rows."""
     path = str(tmp_path / "billing.db")
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         # The shape check is exact after whitespace normalisation, by design.
         db.execute(
             "CREATE TABLE resource_queue (\n operation_id TEXT PRIMARY KEY,\n"
@@ -135,7 +136,7 @@ def test_unversioned_queue_shape_is_adopted_without_rewriting_entries(tmp_path: 
         )
         db.execute("INSERT INTO resource_queue VALUES ('a', 1, 'phi1:kept', NULL)")
     ResourceQueue(path).close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("SELECT * FROM resource_queue").fetchall() == [
             ("a", 1, "phi1:kept", None)
         ]

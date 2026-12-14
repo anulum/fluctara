@@ -12,6 +12,7 @@ import sqlite3
 import tempfile
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -38,12 +39,12 @@ def test_unknown_schema_refuses_http_without_downgrade(
     ledger.close()
     results.close()
     queue.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("UPDATE schema_version SET version=2 WHERE component=?", (component,))
     response = client.get("/api/v1/audio/usage")
     assert response.status_code == 503, response.text
     assert response.json() == {"detail": "Audio resource storage requires a compatible release"}
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert db.execute(
             "SELECT version FROM schema_version WHERE component=?", (component,)
@@ -110,7 +111,7 @@ def test_unreadable_queued_request_refuses_owned_status_without_release(
         assert replay.json() == {"detail": "Audio result custody is unavailable"}
         assert ledger.get("resource-reader", operation.operation_id).status == "reserved"
         assert client.get("/api/v1/audio/usage").json()["remaining"] == 99
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             assert db.execute(
                 "SELECT request IS NOT NULL, failure IS NULL FROM resource_queue "
                 "WHERE operation_id=?",
@@ -131,7 +132,7 @@ def test_corrupt_result_is_unavailable_without_refund_or_replacement(
     rendered = client.post("/api/v1/audio/noise", json=body, headers=headers)
     assert rendered.status_code == 200, rendered.text
     operation = rendered.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute("UPDATE resource_operations SET status=?", (state,))
         db.execute("UPDATE resource_result_chunks SET payload=? WHERE position=1", (seal("{}"),))
     for response in (
@@ -142,7 +143,7 @@ def test_corrupt_result_is_unavailable_without_refund_or_replacement(
         assert response.status_code == 503, response.text
         assert response.json() == {"detail": "Audio result custody is unavailable"}
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 99
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT status FROM resource_operations").fetchall() == [(state,)]
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
 
@@ -161,7 +162,7 @@ def test_truncated_result_is_unavailable_without_refund_or_replacement(
     rendered = client.post("/api/v1/audio/noise", json=body, headers=headers)
     assert rendered.status_code == 200, rendered.text
     operation = rendered.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute("UPDATE resource_operations SET status=?", (state,))
         db.execute(
             "DELETE FROM resource_result_chunks "
@@ -176,7 +177,7 @@ def test_truncated_result_is_unavailable_without_refund_or_replacement(
         assert response.status_code == 503, response.text
         assert response.json() == {"detail": "Audio result custody is unavailable"}
     assert client.get("/api/v1/audio/usage").json()["remaining"] == 99
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT status FROM resource_operations").fetchall() == [(state,)]
 
 
@@ -189,7 +190,7 @@ def test_completed_operation_without_retained_result_is_unavailable_not_refunded
     rendered = client.post("/api/v1/audio/noise", json=body, headers=headers)
     assert rendered.status_code == 200, rendered.text
     operation = rendered.headers["x-fluctara-operation-id"]
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute("DELETE FROM resource_result_chunks")
         db.execute("DELETE FROM resource_results")
     for response in (
@@ -219,7 +220,7 @@ def test_result_published_by_another_worker_is_refused_without_settlement(
     assert rendered.status_code == 200, rendered.text
     operation = rendered.headers["x-fluctara-operation-id"]
     database = tmp_path / "billing.db"
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         [(sealed,)] = db.execute("SELECT receipt FROM resource_results").fetchall()
         receipt = json.loads(unseal(sealed))
         receipt["worker"] = "0" * 32
@@ -234,7 +235,7 @@ def test_result_published_by_another_worker_is_refused_without_settlement(
     ):
         assert response.status_code == 409, response.text
         assert response.json() == {"detail": "Only the admitted worker may settle this operation"}
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         assert db.execute("SELECT status FROM resource_operations").fetchall() == [("started",)]
         assert db.execute("SELECT receipt FROM resource_results").fetchone() != (sealed,)
     assert client.get("/api/v1/audio/usage").json()["running"] == 1
@@ -286,7 +287,7 @@ def test_usage_reads_do_not_anchor_window_and_results_do_not_charge(
     assert initial.headers["cache-control"] == "private, no-store"
     assert initial.json()["remaining"] == 100
     assert initial.json()["resets_at"] is None
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_windows").fetchone() == (0,)
     rendered = client.post(
         "/api/v1/audio/noise",
@@ -353,7 +354,7 @@ def test_published_unsettled_result_recovers_without_dispatch(
     operation = response.headers["x-fluctara-operation-id"]
     # Preserve actual encrypted output and original worker; represent the real
     # crash boundary after publication but before its separate settlement commit.
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute(
             "UPDATE resource_operations SET status='started',artifact=NULL,artifact_sha256=NULL "
             "WHERE operation_id=?",
@@ -364,7 +365,7 @@ def test_published_unsettled_result_recovers_without_dispatch(
     assert recovered.status_code == 200
     assert recovered.content == response.content
     assert client.get("/api/v1/audio/usage").json()["completed"] == 1
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (1,)
 
 
@@ -514,7 +515,7 @@ def test_cancelled_membership_preserves_native_results_and_admission_history(
         # Represent a persisted period that has ended, without changing the
         # process clock or mocking entitlement resolution. Sandbox expiry is separate.
         now = datetime.now(UTC)
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             db.execute(
                 "UPDATE subscriptions SET current_period_start=?,current_period_end=? "
                 "WHERE subscription_id=?",
@@ -538,7 +539,7 @@ def test_cancelled_membership_preserves_native_results_and_admission_history(
     )
     assert new.status_code == 200 and new.headers["x-fluctara-operation-id"] != operation
     assert client.get("/api/v1/audio/usage").json()["remaining"] == limit - 2
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute(
             "SELECT tier,admitted_limit FROM resource_operations WHERE operation_id=?", (operation,)
         ).fetchone() == ("PREMIUM", 500)

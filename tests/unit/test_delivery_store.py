@@ -14,6 +14,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -187,7 +188,7 @@ def test_mutation_and_truncation_are_detected(tmp_path: Path, tamper: str) -> No
     receipt_id = _create(store)["receipt_id"]
     store.append_event("owner", receipt_id, _event(0))
     store.append_event("owner", receipt_id, _event(2))
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         if tamper == "header":
             conn.execute(
                 "UPDATE delivery_receipts SET ir_id='tampered' WHERE receipt_id=?",
@@ -258,7 +259,7 @@ def test_an_access_export_refuses_a_receipt_that_no_longer_verifies(
     exported = store.export_owner("owner")
     assert [receipt["receipt_id"] for receipt in exported] == [first, second]
     assert exported == [store.get_receipt("owner", first), store.get_receipt("owner", second)]
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         if tamper == "header":
             conn.execute(
                 "UPDATE delivery_receipts SET ir_id='tampered' WHERE receipt_id=?", (second,)
@@ -323,7 +324,7 @@ def test_changed_or_removed_receive_time_fails_verification(
     store = DeliveryReceiptStore(path, clock=_Clock())
     receipt_id = _create(store)["receipt_id"]
     store.append_event("owner", receipt_id, _event(2))
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute(
             "UPDATE delivery_events SET received_at=? WHERE receipt_id=?",
             (forged, receipt_id),
@@ -339,7 +340,7 @@ def test_events_stored_before_receive_times_existed_still_verify(tmp_path: Path)
     store = DeliveryReceiptStore(path)
     receipt_id = _create(store)["receipt_id"]
     store.close()
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("ALTER TABLE delivery_events DROP COLUMN received_at")
         assert "received_at" not in {
             row[1] for row in conn.execute("PRAGMA table_info(delivery_events)")
@@ -347,7 +348,7 @@ def test_events_stored_before_receive_times_existed_still_verify(tmp_path: Path)
 
     migrated = DeliveryReceiptStore(path)
     migrated.append_event("owner", receipt_id, _event(2))
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
             "SELECT * FROM delivery_events WHERE receipt_id=? AND sequence=1", (receipt_id,)
@@ -453,7 +454,7 @@ def test_append_event_rejects_missing_foreign_and_unknown_channel(tmp_path: Path
     race_path = tmp_path / "delivery_race.db"
     race_store = DeliveryReceiptStore(race_path)
     race_receipt_id = _create(race_store)["receipt_id"]
-    with sqlite3.connect(race_path) as conn:
+    with closing(sqlite3.connect(race_path)) as conn, conn:
         conn.execute(
             "CREATE TRIGGER bump_receipt_head_on_event_insert "
             "AFTER INSERT ON delivery_events "

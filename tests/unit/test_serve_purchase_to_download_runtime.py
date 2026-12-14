@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -320,7 +321,7 @@ def test_runtime_boots_seeds_catalogue_sandbox_and_cleans_up_on_sigterm(tmp_path
             assert billing_mode.json()["live"] is True
 
         # Zero orders, entitlements, deliveries or replay markers are pre-seeded.
-        with sqlite3.connect(state["stores"]["runtime_db"]) as conn:
+        with closing(sqlite3.connect(state["stores"]["runtime_db"])) as conn, conn:
             for table, query in (
                 ("commerce_orders", "SELECT COUNT(*) FROM commerce_orders"),
                 ("commerce_checkouts", "SELECT COUNT(*) FROM commerce_checkouts"),

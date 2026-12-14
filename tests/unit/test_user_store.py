@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -220,7 +221,7 @@ def test_epoch_write_failure_rolls_password_and_challenge_back(tmp_path: Path) -
     passkeys = PasskeyStore(db_path)
     user = users.create_user("rollback@example.test", "Rollback", "old-pass")
     ceremony_token, _ = passkeys.begin_challenge("registration", user.id, now=100)
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "CREATE TRIGGER abort_epoch_insert BEFORE INSERT ON passkey_security_epochs "
             "BEGIN SELECT RAISE(ABORT, 'epoch unavailable'); END"
@@ -283,7 +284,7 @@ def test_session_epoch_and_snapshot_fail_closed_on_corrupt_epoch_and_unknown_aut
                 change_id="chg-1",
                 authority="invalid",
             )
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute("UPDATE users SET security_epoch = -1 WHERE id = ?", (owner.id,))
         with pytest.raises(RuntimeError, match="Account security epoch is invalid"):
             users.session_epoch(owner.id)

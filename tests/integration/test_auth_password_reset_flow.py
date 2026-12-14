@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -76,7 +77,7 @@ def test_password_reset_request_queues_hash_only_account_mail(
     assert ACCESS_COOKIE not in client.cookies
     assert REFRESH_COOKIE not in client.cookies
     assert CSRF_COOKIE not in client.cookies
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         token_row = conn.execute(
             """
             SELECT token_hash, lookup_hash, purpose, consumed_at
@@ -85,7 +86,7 @@ def test_password_reset_request_queues_hash_only_account_mail(
             """,
             ("recover@example.test",),
         ).fetchone()
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         outbox = conn.execute(
             """
             SELECT to_email, template_key, class, status, metadata_json
@@ -134,7 +135,7 @@ def test_password_reset_request_is_non_enumerating_and_skips_unverified_accounts
     assert unknown.status_code == 202
     assert unverified.status_code == 202
     assert unknown.json() == unverified.json() == {"status": "reset_if_needed"}
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute("SELECT id FROM mail_outbox").fetchall()
     assert rows == []
 
@@ -162,7 +163,7 @@ def test_password_reset_request_is_idempotent_while_recent(
 
     assert first.status_code == 202
     assert second.status_code == 202
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",
             ("single@example.test",),
@@ -198,7 +199,7 @@ def test_password_reset_request_applies_hourly_cap(
             ).status_code
             == 202
         )
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             conn.execute(
                 "UPDATE email_verification_tokens SET created_at = ?",
                 (old_recent_cutoff,),
@@ -210,7 +211,7 @@ def test_password_reset_request_applies_hourly_cap(
     )
 
     assert capped.status_code == 202
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             "SELECT id FROM mail_outbox WHERE to_email = ?",
             ("cap-reset@example.test",),
@@ -273,7 +274,7 @@ def test_password_reset_confirmation_changes_password_revokes_sessions_and_queue
     assert old_password.status_code == 401
     assert new_password.status_code == 200
     assert replay.status_code == 400
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         notices = conn.execute(
             """
             SELECT template_key, class, status, metadata_json
@@ -374,7 +375,7 @@ def test_password_reset_confirmation_rejects_context_mismatch(
         ).status_code
         == 200
     )
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         event = conn.execute(
             """
             SELECT event_type

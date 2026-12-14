@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -113,7 +114,7 @@ def test_mail_preferences_routes_persist_optional_consent(
         "research": False,
         "marketing": False,
     }
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             """
             SELECT purpose, granted, source, withdrawn_at

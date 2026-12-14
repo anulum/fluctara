@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -275,22 +276,22 @@ def test_runtime_starts_seeds_real_stores_and_cleans_up_on_sigterm(tmp_path: Pat
         assert isinstance(operator_user, dict)
         assert operator_user["id"] != bystander_user["id"]
 
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             emails = {row[0] for row in conn.execute("SELECT email FROM users").fetchall()}
             assert emails == {"c1-operator@fluctara.test", "c1-bystander@fluctara.test"}
-        with sqlite3.connect(runtime_db) as conn:
+        with closing(sqlite3.connect(runtime_db)) as conn, conn:
             profiles = conn.execute(
                 "SELECT current_revision FROM body_profiles WHERE owner_id = ?",
                 (str(bystander_user["id"]),),
             ).fetchall()
             assert profiles == [(1,)]
-        with sqlite3.connect(mail_db) as conn:
+        with closing(sqlite3.connect(mail_db)) as conn, conn:
             prefs = conn.execute(
                 "SELECT digest_enabled, preferred_locale FROM mail_preferences WHERE user_id = ?",
                 (str(bystander_user["id"]),),
             ).fetchall()
             assert prefs == [(1, "en")]
-        with sqlite3.connect(rights_db) as conn:
+        with closing(sqlite3.connect(rights_db)) as conn, conn:
             grants = conn.execute(
                 "SELECT purpose_id, granted FROM rights_grants WHERE subject_id = ?",
                 (str(bystander_user["id"]),),

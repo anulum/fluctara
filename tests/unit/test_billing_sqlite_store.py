@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def test_grant_lookup_observes_external_committed_revocation(tmp_path: Path) -> 
         ]
     )
     assert store.get_grant("grant@example.test") is not None
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("DELETE FROM grants WHERE email=?", ("grant@example.test",)).rowcount == 1
     assert store.get_grant("grant@example.test") is None
     store.close()
@@ -207,7 +208,7 @@ def test_a_state_recorded_before_completion_applies_when_the_checkout_completes(
 def test_a_version_one_database_gains_ordered_state_and_grant_retirements(tmp_path: Path) -> None:
     """A version 1 billing database upgrades in place without losing either ledger."""
     path = tmp_path / "billing.db"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "CREATE TABLE schema_version (component TEXT PRIMARY KEY, version INTEGER NOT NULL,"
             " applied_at TEXT NOT NULL)"
@@ -215,14 +216,14 @@ def test_a_version_one_database_gains_ordered_state_and_grant_retirements(tmp_pa
         db.execute("INSERT INTO schema_version VALUES ('billing', 1, '2026-06-26T00:00:00+00:00')")
     store = SQLiteBillingStore(str(path))
     store.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute(
             "SELECT version FROM schema_version WHERE component = 'billing'"
         ).fetchone() == (BILLING_SCHEMA_VERSION,)
         assert db.execute("SELECT COUNT(*) FROM stripe_subscription_state").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM grant_retirements").fetchone() == (0,)
     assert BILLING_SCHEMA_VERSION == 5
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM grant_bindings").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM grant_revocations").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM grant_actions").fetchone() == (0,)
@@ -235,7 +236,7 @@ def test_version_four_grant_retirements_upgrades_in_place_with_nullable_user_id(
 ) -> None:
     """A pre-v5 grant_retirements table gains nullable user_id without losing legacy rows."""
     path = tmp_path / "billing_v4.db"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute(
             "CREATE TABLE schema_version (component TEXT PRIMARY KEY, version INTEGER NOT NULL,"
             " applied_at TEXT NOT NULL)"
@@ -253,7 +254,7 @@ def test_version_four_grant_retirements_upgrades_in_place_with_nullable_user_id(
         )
     store = SQLiteBillingStore(str(path))
     store.close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         assert db.execute(
             "SELECT version FROM schema_version WHERE component = 'billing'"
         ).fetchone() == (5,)

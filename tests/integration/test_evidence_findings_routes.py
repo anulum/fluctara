@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, cast
@@ -268,7 +269,7 @@ def test_graph_integrity_failure_maps_to_service_unavailable(
     graph = owner.post("/api/v1/evidence-graphs", json=_graph_request()).json()
     import sqlite3
 
-    with sqlite3.connect(graph_path) as conn:
+    with closing(sqlite3.connect(graph_path)) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
             (graph["graph"]["graph_id"],),

@@ -9,6 +9,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -58,7 +59,7 @@ def test_provider_reconciliation_cannot_revive_local_subscription(
         checkout = local.create_checkout_session(user.id, "PREMIUM")
         assert local.complete_checkout(checkout.session_id) is not None
         assert listening_policy(local, user.id).tier == "PREMIUM"
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             original = db.execute("SELECT * FROM subscriptions").fetchall()
         monkeypatch.setenv("POLAR_ACCESS_TOKEN", "synthetic-local-provider")
         monkeypatch.setenv("POLAR_PRODUCT_PREMIUM_MONTHLY", "synthetic-product")
@@ -84,7 +85,7 @@ def test_provider_reconciliation_cannot_revive_local_subscription(
             else:
                 assert resolved is None
             assert listening_policy(current, user.id).tier == ("ENTERPRISE" if granted else "FREE")
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("SELECT * FROM subscriptions").fetchall() == original
     finally:
         server.shutdown()

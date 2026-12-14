@@ -10,6 +10,7 @@
 import hashlib
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -157,7 +158,7 @@ def test_atomic_input_replay_fifo_and_restart_preserve_original_custody(
         second.operation_id,
     ]
     assert stores.jobs.job("owner", original.operation_id).state == "queued"
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         ciphertext = db.execute(
             "SELECT manifest FROM studio_export_jobs WHERE operation_id=?", (original.operation_id,)
         ).fetchone()[0]
@@ -174,7 +175,7 @@ def test_atomic_input_replay_fifo_and_restart_preserve_original_custody(
     finally:
         other_jobs.close()
         other_ledger.close()
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         assert (
             db.execute(
                 "SELECT manifest FROM studio_export_jobs WHERE operation_id=?",
@@ -358,7 +359,7 @@ def test_unreadable_input_is_not_rendered_or_refunded(
     if fault == "wrong-key":
         monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "different-synthetic-key")
     else:
-        with sqlite3.connect(stores.path) as db:
+        with closing(sqlite3.connect(stores.path)) as db, db:
             db.execute(
                 "UPDATE studio_export_jobs SET manifest=? WHERE operation_id=?",
                 ("{}" if fault == "plaintext" else seal("{}"), operation.operation_id),
@@ -373,7 +374,7 @@ def test_unknown_job_schema_preserves_existing_custody(tmp_path: Path, fault: st
     """A new or altered schema refuses initialization without rewriting durable rows."""
     path = str(tmp_path / "billing.db")
     StudioExportStore(path).close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         if fault == "future":
             db.execute("UPDATE schema_version SET version=2 WHERE component='studio-exports'")
         else:
@@ -381,7 +382,7 @@ def test_unknown_job_schema_preserves_existing_custody(tmp_path: Path, fault: st
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         StudioExportStore(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before
 
@@ -443,7 +444,7 @@ def test_terminal_custody_refuses_other_resources_and_missing_job_rows(
     assert stores.ledger.get("owner", other.operation_id).status == "reserved"
     value = manifest()
     missing = stores.ledger.reserve(intent(value), now=110, within=stores.jobs.admission(value))
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         db.execute("DELETE FROM studio_export_jobs WHERE operation_id=?", (missing.operation_id,))
     with pytest.raises(ResourceConflict, match="missing"):
         stores.ledger.release(

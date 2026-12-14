@@ -13,6 +13,7 @@ import json
 import sqlite3
 import tempfile
 import wave
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 
@@ -49,7 +50,7 @@ def test_malformed_encrypted_custody_is_not_pending_work(
         worker = ledger.start("owner", row.operation_id)
         assert worker is not None
         results.publish("owner", row.operation_id, worker, b"original", "application/octet-stream")
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             identity = db.execute("SELECT identity FROM resource_results").fetchone()[0]
             payload: dict[str, object] = {
                 "identity": identity,
@@ -84,13 +85,13 @@ def test_malformed_encrypted_custody_is_not_pending_work(
 def test_failed_schema_initialization_rolls_back_and_reopens(tmp_path: Path) -> None:
     """A conflicting SQLite object cannot leave half-created custody or a held write lock."""
     path = str(tmp_path / "billing.db")
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE existing_customer_data (value TEXT)")
         db.execute("INSERT INTO existing_customer_data VALUES ('preserve')")
         db.execute("CREATE INDEX resource_result_chunks ON existing_customer_data(value)")
     with pytest.raises(sqlite3.OperationalError):
         ResourceResults(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert db.execute("SELECT * FROM existing_customer_data").fetchall() == [("preserve",)]
         assert (
@@ -156,7 +157,7 @@ def test_render_result_reopens_and_settles_after_response_loss(
                 "owner", operation.operation_id, worker, b"different result", "audio/wav"
             )
         assert results.read("owner", operation.operation_id)[1] == wav
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             assert (
                 db.execute("SELECT receipt FROM resource_results").fetchone()[0].startswith("phi1:")
             )
@@ -177,7 +178,7 @@ def test_publication_rolls_back_all_chunks_after_database_refusal(
     path = str(tmp_path / "results.db")
     results = ResourceResults(path)
     try:
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute(
                 "CREATE TRIGGER refuse_second BEFORE INSERT ON resource_result_chunks "
                 "WHEN NEW.position=1 BEGIN SELECT RAISE(ABORT,'storage refusal'); END"
@@ -193,7 +194,7 @@ def test_publication_rolls_back_all_chunks_after_database_refusal(
             )
         with pytest.raises(KeyError):
             results.receipt("owner", "a" * 32)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone()[0] == 0
             db.execute("DROP TRIGGER refuse_second")
         results.publish(
@@ -225,7 +226,7 @@ def test_missing_chunk_refuses_partial_delivery(
             "application/octet-stream",
             require_admission=False,
         )
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("DELETE FROM resource_result_chunks WHERE position=1")
         with pytest.raises(PHISealCorruption):
             results.read("owner", "a" * 32)
@@ -280,7 +281,7 @@ def test_inconsistent_stored_custody_refuses_delivery(
             "application/octet-stream",
             require_admission=False,
         )
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             rows = db.execute(
                 "SELECT identity,receipt FROM resource_results ORDER BY rowid"
             ).fetchall()
@@ -507,7 +508,7 @@ def test_verified_result_streams_use_independent_bounded_spools(
         )
 
         abandoned = results.open_verified("owner", "a" * 32)
-        with sqlite3.connect(path, timeout=0) as db:
+        with closing(sqlite3.connect(path, timeout=0)) as db, db:
             db.execute("BEGIN EXCLUSIVE")
             assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
         abandoned.close()
@@ -531,13 +532,13 @@ def test_verified_stream_refuses_corruption_before_returning_an_iterator(
             "application/octet-stream",
             require_admission=False,
         )
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute(
                 "UPDATE resource_result_chunks SET payload=? WHERE position=1", (seal("{}"),)
             )
         with pytest.raises(PHISealCorruption):
             results.open_verified("owner", "a" * 32)
-        with sqlite3.connect(path, timeout=0) as db:
+        with closing(sqlite3.connect(path, timeout=0)) as db, db:
             db.execute("BEGIN EXCLUSIVE")
             assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (2,)
     finally:
@@ -610,7 +611,7 @@ def test_storage_budget_rolls_back_without_losing_retained_audio(
         empty.ensure_capacity()
         with pytest.raises(ResourceStorageFull):
             empty.publish("owner", "c" * 32, "d" * 32, wav, "audio/wav", require_admission=False)
-        with sqlite3.connect(tmp_path / "empty.db") as db:
+        with closing(sqlite3.connect(tmp_path / "empty.db")) as db, db:
             assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (0,)
             assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (0,)
     finally:
@@ -645,7 +646,7 @@ def test_independent_publishers_cannot_exceed_shared_storage_budget(
     store = ResourceResults(reference)
     store.publish("owner", "a" * 32, "b" * 32, wav, "audio/wav", require_admission=False)
     store.close()
-    with sqlite3.connect(reference) as db:
+    with closing(sqlite3.connect(reference)) as db, db:
         budget = db.execute(
             "SELECT (SELECT SUM(length(receipt)) FROM resource_results) + "
             "(SELECT SUM(length(payload)) FROM resource_result_chunks)"
@@ -672,7 +673,7 @@ def test_independent_publishers_cannot_exceed_shared_storage_budget(
         winners = [value for value in outcomes if value is not None]
         assert len(winners) == 1
         assert stores[0].read("owner", winners[0])[1] == wav
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
             assert db.execute(
                 "SELECT (SELECT SUM(length(receipt)) FROM resource_results) + "

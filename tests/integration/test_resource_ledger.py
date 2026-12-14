@@ -9,6 +9,7 @@
 
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from multiprocessing import get_context
 from pathlib import Path
@@ -24,13 +25,13 @@ def test_failed_schema_initialization_rolls_back_and_reopens(tmp_path: Path) -> 
     import sqlite3
 
     path = str(tmp_path / "billing.db")
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE existing_customer_data (value TEXT)")
         db.execute("INSERT INTO existing_customer_data VALUES ('preserve')")
         db.execute("CREATE INDEX resource_windows ON existing_customer_data(value)")
     with pytest.raises(sqlite3.OperationalError):
         ResourceLedger(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert db.execute("SELECT * FROM existing_customer_data").fetchall() == [("preserve",)]
         assert (

@@ -18,6 +18,7 @@ import hashlib
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -159,7 +160,7 @@ def test_window_rollover_admits_again_and_keeps_earlier_receipts(account: Accoun
         assert (usage["completed"], usage["reserved"], usage["remaining"]) == (1, 0, 99)
         receipts = client.get("/api/v1/audio/operations", params={"limit": 100}).json()
         assert len(receipts["operations"]) == 100 and receipts["next_cursor"] is not None
-    with sqlite3.connect(account.billing_db) as db:
+    with closing(sqlite3.connect(account.billing_db)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (101,)
 
 
@@ -196,7 +197,7 @@ def test_rights_lapsing_while_work_is_queued_refuse_new_work_but_settle_the_queu
         )
         assert client_wait.status_code == 202
         operation_id = client_wait.headers["x-fluctara-operation-id"]
-        with sqlite3.connect(account.billing_db) as db:
+        with closing(sqlite3.connect(account.billing_db)) as db, db:
             db.execute(
                 "UPDATE subscriptions SET current_period_end=?",
                 ("2000-01-01T00:00:00+00:00",),
@@ -265,7 +266,7 @@ def test_provider_outage_admits_only_on_an_independent_grant(
                     {"detail": "Membership could not be verified; retry without starting audio"},
                 )
                 assert projection.headers["cache-control"] == "no-store"
-        with sqlite3.connect(account.billing_db) as db:
+        with closing(sqlite3.connect(account.billing_db)) as db, db:
             expected = 601 if granted else 600
             assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (expected,)
     finally:

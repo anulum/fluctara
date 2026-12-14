@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -285,10 +286,10 @@ def test_runtime_starts_seeds_real_audio_setup_and_cleans_up_on_sigterm(tmp_path
         assert isinstance(bystander_user, dict)
         assert listener_user["id"] != bystander_user["id"]
 
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             emails = {row[0] for row in conn.execute("SELECT email FROM users").fetchall()}
             assert emails == {"c2-listener@fluctara.test", "c2-bystander@fluctara.test"}
-        with sqlite3.connect(runtime_db) as conn:
+        with closing(sqlite3.connect(runtime_db)) as conn, conn:
             history_rows = conn.execute("SELECT COUNT(*) FROM session_history_records").fetchone()
             assert history_rows == (0,)
             candidates = conn.execute(

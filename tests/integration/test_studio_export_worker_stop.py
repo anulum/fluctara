@@ -9,6 +9,7 @@
 
 import sqlite3
 import threading
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -90,7 +91,7 @@ def test_corrupt_original_input_stops_controller_without_refund_or_replacement(
         Actual structured records when application startup configured its logging handler.
     """
     operation = admitted(stores)
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         original = db.execute(
             "SELECT manifest FROM studio_export_jobs WHERE operation_id=?", (operation,)
         ).fetchone()[0]
@@ -123,7 +124,7 @@ def test_corrupt_original_input_stops_controller_without_refund_or_replacement(
     assert stores.ledger.usage("owner", "exports", now=100).reserved == 1
     with pytest.raises(KeyError):
         stores.results.receipt("owner", operation)
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         db.execute(
             "UPDATE studio_export_jobs SET manifest=? WHERE operation_id=?", (original, operation)
         )

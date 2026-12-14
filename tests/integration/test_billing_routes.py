@@ -14,6 +14,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Iterator, Mapping
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 
@@ -134,7 +135,7 @@ def test_stripe_only_configuration_refuses_new_checkout_but_keeps_signed_webhook
     assert checkout.json()["detail"] == CHECKOUT_UNAVAILABLE
     assert "Stripe" not in checkout.text
     assert "New checkout requires Polar; Stripe fallback is unavailable" in caplog.text
-    with sqlite3.connect(billing_db) as db:
+    with closing(sqlite3.connect(billing_db)) as db, db:
         assert db.execute("SELECT count(*) FROM checkout_sessions").fetchone() == (0,)
     event = {"id": "evt_signed", "type": "unhandled.future", "data": {"object": {}}}
     webhook = _signed_webhook_post(client, "synthetic-webhook-secret", event)
@@ -168,7 +169,7 @@ def test_checkout_creation_queues_billing_notice(
     response = _create_checkout(client, tier="PREMIUM", interval="monthly")
 
     assert response.status_code == 200
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         row = conn.execute(
             """
             SELECT to_email, template_key, class, status, metadata_json
@@ -220,7 +221,7 @@ def test_checkout_completion_queues_subscription_active_notice(
     completed = _complete(client, session_id)
 
     assert completed.status_code == 200
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             """
             SELECT template_key, class, status, metadata_json
@@ -279,7 +280,7 @@ def test_subscription_cancel_queues_subscription_cancelled_notice(
     assert completed.status_code == 200
     assert canceled.status_code == 200
     assert canceled.json()["ok"] is True
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             """
             SELECT template_key, class, status, metadata_json
@@ -695,7 +696,7 @@ def test_signed_payment_failed_webhook_queues_billing_notice(
 
     assert response.status_code == 200
     assert response.json()["action"] == "payment_failed_recorded"
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         row = conn.execute(
             """
             SELECT to_email, template_key, class, status, metadata_json
@@ -843,7 +844,7 @@ def test_signed_invoice_paid_webhook_queues_invoice_available_notice(
 
     assert response.status_code == 200
     assert response.json()["action"] == "invoice_recorded"
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         row = conn.execute(
             """
             SELECT to_email, template_key, class, status, metadata_json
@@ -1049,7 +1050,7 @@ def test_polar_webhook_events_audit_distinctly(
     assert replay.status_code == 200
     assert replay.json()["detail"] == "already processed"
 
-    with sqlite3.connect(billing_db) as conn:
+    with closing(sqlite3.connect(billing_db)) as conn, conn:
         rows = conn.execute(
             "SELECT event_key, payload_json FROM webhook_events WHERE provider = 'polar'"
         ).fetchall()
@@ -1477,7 +1478,7 @@ def test_polar_cancel_announces_the_end_of_access_once_with_the_provider_events(
     assert response.json()["action"] == "ignored_no_user_reference"
     assert engine.invalidated == [user.id, user.id]
 
-    with sqlite3.connect(tmp_path / "mail.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "mail.db")) as conn, conn:
         rows = conn.execute(
             "SELECT template_key, text_body FROM mail_outbox WHERE to_email = ?",
             ("polar-revoke@test.io",),

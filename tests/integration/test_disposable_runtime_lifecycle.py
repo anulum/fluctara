@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import httpx
@@ -151,7 +151,7 @@ def test_normal_resource_lifetime_restores_handlers_and_removes_its_files(tmp_pa
     with disposable_runtime(state, prefix="normal-browser-") as (stores, output):
         output.write('{"synthetic_fixture":true}\n')
         output.flush()
-        with sqlite3.connect(stores / "fixture.db") as database:
+        with closing(sqlite3.connect(stores / "fixture.db")) as database, database:
             database.execute("CREATE TABLE fixture (value INTEGER NOT NULL)")
             database.execute("INSERT INTO fixture VALUES (1)")
             assert database.execute("SELECT value FROM fixture").fetchone() == (1,)

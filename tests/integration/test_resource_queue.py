@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -94,7 +95,7 @@ def test_admission_and_entry_commit_together_and_are_encrypted(
     operation = _admit(ledger, queue, "first", request)
     [work] = queue.pending(limit=10)
     assert work.operation == operation and work.request == request and work.error is None
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         stored = db.execute("SELECT request, failure FROM resource_queue").fetchall()
     assert len(stored) == 1 and stored[0][0].startswith("phi1:") and stored[0][1] is None
     assert b"plaintext-render-setting" not in (tmp_path / "billing.db").read_bytes()
@@ -120,7 +121,7 @@ def test_custody_failure_rolls_back_new_admission(
     with pytest.raises(ResourceConflict, match="admitted digest"):
         ledger.reserve(intent, now=110, within=queue.admission(request))
     assert ledger.used("owner", "audio_generations", 100, 86500) == 0
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_operations").fetchone() == (0,)
         assert db.execute("SELECT COUNT(*) FROM resource_queue").fetchone() == (0,)
 
@@ -232,7 +233,7 @@ def test_claimed_work_leaves_the_queue_and_its_request_is_erased(
     assert [work.operation.operation_id for work in queue.pending(limit=10)] == [third.operation_id]
     assert queue.prune() == 1
     assert queue.pending(limit=10, exclude={third.operation_id}) == []
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         rows = db.execute(
             "SELECT operation_id, request IS NULL FROM resource_queue ORDER BY sequence"
         ).fetchall()
@@ -284,7 +285,7 @@ def test_unreadable_entries_are_reported_not_rendered_or_released(
         "garbage": seal("not json"),
         "nonfinite": seal(json.dumps({**entry, "request": {"body": float("nan")}})),
     }.get(damage, seal(json.dumps(entry)))
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute(
             "UPDATE resource_queue SET request=? WHERE operation_id=?",
             (stored, broken.operation_id),
@@ -347,11 +348,11 @@ def test_failure_reason_bounds_and_damaged_reason_are_refused(
     worker = ledger.start("owner", operation.operation_id)
     assert worker is not None
     ledger.release("owner", operation.operation_id, worker=worker)
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute("UPDATE resource_queue SET failure=?", (seal('{"schema":"other"}'),))
     with pytest.raises(PHISealCorruption, match="failure reason"):
         queue.states("owner", [operation.operation_id])
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         db.execute("UPDATE resource_queue SET failure='plaintext'")
     with pytest.raises(PHISealCorruption, match="not encrypted"):
         queue.states("owner", [operation.operation_id])
@@ -402,11 +403,11 @@ def test_queue_requires_durable_storage_and_a_supported_schema(
         ResourceQueue(":memory:")
     path = str(tmp_path / "billing.db")
     ResourceQueue(path).close()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("UPDATE schema_version SET version=2 WHERE component='resource-queue'")
     with pytest.raises(ResourceSchemaError, match="Unsupported"):
         ResourceQueue(path)
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert db.execute(
             "SELECT version FROM schema_version WHERE component='resource-queue'"

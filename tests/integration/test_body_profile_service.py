@@ -13,6 +13,7 @@ import logging
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -121,7 +122,7 @@ def test_http_snapshot_is_encrypted_replayable_and_selectively_disclosed(
     assert audit[0]["field_count"] == 2
     assert "avoid" not in str(audit)
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         ciphertext = connection.execute(
             "SELECT fields_ciphertext FROM body_profile_revisions"
         ).fetchone()[0]
@@ -240,7 +241,7 @@ def test_concurrent_writers_cannot_create_two_successor_revisions(
             executor.map(lambda item: append(*item), (("race-a", "low"), ("race-b", "high")))
         )
     assert sorted(results) == ["conflict", "created"]
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         assert connection.execute(
             "SELECT current_revision FROM body_profiles WHERE owner_id='owner-race'"
         ).fetchone() == (1,)

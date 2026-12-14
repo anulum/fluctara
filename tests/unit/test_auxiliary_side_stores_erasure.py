@@ -23,6 +23,7 @@ import sqlite3
 import subprocess
 import sys
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -203,7 +204,7 @@ def test_legacy_arsis_annotations_are_exported_and_erased_with_the_outcomes(tmp_
     tracker.record("supplied", 30.0, user_id="owner")
     tracker.close()
     history = [{"session_id": linked.session_id, "protocol": "old", "duration_minutes": 1}]
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as profiles:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as profiles, profiles:
         profiles.execute("CREATE TABLE arsis_profiles(user_id TEXT, profile_json TEXT)")
         profiles.execute(
             "INSERT INTO arsis_profiles VALUES (?, ?)",
@@ -221,5 +222,5 @@ def test_legacy_arsis_annotations_are_exported_and_erased_with_the_outcomes(tmp_
         assert tracker.export_subject("owner") == []
     finally:
         tracker.close()
-    with sqlite3.connect(tmp_path / "outcomes.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "outcomes.db")) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM arsis_synthetic_outcomes").fetchone()[0] == 0

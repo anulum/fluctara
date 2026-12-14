@@ -309,7 +309,7 @@ def test_password_reset_revokes_started_real_registration_ceremony(tmp_path: Pat
 
     assert rejected.status_code == 400
     assert rejected.json()["detail"] == "Invalid or expired passkey ceremony"
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         credential_count = conn.execute(
             "SELECT COUNT(*) FROM passkey_credentials WHERE credential_id = ?",
             (credential_id,),
@@ -630,7 +630,7 @@ def test_verified_assertion_fails_closed_on_concurrent_state_change(
     credential = _authentication_credential(
         started["options"], private_key, credential_id, sign_count=1
     )
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         conn.execute(trigger_sql)
     response = client.post(
         "/api/v1/auth/passkeys/authentication/verify",
@@ -883,7 +883,7 @@ def test_passkey_delete_refuses_a_missing_account_and_a_delete_that_changes_no_r
     client = TestClient(create_app(), base_url="https://localhost")
     token = _login(client)
     _, credential_id = _register_passkey(client, token)
-    with sqlite3.connect(tmp_path / "auth.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "auth.db")) as conn, conn:
         conn.execute(
             "CREATE TRIGGER keep_passkeys BEFORE DELETE ON passkey_credentials "
             "BEGIN SELECT RAISE(IGNORE); END"

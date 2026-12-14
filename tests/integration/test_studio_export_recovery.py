@@ -10,6 +10,7 @@
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import Literal
 
@@ -52,7 +53,7 @@ def test_published_result_with_invalid_prepared_provenance_remains_charged_and_r
     retained = stores.results.read("owner", operation)
     original_file = Path(stores.runtime.export_root) / operation / "master.wav"
     original_bytes = original_file.read_bytes()
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         original_receipt = db.execute(
             "SELECT receipt FROM studio_export_jobs WHERE operation_id=?", (operation,)
         ).fetchone()[0]
@@ -79,7 +80,7 @@ def test_published_result_with_invalid_prepared_provenance_remains_charged_and_r
         assert stores.ledger.usage("owner", "exports", now=100).started == 1
         assert stores.results.read("owner", operation) == retained
         assert original_file.read_bytes() == original_bytes
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         db.execute(
             "UPDATE studio_export_jobs SET receipt=? WHERE operation_id=?",
             (original_receipt, operation),

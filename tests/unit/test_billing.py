@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -472,7 +473,7 @@ def test_webhook_events_are_persisted_idempotently(
     assert second["action"] == "invoice_recorded"
     assert second["ok"] is True
 
-    with sqlite3.connect(billing_db) as conn:
+    with closing(sqlite3.connect(billing_db)) as conn, conn:
         row = conn.execute("SELECT COUNT(*) FROM webhook_events").fetchone()
     assert row is not None
     count = row[0]

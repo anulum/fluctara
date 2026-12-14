@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -18,14 +19,14 @@ from fluctara.cli import main
 
 
 def _make_user_db(path: Path) -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL)")
         conn.execute("INSERT INTO users (id, email) VALUES ('u1', 'user@example.test')")
         conn.commit()
 
 
 def _email_from(path: Path) -> str:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         row = conn.execute("SELECT email FROM users WHERE id = 'u1'").fetchone()
     assert row is not None
     return str(row[0])
@@ -280,7 +281,7 @@ def test_backup_restores_native_audio_and_refuses_unknown_worker_provenance(
             reconcile_resource(recovered_ledger, recovered_results, "owner", unknown.operation_id)
         assert recovered_ledger.get("owner", unknown.operation_id).status == "started"
         assert recovered_ledger.used("owner", "audio_generations", 100, 200) == 2
-        with sqlite3.connect(restored) as db:
+        with closing(sqlite3.connect(restored)) as db, db:
             assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
     finally:
         recovered_results.close()
@@ -395,7 +396,7 @@ def test_backup_restores_queued_render_request_and_resumes_it(
     assert run_dispatcher(0.5) == "reserved"
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", key)
     assert run_dispatcher(30) == "succeeded"
-    with sqlite3.connect(restored) as db:
+    with closing(sqlite3.connect(restored)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (1,)
         assert db.execute(
             "SELECT COUNT(*) FROM resource_queue WHERE request IS NOT NULL"

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -120,7 +121,7 @@ def _query(
 
 
 def _audit_rows(db_path: Path) -> list[tuple[Any, ...]]:
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         return conn.execute(
             """
             SELECT event_type, outcome, user_id, subject_hash, client_hash,
@@ -132,7 +133,7 @@ def _audit_rows(db_path: Path) -> list[tuple[Any, ...]]:
 
 
 def _reject_audit_event(db_path: Path, event_type: str) -> None:
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             f"""
             CREATE TRIGGER reject_selected_audit
@@ -232,7 +233,7 @@ def test_audit_query_requires_operator_and_fails_closed_on_tamper(
     )
     assert denied.status_code == 403
     monkeypatch.setenv("FLUCTARA_OPERATOR_USERS", user_id)
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         conn.execute(
             "UPDATE auth_audit_events SET metadata_json = '{\"first_seen_client\":false}' "
             "WHERE event_type = 'login_succeeded'"
@@ -392,7 +393,7 @@ def test_password_reset_audit_outage_cannot_leave_refresh_sessions_active(
     replay = TestClient(client.app, base_url="https://testserver")
     replay.cookies.set(REFRESH_COOKIE, refresh_token)
     assert replay.post("/api/v1/auth/refresh").status_code == 401
-    with sqlite3.connect(tmp_path / "mail" / "mail.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "mail" / "mail.db")) as conn, conn:
         notices = conn.execute(
             "SELECT template_key FROM mail_outbox WHERE user_id = ? ORDER BY rowid",
             (user_id,),

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
@@ -170,7 +171,7 @@ def test_evidence_routes_reject_causal_and_fail_closed_on_tamper(
     assert client.post("/api/v1/evidence-graphs", json=request).status_code == 422
     request.pop("causal_conclusion")
     graph_id = client.post("/api/v1/evidence-graphs", json=request).json()["graph"]["graph_id"]
-    with sqlite3.connect(tmp_path / "evidence.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "evidence.db")) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
             (graph_id,),
@@ -319,7 +320,7 @@ def test_inspection_and_comparison_routes_fail_closed_with_503_on_tamper(
         evidence_app.dependency_overrides.clear()
         drifted_store.close()
 
-    with sqlite3.connect(tmp_path / "evidence.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "evidence.db")) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' "
             "WHERE graph_id=? AND revision=1",

@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 from typing import Any
@@ -108,7 +108,7 @@ def test_malformed_provider_quote_is_unavailable(
     assert "url" not in response.json()
     assert len(requests) == 1
     assert requests[0]["products"] == ["test-premium"]
-    with sqlite3.connect(billing_db_path()) as connection:
+    with closing(sqlite3.connect(billing_db_path())) as connection, connection:
         assert connection.execute("SELECT COUNT(*) FROM checkout_sessions").fetchone() == (0,)
         assert connection.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
 
@@ -134,7 +134,7 @@ def test_explicit_provider_quote_is_preserved_without_activating_membership(
     assert stored["amount_cents"] == amount
     assert stored["currency"] == currency.lower()
     assert stored["status"] == "pending"
-    with sqlite3.connect(billing_db_path()) as connection:
+    with closing(sqlite3.connect(billing_db_path())) as connection, connection:
         assert connection.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
 
 

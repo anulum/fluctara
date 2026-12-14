@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -192,7 +193,7 @@ def test_single_worker_renders_in_admission_order_exactly_once(stores: Stores) -
         receipt, data = stores.results.read("owner", row.operation_id)
         assert data.startswith(b"RIFF") and receipt.media_type == "audio/wav"
     assert stores.queue.pending(limit=10) == []
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         assert db.execute(
             "SELECT COUNT(*) FROM resource_queue WHERE request IS NOT NULL"
         ).fetchone() == (0,)
@@ -293,7 +294,7 @@ assert dispatcher.stop(60)
     child_calls = log.read_text().split() if log.exists() else []
     everyone = recorder.calls + child_calls
     assert sorted(everyone) == sorted(row.operation_id for row in operations)
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM resource_results").fetchone() == (8,)
 
 
@@ -355,7 +356,7 @@ def test_publication_overflow_releases_and_records_reason(
     finally:
         assert dispatcher.stop(10)
         state = stores.queue.states("owner", [operation.operation_id])[operation.operation_id]
-        with sqlite3.connect(stores.path) as db:
+        with closing(sqlite3.connect(stores.path)) as db, db:
             retained = db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone()
         stores.close()
     assert recorder.calls == [operation.operation_id] and retained == (0,)
@@ -368,7 +369,7 @@ def test_unreadable_entry_is_skipped_without_release(stores: Stores) -> None:
     recorder.gate.set()
     broken = _admit(stores, "broken", _request(0.1))
     valid = _admit(stores, "valid", _request(0.1))
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         db.execute(
             "UPDATE resource_queue SET request=? WHERE operation_id=?",
             (seal("{}"), broken.operation_id),
@@ -734,7 +735,7 @@ def test_conflicting_existing_result_custody_stays_charged_and_is_reported(
         size=0,
         chunks=0,
     )
-    with sqlite3.connect(stores.path) as db:
+    with closing(sqlite3.connect(stores.path)) as db, db:
         db.execute(
             "INSERT INTO resource_results VALUES (?,?)",
             (result_identity("owner", operation.operation_id), seal(foreign.model_dump_json())),

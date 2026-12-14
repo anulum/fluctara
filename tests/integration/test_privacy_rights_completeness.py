@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -142,7 +143,7 @@ def test_post_email_change_auth_export_and_erasure_succeed_with_foreign_keys_on(
         store = get_user_store()
         user = store.create_user("before@example.test", "Owner", "strong-password-1")
         approver = store.create_user("op@example.test", "Operator", "strong-password-2")
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             conn.row_factory = sqlite3.Row
             ensure_email_change_schema(conn)
             issued = issue_email_change(
@@ -178,7 +179,7 @@ def test_post_email_change_auth_export_and_erasure_succeed_with_foreign_keys_on(
         erased = adapter.process(RightsOperation.ERASURE, user.id, "job-email-change-erase")
         assert erased.status in {ComponentStatus.COMPLETED, ComponentStatus.RETAINED}
 
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             for tbl in (
                 "users",
                 "email_change_requests",
@@ -539,7 +540,7 @@ def test_default_adapters_snapshot_authoritative_email_before_user_erasure(
         )
         orm_db.commit()
         SQLiteBillingStore(str(billing_db))
-        with sqlite3.connect(billing_db) as conn:
+        with closing(sqlite3.connect(billing_db)) as conn, conn:
             conn.execute(
                 "INSERT INTO grants (email, tier, reason, expires_at, created_at) "
                 "VALUES (?, ?, ?, NULL, ?)",
@@ -585,7 +586,7 @@ def test_resumed_erasure_with_fresh_coordinator_retains_email_keyed_billing_gran
     auth_store = _AuthUserStore(str(auth_db))
     user = auth_store.create_user("billing-retry@example.test", "Retry User", "password-123456")
     SQLiteBillingStore(str(billing_db))
-    with sqlite3.connect(billing_db) as bconn:
+    with closing(sqlite3.connect(billing_db)) as bconn, bconn:
         bconn.execute(
             "INSERT INTO grants (email, tier, reason, expires_at, created_at) "
             "VALUES (?, ?, ?, NULL, ?)",
@@ -692,7 +693,7 @@ def test_default_adapters_email_lookup_edges_and_blank_erasure_context(
     mail_db = tmp_path / "mail_edges.db"
 
     # Active billing DB with a grants table so CMP-BILLING runs its email resolution path.
-    with sqlite3.connect(str(billing_db)) as bconn:
+    with closing(sqlite3.connect(str(billing_db))) as bconn, bconn:
         bconn.execute("CREATE TABLE grants (email TEXT, entitlement TEXT)")
         bconn.execute(
             "INSERT INTO grants (email, entitlement) VALUES (?, ?)",
@@ -743,7 +744,7 @@ def test_default_adapters_email_lookup_edges_and_blank_erasure_context(
 
             # Add an empty users table to auth.db so "users" in tables is True but row is None
             # (row None -> 1617->1620) and subject has no ORM email (1642->1644, 1660->1662).
-            with sqlite3.connect(str(auth_db)) as aconn:
+            with closing(sqlite3.connect(str(auth_db))) as aconn, aconn:
                 aconn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT)")
                 aconn.commit()
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -220,7 +221,7 @@ def test_delivery_append_does_not_mask_corrupt_header_json_as_422(
         client.headers["Authorization"] = f"Bearer {create_token('owner', _AUTH_SECRET)}"
         receipt_id = client.post("/api/v1/delivery/receipts", json=_header()).json()["receipt_id"]
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute(
                 "UPDATE delivery_receipts SET expected_channel_ids_json=? WHERE receipt_id=?",
                 ("{not-json", receipt_id),

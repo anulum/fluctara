@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from typing import NotRequired, TypedDict, Unpack
 
@@ -319,7 +320,7 @@ def test_legacy_unbound_registration_challenge_fails_closed(tmp_path: Path) -> N
     """Pre-migration registration challenges lacking a bound epoch fail closed on consume."""
     db_path = tmp_path / "legacy-auth.db"
     token = "legacy-registration-token"
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "CREATE TABLE passkey_challenges ("
             "token_hash BLOB PRIMARY KEY, purpose TEXT NOT NULL, user_id TEXT, "
@@ -360,7 +361,7 @@ def test_credentials_persist_without_private_key_material(tmp_path: Path) -> Non
     assert restarted.has_credentials("user-1") is True
     assert restarted.has_credentials("other") is False
 
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         row = conn.execute("SELECT credential_id, public_key FROM passkey_credentials").fetchone()
     assert row == (b"credential-1", b"cose-public-key")
 

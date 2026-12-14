@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -146,7 +147,7 @@ def test_cancelled_or_missing_reservation_does_not_record_a_launch(stores: Worke
             assert not record_studio_export_attempt(
                 stores.runtime.billing_path, "owner", identity, guard.descriptor
             )
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM studio_export_attempts").fetchone() == (0,)
 
 
@@ -162,7 +163,7 @@ def test_requested_startup_cancellation_recovers_without_inventing_a_failure(
             stores.runtime.billing_path, "owner", operation, guard.descriptor
         )
         # This is the same durable cancellation update used before retirement releases queued work.
-        with sqlite3.connect(stores.runtime.billing_path) as db:
+        with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
             db.execute(
                 "UPDATE studio_export_jobs SET cancellation_requested=1 WHERE operation_id=?",
                 (operation,),
@@ -184,7 +185,7 @@ def test_attempt_schema_refuses_mutation_of_existing_custody(
         assert record_studio_export_attempt(
             stores.runtime.billing_path, "owner", operation, guard.descriptor
         )
-    with sqlite3.connect(stores.runtime.billing_path) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path)) as db, db:
         if fault == "future":
             db.execute(
                 "UPDATE schema_version SET version=2 WHERE component='studio-export-attempts'"
@@ -196,7 +197,7 @@ def test_attempt_schema_refuses_mutation_of_existing_custody(
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         StudioExportStore(stores.runtime.billing_path)
-    with sqlite3.connect(stores.runtime.billing_path, timeout=0) as db:
+    with closing(sqlite3.connect(stores.runtime.billing_path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before
 

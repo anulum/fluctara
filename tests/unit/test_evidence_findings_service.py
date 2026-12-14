@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, cast
@@ -225,7 +226,7 @@ def test_source_and_contradiction_boundaries_fail_closed(
             ),
         )
 
-    with sqlite3.connect(graphs.path) as conn:
+    with closing(sqlite3.connect(graphs.path)) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id=?",
             (graph["graph"]["graph_id"],),

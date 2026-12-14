@@ -9,6 +9,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -168,7 +169,7 @@ def test_existing_billing_authority_retires_account_before_first_studio_export(
     path = str(tmp_path / "billing.db")
     ledger = ResourceLedger(path)
     try:
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             assert not db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='studio_export_jobs'"
             ).fetchone()

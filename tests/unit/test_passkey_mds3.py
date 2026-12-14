@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -709,7 +710,7 @@ def test_mds3_allowlist_only_mode_and_store_recovery_edge_cases(tmp_path: Path) 
 
     # Legacy SQLite passkey schema migration adds attestation and metadata columns.
     legacy_db = tmp_path / "legacy_pk.db"
-    with sqlite3.connect(legacy_db) as conn:
+    with closing(sqlite3.connect(legacy_db)) as conn, conn:
         conn.execute(
             "CREATE TABLE passkey_credentials ("
             "credential_id BLOB PRIMARY KEY, user_id TEXT NOT NULL, public_key BLOB NOT NULL, "
@@ -726,7 +727,7 @@ def test_mds3_allowlist_only_mode_and_store_recovery_edge_cases(tmp_path: Path) 
     tok_corrupt, _ = migrated.begin_challenge("authentication", None, now=100)
     tok_list, _ = migrated.begin_challenge("authentication", None, now=100)
     tok_int, _ = migrated.begin_challenge("authentication", None, now=100)
-    with sqlite3.connect(legacy_db) as conn:
+    with closing(sqlite3.connect(legacy_db)) as conn, conn:
         conn.execute(
             "UPDATE passkey_challenges SET metadata_json = '{bad' WHERE token_hash = ?",
             (hashlib.sha256(tok_corrupt.encode()).digest(),),
@@ -799,13 +800,13 @@ def test_mds3_allowlist_only_mode_and_store_recovery_edge_cases(tmp_path: Path) 
     flow.request_passkey_recovery(email="second@example.test")
     # Backdate tokens >15m ago and insert 3 inside 1h to hit _MAX_RESETS_PER_HOUR.
     older = (datetime.now(UTC) - timedelta(minutes=25)).isoformat()
-    with sqlite3.connect(tmp_path / "users.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "users.db")) as conn, conn:
         conn.execute("UPDATE email_verification_tokens SET created_at = ?", (older,))
     for _ in range(2):
         ev_store.issue(
             user_id=first.id, email="second@example.test", purpose=PASSKEY_RECOVERY_PURPOSE
         )
-    with sqlite3.connect(tmp_path / "users.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "users.db")) as conn, conn:
         conn.execute("UPDATE email_verification_tokens SET created_at = ?", (older,))
     flow.request_passkey_recovery(email="second@example.test")
 
@@ -815,7 +816,7 @@ def test_mds3_allowlist_only_mode_and_store_recovery_edge_cases(tmp_path: Path) 
     fresh_tok = ev_store.issue(
         user_id=first.id, email="second@example.test", purpose=PASSKEY_RECOVERY_PURPOSE
     )
-    with sqlite3.connect(tmp_path / "users.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "users.db")) as conn, conn:
         conn.execute(
             "CREATE TRIGGER drop_user_after_consume AFTER UPDATE ON email_verification_tokens "
             "BEGIN DELETE FROM users WHERE id = NEW.user_id; END"

@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ from fluctara.ops.sqlite_safety_gate import (
 
 
 def _create_db(path: Path) -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE source (id INTEGER PRIMARY KEY)")
         conn.execute("INSERT INTO source DEFAULT VALUES")
 
@@ -60,7 +61,7 @@ def test_run_sqlite_safety_gate_sets_staging_environment(tmp_path: Path) -> None
     assert report.manifest_path == tmp_path / "backup" / "manifest.json"
     assert report.staging_targets == {"app": tmp_path / "staging" / "app.sqlite3"}
     assert marker.read_text() == str(tmp_path / "staging" / "app.sqlite3")
-    with sqlite3.connect(live) as conn:
+    with closing(sqlite3.connect(live)) as conn, conn:
         tables = {
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
@@ -97,7 +98,7 @@ def test_staging_url_reaches_the_restored_app_database_despite_url_delimiters(
     )
 
     staged = report.staging_targets["app"]
-    with sqlite3.connect(staged) as conn:
+    with closing(sqlite3.connect(staged)) as conn, conn:
         staged_tables = {
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()

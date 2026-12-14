@@ -17,6 +17,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -184,7 +185,7 @@ def test_mfa_enrollment_refuses_active_overwrite_requires_reauth_and_rotates_epo
         ).status_code
         == 200
     )
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         keys = [
             row[0]
             for row in conn.execute(
@@ -266,7 +267,7 @@ def test_passkey_deletion_requires_password_rotates_epoch_and_queues_security_no
         ).status_code
         == 200
     )
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         templates = [
             row[0]
             for row in conn.execute(
@@ -460,7 +461,7 @@ def test_recovery_code_hmac_v2_concurrency_and_single_use_mfa_challenge_jti(
     recovery_codes = list(enabled.json()["recovery_codes"])
 
     # Stored recovery digests must use keyed v2 HMAC (never raw unsalted SHA-256).
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         stored = json.loads(
             conn.execute("SELECT recovery_json FROM mfa WHERE user_id = ?", (user_id,)).fetchone()[
                 0
@@ -510,7 +511,7 @@ def test_recovery_code_hmac_v2_concurrency_and_single_use_mfa_challenge_jti(
     assert "mfa_used_challenges" in exported.artifact
     erased = adapter.process(RightsOperation.ERASURE, user_id, "job-mfa-jti-erase")
     assert erased.status in {ComponentStatus.COMPLETED, ComponentStatus.RETAINED}
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         assert (
             conn.execute(
                 "SELECT COUNT(*) FROM mfa_used_challenges WHERE user_id = ?", (user_id,)
@@ -770,7 +771,7 @@ def test_legacy_unbound_pending_mfa_retired_while_enabled_factors_preserved(
     monkeypatch.setenv("FLUCTARA_AUTH_SECRET", "legacy-mfa-test-secret-0123456789abcdef")
 
     # Seed pre-v2 schema table lacking pending_enrollment_id with one pending and one enabled row.
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         conn.execute(
             """
             CREATE TABLE mfa (
@@ -852,7 +853,7 @@ def test_transactional_outbox_durable_retry_no_false_audit_and_enrollment_recove
             headers=hdrs,
         )
         assert bad_del.status_code == 404
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             del_audits = conn.execute(
                 "SELECT COUNT(*) FROM auth_audit_events WHERE event_type = 'passkey_deleted'"
             ).fetchone()[0]
@@ -888,7 +889,7 @@ def test_transactional_outbox_durable_retry_no_false_audit_and_enrollment_recove
         first_codes = body["recovery_codes"]
         hdrs = {"X-CSRF-Token": body["csrf"]}
 
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             pending = list_pending_security_notices(conn, user_id=user.id)
             assert len(pending) == 1
             assert pending[0]["event_type"] == "mfa_enabled"
@@ -938,7 +939,7 @@ def test_transactional_outbox_durable_retry_no_false_audit_and_enrollment_recove
         assert regen.json()["security_notice_status"] == "sent"
 
         # 6. Drain helper delivers any pending outbox items cleanly.
-        with sqlite3.connect(auth_db) as conn:
+        with closing(sqlite3.connect(auth_db)) as conn, conn:
             assert list_pending_security_notices(conn, user_id=user.id) == []
             assert drain_pending_security_notices(conn, lambda _item: True) == (0, 0)
 

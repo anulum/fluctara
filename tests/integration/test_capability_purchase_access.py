@@ -7,6 +7,7 @@
 # Fluctara — Purchased access across policy downgrade
 """Keep acquired asset delivery independent of current subscription policy."""
 
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 from urllib.parse import urlparse
@@ -56,7 +57,7 @@ def test_acquired_file_survives_expiry_and_policy_unavailability(
     with TestClient(app, headers=headers) as client:
         base = "/api/v1/membership/capabilities"
         assert client.get(base).json()["listening"]["tier"] == "PRO"
-        with sqlite3.connect(billing_path) as database:
+        with closing(sqlite3.connect(billing_path)) as database, database:
             database.execute(
                 "UPDATE subscriptions SET current_period_end=? WHERE user_id=?",
                 ("2000-01-01T00:00:00Z", "account-alice"),

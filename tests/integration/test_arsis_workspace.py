@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -58,7 +59,7 @@ def test_read_defaults_does_not_save_a_profile(
         "circadian_preferences": {},
         "sensitivity_profile": {},
     }
-    with sqlite3.connect(tmp_path / "arsis_profiles.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "arsis_profiles.db")) as conn, conn:
         assert conn.execute("SELECT COUNT(*) FROM arsis_profiles").fetchone()[0] == 0
 
 

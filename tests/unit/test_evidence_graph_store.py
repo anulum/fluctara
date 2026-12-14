@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -144,7 +145,7 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
             store.query_graphs("owner", limit=limit)
 
     graph_id = _create(store)["graph"]["graph_id"]
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute(
             "DELETE FROM evidence_graph_revisions WHERE graph_id=?",
             (graph_id,),
@@ -161,7 +162,7 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
 
     vanish_create_path = tmp_path / "vanish_create.db"
     vanish_create_store = EvidenceGraphStore(vanish_create_path)
-    with sqlite3.connect(vanish_create_path) as conn:
+    with closing(sqlite3.connect(vanish_create_path)) as conn, conn:
         conn.execute(
             "CREATE TRIGGER drop_created_head "
             "AFTER INSERT ON evidence_graph_revisions "
@@ -176,7 +177,7 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
     vanish_correct_path = tmp_path / "vanish_correct.db"
     vanish_correct_store = EvidenceGraphStore(vanish_correct_path)
     vanish_id = _create(vanish_correct_store)["graph"]["graph_id"]
-    with sqlite3.connect(vanish_correct_path) as conn:
+    with closing(sqlite3.connect(vanish_correct_path)) as conn, conn:
         conn.execute(
             "CREATE TRIGGER drop_corrected_head "
             "AFTER UPDATE ON evidence_graph_heads "
@@ -419,7 +420,7 @@ def test_head_owner_tampering_cannot_reassign_graph(tmp_path: Path) -> None:
     path = tmp_path / "evidence.db"
     store = EvidenceGraphStore(path)
     graph_id = _create(store)["graph"]["graph_id"]
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute(
             "UPDATE evidence_graph_heads SET owner_id='attacker' WHERE graph_id=?",
             (graph_id,),
@@ -459,7 +460,7 @@ def test_revision_and_head_tampering_is_detected(tmp_path: Path, tamper: str) ->
         _corrected_objects(),
         _relations(),
     )
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         if tamper == "head":
             conn.execute(
                 "UPDATE evidence_graph_heads SET head_digest=? WHERE graph_id=?",

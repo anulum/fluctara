@@ -39,6 +39,7 @@ import inspect
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -186,7 +187,7 @@ def _login_attempt_count(auth_db: Path) -> int:
     """Count rows in ``login_attempts`` when the auth SQLite file exists."""
     if not auth_db.exists():
         return 0
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         row = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='login_attempts'"
         ).fetchone()

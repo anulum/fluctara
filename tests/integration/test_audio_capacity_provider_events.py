@@ -20,6 +20,7 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -255,11 +256,11 @@ def test_duplicate_and_stale_events_never_override_provider_state_or_queued_work
         assert _render(client, "after-renewal") in {200, 202}
         assert client.get("/api/v1/audio/usage").json()["tier"] == "PREMIUM"
 
-    with sqlite3.connect(provider.mail_db) as db:
+    with closing(sqlite3.connect(provider.mail_db)) as db, db:
         notices = db.execute(
             "SELECT template_key, COUNT(*) FROM mail_outbox "
             "GROUP BY template_key ORDER BY template_key"
         ).fetchall()
     assert ("billing.subscription_ended", 1) in notices
-    with sqlite3.connect(provider.billing_db) as db:
+    with closing(sqlite3.connect(provider.billing_db)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)

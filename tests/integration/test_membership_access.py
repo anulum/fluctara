@@ -8,6 +8,7 @@
 """Exercise caller-scoped catalogue decisions through the real application."""
 
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -160,7 +161,7 @@ def test_independent_grant_survives_provider_failure(
         assert result["tier"] == "ENTERPRISE"
         assert result["listening"]["valid_until"] is None
         monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS")
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("DELETE FROM grants WHERE email = ?", (user.email,)).rowcount == 1
         assert client.get(BASE).status_code == 503
     finally:
@@ -197,7 +198,7 @@ def test_grant_requires_verified_account_email(
         assert granted["listening"]["valid_until"] is None
         client.headers["Authorization"] = f"Bearer {create_token(stranger.id, _AUTH_SECRET)}"
         assert client.get(BASE).json()["tier"] == "FREE"
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
     finally:
         user_store_provider.reset_user_store()
@@ -253,7 +254,7 @@ def test_persisted_grant_revocation_reaches_running_membership_api(
         client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
         assert client.get(BASE).json()["tier"] == "ENTERPRISE"
         monkeypatch.delenv("FLUCTARA_BILLING_GRANTED_ACCESS_EMAILS")
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("DELETE FROM grants WHERE email = ?", (user.email,)).rowcount == 1
             assert db.execute("SELECT COUNT(*) FROM subscriptions").fetchone() == (0,)
         assert billing._engine.granted_access_count == 0
@@ -312,7 +313,7 @@ def test_invalid_configured_expiry_cannot_create_lifetime_membership(
         client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
         assert client.get(BASE).json()["tier"] == "FREE"
         assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute("SELECT COUNT(*) FROM grants").fetchone() == (0,)
     finally:
         user_store_provider.reset_user_store()
@@ -336,7 +337,7 @@ def test_corrupt_persisted_expiry_cannot_create_lifetime_membership(
         monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
         client.headers["Authorization"] = f"Bearer {create_token(user.id, _AUTH_SECRET)}"
         assert client.get(BASE).json()["tier"] == "ENTERPRISE"
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert (
                 db.execute(
                     "UPDATE grants SET expires_at = ? WHERE email = ?",
@@ -346,7 +347,7 @@ def test_corrupt_persisted_expiry_cannot_create_lifetime_membership(
             )
         assert client.get(BASE).json()["tier"] == "FREE"
         assert client.get("/api/v1/billing/tier").json()["tier"] == "FREE"
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             assert db.execute(
                 "SELECT expires_at FROM grants WHERE email = ?", (user.email,)
             ).fetchone() == (b"invalid",)

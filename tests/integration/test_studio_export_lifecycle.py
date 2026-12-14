@@ -10,6 +10,7 @@
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from types import FrameType
 
@@ -41,7 +42,7 @@ def test_resume_without_owned_work_creates_no_export_storage(
     if state == "invalid-database":
         path.write_bytes(b"not a SQLite billing database")
     elif state == "no-jobs":
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE unrelated (value TEXT)")
     elif state == "empty-jobs":
         opened = open_studio_export_stores(app)
@@ -63,13 +64,13 @@ def test_constructor_failure_closes_prior_connections_without_mutating_custody(
     path = stores.runtime.billing_path
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", path)
     app = FastAPI()
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("UPDATE schema_version SET version=2 WHERE component=?", (component,))
         before = list(db.iterdump())
     with pytest.raises(ResourceSchemaError):
         open_studio_export_stores(app)
     assert not hasattr(app.state, "studio_export_stores")
-    with sqlite3.connect(path, timeout=0) as db:
+    with closing(sqlite3.connect(path, timeout=0)) as db, db:
         db.execute("BEGIN EXCLUSIVE")
         assert list(db.iterdump()) == before
 

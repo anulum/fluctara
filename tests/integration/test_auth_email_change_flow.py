@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -79,7 +80,7 @@ def test_verified_change_suspends_operator_and_revokes_prior_session(
     requested = client.post(url, json=payload, headers={"X-CSRF-Token": csrf})
     assert requested.status_code == 202
     assert requested.json() == {"status": "confirmation_if_available"}
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         rows = conn.execute(
             "SELECT to_email, template_key, text_body, metadata_json FROM mail_outbox "
             "WHERE user_id = ? AND template_key LIKE 'account.email_change_%' "
@@ -188,7 +189,7 @@ def test_verified_change_suspends_operator_and_revokes_prior_session(
     restarted = SubscriptionBilling()
     assert restarted._store.get_grant(user.email) is None
     assert restarted._store.get_grant("new@example.test") is not None
-    with sqlite3.connect(auth_db) as conn:
+    with closing(sqlite3.connect(auth_db)) as conn, conn:
         assert conn.execute(
             "SELECT security_epoch, operator_suspended, grant_suspended FROM users WHERE id = ?",
             (user.id,),
@@ -306,7 +307,7 @@ def test_email_change_request_refuses_bad_proof_and_hides_occupied_address(
     )
     assert occupied.status_code == 202
     assert occupied.json() == {"status": "confirmation_if_available"}
-    with sqlite3.connect(mail_db) as conn:
+    with closing(sqlite3.connect(mail_db)) as conn, conn:
         assert conn.execute(
             "SELECT count(*) FROM mail_outbox WHERE template_key LIKE 'account.email_change_%'"
         ).fetchone() == (0,)

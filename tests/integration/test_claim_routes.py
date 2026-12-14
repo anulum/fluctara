@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -533,7 +534,7 @@ def test_routes_fail_closed_on_claim_storage_tamper(claim_app: Any, tmp_path: Pa
     owner = _client(claim_app, "owner")
     initial = _create_graph(owner, "tamper")
     claim = owner.post(API, json=_submission(initial)).json()
-    with sqlite3.connect(tmp_path / "claims.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "claims.db")) as connection, connection:
         connection.execute(
             "UPDATE claim_lifecycle_heads SET head_mac='tampered' WHERE claim_id=?",
             (claim["claim_id"],),
@@ -566,7 +567,7 @@ def test_write_routes_translate_real_evidence_integrity_and_unexpected_store_fai
         ).status_code
         == 201
     )
-    with sqlite3.connect(tmp_path / "evidence.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "evidence.db")) as connection, connection:
         connection.execute(
             "UPDATE evidence_graph_revisions SET revision_json='{}' WHERE graph_id IN (?, ?)",
             (evidence["graph_id"], disclosure_evidence["graph_id"]),

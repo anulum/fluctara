@@ -9,6 +9,7 @@
 
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -134,7 +135,7 @@ def test_completed_provenance_mismatch_refuses_delivery_without_altering_origina
             "artifact": job.receipt.artifact.model_copy(update={"artifact_sha256": "0" * 64}),
         }
     )
-    with sqlite3.connect(tmp_path / "billing.db") as db:
+    with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
         cipher = db.execute(
             "SELECT receipt FROM studio_export_jobs WHERE operation_id=?", (operation,)
         ).fetchone()[0]
@@ -158,7 +159,7 @@ def test_completed_provenance_mismatch_refuses_delivery_without_altering_origina
         assert stores.results.read(OWNER, operation) == original
         assert stores.ledger.usage(OWNER, "exports", now=int(time.time())).succeeded == 1
     finally:
-        with sqlite3.connect(tmp_path / "billing.db") as db:
+        with closing(sqlite3.connect(tmp_path / "billing.db")) as db, db:
             db.execute(
                 "UPDATE studio_export_jobs SET receipt=? WHERE operation_id=?", (cipher, operation)
             )

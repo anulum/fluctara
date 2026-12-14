@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 
@@ -802,7 +803,7 @@ def test_disclosures_check_live_evidence_integrity_and_filter_before_limit(
         assert item_after["active_for_disclosure"] is False
 
         # P1 check B: Tampered evidence DB integrity fails closed with HTTP 503.
-        with sqlite3.connect(tmp_path / "evidence_v4.db") as econn:
+        with closing(sqlite3.connect(tmp_path / "evidence_v4.db")) as econn, econn:
             econn.execute("UPDATE evidence_graph_revisions SET revision_mac = 'tampered'")
             econn.commit()
         tampered = client.get(

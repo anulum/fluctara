@@ -11,19 +11,20 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from fluctara.cli import main
 
 
 def _create_db(path: Path) -> None:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
         conn.execute("INSERT INTO items (name) VALUES ('live')")
 
 
 def _count_rows(path: Path, table: str) -> int:
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
 
 
@@ -65,7 +66,7 @@ def test_sqlite_safety_gate_cli_rehearses_migration_on_staging_copy(tmp_path: Pa
     assert (backup_root / "manifest.json").exists()
     staged = staging_root / "app.sqlite3"
     assert _count_rows(staged, "migrated") == 0
-    with sqlite3.connect(live) as conn:
+    with closing(sqlite3.connect(live)) as conn, conn:
         tables = {
             row[0]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()

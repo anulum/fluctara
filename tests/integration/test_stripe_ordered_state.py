@@ -25,6 +25,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -125,7 +126,7 @@ class StripeAccount:
         """Billing notices queued for the account, oldest first."""
         if not self.mail_db.exists():
             return []
-        with sqlite3.connect(self.mail_db) as db:
+        with closing(sqlite3.connect(self.mail_db)) as db, db:
             rows = db.execute(
                 "SELECT template_key FROM mail_outbox WHERE user_id = ? ORDER BY rowid",
                 (self.user_id,),
@@ -134,7 +135,7 @@ class StripeAccount:
 
     def stored_subscription(self) -> dict[str, Any]:
         """The local subscription row bound to the Stripe subscription."""
-        with sqlite3.connect(self.billing_db) as db:
+        with closing(sqlite3.connect(self.billing_db)) as db, db:
             db.row_factory = sqlite3.Row
             row = db.execute(
                 "SELECT * FROM subscriptions WHERE stripe_subscription_id = 'sub_ordered'"
