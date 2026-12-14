@@ -79,7 +79,7 @@
 - [Secure Commerce Delivery](https://github.com/anulum/fluctara/blob/main/docs/manual/api/commerce-delivery.md): The paid-asset boundary extends an active account entitlement and its bounded download grant into a fifteen-minute delivery ticket.
 - [Protocol Packages](https://github.com/anulum/fluctara/blob/main/docs/manual/api/protocol_packages.md): fluctara.contracts.protocolpackage mirrors the Rust-owned versioned package and compilation records. fluctara.protocolcompiler is a pure, fail-closed compiler: a complete package, profile digest, context digest, compile time, capability descriptor, qualification claim, and bounded proposal set produce the same canonical intervention IR for identical inputs.
 - [Sessions & Orchestrator](https://github.com/anulum/fluctara/blob/main/docs/manual/api/sessions.md): This page covers session persistence (/api/v1/sessions) and the autonomous session orchestrator (/api/v1/orchestrator), which manages the full lifecycle of an entrainment session: baseline capture, active entrainment, closed-loop adaptation, and cooldown.
-- [Analytics, Reporting & Data Collection](https://github.com/anulum/fluctara/blob/main/docs/manual/api/analytics.md): Three ORM-backed API groups covering session analytics, compliance reporting, and GDPR-compliant data collection.
+- [Analytics, Reporting & Data Collection](https://github.com/anulum/fluctara/blob/main/docs/manual/api/analytics.md): Session analytics, assessment logs, reporting and data collection.
 - [Intelligence, Advanced AI, Personalisation & Predictive Health](https://github.com/anulum/fluctara/blob/main/docs/manual/api/intelligence.md): Four API groups covering protocol intelligence, AI-driven coaching, user personalisation, and predictive health analytics, plus the adaptive protocol compatibility routes.
 - [Sleep, Circadian & Dream Protocols](https://github.com/anulum/fluctara/blob/main/docs/manual/api/sleep.md): These 19 authenticated operations use the caller's account and sealed ORMSleepStore persistence.
 - [Community & Social](https://github.com/anulum/fluctara/blob/main/docs/manual/api/community.md): Social features: user profiles with badges, protocol marketplace, group entrainment sessions, and community challenges.
@@ -87,7 +87,7 @@
 - [Progress overview](https://github.com/anulum/fluctara/blob/main/docs/manual/api/progress.md): The authenticated progress API composes existing Rewards and Analytics persistence.
 - [Plugin Marketplace](https://github.com/anulum/fluctara/blob/main/docs/manual/api/marketplace.md): The marketplace API manages developer accounts, plugin publishing and discovery, user installs, reviews, and curated collections.
 - [Enterprise, Multi-Tenant & Membership](https://github.com/anulum/fluctara/blob/main/docs/manual/api/enterprise.md): This page covers three related API groups: enterprise healthcare operations, multi-tenant management, and membership tier gating.
-- [Research Platform](https://github.com/anulum/fluctara/blob/main/docs/manual/api/research.md): This page covers three API groups: core research management, research collaboration, and federated learning with differential privacy.
+- [Research Platform](https://github.com/anulum/fluctara/blob/main/docs/manual/api/research.md): This page covers research management, one-way ANOVA, data export, research collaboration and federated learning with differential privacy.
 - [Privacy & Notifications](https://github.com/anulum/fluctara/blob/main/docs/manual/api/privacy.md): This page covers the privacy-rights API and the notification delivery system.
 - [Body and Sensory Profiles](https://github.com/anulum/fluctara/blob/main/docs/manual/api/body-profiles.md): The Body and Sensory Profile service stores optional, owner-scoped presentation preferences as immutable encrypted snapshots.
 - [Calibration Passport](https://github.com/anulum/fluctara/blob/main/docs/manual/api/calibration-passport.md): The calibration passport holds an account's own measurements that personalise playback and simulation: the individual alpha frequency (IAF), the resonance breathing rate, per-ear hearing thresholds, the headphone channel check, a tinnitus match, and a link to an instrument-measured display profile.
@@ -116,9 +116,9 @@
 - [Internationalization & Accessibility](https://github.com/anulum/fluctara/blob/main/docs/manual/api/i18n.md): The i18n suite provides translation management, accessibility profiles, WCAG audit capabilities, and ARIA label generation.
 - [Cymatics](https://github.com/anulum/fluctara/blob/main/docs/manual/api/cymatics.md): The authenticated /api/v1/cymatics routes return deterministic mathematical and artistic studies under modelversion: fluctara.cymatics.v2.
 - [Single-neuron simulation](https://github.com/anulum/fluctara/blob/main/docs/manual/api/lif.md): The authenticated /api/v1/lif API runs an illustrative Leaky Integrate-and-Fire model, identified by modelversion: fluctara.lif.v1.
-- [WebSocket Endpoints](https://github.com/anulum/fluctara/blob/main/docs/manual/api/websockets.md): Fluctara exposes 10 WebSocket endpoints for real-time streaming.
+- [WebSocket Endpoints](https://github.com/anulum/fluctara/blob/main/docs/manual/api/websockets.md): The table lists ten WebSocket endpoints for real-time streaming.
 - [Additional API Domains](https://github.com/anulum/fluctara/blob/main/docs/manual/api/remaining-endpoints.md): This page covers API endpoints for domains not detailed in their own reference pages.
-- [Discovery API](https://github.com/anulum/fluctara/blob/main/docs/manual/api/discovery.md): Cross-domain intelligence endpoints — cross-domain correlation analysis, session readiness, dose-response modelling, washout tracking, reproducibility, HRV-derived autonomic-state estimation.
+- [Discovery API](https://github.com/anulum/fluctara/blob/main/docs/manual/api/discovery.md): Discovery combines per-account records with stateless calculators.
 - [Public Statistics API](https://github.com/anulum/fluctara/blob/main/docs/manual/api/public-statistics.md): Aggregate figures that the website may show.
 
 ## User Guide
@@ -162,7 +162,7 @@
 ## Performance
 
 - [Benchmark Coverage](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/coverage.md): Which crates carry benchmarks, and why four do not.
-- [Startup Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/startup.md): Fluctara's startup performance is tested via subprocess-isolated benchmarks in tests/unit/teststartup.py.
+- [Startup Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/startup.md): The lazy router registry defers route imports until the first call to createapp().
 - [Audio Generation Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/audio-generation.md): Measure the compiled native engine and the complete resource pipeline separately.
 - [Cosmic Kernel Backends](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/cosmic-backends.md): These measurements were taken on 2026-10-04 after adding finite-reciprocal validation to planetaryfrequencyhz.
 - [Protocol Engine Performance](https://github.com/anulum/fluctara/blob/main/docs/manual/benchmarks/protocol-engine.md): The protocol runner is driven once per update for the whole of a session, so tick and snapshot are the calls whose cost is paid repeatedly.
