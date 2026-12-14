@@ -300,8 +300,11 @@ class TestBilling:
 class TestSessions:
     """Session lifecycle."""
 
-    def test_full_lifecycle(self, client: TestClient) -> None:
-        """A session can be created, read, updated and removed."""
+    def test_full_lifecycle(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """A session can be created, read, scored after the biometric choice, and removed."""
+        grant_biometrics("e2e_user")
         # Create
         r = client.post("/api/v1/sessions", json={"protocol_id": "e2e_proto"})
         assert r.status_code == 200

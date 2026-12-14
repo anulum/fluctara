@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from importlib import import_module
 
 import pytest
@@ -57,7 +57,8 @@ def test_health_returns_version(client: TestClient) -> None:
     assert data["version"] == __version__
 
 
-def test_session_lifecycle(client: TestClient) -> None:
+def test_session_lifecycle(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
+    grant_biometrics("test_user")
     created = client.post("/api/v1/sessions", json={"protocol_id": "e2e_test"}).json()
     sid = created["id"]
     assert created["protocol_id"] == "e2e_test"
