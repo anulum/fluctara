@@ -29,9 +29,9 @@ Platform attestation must be verified by the approved native host before it is p
 
 ## Local Custody
 
-`EdgeRuntimeStore` uses a dedicated SQLite database with AES-256-GCM values. The 32-byte key is supplied by the host and is never stored in the database or accepted as a command-line argument. Runtime ownership and the key are checked on every open. Package values and event payloads are encrypted; event headers form a SHA-256 chain and bind the ciphertext as authenticated data.
+`EdgeRuntimeStore` uses a dedicated SQLite database with AES-256-GCM values. The 32-byte key is supplied by the host and is never stored in the database or accepted as a command-line argument. Before creating directories or opening SQLite, the store validates `runtime_id` against the closed identifier grammar (`1–128` lowercase ASCII characters matching `^[a-z0-9][a-z0-9._:/+-]*$`), checks the 32-byte key, and enforces an integer `max_pending_events` ceiling between `1` and `4,096` (rejecting booleans). Runtime ownership and the key are checked on every open. Package values and event payloads are encrypted; event headers form a contiguous `1..N` SHA-256 chain and bind the ciphertext as authenticated data.
 
-Source EEG or biometric samples are transient. The queue stores only derived decisions and value-free digests. It is bounded to 4,096 pending events by default, each canonical payload is bounded to 65,536 bytes, and transient signal input is bounded to 32 equal-length channels with 262,144 samples per channel.
+Source EEG or biometric samples are transient. The queue stores only derived decisions and value-free digests. It is bounded to 4,096 pending events by default, each canonical payload is bounded to 65,536 bytes, and transient signal input is bounded to 32 equal-length channels with 262,144 samples per channel. `pending_events()` rejects boolean limits, and `redact_with_deletion_receipt()` requires a 64-character lowercase hexadecimal SHA-256 `receipt_sha256` digest before atomically redacting acknowledged payloads.
 
 ## Selective Disclosure
 
@@ -78,6 +78,14 @@ The return values are decisions and receipts, not authorisation to bypass an app
 
 ## Recovery and Deletion
 
-Opening the store authenticates the key, newest package, complete event chain and every non-deleted ciphertext. A wrong key, modified header, modified ciphertext or inconsistent deletion tombstone aborts recovery. Call `restart_safe()` after host recovery; it verifies custody and returns to `idle` with no compiled output.
+Opening the store (`verify_integrity()`) authenticates the runtime key, every installed package record together with its monotonic `1..N` predecessor chain and stored metadata bindings, every event header and contiguous `1..N` SHA-256 chain link, every non-deleted ciphertext, and every deletion tombstone. A wrong key, corrupted historical package, non-bytes ciphertext envelope, modified header, invalid state flag, unacknowledged deletion tombstone, or retained ciphertext on a deleted row aborts recovery with `EdgeStoreError`. Call `restart_safe()` after host recovery; it verifies custody and returns to `idle` with no compiled output.
 
 The local CLI is documented in [CLI Reference](../userguide/cli.md). Smartwatch provider feasibility and deterministic relay replay remain a separate evidence boundary in [Smartwatch Edge Sync](edge_sync.md).
+
+## Module Reference
+
+`fluctara.edge_runtime.store` exports:
+
+- `EdgeRuntimeStore` — bounded encrypted SQLite custody store with monotonic package history, tamper-evident derived event chain, acknowledgement tracking, atomic deletion receipts, and full-history `verify_integrity()`.
+- `StoredEdgeEvent` — immutable container pairing a validated `EdgeEventHeader` with its decrypted non-raw payload.
+- `EdgeStoreError` — fail-closed `RuntimeError` raised when custody inputs, bounds, envelopes, chains, or tombstones are invalid.

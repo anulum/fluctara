@@ -10,10 +10,11 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -36,9 +37,12 @@ from fluctara.edge_runtime.storage_records import (
     package_aad,
 )
 from fluctara.edge_runtime.sync_contracts import EdgeEventHeader
+from fluctara.platform.sqlite_paths import close_with_owner
 
 MAX_PENDING_EVENTS = 4_096
 _ZERO_DIGEST = "0" * 64
+_IDENTIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9._:/+-]{0,127}$")
+_DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class EdgeStoreError(RuntimeError):
@@ -51,6 +55,17 @@ class StoredEdgeEvent:
 
     header: EdgeEventHeader
     payload: dict[str, Any]
+
+
+def _validated_header(row: sqlite3.Row) -> EdgeEventHeader:
+    """Validate one SQLite event row header and boolean custody flags."""
+
+    if row["acknowledged"] not in (0, 1) or row["payload_deleted"] not in (0, 1):
+        raise EdgeStoreError("edge event state flags are invalid")
+    try:
+        return event_header_from_row(row)
+    except ValueError as exc:
+        raise EdgeStoreError("edge event header is invalid") from exc
 
 
 class EdgeRuntimeStore:
@@ -68,11 +83,18 @@ class EdgeRuntimeStore:
         *,
         max_pending_events: int = MAX_PENDING_EVENTS,
     ) -> None:
-        if not 1 <= max_pending_events <= MAX_PENDING_EVENTS:
+        """Validate custody inputs, open the local SQLite database, and verify integrity."""
+
+        if (
+            isinstance(max_pending_events, bool)
+            or not 1 <= max_pending_events <= MAX_PENDING_EVENTS
+        ):
             raise EdgeStoreError("pending-event ceiling is outside the supported bound")
+        if not isinstance(runtime_id, str) or not _IDENTIFIER_RE.fullmatch(runtime_id):
+            raise EdgeStoreError("runtime identifier is invalid")
+        self._key = require_edge_key(key)
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._key = require_edge_key(key)
         self.runtime_id = runtime_id
         self.max_pending_events = max_pending_events
         self._db = sqlite3.connect(self.path)
@@ -83,11 +105,16 @@ class EdgeRuntimeStore:
         except Exception:
             self._db.close()
             raise
+        close_with_owner(self, self._db)
 
     def __enter__(self) -> EdgeRuntimeStore:
+        """Return this store handle for context-managed custody operations."""
+
         return self
 
     def __exit__(self, *_args: object) -> None:
+        """Close the local database handle when exiting the context manager."""
+
         self.close()
 
     def close(self) -> None:
@@ -96,6 +123,8 @@ class EdgeRuntimeStore:
         self._db.close()
 
     def _initialize(self) -> None:
+        """Create schema tables, bind runtime ownership, and restrict file permissions."""
+
         self._db.executescript(
             """
             PRAGMA journal_mode=WAL;
@@ -131,13 +160,15 @@ class EdgeRuntimeStore:
         self._secure_files()
 
     def _secure_files(self) -> None:
+        """Restrict owner-only permissions on the database and WAL sidecars."""
+
         for candidate in (self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-shm")):
-            if candidate.exists():
+            with suppress(FileNotFoundError):
                 candidate.chmod(0o600)
 
     @contextmanager
     def _write_transaction(self) -> Iterator[None]:
-        """Serialize a complete read-check-write transition across processes."""
+        """Serialise a complete read-check-write transition across processes."""
 
         try:
             self._db.execute("BEGIN IMMEDIATE")
@@ -188,16 +219,31 @@ class EdgeRuntimeStore:
         ).fetchone()
         if row is None:
             return None
+        return self._open_package(row)
+
+    def _open_package(self, row: sqlite3.Row) -> EdgePackageUpdate:
+        """Authenticate, decrypt, and metadata-check one stored package row."""
+
+        nonce = row["nonce"]
+        ciphertext = row["ciphertext"]
+        if not isinstance(nonce, bytes) or not isinstance(ciphertext, bytes):
+            raise EdgeStoreError("stored package authentication failed")
         try:
             value = open_json(
                 self._key,
                 package_aad(row["release_sequence"], row["update_sha256"]),
-                row["nonce"],
-                row["ciphertext"],
+                nonce,
+                ciphertext,
             )
-            return EdgePackageUpdate.model_validate(value)
+            update = EdgePackageUpdate.model_validate(value)
         except (EdgeCodecError, ValueError) as exc:
             raise EdgeStoreError("stored package authentication failed") from exc
+        if (
+            update.release_sequence != row["release_sequence"]
+            or update.update_sha256 != row["update_sha256"]
+        ):
+            raise EdgeStoreError("stored package metadata does not match encrypted record")
+        return update
 
     def append_event(
         self,
@@ -219,6 +265,8 @@ class EdgeRuntimeStore:
     ) -> tuple[StoredEdgeEvent, ...]:
         """Return ascending authenticated pending events in an allowed scope."""
 
+        if isinstance(limit, bool):
+            raise EdgeStoreError("pending-event limit must be an integer")
         allowed = tuple(kind.value for kind in kinds)
         if not allowed or limit < 1:
             return ()
@@ -265,6 +313,8 @@ class EdgeRuntimeStore:
     ) -> int:
         """Atomically redact acknowledged values and append their receipt event."""
 
+        if not isinstance(receipt_sha256, str) or not _DIGEST_RE.fullmatch(receipt_sha256):
+            raise EdgeStoreError("deletion receipt must be a lowercase SHA-256 digest")
         identifiers = tuple(event_ids)
         with self._write_transaction():
             rows = self._rows_for_ids(identifiers)
@@ -302,42 +352,90 @@ class EdgeRuntimeStore:
         """Authenticate the runtime key, packages, event chain, and live payloads."""
 
         metadata = dict(self._db.execute("SELECT key, value FROM metadata").fetchall())
+        key_nonce = metadata.get("key_nonce")
+        key_check = metadata.get("key_check")
+        if not isinstance(key_nonce, bytes) or not isinstance(key_check, bytes):
+            raise EdgeStoreError("edge database key authentication failed")
         try:
-            check = open_json(
-                self._key, self.runtime_id.encode(), metadata["key_nonce"], metadata["key_check"]
-            )
-        except (KeyError, EdgeCodecError) as exc:
+            check = open_json(self._key, self.runtime_id.encode(), key_nonce, key_check)
+        except EdgeCodecError as exc:
             raise EdgeStoreError("edge database key authentication failed") from exc
         if check != {"runtime_id": self.runtime_id}:
             raise EdgeStoreError("edge database key check is invalid")
-        self.current_package()
+        self._verify_package_chain()
+        self._verify_event_chain()
+
+    def _verify_package_chain(self) -> None:
+        """Authenticate every installed package row and its monotonic predecessor chain."""
+
+        previous_package_sha: str | None = None
+        for expected_release, package_row in enumerate(
+            self._db.execute("SELECT * FROM packages ORDER BY release_sequence"),
+            start=1,
+        ):
+            update = self._open_package(package_row)
+            if (
+                update.release_sequence != expected_release
+                or update.previous_package_sha256 != previous_package_sha
+            ):
+                raise EdgeStoreError("stored package chain is invalid")
+            previous_package_sha = update.package.package_sha256
+
+    def _verify_event_chain(self) -> None:
+        """Authenticate every event header, contiguous hash link, ciphertext, and tombstone."""
+
         previous: str | None = None
-        for row in self._db.execute("SELECT * FROM events ORDER BY sequence"):
+        for expected_sequence, row in enumerate(
+            self._db.execute("SELECT * FROM events ORDER BY sequence"),
+            start=1,
+        ):
+            header = _validated_header(row)
             expected = event_digest(
-                row["event_id"],
-                row["sequence"],
-                RuntimeEventKind(row["kind"]),
-                datetime.fromisoformat(row["created_at"]),
-                row["payload_sha256"],
+                header.event_id,
+                header.sequence,
+                header.kind,
+                header.created_at,
+                header.payload_sha256,
                 previous,
             )
-            if row["previous_event_sha256"] != previous or row["event_sha256"] != expected:
+            if (
+                header.sequence != expected_sequence
+                or header.previous_event_sha256 != previous
+                or header.event_sha256 != expected
+            ):
                 raise EdgeStoreError("edge event hash chain is invalid")
-            if row["payload_deleted"]:
+            if header.payload_deleted:
+                if not header.acknowledged:
+                    raise EdgeStoreError("unacknowledged edge event cannot delete payload")
                 if row["nonce"] is not None or row["ciphertext"] is not None:
                     raise EdgeStoreError("deleted edge payload retains ciphertext")
             else:
-                self._open_event(row)
-            previous = row["event_sha256"]
+                self._open_event_payload(row, header)
+            previous = header.event_sha256
 
     def _open_event(self, row: sqlite3.Row) -> StoredEdgeEvent:
-        header = event_header_from_row(row)
+        """Validate the header and decrypt one live SQLite event row."""
+
+        header = _validated_header(row)
+        return self._open_event_payload(row, header)
+
+    def _open_event_payload(
+        self,
+        row: sqlite3.Row,
+        header: EdgeEventHeader,
+    ) -> StoredEdgeEvent:
+        """Decrypt and digest-check the ciphertext bound to one validated header."""
+
+        nonce = row["nonce"]
+        ciphertext = row["ciphertext"]
+        if not isinstance(nonce, bytes) or not isinstance(ciphertext, bytes):
+            raise EdgeStoreError("stored edge event authentication failed")
         try:
             payload = open_json(
                 self._key,
                 event_aad_from_header(header),
-                row["nonce"],
-                row["ciphertext"],
+                nonce,
+                ciphertext,
             )
         except EdgeCodecError as exc:
             raise EdgeStoreError("stored edge event authentication failed") from exc
@@ -354,6 +452,8 @@ class EdgeRuntimeStore:
         payload: dict[str, Any],
         timestamp: datetime,
     ) -> StoredEdgeEvent:
+        """Seal and insert one event inside an active immediate write transaction."""
+
         pending = self._db.execute("SELECT COUNT(*) FROM events WHERE acknowledged = 0").fetchone()[
             0
         ]
@@ -405,6 +505,8 @@ class EdgeRuntimeStore:
         )
 
     def _rows_for_ids(self, event_ids: tuple[str, ...]) -> list[sqlite3.Row]:
+        """Load rows for a non-empty, duplicate-free tuple of event identifiers."""
+
         if not event_ids or len(set(event_ids)) != len(event_ids):
             raise EdgeStoreError("event identifiers must be non-empty and unique")
         return self._db.execute(
