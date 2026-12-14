@@ -4,7 +4,7 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Scheduled program decoder properties and mutation qualification
+# Fluctara — Scheduled property qualification and mutation ratchet
 name: Defensive Testing
 
 on:
@@ -43,13 +43,22 @@ jobs:
         run: |
           maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out native
           pip install --no-deps native/*.whl
-      - name: Check generated compiler and native decoder cases
+      - name: Check generated compiler, DSP, privacy and billing invariants
         env:
           PYTHONPATH: src:.
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          mypy --strict tools/qualification/test_compiled_decoder_properties.py
-          pytest -q tools/qualification/test_compiled_decoder_properties.py --hypothesis-show-statistics
+          mypy --strict \
+            tools/qualification/test_compiled_decoder_properties.py \
+            tools/qualification/test_dsp_invariants_properties.py \
+            tools/qualification/test_privacy_invariants_properties.py \
+            tools/qualification/test_billing_invariants_properties.py
+          pytest -q \
+            tools/qualification/test_compiled_decoder_properties.py \
+            tools/qualification/test_dsp_invariants_properties.py \
+            tools/qualification/test_privacy_invariants_properties.py \
+            tools/qualification/test_billing_invariants_properties.py \
+            --hypothesis-show-statistics
 
   mutation-ratchet:
     if: github.event.repository.visibility == 'public'
