@@ -276,6 +276,17 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
         return
 
 
+def _chakra_id(msg: dict[str, Any]) -> int | None:
+    """The requested chakra number, or ``None`` when it is not an integer or integer text."""
+    raw_id = msg.get("chakra_id", 4)
+    if isinstance(raw_id, bool) or not isinstance(raw_id, int | str):
+        return None
+    try:
+        return int(raw_id)
+    except ValueError:
+        return None
+
+
 async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
     """Serve playback controls and consented feedback for an audio client."""
     user_id = await authenticate_ws(ws)
@@ -309,12 +320,8 @@ async def _ws_audio(ws: WebSocket, client_id: str | None = None) -> None:
                     {"type": "multi_carrier_updated", **_audio_payload(key, display)}
                 )
             elif action == "play_chakra":
-                try:
-                    raw_id = msg.get("chakra_id", 4)
-                    if isinstance(raw_id, bool) or not isinstance(raw_id, int | str):
-                        raise ValueError("Invalid chakra ID")
-                    chakra_id = int(raw_id)
-                except (TypeError, ValueError):
+                chakra_id = _chakra_id(msg)
+                if chakra_id is None:
                     await ws.send_json({"type": "error", "msg": "chakra_id must be an integer"})
                     continue
                 chakra_map = {
