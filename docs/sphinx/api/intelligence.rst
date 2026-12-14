@@ -85,9 +85,10 @@ REST Endpoints
        composite score, sub-scores, and grade.
    * - POST
      - ``/monitor/start``
-     - Query params
-     - Start a continuous monitoring session for ``user_id`` (default
-       ``"default"``). Returns the monitoring ``session_id``.
+     - ---
+     - Start a continuous monitoring session for the authenticated caller
+       (requires ``PUR-BIOMETRIC``). Returns ``status: "started"`` and the
+       monitoring ``session_id``.
    * - POST
      - ``/monitor/sample``
      - ``MonitorSampleRequest``
@@ -122,6 +123,20 @@ and the caller's monitoring sessions with their samples; bandits learned from
 rewards stay. Until 2026-11-19 these routes processed the states without
 checking the choice.
 
+**Request validation.** ``OptimizeRequest.goal`` and ``OutcomeRequest.goal``
+accept the five ``OptimizationGoal`` literals (``maximize_entrainment``,
+``maximize_coherence``, ``minimize_time``, ``deep_state``,
+``quick_recovery``); ``OptimizeRequest`` ignores legacy extra keys such as
+``user_id`` in favour of the authenticated bearer token. ``OutcomeRequest``,
+``AdaptRequest``, and ``MonitorSampleRequest`` enforce strict finite JSON
+numbers (``int`` or ``float``, rejecting booleans, strings, ``NaN``, and
+``Infinity``) with HTTP 422. ``OutcomeRequest.params`` requires non-blank
+parameter names with finite numeric values (``{}`` is allowed);
+``biometric_state`` and ``next_biometric_state`` must be non-empty vectors
+supplied together or omitted together. ``MonitorSampleRequest`` requires
+non-blank ``session_id`` and ``source`` strings and non-negative finite metric
+readings.
+
 Request Models
 ^^^^^^^^^^^^^^
 
@@ -130,7 +145,6 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "goal": "maximize_entrainment"
    }
 
@@ -147,11 +161,11 @@ Request Models
 .. code-block:: json
 
    {
-     "user_id": "user_42",
      "goal": "maximize_entrainment",
      "params": {"carrier_hz": 400, "beat_hz": 10, "noise_amp": 0.15},
      "reward": 0.87,
-     "biometric_state": [65.0, 48.2, 0.42, 0.22]
+     "biometric_state": [65.0, 48.2, 0.42, 0.22],
+     "next_biometric_state": [64.0, 51.0, 0.36, 0.29]
    }
 
 **EffectivenessRequest:**

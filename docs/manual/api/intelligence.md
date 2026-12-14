@@ -28,7 +28,7 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 | POST   | `/optimize/adapt`              | `AdaptRequest`         | Real-time adaptation from the caller's own Q-table. Send a `biometric_state` vector (values in [0, 1]; the first eight are used). Returns `action` and `basis`: `learned` (the caller's best reported parameters for this state), `exploration` (a random proposal, about one answer in five once the state is learned) or `no_learned_policy` with `action: null`. Other accounts' outcomes never reach it. |
 | POST   | `/optimize/outcome`            | `OutcomeRequest`       | Record an outcome: the `params` used, the `reward` (\>= 0), and optionally `biometric_state` with `next_biometric_state`; the pair trains the caller's Q-table, the reward updates the caller's bandit and is stored per account. |
 | POST   | `/effectiveness`               | `EffectivenessRequest` | Score a session's effectiveness by comparing `baseline` biometrics to `measurements` taken during/after the session. Optionally specify a `goal` (default `"relaxation"`). Returns composite score, sub-scores, and grade.             |
-| POST   | `/monitor/start`               | Query params           | Start a continuous monitoring session for `user_id` (default `"default"`). Returns the monitoring `session_id`.                                                                                                                        |
+| POST   | `/monitor/start`               | ---                    | Start a continuous monitoring session for the authenticated caller (requires `PUR-BIOMETRIC`). Returns `status: "started"` and the monitoring `session_id`.                                                                           |
 | POST   | `/monitor/sample`              | `MonitorSampleRequest` | Submit a biometric sample to the monitor. Fields: `session_id`, `heart_rate`, `hrv_sdnn`, `hrv_rmssd`, `stress_level`, `coherence`, `source`. Returns any triggered `alerts` (threshold breaches, trend warnings).                     |
 | GET    | `/monitor/trends/{session_id}` | ---                    | Retrieve computed trends for a monitoring session. Returns time-series trend objects for each tracked metric.                                                                                                                          |
 | GET    | `/monitor/state/{session_id}`  | ---                    | Get the current aggregated state of a monitoring session: running averages, alert status, sample count.                                                                                                                                |
@@ -36,13 +36,14 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 
 **Biometric choice.** `/optimize/adapt`, `/optimize/outcome` with a `biometric_state` or `next_biometric_state`, `/monitor/start`, `/monitor/sample` and `/effectiveness` process reported biometric states (heart rate, heart-rate variability, stress, coherence), so they need the explicit `PUR-BIOMETRIC` choice and otherwise answer 403 `privacy_choice_required` (reason `missing_grant`); an outcome with only a reward needs no choice. Withdrawing `PUR-BIOMETRIC` drops the Q-table learned from the caller's states and the caller's monitoring sessions with their samples; bandits learned from rewards stay. Until 2026-11-19 these routes processed the states without checking the choice.
 
+**Request validation.** `OptimizeRequest.goal` and `OutcomeRequest.goal` accept the five `OptimizationGoal` literals (`maximize_entrainment`, `maximize_coherence`, `minimize_time`, `deep_state`, `quick_recovery`); `OptimizeRequest` ignores legacy extra keys such as `user_id` in favour of the authenticated bearer token. `OutcomeRequest`, `AdaptRequest`, and `MonitorSampleRequest` enforce strict finite JSON numbers (`int` or `float`, rejecting booleans, strings, `NaN`, and `Infinity`) with HTTP 422. `OutcomeRequest.params` requires non-blank parameter names with finite numeric values (`{}` is allowed); `biometric_state` and `next_biometric_state` must be non-empty vectors supplied together or omitted together. `MonitorSampleRequest` requires non-blank `session_id` and `source` strings and non-negative finite metric readings.
+
 ### Request Models
 
 **OptimizeRequest:**
 
 ``` json
 {
-  "user_id": "user_42",
   "goal": "maximize_entrainment"
 }
 ```
@@ -59,11 +60,11 @@ Protocol recommendations, session insights, Bayesian optimisation, effectiveness
 
 ``` json
 {
-  "user_id": "user_42",
   "goal": "maximize_entrainment",
   "params": {"carrier_hz": 400, "beat_hz": 10, "noise_amp": 0.15},
   "reward": 0.87,
-  "biometric_state": [65.0, 48.2, 0.42, 0.22]
+  "biometric_state": [65.0, 48.2, 0.42, 0.22],
+  "next_biometric_state": [64.0, 51.0, 0.36, 0.29]
 }
 ```
 

@@ -22,10 +22,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, fields
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
@@ -38,6 +38,15 @@ if TYPE_CHECKING:
     from fluctara.intelligence.recommender import ProtocolRecommender
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["intelligence"])
+
+_GoalName = Literal[
+    "maximize_entrainment",
+    "maximize_coherence",
+    "minimize_time",
+    "deep_state",
+    "quick_recovery",
+]
+_Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 _tracker: OutcomeTracker | None = None
 _recommender: ProtocolRecommender | None = None
@@ -88,6 +97,7 @@ def _ensure_hydrated(
 
 
 def _lazy_tracker() -> OutcomeTracker:
+    """Return the process-wide outcome tracker, reopening it if its connection closed."""
     global _tracker
     # A closed connection left in the process singleton (for example the same
     # object the clinical routes closed) must not be handed to the next record.
@@ -104,6 +114,7 @@ def _lazy_tracker() -> OutcomeTracker:
 
 
 def _lazy_recommender() -> ProtocolRecommender:
+    """Return the process-wide protocol recommender, importing it on first use."""
     global _recommender
     if _recommender is None:
         from fluctara.intelligence.recommender import ProtocolRecommender
@@ -113,6 +124,7 @@ def _lazy_recommender() -> ProtocolRecommender:
 
 
 def _lazy_optimizer() -> ProtocolOptimizer:
+    """Return the process-wide protocol optimiser, importing it on first use."""
     global _optimizer
     if _optimizer is None:
         from fluctara.intelligence.optimizer import ProtocolOptimizer
@@ -122,6 +134,7 @@ def _lazy_optimizer() -> ProtocolOptimizer:
 
 
 def _lazy_monitor() -> ContinuousMonitor:
+    """Return the process-wide continuous monitor, importing it on first use."""
     global _monitor
     if _monitor is None:
         from fluctara.intelligence.monitor import ContinuousMonitor
@@ -201,22 +214,35 @@ def get_insights(session_id: str, user_id: str = Depends(get_current_user_id)) -
 
 
 class OptimizeRequest(BaseModel):
-    goal: str = "maximize_entrainment"
+    """Request body selecting an optimisation goal for the authenticated caller."""
+
+    goal: _GoalName = "maximize_entrainment"
 
 
 class OutcomeRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    goal: str = "maximize_entrainment"
-    params: dict[str, Any]
-    reward: float = Field(ge=0)
-    biometric_state: list[float] | None = None
+    """Request body reporting a session reward and optional paired biometric transition."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    goal: _GoalName = "maximize_entrainment"
+    params: dict[_Label, float]
+    reward: float = Field(ge=0.0)
+    biometric_state: list[float] | None = Field(default=None, min_length=1)
     #: State after the session; with ``biometric_state`` it trains the caller's Q-table.
-    next_biometric_state: list[float] | None = None
+    next_biometric_state: list[float] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _validate_state_pair(self) -> OutcomeRequest:
+        """Require both pre- and post-session biometric states or neither."""
+        if (self.biometric_state is None) != (self.next_biometric_state is None):
+            raise ValueError("biometric_state and next_biometric_state must be supplied together")
+        return self
 
 
 class AdaptRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    biometric_state: list[float]
+    """Request body supplying the caller's current biometric state for real-time adaptation."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    biometric_state: list[float] = Field(min_length=1)
 
 
 @router.post("/optimize")
@@ -264,15 +290,21 @@ def record_outcome(
     from fluctara.intelligence.optimizer import OptimizationGoal
     from fluctara.intelligence.persistence import OptimizerOutcomeStore
 
-    if req.biometric_state is not None or req.next_biometric_state is not None:
+    if req.biometric_state is not None:
         _require_biometric_choice(user_id)
     goal = OptimizationGoal(req.goal)
     optimizer = _lazy_optimizer()
     # Replay history first so this live outcome is added exactly once, then record
     # it both in memory and to durable storage for the next process.
     _ensure_hydrated(optimizer, goal, user_id, db)
-    state = np.array(req.biometric_state) if req.biometric_state else None
-    next_state = np.array(req.next_biometric_state) if req.next_biometric_state else None
+    state = (
+        np.asarray(req.biometric_state, dtype=float) if req.biometric_state is not None else None
+    )
+    next_state = (
+        np.asarray(req.next_biometric_state, dtype=float)
+        if req.next_biometric_state is not None
+        else None
+    )
     optimizer.record_outcome(user_id, goal, req.params, req.reward, state, next_state)
     OptimizerOutcomeStore(db).append(user_id, goal.value, req.params, req.reward)
     return {"status": "ok"}
@@ -282,6 +314,8 @@ def record_outcome(
 
 
 class EffectivenessRequest(BaseModel):
+    """Request body containing baseline readings, session measurements, and scoring goal."""
+
     baseline: dict[str, Any] = {}
     measurements: dict[str, Any] = {}
     goal: str | None = "relaxation"
@@ -335,14 +369,16 @@ def effectiveness(
 
 
 class MonitorSampleRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    session_id: str
-    heart_rate: float = 0.0
-    hrv_sdnn: float = 0.0
-    hrv_rmssd: float = 0.0
-    stress_level: float = 0.0
-    coherence: float = 0.0
-    source: str = "api"
+    """Request body carrying one continuous-monitoring biometric sample."""
+
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    session_id: _Label
+    heart_rate: float = Field(default=0.0, ge=0.0)
+    hrv_sdnn: float = Field(default=0.0, ge=0.0)
+    hrv_rmssd: float = Field(default=0.0, ge=0.0)
+    stress_level: float = Field(default=0.0, ge=0.0)
+    coherence: float = Field(default=0.0, ge=0.0)
+    source: _Label = "api"
 
 
 @router.post("/monitor/start")
