@@ -94,6 +94,8 @@ def test_an_explicit_close_is_still_the_end_of_the_connection(
 
 
 def test_the_connection_lives_as_long_as_its_owner() -> None:
+    """The connection stays open while its owner exists and is closed when the owner goes."""
+
     class Owner:
         """Stands in for a store."""
 

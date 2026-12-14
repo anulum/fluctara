@@ -106,6 +106,7 @@ def test_close_releases_the_calling_threads_connection(
 @pytest.mark.usefixtures("tracked")
 @pytest.mark.parametrize("build", (LoginGuard, MFAAttemptGuard), ids=lambda build: build.__name__)
 def test_a_guard_closes_its_shared_in_memory_connection(build: Callable[[], Any]) -> None:
+    """An in-memory guard has one shared connection, and ``close()`` closes it."""
     guard = build()
     shared = _thread_connection(guard)
     guard.close()
@@ -127,6 +128,7 @@ def test_the_audit_store_closes_its_shared_in_memory_connection(tmp_path: Path) 
 
 
 def test_a_main_thread_connection_is_closed_by_an_explicit_release() -> None:
+    """A release closes the connection, cancels the pending close and may be repeated."""
     local = threading.local()
     connection = sqlite3.connect(":memory:")
     adopt_thread_connection(local, connection)
