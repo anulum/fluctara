@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from array import array
+from pathlib import Path
 
 import fluctara_engine
 import numpy as np
@@ -87,3 +88,60 @@ def test_native_audio_channels_own_independent_storage() -> None:
     assert left.tobytes() == right.tobytes() == expected
     left[0] = 1.0
     assert right.tobytes() == expected
+
+
+GENERATIVE_MODEL = Path(__file__).resolve().parents[1] / "fixtures/generative/tile_tanh.onnx"
+"""The valid contract graph: 16 latent values in, 800 bounded samples out."""
+
+
+def _generator_channels() -> list[array[float]]:
+    """Render one short block from each output-only generator."""
+    noise = fluctara_engine.RustNoiseGenerator(7, 48_000).generate("pink", 0.5, SAMPLES)
+    left, right = fluctara_engine.RustBinauralGenerator(48_000).generate(
+        200.0, 10.0, 0.5, 0.0, SAMPLES
+    )
+    tone = fluctara_engine.RustIsochronicGenerator(48_000).generate(
+        200.0, 10.0, 0.5, 0.5, 64, SAMPLES
+    )
+    return [noise, left, right, tone]
+
+
+def test_output_generators_return_native_double_buffers() -> None:
+    """Noise, binaural and isochronic blocks come back as owned double-precision arrays."""
+    for channel in _generator_channels():
+        assert isinstance(channel, array)
+        assert channel.typecode == "d"
+        assert memoryview(channel).contiguous
+        view = np.asarray(channel)
+        assert view.dtype == np.float64
+        assert view.shape == (SAMPLES,)
+
+
+def test_output_generator_samples_are_exact_single_precision_values() -> None:
+    """Each returned double is the engine's float32 sample, so narrowing it loses nothing."""
+    for channel in _generator_channels():
+        wide = np.asarray(channel)
+        assert np.array_equal(wide, wide.astype(np.float32).astype(np.float64))
+        assert list(channel) == wide.tolist()
+
+
+def test_binaural_channels_own_independent_storage() -> None:
+    """Writing into one returned ear leaves the other as rendered."""
+    left, right = fluctara_engine.RustBinauralGenerator(48_000).generate(
+        200.0, 0.0, 0.5, 0.0, SAMPLES
+    )
+    expected = right.tobytes()
+    assert left.tobytes() == expected
+    left[0] = 1.0
+    assert right.tobytes() == expected
+
+
+def test_the_generative_engine_returns_a_native_double_buffer() -> None:
+    """The model output crosses the boundary as the same owned array type."""
+    engine = fluctara_engine.RustGenerativeEngine(str(GENERATIVE_MODEL), 16, 48_000)
+    rendered = engine.generate(engine.create_latent(200.0, 10.0, 0.0))
+    assert isinstance(rendered, array)
+    assert rendered.typecode == "d"
+    wide = np.asarray(rendered)
+    assert wide.shape == (800,)
+    assert np.array_equal(wide, wide.astype(np.float32).astype(np.float64))

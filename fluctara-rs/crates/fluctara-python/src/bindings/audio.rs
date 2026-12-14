@@ -115,9 +115,13 @@ impl PyGenerativeEngine {
         }
     }
 
-    fn generate(&mut self, py: Python<'_>, latent: Vec<f32>) -> PyResult<Vec<f32>> {
-        py.detach(|| self.inner.generate(latent))
-            .map_err(pyo3::exceptions::PyRuntimeError::new_err)
+    /// Run the model on one latent vector. Returns the samples as a Python `array('d')`.
+    fn generate<'py>(&mut self, py: Python<'py>, latent: Vec<f32>) -> PyResult<Bound<'py, PyAny>> {
+        let mut hold = Hold::new(py);
+        let samples = hold
+            .detach(|| self.inner.generate(latent))
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)?;
+        hold.audio_buffer(&samples)
     }
 
     fn create_latent(&self, carrier_hz: f64, beat_hz: f64, phase: f64) -> Vec<f32> {
@@ -204,21 +208,23 @@ impl PyBinauralGenerator {
         Ok(Self { inner })
     }
 
-    /// Generate stereo binaural beat. Returns (left, right) as lists of f32.
+    /// Generate a stereo binaural beat. Returns (left, right) as two Python `array('d')` channels.
     #[pyo3(signature = (carrier_hz, beat_hz, amplitude, phase_offset, num_samples))]
-    fn generate(
+    fn generate<'py>(
         &self,
-        py: Python<'_>,
+        py: Python<'py>,
         carrier_hz: f64,
         beat_hz: f64,
         amplitude: f32,
         phase_offset: f64,
         num_samples: usize,
-    ) -> (Vec<f32>, Vec<f32>) {
-        py.detach(|| {
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        let mut hold = Hold::new(py);
+        let (left, right) = hold.detach(|| {
             self.inner
                 .generate(carrier_hz, beat_hz, amplitude, phase_offset, num_samples)
-        })
+        });
+        Ok((hold.audio_buffer(&left)?, hold.audio_buffer(&right)?))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -303,20 +309,21 @@ impl PyIsochronicGenerator {
         Ok(Self { inner })
     }
 
-    /// Generate mono isochronic tone. Returns list of f32.
+    /// Generate a mono isochronic tone. Returns the samples as a Python `array('d')`.
     #[pyo3(signature = (carrier_hz, pulse_hz, amplitude, duty_cycle, edge_samples, num_samples))]
-    fn generate(
-        slf: PyRef<'_, Self>,
+    fn generate<'py>(
+        slf: PyRef<'py, Self>,
         carrier_hz: f64,
         pulse_hz: f64,
         amplitude: f32,
         duty_cycle: f64,
         edge_samples: usize,
         num_samples: usize,
-    ) -> Vec<f32> {
+    ) -> PyResult<Bound<'py, PyAny>> {
         // A `PyRef` receiver supplies the interpreter token without an eighth parameter.
         let inner = &slf.inner;
-        slf.py().detach(|| {
+        let mut hold = Hold::new(slf.py());
+        let samples = hold.detach(|| {
             inner.generate(
                 carrier_hz,
                 pulse_hz,
@@ -325,7 +332,8 @@ impl PyIsochronicGenerator {
                 edge_samples,
                 num_samples,
             )
-        })
+        });
+        hold.audio_buffer(&samples)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -419,17 +427,21 @@ impl PyNoiseGenerator {
         self.inner.sample_rate()
     }
 
-    /// Generate colored noise. `color` is one of: "white", "pink", "brown", "blue", "violet".
+    /// Generate coloured noise as a Python `array('d')`.
+    ///
+    /// `color` is one of: "white", "pink", "brown", "blue", "violet".
     #[pyo3(signature = (color, amplitude, num_samples))]
-    fn generate(
+    fn generate<'py>(
         &mut self,
-        py: Python<'_>,
+        py: Python<'py>,
         color: &str,
         amplitude: f32,
         num_samples: usize,
-    ) -> PyResult<Vec<f32>> {
+    ) -> PyResult<Bound<'py, PyAny>> {
         let nc = parse_noise_color(color)?;
-        Ok(py.detach(|| self.inner.generate(nc, amplitude, num_samples)))
+        let mut hold = Hold::new(py);
+        let samples = hold.detach(|| self.inner.generate(nc, amplitude, num_samples));
+        hold.audio_buffer(&samples)
     }
 
     fn reset(&mut self) {

@@ -305,6 +305,56 @@ def test_long_sample_bindings_never_hold_the_gil_for_their_whole_input(
     )
 
 
+GENERATOR_SAMPLES = 1 << 21
+"""Block length of the generator pause cases: about 44 s of audio at 48 kHz.
+
+Measured on the workstation with the bound at 20 ms: the owned arrays pause the main thread
+for 11 to 13 ms at this length, and the earlier list returns paused it for 27 to 64 ms. At
+half this length the list returns of two of the three generators stay under the bound, so a
+shorter block would not tell the two apart.
+"""
+
+
+def _noise_block() -> Call:
+    """Render a long block of pink noise."""
+    generator = fluctara_engine.RustNoiseGenerator(20_261_214, 48_000)
+    return lambda: generator.generate("pink", 0.5, GENERATOR_SAMPLES)
+
+
+def _binaural_block() -> Call:
+    """Render a long stereo binaural block."""
+    generator = fluctara_engine.RustBinauralGenerator(48_000)
+    return lambda: generator.generate(200.0, 10.0, 0.5, 0.0, GENERATOR_SAMPLES)
+
+
+def _isochronic_block() -> Call:
+    """Render a long isochronic block."""
+    generator = fluctara_engine.RustIsochronicGenerator(48_000)
+    return lambda: generator.generate(200.0, 10.0, 0.5, 0.5, 64, GENERATOR_SAMPLES)
+
+
+@pytest.mark.parametrize(
+    "build",
+    [_noise_block, _binaural_block, _isochronic_block],
+    ids=["noise", "binaural", "isochronic"],
+)
+def test_output_generators_never_hold_the_gil_for_their_whole_result(
+    build: Callable[[], Call],
+) -> None:
+    """Handing a long rendered block to Python does not stop other threads for its length.
+
+    The generators render and widen their samples with the interpreter released and give
+    Python one owned ``array('d')``. Building a list of the same length item by item held
+    the interpreter for the whole block, which paused the main thread well past this bound.
+    """
+    switch_interval = sys.getswitchinterval()
+    longest, span = _longest_pause(build())
+    assert longest <= SWITCH_INTERVALS_PER_PAUSE * switch_interval, (
+        f"the main thread paused {longest:.3f} s during a {span:.3f} s call: the generator "
+        "holds the GIL while it hands over its samples"
+    )
+
+
 SHARED_THREADS = 4
 """Threads that share one engine in the concurrency regressions below."""
 

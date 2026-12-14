@@ -852,8 +852,11 @@ Native PCM buffers
 
 The Python engine returns an owned ``array('d')`` for each rendered channel
 from ``RustSpatialProcessor.spatialize``, the stereo Spatial-AM, virtual bass
-and DC blocker processors, ``py_limit_stereo_true_peak``, and
-``py_render_grains``. Stereo calls return a pair of independently writable
+and DC blocker processors, ``py_limit_stereo_true_peak``,
+``py_render_grains``, and the ``generate`` methods of ``RustNoiseGenerator``,
+``RustBinauralGenerator``, ``RustIsochronicGenerator`` and
+``RustGenerativeEngine``. These four returned Python lists before; code that
+needs a list calls ``list(channel)``. Stereo calls return a pair of independently writable
 arrays. Each buffer contains the same samples in native-endian double
 precision. For NumPy float32 output, use
 ``numpy.asarray(channel, dtype=numpy.float32)``. For a Python list, use
