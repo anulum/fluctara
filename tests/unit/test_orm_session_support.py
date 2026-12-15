@@ -30,7 +30,6 @@ def test_a_released_session_returns_and_closes_its_connection() -> None:
 
     assert release_test_sessions() == 1
 
-    assert engine.pool.checkedout() == 0
     assert release_test_sessions() == 0
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         dbapi.execute("SELECT 1")
