@@ -102,11 +102,16 @@ def test_independent_actual_timeout_does_not_wait_for_a_silent_codec(tmp_path: P
 
 
 def test_actual_kernel_file_limit_prevents_oversized_media(tmp_path: Path) -> None:
-    """The encoder inherits the real per-file kernel ceiling before writing an artifact."""
+    """The encoder inherits the real per-file kernel ceiling before writing an artifact.
+
+    The writer closes its file explicitly, as an encoder does: from CPython 3.14 a buffered
+    file that is only dropped reports the failed flush as an ignored exception and exits 0.
+    """
     target = tmp_path / "oversized.bin"
+    writer = f"with open({str(target)!r},'wb') as f: f.write(b'x'*65536)"
     with pytest.raises(StudioExportRenderError, match="did not complete"):
         run_audiovisual_media(
-            [sys.executable, "-c", f"open({str(target)!r},'wb').write(b'x'*65536)"],
+            [sys.executable, "-c", writer],
             workspace=tmp_path,
             name="file-limit",
             checkpoint=lambda: None,
