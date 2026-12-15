@@ -23,7 +23,6 @@ import runpy
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Iterator
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -267,7 +266,6 @@ class TestAccountsAndHost:
         pid = os.getpid()
         cpu_before = lb.read_proc_tree_usage(pid)[0] - lb.read_proc_usage(pid)[0]
         program = """
-import time
 
 data = bytearray(b"x" * (8 * 1024 * 1024))
 deadline = time.process_time() + 0.12
@@ -429,9 +427,50 @@ class TestDelivery:
         monkeypatch.setattr(lb, "_open_room", open_room)
         monkeypatch.setattr(lb, "DELIVERY_TIMEOUT_S", 0.1)
         samples = lb.Samples()
-        asyncio.run(lb._fanout_room("http://x", [], time.monotonic() + 0.25, samples))
+        asyncio.run(lb._fanout_room("http://x", [], 0.25, samples))
         assert sent and not samples.latencies_ms
         assert samples.errors == {"undelivered": len(sent) * 3}
+
+    def test_a_slow_room_setup_still_broadcasts_for_the_whole_duration(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Opening a room that outlasts the broadcast does not leave the level empty."""
+        sent: list[str] = []
+
+        class EchoSocket:
+            """Delivers each chat the host sends back to every member at once."""
+
+            def __init__(self) -> None:
+                self.inbox: asyncio.Queue[str] = asyncio.Queue()
+
+            async def send(self, data: str) -> None:
+                """Keep what the host sent and deliver it to every member."""
+                sent.append(data)
+                frame = json.dumps({"type": "chat", "text": json.loads(data)["text"]})
+                for member in sockets:
+                    member.inbox.put_nowait(frame)
+
+            async def recv(self) -> str:
+                """Hand out the next delivered frame."""
+                return await self.inbox.get()
+
+            async def close(self) -> None:
+                """Close."""
+
+        sockets = [EchoSocket() for _ in range(3)]
+
+        async def slow_open_room(base_url: str, members: Any) -> tuple[list[Any], str]:
+            """Take longer to open than the whole broadcast lasts."""
+            await asyncio.sleep(0.3)
+            return list(sockets), "room"
+
+        monkeypatch.setattr(lb, "_open_room", slow_open_room)
+        monkeypatch.setattr(lb, "DELIVERY_TIMEOUT_S", 0.1)
+        samples = lb.Samples()
+        asyncio.run(lb._fanout_room("http://x", [], 0.2, samples))
+        assert sent
+        assert len(samples.latencies_ms) == len(sent) * 3
+        assert samples.errors == {}
 
     def test_open_room_closes_opened_sockets_on_mid_setup_failure(
         self, monkeypatch: pytest.MonkeyPatch

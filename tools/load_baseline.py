@@ -555,14 +555,20 @@ async def _open_room(base_url: str, members: Sequence[Account]) -> tuple[list[An
 
 
 async def _fanout_room(
-    base_url: str, members: Sequence[Account], stop_at: float, samples: Samples
+    base_url: str, members: Sequence[Account], duration_s: float, samples: Samples
 ) -> None:
-    """Open one room, broadcast chat until ``stop_at``, and time every delivery."""
+    """Open one room, broadcast chat for ``duration_s``, and time every delivery.
+
+    The broadcast clock starts once the room is open: on a loaded host opening the
+    room can take longer than the whole broadcast, and a clock started before it
+    would leave the level without a single message.
+    """
     try:
         sockets, _room = await _open_room(base_url, members)
     except (OSError, RuntimeError, TimeoutError, websockets.WebSocketException) as exc:
         samples.error(f"room setup: {type(exc).__name__}")
         return
+    stop_at = time.monotonic() + duration_s
     pending: dict[str, float] = {}
     expected = len(sockets)
 
@@ -598,13 +604,12 @@ async def ws_fanout_level(
 ) -> Samples:
     """``rooms`` rooms of :data:`ROOM_SIZE` sockets; every host broadcasts for ``duration_s``."""
     per_room = [Samples() for _ in range(rooms)]
-    stop_at = time.monotonic() + duration_s
     await asyncio.gather(
         *(
             _fanout_room(
                 base_url,
                 [accounts[(r * ROOM_SIZE + k) % len(accounts)] for k in range(ROOM_SIZE)],
-                stop_at,
+                duration_s,
                 per_room[r],
             )
             for r in range(rooms)
