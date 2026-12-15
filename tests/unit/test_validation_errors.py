@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.requests import ClientDisconnect
 from starlette.types import Message, Receive, Scope, Send
 
+from fluctara.middleware.input_validator import MAX_BODY_BYTES
 from fluctara.middleware.validation_errors import (
     CYCLE_MARKER,
     LONE_SURROGATE_MESSAGE,
@@ -52,7 +53,9 @@ from fluctara.middleware.validation_errors import (
     validation_error_response,
 )
 from tests.json_depth_support import (
+    BYTES_PER_REFUSED_LEVEL,
     DECODED_DEPTHS,
+    DECODER_LIMIT,
     REFUSED_DEPTHS,
     assert_parse_refusal,
 )
@@ -316,12 +319,20 @@ class TestHandlerEndToEnd:
         )
 
     def test_the_decoder_depth_premise_holds_on_this_interpreter(self) -> None:
-        """This interpreter's decoder takes every ``DECODED_DEPTHS`` and refuses every other."""
+        """This interpreter's decoder takes every ``DECODED_DEPTHS`` and refuses every other.
+
+        The refused depth must also fit every refused test body under the request ceiling,
+        or the size check, not the decoder, would answer.
+        """
         for depth in DECODED_DEPTHS:
             json.loads("[" * depth + "]" * depth)
         for depth in REFUSED_DEPTHS:
             with pytest.raises(RecursionError):
                 json.loads("[" * depth + "]" * depth)
+            assert depth * BYTES_PER_REFUSED_LEVEL < MAX_BODY_BYTES, (
+                f"decoder limit {DECODER_LIMIT}: a refused body of depth {depth} "
+                f"would exceed the {MAX_BODY_BYTES}-byte request ceiling"
+            )
 
     def test_wide_and_non_utf8_bodies_are_422_not_500(self, client: TestClient) -> None:
         """Return bounded 422 JSON for huge arrays and non-UTF-8 bytes."""
