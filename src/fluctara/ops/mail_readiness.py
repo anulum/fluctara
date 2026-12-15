@@ -186,6 +186,7 @@ class SocketTlsProbe:
     def smtp_starttls(self, host: str, port: int) -> str:
         """Verify SMTP STARTTLS with certificate validation."""
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         with _connect("SMTP", host, port, self._timeout_s) as raw:
             _read_smtp_response(raw)
             _write_line(raw, f"EHLO {socket.getfqdn()}")
@@ -201,6 +202,7 @@ class SocketTlsProbe:
     def imap_tls(self, host: str, port: int) -> str:
         """Verify IMAP TLS with certificate validation."""
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         with (
             _connect("IMAP", host, port, self._timeout_s) as raw,
             context.wrap_socket(raw, server_hostname=host) as tls,
