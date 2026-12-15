@@ -41,6 +41,19 @@ MEASUREMENT_CLOCK_SKEW = timedelta(minutes=5)
 IDEMPOTENCY_KEYS_KEPT = 50
 
 
+def _keep_newest_keys(*kept: dict[str, Any]) -> None:
+    """Drop the oldest idempotency keys of each map beyond :data:`IDEMPOTENCY_KEYS_KEPT`.
+
+    Parameters
+    ----------
+    *kept:
+        Insertion-ordered maps keyed by idempotency key, trimmed in place.
+    """
+    for entries in kept:
+        while len(entries) > IDEMPOTENCY_KEYS_KEPT:
+            del entries[next(iter(entries))]
+
+
 class CalibrationPassportConflictError(ValueError):
     """A passport revision conflicts with the stored state or the provenance rules."""
 
@@ -169,9 +182,7 @@ class CalibrationPassportService(PersistentEngineMixin):
             record["passport"] = result
             inputs[request.idempotency_key] = wire
             results[request.idempotency_key] = result
-            for kept in (inputs, results):
-                while len(kept) > IDEMPOTENCY_KEYS_KEPT:
-                    del kept[next(iter(kept))]
+            _keep_newest_keys(inputs, results)
             return record
 
         record = self._mutate(
