@@ -269,7 +269,6 @@ def test_gate_registry_eviction_stale_and_route_plan_mismatch_edges(
         engine.dispose()
 
     # 4. Middleware pass-through when admission header or slice header is absent.
-    import asyncio
 
     from fastapi import FastAPI
 
@@ -311,7 +310,6 @@ def test_gate_registry_eviction_stale_and_route_plan_mismatch_edges(
             assert edge_store.ambient_seconds_used(adm.admission_id, "u-mw-edge") == 0.0
     finally:
         edge_store.close()
-        asyncio.get_event_loop_policy()
 
 
 def test_tmr_gate_enforces_server_policy_non_bypassable_cooldown_and_per_entry_locking(
