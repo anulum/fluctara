@@ -25,6 +25,7 @@ from __future__ import annotations
 import functools
 import sqlite3
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -37,18 +38,29 @@ _PROJECT_MARKERS = ("/src/fluctara/", "/tests/")
 #: Project frames named per connection, innermost first.
 _FRAMES_NAMED = 4
 
-#: Frames walked before giving up on finding project frames.
-_FRAMES_WALKED = 40
+#: Frames walked before giving up on finding project frames; library stacks such as a
+#: SQLAlchemy pool checkout run well past forty frames before reaching project code.
+_FRAMES_WALKED = 400
+
+#: Frames named, innermost first, when no project frame opened the connection.
+_FOREIGN_FRAMES_NAMED = 3
 
 _THIS_FILE = str(Path(__file__).resolve())
 
 
 def _origin(frame: Any) -> str:
-    """Return the nearest project frames above ``frame`` as ``path:line`` joined by ``<``."""
+    """Return the nearest project frames above ``frame`` as ``path:line`` joined by ``<``.
+
+    Without any project frame, name the innermost foreign frames and the thread instead,
+    so a connection a library or a worker thread opened still says where it came from.
+    """
     named: list[str] = []
+    foreign: list[str] = []
     walked = 0
     while frame is not None and walked < _FRAMES_WALKED and len(named) < _FRAMES_NAMED:
         filename = frame.f_code.co_filename
+        if filename != _THIS_FILE and len(foreign) < _FOREIGN_FRAMES_NAMED:
+            foreign.append(f"{Path(filename).name}:{frame.f_lineno}")
         if filename != _THIS_FILE:
             for marker in _PROJECT_MARKERS:
                 index = filename.rfind(marker)
@@ -57,7 +69,10 @@ def _origin(frame: Any) -> str:
                     break
         frame = frame.f_back
         walked += 1
-    return " < ".join(named) if named else "outside the project"
+    if named:
+        return " < ".join(named)
+    thread = threading.current_thread().name
+    return f"outside the project in thread {thread} ({' < '.join(foreign)})"
 
 
 class OriginConnection(sqlite3.Connection):

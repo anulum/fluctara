@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gc
 import sqlite3
+import threading
 import warnings
 
 import pytest
@@ -69,6 +70,32 @@ def test_generated_code_is_skipped_for_the_nearest_project_frame() -> None:
     finally:
         opened.close()
     assert OriginConnection.origin == "unrecorded"
+
+
+def test_a_connection_with_no_project_frame_names_its_thread_and_library_frames() -> None:
+    """Opened in a thread with no project frame, the origin names the thread and its frames."""
+    found: list[str] = []
+    library = compile(
+        "def target():\n"
+        "    opened = connect(':memory:')\n"
+        "    found.append(opened.origin)\n"
+        "    opened.close()\n",
+        "/usr/lib/python3/library.py",
+        "exec",
+    )
+    namespace: dict[str, object] = {
+        "connect": connect_recording_origin(sqlite3.connect),
+        "found": found,
+    }
+    exec(library, namespace)
+    target = namespace["target"]
+    assert callable(target)
+    worker = threading.Thread(target=target, name="pool-worker")
+    worker.start()
+    worker.join()
+    assert len(found) == 1
+    assert found[0].startswith("outside the project in thread pool-worker (library.py:2 < ")
+    assert "threading.py:" in found[0]
 
 
 def test_installing_twice_keeps_one_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
