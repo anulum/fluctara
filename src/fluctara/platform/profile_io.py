@@ -108,7 +108,16 @@ class ParsedProfile:
 
 
 class _DocumentRefused(ValueError):
-    """A refusal worded by this module, safe to show to the document's owner."""
+    """A refusal worded by this module, safe to show to the document's owner.
+
+    The answer quotes :attr:`reason`, the sentence this module wrote, never the exception's
+    own rendering, so nothing a decoder or a later caller attaches to it can reach the owner.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """Keep ``reason``, the sentence shown to the document's owner."""
+        super().__init__(reason)
+        self.reason = reason
 
 
 def _refuse_non_finite_constant(name: str) -> float:
@@ -165,7 +174,7 @@ def parse_profile_document(data: str, fmt: ExportFormat = ExportFormat.JSON) -> 
             raw, parse_constant=_refuse_non_finite_constant, parse_float=_finite_float
         )
     except _DocumentRefused as refusal:
-        return f"Parse error: {refusal}"
+        return f"Parse error: {refusal.reason}"
     except json.JSONDecodeError as error:
         return f"Parse error: not valid JSON at line {error.lineno}, column {error.colno}"
     except Exception:

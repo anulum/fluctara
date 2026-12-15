@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import json
-import re
 from html.parser import HTMLParser
 from typing import Any
 
@@ -172,14 +171,12 @@ def test_rendered_block_cannot_be_closed_early_by_page_text() -> None:
 
     hostile = 'Fluctara </script><script>alert("x")</script>'
     html = render_block(INNER, hostile, "A & B > C < D", home=False)
-    body = re.search(r"<script[^>]*>(.*)</script\s*>", html, re.DOTALL | re.IGNORECASE)
-    assert body is not None
-    assert "<" not in body.group(1)
-    assert ">" not in body.group(1)
-    assert "&" not in body.group(1)
     collector = _ScriptCollector()
     collector.feed(html)
     assert len(collector.blocks) == 1
+    assert "<" not in collector.blocks[0]
+    assert ">" not in collector.blocks[0]
+    assert "&" not in collector.blocks[0]
     restored = json.loads(collector.blocks[0])
     assert restored["@graph"][0]["name"] == hostile
     assert restored["@graph"][0]["description"] == "A & B > C < D"
