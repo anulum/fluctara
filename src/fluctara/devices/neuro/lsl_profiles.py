@@ -49,7 +49,7 @@ MAX_XML_DEPTH = 16
 MIN_CLOCK_UNCERTAINTY_NS = 1_000_000
 
 _XML_DECL_RE = re.compile(r"^\s*<\?xml\b[^?]*\?>", re.IGNORECASE)
-_XML_TAG_RE = re.compile(r"^<(/?)([A-Za-z_][\w:.-]*)(?:\s+[^<>]*?)?\s*(/?)>$", re.DOTALL)
+_XML_NAME_RE = re.compile(r"[A-Za-z_][\w:.-]*")
 
 
 class LslUnsupportedUnitError(ValueError):
@@ -576,6 +576,32 @@ def _xml_tokens(text: str) -> Iterator[tuple[str, None] | tuple[None, str]]:
         position = stop
 
 
+def _parse_xml_tag(token: str) -> tuple[bool, str, bool] | None:
+    """Split one ``<…>`` token into closing flag, element name and self-closing flag.
+
+    The token is read once from left to right. ``None`` marks a malformed tag: no closing
+    ``>``, a nested angle bracket, no valid name, or text glued to the name.
+    """
+    if len(token) < 3 or not token.endswith(">"):
+        return None
+    body = token[1:-1]
+    if "<" in body or ">" in body:
+        return None
+    is_close = body.startswith("/")
+    if is_close:
+        body = body[1:]
+    is_self_close = body.endswith("/")
+    if is_self_close:
+        body = body[:-1]
+    name = _XML_NAME_RE.match(body)
+    if name is None:
+        return None
+    rest = body[name.end() :]
+    if rest and not rest[0].isspace():
+        return None
+    return is_close, name.group(), is_self_close
+
+
 def _parse_bounded_xml(xml_text: str) -> _XmlNode:
     """Parse an LSL header XML string with strict byte, depth, and DTD/entity bounds."""
     if len(xml_text.encode("utf-8")) > MAX_LSL_XML_BYTES:
@@ -598,14 +624,10 @@ def _parse_bounded_xml(xml_text: str) -> _XmlNode:
             continue
 
         assert tag_tok is not None
-        tag_match = _XML_TAG_RE.match(tag_tok)
-        if tag_match is None:
+        parsed_tag = _parse_xml_tag(tag_tok)
+        if parsed_tag is None:
             raise ValueError(f"Malformed XML tag in LSL header: {tag_tok[:48]!r}")
-        is_close, name, is_self_close = (
-            bool(tag_match.group(1)),
-            tag_match.group(2),
-            bool(tag_match.group(3)),
-        )
+        is_close, name, is_self_close = parsed_tag
         if is_close:
             if not stack or stack[-1].tag != name:
                 raise ValueError(f"Mismatched closing XML tag </{name}>")
