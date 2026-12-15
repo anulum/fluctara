@@ -266,6 +266,7 @@ class TestAccountsAndHost:
         pid = os.getpid()
         cpu_before = lb.read_proc_tree_usage(pid)[0] - lb.read_proc_usage(pid)[0]
         program = """
+import time
 
 data = bytearray(b"x" * (8 * 1024 * 1024))
 deadline = time.process_time() + 0.12
