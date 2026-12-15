@@ -12,10 +12,12 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 
 import pytest
 
 from fluctara.api.v1 import experiment_studio_lsl_profiles as lsl_router_mod
+from fluctara.devices.neuro import lsl_profiles
 from fluctara.devices.neuro.lsl_profiles import (
     LSL_RESEARCH_PROFILES,
     MAX_LSL_XML_BYTES,
@@ -380,3 +382,35 @@ def test_lsl_profiles_router_and_module_defer_device_and_pylsl_imports() -> None
     }
     assert data["after_mod"] is True
     assert data["count"] == 15
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [
+        ("<a>", (False, "a", False)),
+        ("</a>", (True, "a", False)),
+        ("<a/>", (False, "a", True)),
+        ('<a b="1" />', (False, "a", True)),
+        ("<a\n b='2'>", (False, "a", False)),
+        ("<ns:a.b-c >", (False, "ns:a.b-c", False)),
+    ],
+)
+def test_a_well_formed_tag_is_split_into_closing_name_and_self_closing(
+    token: str, expected: tuple[bool, str, bool]
+) -> None:
+    """Opening, closing and self-closing tags, with and without attributes."""
+    assert lsl_profiles._parse_xml_tag(token) == expected
+
+
+@pytest.mark.parametrize("token", ["<>", "<a", "<1a>", "< a>", "<a<b>", "<a/ >", "<a=1>", "</>"])
+def test_a_malformed_tag_is_refused(token: str) -> None:
+    """No closing bracket, no valid name, a nested bracket, or text glued to the name."""
+    assert lsl_profiles._parse_xml_tag(token) is None
+
+
+def test_a_tag_with_a_long_run_of_spaces_is_parsed_without_rescanning() -> None:
+    """The former pattern took quadratic time on this input; one pass does not."""
+    started = time.perf_counter()
+    assert lsl_profiles._parse_xml_tag("<A" + " " * 400_000 + "x") is None
+    assert lsl_profiles._parse_xml_tag("<A" + " " * 400_000 + ">") == (False, "A", False)
+    assert time.perf_counter() - started < 2.0
