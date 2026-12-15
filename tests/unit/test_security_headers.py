@@ -97,7 +97,7 @@ def test_documentation_uses_its_cdn_aware_csp() -> None:
     response = _fresh_client().get("/docs")
 
     sources = response.headers["Content-Security-Policy"].replace(";", " ").split()
-    assert "https://cdn.jsdelivr.net" in sources
+    assert {"https://cdn.jsdelivr.net"} <= set(sources)
 
 
 def test_route_can_strengthen_referrer_policy() -> None:
