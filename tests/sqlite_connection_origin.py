@@ -83,8 +83,13 @@ class OriginConnection(sqlite3.Connection):
     origin: str = "unrecorded"
 
     def __repr__(self) -> str:
-        """Return the standard representation followed by the recorded open site."""
-        return f"{super().__repr__()[:-1]} opened at {self.origin}>"
+        """Return the standard ``sqlite3.Connection`` representation and the open site.
+
+        The text keeps the standard ``<sqlite3.Connection object at 0x...`` prefix:
+        pytest-cov recognises the unclosed-database warnings coverage itself causes by
+        that prefix, and a different class name in it would turn them into errors.
+        """
+        return f"<sqlite3.Connection object at {id(self):#x} opened at {self.origin}>"
 
 
 def connect_recording_origin(

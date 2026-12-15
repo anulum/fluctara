@@ -36,7 +36,9 @@ def test_the_run_opens_connections_that_name_their_open_site() -> None:
     try:
         assert isinstance(connection, OriginConnection)
         assert connection.origin.startswith("tests/unit/test_sqlite_connection_origin.py:")
-        assert f"opened at {connection.origin}>" in repr(connection)
+        assert repr(connection) == (
+            f"<sqlite3.Connection object at {id(connection):#x} opened at {connection.origin}>"
+        )
     finally:
         connection.close()
 
