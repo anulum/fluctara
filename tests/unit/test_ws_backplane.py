@@ -35,6 +35,7 @@ from fluctara.ws.backplane import CHANNEL, WsBackplane, make_lifespan, room_chan
 from tests.group_clock_support import install_group_clock
 from tests.unit._module_copy import fresh_copy
 from tests.unit._optional import must
+from tests.unit._perf_budget import perf_budget
 from tests.ws_backplane_delivery_support import exercise_dispatch_guard
 from tests.ws_backplane_discard_support import exercise_discarded_frames
 
@@ -791,7 +792,8 @@ class TestShardedChannelsAndReconnect:
         assert await bp.start() is True
 
         # Wait for drop -> failed retry -> successful reconnect.
-        deadline = asyncio.get_running_loop().time() + 2.0
+        # Each logged failure renders a traceback, which coverage tracing slows down.
+        deadline = asyncio.get_running_loop().time() + perf_budget(2.0)
         while bp.reconnect_count < 1 and asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(0.01)
 
@@ -807,7 +809,7 @@ class TestShardedChannelsAndReconnect:
             "payload": {"type": "chat", "text": "after-restart"},
         }
         await live_ps.queue.put({"type": "message", "data": json.dumps(envelope).encode()})
-        deadline = asyncio.get_running_loop().time() + 1.0
+        deadline = asyncio.get_running_loop().time() + perf_budget(1.0)
         while not delivered and asyncio.get_running_loop().time() < deadline:
             await asyncio.sleep(0.01)
 
