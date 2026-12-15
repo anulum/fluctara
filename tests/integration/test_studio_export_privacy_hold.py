@@ -89,8 +89,8 @@ def test_central_billing_hold_retires_optional_work_and_backup_preserves_fence(
         # Copy through SQLite's actual snapshot API; never overwrite an active authority.
         restored_path = tmp_path / "restored-billing.db"
         with (
-            sqlite3.connect(stores.runtime.billing_path) as original,
-            sqlite3.connect(restored_path) as restored,
+            closing(sqlite3.connect(stores.runtime.billing_path)) as original,
+            closing(sqlite3.connect(restored_path)) as restored,
         ):
             original.backup(restored)
         restored_jobs = StudioExportStore(str(restored_path))

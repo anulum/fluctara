@@ -30,42 +30,46 @@ from fluctara.privacy.rights import RightsOperation
 
 def test_the_first_tombstone_stands_and_old_ones_are_pruned() -> None:
     """The first tombstone stands and old ones are pruned."""
-    conn = sqlite3.connect(":memory:")
-    ensure_tombstone_schema(conn)
-    record_erasure(conn, "old", 2, now=1_000.0)
-    assert erasure_epoch(conn, "old") == 2
-    # A later pass (the row is already gone) keeps the first time and epoch.
-    record_erasure(conn, "old", 0, now=2_000.0)
-    rows = conn.execute("SELECT user_id, erased_at, prior_epoch FROM erased_accounts").fetchall()
-    assert rows == [("old", 1_000.0, 2)]
-    # An erasure past the retention prunes the earlier tombstone.
-    record_erasure(conn, "new", 0, now=1_000.0 + ERASURE_TOMBSTONE_RETENTION_S + 1.0)
-    assert erasure_epoch(conn, "old") is None
-    assert erasure_epoch(conn, "new") == 0
+    with closing(sqlite3.connect(":memory:")) as conn:
+        ensure_tombstone_schema(conn)
+        record_erasure(conn, "old", 2, now=1_000.0)
+        assert erasure_epoch(conn, "old") == 2
+        # A later pass (the row is already gone) keeps the first time and epoch.
+        record_erasure(conn, "old", 0, now=2_000.0)
+        rows = conn.execute(
+            "SELECT user_id, erased_at, prior_epoch FROM erased_accounts"
+        ).fetchall()
+        assert rows == [("old", 1_000.0, 2)]
+        # An erasure past the retention prunes the earlier tombstone.
+        record_erasure(conn, "new", 0, now=1_000.0 + ERASURE_TOMBSTONE_RETENTION_S + 1.0)
+        assert erasure_epoch(conn, "old") is None
+        assert erasure_epoch(conn, "new") == 0
 
 
 def test_a_negative_prior_epoch_is_refused() -> None:
     """A negative prior epoch is refused."""
-    conn = sqlite3.connect(":memory:")
-    with pytest.raises(ValueError, match="non-negative"):
+    with (
+        closing(sqlite3.connect(":memory:")) as conn,
+        pytest.raises(ValueError, match="non-negative"),
+    ):
         record_erasure(conn, "user", ERASED_EPOCH)
 
 
 def test_a_users_table_without_epochs_reads_as_epoch_zero() -> None:
     """A users table from before account epochs gives 0 instead of failing the erasure."""
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT)")
-    conn.execute("INSERT INTO users VALUES ('legacy', 'legacy@example.test')")
-    assert account_epoch(conn, "legacy") == 0
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT)")
+        conn.execute("INSERT INTO users VALUES ('legacy', 'legacy@example.test')")
+        assert account_epoch(conn, "legacy") == 0
 
 
 def test_account_epoch_reads_the_row_or_zero() -> None:
     """Account epoch reads the row or zero."""
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, security_epoch INTEGER NOT NULL)")
-    conn.execute("INSERT INTO users VALUES ('present', 3)")
-    assert account_epoch(conn, "present") == 3
-    assert account_epoch(conn, "absent") == 0
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, security_epoch INTEGER NOT NULL)")
+        conn.execute("INSERT INTO users VALUES ('present', 3)")
+        assert account_epoch(conn, "present") == 3
+        assert account_epoch(conn, "absent") == 0
 
 
 def test_store_epoch_of_an_erased_account_matches_no_token(tmp_path: Path) -> None:
@@ -97,11 +101,11 @@ def test_privacy_erasure_tombstones_the_account(tmp_path: Path) -> None:
     assert result.action_code == "auth.erased"
     assert store.session_epoch(user.id) == ERASED_EPOCH
     assert store.erasure_epoch(user.id) == 4
-    conn = sqlite3.connect(path)
-    assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-    assert conn.execute("SELECT user_id, prior_epoch FROM erased_accounts").fetchall() == [
-        (user.id, 4)
-    ]
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        assert conn.execute("SELECT user_id, prior_epoch FROM erased_accounts").fetchall() == [
+            (user.id, 4)
+        ]
 
 
 def test_privacy_erasure_of_an_id_without_an_auth_row_records_epoch_zero(tmp_path: Path) -> None:
