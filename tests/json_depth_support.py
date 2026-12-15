@@ -7,10 +7,10 @@
 # Fluctara — JSON decoder depth test support
 """Which nesting depths this interpreter's ``json`` decoder takes, for deep-body tests.
 
-CPython 3.11's C decoder counts every nesting level against the recursion limit
-(1000), so it decodes at most about 990 levels and raises ``RecursionError`` beyond.
-Since 3.12 built-in functions no longer use that limit (a separate C-stack guard
-protects them) and the decoder takes about 10000 levels. Production runs 3.12.
+From CPython 3.14 the C decoder is bounded by a guard on the real C stack, not by the
+recursion limit. With the default 8 MiB stack it takes about 65,000 levels of arrays or
+objects, in the main thread and in worker threads alike (measured on 3.14.10 and
+3.15.2), and raises ``RecursionError`` beyond.
 
 A body the decoder takes reaches validation, so a too-deep value gets the bounded
 ``422`` echo. A body it refuses never gets that far: FastAPI's body parser answers
@@ -20,18 +20,15 @@ path may answer ``5xx``.
 
 from __future__ import annotations
 
-import sys
-
 from httpx2 import Response
 
-#: Whether this interpreter decodes a depth-5000 body (CPython 3.12 and later).
-DECODES_DEPTH_5000 = sys.version_info >= (3, 12)
+#: Depths the decoder takes on every supported interpreter.
+DECODED_DEPTHS: tuple[int, ...] = (100, 5000, 20000)
 
-#: Depths every supported interpreter decodes, plus 5000 where the decoder takes it.
-DECODED_DEPTHS: tuple[int, ...] = (100, 5000) if DECODES_DEPTH_5000 else (100,)
-
-#: Depths beyond this interpreter's decoder: 20000 on every interpreter, 5000 on 3.11.
-REFUSED_DEPTHS: tuple[int, ...] = (20000,) if DECODES_DEPTH_5000 else (5000, 20000)
+#: A depth beyond the decoder: half as deep again as its limit, and shallow enough that
+#: every test body built from it (at most eight bytes a level) stays under the 1 MiB
+#: request ceiling, so the decoder and not the size check refuses it.
+REFUSED_DEPTHS: tuple[int, ...] = (100_000,)
 
 #: FastAPI's fixed answer when decoding a JSON body fails other than on syntax.
 PARSE_REFUSAL = {"detail": "There was an error parsing the body"}

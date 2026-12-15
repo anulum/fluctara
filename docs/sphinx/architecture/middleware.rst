@@ -82,9 +82,9 @@ deeply nested or oversized client payloads never turn a ``422`` into a
   replacement.
 
 These bounds apply to bodies the interpreter's ``json`` decoder takes. It
-refuses deeper nesting: beyond about 990 levels on Python 3.11, which counts
-each level against the recursion limit, and about 10000 on 3.12 and later,
-which production runs. FastAPI's body parser answers such a body with a fixed
+refuses deeper nesting: beyond about 65,000 levels on CPython 3.14 and later,
+whose decoder is bounded by a guard on the real C stack (default 8 MiB).
+FastAPI's body parser answers such a body with a fixed
 ``400`` (``{"detail": "There was an error parsing the body"}``) before
 validation, so it never reaches the ``422`` handler and never becomes a
 ``500``.

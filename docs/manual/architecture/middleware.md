@@ -34,7 +34,7 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
 - Circular references become `CYCLE_MARKER` (`"<circular reference>"`); shared non-cyclic siblings are preserved.
 - Non-finite floats (`NaN`, `Infinity`, `-Infinity`) become strings, lone UTF-16 surrogates in strings and keys become `U+FFFD`, and raw byte buffers decode as UTF-8 with `U+FFFD` replacement.
 
-These bounds apply to bodies the interpreter's `json` decoder takes. It refuses deeper nesting: beyond about 990 levels on Python 3.11, which counts each level against the recursion limit, and about 10000 on 3.12 and later, which production runs. FastAPI's body parser answers such a body with a fixed `400` (`{"detail": "There was an error parsing the body"}`) before validation, so it never reaches the `422` handler and never becomes a `500`.
+These bounds apply to bodies the interpreter's `json` decoder takes. It refuses deeper nesting: beyond about 65,000 levels on CPython 3.14 and later, whose decoder is bounded by a guard on the real C stack (default 8 MiB). FastAPI's body parser answers such a body with a fixed `400` (`{"detail": "There was an error parsing the body"}`) before validation, so it never reaches the `422` handler and never becomes a `500`.
 
 ## Configuration
 
