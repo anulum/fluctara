@@ -26,6 +26,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 from starlette.types import ASGIApp
 
+from tests.sqlite_connection_origin import install as _record_sqlite_origins
 from tests.thread_custody_support import (
     CPU_REPORT_ENV,
     append_cpu_report,
@@ -39,6 +40,11 @@ SRC_PATH = PROJECT_ROOT / "src"
 if str(SRC_PATH) not in sys.path:
     # Keep tests importable even if the repo was moved after the venv was created.
     sys.path.insert(0, str(SRC_PATH))
+
+# Every SQLite connection of the run names where it was opened, so an "unclosed database"
+# report names the leaking call site rather than only the test that happened to collect it.
+_SQLITE_ORIGINS = pytest.MonkeyPatch()
+_record_sqlite_origins(_SQLITE_ORIGINS)
 
 # Server import checks its authentication configuration before fixture setup.
 _TEST_AUTH_ENV = pytest.MonkeyPatch()
