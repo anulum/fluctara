@@ -48,6 +48,7 @@ from fluctara.intelligence.adaptive_compat import (
 )
 from fluctara.notifications.metadata_keys import nested_keys
 from fluctara.privacy.biometric_routes import is_biometric_name
+from fluctara.privacy.score_retention import has_readings, score_write
 
 if TYPE_CHECKING:
     from fluctara.intelligence.adaptive_persistence import PersistedAdaptive
@@ -254,7 +255,8 @@ def record_session(
     """Record a completed session for the caller."""
     payload = request.model_dump()
     payload["parameters"] = request.parameters.model_dump(exclude_none=True)
-    return svc.record_session(user_id=user_id, **payload)
+    with score_write(user_id, has_readings(payload)):
+        return svc.record_session(user_id=user_id, **payload)
 
 
 @router.get("/adaptive/export/{path_user_id}")
@@ -278,4 +280,6 @@ def import_profile(
     # The import lands on the token identity; a payload user_id cannot select
     # the target account (previously it did — an authenticated caller could
     # overwrite any user's learned profile by naming them in the payload).
-    return {"success": svc.import_profile({"profile": data.profile_data()}, owner=user_id)}
+    profile = data.profile_data()
+    with score_write(user_id, has_readings(profile)):
+        return {"success": svc.import_profile({"profile": profile}, owner=user_id)}

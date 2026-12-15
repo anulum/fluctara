@@ -22,7 +22,8 @@ free-form mapping that carries no reading.
 ``tests/integration/test_biometric_route_inventory.py`` scans every registered REST route for
 request fields that carry a reading:
 
-* a name matching :data:`BIOMETRIC_FIELD`;
+* a name matching :data:`BIOMETRIC_FIELD`, an EVS or IAF token, individual alpha
+  frequency, alpha peak or a measured washout effect;
 * a number, or a list of numbers or of models, whose name is a generic reading name
   (:data:`READING_NAME`), or declares a body quantity (:data:`PHYSIOLOGICAL_QUANTITIES`) or a unit
   only body readings carry (:data:`PHYSIOLOGICAL_UNITS`, or :data:`PHYSIOLOGICAL_UNIT_SYMBOL` in
@@ -190,7 +191,12 @@ def is_biometric_name(name: str) -> bool:
 
 
 GATE_NAMES = frozenset(
-    {"require_biometric_choice", "_require_biometric_choice", "biometric_choice_given"}
+    {
+        "require_biometric_choice",
+        "_require_biometric_choice",
+        "biometric_choice_given",
+        "score_write",
+    }
 )
 """Names whose use inside an endpoint counts as checking the biometric choice."""
 
@@ -243,6 +249,25 @@ _WELLNESS_REPORTS: frozenset[Operation] = frozenset(
 
 GATED: frozenset[Operation] = frozenset(
     {
+        ("PATCH", "/api/v1/personalization/profile"),
+        ("PATCH", "/api/v1/privacy/rectification/profile"),
+        ("POST", "/api/v1/calibration/passport"),
+        ("POST", "/api/v1/coach/{session_id}/debrief"),
+        ("POST", "/api/v1/discovery/dose"),
+        ("POST", "/api/v1/discovery/reproducibility"),
+        ("POST", "/api/v1/discovery/washout/baseline"),
+        ("POST", "/api/v1/discovery/washout/peak"),
+        ("POST", "/api/v1/discovery/washout/{user_id}/baseline"),
+        ("POST", "/api/v1/discovery/washout/{user_id}/peak"),
+        ("POST", "/api/v1/federated/aggregate"),
+        ("POST", "/api/v1/personalization/personalize"),
+        ("POST", "/api/v1/personalization/preferences"),
+        ("POST", "/api/v1/protocolgen/outcomes"),
+        ("POST", "/api/v1/theta-gamma/personalize"),
+        ("POST", "/api/v1/theta-gamma/session/start"),
+        ("POST", "/api/v2/phase14/adaptive/import"),
+        ("POST", "/api/v2/phase14/adaptive/record-session"),
+        ("POST", "/api/v3/coach/record"),
         ("POST", "/api/v3/advanced-sleep/debt/calculate"),
         ("POST", "/api/v1/advancedai/protocol/generate"),
         ("POST", "/api/v1/health-data/observations"),
@@ -404,8 +429,8 @@ _STARTS = (
 
 SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
     {
-        ("PATCH", "/api/v1/sessions/{session_id}"): (
-            "EVS grade, average and peak are EEG-derived scores outside the field-name scan."
+        ("POST", "/api/v1/personalization/preferences"): (
+            "Preferences can contain nested readings alongside unrelated settings."
         ),
         ("POST", "/api/v3/advanced-sleep/debt/calculate"): (
             "A non-empty history supplies personal sleep hours and quality in free-form entries."
@@ -585,21 +610,6 @@ _PF_STATELESS = (
     "Whether it needs PUR-BIOMETRIC is the owner's and DPO's decision."
 )
 
-_PF_PROFILE = (
-    "The update takes iaf_hz (an individual alpha frequency, which is measured from EEG), five "
-    "health-condition flags (epilepsy, pacemaker, heart condition, pregnancy, psychiatric "
-    "condition), a free-form preferences mapping and any other key, all stored on the profile as "
-    "given. Whether it needs PUR-BIOMETRIC, and the basis for the health flags, are the owner's "
-    "and DPO's decision."
-)
-
-_PF_ADAPTIVE_IMPORT = (
-    "The imported profile's individual_alpha_freq (an individual alpha frequency, which is "
-    "measured from EEG) and modality_effectiveness (keys the caller names, not checked for "
-    "biometric names as record-session's are) are stored on the adaptive profile. Whether it "
-    "needs PUR-BIOMETRIC is the owner's and DPO's decision."
-)
-
 _PF_BACKUP = (
     "A session's free-form data is kept as the caller's backup and may hold readings; "
     "whether a backup needs PUR-BIOMETRIC is the owner's and DPO's decision."
@@ -707,9 +717,6 @@ _FF_FORECAST = "transits are astrological transits the caller supplies, not body
 
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
-        ("POST", "/api/v2/phase14/adaptive/import"): _PF_ADAPTIVE_IMPORT,
-        ("POST", "/api/v1/federated/aggregate"): _CALCULATOR,
-        ("PATCH", "/api/v1/personalization/profile"): _PF_PROFILE,
         ("POST", "/api/v1/fnirs/mapping/activation"): _CALCULATOR,
         ("POST", "/api/v1/fnirs/mapping/heatmap"): _CALCULATOR,
         ("POST", "/api/v1/mobile/healthkit/sync"): _PF_STATELESS,
@@ -736,7 +743,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/clinicalvalidation/statistics/effect-size"): _CALCULATOR,
         ("POST", "/api/v1/clinicalvalidation/statistics/responder-rate"): _CALCULATOR,
         ("POST", "/api/v1/clinicalvalidation/statistics/t-test"): _CALCULATOR,
-        ("POST", "/api/v1/discovery/reproducibility"): _CALCULATOR,
         ("POST", "/api/v1/federated/stats/private"): _CALCULATOR,
         ("POST", "/api/v3/scip/sessions/{session_id}/record"): (
             "A patient's session record whose pre-, post- and peak r_global values may be "
@@ -789,7 +795,6 @@ FREE_FORM_NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/mobile/notifications/send"): _FF_METADATA,
         ("POST", "/api/v1/notifications/escalation"): _FF_CRITERIA,
         ("POST", "/api/v1/personalization/contraindications"): _FF_CONDITIONS,
-        ("POST", "/api/v1/personalization/preferences"): _FF_SETTINGS,
         ("POST", "/api/v1/predictive/cohorts"): _FF_CRITERIA,
         ("POST", "/api/v1/protocolgen/blueprints"): _FF_PROTOCOL,
         ("POST", "/api/v1/protocolgen/templates"): _FF_PROTOCOL,
@@ -879,11 +884,6 @@ NOT_READINGS: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v1/cymatics/images"): _SOUND,
         ("POST", "/api/v1/cymatics/cards"): _SOUND,
         ("PUT", "/api/v1/cymatics/workspace"): _SOUND,
-        ("POST", "/api/v2/phase14/adaptive/record-session"): (
-            "entrainment and coherence are scores of the session's own entrainment, and alpha_peak "
-            "is the IAF setting it ran with; an extra parameter (at any depth) or a modality named "
-            "like a body reading is refused (422)."
-        ),
         ("POST", "/api/v1/measure-qualifications/{measure_qualification_id}/evidence"): (
             "metrics are the criteria of a measure's qualification evidence, not a reading."
         ),

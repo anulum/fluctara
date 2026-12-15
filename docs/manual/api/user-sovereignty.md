@@ -82,3 +82,17 @@ Backups are not rewritten in place. Account erasure records a delayed backup tom
 Alembic revision `e6f7a8b9c0d1` creates `personal_data_field_tombstones` with owner lookup and owner/domain/ idempotency replay indexes. The migration is reversible without removing the body or context stores.
 
 Focused verification covers encrypted history-wide redaction, digest-chain reconstruction, stale/conflicting requests, owner isolation, anonymous denial, restart replay, both export formats, account-erasure component truth, migration upgrade/downgrade/re-upgrade, and the production-exported browser journey.
+
+## EVS and individual alpha frequency
+
+Submitting EVS or individual alpha frequency (IAF) requires `PUR-BIOMETRIC`, even for
+one-time calculations such as a coach debrief, protocol rotation, federated EVS aggregation
+or theta-gamma personalization. A missing choice returns HTTP 403. A protocol outcome
+without EVS or an ordinary profile edit without readings can still be submitted.
+
+Withdrawal removes EVS scores and grades, dose and washout projections, IAF anchors and
+IAF-adjusted theta-gamma sessions. It also removes values without an origin label.
+Independent protocol reports, coach session settings and profile safety flags remain.
+This includes nested profile and preference data. Average and peak EVS scores and
+estimated IAF are removed. Pulse volume and notification settings remain.
+Only sessions with a score count toward a coach fingerprint or mean.

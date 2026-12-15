@@ -46,6 +46,7 @@ from fluctara.personalization.research_params import (
 )
 from fluctara.platform.orm_identity import ensure_orm_user
 from fluctara.privacy.registry import ProcessingAction
+from fluctara.privacy.score_retention import has_readings, score_write
 
 router = APIRouter(prefix="/api/v1/personalization", tags=["personalization"])
 
@@ -218,7 +219,9 @@ def update_profile(
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
     """Merge the given fields into the stored profile; return the post-state."""
-    return store.update_profile(user_id, req.model_dump(exclude_unset=True))
+    changes = req.model_dump(exclude_unset=True)
+    with score_write(user_id, has_readings(changes)):
+        return store.update_profile(user_id, changes)
 
 
 # Stored intents with a matching evidence-based preset: the preset supplies the
@@ -351,7 +354,8 @@ def set_preferences(
     store: UserPersonalizationStore = Depends(_suite),
 ) -> Any:
     """Merge the given preference keys into the stored mapping; return the post-state."""
-    return {"user_id": user_id, "preferences": store.set_preferences(user_id, data)}
+    with score_write(user_id, has_readings(data)):
+        return {"user_id": user_id, "preferences": store.set_preferences(user_id, data)}
 
 
 @router.get("/contraindications")
@@ -376,6 +380,8 @@ def validate_user(
 @router.post("/personalize")
 async def personalize(req: PersonalizeRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Personalise entrainment for the authenticated user."""
+    if req.iaf_hz is not None:
+        require_biometric_choice(user_id)
     user = UserProfile(
         user_id=user_id,
         age=req.age,

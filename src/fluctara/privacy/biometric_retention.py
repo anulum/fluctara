@@ -106,6 +106,7 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.therapy.report_retention:forget_therapy_reports",
     # Account wellness reports and their metadata in the v1 series and v3 memory store.
     "fluctara.privacy.wellness_reports:forget_wellness_reports",
+    "fluctara.privacy.score_retention:forget_scores",
     # Voice analysis: the measured voice biomarkers of every analysed recording.
     "fluctara.voiceai.suite:forget_voice_biomarkers",
     # Voice twin self-reports and the compatibility service's learned recommendations.

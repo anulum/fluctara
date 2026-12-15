@@ -21,7 +21,7 @@ is authoritative, so a caller can only ever read or mutate their own tracker.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -63,7 +63,9 @@ def app_client() -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def reset_state() -> None:
+def reset_state(grant_biometrics: Callable[[str], None]) -> None:
+    grant_biometrics("alice")
+    grant_biometrics("bob")
     # Washout is DB-authoritative now: a fresh database per test is the isolation.
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
@@ -75,7 +77,10 @@ def _auth(uid: str) -> dict[str, str]:
 
 def _seed_alice(client: TestClient) -> None:
     # alice builds a real decay curve in her own tracker (peak + two baselines).
-    assert client.post(f"{_E}/alice/peak?peak_evs=80", headers=_auth("alice")).status_code == 200
+    assert (
+        client.post(f"{_E}/alice/peak", json={"peak_evs": 80}, headers=_auth("alice")).status_code
+        == 200
+    )
     for effect, hours in ((60.0, 2.0), (40.0, 6.0)):
         r = client.post(
             f"{_E}/alice/baseline",
@@ -114,7 +119,7 @@ class TestWashoutPeakConfinement:
         baseline_remaining = before.json()["effect_remaining"]
 
         # bob writes a wild peak naming alice — it lands in bob's own tracker.
-        r = app_client.post(f"{_E}/alice/peak?peak_evs=999", headers=_auth("bob"))
+        r = app_client.post(f"{_E}/alice/peak", json={"peak_evs": 999}, headers=_auth("bob"))
         assert r.status_code == 200
 
         after = app_client.get(f"{_E}/alice/remaining?hours_since=12", headers=_auth("alice"))
@@ -147,7 +152,7 @@ class TestPathIdIsVestigial:
     ) -> None:
         # alice reaches the SAME tracker whether the path names her or someone
         # else — the path id is a label, the token is the identity.
-        seed = app_client.post(f"{_E}/alice/peak?peak_evs=70", headers=_auth("alice"))
+        seed = app_client.post(f"{_E}/alice/peak", json={"peak_evs": 70}, headers=_auth("alice"))
         assert seed.status_code == 200
         for effect, hours in ((55.0, 3.0), (30.0, 9.0)):
             app_client.post(
@@ -163,7 +168,7 @@ class TestPathIdIsVestigial:
 
 class TestUnauthenticated:
     def test_washout_user_routes_require_a_token(self, app_client: TestClient) -> None:
-        assert app_client.post(f"{_E}/alice/peak?peak_evs=70").status_code == 401
+        assert app_client.post(f"{_E}/alice/peak", json={"peak_evs": 70}).status_code == 401
         assert (
             app_client.post(
                 f"{_E}/alice/baseline",

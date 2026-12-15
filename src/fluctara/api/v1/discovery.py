@@ -41,6 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.score_retention import score_write
 
 if TYPE_CHECKING:
     from fluctara.intelligence.dose_persistence import DoseStore
@@ -53,7 +54,6 @@ router = APIRouter(prefix="/api/v1/discovery", tags=["discovery"])
 # Durations must fit a calendar interval, including when supplied in hours
 # or minutes. This bounds squaring and exposure calculations on finite input.
 _MAX_DAYS = date.max.toordinal()
-_Peak = Annotated[float, Query(ge=0, allow_inf_nan=False)]
 _Hours = Annotated[float, Query(ge=0, le=_MAX_DAYS * 24, allow_inf_nan=False)]
 _Score = Annotated[float, Field(ge=0, le=100)]
 
@@ -147,7 +147,8 @@ def add_dose(
     store: DoseStore = Depends(_dose_store),
 ) -> Any:
     """Append one exposure for the caller and return the updated prior-based projection."""
-    state = store.add_session(user_id, req.evs_score, req.duration_min)
+    with score_write(user_id, True):
+        state = store.add_session(user_id, req.evs_score, req.duration_min)
     return asdict(state)
 
 
@@ -191,8 +192,11 @@ class ReproducibilityRequest(BaseModel):
 
 
 @router.post("/reproducibility")
-def check_reproducibility(req: ReproducibilityRequest) -> Any:
+def check_reproducibility(
+    req: ReproducibilityRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
     """Report consistency, the score band and the protocol rotation heuristic."""
+    require_biometric_choice(user_id)
     from fluctara.intelligence.reproducibility import (
         classify_reproducibility,
         compute_reproducibility,
@@ -247,6 +251,12 @@ def _washout_store(db: Session = Depends(get_db)) -> WashoutStore:
     return WashoutStore(db)
 
 
+class WashoutPeakRequest(BaseModel):
+    """Carry the measured peak in JSON so it stays out of request URLs."""
+
+    peak_evs: float = Field(ge=0, allow_inf_nan=False)
+
+
 class WashoutBaselineRequest(BaseModel):
     """Pair a nonnegative effect measurement with elapsed hours since the session."""
 
@@ -258,7 +268,7 @@ class WashoutBaselineRequest(BaseModel):
 @router.post("/washout/{user_id}/peak")
 def set_washout_peak_for_user(
     user_id: str,
-    peak_evs: _Peak = 70.0,
+    req: WashoutPeakRequest,
     caller: str = Depends(get_current_user_id),
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
@@ -268,7 +278,8 @@ def set_washout_peak_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
-    return set_washout_peak(caller, peak_evs, store)
+    require_biometric_choice(caller)
+    return set_washout_peak(req, caller, store)
 
 
 @router.post("/washout/{user_id}/baseline")
@@ -284,6 +295,7 @@ def add_washout_baseline_for_user(
     subject is authoritative, so the caller only ever touches their own tracker.
     """
     del user_id
+    require_biometric_choice(caller)
     return add_washout_baseline(req, caller, store)
 
 
@@ -305,13 +317,14 @@ def washout_remaining_for_user(
 
 @router.post("/washout/peak")
 def set_washout_peak(
+    req: WashoutPeakRequest,
     user_id: str = Depends(get_current_user_id),
-    peak_evs: _Peak = 70.0,
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
     """Set the reference peak on the authenticated account’s durable tracker."""
-    store.set_peak(user_id, peak_evs)
-    return {"status": "ok", "peak_evs": peak_evs}
+    with score_write(user_id, True):
+        store.set_peak(user_id, req.peak_evs)
+    return {"status": "ok", "peak_evs": req.peak_evs}
 
 
 @router.post("/washout/baseline")
@@ -321,8 +334,9 @@ def add_washout_baseline(
     store: WashoutStore = Depends(_washout_store),
 ) -> Any:
     """Record an observation and return the fitted half-life in hours when available."""
-    store.record_baseline(user_id, req.measured_effect, req.hours_since_session)
-    hl = store.half_life(user_id)
+    with score_write(user_id, True):
+        store.record_baseline(user_id, req.measured_effect, req.hours_since_session)
+        hl = store.half_life(user_id)
     return {"half_life_hours": round(hl, 1) if hl else None}
 
 

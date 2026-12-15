@@ -231,3 +231,14 @@ def erase_user_data(user_id: str) -> int:
             if entries is not None:
                 removed += len(entries) or 1
     return removed
+
+
+def forget_scores(user_id: str) -> int:
+    """Strip EVS fields without losing the caller's session settings."""
+    removed = 0
+    with _LOCK:
+        for entry in _v3_sessions_by_user.get(user_id, ()):
+            removed += int("evs_score" in entry or "evs_grade" in entry)
+            entry.pop("evs_score", None)
+            entry.pop("evs_grade", None)
+    return removed

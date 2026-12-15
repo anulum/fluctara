@@ -10,7 +10,7 @@
 import json
 import math
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 from uuid import uuid4
 
@@ -174,8 +174,11 @@ def test_missing_and_revoked(operator: TestClient) -> None:
 
 
 @pytest.mark.parametrize("mechanism", ["laplace", "gaussian"])
-def test_private_releases(client: TestClient, mechanism: str) -> None:
+def test_private_releases(
+    client: TestClient, mechanism: str, grant_biometrics: Callable[[str], None]
+) -> None:
     """Check authenticated stateless releases independently of operator access."""
+    grant_biometrics("test_user")
     body = {"mechanism": mechanism, "epsilon": 4}
     release = client.post(_BASE + "/aggregate", json={**body, "updates": [_UPDATE]}).json()
     assert release["protocol_id"] == "focus" and math.isfinite(release["parameters"]["rate"])

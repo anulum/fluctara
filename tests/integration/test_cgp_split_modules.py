@@ -26,7 +26,7 @@ regression suite for the refactor.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -372,8 +372,9 @@ def test_coach_debrief_unknown_session_returns_404_shape() -> None:
     assert r.status_code == 404
 
 
-def test_coach_roundtrip_start_message_debrief() -> None:
+def test_coach_roundtrip_start_message_debrief(grant_biometrics: Callable[[str], None]) -> None:
     """A coaching session can be started, messaged and debriefed."""
+    grant_biometrics("test")
     c = _client()
     started = c.post(
         "/api/v1/coach/start",

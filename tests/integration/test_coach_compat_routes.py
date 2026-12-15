@@ -15,6 +15,7 @@ path or body naming another account is refused with 403 (see ``TestAccountBindin
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -30,11 +31,10 @@ USER = "test_user"
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the routes; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.coachcompat.v2_routes.require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Record real choices for the coach accounts submitting scores."""
+    grant_biometrics(USER)
+    grant_biometrics("alice")
 
 
 @pytest.fixture(scope="module")

@@ -19,7 +19,7 @@ dose (atomic ``_mutate``); and the stored row shape is pinned.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -61,7 +61,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(grant_biometrics: Callable[[str], None]) -> Iterator[None]:
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
@@ -70,6 +70,10 @@ def _fresh_db() -> Iterator[None]:
 def _as(uid: str) -> TestClient:
     client = TestClient(_app)
     client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    response = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert response.status_code == 200
     return client
 
 

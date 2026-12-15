@@ -25,6 +25,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.privacy.score_retention import score_write
 
 MAX_ACTIVE_SESSIONS = 1024
 MAX_ACTIVE_SESSIONS_PER_OWNER = 8
@@ -134,6 +136,7 @@ class CouplingSession:
     protocol: CognitiveProtocol
     started_at: datetime
     owner_id: str | None = None
+    from_iaf: bool = False
     current_phase_index: int = 0
     elapsed_seconds: float = 0.0
     current_parameters: CouplingParameters | None = None
@@ -496,6 +499,17 @@ class ThetaGammaCouplingManager:
         """Return serialised descriptors for every registered cognitive protocol."""
         return [protocol.to_dict() for protocol in PROTOCOL_REGISTRY.values()]
 
+    def forget_iaf(self, owner_id: str) -> int:
+        """Retire the caller's sessions with IAF-derived coupling parameters."""
+        ids = [
+            key
+            for key, s in self.active_sessions.copy().items()
+            if s.owner_id == owner_id and s.from_iaf
+        ]
+        for key in ids:
+            self.active_sessions.pop(key, None)
+        return len(ids)
+
     def create_session(
         self,
         target: CognitiveTarget,
@@ -532,6 +546,7 @@ class ThetaGammaCouplingManager:
             started_at=datetime.now(UTC),
             owner_id=owner_id,
             current_parameters=current_params,
+            from_iaf=iaf_hz is not None,
         )
         self.active_sessions[session_id] = session
         return session
@@ -885,7 +900,9 @@ async def get_theta_gamma_protocol_for_goal(target: str) -> dict[str, Any]:
 
 
 @theta_gamma_router.post("/personalize", summary="Personalise protocol for IAF")
-async def personalise_theta_gamma_protocol(request: ThetaGammaTargetRequest) -> dict[str, Any]:
+async def personalise_theta_gamma_protocol(
+    request: ThetaGammaTargetRequest, user_id: str = Depends(get_current_user_id)
+) -> dict[str, Any]:
     """Personalise a target protocol's frequencies for the caller's IAF."""
     try:
         target = CognitiveTarget(request.target)
@@ -894,6 +911,7 @@ async def personalise_theta_gamma_protocol(request: ThetaGammaTargetRequest) -> 
             status_code=400,
             detail=f"Invalid target. Valid targets: {[t.value for t in CognitiveTarget]}",
         ) from exc
+    require_biometric_choice(user_id)
     return theta_gamma_service.personalise_for_iaf(target, request.iaf_hz)
 
 
@@ -911,7 +929,8 @@ async def start_theta_gamma_session(
             detail=f"Invalid target. Valid targets: {[t.value for t in CognitiveTarget]}",
         ) from exc
     try:
-        return theta_gamma_service.start_session(target, request.iaf_hz, owner_id=user_id)
+        with score_write(user_id, True):
+            return theta_gamma_service.start_session(target, request.iaf_hz, owner_id=user_id)
     except SessionCapacityError as exc:
         raise HTTPException(
             status_code=429,

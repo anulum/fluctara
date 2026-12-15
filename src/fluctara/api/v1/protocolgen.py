@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.api.v1.deps import ListLimit, get_current_user_id
 from fluctara.db.deps import get_db
+from fluctara.privacy.score_retention import score_write
 from fluctara.protocolgen.blueprints import BlueprintGenerator, InvalidDuration
 
 router = APIRouter(prefix="/api/v1/protocolgen", tags=["protocolgen"])
@@ -172,16 +173,17 @@ def record_outcome(
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
     """Save a report for the caller. An unavailable blueprint gives the goal unknown."""
-    rec = suite.record_outcome(
-        req.blueprint_id,
-        user_id,
-        req.completed,
-        req.self_report_score,
-        req.evs_score,
-        req.duration_actual,
-        req.notes,
-        owner=user_id,
-    )
+    with score_write(user_id, req.evs_score is not None):
+        rec = suite.record_outcome(
+            req.blueprint_id,
+            user_id,
+            req.completed,
+            req.self_report_score,
+            req.evs_score,
+            req.duration_actual,
+            req.notes,
+            owner=user_id,
+        )
     return asdict(rec)
 
 

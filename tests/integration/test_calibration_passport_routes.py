@@ -66,6 +66,10 @@ def _as(user_id: str, *, personalise: bool = True) -> TestClient:
             "/api/v1/privacy/consent", json={"purpose": "PUR-PERSONALISE", "granted": True}
         )
         assert granted.status_code == 200, granted.text
+        response = client.post(
+            "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+        )
+        assert response.status_code == 200
     return client
 
 
@@ -166,3 +170,23 @@ def test_privacy_erasure_removes_the_passport() -> None:
             RightsOperation.ERASURE, "alice-passport", "job-erase"
         )
     assert alice.get(API).json() == {"passport": None}
+
+
+@pytest.mark.parametrize("replace_before_withdrawal", [True, False])
+def test_withdrawal_invalidates_iaf_replays(replace_before_withdrawal: bool) -> None:
+    """A regrant cannot replay an old IAF, even if the latest revision had none."""
+    client = _as("passport-replay")
+    saved = _body("old-alpha", 0, iaf=_iaf())
+    assert client.post(API, json=saved).status_code == 200
+    replacement = _body("clear-alpha", 1, iaf=None)
+    if replace_before_withdrawal:
+        assert client.post(API, json=replacement).status_code == 200
+    consent = "/api/v1/privacy/consent"
+    assert client.post(consent + "/withdraw/PUR-BIOMETRIC").json()["withdrawn"]
+    assert (
+        client.post(consent, json={"purpose": "PUR-BIOMETRIC", "granted": True}).status_code == 200
+    )
+    assert client.post(API, json=saved).status_code == 409
+    if replace_before_withdrawal:
+        assert client.post(API, json=replacement).status_code == 200
+    assert client.get(API).json()["passport"]["components"]["iaf"] is None

@@ -31,7 +31,7 @@ file pins the HTTP route contract.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -476,7 +476,10 @@ class TestDpAggregate:
         {"protocol_id": "p1", "parameters": {"a": 0.4}, "evs_score": 0.5},
     ]
 
-    def test_laplace_release_tracks_the_clipped_uniform_mean(self, app: FastAPI) -> None:
+    def test_laplace_release_tracks_the_clipped_uniform_mean(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/aggregate",
@@ -494,7 +497,10 @@ class TestDpAggregate:
         assert abs(body["avg_evs"] - 0.5) < 40.0 * b
         assert 0.0 <= body["avg_evs"] <= 1.0
 
-    def test_gaussian_release_tracks_the_clipped_uniform_mean(self, app: FastAPI) -> None:
+    def test_gaussian_release_tracks_the_clipped_uniform_mean(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/aggregate",
@@ -506,9 +512,12 @@ class TestDpAggregate:
         assert abs(body["parameters"]["a"] - 0.3) < 8.0 * sigma
         assert body["mechanism"] == "gaussian"
 
-    def test_clipping_bounds_a_hostile_update(self, app: FastAPI) -> None:
+    def test_clipping_bounds_a_hostile_update(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
         # A 1e9 parameter must not drag the release beyond the clip ball:
         # each clipped vector has |a| <= 1, so the mean lies in [-1, 1].
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/aggregate",

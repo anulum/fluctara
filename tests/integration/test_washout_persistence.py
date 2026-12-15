@@ -18,7 +18,7 @@ not a lost-update-prone load-then-store); and the stored row shape is pinned.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -59,7 +59,7 @@ _app.dependency_overrides[get_db] = _override_get_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db() -> Iterator[None]:
+def _fresh_db(grant_biometrics: Callable[[str], None]) -> Iterator[None]:
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     yield
@@ -68,6 +68,10 @@ def _fresh_db() -> Iterator[None]:
 def _as(uid: str) -> TestClient:
     client = TestClient(_app)
     client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
+    response = client.post(
+        "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
+    )
+    assert response.status_code == 200
     return client
 
 
@@ -100,7 +104,7 @@ class TestStoreRoundTrip:
 class TestRestartSurvival:
     def test_decay_curve_survives_a_restart(self) -> None:
         client = _as("wash_alice")
-        assert client.post(f"{_BASE}/peak?peak_evs=80").status_code == 200
+        assert client.post(f"{_BASE}/peak", json={"peak_evs": 80}).status_code == 200
         for effect, hours in ((60.0, 2.0), (40.0, 6.0)):
             client.post(
                 f"{_BASE}/baseline",
@@ -117,7 +121,7 @@ class TestRestartSurvival:
 
     def test_half_life_is_reported_after_restart(self) -> None:
         client = _as("wash_hl")
-        client.post(f"{_BASE}/peak?peak_evs=100")
+        client.post(f"{_BASE}/peak", json={"peak_evs": 100})
         client.post(f"{_BASE}/baseline", json={"measured_effect": 70.0, "hours_since_session": 3.0})
         hl = (
             _as("wash_hl")
@@ -130,7 +134,7 @@ class TestRestartSurvival:
 class TestOwnerIsolation:
     def test_foreign_read_sees_own_empty(self) -> None:
         alice = _as("iso_a")
-        alice.post(f"{_BASE}/iso_a/peak?peak_evs=80")
+        alice.post(f"{_BASE}/iso_a/peak", json={"peak_evs": 80})
         alice.post(
             f"{_BASE}/iso_a/baseline", json={"measured_effect": 50.0, "hours_since_session": 2.0}
         )
@@ -139,14 +143,14 @@ class TestOwnerIsolation:
         assert bob["effect_remaining"] == 0.0
 
     def test_foreign_write_lands_in_callers_own_tracker(self) -> None:
-        _as("iso2_a").post(f"{_BASE}/iso2_a/peak?peak_evs=80")
+        _as("iso2_a").post(f"{_BASE}/iso2_a/peak", json={"peak_evs": 80})
         # Bob writes a wild peak naming alice — it lands in bob's row, not alice's.
-        _as("iso2_b").post(f"{_BASE}/iso2_a/peak?peak_evs=999")
+        _as("iso2_b").post(f"{_BASE}/iso2_a/peak", json={"peak_evs": 999})
         assert _rows()[("tracker", "iso2_b")] == "iso2_b"
         assert _rows()[("tracker", "iso2_a")] == "iso2_a"
 
     def test_row_carries_the_owner(self) -> None:
-        _as("iso_row").post(f"{_BASE}/peak?peak_evs=70")
+        _as("iso_row").post(f"{_BASE}/peak", json={"peak_evs": 70})
         assert _rows() == {("tracker", "iso_row"): "iso_row"}
 
 

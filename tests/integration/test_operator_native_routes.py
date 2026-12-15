@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi import FastAPI
@@ -114,10 +114,11 @@ def test_shared_state_requires_verified_operator(
 
 
 def test_operator_rotation_is_live_and_stateless_surfaces_remain_authenticated(
-    operator_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    grant_biometrics: Callable[[str], None], operator_app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A signed operator loses access immediately; stateless DP/catalogue remain usable."""
     uid = "approved-native-operator"
+    grant_biometrics(uid)
     with TestClient(operator_app) as client:
         client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
         monkeypatch.delenv("FLUCTARA_OPERATOR_USERS", raising=False)

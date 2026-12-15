@@ -125,10 +125,13 @@ def coach_message(
 
 
 @coach_router.post("/{session_id}/debrief")
-async def coach_debrief(session_id: str, req: DebriefRequest) -> Any:
+async def coach_debrief(
+    session_id: str, req: DebriefRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
     # No owner gate: the debrief is computed purely from the caller's own request
     # metrics and echoes back the path session_id — it reads no stored session
     # state, so there is nothing another tenant's session could expose here.
+    require_biometric_choice(user_id)
     debrief = _get_coach().generate_debrief(
         session_id,
         req.evs_avg,

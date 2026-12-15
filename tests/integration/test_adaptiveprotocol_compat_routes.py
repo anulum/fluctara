@@ -22,7 +22,7 @@ test — the fresh-profile assertions would otherwise read a previous run's rows
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -76,8 +76,11 @@ def client() -> TestClient:
     return c
 
 
-def test_adaptive_profile_record_and_optimize_flow(client: TestClient) -> None:
+def test_adaptive_profile_record_and_optimize_flow(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Profile, three recorded sessions, insights, optimisation and recommendations."""
+    grant_biometrics("test_user")
     profile = client.get("/api/v2/phase14/adaptive/profile/adaptive_user")
     assert profile.status_code == 200
     assert profile.json()["profile"]["response_pattern"] == "multimodal"

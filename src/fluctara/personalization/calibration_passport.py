@@ -181,7 +181,8 @@ class CalibrationPassportService(PersistentEngineMixin):
             user_id=owner_id,
             create_default=create,
         )
-        assert record is not None  # create_default always yields a record
+        if record is None:
+            raise CalibrationPassportConflictError("passport write produced no revision")
         return self._passport(record["results"][request.idempotency_key])
 
     def record_measured(
@@ -241,30 +242,42 @@ class CalibrationPassportService(PersistentEngineMixin):
             user_id=owner_id,
             create_default=create,
         )
-        assert record is not None  # create_default always yields a record
+        if record is None:
+            raise CalibrationPassportConflictError("passport write produced no revision")
         return self._passport(record["passport"])
 
     def forget_measured(
         self, owner_id: str, now: datetime | None = None
     ) -> CalibrationPassport | None:
-        """Drop the server-measured components after ``PUR-BIOMETRIC`` is withdrawn.
+        """Drop every IAF and the server-measured components after ``PUR-BIOMETRIC`` is withdrawn.
 
-        Writes a new revision without the measured alpha frequency and breathing rate,
-        keeping every other component. Returns that revision, or ``None`` when the
-        account had no passport or no measured component.
+        Writes a new revision without IAF and measured breathing rate,
+        keeping every other component. Expire request and response pairs containing
+        withdrawn anchors even if the latest revision no longer contains one.
+        Return the surviving passport when anything changed, otherwise ``None``.
         """
 
         recorded_at = datetime.now(UTC) if now is None else now
-        changed: list[CalibrationPassport] = []
 
         def revise(record: dict[str, Any]) -> dict[str, Any] | None:
+            results = record.get("results", {})
+            expired = []
+            for key, result in results.items():
+                anchors = self._passport(result).components
+                if anchors.iaf is not None or anchors.server_only():
+                    expired.append(key)
+            for key in expired:
+                del results[key]
+                record["inputs"].pop(key, None)
             stored = record.get("passport")
             if stored is None:
                 return None
             current = self._passport(stored)
             measured = current.components.server_only()
+            if current.components.iaf is not None:
+                measured["iaf"] = current.components.iaf
             if not measured:
-                return None
+                return record if expired else None
             components = current.components.model_copy(update=dict.fromkeys(measured))
             revision = current.revision + 1
             passport = CalibrationPassport(
@@ -275,11 +288,10 @@ class CalibrationPassportService(PersistentEngineMixin):
                 calibrated_anchors=measured_anchors(components),
             )
             record["passport"] = passport.model_dump(mode="json", by_alias=True)
-            changed.append(passport)
             return record
 
-        self._mutate("passport", self._owner_key(owner_id), revise, user_id=owner_id)
-        return changed[0] if changed else None
+        updated = self._mutate("passport", self._owner_key(owner_id), revise, user_id=owner_id)
+        return self._passport(updated["passport"]) if updated else None
 
     @staticmethod
     def _check_measurement_times(components: CalibrationComponents, now: datetime) -> None:
@@ -312,7 +324,7 @@ class CalibrationPassportService(PersistentEngineMixin):
 
 
 def forget_measured_anchors(user_id: str, db: Session) -> int:
-    """Drop the passport's server-measured anchors; 1 when a new revision was written."""
+    """Drop all IAF and server-measured anchors; 1 when a new revision was written."""
     return int(CalibrationPassportService(db).forget_measured(user_id) is not None)
 
 

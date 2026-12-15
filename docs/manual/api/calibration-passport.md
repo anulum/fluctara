@@ -41,9 +41,12 @@ may carry such a component forward unchanged from the current revision; introduc
   still stores its optimum as the breath pacer's resonance frequency, but it is not a measured anchor; without them
   the sweep reports its optimum and keeps nothing.
 
+Saving a revision containing any IAF, including a manual value or population estimate,
+requires `PUR-BIOMETRIC` as well as `PUR-PERSONALISE`. Withdrawal removes IAF regardless of origin.
+
 Both sources are biometric. `PUR-BIOMETRIC` follows the retention profile `RET-BIOMETRIC` (owner decision
 2026-11-19: delete without undue delay after withdrawal, session end or account closure): withdrawing it writes a new
-revision without the measured alpha frequency and breathing rate and keeps every other component, and later
+revision without IAF and measured breathing rate and keeps every other component, and later
 measurements are refused until the choice is granted again.
 
 ## Custody

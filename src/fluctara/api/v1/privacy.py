@@ -40,6 +40,7 @@ from fluctara.privacy.rights import (
     RightsJobStore,
     RightsOperation,
 )
+from fluctara.privacy.score_retention import score_write
 from fluctara.privacy.suite import AnonymizationLevel
 
 router = APIRouter(prefix="/api/v1/privacy", tags=["privacy"])
@@ -560,36 +561,37 @@ def rectify_profile(
     }
     if any(values.get(field_name) is None for field_name in non_nullable & values.keys()):
         raise HTTPException(422, "Safety flags cannot be null")
-    profile = db.scalar(select(Profile).where(Profile.user_id == user_id))
-    if profile is None:
-        raise HTTPException(404, "Profile not found")
-    job = coordinator.create_job(
-        user_id,
-        RightsOperation.RECTIFICATION,
-        req.idempotency_key,
-    )
-    before = {field_name: getattr(profile, field_name) for field_name in values}
-    try:
-        coordinator.store.record_rectification_evidence(
+    with score_write(user_id, values.get("iaf_hz") is not None):
+        profile = db.scalar(select(Profile).where(Profile.user_id == user_id))
+        if profile is None:
+            raise HTTPException(404, "Profile not found")
+        job = coordinator.create_job(
             user_id,
-            job["job_id"],
-            before,
-            values,
+            RightsOperation.RECTIFICATION,
+            req.idempotency_key,
         )
-    except ValueError as exc:
-        raise HTTPException(409, "Idempotency key is bound to another rectification") from exc
-    for field_name, value in values.items():
-        setattr(profile, field_name, value)
-    try:
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    return {
-        "job": job,
-        "rectified_fields": sorted(values),
-        **run_owned_job(user_id, job["job_id"], coordinator),
-    }
+        before = {field_name: getattr(profile, field_name) for field_name in values}
+        try:
+            coordinator.store.record_rectification_evidence(
+                user_id,
+                job["job_id"],
+                before,
+                values,
+            )
+        except ValueError as exc:
+            raise HTTPException(409, "Idempotency key is bound to another rectification") from exc
+        for field_name, value in values.items():
+            setattr(profile, field_name, value)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        return {
+            "job": job,
+            "rectified_fields": sorted(values),
+            **run_owned_job(user_id, job["job_id"], coordinator),
+        }
 
 
 @router.post("/anonymize")

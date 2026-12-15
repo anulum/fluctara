@@ -87,8 +87,9 @@ def test_personalize_default() -> None:
     assert len(data["phases"]) == 3
 
 
-def test_personalize_with_profile() -> None:
+def test_personalize_with_profile(grant_biometrics: Callable[[str], None]) -> None:
     """Verify that sleep parameters reflect both the supplied IAF and dosha."""
+    grant_biometrics("test")
     client = _fresh_client()
     resp = client.post(
         "/api/v1/personalization/personalize",
@@ -251,8 +252,9 @@ def test_recommend_starter_defaults_without_profile() -> None:
     }
 
 
-def test_recommend_derives_from_stored_profile() -> None:
+def test_recommend_derives_from_stored_profile(grant_biometrics: Callable[[str], None]) -> None:
     """Check sleep timing, IAF scaling and the source of each recommendation."""
+    grant_biometrics("test")
     client = _fresh_client()
     saved = client.patch(
         "/api/v1/personalization/profile",

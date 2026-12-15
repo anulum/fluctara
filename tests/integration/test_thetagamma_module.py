@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC
 
 import pytest
@@ -45,6 +46,13 @@ def client() -> TestClient:
     c = TestClient(create_app())
     c.headers.update(_headers("theta_gamma_test"))
     return c
+
+
+@pytest.fixture(autouse=True)
+def _theta_choice(grant_biometrics: Callable[[str], None]) -> None:
+    """Authorize the caller whose IAF drives the frequency adjustments."""
+    grant_biometrics("theta_gamma_test")
+    grant_biometrics("theta_gamma_other")
 
 
 def test_theta_gamma_protocols_lists_catalogue(client: TestClient) -> None:

@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.privacy.score_retention import score_write
 
 from .catalogues import _GOALS, _band_for_hz
 from .models import V3RecordSessionRequest
@@ -54,9 +55,12 @@ def coach_v3_record(
         "closed_loop_adaptations": req.closed_loop_adaptations,
         "recorded_at": _now_iso(),
     }
-    with _LOCK:
+    with score_write(user_id, True), _LOCK:
         total = _append_bounded(_v3_sessions_by_user, user_id, entry)
-        has_fingerprint = total >= _MIN_SESSIONS_FOR_FINGERPRINT
+        has_fingerprint = (
+            sum("evs_score" in s for s in _v3_sessions_by_user[user_id])
+            >= _MIN_SESSIONS_FOR_FINGERPRINT
+        )
     return {
         "status": "recorded",
         "total_sessions": total,
@@ -101,7 +105,7 @@ def coach_v3_recommend(
 def coach_v3_fingerprint(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return the caller's best band and mean EVS once enough sessions are recorded."""
     with _LOCK:
-        sessions = list(_v3_sessions_by_user.get(user_id, ()))
+        sessions = [dict(s) for s in _v3_sessions_by_user.get(user_id, ()) if "evs_score" in s]
     if len(sessions) < _MIN_SESSIONS_FOR_FINGERPRINT:
         return {
             "status": "insufficient_data",
@@ -135,7 +139,7 @@ def coach_v3_fingerprint(user_id: str = Depends(get_current_user_id)) -> dict[st
 def coach_v3_insights(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return rule-based insights from the caller's five most recent EVS scores."""
     with _LOCK:
-        sessions = list(_v3_sessions_by_user.get(user_id, ()))
+        sessions = [dict(s) for s in _v3_sessions_by_user.get(user_id, ()) if "evs_score" in s]
     if not sessions:
         insights = ["No sessions recorded yet."]
     else:
@@ -189,14 +193,15 @@ def coach_v3_plan(goal: str = Query("general")) -> dict[str, Any]:
 def coach_v3_state(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Return the caller's session count, last session, mean EVS and responsiveness."""
     with _LOCK:
-        sessions = list(_v3_sessions_by_user.get(user_id, ()))
-    total = len(sessions)
-    last = sessions[-1] if sessions else None
-    mean_evs = sum(float(s.get("evs_score", 0.0)) for s in sessions) / total if total else 0.0
+        sessions = _v3_sessions_by_user.get(user_id, [])
+        total = len(sessions)
+        last = dict(sessions[-1]) if sessions else None
+        scores = [float(s["evs_score"]) for s in sessions if "evs_score" in s]
+    mean_evs = sum(scores) / len(scores) if scores else 0.0
     responsiveness = round(1.0 / (1.0 + math.exp(-(mean_evs - 50.0) / 20.0)), 3)
     return {
         "total_sessions": total,
-        "has_fingerprint": total >= _MIN_SESSIONS_FOR_FINGERPRINT,
+        "has_fingerprint": len(scores) >= _MIN_SESSIONS_FOR_FINGERPRINT,
         "last_session": last,
         "mean_evs": round(mean_evs, 2),
         "responsiveness": responsiveness,

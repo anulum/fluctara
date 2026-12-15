@@ -17,7 +17,7 @@ concurrent partial updates merge atomically — every PATCH survives.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -77,7 +77,8 @@ def _fresh_store() -> UserPersonalizationStore:
 
 
 class TestRestartSurvival:
-    def test_profile_survives_restart(self) -> None:
+    def test_profile_survives_restart(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("pp_alice")
         client = _as("pp_alice")
         saved = client.patch(
             f"{_BASE}/profile",

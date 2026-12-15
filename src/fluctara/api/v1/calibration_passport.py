@@ -42,6 +42,7 @@ from fluctara.personalization.calibration_passport import (
 )
 from fluctara.privacy.registry import ProcessingAction
 from fluctara.privacy.rights import RightsJobStore
+from fluctara.privacy.score_retention import score_write
 
 router = APIRouter(prefix="/api/v1/calibration", tags=["calibration"])
 
@@ -84,7 +85,8 @@ def record_calibration_passport(
         return True
 
     try:
-        return service.record(user_id, request, display_profile_exists=owns_display)
+        with score_write(user_id, request.components.iaf is not None):
+            return service.record(user_id, request, display_profile_exists=owns_display)
     except CalibrationReferenceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except CalibrationPassportConflictError as exc:

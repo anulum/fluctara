@@ -131,8 +131,11 @@ as a compatibility label. Use the shorter paths for new integrations.
 
 **POST** `/api/v1/discovery/washout/peak`
 
-Set a finite, nonnegative `peak_evs` query value. The default is 70.
-For example, set `peak_evs=80` before recording the observations below.
+EVS dose, reproducibility, washout peak and baseline submissions require `PUR-BIOMETRIC`.
+Withdrawal clears the dose model and washout history for the signed-in account.
+
+Send a finite, nonnegative peak in the JSON request body, for example `{"peak_evs": 80}`.
+Both paths require this body. Keep measurements out of URLs and access logs.
 
 **POST** `/api/v1/discovery/washout/baseline`
 

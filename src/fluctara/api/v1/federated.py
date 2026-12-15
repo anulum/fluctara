@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from fluctara import dp
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.db.deps import get_db
 from fluctara.federated.aggregation import aggregate_protocol_updates
 from fluctara.federated.refusals import FederatedRefusal, FederatedUpdateShapeError
@@ -173,7 +174,9 @@ class PrivateStatRequest(_FederatedRequest):
 
 
 @router.post("/aggregate")
-def aggregate_updates(req: GlobalSyncRequest) -> JSONResponse:
+def aggregate_updates(
+    req: GlobalSyncRequest, user_id: str = Depends(get_current_user_id)
+) -> JSONResponse:
     """Aggregate local protocol updates into one differentially private release.
 
     DP-FedAvg: clip each update to ``clip_norm``, average uniformly, add
@@ -187,6 +190,8 @@ def aggregate_updates(req: GlobalSyncRequest) -> JSONResponse:
         sensitivity = (2 * req.clip_norm + 1) / len(req.updates)
         if not math.isfinite(sensitivity / req.epsilon):
             raise HTTPException(400, "Noise scale is outside the supported range")
+    if req.updates:
+        require_biometric_choice(user_id)
     with _release_errors():
         result = aggregate_protocol_updates(
             [u.model_dump() for u in req.updates],

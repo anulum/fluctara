@@ -10,7 +10,8 @@
 The scan walks every registered router, every query parameter and every field of the request
 body models, nested models included. A field is a reading when:
 
-* its name matches :data:`fluctara.privacy.biometric_routes.BIOMETRIC_FIELD`;
+* its name matches :data:`fluctara.privacy.biometric_routes.BIOMETRIC_FIELD` or names
+  an EVS, alpha frequency or measured washout value;
 * it holds a number, or a list of numbers or models, and its name is a generic reading name
   (:data:`~fluctara.privacy.biometric_routes.READING_NAME`), or declares a body quantity
   (:data:`~fluctara.privacy.biometric_routes.PHYSIOLOGICAL_QUANTITIES`) or a unit only body
@@ -149,6 +150,13 @@ def _reads(name: str, info: FieldInfo) -> bool:
     that declares neither counts too, until its operation is classified.
     """
     annotation = info.annotation
+    tokens = set(name.casefold().split("_"))
+    if tokens & {"evs", "iaf"} or name in {
+        "individual_alpha_freq",
+        "alpha_peak",
+        "measured_effect",
+    }:
+        return True
     if BIOMETRIC_FIELD.match(name):
         return True
     if _holds_numbers_or_models(annotation) and (
@@ -416,7 +424,7 @@ def test_a_direct_purpose_check_counts_as_the_gate() -> None:
     """The passport's EEG measurement checks ``PUR-BIOMETRIC`` without the shared wrapper."""
     endpoint = ROUTES[("POST", "/api/v1/calibration/passport/iaf-from-eeg")].endpoint
     assert _references_gate(endpoint)
-    assert not _references_gate(ROUTES[("POST", "/api/v1/calibration/passport")].endpoint)
+    assert _references_gate(ROUTES[("POST", "/api/v1/calibration/passport")].endpoint)
 
 
 @pytest.mark.parametrize(

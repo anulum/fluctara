@@ -783,6 +783,22 @@ def test_restriction_kind_is_controlled(privacy_app: Any) -> None:
     assert response.status_code == 422
 
 
+def test_iaf_rectification_preserves_safety_on_withdrawal(privacy_app: Any) -> None:
+    """A profile correction cannot reintroduce an alpha anchor without consent."""
+    owner = _client(privacy_app, _seed_user_with_profile(has_pacemaker=True))
+    endpoint = "/api/v1/privacy/rectification/profile"
+    correction = {"idempotency_key": "alpha-correction", "iaf_hz": 10.25}
+    assert owner.patch(endpoint, json=correction).status_code == 403
+    choice = "/api/v1/privacy/consent"
+    assert owner.post(choice, json={"purpose": "PUR-BIOMETRIC", "granted": True}).status_code == 200
+    assert owner.patch(endpoint, json=correction).status_code == 200
+    assert owner.post(choice + "/withdraw/PUR-BIOMETRIC").json()["withdrawn"]
+    export = owner.get("/api/v1/privacy/export?idempotency_key=withdrawn-alpha").json()
+    profile = export["artifacts"]["CMP-ORM"]["profiles"][0]
+    assert profile.get("iaf_hz") is None
+    assert profile["has_pacemaker"] is True
+
+
 def test_rectification_updates_only_the_authenticated_subject_profile(privacy_app: Any) -> None:
     owner_id = _seed_user_with_profile(birth_lat=47.3, has_pacemaker=False)
     owner = _client(privacy_app, owner_id)

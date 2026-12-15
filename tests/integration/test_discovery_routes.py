@@ -32,9 +32,11 @@ def _isolated_discovery_db(tmp_path_factory: pytest.TempPathFactory) -> Iterator
 
 
 @pytest.fixture
-def owner(client: TestClient) -> TestClient:
+def owner(client: TestClient, grant_biometrics: Callable[[str], None]) -> TestClient:
     """Use a fresh authenticated subject for every stateful scenario."""
-    token = create_token(str(uuid4()), get_auth_secret())
+    uid = str(uuid4())
+    grant_biometrics(uid)
+    token = create_token(uid, get_auth_secret())
     client.headers["Authorization"] = f"Bearer {token}"
     return client
 
@@ -79,8 +81,9 @@ def test_readiness_defaults(client: TestClient) -> None:
 # --- Reproducibility endpoint ---
 
 
-def test_reproducibility(client: TestClient) -> None:
+def test_reproducibility(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
     """Classify a tightly grouped series without recommending rotation."""
+    grant_biometrics("test_user")
     r = client.post(
         "/api/v1/discovery/reproducibility",
         json={"evs_scores": [70, 72, 68, 71, 69]},
@@ -93,8 +96,9 @@ def test_reproducibility(client: TestClient) -> None:
     assert data["should_rotate"] is False
 
 
-def test_reproducibility_low(client: TestClient) -> None:
+def test_reproducibility_low(client: TestClient, grant_biometrics: Callable[[str], None]) -> None:
     """Recommend rotation for a widely dispersed series."""
+    grant_biometrics("test_user")
     r = client.post(
         "/api/v1/discovery/reproducibility",
         json={"evs_scores": [20, 80, 15, 85, 30]},
@@ -181,7 +185,7 @@ def test_dose_population_prior_timing_without_observations_is_not_a_recommendati
 
 def test_washout_flow(owner: TestClient) -> None:
     """Fit decay from two baselines and query a later projection."""
-    r = owner.post("/api/v1/discovery/washout/peak?peak_evs=80")
+    r = owner.post("/api/v1/discovery/washout/peak", json={"peak_evs": 80})
     assert r.status_code == 200
 
     r = owner.post(
@@ -244,14 +248,16 @@ def test_discovery_choice_lifecycle(
 def test_washout_rejects_invalid_inputs(owner: TestClient, suffix: str) -> None:
     """Refuse bad input before it corrupts the authenticated owner's fitted curve."""
     url = "/api/v1/discovery/washout" + suffix
-    assert owner.post(url + "/peak?peak_evs=80").status_code == 200
+    assert owner.post(url + "/peak", json={"peak_evs": 80}).status_code == 200
     for effect, hours in [(40, 2.0), (20, 4.0)]:
         response = owner.post(
             url + "/baseline", json={"measured_effect": effect, "hours_since_session": hours}
         )
         assert response.status_code == 200
     assert response.json() == {"half_life_hours": 2.0}
+    assert owner.post(url + "/peak", params={"peak_evs": 40}).status_code == 422
     for value in ("-1", "nan", "inf", "-inf"):
+        assert owner.post(url + "/peak", json={"peak_evs": value}).status_code == 422
         assert owner.post(url + "/peak", params={"peak_evs": value}).status_code == 422
         assert owner.get(url + "/remaining", params={"hours_since": value}).status_code == 422
     for effect, hours in [(-1, 2), (10, -1), (10, 1e300)]:
