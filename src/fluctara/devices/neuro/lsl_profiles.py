@@ -35,6 +35,7 @@ from __future__ import annotations
 import html
 import math
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from fluctara.config import local_hardware_transports_enabled
@@ -48,8 +49,6 @@ MAX_XML_DEPTH = 16
 MIN_CLOCK_UNCERTAINTY_NS = 1_000_000
 
 _XML_DECL_RE = re.compile(r"^\s*<\?xml\b[^?]*\?>", re.IGNORECASE)
-_XML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-_XML_TOKEN_RE = re.compile(r"(<[^>]*>)|([^<]+)")
 _XML_TAG_RE = re.compile(r"^<(/?)([A-Za-z_][\w:.-]*)(?:\s+[^<>]*?)?\s*(/?)>$", re.DOTALL)
 
 
@@ -542,6 +541,41 @@ def validate_lsl_channel_unit_dimension(
         )
 
 
+def _strip_xml_comments(text: str) -> str:
+    """Remove every ``<!-- … -->`` comment in one pass; an unclosed comment is refused."""
+    parts: list[str] = []
+    position = 0
+    while True:
+        start = text.find("<!--", position)
+        if start < 0:
+            parts.append(text[position:])
+            return "".join(parts)
+        end = text.find("-->", start + 4)
+        if end < 0:
+            raise ValueError("LSL XML payload contains an unclosed comment")
+        parts.append(text[position:start])
+        position = end + 3
+
+
+def _xml_tokens(text: str) -> Iterator[tuple[str, None] | tuple[None, str]]:
+    """Yield ``(tag, None)`` and ``(None, character data)`` tokens in one pass.
+
+    A ``<`` with no closing ``>`` is yielded as a tag token running to the end of the text,
+    which the tag pattern then refuses as malformed.
+    """
+    position, length = 0, len(text)
+    while position < length:
+        if text[position] == "<":
+            end = text.find(">", position + 1)
+            stop = length if end < 0 else end + 1
+            yield text[position:stop], None
+        else:
+            next_tag = text.find("<", position)
+            stop = length if next_tag < 0 else next_tag
+            yield None, text[position:stop]
+        position = stop
+
+
 def _parse_bounded_xml(xml_text: str) -> _XmlNode:
     """Parse an LSL header XML string with strict byte, depth, and DTD/entity bounds."""
     if len(xml_text.encode("utf-8")) > MAX_LSL_XML_BYTES:
@@ -550,15 +584,12 @@ def _parse_bounded_xml(xml_text: str) -> _XmlNode:
     if "<!doctype" in lower or "<!entity" in lower:
         raise ValueError("LSL XML payload must not contain DOCTYPE or ENTITY declarations")
     cleaned = _XML_DECL_RE.sub("", xml_text, count=1)
-    cleaned = _XML_COMMENT_RE.sub("", cleaned)
-    if "<!--" in cleaned:
-        raise ValueError("LSL XML payload contains an unclosed comment")
+    cleaned = _strip_xml_comments(cleaned)
 
     stack: list[_XmlNode] = []
     root: _XmlNode | None = None
 
-    for match in _XML_TOKEN_RE.finditer(cleaned):
-        tag_tok, text_tok = match.group(1), match.group(2)
+    for tag_tok, text_tok in _xml_tokens(cleaned):
         if text_tok is not None:
             if stack:
                 stack[-1].text_parts.append(text_tok)
@@ -566,6 +597,7 @@ def _parse_bounded_xml(xml_text: str) -> _XmlNode:
                 raise ValueError("Unexpected character data outside XML root element")
             continue
 
+        assert tag_tok is not None
         tag_match = _XML_TAG_RE.match(tag_tok)
         if tag_match is None:
             raise ValueError(f"Malformed XML tag in LSL header: {tag_tok[:48]!r}")
