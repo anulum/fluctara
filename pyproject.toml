@@ -40,13 +40,13 @@ dependencies = [
     "starlette>=1.7.0",
     # Use the default SansIO WebSocket backend with its declared dependency floor.
     "uvicorn[standard]>=0.50.2",
-    "pydantic>=2.12.0",
+    "pydantic>=2.12.1",
     "pyotp>=2.9.0",              # TOTP multi-factor authentication
     "numpy>=2.3.2",
     "structlog>=24.0.0",
     "httpx>=0.28.0",
     "cryptography>=43.0.0",
-    "sqlalchemy>=2.0.0",         # persistence imports it; a default install must include it
+    "sqlalchemy>=2.0.41",        # persistence imports it; a default install must include it
     "webauthn>=3.0.0,<4",        # server-side FIDO2/passkey ceremony verification
     "standardwebhooks>=1.0.0",   # Polar billing webhook signature verification
     "boto3>=1.43.0,<2",          # S3-compatible private paid-asset delivery and recovery export
