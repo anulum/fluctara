@@ -9,8 +9,9 @@
 
 Python reports a connection that is garbage collected while open as an ``unclosed
 database`` warning in whichever test happens to be running, often long after and far
-from the code that leaked it. Connections opened through :func:`sqlite3.connect`
-during the run are made instances of :class:`OriginConnection`, which records the
+from the code that leaked it. Connections opened through :func:`sqlite3.connect`, or
+through ``sqlite3.dbapi2.connect`` as SQLAlchemy's SQLite dialect calls it, during the
+run are made instances of :class:`OriginConnection`, which records the
 nearest project frames at open time and shows them in its ``repr``; the warning and
 pytest's report of it print that ``repr``, so they name the leaking call site.
 
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import functools
 import sqlite3
+import sqlite3.dbapi2
 import sys
 import threading
 from collections.abc import Callable
@@ -116,6 +118,12 @@ def connect_recording_origin(
 
 
 def install(patch: pytest.MonkeyPatch) -> None:
-    """Replace :func:`sqlite3.connect` through ``patch``; installing twice keeps one wrapper."""
+    """Replace ``connect`` of :mod:`sqlite3` and of ``sqlite3.dbapi2`` through ``patch``.
+
+    Both names are bound to the same function at import, and SQLAlchemy's SQLite
+    dialect reaches it through ``sqlite3.dbapi2``. Installing twice keeps one wrapper.
+    """
     if getattr(sqlite3.connect, "__wrapped__", None) is None:
-        patch.setattr(sqlite3, "connect", connect_recording_origin(sqlite3.connect))
+        recording = connect_recording_origin(sqlite3.connect)
+        patch.setattr(sqlite3, "connect", recording)
+        patch.setattr(sqlite3.dbapi2, "connect", recording)

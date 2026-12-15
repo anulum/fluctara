@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import gc
 import sqlite3
+import sqlite3.dbapi2
 import threading
 import warnings
 
 import pytest
+from sqlalchemy import create_engine
 
 from tests.sqlite_connection_origin import OriginConnection, connect_recording_origin, install
 
@@ -41,6 +43,9 @@ def test_the_run_opens_connections_that_name_their_open_site() -> None:
 
 def test_an_unclosed_connection_report_names_the_leaking_call() -> None:
     """The ``unclosed database`` warning carries the frames that opened the connection."""
+    # Garbage an earlier test left is collected first and reported as usual, so only the
+    # connection opened here is counted.
+    gc.collect()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ResourceWarning)
         _open_and_drop()
@@ -96,6 +101,19 @@ def test_a_connection_with_no_project_frame_names_its_thread_and_library_frames(
     assert len(found) == 1
     assert found[0].startswith("outside the project in thread pool-worker (library.py:2 < ")
     assert "threading.py:" in found[0]
+
+
+def test_an_sqlalchemy_connection_names_its_open_site() -> None:
+    """SQLAlchemy's SQLite dialect connects through ``sqlite3.dbapi2``, which is covered."""
+    assert sqlite3.dbapi2.connect is sqlite3.connect
+    engine = create_engine("sqlite://")
+    try:
+        with engine.connect() as connection:
+            dbapi = connection.connection.dbapi_connection
+            assert isinstance(dbapi, OriginConnection)
+            assert dbapi.origin.startswith("tests/unit/test_sqlite_connection_origin.py:")
+    finally:
+        engine.dispose()
 
 
 def test_installing_twice_keeps_one_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
