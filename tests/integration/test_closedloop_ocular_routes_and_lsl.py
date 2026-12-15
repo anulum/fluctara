@@ -26,7 +26,7 @@ from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
 from fluctara.devices.ocular import OcularLslSchemaError, capture_pupil_lsl_chunk
 from fluctara.platform.auth import create_token
 from fluctara.privacy.biometric_routes import BIOMETRIC_FIELD, is_biometric_name
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/closedloop/ocular"
@@ -75,7 +75,7 @@ def _grant_biometric(user_id: str) -> None:
     get_rights_store().record_grant(
         user_id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

@@ -37,7 +37,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.sessions.group import GroupRoomManager, RoomStatus
 from fluctara.ws import backplane
@@ -88,7 +88,7 @@ def _grant_biometric(subject: str) -> None:
     get_rights_store().record_grant(
         subject,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 from fluctara.api.v1.advancedaicompat import state
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 if TYPE_CHECKING:
@@ -99,7 +99,11 @@ def test_withdrawal_removes_readings_from_recorded_outcomes() -> None:
     """The outcome stays; the readings recorded with it go."""
     user = "advai-withdraw"
     get_rights_store().record_grant(
-        user, "PUR-BIOMETRIC", PURPOSE_REGISTRY_VERSION, granted=True, decision_code="test.granted"
+        user,
+        "PUR-BIOMETRIC",
+        notice_version_for("PUR-BIOMETRIC"),
+        granted=True,
+        decision_code="test.granted",
     )
     alice = _as(user)
     assert alice.post(f"{_V3}/learn/session", json=_outcome(user, _READINGS)).status_code == 200

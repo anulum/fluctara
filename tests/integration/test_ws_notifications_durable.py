@@ -23,7 +23,7 @@ from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 from fluctara.ws import notifications as ws_notifications
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
@@ -369,7 +369,7 @@ def _grant_biometric_via_http(client: TestClient, user_id: str) -> None:
         json={
             "purpose": "PUR-BIOMETRIC",
             "granted": True,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-BIOMETRIC"),
         },
     )
     assert resp.status_code == 200, resp.text

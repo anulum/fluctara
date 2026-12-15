@@ -28,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+from fluctara.privacy.registry import ProcessingAction, notice_version_for
 from fluctara.privacy.rights import ProcessingGate, RightsJobStore
 
 
@@ -55,7 +55,7 @@ def export_allowed(store: RightsJobStore, purpose: str) -> Callable[[str], bool]
         decision = gate.check(
             user_id,
             purpose,
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for(purpose),
             ProcessingAction.EXPORT,
             requested_subject_id=user_id,
         )

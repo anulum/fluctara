@@ -31,7 +31,7 @@ import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 _test_engine = create_engine(
@@ -62,7 +62,7 @@ def _biometric_choice_given(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> I
     get_rights_store().record_grant(
         "test",
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

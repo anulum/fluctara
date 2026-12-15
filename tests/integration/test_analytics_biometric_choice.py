@@ -26,7 +26,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_module
 from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 if TYPE_CHECKING:
@@ -87,7 +87,11 @@ def test_withdrawal_empties_the_readings_and_keeps_the_sessions() -> None:
     """Both stores keep the caller's sessions without their readings."""
     user = "analytics-withdraw"
     get_rights_store().record_grant(
-        user, "PUR-BIOMETRIC", PURPOSE_REGISTRY_VERSION, granted=True, decision_code="test.granted"
+        user,
+        "PUR-BIOMETRIC",
+        notice_version_for("PUR-BIOMETRIC"),
+        granted=True,
+        decision_code="test.granted",
     )
     alice = _as(user)
     recorded = alice.post("/api/v1/analytics/sessions/record", json={"biometrics": _READINGS})

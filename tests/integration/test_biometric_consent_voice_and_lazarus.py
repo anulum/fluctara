@@ -31,7 +31,7 @@ from fluctara.db.models import (
 from fluctara.platform.auth import create_token, get_auth_secret
 from fluctara.platform.user_store_provider import get_user_store, reset_user_store
 from fluctara.privacy.biometric_retention import forget_biometric_data
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import create_app
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 
@@ -103,7 +103,7 @@ def test_voice_analysis_and_lazarus_ws_enforce_biometric_consent_bounds_and_forg
             json={
                 "purpose": "PUR-BIOMETRIC",
                 "granted": True,
-                "notice_version": PURPOSE_REGISTRY_VERSION,
+                "notice_version": notice_version_for("PUR-BIOMETRIC"),
                 "policy_region": "ch",
                 "source": "user.explicit_choice",
             },

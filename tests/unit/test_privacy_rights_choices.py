@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+from fluctara.privacy.registry import ProcessingAction, notice_version_for
 from fluctara.privacy.rights import GrantStatus, ProcessingGate, RightsJobStore, RightsOperation
 from tests.unit.privacy_rights_support import (
     START,
@@ -35,7 +35,7 @@ def _grant(store: RightsJobStore, *, granted: bool, purpose_id: str = "PUR-DEVIC
     store.record_grant(
         "subject-a",
         purpose_id,
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for(purpose_id),
         granted=granted,
         decision_code="test.decision",
     )
@@ -48,7 +48,7 @@ def test_grant_for_an_undeclared_purpose_is_refused(tmp_path: Path) -> None:
         store.record_grant(
             "subject-a",
             "PUR-UNDECLARED",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-UNDECLARED"),
             granted=True,
             decision_code="test.granted",
         )
@@ -62,7 +62,7 @@ def test_grant_expiry_without_a_timezone_is_refused(tmp_path: Path) -> None:
         store.record_grant(
             "subject-a",
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             granted=True,
             decision_code="test.granted",
             expires_at="2027-01-01T00:00:00",
@@ -73,22 +73,22 @@ def test_grant_expiry_without_a_timezone_is_refused(tmp_path: Path) -> None:
 def test_active_grant_is_true_only_for_a_current_grant(tmp_path: Path) -> None:
     """``active_grant`` follows the latest decision for the current notice."""
     store = open_store(tmp_path / "rights.db")
-    assert not store.active_grant("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    assert not store.active_grant("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     _grant(store, granted=True)
-    assert store.active_grant("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    assert store.active_grant("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     _grant(store, granted=False)
-    assert not store.active_grant("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    assert not store.active_grant("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     store.close()
 
 
 def test_grant_state_distinguishes_granted_withdrawn_and_absent(tmp_path: Path) -> None:
     """``grant_state`` is ``True``, ``False`` or ``None`` — never a guess."""
     store = open_store(tmp_path / "rights.db")
-    assert store.grant_state("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION) is None
+    assert store.grant_state("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE")) is None
     _grant(store, granted=True)
-    assert store.grant_state("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION) is True
+    assert store.grant_state("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE")) is True
     _grant(store, granted=False)
-    assert store.grant_state("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION) is False
+    assert store.grant_state("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE")) is False
     assert store.grant_state("subject-a", "PUR-DEVICE", "superseded-notice") is None
     store.close()
 
@@ -100,15 +100,15 @@ def test_grant_expires_when_the_store_clock_passes_its_expiry(tmp_path: Path) ->
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
         expires_at=(START + timedelta(hours=1)).isoformat(),
     )
-    status = store.grant_status("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    status = store.grant_status("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     assert status == GrantStatus.GRANTED
     clock.advance(3600)
-    status = store.grant_status("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    status = store.grant_status("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     assert status == GrantStatus.EXPIRED
     store.close()
 
@@ -124,14 +124,14 @@ def test_unreadable_stored_grant_expiry_counts_as_expired(tmp_path: Path) -> Non
         (
             "subject-a",
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             1,
             "restore.granted",
             "not-a-timestamp",
             START.isoformat(),
         ),
     )
-    status = store.grant_status("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+    status = store.grant_status("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
     assert status == GrantStatus.EXPIRED
     store.close()
 
@@ -159,7 +159,7 @@ def test_wildcard_objection_denies_a_required_purpose_as_objected(tmp_path: Path
     store = open_store(tmp_path / "rights.db")
     store.set_restriction("subject-a", "*", "objection", active=True, decision_code="test.objected")
     decision = ProcessingGate(store).check(
-        "subject-a", "PUR-SESSION", PURPOSE_REGISTRY_VERSION, ProcessingAction.USE
+        "subject-a", "PUR-SESSION", notice_version_for("PUR-SESSION"), ProcessingAction.USE
     )
     assert (decision.allowed, decision.reason) == (False, "objected")
     store.close()
@@ -384,7 +384,10 @@ def test_gate_denies_an_undeclared_purpose(tmp_path: Path) -> None:
     """Processing for a purpose outside the registry is never allowed."""
     store = open_store(tmp_path / "rights.db")
     decision = ProcessingGate(store).check(
-        "subject-a", "PUR-UNDECLARED", PURPOSE_REGISTRY_VERSION, ProcessingAction.COLLECT
+        "subject-a",
+        "PUR-UNDECLARED",
+        notice_version_for("PUR-UNDECLARED"),
+        ProcessingAction.COLLECT,
     )
     assert (decision.allowed, decision.reason) == (False, "unknown_purpose")
     store.close()
@@ -394,7 +397,7 @@ def test_gate_allows_a_required_purpose_without_a_grant(tmp_path: Path) -> None:
     """Required purposes rest on a non-consent basis and need no recorded grant."""
     store = open_store(tmp_path / "rights.db")
     decision = ProcessingGate(store).check(
-        "subject-a", "PUR-SESSION", PURPOSE_REGISTRY_VERSION, ProcessingAction.USE
+        "subject-a", "PUR-SESSION", notice_version_for("PUR-SESSION"), ProcessingAction.USE
     )
     assert (decision.allowed, decision.reason) == (True, "allow")
     store.close()
@@ -404,7 +407,7 @@ def test_gate_denies_an_action_the_purpose_does_not_declare(tmp_path: Path) -> N
     """Account delivery collects, uses and exports; it never derives new data."""
     store = open_store(tmp_path / "rights.db")
     decision = ProcessingGate(store).check(
-        "subject-a", "PUR-ACCOUNT", PURPOSE_REGISTRY_VERSION, ProcessingAction.DERIVE
+        "subject-a", "PUR-ACCOUNT", notice_version_for("PUR-ACCOUNT"), ProcessingAction.DERIVE
     )
     assert (decision.allowed, decision.reason) == (False, "unsupported_action")
     store.close()

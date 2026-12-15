@@ -78,7 +78,8 @@ COMPAT_MEMORY_ERASERS: tuple[str, ...] = (
     "fluctara.api.v1.gamificationcompat:erase_user_data",
     # Gamma compat: per-account compatibility service instance.
     "fluctara.api.v1.gamma_compat:erase_user_data",
-    "fluctara.api.v1.genus:erase_user_data",
+    # GENUS (v1): no process memory; results are stored under PUR-COGNITIVE
+    # (fluctara.clinical.cognitive_results), erased by withdrawal or CMP-GENERIC.
     # GENUS compat: enrollments, sessions, and compliance records.
     "fluctara.api.v1.genuscompat:erase_user_data",
     # i18n compat: user locale preferences and owned accessibility profiles.

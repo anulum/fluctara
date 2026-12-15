@@ -25,7 +25,10 @@ from sqlalchemy.pool import StaticPool
 from tools import group_research_records as tool
 
 from fluctara.db.models import Base
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, RETENTION_PROFILES
+from fluctara.privacy.registry import (
+    RETENTION_PROFILES,
+    notice_version_for,
+)
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.sessions.group import GroupRoomManager
 from fluctara.sessions.group_research import pseudonym, research_records, to_minute
@@ -130,7 +133,7 @@ class TestTool:
         store = self._store(tmp_path)
         for purpose in ("PUR-RESEARCH", "PUR-BIOMETRIC"):
             store.record_grant(
-                "alice", purpose, PURPOSE_REGISTRY_VERSION, granted=True, decision_code="t"
+                "alice", purpose, notice_version_for(purpose), granted=True, decision_code="t"
             )
         research = tool.export_allowed(store, "PUR-RESEARCH")
         assert research("alice") is False
@@ -168,7 +171,11 @@ class TestTool:
 
         for uid in ("alice", "bob", "carol"):
             get_rights_store().record_grant(
-                uid, "PUR-RESEARCH", PURPOSE_REGISTRY_VERSION, granted=True, decision_code="t"
+                uid,
+                "PUR-RESEARCH",
+                notice_version_for("PUR-RESEARCH"),
+                granted=True,
+                decision_code="t",
             )
         out = tmp_path / "closed.json"
         assert tool.main(["--out", str(out)]) == 0

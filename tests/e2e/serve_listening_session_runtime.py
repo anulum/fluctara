@@ -169,7 +169,7 @@ def _seed_listening_accounts(repo_root: Path, auth_secret: str) -> dict[str, Any
     )
     from fluctara.platform.auth import create_token
     from fluctara.platform.user_store_provider import get_user_store
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
     from fluctara.profiles.contracts import (
         ProfileFieldInput,
         ProfileRevisionCreate,
@@ -237,7 +237,7 @@ def _seed_listening_accounts(repo_root: Path, auth_secret: str) -> dict[str, Any
         rights.record_grant(
             listener.id,
             purpose,
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for(purpose),
             granted=True,
             decision_code="user.choice",
             policy_region="ch",
@@ -346,7 +346,7 @@ def _seed_listening_accounts(repo_root: Path, auth_secret: str) -> dict[str, Any
                 idempotency_key="c2-listener-profile-rev1",
                 expected_revision=0,
                 schema_version=PROFILE_SCHEMA_VERSION,
-                notice_version=PURPOSE_REGISTRY_VERSION,
+                notice_version=notice_version_for("PUR-PERSONALISE"),
                 purpose_id="PUR-PERSONALISE",
                 fields=(
                     ProfileFieldInput(

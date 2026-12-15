@@ -35,7 +35,7 @@ from fluctara.devices.optical import (
     convert_lsl_samples_to_mbll,
     read_snirf,
 )
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import create_app
 
 _OWNER = "test_user"
@@ -66,7 +66,7 @@ def _grant_biometric() -> None:
     get_rights_store().record_grant(
         _OWNER,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

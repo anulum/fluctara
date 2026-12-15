@@ -44,6 +44,7 @@ from fluctara.privacy.registry import (
     RETENTION_PROFILES,
     ProcessingAction,
     generate_privacy_copy,
+    notice_version_for,
     registry_projection,
     validate_registry,
 )
@@ -153,7 +154,7 @@ def test_the_collective_room_retention_decision_is_recorded_and_approved() -> No
     assert group.approved and group.action == "delete"
     assert group.period == "kept_until_the_host_deletes_the_room"
     assert RETENTION_PROFILES["RET-SESSION"].approved is False
-    assert registry_projection()["retention_registry_version"] == "2026-12-09.1"
+    assert registry_projection()["retention_registry_version"] == "2026-12-15.1"
     integrity = RETENTION_PROFILES["RET-INTEGRITY"]
     assert (integrity.action, integrity.period, integrity.approved) == (
         "retain_under_stated_legal_basis",
@@ -245,7 +246,7 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
     missing = gate.check(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
     )
     assert (missing.allowed, missing.reason) == (False, "missing_grant")
@@ -253,14 +254,14 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
     )
     assert gate.check(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
     ).allowed
     assert not gate.check(
@@ -272,7 +273,7 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
     assert not gate.check(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
         requested_subject_id="subject-b",
     ).allowed
@@ -280,14 +281,14 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=False,
         decision_code="test.withdrawn",
     )
     withdrawn = gate.check(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
     )
     assert withdrawn.reason == "withdrawn"
@@ -295,7 +296,7 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.regranted",
     )
@@ -310,7 +311,7 @@ def test_processing_gate_defaults_closed_then_honours_grant_withdrawal_and_restr
         gate.check(
             "subject-a",
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             ProcessingAction.USE,
         ).reason
         == "restricted"
@@ -323,7 +324,7 @@ def test_processing_gate_rejects_expired_contextual_grant(tmp_path: Path) -> Non
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
         policy_region="ch",
@@ -332,13 +333,13 @@ def test_processing_gate_rejects_expired_contextual_grant(tmp_path: Path) -> Non
     )
 
     assert (
-        store.grant_status("subject-a", "PUR-DEVICE", PURPOSE_REGISTRY_VERSION)
+        store.grant_status("subject-a", "PUR-DEVICE", notice_version_for("PUR-DEVICE"))
         == GrantStatus.EXPIRED
     )
     decision = ProcessingGate(store).check(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
     )
     assert (decision.allowed, decision.reason) == (False, "expired")
@@ -358,7 +359,7 @@ def test_processing_gate_covers_every_personal_data_action(
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
     )
@@ -367,7 +368,7 @@ def test_processing_gate_covers_every_personal_data_action(
         .check(
             "subject-a",
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             action,
         )
         .allowed
@@ -380,14 +381,14 @@ def test_unapproved_optional_retention_profile_fails_closed(tmp_path: Path) -> N
     store.record_grant(
         "subject-a",
         "PUR-ANALYTICS",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-ANALYTICS"),
         granted=True,
         decision_code="test.granted",
     )
     decision = ProcessingGate(store).check(
         "subject-a",
         "PUR-ANALYTICS",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-ANALYTICS"),
         ProcessingAction.COLLECT,
     )
     assert (decision.allowed, decision.reason) == (False, "unapproved_retention")
@@ -893,7 +894,7 @@ def test_central_erasure_purges_choices_but_retains_coded_request_evidence(
     store.record_grant(
         "subject-a",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
     )

@@ -39,7 +39,7 @@ from fluctara.personalization.substitution_atlas import (
     load_accessibility_substitution_atlas_v2,
 )
 from fluctara.personalization.substitution_selection import select_substitution_recipes
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from tests.integration.test_personal_constraint_compiler_api import (
     OWNER,
@@ -569,7 +569,7 @@ def test_real_api_compiles_v2_monaural_nonvisual_candidate_through_routes(
             "idempotency_key": "v2-mono-photo-profile-1",
             "expected_revision": 0,
             "schema_version": PROFILE_SCHEMA_VERSION,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-PERSONALISE"),
             "purpose_id": "PUR-PERSONALISE",
             "fields": [
                 {

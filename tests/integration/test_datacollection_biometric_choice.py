@@ -23,7 +23,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_module
 from fluctara.db.engine import init_db, sqlite_url_for_path
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 _OUTCOMES = "/api/v1/data/outcomes"
@@ -62,7 +62,11 @@ def test_withdrawal_empties_readings_and_keeps_outcomes() -> None:
     """Both outcomes stay; the readings recorded with one of them go."""
     user = "data-withdraw"
     get_rights_store().record_grant(
-        user, "PUR-BIOMETRIC", PURPOSE_REGISTRY_VERSION, granted=True, decision_code="test.granted"
+        user,
+        "PUR-BIOMETRIC",
+        notice_version_for("PUR-BIOMETRIC"),
+        granted=True,
+        decision_code="test.granted",
     )
     alice = _as(user)
     assert alice.post(_OUTCOMES, json={**_OUTCOME, "biometrics": {"hrv": 50}}).status_code == 200

@@ -22,7 +22,7 @@ from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform import user_store_provider
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -68,7 +68,7 @@ def test_calibration_first_onboarding_is_optional_receipted_and_revocable(
         json={
             "purpose": "PUR-PERSONALISE",
             "granted": True,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-PERSONALISE"),
             "policy_region": "unknown",
         },
     )
@@ -92,7 +92,7 @@ def test_calibration_first_onboarding_is_optional_receipted_and_revocable(
             "idempotency_key": "onboarding-browser-draft-1",
             "expected_revision": 0,
             "schema_version": PROFILE_SCHEMA_VERSION,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-PERSONALISE"),
             "purpose_id": "PUR-PERSONALISE",
             "fields": [
                 {

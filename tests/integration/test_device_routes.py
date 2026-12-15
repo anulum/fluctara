@@ -24,7 +24,7 @@ from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.errors import DeviceNotIntegratedError
 from fluctara.devices.orchestrator import DeviceOrchestrator
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 _FIXTURES = (
@@ -173,7 +173,7 @@ def test_connect_physical_requires_consent_then_discovered_descriptor(
     get_rights_store().record_grant(
         "test",
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         granted=True,
         decision_code="test.granted",
     )

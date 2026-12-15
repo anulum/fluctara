@@ -92,7 +92,7 @@ def _seed_supporting_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
     from fluctara.mail.provider import get_mail_store
     from fluctara.platform.auth import create_token
     from fluctara.platform.user_store_provider import get_user_store
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
     from fluctara.profiles.contracts import (
         ProfileFieldInput,
         ProfileRevisionCreate,
@@ -124,7 +124,7 @@ def _seed_supporting_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
     get_rights_store().record_grant(
         bystander.id,
         "PUR-PERSONALISE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-PERSONALISE"),
         granted=True,
         decision_code="user.choice",
         policy_region="ch",
@@ -140,7 +140,7 @@ def _seed_supporting_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
                 idempotency_key="c1-bystander-seed-rev1",
                 expected_revision=0,
                 schema_version=PROFILE_SCHEMA_VERSION,
-                notice_version=PURPOSE_REGISTRY_VERSION,
+                notice_version=notice_version_for("PUR-PERSONALISE"),
                 purpose_id="PUR-PERSONALISE",
                 fields=(
                     ProfileFieldInput(

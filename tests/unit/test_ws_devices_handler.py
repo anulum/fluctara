@@ -117,7 +117,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
     from datetime import UTC, datetime, timedelta
 
     from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
     from fluctara.ws.auth import DEVICE_CHOICE_REQUIRED
 
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
@@ -138,7 +138,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         get_rights_store().record_grant(
             uid,
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             granted=True,
             decision_code="user.choice",
             policy_region="CH",
@@ -159,7 +159,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         get_rights_store().record_grant(
             uid,
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             granted=False,
             decision_code="user.withdrawal",
             policy_region="CH",
@@ -185,7 +185,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         get_rights_store().record_grant(
             uid,
             "PUR-DEVICE",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-DEVICE"),
             granted=True,
             decision_code="user.choice",
             policy_region="CH",
@@ -222,7 +222,7 @@ def test_connect_physical_requires_device_choice_and_discovered_descriptor(
         get_rights_store().record_grant(
             uid,
             "PUR-BIOMETRIC",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-BIOMETRIC"),
             granted=False,
             decision_code="user.withdrawal",
             policy_region="CH",

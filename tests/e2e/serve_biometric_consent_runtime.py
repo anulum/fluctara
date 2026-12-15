@@ -88,7 +88,7 @@ def _seed_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
     from fluctara.api.v1.privacy import get_rights_store
     from fluctara.platform.auth import create_token
     from fluctara.platform.user_store_provider import get_user_store
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
 
     users = get_user_store()
     subject_password = secrets.token_urlsafe(32)
@@ -103,7 +103,7 @@ def _seed_accounts(auth_secret: str) -> dict[str, dict[str, Any]]:
     get_rights_store().record_grant(
         bystander.id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="user.choice",
         policy_region="ch",

@@ -328,7 +328,7 @@ generate stimuli or perform the cognitive assessments below.
 
 ## GENUS cognitive assessments
 
-`GET /api/v1/genus/protocol` returns a detached copy of the static 40 Hz GENUS protocol descriptor, `GET /api/v1/genus/tests` lists the eleven supported cognitive-battery types, and `GET /api/v1/genus/results` returns the authenticated caller's recorded assessments.
+`GET /api/v1/genus/protocol` returns a detached copy of the static 40 Hz GENUS protocol descriptor, `GET /api/v1/genus/tests` lists the eleven supported cognitive-battery types, and `GET /api/v1/genus/results` returns the authenticated caller's stored assessments, oldest first, each with the `phase` it was taken in (`pre`, `post` or `score`).
 
 `POST /api/v1/genus/assess/pre` and `/assess/post` score one administered test with its own cognitive-battery scorer.
 The body names `test_type`, one of the types `GET /api/v1/genus/tests` lists, plus the inputs that test needs:
@@ -350,8 +350,17 @@ Dedicated per-test scoring routes are also served under `/api/v1/genus/score/{fa
 - **Refusals.** Both `CognitiveAssessmentRequest` and `CognitiveScoreRequest` enforce `extra="forbid"`, finite numeric inputs, strict integer/number/boolean types (rejecting coerced booleans or integers in place of booleans), non-negative counts and timings, positive `total` and `duration_s`, trail version `A` or `B`, `n_level` in `1–9`, `correct <= total` on face-name, and `total > hits + misses` when `total` is supplied on N-back. Any unknown type, extra field, missing input, coerced type, or out-of-range value returns HTTP 422 and records nothing.
 - **The answer** names the `test_type` it scored, with the result and the change from the caller's first result of that
   type.
-- **Storage.** Results stay in process memory. Persisting cognitive screening results waits for the GDPR Article 9
-  decision.
+- **Choice.** Cognitive screening results are health data (GDPR Article 9). Every scoring route keeps its result
+  under its own purpose, `PUR-COGNITIVE` (an explicit grant, notice version `2026-12-15.1`). Without the caller's
+  current choice it answers 403 `privacy_choice_required` naming `PUR-COGNITIVE` and keeps nothing; a grant of another
+  purpose, such as `PUR-BIOMETRIC`, does not count.
+- **Storage.** A kept result is sealed at rest when `FLUCTARA_PHI_ENCRYPTION_KEY` is set, survives a restart, and is
+  the baseline later results of the same test are compared with. Only its owner reads it or is compared against it.
+- **Withdrawal.** Withdrawing or refusing `PUR-COGNITIVE` deletes every stored result at once (`RET-COGNITIVE`);
+  granting it again starts an empty history. A withdrawal that races a write either runs after it and deletes it, or
+  before it and the write is refused. Account erasure deletes the results too.
+- **Audit.** Each kept result and each erasure appear in `GET /api/v1/privacy/audit` as `cognitive_result_recorded`
+  (test type and phase) and `cognitive_results_erased` (count), without any score.
 - **Earlier versions** ignored `test_type` and recorded a forward digit span of 7 for every assessment, whatever the
   caller sent.
 
@@ -398,4 +407,4 @@ outside that range passes the percentage check. Larger fractions fail.
 
 ## GENUS module reference
 
-`fluctara.api.v1.genus` exposes the bearer-guarded `/api/v1/genus` router (`router`), detached static descriptor (`GENUS_PROTOCOL`), per-test required-input table (`ASSESSMENT_INPUTS`), request contracts (`GenusSessionRequest`, `CognitiveScoreRequest`, `CognitiveAssessmentRequest`), and lazy in-memory erasure helper (`erase_user_data`).
+`fluctara.api.v1.genus` exposes the bearer-guarded `/api/v1/genus` router (`router`), detached static descriptor (`GENUS_PROTOCOL`), per-test required-input table (`ASSESSMENT_INPUTS`), and request contracts (`GenusSessionRequest`, `CognitiveScoreRequest`, `CognitiveAssessmentRequest`). `fluctara.clinical.cognitive_results` stores the results (`CognitiveResultStore`), keeps a result only after the choice check (`record_cognitive_result`) and deletes them when the choice ends (`forget_cognitive_results`).

@@ -25,7 +25,7 @@ from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.profiles.contracts import ProfileRevisionCreate
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.profiles.store import BodyProfileStore, ProfileConflictError
@@ -72,7 +72,7 @@ def _request(*, key: str = "profile-1", revision: int = 0, value: str = "avoid")
         "idempotency_key": key,
         "expected_revision": revision,
         "schema_version": PROFILE_SCHEMA_VERSION,
-        "notice_version": PURPOSE_REGISTRY_VERSION,
+        "notice_version": notice_version_for("PUR-PERSONALISE"),
         "purpose_id": "PUR-PERSONALISE",
         "fields": [
             {

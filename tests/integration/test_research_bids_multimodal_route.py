@@ -26,7 +26,7 @@ from fluctara.api.v1.export_accounting import EXPORT_RESOURCE
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.billing.resource_ledger import ResourceLedger
 from fluctara.config import billing_db_path
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.research import (
     BIDS_MULTIMODAL_SPEC_VERSION,
     DEFAULT_HED_VERSION,
@@ -58,7 +58,7 @@ def bids_client(
     get_rights_store().record_grant(
         _OWNER,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

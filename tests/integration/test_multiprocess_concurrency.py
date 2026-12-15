@@ -1808,7 +1808,7 @@ def test_ws_remote_stop_before_dispatch_suppresses_frequency_update(
     from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
     from fluctara.closedloop import provider as cl_provider
     from fluctara.platform.auth import create_token
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
     from fluctara.server import _AUTH_SECRET, create_app
     from fluctara.ws import closedloop as ws_cl
 
@@ -1826,7 +1826,7 @@ def test_ws_remote_stop_before_dispatch_suppresses_frequency_update(
         get_rights_store().record_grant(
             user_id,
             "PUR-BIOMETRIC",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-BIOMETRIC"),
             granted=True,
             decision_code="test.granted",
         )
@@ -1935,7 +1935,7 @@ def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
     from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
     from fluctara.closedloop import provider as cl_provider
     from fluctara.platform.auth import create_token
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
     from fluctara.server import _AUTH_SECRET, create_app
 
     mirror_db = tmp_path / "closedloop_ws_inflight.sqlite"
@@ -1952,7 +1952,7 @@ def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
         get_rights_store().record_grant(
             user_id,
             "PUR-BIOMETRIC",
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for("PUR-BIOMETRIC"),
             granted=True,
             decision_code="test.granted",
         )
@@ -2100,7 +2100,7 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
     from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
     from fluctara.closedloop.provider import reset_coordinators
     from fluctara.platform.auth import ACCESS_COOKIE, create_token
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+    from fluctara.privacy.registry import notice_version_for
     from fluctara.server import _AUTH_SECRET, create_app
 
     account = "ws-loop-nonblock-user"
@@ -2112,7 +2112,7 @@ def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
     get_rights_store().record_grant(
         account,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.nonblock",
     )

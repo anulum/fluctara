@@ -13,12 +13,14 @@ from dataclasses import asdict, dataclass
 from enum import StrEnum
 from typing import Any
 
-PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
+#: Version of the purpose registry as a whole; it moves with every notice change (2026-12-15.1
+#: added PUR-COGNITIVE). A context event, which can hold several purposes, carries it.
+PURPOSE_REGISTRY_VERSION = "2026-12-15.1"
 #: Notice version of every purpose when each purpose received a version of its own. A purpose
 #: whose notice text changes gets a later value in its definition; decisions recorded for any
 #: other purpose stay valid.
 BASELINE_NOTICE_VERSION = "2026-07-30.1"
-RETENTION_REGISTRY_VERSION = "2026-12-09.1"
+RETENTION_REGISTRY_VERSION = "2026-12-15.1"
 MANIFEST_VERSION = "2026-12-09.1"
 
 
@@ -128,6 +130,19 @@ PURPOSES: dict[str, PurposeDefinition] = {
             "RET-BIOMETRIC",
             True,
             ("fluctara_service", "connected_device_providers_when_enabled"),
+        ),
+        # Owner decision 2026-12-03: scored cognitive assessments are kept under their
+        # own purpose with an explicit grant and deleted when it ends. Its notice is new, so
+        # it carries its own version; the other purposes' choices are untouched.
+        PurposeDefinition(
+            "PUR-COGNITIVE",
+            "Optional storage of cognitive assessment results",
+            "active_explicit_grant",
+            _LOCAL_ACTIONS,
+            "stop_and_delete_stored_results",
+            "RET-COGNITIVE",
+            True,
+            notice_version="2026-12-15.1",
         ),
         PurposeDefinition(
             "PUR-RESEARCH",
@@ -284,6 +299,15 @@ RETENTION_PROFILES: dict[str, RetentionDefinition] = {
         _retention(
             "RET-BIOMETRIC",
             "withdrawal_session_end_or_account_closure",
+            "delete",
+            "without_undue_delay_after_validated_request",
+            approved=True,
+        ),
+        # Owner decision 2026-12-03: delete stored cognitive results without undue
+        # delay when PUR-COGNITIVE is withdrawn or refused, or the account is erased.
+        _retention(
+            "RET-COGNITIVE",
+            "withdrawal_refusal_or_account_closure",
             "delete",
             "without_undue_delay_after_validated_request",
             approved=True,

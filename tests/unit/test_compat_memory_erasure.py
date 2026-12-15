@@ -278,7 +278,6 @@ def test_empty_noncompat_erasers_leave_their_stores_cold(monkeypatch: pytest.Mon
         "fluctara.api.v1.braincoach": ("_coach", None),
         "fluctara.api.v1.educational": ("_edu", None),
         "fluctara.api.v1.entrainment": ("_sessions", {}),
-        "fluctara.api.v1.genus": ("_battery", None),
         "fluctara.api.v1.immersive": ("_inmem", None),
         "fluctara.api.v1.intelligence": ("_optimizer", None),
         "fluctara.sacredgeometry.accounts": ("_visualizers", {}),

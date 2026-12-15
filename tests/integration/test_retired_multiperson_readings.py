@@ -27,7 +27,7 @@ from fluctara.db import engine as engine_module
 from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.privacy.retired_multiperson import forget_multiperson_biometrics
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -97,7 +97,7 @@ def test_withdrawal_clears_left_over_readings_in_every_room() -> None:
     get_rights_store().record_grant(
         "group-withdraw",
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

@@ -43,7 +43,7 @@ from fluctara.api.v1.multiprotocolentrainmentcompat import forget_session_biofee
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
-from fluctara.db.models import Base, Profile
+from fluctara.db.models import Base, GenericStore, Profile
 from fluctara.entrainment.runner import _HAS_RUST as _HAS_PROTOCOL_RUNNER
 from fluctara.intelligence.arsis import existing_arsis_service, reset_arsis_service
 from fluctara.platform import user_store_provider as provider
@@ -202,7 +202,7 @@ def test_consent_uses_live_registry_and_withdrawal_stops_processing(
         },
     )
     assert granted.status_code == 200
-    assert granted.json()["notice_version"] == PURPOSE_REGISTRY_VERSION
+    assert granted.json()["notice_version"] == notice_version_for("PUR-DEVICE")
     assert granted.json()["policy_region"] == "ch"
     assert granted.json()["decision_source"] == "user.explicit_choice"
     assert granted.json()["state"] == "granted"
@@ -906,7 +906,7 @@ def test_account_erasure_clears_both_in_memory_notification_centres_and_keeps_ot
             json={
                 "purpose": "PUR-BIOMETRIC",
                 "granted": True,
-                "notice_version": PURPOSE_REGISTRY_VERSION,
+                "notice_version": notice_version_for("PUR-BIOMETRIC"),
             },
         )
         assert granted.status_code == 200, granted.text
@@ -953,6 +953,7 @@ def _seed_noncompat_route_memory(client: TestClient, user_id: str) -> dict[str, 
             {"goal": "focus", "protocol": "calm", "effectiveness": 0.7, "duration": 20},
         ),
         ("/api/v1/education/lessons/intro/complete?quiz_score=0.9", {}),
+        ("/api/v1/privacy/consent", {"purpose": "PUR-COGNITIVE", "granted": True}),
         ("/api/v1/genus/score/face-name", {"correct": 6, "total": 8}),
         ("/api/v1/intelligence/optimize", {"goal": "maximize_coherence"}),
         ("/api/v1/vibrana/configure", {"mode": "focus"}),
@@ -995,7 +996,6 @@ def test_account_erasure_clears_noncompat_live_state_and_preserves_other_account
     monkeypatch.setattr(entrainment_mod, "_sessions", {})
     monkeypatch.setattr(immersive_mod, "_inmem", None)
     monkeypatch.setattr(immersive_mod, "_session_owner", {})
-    monkeypatch.setattr(genus_mod, "_battery", None)
     monkeypatch.setattr(intelligence_mod, "_optimizer", None)
     monkeypatch.setattr(intelligence_mod, "_hydrated", set())
     monkeypatch.setattr(ws_breath_pacer, "_engine", None)
@@ -1032,7 +1032,8 @@ def test_account_erasure_clears_noncompat_live_state_and_preserves_other_account
             row for row in receipt["components"] if row["component_id"] == "CMP-COMPAT-MEMORY"
         )
         assert compat["component_status"] == "completed"
-        assert compat["record_count"] == 14 + int(_HAS_PROTOCOL_RUNNER)
+        # GENUS results are stored under PUR-COGNITIVE now; CMP-GENERIC erases them.
+        assert compat["record_count"] == 13 + int(_HAS_PROTOCOL_RUNNER)
         assert owner_visualizer.state == SacredGeometryState()
         realtime.send_json({"action": "state"})
         with pytest.raises(WebSocketDisconnect) as disconnected:
@@ -1062,9 +1063,11 @@ def test_account_erasure_clears_noncompat_live_state_and_preserves_other_account
     optimizer = intelligence_mod._optimizer
     pacer = ws_breath_pacer._engine
     assert optimizer is not None and pacer is not None
-    battery = genus_mod._battery
-    assert battery is not None
-    assert battery.get_results(owner) == []
+    assert not hasattr(genus_mod, "_battery")
+    with engine_mod.get_session() as db:
+        stored = db.query(GenericStore).filter_by(engine="cognitive_results")
+        assert stored.filter_by(user_id=owner).count() == 0
+        assert stored.filter_by(user_id=other).count() == 1
     assert owner not in optimizer._profiles
     assert (owner, "maximize_coherence") not in intelligence_mod._hydrated
     assert (other, "maximize_coherence") in intelligence_mod._hydrated

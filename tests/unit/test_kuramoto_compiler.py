@@ -32,7 +32,7 @@ from fluctara.contracts.calibration_passport import (
 )
 from fluctara.db.models import Base
 from fluctara.personalization.calibration_passport import CalibrationPassportService
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.scpn.bridge import CompiledKuramotoBridge
 from fluctara.scpn.kuramoto_compiler import (
@@ -243,7 +243,7 @@ def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> Non
             rights.record_grant(
                 "alice",
                 "PUR-PERSONALISE",
-                PURPOSE_REGISTRY_VERSION,
+                notice_version_for("PUR-PERSONALISE"),
                 granted=True,
                 decision_code="user.choice",
                 policy_region="ch",
@@ -270,7 +270,7 @@ def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> Non
             rights.record_grant(
                 "bob",
                 "PUR-PERSONALISE",
-                PURPOSE_REGISTRY_VERSION,
+                notice_version_for("PUR-PERSONALISE"),
                 granted=True,
                 decision_code="user.choice",
                 policy_region="ch",

@@ -43,7 +43,7 @@ from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import SessionHistoryAnnotationRecord
 from fluctara.devices.capability import CapabilityDiscoveryService
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.programmes.store import ProgrammeStore
 from fluctara.qualification.registry import QualificationRegistry
@@ -223,7 +223,7 @@ def _seed_owner(client: TestClient, examples: dict[str, Any], observed: datetime
             "idempotency_key": "history-profile-1",
             "expected_revision": 0,
             "schema_version": PROFILE_SCHEMA_VERSION,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-PERSONALISE"),
             "purpose_id": "PUR-PERSONALISE",
             "fields": [
                 {

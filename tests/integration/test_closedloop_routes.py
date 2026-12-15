@@ -19,7 +19,7 @@ from fluctara.biometrics.processing import _HAS_RUST
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.provider import reset_coordinators, set_coordinator
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 
@@ -36,7 +36,7 @@ def _grant_biometric(account: str) -> None:
     get_rights_store().record_grant(
         account,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )
@@ -290,7 +290,7 @@ def test_safety_flight_export_needs_the_biometric_choice(isolated_rights: None) 
     get_rights_store().record_grant(
         "flight-consent",
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=False,
         decision_code="user.withdrawal",
     )

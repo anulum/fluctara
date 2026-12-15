@@ -28,7 +28,7 @@ from fluctara.api.v1.sleep import router as sleep_router
 from fluctara.db.deps import get_db
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 
 
 def _sleep_client(
@@ -76,7 +76,7 @@ def _grant_biometric_choice(user_id: str, granted: bool) -> None:
     get_rights_store().record_grant(
         user_id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=granted,
         decision_code="user_granted" if granted else "user_withdrawn",
         decision_source="user.explicit_choice",

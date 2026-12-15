@@ -27,7 +27,7 @@ from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.intelligence.monitor import ContinuousMonitor
 from fluctara.intelligence.optimizer import ProtocolOptimizer
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 if TYPE_CHECKING:
@@ -63,7 +63,7 @@ def _grant(user_id: str) -> None:
     get_rights_store().record_grant(
         user_id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

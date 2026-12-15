@@ -33,6 +33,7 @@ HEALTH_ENGINES = frozenset(
         "clinicalcert",
         "clinicalcore_compat",
         "clinicalvalidation",
+        "cognitive_results",
         "coherencehealing",
         "consumer_output_compatibility",
         "cymatics_workspace",

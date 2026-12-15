@@ -318,7 +318,7 @@ def record_consent(
     store: RightsJobStore = Depends(get_rights_store),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Record one authenticated consent decision, including biometric withdrawal."""
+    """Record one authenticated consent decision; refusing biometric or cognitive data erases it."""
     purpose = _require_purpose(req.purpose)
     definition = PURPOSES[purpose]
     notice_version = definition.notice_version if req.notice_version is None else req.notice_version
@@ -351,6 +351,10 @@ def record_consent(
         from fluctara.privacy.biometric_retention import forget_biometric_data
 
         forget_biometric_data(user_id, db)
+    if purpose == "PUR-COGNITIVE" and not req.granted:
+        from fluctara.clinical.cognitive_results import forget_cognitive_results
+
+        forget_cognitive_results(user_id, db)
     return next(
         choice for choice in store.latest_grants(user_id) if choice["purpose_id"] == purpose
     )
@@ -377,7 +381,8 @@ def withdraw_consent(
     Withdrawing ``PUR-BIOMETRIC`` also runs every forgetter declared in
     :mod:`fluctara.privacy.biometric_retention` (passport measured anchors, a heart-derived
     resonance rate, fNIRS sessions and trainings, the optimiser's Q-table and monitoring
-    samples), as ``RET-BIOMETRIC`` requires.
+    samples), as ``RET-BIOMETRIC`` requires. Withdrawing ``PUR-COGNITIVE`` deletes the stored
+    cognitive assessment results (``RET-COGNITIVE``).
     """
     purpose = _require_purpose(purpose)
     current = {choice["purpose_id"]: choice for choice in store.latest_grants(user_id)}
@@ -408,6 +413,10 @@ def withdraw_consent(
             from fluctara.privacy.biometric_retention import forget_biometric_data
 
             forget_biometric_data(user_id, db)
+        if purpose == "PUR-COGNITIVE":
+            from fluctara.clinical.cognitive_results import forget_cognitive_results
+
+            forget_cognitive_results(user_id, db)
     return {"withdrawn": withdrawn}
 
 

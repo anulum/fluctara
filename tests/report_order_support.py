@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-_WITHDRAW = "/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC"
+_CONSENT = "/api/v1/privacy/consent"
 
 
 def withdraw_during_insert(
@@ -28,8 +28,9 @@ def withdraw_during_insert(
     path: str,
     body: object,
     expected_status: int,
+    purpose: str = "PUR-BIOMETRIC",
 ) -> None:
-    """Hold the first report until the ledger confirms the withdrawal has begun."""
+    """Hold the first report until the ledger confirms the withdrawal of ``purpose`` began."""
     reached, proceed = Event(), Event()
 
     def pause_insert(
@@ -52,13 +53,15 @@ def withdraw_during_insert(
             writer = pool.submit(client.post, path, headers=headers, json=body)
             try:
                 assert reached.wait(timeout=10)
-                withdrawal = pool.submit(client.post, _WITHDRAW, headers=headers)
+                withdrawal = pool.submit(
+                    client.post, f"{_CONSENT}/withdraw/{purpose}", headers=headers
+                )
                 deadline = monotonic() + 10
                 while True:
                     choice = client.post(
                         "/api/v1/privacy/processing/check",
                         headers=headers,
-                        json={"purpose": "PUR-BIOMETRIC", "action": "collect"},
+                        json={"purpose": purpose, "action": "collect"},
                     )
                     if choice.json()["reason"] == "withdrawn":
                         break

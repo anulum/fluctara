@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, BodyProfileRevisionRecord, PersonalDataFieldTombstoneRecord
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.profiles import policy as policy_mod
 from fluctara.profiles.codec import unseal_fields
 from fluctara.profiles.contracts import (
@@ -71,7 +71,7 @@ def _request(
             "idempotency_key": key,
             "expected_revision": revision,
             "schema_version": PROFILE_SCHEMA_VERSION,
-            "notice_version": PURPOSE_REGISTRY_VERSION,
+            "notice_version": notice_version_for("PUR-PERSONALISE"),
             "purpose_id": "PUR-PERSONALISE",
             "fields": fields or [_field()],
         }
@@ -133,7 +133,9 @@ def test_policy_versions_authority_and_values_fail_closed(
     with pytest.raises(ValueError, match="requested purpose"):
         executable_field("FLD-AUD-BINAURAL", "PUR-SESSION")
     with pytest.raises(ValueError, match="schema version"):
-        validate_registry_versions("stale", PURPOSE_REGISTRY_VERSION, "PUR-PERSONALISE")
+        validate_registry_versions(
+            "stale", notice_version_for("PUR-PERSONALISE"), "PUR-PERSONALISE"
+        )
     with pytest.raises(ValueError, match="notice version"):
         validate_registry_versions(PROFILE_SCHEMA_VERSION, "stale", "PUR-PERSONALISE")
     with pytest.raises(ValueError, match="allowlist"):

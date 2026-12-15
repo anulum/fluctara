@@ -30,7 +30,7 @@ from fluctara.db.engine import get_engine, init_db, sqlite_url_for_path
 from fluctara.db.sessions import SessionStore
 from fluctara.intelligence.arsis import reset_arsis_service
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/sessions"
@@ -89,7 +89,7 @@ def _grant(user_id: str) -> None:
     get_rights_store().record_grant(
         user_id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

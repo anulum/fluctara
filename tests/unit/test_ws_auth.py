@@ -361,7 +361,7 @@ class TestWSChoiceRefusalFrames:
             get_rights_store,
             reset_rights_store,
         )
-        from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+        from fluctara.privacy.registry import notice_version_for
 
         monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "ws_choice_rights.db"))
         reset_rights_store()
@@ -387,7 +387,7 @@ class TestWSChoiceRefusalFrames:
                 store.record_grant(
                     uid,
                     purpose,
-                    PURPOSE_REGISTRY_VERSION,
+                    notice_version_for(purpose),
                     granted=True,
                     decision_code="user.choice",
                     policy_region="ch",
@@ -435,7 +435,7 @@ class TestWSChoiceRefusalFrames:
                 store.record_grant(
                     uid,
                     purpose,
-                    PURPOSE_REGISTRY_VERSION,
+                    notice_version_for(purpose),
                     granted=False,
                     decision_code="user.withdrawal",
                     policy_region="ch",
@@ -448,7 +448,7 @@ class TestWSChoiceRefusalFrames:
                 store.record_grant(
                     uid,
                     purpose,
-                    PURPOSE_REGISTRY_VERSION,
+                    notice_version_for(purpose),
                     granted=True,
                     decision_code="user.choice",
                     policy_region="ch",

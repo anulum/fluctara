@@ -37,7 +37,7 @@ from fluctara.api.v1.export_accounting import (
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.billing.resource_ledger import ResourceIntent, ResourceLedger
 from fluctara.config import billing_db_path
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 
 OWNER = "test_user"
 
@@ -50,7 +50,7 @@ def _biometric_choice_given(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     get_rights_store().record_grant(
         OWNER,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )

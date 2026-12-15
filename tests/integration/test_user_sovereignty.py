@@ -23,7 +23,7 @@ from fluctara.context.policy import CONTEXT_SCHEMA_VERSION
 from fluctara.db import engine as engine_mod
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
 from fluctara.profiles.policy import PROFILE_SCHEMA_VERSION
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -72,7 +72,7 @@ def _profile_request() -> dict[str, Any]:
         "idempotency_key": "profile-1",
         "expected_revision": 0,
         "schema_version": PROFILE_SCHEMA_VERSION,
-        "notice_version": PURPOSE_REGISTRY_VERSION,
+        "notice_version": notice_version_for("PUR-PERSONALISE"),
         "purpose_id": "PUR-PERSONALISE",
         "fields": [
             {

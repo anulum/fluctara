@@ -79,7 +79,7 @@ def test_existing_decisions_keep_their_validity_at_the_baseline(tmp_path: Path) 
         decision_code="user.choice",
         decision_source="user.explicit_choice",
     )
-    assert BASELINE_NOTICE_VERSION == PURPOSE_REGISTRY_VERSION
+    assert notice_version_for(CHANGED) == BASELINE_NOTICE_VERSION
     assert _allowed(store, CHANGED) == (True, "allow")
 
 

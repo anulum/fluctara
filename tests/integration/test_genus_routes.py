@@ -8,13 +8,14 @@
 """Route-level contract for the GENUS protocol surface at ``/api/v1/genus``.
 
 Real end-to-end tests against ``create_app()``; every route runs the real
-in-memory :class:`CognitiveBattery` and the scores are pinned from its
-deterministic formulae (normative z-scores, the d-prime N-back metric, the
-Shulman clock scale). Covered: the static protocol/test catalogues and detached
-snapshots, user erasure before and after battery initialisation, pre/post
-assessment dispatch with strict validation, per-test scoring with cross-field
-and strict-type refusals, the caller-scoped results feed, the lazy battery
-singleton's memoisation, and the anonymous auth contract.
+:class:`CognitiveBattery`, rebuilt from the caller's stored results, and the scores
+are pinned from its deterministic formulae (normative z-scores, the d-prime N-back
+metric, the Shulman clock scale). Each test runs as its own account with
+``PUR-COGNITIVE`` granted in an isolated rights store; the choice itself, storage,
+restart, erasure and audit are covered by ``test_genus_cognitive_results.py``.
+Covered here: the static protocol/test catalogues and detached snapshots, pre/post
+assessment dispatch with strict validation, per-test scoring with cross-field and
+strict-type refusals, the caller-scoped results feed and the anonymous auth contract.
 
 ``/api/v1/genus`` is not in ``EXEMPT_PREFIXES`` — every route is bearer-guarded,
 and the scoring/results routes bind the subject from the token (never a body id).
@@ -22,11 +23,17 @@ and the scoring/results routes bind the subject from the token (never a body id)
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+from uuid import uuid4
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 import fluctara.api.v1.genus as genus_module
+from fluctara.api.v1.privacy import reset_rights_store
 from fluctara.clinical import cognitive_battery
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
@@ -35,19 +42,35 @@ _BASE = "/api/v1/genus"
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    """Build one bearer-authenticated test client for the GENUS route suite."""
+def app() -> FastAPI:
+    """Build the application once for the GENUS route suite."""
 
-    c = TestClient(create_app())
-    c.headers["Authorization"] = f"Bearer {create_token('genus-user', _AUTH_SECRET)}"
-    return c
+    return create_app()
 
 
-@pytest.fixture(autouse=True)
-def _reset_battery() -> None:
-    """Reset the lazy in-memory battery so results and baselines never leak across tests."""
+@pytest.fixture
+def user() -> str:
+    """Give each test its own account, so stored results never meet across tests."""
 
-    genus_module._battery = None
+    return f"genus-{uuid4().hex[:10]}"
+
+
+@pytest.fixture
+def client(
+    app: FastAPI, user: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
+    """Authenticate as ``user`` with ``PUR-COGNITIVE`` granted in an isolated rights store."""
+
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "genus-rights.db"))
+    reset_rights_store()
+    c = TestClient(app)
+    c.headers["Authorization"] = f"Bearer {create_token(user, _AUTH_SECRET)}"
+    granted = c.post("/api/v1/privacy/consent", json={"purpose": "PUR-COGNITIVE", "granted": True})
+    assert granted.status_code == 200, granted.text
+    try:
+        yield c
+    finally:
+        reset_rights_store()
 
 
 class TestCatalogue:
@@ -142,7 +165,7 @@ class TestAssessment:
 
     @pytest.mark.parametrize("test_type", sorted(_ASSESSMENTS))
     def test_each_type_is_scored_by_its_own_scorer(
-        self, client: TestClient, test_type: str
+        self, client: TestClient, user: str, test_type: str
     ) -> None:
         """The answer names and scores the requested type from the supplied inputs."""
 
@@ -152,7 +175,7 @@ class TestAssessment:
         body = r.json()
         assert (body["phase"], body["user_id"], body["test_type"]) == (
             "pre",
-            "genus-user",
+            user,
             test_type,
         )
         assert body["result"]["test_type"] == test_type
@@ -222,10 +245,9 @@ class TestAssessment:
         inputs, _raw, _interpretation = _ASSESSMENTS[test_type]
         complete = {"test_type": test_type, **inputs}
         assert client.post(f"{_BASE}/assess/pre", json=complete).status_code == 200
-        genus_module._battery = None
         r = client.post(f"{_BASE}/assess/pre", json={**complete, field: value})
         assert r.status_code == 422, r.text
-        assert client.get(f"{_BASE}/results").json() == []
+        assert len(client.get(f"{_BASE}/results").json()) == 1
 
 
 class TestScoring:
@@ -362,21 +384,23 @@ class TestScoring:
 
 
 class TestResultsFeed:
-    """Verify caller-scoped result accumulation and lazy battery erasure semantics."""
+    """Verify the caller-scoped results feed."""
 
-    def test_results_accumulate_and_erase_without_eager_init(self, client: TestClient) -> None:
-        """Verify erasure before init is a no-op, scoring records, and erasure clears results."""
+    def test_results_accumulate_in_order_with_their_phase(
+        self, client: TestClient, user: str
+    ) -> None:
+        """Each kept result appears once, oldest first, named by test type and phase."""
 
-        assert genus_module.erase_user_data("genus-user") == 0
-        assert genus_module._battery is None
         assert client.get(f"{_BASE}/results").json() == []
         client.post(f"{_BASE}/score/face-name", json={"correct": 8, "total": 8})
+        client.post(f"{_BASE}/assess/post", json={"test_type": "verbal_fluency", "word_count": 18})
         results = client.get(f"{_BASE}/results").json()
-        assert len(results) == 1
-        assert results[0]["test_type"] == "face_name"
-        assert results[0]["user_id"] == "genus-user"
-        assert genus_module.erase_user_data("genus-user") == 1
-        assert client.get(f"{_BASE}/results").json() == []
+        assert [(r["test_type"], r["phase"]) for r in results] == [
+            ("face_name", "score"),
+            ("verbal_fluency", "post"),
+        ]
+        assert {r["user_id"] for r in results} == {user}
+        assert "sequence" not in results[0]
 
 
 class TestUnauthenticated:

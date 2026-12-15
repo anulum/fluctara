@@ -41,7 +41,7 @@ from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import notice_version_for
 from fluctara.protocols.breath_patterns import PATTERNS as CITED_PATTERNS
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -84,7 +84,7 @@ def _fresh_db(tmp_path: Path) -> Iterator[None]:
     get_rights_store().record_grant(
         "pr-user",
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         granted=True,
         decision_code="test.granted",
     )
