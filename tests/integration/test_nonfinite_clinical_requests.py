@@ -20,6 +20,7 @@ required fields, a ``finite_number`` validation error is present.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
@@ -89,7 +90,10 @@ class TestNonFiniteClinicalRequestsAre422:
     ) -> None:
         _assert_finite_422(_request(client, method, path, payload))
 
-    def test_finite_discovery_dose_succeeds(self, client: TestClient) -> None:
+    def test_finite_discovery_dose_succeeds(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("clinical_user")
         resp = client.post("/api/v1/discovery/dose", json={"evs_score": 60.0, "duration_min": 20.0})
         assert resp.status_code == 200
 

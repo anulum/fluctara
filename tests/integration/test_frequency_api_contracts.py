@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,8 +42,11 @@ def test_theta_range_with_valid_item_count(client: TestClient, theta: int) -> No
     assert response.json()["detail"][0]["loc"] == ["query", "theta_freq"]
 
 
-def test_completed_session_no_longer_returns_state(client: TestClient) -> None:
+def test_completed_session_no_longer_returns_state(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Repeat the owner's successful state request after ending the same session."""
+    grant_biometrics("test_user")
     root = "/api/v1/theta-gamma/session"
     started = client.post(f"{root}/start", json={"target": "creativity", "iaf_hz": 9.7})
     assert started.status_code == 200
