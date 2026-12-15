@@ -220,7 +220,7 @@ def test_socket_tls_probe_accepts_single_chunk_smtp_ehlo_multiline(
         def wrap_socket(self, raw: FakeSocket, *, server_hostname: str) -> FakeTlsSocket:
             assert server_hostname == "mail.webhouse.sk"
             assert raw.sent == [
-                b"EHLO " + socket.getfqdn().encode("ascii") + b"\r\n",
+                b"EHLO probe.fluctara.test\r\n",
                 b"STARTTLS\r\n",
             ]
             return FakeTlsSocket()
@@ -237,6 +237,9 @@ def test_socket_tls_probe_accepts_single_chunk_smtp_ehlo_multiline(
 
     monkeypatch.setattr(socket, "create_connection", fake_connection)
     monkeypatch.setattr(ssl, "create_default_context", lambda: FakeContext())
+    # The runner's resolver may answer getfqdn() with the short or the full name on
+    # successive calls; a fixed name keeps the expected EHLO exact.
+    monkeypatch.setattr(socket, "getfqdn", lambda: "probe.fluctara.test")
 
     evidence = SocketTlsProbe().smtp_starttls("mail.webhouse.sk", 587)
 

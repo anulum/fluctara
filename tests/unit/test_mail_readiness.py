@@ -629,11 +629,17 @@ def test_a_refused_smtp_connection_is_a_readiness_finding() -> None:
         SocketTlsProbe().imap_tls("127.0.0.1", port)
 
 
-def test_a_peer_that_closes_before_the_command_is_a_readiness_finding() -> None:
-    """A connection the server resets after its greeting is reported as a finding."""
+def test_a_peer_that_resets_instead_of_answering_is_a_readiness_finding() -> None:
+    """A server that resets the connection instead of answering EHLO is reported as a finding.
+
+    The reset follows the client's EHLO, so the connection is established before it: a reset
+    sent straight after the greeting can reach the client while its timed connect still checks
+    the socket, and would then be reported as a failed connection instead.
+    """
 
     def _greet_then_reset(conn: socket.socket) -> None:
         conn.sendall(b"220 ready\r\n")
+        assert conn.recv(4096).startswith(b"EHLO ")
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
     port, thread, listener = _run_loopback_peer(_greet_then_reset)
