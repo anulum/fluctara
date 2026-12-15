@@ -16,7 +16,7 @@ left untested (history, metrics, trends, goal update, insights).
 from __future__ import annotations
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.analytics.orm_session_analytics import (
     ORMSessionAnalytics,
@@ -24,12 +24,13 @@ from fluctara.analytics.orm_session_analytics import (
 )
 from fluctara.analytics.session_analytics import SessionRecord
 from fluctara.db.models import Base
+from tests.orm_session_support import owned_session
 
 
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _record(

@@ -26,6 +26,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 from starlette.types import ASGIApp
 
+from tests.orm_session_support import release_test_sessions
 from tests.sqlite_connection_origin import install as _record_sqlite_origins
 from tests.thread_custody_support import (
     CPU_REPORT_ENV,
@@ -173,6 +174,13 @@ def _no_project_thread_outlives_its_module(request: pytest.FixtureRequest) -> It
             "threads left running by this module: " + "; ".join(map(describe, survivors)),
             pytrace=False,
         )
+
+
+@pytest.fixture(autouse=True)
+def _release_owned_orm_sessions() -> Iterator[None]:
+    """Close the ORM sessions a test opened through ``owned_session``, with their engines."""
+    yield
+    release_test_sessions()
 
 
 @pytest.fixture(autouse=True)

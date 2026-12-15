@@ -19,18 +19,19 @@ import json
 from typing import Any
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.db.models import AuditEntry, Base, Profile
 from fluctara.platform.onboarding import ExperienceLevel, OnboardingProfile, UserGoal
 from fluctara.platform.orm_onboarding import process_and_persist_onboarding
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 
 
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _profile(contraindications: Any, accepts_terms: bool = True) -> Any:

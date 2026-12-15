@@ -21,12 +21,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 import fluctara.predictive.orm_store as orm_module
 from fluctara.db.models import Base
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
 from fluctara.predictive.trends import RISK_BASIS, TrendDirection
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 from tests.unit._stepping_clock import stepping_datetime
@@ -38,7 +39,7 @@ def _db() -> Session:
     """Return a session on a fresh in-memory database."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _engine() -> ORMPredictiveHealthStore:

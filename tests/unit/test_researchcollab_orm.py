@@ -21,10 +21,11 @@ from __future__ import annotations
 import time
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base
 from fluctara.researchcollab.orm_collaborations import ORMCollaborationStore
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -32,7 +33,7 @@ from tests.unit._perf_budget import perf_budget
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _engine() -> ORMCollaborationStore:

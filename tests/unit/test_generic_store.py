@@ -21,6 +21,7 @@ from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 
 
@@ -28,7 +29,7 @@ def _make_db() -> Session:
     """Create an in-memory SQLite DB with all tables."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 class _TestEngine(PersistentEngineMixin):

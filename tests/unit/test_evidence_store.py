@@ -29,6 +29,7 @@ from fluctara.evidence.store import (
     EvidenceIntegrityError,
     StoredEvidenceFrame,
 )
+from tests.orm_session_support import owned_session
 
 
 @pytest.fixture()
@@ -55,7 +56,7 @@ def _session(database: Path) -> Session:
         sqlite_url_for_path(database),
         connect_args={"check_same_thread": False, "timeout": 5},
     )
-    return Session(engine)
+    return owned_session(engine)
 
 
 def test_ingest_is_idempotent_and_owner_tenant_isolated(

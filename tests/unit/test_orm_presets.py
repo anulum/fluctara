@@ -20,18 +20,19 @@ import time
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base
 from fluctara.platform.orm_presets import ORMPresetLibrary
 from fluctara.platform.presets import PresetCategory
+from tests.orm_session_support import owned_session
 from tests.unit._perf_budget import perf_budget
 
 
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _manager() -> ORMPresetLibrary:

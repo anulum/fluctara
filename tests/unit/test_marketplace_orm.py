@@ -38,6 +38,7 @@ from sqlalchemy.pool import NullPool
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import Base, GenericStore
 from fluctara.marketplace.orm_store import ORMPluginStore
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -45,7 +46,7 @@ from tests.unit._perf_budget import perf_budget
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _engine() -> ORMPluginStore:

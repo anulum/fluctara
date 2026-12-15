@@ -15,17 +15,18 @@ methods the bucket left untested (get_training_run, list_model_configs).
 from __future__ import annotations
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.advancedai.orm_models import ORMModelStore
 from fluctara.db.models import Base
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 
 
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def test_advancedai_training_run() -> None:

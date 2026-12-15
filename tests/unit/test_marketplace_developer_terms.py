@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base
 from fluctara.marketplace.developer_terms import (
@@ -34,6 +34,7 @@ from fluctara.marketplace.developer_terms import (
 )
 from fluctara.marketplace.orm_store import ORMPluginStore
 from fluctara.marketplace.plugins import PluginMarketplace
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 
 
@@ -41,7 +42,7 @@ def _session() -> Session:
     """A fresh in-memory SQLite session with the schema created."""
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _recent(stamp: str) -> bool:

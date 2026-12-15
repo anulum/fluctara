@@ -21,11 +21,12 @@ import time
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.db.models import Base, GenericStore
 from fluctara.wellness.questionnaires.scoring import QuestionnaireUnavailableError, ResponseError
+from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 from tests.unit._perf_budget import perf_budget
 
@@ -33,7 +34,7 @@ from tests.unit._perf_budget import perf_budget
 def _db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def _engine() -> ORMValidationStudyStore:

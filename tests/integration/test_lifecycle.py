@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from fluctara.analytics.orm_session_analytics import ORMSessionAnalytics
 from fluctara.analytics.session_analytics import SessionRecord
@@ -23,12 +23,13 @@ from fluctara.reporting.orm_reports import ORMReportStore
 from fluctara.sleep.orm_store import ORMSleepStore
 from fluctara.therapy.suite import TherapySuite
 from fluctara.wellnessai.suite import WellnessAI
+from tests.orm_session_support import owned_session
 
 
 def _shared_db() -> Session:
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)()
+    return owned_session(engine)
 
 
 def test_full_session_lifecycle() -> None:
