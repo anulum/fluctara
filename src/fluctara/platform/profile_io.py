@@ -107,16 +107,20 @@ class ParsedProfile:
     warnings: list[str] = field(default_factory=list)
 
 
+class _DocumentRefused(ValueError):
+    """A refusal worded by this module, safe to show to the document's owner."""
+
+
 def _refuse_non_finite_constant(name: str) -> float:
     """``json.loads`` hook: a profile holds no ``NaN`` or ``Infinity`` (it could not be served)."""
-    raise ValueError(f"non-finite number {name} is not allowed")
+    raise _DocumentRefused(f"non-finite number {name} is not allowed")
 
 
 def _finite_float(text: str) -> float:
     """``json.loads`` hook: parse a JSON number, refusing one beyond the float range (``1e999``)."""
     value = float(text)
     if not math.isfinite(value):
-        raise ValueError(f"number {text} is out of range")
+        raise _DocumentRefused(f"number {text} is out of range")
     return value
 
 
@@ -155,13 +159,18 @@ def parse_profile_document(data: str, fmt: ExportFormat = ExportFormat.JSON) -> 
             raw = _inflate_within(compressed, MAX_PROFILE_BYTES).decode()
         else:
             if len(data.encode("utf-8")) > MAX_PROFILE_BYTES:
-                raise ValueError(f"profile is larger than {MAX_PROFILE_BYTES} bytes")
+                raise _DocumentRefused(f"profile is larger than {MAX_PROFILE_BYTES} bytes")
             raw = data
         parsed = json.loads(
             raw, parse_constant=_refuse_non_finite_constant, parse_float=_finite_float
         )
-    except Exception as e:
-        return f"Parse error: {e}"
+    except _DocumentRefused as refusal:
+        return f"Parse error: {refusal}"
+    except json.JSONDecodeError as error:
+        return f"Parse error: not valid JSON at line {error.lineno}, column {error.colno}"
+    except Exception:
+        # Whatever a decoder raised is about its own internals; the owner gets a fixed reason.
+        return "Parse error: the document cannot be decoded"
 
     if not isinstance(parsed, dict):
         return "Invalid profile structure"
@@ -225,9 +234,9 @@ def _inflate_within(compressed: bytes, limit: int) -> bytes:
     inflater = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
     out = inflater.decompress(compressed, limit + 1)
     if len(out) > limit:
-        raise ValueError(f"portable profile is larger than {limit} bytes once decompressed")
+        raise _DocumentRefused(f"portable profile is larger than {limit} bytes once decompressed")
     if not inflater.eof:
-        raise ValueError("portable profile is not a complete gzip stream")
+        raise _DocumentRefused("portable profile is not a complete gzip stream")
     if inflater.unused_data:
-        raise ValueError("portable profile has data after its gzip stream")
+        raise _DocumentRefused("portable profile has data after its gzip stream")
     return out

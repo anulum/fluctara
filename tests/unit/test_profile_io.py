@@ -324,3 +324,20 @@ class TestDocumentDepth:
         reason = parse_profile_document(text)
         assert isinstance(reason, str)
         assert reason.startswith("Parse error:")
+
+
+class TestParseReasonsNeverEchoDecoderText:
+    """A refusal names what is wrong with the document, never a library's own error text."""
+
+    def test_invalid_json_names_the_position_only(self) -> None:
+        reason = parse_profile_document('{"goals": [1, 2,,]}', ExportFormat.JSON)
+        assert reason == "Parse error: not valid JSON at line 1, column 17"
+
+    def test_an_undecodable_portable_document_gets_a_fixed_reason(self) -> None:
+        for document in ("not base64 !!!", "QUJD", ""):
+            reason = parse_profile_document(document, ExportFormat.PORTABLE)
+            assert isinstance(reason, str)
+            assert reason.startswith("Parse error:")
+            assert "Traceback" not in reason
+            assert "binascii" not in reason
+            assert "zlib" not in reason
