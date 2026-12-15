@@ -100,6 +100,9 @@ jobs:
           toolchain: 1.100.1
       - name: Install the media contract tools and card font
         run: |
+          # The runner's Microsoft package source is unused here and has refused requests
+          # (HTTP 403), failing the update; drop it first.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -delete
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback redis-server
       - run: |
@@ -394,6 +397,9 @@ jobs:
           toolchain: 1.100.1
       - name: Install the media contract tools and card font
         run: |
+          # The runner's Microsoft package source is unused here and has refused requests
+          # (HTTP 403), failing the update; drop it first.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -delete
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs fonts-droid-fallback redis-server
       - run: |
