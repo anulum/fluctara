@@ -71,7 +71,7 @@ class TestCrisisReply:
         """Without a region the reply names 112 and 911 and the directory."""
         reply = crisis_reply()
         assert "112 in Europe, 911 in the United States" in reply
-        assert "findahelpline.com" in reply
+        assert DIRECTORY["url"] in reply
         assert "talk to someone now" not in reply
 
     def test_reply_for_a_region_with_helplines(self) -> None:

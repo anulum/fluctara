@@ -618,14 +618,14 @@ class TestOAuthClients:
 
         c = GarminClient()
         assert c.ENV_PREFIX == "GARMIN"
-        assert "garmin.com" in c.API_BASE
+        assert (urlsplit(c.API_BASE).hostname or "").endswith(".garmin.com")
 
     def test_huawei_attrs(self) -> None:
         from fluctara.devices.wearables.huawei import HuaweiHealthClient
 
         c = HuaweiHealthClient()
         assert c.ENV_PREFIX == "HUAWEI_HEALTH"
-        assert "huawei.com" in c.API_BASE
+        assert (urlsplit(c.API_BASE).hostname or "").endswith(".huawei.com")
 
     def test_samsung_declares_no_server_endpoints(self) -> None:
         """Samsung publishes no cloud interface, so the client carries no API base."""

@@ -16,6 +16,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -634,7 +635,8 @@ def test_public_statistics_page_states_zero_cls_and_csp_boundary(
         page.wait_for_function("() => window.__fluctaraCspViolations.length > 0", timeout=5000)
         violations = page.evaluate("window.__fluctaraCspViolations")
         assert any(
-            "connect-src" in v["directive"] and "app.fluctara.com" in v["blockedURI"]
+            "connect-src" in v["directive"]
+            and urlsplit(v["blockedURI"]).hostname == "app.fluctara.com"
             for v in violations
         ), f"unexpected CSP violations: {violations}"
         assert page.locator("#public-statistics-status").inner_text() == "Statistics unavailable"

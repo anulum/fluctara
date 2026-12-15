@@ -172,7 +172,7 @@ def test_rendered_block_cannot_be_closed_early_by_page_text() -> None:
 
     hostile = 'Fluctara </script><script>alert("x")</script>'
     html = render_block(INNER, hostile, "A & B > C < D", home=False)
-    body = re.search(r"<script[^>]*>(.*)</script>", html, re.DOTALL)
+    body = re.search(r"<script[^>]*>(.*)</script\s*>", html, re.DOTALL)
     assert body is not None
     assert "<" not in body.group(1)
     assert ">" not in body.group(1)

@@ -17,6 +17,8 @@ checklist, and organisation analytics with its not-found guard.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 import pytest
 
 from fluctara.enterprise.suite import EnterpriseSuite
@@ -71,7 +73,7 @@ def test_create_telehealth_session() -> None:
     )
     assert s.session_id
     assert s.status == "scheduled"
-    assert "telehealth.fluctara.io" in s.video_room_url
+    assert urlsplit(s.video_room_url).hostname == "telehealth.fluctara.io"
     assert s.video_room_url != s2.video_room_url
     assert len(s.video_room_url.removeprefix("https://telehealth.fluctara.io/room/")) == 32
     assert eng.get_session(s.session_id) is s

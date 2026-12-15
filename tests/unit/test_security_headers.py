@@ -96,7 +96,8 @@ def test_hsts_can_be_disabled_and_csp_customized() -> None:
 def test_documentation_uses_its_cdn_aware_csp() -> None:
     response = _fresh_client().get("/docs")
 
-    assert "https://cdn.jsdelivr.net" in response.headers["Content-Security-Policy"]
+    sources = response.headers["Content-Security-Policy"].replace(";", " ").split()
+    assert "https://cdn.jsdelivr.net" in sources
 
 
 def test_route_can_strengthen_referrer_policy() -> None:

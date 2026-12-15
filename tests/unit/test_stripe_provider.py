@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -135,8 +136,8 @@ class TestStripeProviderCheckout:
             )
 
         kwargs = stripe_module.checkout.Session.create.call_args.kwargs
-        assert "fluctara.com" in kwargs["success_url"]
-        assert "fluctara.com" in kwargs["cancel_url"]
+        assert (urlsplit(kwargs["success_url"]).hostname or "").endswith(".fluctara.com")
+        assert (urlsplit(kwargs["cancel_url"]).hostname or "").endswith(".fluctara.com")
 
     @pytest.mark.parametrize(
         ("interval", "expected"),

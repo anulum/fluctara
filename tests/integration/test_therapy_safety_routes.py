@@ -25,6 +25,7 @@ from fluctara.db.engine import get_session, init_db, sqlite_url_for_path
 from fluctara.db.models import GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
+from fluctara.wellness.crisis_support import DIRECTORY
 
 V1 = "/api/v1/therapy"
 V3 = "/api/v3/therapy"
@@ -240,7 +241,7 @@ class TestV3Safety:
         high = client.post(
             f"{V3}/session/{session_id}/message", json={"message": "I feel hopeless"}
         ).json()
-        assert "findahelpline.com" in high["assistant_message"]["content"]
+        assert DIRECTORY["url"] in high["assistant_message"]["content"]
         assert "crisis_support" not in high
         calm = client.post(
             f"{V3}/session/{session_id}/message", json={"message": "a calm day"}

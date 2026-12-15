@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -172,8 +173,8 @@ class TestPolarCheckout:
                 success_url="",
                 cancel_url="",
             )
-        assert "app.fluctara.com" in seen[0]["body"]["success_url"]
-        assert "app.fluctara.com" in seen[0]["body"]["return_url"]
+        assert urlsplit(seen[0]["body"]["success_url"]).hostname == "app.fluctara.com"
+        assert urlsplit(seen[0]["body"]["return_url"]).hostname == "app.fluctara.com"
 
     def test_an_unconfigured_product_refuses_rather_than_charging_another(self) -> None:
         with pytest.raises(BillingProviderError, match="product is not configured for PRO"):
