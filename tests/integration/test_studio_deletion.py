@@ -197,7 +197,7 @@ def test_deletion_races_preserve_one_committed_outcome(
                         ),
                     )
                 return operation
-            except (StudioConflict, StudioNotFound):
+            except StudioConflict, StudioNotFound:
                 return "refused"
 
     with ThreadPoolExecutor(max_workers=2) as pool:

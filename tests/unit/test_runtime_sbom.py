@@ -334,7 +334,7 @@ def test_generation_uses_pinned_local_tools_and_normalises_provenance(
     assert report.ok
     lock = (tmp_path / LOCK_RELATIVE_PATH).read_text(encoding="utf-8")
     assert "temporary command" not in lock
-    assert f"--python-version 3.12 --output-file {LOCK_RELATIVE_PATH}" in lock
+    assert f"--python-version 3.14 --output-file {LOCK_RELATIVE_PATH}" in lock
     assert main(["--root", str(tmp_path), "generate"]) == 0
     assert capsys.readouterr().out == "runtime SBOM valid: 2 packages, 2 direct dependencies\n"
 

@@ -96,7 +96,7 @@ class ReleaseHarness:
     def _seed_origin(self) -> None:
         _git(self.tmp, "init", "--quiet", "--initial-branch=main", str(self.origin))
         files = {
-            "pyproject.toml": "[project]\nname = 'fluctara'\n",
+            "pyproject.toml": "[project]\nname = 'fluctara'\nrequires-python = \">=3.14\"\n",
             "README.md": "base\n",
             "fluctara-rs/src/lib.rs": "// base\n",
         }
@@ -116,6 +116,12 @@ class ReleaseHarness:
         (venv_bin / "activate").write_text(f'export PATH="{venv_bin}:$PATH"\n')
         for name in ("pip", "python", "fluctara", "maturin", "alembic"):
             _write_stub(venv_bin / name, f'echo "$(basename "$0") $*" >> "{self.call_log}"\n')
+        # The updater's interpreter probe answers with the project's Python floor, unlogged.
+        _write_stub(
+            venv_bin / "python",
+            '[[ "$*" == *version_info* ]] && { echo 3.14; exit 0; }\n'
+            f'echo "$(basename "$0") $*" >> "{self.call_log}"\n',
+        )
 
     def _seed_system_stubs(self) -> None:
         # ssh -i <key> -o <opt> -o <opt> <host> <command>: run the command locally.

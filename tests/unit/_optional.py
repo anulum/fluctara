@@ -17,12 +17,8 @@ call site.
 
 from __future__ import annotations
 
-from typing import TypeVar
 
-T = TypeVar("T")
-
-
-def must(value: T | None) -> T:
+def must[T](value: T | None) -> T:
     """Return ``value``, asserting the test setup produced a non-None result."""
     assert value is not None
     return value

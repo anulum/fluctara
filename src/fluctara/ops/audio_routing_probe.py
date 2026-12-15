@@ -330,7 +330,7 @@ def _active_playback_streams(records: list[Any], playback_node_id: int) -> int:
         try:
             targets_playback = int(props.get("link.input.node", -1)) == playback_node_id
             output_node = int(props.get("link.output.node", -1))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         info = record.get("info")
         state = info.get("state") if isinstance(info, dict) else None

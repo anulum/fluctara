@@ -36,7 +36,7 @@ for target in source-distributions native-x86_64 native-aarch64; do
     expected=("fluctara-$app-py3-none-any.whl" "fluctara-$app.tar.gz" "fluctara_python-$engine.tar.gz")
   else
     expected=()
-    for abi in cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314 cp314-cp314t cp315-cp315; do
+    for abi in cp314-cp314 cp314-cp314t cp315-cp315; do
       expected+=("fluctara_python-$engine-$abi-manylinux_2_39_${target#native-}.whl")
     done
   fi

@@ -469,7 +469,7 @@ def extract_attestation_x5c(attestation_object: bytes) -> list[bytes]:
                     jws_x5c = hdr.get("x5c") if isinstance(hdr, dict) else None
                     if isinstance(jws_x5c, list) and jws_x5c:
                         return [base64.b64decode(str(c)) for c in jws_x5c]
-                except (ValueError, binascii.Error, UnicodeDecodeError):
+                except ValueError, binascii.Error, UnicodeDecodeError:
                     return []
     return []
 

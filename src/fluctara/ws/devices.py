@@ -121,7 +121,7 @@ def _handle_sensor_bus_action(
             return [{"type": "error", "msg": "ingest_frame.frame must be an object"}], False
         try:
             parsed = SignalFrame.model_validate(raw_frame)
-        except (ValidationError, ValueError, TypeError):
+        except ValidationError, ValueError, TypeError:
             return [{"type": "error", "msg": "invalid signal frame"}], False
         refusal = biometric_choice_refusal_reason(user_id)
         if refusal is not None:

@@ -270,7 +270,7 @@ def verify_card_token(
     try:
         pub = Ed25519PublicKey.from_public_bytes(b64url_decode(pub_entry.public_key_base64url, 32))
         pub.verify(sig_bytes, payload_bytes)
-    except (ValueError, InvalidSignature):
+    except ValueError, InvalidSignature:
         return CardVerificationResult(False, "invalid_signature", None, payload.kid, path)
 
     return CardVerificationResult(True, None, payload, payload.kid, path)

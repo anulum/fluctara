@@ -149,7 +149,7 @@ class AcquisitionMonitor:
                 parsed = SignalFrame.model_validate(frame.model_dump(mode="json", by_alias=True))
             else:
                 parsed = SignalFrame.model_validate(frame)
-        except (ValidationError, TypeError, ValueError):
+        except ValidationError, TypeError, ValueError:
             return self._observation(
                 state=AcquisitionState.INVALID_FRAME,
                 frame=None,

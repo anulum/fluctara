@@ -16,7 +16,7 @@
 set -euo pipefail
 
 # The runtime dependency lock, relative to the application tree.
-RUNTIME_LOCK=docs/trust/sbom/requirements-runtime-py3.12.txt
+RUNTIME_LOCK=docs/trust/sbom/requirements-runtime-py3.14.txt
 
 RUNTIME_EXCLUDES=(
   --exclude=/.venv/
@@ -66,6 +66,20 @@ main() {
       || ! (cd "${STAGED_TREE}" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) \
         | cmp -s - "${MANIFEST}"; then
     echo "ABORT: the staged release tree differs from its manifest." >&2
+    return 1
+  fi
+
+  # The release must run on the interpreter of the live environment. Otherwise the
+  # sync below would leave the new tree beside a venv that cannot install it.
+  local required running
+  required="$(sed -n 's/^requires-python = ">=\([0-9][0-9]*\.[0-9][0-9]*\)\(\.[0-9]*\)*"$/\1/p' \
+    "${STAGED_TREE}/pyproject.toml")"
+  running="$(run_as_app "${VENV}/bin/python" -c \
+    'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+  if [[ -z "${required}" || "${running}" != "${required}" ]]; then
+    echo "ABORT: release ${release_sha:0:7} requires Python ${required:-(undeclared)}," \
+      "but ${VENV} runs Python ${running:-(unavailable)}." >&2
+    echo "Recreate the environment with that interpreter first (deploy/README.md)." >&2
     return 1
   fi
   OLD_SHA="$(cat "${APP_DIR}/DEPLOYED_SHA" 2>/dev/null || echo unknown)"

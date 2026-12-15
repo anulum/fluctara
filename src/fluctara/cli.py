@@ -800,7 +800,7 @@ def _ops(args: argparse.Namespace) -> int:
     ) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    except (PHISealError, SQLAlchemyError, sqlite3.Error, ValueError):
+    except PHISealError, SQLAlchemyError, sqlite3.Error, ValueError:
         print("Error: evidence-store operation failed", file=sys.stderr)
         return 1
 

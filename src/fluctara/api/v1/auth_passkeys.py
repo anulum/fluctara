@@ -290,7 +290,7 @@ def _mds3_context(
                 min_no=webauthn_mds3_min_no(),
                 require_authenticated=is_production(),
             )
-        except (PasskeyAttestationPolicyError, OSError, RuntimeError):
+        except PasskeyAttestationPolicyError, OSError, RuntimeError:
             raise HTTPException(
                 503, "Passkey authenticator metadata policy is unavailable"
             ) from None
@@ -376,7 +376,7 @@ def _decode_credential_id(credential: dict[str, Any]) -> bytes:
         return b""
     try:
         return base64url_to_bytes(raw_id)
-    except (binascii.Error, UnicodeError, ValueError):
+    except binascii.Error, UnicodeError, ValueError:
         return b""
 
 
@@ -397,7 +397,7 @@ def _verify_user_handle(
         return False
     try:
         handle_bytes = base64url_to_bytes(raw_handle)
-    except (binascii.Error, UnicodeError, ValueError):
+    except binascii.Error, UnicodeError, ValueError:
         return False
     if not handle_bytes:
         return not required
@@ -606,7 +606,7 @@ def signup_verify(
             attestation_fmt=str(verified.fmt),
             attestation_verified=evaluation.verified,
         )
-    except (sqlite3.IntegrityError, ValueError):
+    except sqlite3.IntegrityError, ValueError:
         _users().delete_user(result.user.id)
         raise HTTPException(409, "Passkey is already registered or invalid") from None
     _clear_session_cookies(response)
@@ -752,7 +752,7 @@ def registration_verify(req: PasskeyRegistrationVerifyRequest, request: Request)
             attestation_fmt=str(verified.fmt),
             attestation_verified=evaluation.verified,
         )
-    except (sqlite3.IntegrityError, ValueError):
+    except sqlite3.IntegrityError, ValueError:
         raise HTTPException(409, "Passkey is already registered or invalid") from None
     _audit_event(
         request,
@@ -1046,7 +1046,7 @@ def recovery_verify(
             attestation_fmt=str(verified.fmt),
             attestation_verified=evaluation.verified,
         )
-    except (sqlite3.IntegrityError, ValueError):
+    except sqlite3.IntegrityError, ValueError:
         raise HTTPException(409, "Passkey is already registered or invalid") from None
     if confirmed is None:
         _audit_event(
@@ -1131,7 +1131,7 @@ def delete_passkey(
         ) from None
     try:
         raw_id = base64url_to_bytes(credential_id)
-    except (binascii.Error, UnicodeError, ValueError):
+    except binascii.Error, UnicodeError, ValueError:
         raise HTTPException(404, "Passkey not found") from None
     stored = _passkeys().get_credential(raw_id)
     if stored is None or stored.user_id != user_id:

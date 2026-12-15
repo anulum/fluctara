@@ -14,7 +14,7 @@ import json
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, TypeAlias, cast
+from typing import Any, cast
 
 import pytest
 
@@ -38,7 +38,7 @@ from fluctara.contracts.qualification import (
 )
 
 FIXTURE_PATH = Path("tests/fixtures/active_sensing_v1_examples.json")
-ActiveSensingContracts: TypeAlias = tuple[
+type ActiveSensingContracts = tuple[
     ActiveSensingPlan,
     InterventionIR,
     CapabilityDescriptor,

@@ -20,7 +20,7 @@ from tools import audit_ci_workflow_modularity as modularity
 from tools import ci_workflow_inventory as inventory
 
 ROOT = inventory.REPOSITORY_ROOT
-SUPPORTED_PYTHONS = ("3.11", "3.12", "3.13")
+SUPPORTED_PYTHONS = ("3.14", "3.15")
 OPTIONAL_EXTRA_LOCKS: dict[str, str] = {
     "hdf5": "h5py",
     "parquet": "pyarrow",
@@ -74,21 +74,23 @@ def test_every_planned_suite_lane_installs_optional_extra_locks() -> None:
     expected_by_job: dict[str, tuple[str, ...]] = {
         "python": (
             "pip install --require-hashes --no-deps "
-            "-r requirements-ci-hdf5-py${{ matrix.lock-python }}.txt",
+            "-r requirements-ci-hdf5-build-py${{ matrix.lock-python }}.txt",
+            "pip install --require-hashes --no-deps --no-build-isolation \\\n"
+            "            -r requirements-ci-hdf5-py${{ matrix.lock-python }}.txt",
             "pip install --require-hashes --no-deps "
             "-r requirements-ci-parquet-py${{ matrix.lock-python }}.txt",
         ),
         "coverage": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.12.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
         ),
         "python-with-rust": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.12.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
         ),
         "python-with-rust-suite": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.12.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.12.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
+            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
         ),
     }
 
@@ -106,7 +108,7 @@ def test_production_runtime_stays_without_optional_extras_and_app_imports_lazily
         *cast(list[str], project["dependencies"]),
         *cast(dict[str, list[str]], project["optional-dependencies"])["all"],
     ]
-    runtime_lock = (ROOT / "docs/trust/sbom/requirements-runtime-py3.12.txt").read_text(
+    runtime_lock = (ROOT / "docs/trust/sbom/requirements-runtime-py3.14.txt").read_text(
         encoding="utf-8"
     )
 

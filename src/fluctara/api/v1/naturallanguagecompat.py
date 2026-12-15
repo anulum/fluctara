@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from threading import RLock
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any
 from unicodedata import normalize
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -86,15 +86,12 @@ MAX_MESSAGES_PER_SESSION = 200
 """Most messages kept in one conversation; the oldest are dropped."""
 
 
-_Key = TypeVar("_Key", bound=str)
-
-
 def _fold(text: str) -> str:
     """Compare canonically equivalent spellings without changing the saved prompt."""
     return normalize("NFC", text.casefold())
 
 
-def _first_match(text: str, keywords: dict[_Key, tuple[str, ...]]) -> _Key | None:
+def _first_match[Key: str](text: str, keywords: dict[Key, tuple[str, ...]]) -> Key | None:
     """Find the earliest whole phrase in space-delimited, padded text."""
     best = None
     earliest = len(text)

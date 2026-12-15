@@ -26,7 +26,7 @@ try:
     )
 
     HAS_RUST = True
-except (ImportError, RuntimeError):
+except ImportError, RuntimeError:
     HAS_RUST = False
 
 pytestmark = pytest.mark.skipif(not HAS_RUST, reason="Rust engine not built")

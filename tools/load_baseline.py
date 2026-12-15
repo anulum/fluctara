@@ -318,7 +318,7 @@ def _child_pids(pid: int) -> set[int]:
     for thread in Path(f"/proc/{pid}/task").iterdir():
         try:
             children.update(int(child) for child in (thread / "children").read_text().split())
-        except (FileNotFoundError, ProcessLookupError):
+        except FileNotFoundError, ProcessLookupError:
             continue
     return children
 
@@ -332,7 +332,7 @@ def read_proc_tree_usage(pid: int) -> tuple[float, float]:
         try:
             child_cpu, child_rss = _process_usage(child, include_reaped_children=True)
             pending.update(_child_pids(child))
-        except (FileNotFoundError, ProcessLookupError):
+        except FileNotFoundError, ProcessLookupError:
             continue
         cpu_s += child_cpu
         rss += child_rss
@@ -571,7 +571,7 @@ async def _fanout_room(
         while True:
             try:
                 frame = json.loads(await asyncio.wait_for(ws.recv(), timeout=DELIVERY_TIMEOUT_S))
-            except (TimeoutError, websockets.WebSocketException):
+            except TimeoutError, websockets.WebSocketException:
                 return
             if frame.get("type") == "chat":
                 samples.ok((time.perf_counter() - pending[str(frame["text"])]) * 1000.0)

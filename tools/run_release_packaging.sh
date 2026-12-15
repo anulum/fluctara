@@ -119,7 +119,7 @@ case "$mode" in
     git checkout-index --all --prefix="$snapshot/"
     validate-pyproject "$snapshot/pyproject.toml" "$snapshot/${manifest%/*}/pyproject.toml"
     uv build --python "$python" --sdist --wheel --require-hashes \
-      --build-constraints "$snapshot/.devcontainer/requirements-build-py3.12.txt" --out-dir "$dist" "$snapshot"
+      --build-constraints "$snapshot/.devcontainer/requirements-build-py3.14.txt" --out-dir "$dist" "$snapshot"
     # Maturin keeps only the engine crates but copies the full workspace lock.
     # Repackage that smaller workspace offline so Cargo can prune unused entries.
     standalone="$output/tmp/engine"
@@ -149,7 +149,7 @@ case "$mode" in
       exit 1
     fi
     export UV_PYTHON_INSTALL_DIR="$output/pythons"
-    versions=(3.11.18 3.12.16 3.13.18 3.14.10 3.14.10t 3.15.2)
+    versions=(3.14.10 3.14.10t 3.15.2)
     uv python install --no-bin "${versions[@]}"
     # The commit clock fixes ZIP timestamps and the generated CycloneDX identity.
     SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)

@@ -324,7 +324,7 @@ def verify_release_receipt(receipt: dict[str, Any], wav_bytes: bytes | None = No
     core.pop("release_receipt_sha256", None)
     try:
         expected_digest = _digest(core)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
     if not hmac.compare_digest(digest, expected_digest):
         return False
@@ -336,7 +336,7 @@ def verify_release_receipt(receipt: dict[str, Any], wav_bytes: bytes | None = No
         return False
     try:
         quality_valid = verify_quality_receipt(quality)
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         quality_valid = False
     if not quality_valid:
         return False
@@ -344,7 +344,7 @@ def verify_release_receipt(receipt: dict[str, Any], wav_bytes: bytes | None = No
         return False
     try:
         request = AudioReleaseRequest.from_wire(request_wire)
-    except (AudioReleaseViolation, AttributeError, TypeError):
+    except AudioReleaseViolation, AttributeError, TypeError:
         return False
     request_links = {
         "release_id": request.release_id,

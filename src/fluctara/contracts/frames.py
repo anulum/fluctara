@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Protocol, TypeAlias
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
@@ -392,7 +392,7 @@ class FeatureFrame(FrameBase):
         return self
 
 
-FrameEnvelope: TypeAlias = Annotated[
+type FrameEnvelope = Annotated[
     SignalFrame | EventFrame | FeatureFrame,
     Field(discriminator="frame_type"),
 ]

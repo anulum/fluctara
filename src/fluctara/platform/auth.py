@@ -195,7 +195,7 @@ def verify_token(
                 base64.urlsafe_b64decode(payload_b64),
                 parse_constant=_reject_non_finite_json,
             )
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             # ValueError covers json.JSONDecodeError and base64 binascii.Error.
             return None
     else:

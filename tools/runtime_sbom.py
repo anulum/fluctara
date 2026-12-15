@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Reproducible Python Runtime SBOM
-"""Generate and validate the hash-pinned Python 3.12 runtime SBOM."""
+"""Generate and validate the hash-pinned Python 3.14 runtime SBOM."""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any, cast
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-LOCK_RELATIVE_PATH = Path("docs/trust/sbom/requirements-runtime-py3.12.txt")
+LOCK_RELATIVE_PATH = Path("docs/trust/sbom/requirements-runtime-py3.14.txt")
 SBOM_RELATIVE_PATH = Path("docs/trust/sbom/fluctara-python-runtime.cdx.json")
-PYTHON_VERSION = "3.12"
+PYTHON_VERSION = "3.14"
 UV_VERSION = "0.13.15"
 CYCLONEDX_VERSION = "9.0.2"
 CYCLONEDX_LIBRARY_VERSION = "11.14.0"

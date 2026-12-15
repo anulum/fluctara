@@ -56,7 +56,7 @@ def get_ssgf_workspace(
     """
     try:
         return _envelope(SSGFWorkspaceStore(db).get(user_id))
-    except (SSGFWorkspaceUnavailable, SQLAlchemyError):
+    except SSGFWorkspaceUnavailable, SQLAlchemyError:
         logger.exception("Saved SSGF controls could not be loaded")
         raise HTTPException(503, "Saved SSGF settings are unavailable.") from None
 
@@ -86,7 +86,7 @@ def save_ssgf_workspace(
     """
     try:
         return _envelope(SSGFWorkspaceStore(db).save(user_id, preferences))
-    except (SQLAlchemyError, PHISealError):
+    except SQLAlchemyError, PHISealError:
         logger.exception("Saved SSGF controls could not be committed")
         raise HTTPException(503, "SSGF settings could not be saved.") from None
 

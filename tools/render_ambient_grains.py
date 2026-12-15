@@ -81,7 +81,7 @@ def main() -> int:
         if start_frame + frame_count > (1 << 64) - 1:
             raise AmbientStreamError("span exceeds the unsigned 64-bit frame range")
         blocks = plan_blocks(start_frame, frame_count, DEFAULT_BLOCK_FRAMES)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         parser.error("render refused: time cannot be represented as an audio frame")
     except (GrainLibraryError, GranularError, AmbientStreamError) as error:
         parser.error(f"render refused: {error}")

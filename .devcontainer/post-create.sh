@@ -15,9 +15,9 @@ python3 -m venv .venv-devcontainer
 venv_python=.venv-devcontainer/bin/python
 
 "${venv_python}" -m pip install --require-hashes --only-binary=:all: \
-    -r .devcontainer/requirements-build-py3.12.txt
+    -r .devcontainer/requirements-build-py3.14.txt
 "${venv_python}" -m pip install --require-hashes --no-build-isolation \
-    -r requirements-ci-py3.12.txt -r requirements-ci-changelog-py3.12.txt \
-    -r requirements-ci-test-rigour-py3.12.txt
+    -r requirements-ci-py3.14.txt -r requirements-ci-changelog-py3.14.txt \
+    -r requirements-ci-test-rigour-py3.14.txt
 "${venv_python}" -m pip install --no-deps --no-build-isolation -e .
 "${venv_python}" -m pip check

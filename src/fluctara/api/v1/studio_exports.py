@@ -13,7 +13,7 @@ import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from fastapi.responses import StreamingResponse
@@ -71,14 +71,13 @@ router = APIRouter(
 UserId = Annotated[str, Depends(audio_owner)]
 Database = Annotated[Session, Depends(get_db)]
 Operation = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
-Result = TypeVar("Result")
 
 
-def _run(action: Callable[[], Result]) -> Result:
+def _run[Result](action: Callable[[], Result]) -> Result:
     """Map domain refusal to fixed caller-safe text; keep interpreter details internal."""
     try:
         return action()
-    except (KeyError, StudioNotFound):
+    except KeyError, StudioNotFound:
         raise HTTPException(404, "Studio export or saved revision not found") from None
     except StudioExportAccountRetired:
         raise HTTPException(403, "Studio export processing was retired for this account") from None
@@ -86,13 +85,13 @@ def _run(action: Callable[[], Result]) -> Result:
         raise HTTPException(503, "Studio export renderer or codec is unavailable") from None
     except ResourceCapacityExceeded:
         raise HTTPException(429, "Studio export capacity is exhausted") from None
-    except (ResourceConflict, StudioConflict):
+    except ResourceConflict, StudioConflict:
         raise HTTPException(409, "Studio export identity or state changed") from None
-    except (PHISealError, ResourceSchemaError, ResourceStorageFull, StudioPolicyError):
+    except PHISealError, ResourceSchemaError, ResourceStorageFull, StudioPolicyError:
         raise HTTPException(503, "Studio export custody is unavailable") from None
     except ValueError:
         raise HTTPException(422, "Invalid Studio export settings") from None
-    except (OSError, sqlite3.Error, ImportError):
+    except OSError, sqlite3.Error, ImportError:
         raise HTTPException(503, "Studio export execution storage is unavailable") from None
     except HTTPException:
         raise

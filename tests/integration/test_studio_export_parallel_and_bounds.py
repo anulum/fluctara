@@ -95,13 +95,13 @@ def _live_export_children() -> dict[int, list[bytes]]:
     for children_file in Path("/proc/self/task").glob("*/children"):
         try:
             pids = children_file.read_text().split()
-        except (FileNotFoundError, ProcessLookupError):
+        except FileNotFoundError, ProcessLookupError:
             # The thread exited between the glob and the read.
             continue
         for pid_str in pids:
             try:
                 argv = (Path("/proc") / pid_str / "cmdline").read_bytes().split(b"\0")
-            except (FileNotFoundError, ProcessLookupError):
+            except FileNotFoundError, ProcessLookupError:
                 # The child exited between listing and reading: procfs answers ESRCH.
                 continue
             if b"fluctara.studio.export_worker_bootstrap" in argv:

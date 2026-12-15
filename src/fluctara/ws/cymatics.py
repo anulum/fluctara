@@ -97,7 +97,7 @@ async def cymatics_stream(ws: WebSocket) -> None:
                 continue
             try:
                 value = json.loads(text)
-            except (ValueError, RecursionError):
+            except ValueError, RecursionError:
                 await ws.send_json(_INVALID_INPUT)
                 continue
             if not isinstance(value, dict):

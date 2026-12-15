@@ -436,7 +436,7 @@ def load_system_unicode_fonts() -> tuple[TrueTypeFont, ...]:
             continue
         try:
             loaded.append(TrueTypeFont(path.read_bytes()))
-        except (OSError, ValueError, struct.error):
+        except OSError, ValueError, struct.error:
             continue
     return tuple(loaded)
 

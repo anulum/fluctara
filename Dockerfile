@@ -2,8 +2,8 @@
 # extension compiles against the same CPython as the runtime.
 FROM rust:1.100.1-slim AS rust-toolchain
 
-# Stage 2: build the native engine wheel for CPython 3.12 from the locked crate graph.
-FROM python:3.12.16-slim AS wheel-builder
+# Stage 2: build the native engine wheel for CPython 3.14 from the locked crate graph.
+FROM python:3.14.10-slim AS wheel-builder
 
 # The C and C++ toolchain (ONNX Runtime links the C++ standard library) and the
 # OpenSSL headers for the crates that link it. Debian 13 (trixie) versions are pinned,
@@ -31,11 +31,11 @@ COPY fluctara-rs/ fluctara-rs/
 RUN pip install --no-cache-dir maturin==1.16.0 \
     && maturin build --release --locked \
         --manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml \
-        --interpreter python3.12 --out /wheels
+        --interpreter python3.14 --out /wheels
 
 # Stage 3: the runtime. Install the application in editable mode with the
 # dependencies pinned and hash-checked by the lock the runtime SBOM describes.
-FROM python:3.12.16-slim
+FROM python:3.14.10-slim
 
 # FFmpeg encodes Studio audio and video exports. Pinned like the builder's packages.
 # The base image lags Debian's security archive: the C library, OpenSSL and Zstandard
@@ -57,7 +57,7 @@ RUN groupadd -r -g 999 fluctara && useradd -r -u 999 -g fluctara fluctara
 
 WORKDIR /app
 
-COPY docs/trust/sbom/requirements-runtime-py3.12.txt /tmp/requirements-runtime.txt
+COPY docs/trust/sbom/requirements-runtime-py3.14.txt /tmp/requirements-runtime.txt
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-runtime.txt \
     && rm /tmp/requirements-runtime.txt
 

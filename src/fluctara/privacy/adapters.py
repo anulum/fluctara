@@ -636,7 +636,7 @@ class GenericStoreRightsAdapter:
         for raw in rows:
             try:
                 data = json.loads(field_seal.unseal(str(raw)))
-            except (PHISealError, PHISealKeyUnset, ValueError):
+            except PHISealError, PHISealKeyUnset, ValueError:
                 continue
             if isinstance(data, dict):
                 proofs.append(datacollection_proof(data))

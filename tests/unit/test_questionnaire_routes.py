@@ -22,7 +22,7 @@ from tests.unit._perf_budget import perf_budget
 
 
 @pytest.fixture
-def db() -> Generator[Session, None, None]:
+def db() -> Generator[Session]:
     engine = create_engine("sqlite:///:memory:")
 
     @event.listens_for(engine, "connect")

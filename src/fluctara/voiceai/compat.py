@@ -345,7 +345,7 @@ class AIVoiceCompatService:
             return default
         try:
             return max(0.0, min(1.0, float(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return default
 
     def _normalise_current_state(self, context: dict[str, Any]) -> dict[str, Any]:

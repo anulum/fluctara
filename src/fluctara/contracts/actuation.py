@@ -22,7 +22,7 @@ import math
 from collections.abc import Mapping
 from enum import StrEnum
 from itertools import pairwise
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -521,7 +521,7 @@ class InterventionIR(BaseModel):
         return self
 
 
-ActuationContract: TypeAlias = Annotated[
+type ActuationContract = Annotated[
     ActuationIntent | InterventionIR,
     Field(discriminator="contract_type"),
 ]

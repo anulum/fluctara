@@ -158,7 +158,7 @@ def _validate_enum(value: str, enum_cls: type[StrEnum], detail: str) -> str:
 
     try:
         return enum_cls(value).value
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ReportingValidationError(detail) from None
 
 

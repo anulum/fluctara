@@ -39,7 +39,7 @@ from typing import Final
 ROOT: Final = Path(__file__).resolve().parents[1]
 
 #: Lockfile describing the environment most remote jobs install.
-BASE_LOCKFILE: Final = ROOT / "requirements-ci-py3.12.txt"
+BASE_LOCKFILE: Final = ROOT / "requirements-ci-py3.14.txt"
 
 #: Matches a pinned distribution and its version in a lockfile.
 PIN: Final = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)", re.M)

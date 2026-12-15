@@ -9,16 +9,16 @@ at two significant digits); pytest collects more at runtime through parametrisat
 | Suite | At least | Scope |
 |-------|------:|-------|
 | Python unit | <!-- metric:python_tests_unit -->9,600+<!-- /metric --> | `pytest tests/unit/` |
-| Python integration | <!-- metric:python_tests_integration -->7,500+<!-- /metric --> | `pytest tests/integration/` |
+| Python integration | <!-- metric:python_tests_integration -->7,600+<!-- /metric --> | `pytest tests/integration/` |
 | Python e2e | <!-- metric:python_tests_e2e -->200+<!-- /metric --> | `pytest tests/e2e/` — full-stack API flows plus a Playwright browser smoke (the browser part self-skips where Playwright is not installed) |
 | Python, other | <!-- metric:python_tests_other -->12<!-- /metric --> | top-level test modules and support modules under `tests/` |
 | Rust | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test --all` in `fluctara-rs/` |
 | **Total** | **<!-- metric:total_tests -->18,000+<!-- /metric -->** | |
 
 CI runs the whole Python suite (unit + integration + e2e) as a plain
-full-suite pass on Python 3.11 and 3.13, and on 3.12 as an eight-way sharded
+full-suite pass on Python 3.15, and on 3.14 as a fourteen-way sharded
 coverage run whose partials are combined and gated at <!-- metric:coverage_floor -->99.87 %<!-- /metric -->; the whole suite
-runs once more on 3.12 with the compiled Rust extension; Rust tests run on
+runs once more on 3.14 with the compiled Rust extension; Rust tests run on
 Ubuntu stable.
 
 ## CI Validation Gates
@@ -29,7 +29,7 @@ All gates must pass before merge to main.
 |------|-----|------------------|
 | ruff check | `python` | `ruff check src/ tests/` |
 | ruff format | `python` | `ruff format --check src/ tests/` |
-| pytest + coverage | `coverage` / `coverage-gate` | fourteen Python 3.12 shards and three runtime producers combine before the coverage floor; Python 3.11/3.13 run the plain suite in eight shards each |
+| pytest + coverage | `coverage` / `coverage-gate` | fourteen Python 3.14 shards and three runtime producers combine before the coverage floor; Python 3.15 runs the plain suite in eight shards |
 | Non-compliant files list | `python-gates` (tool at 100 % coverage); `coverage-gate` keeps `coverage-combined-json` | `tools/non_compliant_files.py` lists, from measurements, every file with statements or branches the combined run misses, source modules no end-to-end run exercises, undocumented public items (ruff `D1`) and suppression or exclusion markers; every publication refreshes the list |
 | mypy (strict) | `mypy` | `mypy src/fluctara/ --ignore-missing-imports` |
 | pip-audit | `security-python` | Python dependency security scan |
@@ -65,8 +65,8 @@ exact files (checked against `SHA256SUMS`). The shards run the whole suite,
 e2e included, against the extension — the production configuration, not a
 keyword subset. Every test module runs in exactly one shard.
 
-`tools/ci_test_shards.py` plans the shards of every lane (Python 3.11, 3.13, the
-3.12 coverage run and the Rust path) from one inventory of the test modules. It
+`tools/ci_test_shards.py` plans the shards of every lane (Python 3.15, the
+3.14 coverage run and the Rust path) from one inventory of the test modules. It
 places the longest modules first on the least loaded shard, using the durations
 the JUnit reports of the last push to main recorded; a module with no record yet
 counts at the median, and a lane with no record falls back to an even round-robin

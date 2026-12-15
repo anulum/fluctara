@@ -45,7 +45,7 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
+def server_url(tmp_path_factory: pytest.TempPathFactory) -> Generator[str]:
     """Start a real application with a private rights ledger for the browser session."""
     port = _free_port()
     env = {
@@ -178,7 +178,7 @@ def auth_token() -> str:
 
 
 @pytest.fixture(scope="module")
-def loaded_page(server_url: str, auth_token: str) -> Generator[Page, None, None]:
+def loaded_page(server_url: str, auth_token: str) -> Generator[Page]:
     """Single browser page loaded once, reused across all panel tests."""
     from playwright.sync_api import Error, sync_playwright
 

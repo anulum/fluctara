@@ -9,7 +9,7 @@
 ## Getting Started
 
 - [Overview — What Fluctara Is and Who It's For](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/overview.md): Most audio-entrainment tools play a fixed frequency from a look-up table and assume the brain follows.
-- [Installation](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/installation.md): Fluctara requires Python 3.11+ and optionally a Rust toolchain for the native computation extension.
+- [Installation](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/installation.md): Fluctara requires Python 3.14+ and optionally a Rust toolchain for the native computation extension.
 - [Quickstart](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/quickstart.md): This guide walks through the core operations in under 5 minutes.
 - [Your First Scored Session](https://github.com/anulum/fluctara/blob/main/docs/manual/getting-started/first-session.md): This walkthrough takes you from zero to a complete scored entrainment session with EVS grading.
 

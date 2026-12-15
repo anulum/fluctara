@@ -30,4 +30,4 @@ body:
     id: python
     attributes:
       label: Python Version
-      placeholder: "3.12"
+      placeholder: "3.14"

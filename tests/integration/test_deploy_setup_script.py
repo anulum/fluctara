@@ -9,7 +9,7 @@
 
 The real script runs against disposable directories with stubbed system
 commands (package manager, user management, ``runuser``, ``install``,
-``chown``, ``systemctl``, the rustup download and ``python3.12``), so the
+``chown``, ``systemctl``, the rustup download, ``python3`` and ``uv``), so the
 provisioning order, the written environment file and systemd units, the
 literal environment loading and the refusals are exercised without root.
 """
@@ -113,24 +113,45 @@ class SetupHarness:
             'DB=${FLUCTARA_DB_PATH:-unset} SECRET=${FLUCTARA_TEST_SECRET:-unset}"'
             f' >> "{self.call_log}"\n'
         )
+        # The uv bootstrap: python3 -m venv, then pip installs the locked uv into it.
         _write_stub(
-            self.stub_bin / "python3.12",
+            self.stub_bin / "python3",
             log
             + '[[ "$1" == -m && "$2" == venv ]] || exit 2\n'
             + 'mkdir -p "$3/bin"\n'
-            + 'printf \'export PATH="%s/bin:$PATH"\\n\' "$3" > "$3/bin/activate"\n'
+            + "cat > \"$3/bin/pip\" <<'PIP'\n#!/usr/bin/env bash\n"
+            + log
+            + 'uv_bin="$(dirname "$0")/uv"\n'
+            + 'cp "${FLUCTARA_TEST_UV_STUB}" "$uv_bin"\nchmod +x "$uv_bin"\n'
+            + "PIP\n"
+            + 'chmod +x "$3/bin/pip"\n',
+        )
+        # uv: "python install" is logged; "venv --seed --python X DIR" creates the app venv.
+        self.uv_stub = self.tmp / "uv-stub"
+        self.uv_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            + log.replace('$(basename "$0")', "uv")
+            + 'echo "uv-env UV_PYTHON_INSTALL_DIR=${UV_PYTHON_INSTALL_DIR:-unset}"'
+            + f' >> "{self.call_log}"\n'
+            + '[[ "$1" == python && "$2" == install ]] && exit 0\n'
+            + '[[ "$1" == venv ]] || exit 2\n'
+            + 'target="${@: -1}"\n'
+            + 'mkdir -p "$target/bin"\n'
+            + 'printf \'export PATH="%s/bin:$PATH"\\n\' "$target" > "$target/bin/activate"\n'
             + "for tool in pip python maturin alembic uvicorn fluctara; do\n"
-            + "  cat > \"$3/bin/$tool\" <<'TOOL'\n#!/usr/bin/env bash\n"
+            + "  cat > \"$target/bin/$tool\" <<'TOOL'\n#!/usr/bin/env bash\n"
             + venv_logger
             + "TOOL\n"
-            + '  chmod +x "$3/bin/$tool"\n'
-            + "done\n",
+            + '  chmod +x "$target/bin/$tool"\n'
+            + "done\n"
         )
+        self.uv_stub.chmod(0o755)
 
     def run(self, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         """Run the real setup.sh with the harness directories."""
         env = os.environ.copy()
         env["PATH"] = f"{self.stub_bin}:{env['PATH']}"
+        env["FLUCTARA_TEST_UV_STUB"] = str(self.uv_stub)
         env.update(
             {
                 "FLUCTARA_RELEASE_SHA": SHA,
@@ -179,7 +200,12 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     )
     assert "alembic upgrade head" in calls
     assert f"DB={harness.data_dir}/app.db" in calls
-    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt"
+    uv_env = harness.home / ".local" / "share" / "fluctara-uv"
+    assert f"pip install --require-hashes -r {harness.app_dir}/deploy/requirements-uv.txt" in calls
+    assert f"uv-env UV_PYTHON_INSTALL_DIR={harness.home}/.local/share/uv/python" in calls
+    assert f"uv venv --seed --python 3.14.10 {harness.app_dir}/.venv" in calls
+    assert (uv_env / "bin" / "uv").exists()
+    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt"
     installs = [
         calls.index(lock),
         calls.index("pip install --no-deps -e ."),
@@ -191,7 +217,9 @@ def test_fresh_host_is_provisioned_in_order(tmp_path: Path) -> None:
     order = [
         calls.index("apt-get install"),
         calls.index("useradd"),
-        calls.index("python3.12 -m venv"),
+        calls.index("python3 -m venv"),
+        calls.index("uv python install 3.14.10"),
+        calls.index("uv venv --seed --python 3.14.10"),
         calls.index("maturin develop"),
         calls.index("alembic upgrade head"),
         calls.index("systemctl enable --now fluctara.service"),

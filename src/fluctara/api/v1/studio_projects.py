@@ -9,7 +9,7 @@
 
 import os
 from collections.abc import Callable
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -37,7 +37,6 @@ from fluctara.studio.store import (
 router = APIRouter(prefix="/api/v1/studio/projects", tags=["studio projects"])
 UserId = Annotated[str, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_db)]
-Result = TypeVar("Result")
 
 
 def _writes_enabled() -> bool:
@@ -45,7 +44,7 @@ def _writes_enabled() -> bool:
     return os.environ.get("FLUCTARA_STUDIO_WRITES_ENABLED", "false").lower() == "true"
 
 
-def _run(action: Callable[[], Result]) -> Result:
+def _run[Result](action: Callable[[], Result]) -> Result:
     """Map domain refusals to stable HTTP status without leaking private stored content."""
     try:
         return action()
@@ -53,7 +52,7 @@ def _run(action: Callable[[], Result]) -> Result:
         raise HTTPException(404, "Studio project or revision not found") from None
     except StudioConflict:
         raise HTTPException(409, "Studio revision or operation identity changed") from None
-    except (StudioPolicyError, PHISealError):
+    except StudioPolicyError, PHISealError:
         raise HTTPException(503, "Studio storage is unavailable") from None
     except ValueError:
         raise HTTPException(422, "Invalid Studio project settings") from None

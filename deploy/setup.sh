@@ -16,6 +16,10 @@
 #     bash /opt/fluctara/releases/<sha>/deploy/setup.sh
 set -euo pipefail
 
+# The production interpreter: the floor in pyproject.toml, at the patch level CI runs.
+# uv installs it from the hash-locked deploy/requirements-uv.txt; Ubuntu 24.04 ships no
+# python3.14, and uv checks every interpreter download against its published digest.
+PRODUCTION_PYTHON="3.14.10"
 RUNTIME_EXCLUDES=(
   --exclude=/.venv/
   --exclude=/fluctara-rs/target/
@@ -66,7 +70,7 @@ main() {
   echo "==> System packages"
   apt-get update
   apt-get install -y \
-    python3.12 python3.12-venv python3.12-dev \
+    python3 python3-venv \
     build-essential pkg-config libssl-dev \
     curl rsync
 
@@ -84,13 +88,23 @@ main() {
   install -d -o "${APP_USER}" -g "${APP_USER}" -m 0755 "${app_dir}"
   run_as_app rsync -a --delete "${RUNTIME_EXCLUDES[@]}" "${staged}/" "${app_dir}/"
 
+  echo "==> CPython ${PRODUCTION_PYTHON} for ${APP_USER}"
+  local uv_env="${app_home}/.local/share/fluctara-uv"
+  local python_dir="${app_home}/.local/share/uv/python"
+  if [[ ! -x "${uv_env}/bin/uv" ]]; then
+    run_as_app python3 -m venv "${uv_env}"
+    run_as_app "${uv_env}/bin/pip" install --require-hashes -r "${app_dir}/deploy/requirements-uv.txt"
+  fi
+  run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" python install "${PRODUCTION_PYTHON}"
+
   echo "==> Python environment and native extension"
-  run_as_app python3.12 -m venv "${app_dir}/.venv"
+  run_as_app env UV_PYTHON_INSTALL_DIR="${python_dir}" "${uv_env}/bin/uv" venv --seed \
+    --python "${PRODUCTION_PYTHON}" "${app_dir}/.venv"
   run_as_app "${app_dir}/.venv/bin/pip" install --upgrade pip
   # The hash-pinned runtime set the runtime SBOM describes, the project without
   # resolving anything anew, and the pinned extension builder.
   run_as_app bash -c "cd '${app_dir}' \
-    && '${app_dir}/.venv/bin/pip' install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt \
+    && '${app_dir}/.venv/bin/pip' install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt \
     && '${app_dir}/.venv/bin/pip' install --no-deps -e . \
     && '${app_dir}/.venv/bin/pip' install maturin==1.16.0"
   run_as_app bash -c "${rust_path} cd '${app_dir}/fluctara-rs' \

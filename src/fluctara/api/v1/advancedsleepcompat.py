@@ -368,5 +368,5 @@ def calculate_sleep_debt(
         require_biometric_choice(user_id)
     try:
         return _service().calculate_sleep_debt(sleep_history)
-    except (ValueError, TypeError, OverflowError):
+    except ValueError, TypeError, OverflowError:
         raise HTTPException(400, "Sleep hours must be 0 to 24 and quality 0 to 1.") from None

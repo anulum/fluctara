@@ -79,7 +79,7 @@ async def _receive_object(ws: WebSocket) -> dict[str, Any] | None:
         # The decoder accepts NaN, overflowing exponents and unmatched
         # surrogates. Reject them before storing anything we cannot echo.
         json.dumps(message, allow_nan=False, ensure_ascii=False).encode("utf-8")
-    except (KeyError, TypeError, ValueError, RecursionError):
+    except KeyError, TypeError, ValueError, RecursionError:
         message = None
     if not isinstance(message, dict):
         await ws.send_json({"type": "error", "msg": "message must be a JSON object"})

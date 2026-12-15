@@ -25,10 +25,9 @@ import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TypeAlias
 
-ParameterValue: TypeAlias = int | float
-ParameterPoint: TypeAlias = dict[str, ParameterValue]
+type ParameterValue = int | float
+type ParameterPoint = dict[str, ParameterValue]
 
 
 class ParameterBinding(StrEnum):

@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Callable
-from typing import Any, ParamSpec, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
@@ -31,11 +31,7 @@ from fluctara.ws.auth import authenticate_ws, biometric_choice_required_frame
 router = APIRouter()
 
 
-_P = ParamSpec("_P")
-_R = TypeVar("_R")
-
-
-async def _offload(fn: Callable[_P, _R], /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+async def _offload[**P, R](fn: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> R:
     """Run blocking coordinator or mirror work off the asyncio event loop."""
     return await asyncio.to_thread(fn, *args, **kwargs)
 
@@ -523,7 +519,7 @@ async def closedloop_stream(ws: WebSocket) -> None:
                         continue
                     try:
                         parsed_frame = SignalFrame.model_validate(raw_frame)
-                    except (ValidationError, ValueError, TypeError):
+                    except ValidationError, ValueError, TypeError:
                         await ws.send_json({"type": "error", "msg": "invalid signal frame"})
                         continue
                     try:

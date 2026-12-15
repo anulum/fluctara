@@ -10,7 +10,7 @@
 
 Every test module pytest discovers under ``tests/`` runs in exactly one shard.
 Measured durations only order the assignment; they never add, drop or select a
-module. A lane (``py311``, ``py313``, ``coverage``, ``rust``) keeps its own
+module. A lane (``py315``, ``coverage``, ``rust``) keeps its own
 timings because tracing and the compiled extension change relative costs.
 
 The plan is built once per CI run from one immutable timing snapshot and handed

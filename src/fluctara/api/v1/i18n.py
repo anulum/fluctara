@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -35,7 +35,6 @@ from fluctara.i18n.suite import (
 )
 
 router = APIRouter(prefix="/api/v1/i18n", tags=["i18n"])
-_T = TypeVar("_T")
 
 
 def _suite(db: Session = Depends(get_db)) -> I18nAccessibilitySuite:
@@ -43,7 +42,7 @@ def _suite(db: Session = Depends(get_db)) -> I18nAccessibilitySuite:
     return I18nAccessibilitySuite(db=db)
 
 
-def _guard(call: Callable[[], _T]) -> _T:
+def _guard[T](call: Callable[[], T]) -> T:
     """Run a suite call and translate authorised domain refusals into HTTP 400."""
     try:
         return call()

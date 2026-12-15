@@ -379,5 +379,5 @@ def verify_payload(token: str, settings: TokenSigningSettings) -> dict[str, Any]
         return _json_object(
             _b64url_decode(payload_b64, label="token payload"), label="token payload"
         )
-    except (InvalidSignature, ValueError):
+    except InvalidSignature, ValueError:
         return None

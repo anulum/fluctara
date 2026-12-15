@@ -248,7 +248,7 @@ def test_metrics_endpoint_tracks_ws_connections_export_queue_and_db_pool(
             renderer=ExportRendererIdentity(
                 source_sha256="b" * 64,
                 dependency_sha256="c" * 64,
-                toolchain={"python": "3.12.16"},
+                toolchain={"python": "3.14.10"},
             ),
             sample_rate_hz=44100,
             frame_count=4410,

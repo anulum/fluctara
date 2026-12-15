@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 from fluctara.mail.sqlite_store import SQLiteMailStore
 
-OptionalMailPurpose: TypeAlias = Literal["digest", "research", "marketing"]
+type OptionalMailPurpose = Literal["digest", "research", "marketing"]
 
 OPTIONAL_CONSENT_FIELDS: Mapping[str, str] = {
     "digest_enabled": "digest",

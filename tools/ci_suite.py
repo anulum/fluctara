@@ -38,7 +38,7 @@ from typing import Final
 ROOT: Final = Path(__file__).resolve().parents[1]
 
 #: Python versions the remote unit job runs, in its matrix order.
-MATRIX: Final = ("3.11", "3.13")
+MATRIX: Final = ("3.15",)
 
 #: Test command the remote job runs, after the environment is in place.
 SUITE: Final = ("-m", "pytest", "tests/", "--tb=short", "-q", "--timeout=30")

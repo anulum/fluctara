@@ -142,13 +142,14 @@ def rust_toolchain_set(root: Path) -> DeclarationSet:
 
 
 def python_runtime_set(root: Path) -> DeclarationSet:
-    """Build the declaration set for the container's Python runtime.
+    """Build the declaration set for the production Python runtime.
 
-    The CI matrix deliberately spans several versions, so only the container's
-    base image is compared here, against the version the workflows use most —
-    the primary runtime the image is meant to mirror.
+    The CI matrix deliberately spans several versions, so the container's base
+    image and the interpreter the production host installs are compared here
+    against the version the workflows use most, the primary runtime both are
+    meant to mirror.
     """
-    collected = DeclarationSet("container python")
+    collected = DeclarationSet("runtime python")
     counts: dict[str, int] = {}
     for workflow in sorted((root / ".github" / "workflows").glob("*.yml")):
         for pin in _find(workflow.read_text(encoding="utf-8"), r'python-version:\s*"([0-9.]+)"'):
@@ -158,6 +159,8 @@ def python_runtime_set(root: Path) -> DeclarationSet:
         collected.declarations.append(Declaration("workflows (primary)", primary))
     for image in _find(_read(root, "Dockerfile"), r"FROM\s+python:([0-9][0-9.]*)"):
         collected.declarations.append(Declaration("Dockerfile", image))
+    for pin in _find(_read(root, "deploy/setup.sh"), r'^PRODUCTION_PYTHON="([0-9.]+)"'):
+        collected.declarations.append(Declaration("deploy/setup.sh", pin))
     return collected
 
 

@@ -899,7 +899,7 @@ def calculate_sample_size(
         z_beta = stats.normal_ppf(request.power)
         per_group = math.ceil(((z_alpha + z_beta) ** 2) * 2 / (request.effect_size**2))
         total = int(per_group * (1 + request.allocation_ratio))
-    except (OverflowError, ValueError, ZeroDivisionError):
+    except OverflowError, ValueError, ZeroDivisionError:
         raise HTTPException(422, "Statistical calculation exceeds finite numeric range") from None
     return {
         "effect_size": request.effect_size,

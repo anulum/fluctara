@@ -31,7 +31,7 @@ is Rust; the API layer is Python/FastAPI. New here? Start with
    * - **License**
      - AGPL-3.0-or-later (commercial licensing available)
    * - **Python**
-     - >= 3.11
+     - >= 3.14
    * - **Rust**
      - 2024 edition, |metric:rust_crates| crates, |metric:rust_modules| modules,
        |metric:rust_tests| tests

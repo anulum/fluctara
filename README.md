@@ -9,7 +9,7 @@
 [![Docs](https://img.shields.io/badge/docs-manual-blue)](docs/manual/index.md)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara)](https://api.reuse.software/info/github.com/anulum/fluctara)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)](https://www.python.org/downloads/)
 [![Rust](https://img.shields.io/badge/engine-Rust-orange)](https://www.rust-lang.org/)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
@@ -251,7 +251,7 @@ graph TD
 
 ### Requirements
 
-- Python 3.11+
+- Python 3.14+
 - Rust toolchain (optional — needed for the native engine, which some features require)
 
 ### Install
@@ -318,8 +318,8 @@ Runnable examples live in [`examples/`](examples/):
 
 The container supports self-hosting and development. The managed FLUCTARA service runs under systemd
 behind Caddy and is released with `deploy/release.sh`. The image installs the application in editable mode,
-installs dependencies from the hash-pinned runtime lock (`docs/trust/sbom/requirements-runtime-py3.12.txt`),
-and builds the native engine for CPython 3.12 from `fluctara-rs/Cargo.lock`. The build checks that the engine
+installs dependencies from the hash-pinned runtime lock (`docs/trust/sbom/requirements-runtime-py3.14.txt`),
+and builds the native engine for CPython 3.14 from `fluctara-rs/Cargo.lock`. The build checks that the engine
 imports. The container migrates the database before serving, stores application data under `/data`, keeps mail
 in the local sink by default, and includes FFmpeg for Studio exports.
 
@@ -376,7 +376,7 @@ A device that cannot be connected is refused with its requirement; nothing falls
 |-------|------:|-----------|
 | Rust (`#[test]` functions) | <!-- metric:rust_tests -->1,100+<!-- /metric --> | `cargo test` |
 | Python unit tests | <!-- metric:python_tests_unit -->9,600+<!-- /metric --> | pytest |
-| Python integration | <!-- metric:python_tests_integration -->7,500+<!-- /metric --> | pytest |
+| Python integration | <!-- metric:python_tests_integration -->7,600+<!-- /metric --> | pytest |
 | Python e2e | <!-- metric:python_tests_e2e -->200+<!-- /metric --> | pytest (+ Playwright browser smoke; self-skips without it) |
 | Python, other (top-level and support modules) | <!-- metric:python_tests_other -->12<!-- /metric --> | pytest |
 | **Total** | **<!-- metric:total_tests -->18,000+<!-- /metric -->** | |
@@ -384,9 +384,9 @@ A device that cannot be connected is refused with its requirement; nothing falls
 Counts are `def test_` definitions (the `tools/repo_metrics.py` method); pytest
 collects more instances because many are parametrised.
 
-CI runs the unit + integration suite as a plain full-suite pass on Python 3.11
-and 3.13, and on 3.12 as a fourteen-way sharded coverage run whose partials are
-combined and gated at <!-- metric:coverage_floor -->99.87 %<!-- /metric -->; the whole suite runs once more on 3.12 against the
+CI runs the unit + integration suite as a plain full-suite pass on Python 3.15
+in eight shards, and on 3.14 as a fourteen-way sharded coverage run whose partials are
+combined and gated at <!-- metric:coverage_floor -->99.87 %<!-- /metric -->; the whole suite runs once more on 3.14 against the
 maturin-built Rust extension, and Rust (fmt, clippy, test) on every push.
 
 The Python test extra installs HTTPX2 for Starlette's `TestClient`. To run the
@@ -416,7 +416,7 @@ from the navigation fails rather than reaching a reader.
 
 The `docs/sphinx/` reStructuredText tree these pages were converted from is retained and
 built in CI with every warning as an error (`python -m sphinx -W --keep-going -b html
-docs/sphinx build/sphinx`, pinned by `requirements-ci-sphinx-py3.12.txt`).
+docs/sphinx build/sphinx`, pinned by `requirements-ci-sphinx-py3.14.txt`).
 
 ## API Overview
 
@@ -448,7 +448,7 @@ when all of them pass.
 
 | Workflow | Jobs | What it checks |
 |----------|------|----------------|
-| Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite passes on 3.11 and 3.13 in eight duration-balanced shards each; the 3.12 coverage run in fourteen shards; exact-coverage gates; cargo fmt, clippy (zero warnings) and test |
+| Unit quality | `host-core`, `native-wheels`, `python`, `python-gates`, `storefront-coverage`, `coverage`, `shard-timings`, `rust` | Plain full-suite pass on 3.15 in eight duration-balanced shards; the 3.14 coverage run in fourteen shards; exact-coverage gates; cargo fmt, clippy (zero warnings) and test |
 | Compiler and FFI | `native-runtime`, `python-with-rust`, `python-with-rust-suite`, `rust-shard-timings` | The suite against the shared maturin-built Rust extension, in eight shards, and the Rust-runtime coverage artifact |
 | Coverage evidence | `coverage-gate` | Holds the unit shards to 99.73 %, combines them with the runtime lanes and enforces the <!-- metric:coverage_floor -->99.87 %<!-- /metric --> floor on the union |
 | Integration runtime | `postgres`, `browser-fixture-lifetime` | PostgreSQL migrations and stores; the disposable browser fixture lifetime |

@@ -88,7 +88,7 @@ def _time_zone(name: str) -> ZoneInfo:
     """Return the IANA time zone ``name``; an unknown or malformed name is a 422."""
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         raise HTTPException(422, f"Unknown time zone: {name}") from None
 
 

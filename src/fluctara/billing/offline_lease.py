@@ -217,7 +217,7 @@ def verify_offline_lease(
         raw = _b64url_decode(lease.payload_base64url)
         key.verify(_b64url_decode(lease.signature_base64url, 64), raw)
         payload = OfflineListeningLeasePayload.model_validate_json(raw)
-    except (OfflineLeaseUnavailable, InvalidSignature, ValidationError):
+    except OfflineLeaseUnavailable, InvalidSignature, ValidationError:
         return None
     moment = now or datetime.now(UTC)
     issued = datetime.fromisoformat(payload.issued_at.replace("Z", "+00:00"))

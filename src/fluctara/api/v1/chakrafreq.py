@@ -213,7 +213,7 @@ def _coerce_answer_score(value: Any, *, chakra_key: str) -> float:
     score = _coerce_score(value, chakra_key=chakra_key)
     try:
         raw_score = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return score
     if 1.0 <= raw_score <= 5.0:
         return raw_score / 5.0

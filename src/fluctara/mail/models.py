@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, TypeAlias
+from typing import Literal
 
-MessageClass: TypeAlias = Literal[
+type MessageClass = Literal[
     "security",
     "account",
     "billing",

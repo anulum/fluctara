@@ -271,7 +271,7 @@ async def _compile(
     except CalibrationPassportConflictError:
         await send({"type": "error", "msg": "Stored calibration passport cannot be verified"})
         return
-    except (EncryptionKeyUnavailable, PHISealError):
+    except EncryptionKeyUnavailable, PHISealError:
         await send(
             {
                 "type": "error",
@@ -367,7 +367,7 @@ async def _step(bridge: _Bridge, msg: dict[str, Any], send: _Send) -> None:
     if msg.get("include_topology") is True:
         try:
             topo = await run_in_threadpool(bridge.topology_summary)
-        except (ValueError, RuntimeError):
+        except ValueError, RuntimeError:
             await send(
                 {
                     "type": "error",

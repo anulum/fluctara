@@ -321,7 +321,7 @@ async def submit_recovery(request: Request, merchant_id: MerchantId, access: Acc
         if set(fields) != {"email"} or len(fields["email"]) != 1:
             raise ValueError("Expected one email field")
         payload = PurchaseRecoveryRequest(email=fields["email"][0])
-    except (UnicodeError, ValueError, ValidationError):
+    except UnicodeError, ValueError, ValidationError:
         return _recovery_form("Enter a valid purchase email address.", status_code=400)
     try:
         await run_in_threadpool(access.recover, merchant_id, payload.email)

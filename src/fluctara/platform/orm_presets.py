@@ -146,14 +146,14 @@ def _extract_category(row: PresetModel) -> str:
     try:
         params = json.loads(row.params_json or "{}")
         return _safe_category(params.get("category", "custom")).value
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         return "custom"
 
 
 def _row_to_preset(row: PresetModel) -> Preset:
     try:
         params = json.loads(row.params_json or "{}")
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         params = {}
 
     return Preset(

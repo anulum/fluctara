@@ -58,7 +58,7 @@ def _read_release_record() -> str:
     )
     try:
         text = record.read_text(encoding="ascii").strip()
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return UNRECORDED_RELEASE
     return text if _COMMIT_ID.fullmatch(text) else UNRECORDED_RELEASE
 

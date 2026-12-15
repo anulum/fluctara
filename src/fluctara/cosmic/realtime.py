@@ -517,7 +517,7 @@ class SpaceWeatherCollector:
                 )
                 response.raise_for_status()
                 rows = response.json()
-        except (httpx.HTTPError, ValueError):
+        except httpx.HTTPError, ValueError:
             return None, SOLAR_CYCLE_FAILED
         if isinstance(rows, list):
             # Monthly rows ascend by "time-tag"; scan back to the newest observed pair.

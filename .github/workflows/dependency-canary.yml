@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - lane: latest
-            python-version: "3.12.16"
+            python-version: "3.14.10"
           - lane: prerelease
             python-version: "3.16.0-alpha.2"
     steps:

@@ -31,14 +31,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
+          python-version: "3.14.10"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
       - name: Install the locked Python qualification environment
         run: >-
-          pip install --require-hashes -r requirements-ci-py3.12.txt
-          -r requirements-ci-defensive-testing-py3.12.txt -r requirements-ci-typing-py3.12.txt
+          pip install --require-hashes -r requirements-ci-py3.14.txt
+          -r requirements-ci-defensive-testing-py3.14.txt -r requirements-ci-typing-py3.14.txt
       - name: Install the real native decoder
         run: |
           maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out native
@@ -75,13 +75,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
+          python-version: "3.14.10"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
       - name: Install the pinned mutation tools
         run: |
-          pip install --require-hashes -r requirements-ci-py3.12.txt -r requirements-ci-defensive-testing-py3.12.txt
+          pip install --require-hashes -r requirements-ci-py3.14.txt -r requirements-ci-defensive-testing-py3.14.txt
           cargo install --locked cargo-mutants --version 27.1.0
       - name: Test mutations in embedded and safety Python modules
         run: |

@@ -194,5 +194,5 @@ def parse_tier(value: str) -> Tier:
     """Return the tier named by ``value`` (any case); anything else is ``FREE``."""
     try:
         return Tier[value.upper()]
-    except (KeyError, AttributeError):
+    except KeyError, AttributeError:
         return Tier.FREE

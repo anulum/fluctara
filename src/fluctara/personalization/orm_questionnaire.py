@@ -225,7 +225,7 @@ class ORMQuestionnaireManager:
 def _row_to_response(row: QuestionnaireResponseRecord) -> QuestionnaireResponse:
     try:
         responses = json.loads(row.responses_json or "{}")
-    except (json.JSONDecodeError, TypeError):
+    except json.JSONDecodeError, TypeError:
         responses = {}
 
     return QuestionnaireResponse(

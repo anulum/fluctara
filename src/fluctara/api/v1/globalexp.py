@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -40,7 +40,6 @@ from fluctara.db.deps import get_db
 from fluctara.globalexp.suite import GlobalExpansionSuite, GlobalExpansionValidationError
 
 router = APIRouter(prefix="/api/v1/globalexp", tags=["globalexp"])
-_T = TypeVar("_T")
 
 
 def _suite(db: Session = Depends(get_db)) -> GlobalExpansionSuite:
@@ -48,7 +47,7 @@ def _suite(db: Session = Depends(get_db)) -> GlobalExpansionSuite:
     return GlobalExpansionSuite(db=db)
 
 
-def _guard(call: Callable[[], _T]) -> _T:
+def _guard[T](call: Callable[[], T]) -> T:
     """Run a domain operation and translate authorised validation refusals to HTTP 400."""
     try:
         return call()

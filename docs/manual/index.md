@@ -10,7 +10,7 @@ Fluctara computes personalised binaural and isochronic audio protocols from a 16
 |---------------------|-----------------------------------------------------------|
 | **Status**          | Active development, v<!-- metric:version -->0.3.3<!-- /metric --> (public API may still change) |
 | **License**         | AGPL-3.0-or-later (commercial licensing available)        |
-| **Python**          | \>= 3.11                                                  |
+| **Python**          | \>= 3.14                                                  |
 | **Rust**            | 2024 edition, <!-- metric:rust_crates -->20<!-- /metric --> crates, <!-- metric:rust_modules -->200+<!-- /metric --> modules, <!-- metric:rust_tests -->1,100+<!-- /metric --> tests |
 | **API routers**     | <!-- metric:rest_routers -->200+<!-- /metric --> REST (<!-- metric:rest_operations -->2,300+<!-- /metric --> operations) + <!-- metric:ws_routers -->14<!-- /metric --> WebSocket (<!-- metric:ws_endpoints -->24<!-- /metric --> endpoints) |
 | **Engines**         | <!-- metric:python_packages -->110+<!-- /metric --> Python packages, <!-- metric:persistent_stores -->66<!-- /metric --> ORM-backed persistent stores |

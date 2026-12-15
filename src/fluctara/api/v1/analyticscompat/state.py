@@ -73,7 +73,7 @@ def _session_start(raw: str | datetime) -> datetime | None:
     try:
         start = datetime.fromisoformat(raw) if isinstance(raw, str) else raw
         return start if start.tzinfo is UTC else _utc(start)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         return None
 
 

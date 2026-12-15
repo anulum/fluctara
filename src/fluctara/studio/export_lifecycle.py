@@ -108,7 +108,7 @@ def resume_studio_exports(app: FastAPI) -> None:
             stores = open_studio_export_stores(app)
             runtime = StudioExportRuntime.from_environment(path)
             studio_export_worker(stores, runtime).notify()
-    except (OSError, RuntimeError, ValueError, sqlite3.Error):
+    except OSError, RuntimeError, ValueError, sqlite3.Error:
         logger.exception("studio_export_resume_refused")
 
 

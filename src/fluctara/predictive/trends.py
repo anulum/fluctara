@@ -148,7 +148,7 @@ def _timed_values(readings: Sequence[Mapping[str, Any]]) -> list[tuple[float, fl
     for reading in readings:
         try:
             moment = datetime.fromisoformat(str(reading["recorded_at"])).timestamp()
-        except (KeyError, ValueError):
+        except KeyError, ValueError:
             continue
         timed.append((moment, float(reading["value"])))
     return timed

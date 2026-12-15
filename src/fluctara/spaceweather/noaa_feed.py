@@ -83,7 +83,7 @@ class NoaaSwpcFeed:
             with httpx.Client(timeout=self._timeout_s, transport=self._transport) as client:
                 kp_rows = self._get_json(client, KP_URL)
                 wind_rows = self._get_json(client, WIND_URL)
-        except (httpx.HTTPError, ValueError):
+        except httpx.HTTPError, ValueError:
             return None
         kp = self._parse_kp(kp_rows)
         wind = self._parse_wind(wind_rows)

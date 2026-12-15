@@ -147,7 +147,7 @@ def _replay_lifecycle(
             current = service.apply_event("conformance", event)
             passed = True
             state = current.state.value
-        except (LookupError, ValueError):
+        except LookupError, ValueError:
             passed = False
             state = "transition_rejected"
         findings.append(

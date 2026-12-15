@@ -19,7 +19,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Self, TypeAlias
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -391,7 +391,7 @@ class ActiveSensingObservation(StrictModel):
         return self
 
 
-ActiveSensingContract: TypeAlias = Annotated[
+type ActiveSensingContract = Annotated[
     ActiveSensingPlan | ActiveSensingAdmissionResult | ActiveSensingObservation,
     Field(discriminator="schema_id"),
 ]

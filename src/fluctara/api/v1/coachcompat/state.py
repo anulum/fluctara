@@ -188,7 +188,7 @@ def _days_since_last(sessions: list[dict[str, Any]]) -> float | None:
         return None
     try:
         delta = datetime.now(UTC) - datetime.fromisoformat(sessions[-1]["recorded_at"])
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return None
     return delta.total_seconds() / 86400.0
 
@@ -200,7 +200,7 @@ def _sessions_per_week(sessions: list[dict[str, Any]]) -> float:
         first = datetime.fromisoformat(sessions[0]["recorded_at"])
         age_days = max((datetime.now(UTC) - first).total_seconds() / 86400.0, 7.0)
         return len(sessions) / (age_days / 7.0)
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return 0.0
 
 

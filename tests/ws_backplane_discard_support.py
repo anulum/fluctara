@@ -76,7 +76,7 @@ def isolated_redis(tmp_path: Path) -> Iterator[str]:
                                 "Redis listener does not belong to the owned process"
                             )
                     break
-                except (OSError, RedisConnectionError, RedisTimeoutError):
+                except OSError, RedisConnectionError, RedisTimeoutError:
                     time.sleep(0.02)
             else:
                 raise RuntimeError("Owned Redis process did not become ready")

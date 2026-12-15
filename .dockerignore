@@ -9,7 +9,7 @@
 !fluctara-rs/
 !deploy/container-start.sh
 !privacy/profile_field_taxonomy_v1.json
-!docs/trust/sbom/requirements-runtime-py3.12.txt
+!docs/trust/sbom/requirements-runtime-py3.14.txt
 
 fluctara-rs/target/
 **/.env*

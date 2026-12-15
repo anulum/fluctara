@@ -92,7 +92,7 @@ from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from typing import Any, Concatenate, ParamSpec, Protocol, TypeVar, runtime_checkable
+from typing import Any, Concatenate, Protocol, runtime_checkable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -131,7 +131,6 @@ DEFAULT_SEND_QUEUE_MAXSIZE: int = 64
 #: Per-frame write timeout (seconds) on the background WebSocket writer task.
 DEFAULT_SEND_TIMEOUT_S: float = 5.0
 
-_T = TypeVar("_T")
 _dropped_messages_total: int = 0
 
 
@@ -337,8 +336,6 @@ def _default_session_factory() -> Session:
 _session_factory: Callable[[], Session] = _default_session_factory
 
 
-_P = ParamSpec("_P")
-
 _db_executor: ThreadPoolExecutor | None = None
 _db_executor_workers: int | None = None
 
@@ -373,7 +370,7 @@ def _get_db_executor() -> ThreadPoolExecutor:
     return _db_executor
 
 
-async def _run_db(fn: Callable[_P, _T], *args: _P.args, **kwargs: _P.kwargs) -> _T:
+async def _run_db[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Run one blocking database callable off the asyncio event loop."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(_get_db_executor(), lambda: fn(*args, **kwargs))
@@ -388,14 +385,14 @@ def reset_db_executor() -> None:
     _db_executor_workers = None
 
 
-async def _run_mgr(
-    fn: Callable[Concatenate[GroupRoomManager, _P], _T],
-    *args: _P.args,
-    **kwargs: _P.kwargs,
-) -> _T:
+async def _run_mgr[**P, T](
+    fn: Callable[Concatenate[GroupRoomManager, P], T],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
     """Execute one ``GroupRoomManager`` operation off the asyncio event loop."""
 
-    def _work() -> _T:
+    def _work() -> T:
         db = _session_factory()
         try:
             return fn(GroupRoomManager(db=db), *args, **kwargs)
@@ -1237,7 +1234,7 @@ async def group_session_stream(ws: WebSocket) -> None:
             else:
                 mailbox.send_direct({"type": "error", "msg": f"unknown action: {action}"})
 
-    except (WebSocketDisconnect, WebSocketDisconnected):
+    except WebSocketDisconnect, WebSocketDisconnected:
         pass
     finally:
         await mailbox.close()

@@ -24,7 +24,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = (ROOT / "Dockerfile").read_text(encoding="utf-8")
-RUNTIME_LOCK = "docs/trust/sbom/requirements-runtime-py3.12.txt"
+RUNTIME_LOCK = "docs/trust/sbom/requirements-runtime-py3.14.txt"
 
 
 def _stages() -> list[str]:
@@ -68,8 +68,8 @@ def test_the_build_has_three_stages_and_the_wheel_builder_uses_the_runtime_pytho
     stages = _stages()
     assert [stage.splitlines()[0] for stage in stages] == [
         "FROM rust:1.100.1-slim AS rust-toolchain",
-        "FROM python:3.12.16-slim AS wheel-builder",
-        "FROM python:3.12.16-slim",
+        "FROM python:3.14.10-slim AS wheel-builder",
+        "FROM python:3.14.10-slim",
     ]
 
 
@@ -85,13 +85,13 @@ def test_no_build_step_hides_a_failure() -> None:
 
 
 def test_the_engine_wheel_is_built_for_the_runtime_interpreter_from_the_locked_graph() -> None:
-    """maturin builds the extension crate from Cargo.lock for CPython 3.12."""
+    """maturin builds the extension crate from Cargo.lock for CPython 3.14."""
     builder = " ".join(_instructions(_stages()[1]))
     assert "pip install --no-cache-dir maturin==1.16.0" in builder
     assert (
         "maturin build --release --locked "
         "--manifest-path fluctara-rs/crates/fluctara-python/Cargo.toml "
-        "--interpreter python3.12 --out /wheels"
+        "--interpreter python3.14 --out /wheels"
     ) in builder
     assert "COPY --from=rust-toolchain /usr/local/rustup /usr/local/rustup" in builder
 

@@ -16,7 +16,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from functools import partial
-from typing import Annotated, TypeVar
+from typing import Annotated
 from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -75,7 +75,6 @@ router = APIRouter(
 )
 Owner = Annotated[str, Depends(audio_owner)]
 Database = Annotated[Session, Depends(get_db)]
-Result = TypeVar("Result")
 
 
 def _processing_unavailable(error: Exception) -> HTTPException:
@@ -85,17 +84,17 @@ def _processing_unavailable(error: Exception) -> HTTPException:
     return HTTPException(503, "Experience verification or private storage is unavailable")
 
 
-def _run(action: Callable[[], Result]) -> Result:
+def _run[Result](action: Callable[[], Result]) -> Result:
     """Map original domain refusals to fixed authored caller-safe responses."""
     try:
         return action()
-    except (KeyError, ReferenceNotFoundError):
+    except KeyError, ReferenceNotFoundError:
         raise HTTPException(404, "Experience export or reference not found") from None
-    except (ExperienceDownloadDenied, StudioExportAccountRetired):
+    except ExperienceDownloadDenied, StudioExportAccountRetired:
         raise HTTPException(
             403, "Experience export authorization is invalid or account processing is retired"
         ) from None
-    except (ResourceConflict, StudioConflict, ReferenceConflictError):
+    except ResourceConflict, StudioConflict, ReferenceConflictError:
         raise HTTPException(
             409, "Experience project, reference or operation identity changed"
         ) from None
@@ -124,7 +123,7 @@ def _run(action: Callable[[], Result]) -> Result:
             422,
             "Experience bundle contains an unverified clinical claim or unsafe sensory modulation",
         ) from None
-    except (ValueError, BadZipFile, UnicodeError):
+    except ValueError, BadZipFile, UnicodeError:
         raise HTTPException(422, "Experience file, project, media or metadata is invalid") from None
 
 
@@ -162,7 +161,7 @@ def experience_capabilities(request: Request, owner: Owner) -> ExperienceCapabil
         storage = True
         try:
             _runtime(stores)
-        except (ExperienceStorageUnavailable, OSError):
+        except ExperienceStorageUnavailable, OSError:
             storage = False
         return ExperienceCapabilities(
             trusted_keys=dict(identity.trusted_keys),

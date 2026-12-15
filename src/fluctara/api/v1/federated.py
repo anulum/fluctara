@@ -417,5 +417,5 @@ def _release_errors() -> Iterator[None]:
     """Refuse unrepresentable calibration or JSON output before sending a release."""
     try:
         yield
-    except (ValueError, ArithmeticError):
+    except ValueError, ArithmeticError:
         raise HTTPException(400, "The release is outside the supported range") from None

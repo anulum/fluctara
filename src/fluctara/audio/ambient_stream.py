@@ -178,7 +178,7 @@ def stream_source(
                     frame_count=block_count,
                 )
             )
-        except (ImportError, RuntimeError, ValueError):
+        except ImportError, RuntimeError, ValueError:
             raise AmbientStreamError("ambient renderer unavailable") from None
         expected = {
             "sample_rate_hz": span.sample_rate_hz,

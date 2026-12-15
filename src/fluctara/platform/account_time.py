@@ -78,7 +78,7 @@ def valid_time_zone(name: object) -> ZoneInfo | None:
         return None
     try:
         return ZoneInfo(target)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         return None
 
 

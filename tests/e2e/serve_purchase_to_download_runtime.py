@@ -267,7 +267,7 @@ class _PolarSandboxBoundary:
                     length = int(raw_length)
                     raw_body = self.rfile.read(length)
                     payload = json.loads(raw_body.decode("utf-8"))
-                except (ValueError, UnicodeDecodeError):
+                except ValueError, UnicodeDecodeError:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"detail": "invalid json"})
                     return
                 if not isinstance(payload, dict):

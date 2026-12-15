@@ -123,7 +123,7 @@ def test_the_report_still_returns_zero_when_everything_drifts(
 def test_a_missing_toolchain_component_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     """The drift the report would have crashed on before it could name it."""
     monkeypatch.setattr("tools.environment_report._output", lambda argv: None)
-    lockfile = Path(__file__).resolve().parents[2] / "requirements-ci-py3.12.txt"
+    lockfile = Path(__file__).resolve().parents[2] / "requirements-ci-py3.14.txt"
 
     differences = report(Path(sys.executable), lockfile)
 
@@ -135,12 +135,12 @@ def test_an_environment_that_agrees_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Agreement is stated rather than left as an empty list for a reader to interpret."""
-    lockfile = tmp_path / "requirements-ci-py3.12.txt"
+    lockfile = tmp_path / "requirements-ci-py3.14.txt"
     lockfile.write_text("ruff==0.16.0\n")
     monkeypatch.setattr(
         "tools.environment_report.installed_distributions", lambda path: {"ruff": "0.16.0"}
     )
-    monkeypatch.setattr("tools.environment_report.interpreter_version", lambda path: "3.12.13")
+    monkeypatch.setattr("tools.environment_report.interpreter_version", lambda path: "3.14.10")
     monkeypatch.setattr(
         "tools.environment_report.toolchain_versions", lambda: {"rustc": "x", "cargo": "y"}
     )

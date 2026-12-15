@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, NoReturn, TypeVar
+from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -45,7 +45,6 @@ from fluctara.evidence_findings.store import (
 )
 
 router = APIRouter(prefix="/api/v1/evidence-findings", tags=["evidence-findings"])
-Result = TypeVar("Result")
 HandledError = (
     FindingNotFoundError
     | FindingSourceNotFoundError
@@ -90,7 +89,7 @@ def _raise_http(exc: HandledError) -> NoReturn:
     raise HTTPException(status_code=503, detail="Evidence finding integrity unavailable") from exc
 
 
-def _execute(operation: Callable[[], Result]) -> Result:
+def _execute[Result](operation: Callable[[], Result]) -> Result:
     """Translate the closed service-error set at one HTTP boundary."""
     try:
         return operation()

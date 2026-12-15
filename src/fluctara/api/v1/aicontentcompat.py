@@ -622,7 +622,7 @@ def complete_session(
     try:
         started = datetime.fromisoformat(session["started_at"])
         duration_minutes = (datetime.now(UTC) - started).total_seconds() / 60.0
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         duration_minutes = 0.0
     return {
         "session_id": session_id,

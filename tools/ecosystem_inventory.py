@@ -218,7 +218,7 @@ def _tracked_files(root: Path, prefix: str) -> list[str]:
             text=True,
             check=True,
         ).stdout.split()
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         listed = []
     if listed:
         return sorted(listed)
@@ -234,7 +234,7 @@ def _first_docstring_line(path: Path) -> str:
     """Return the first line of a module docstring, or a dash when there is none."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError, UnicodeDecodeError):
+    except OSError, SyntaxError, UnicodeDecodeError:
         return _NO_SUMMARY
     doc = ast.get_docstring(tree)
     if not doc or not doc.strip():

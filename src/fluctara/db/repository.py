@@ -9,17 +9,15 @@
 
 from __future__ import annotations
 
-from typing import Generic, TypeVar, cast
+from typing import cast
 
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from fluctara.db.models import Base
 
-T = TypeVar("T", bound=Base)
 
-
-class BaseRepository(Generic[T]):
+class BaseRepository[T: Base]:
     """Manage a mapped class with a single string primary key named ``id``.
 
     Set ``model_class`` on a subclass. A successful write commits all

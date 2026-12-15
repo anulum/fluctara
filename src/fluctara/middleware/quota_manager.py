@@ -138,7 +138,7 @@ def _validated_sleep_slice_seconds(request: Request, response: Response) -> floa
         return None
     try:
         val = float(raw)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
     if not (val > 0.0 and val <= 60.0) or val != val:
         return None

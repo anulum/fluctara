@@ -31,11 +31,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
+          python-version: "3.14.10"
       - name: Install the locked project dependencies and review tools
         run: >-
-          pip install --require-hashes -r requirements-ci-py3.12.txt
-          -r requirements-ci-dependency-review-py3.12.txt
+          pip install --require-hashes -r requirements-ci-py3.14.txt
+          -r requirements-ci-dependency-review-py3.14.txt
       - name: Report Python dependency and unused-code findings
         run: bash tools/run_dependency_review.sh python "$RUNNER_TEMP/fluctara-dependency-review"
       - name: Retain Python review reports

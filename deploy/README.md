@@ -88,7 +88,7 @@ Keep the client in the foreground anyway: staging (about 36 MB) does depend on i
    paths `.venv/`, `fluctara-rs/target/`, `DEPLOYED_SHA`, `__pycache__/` and
    `*.egg-info/` are never touched;
 4. installs the hash-pinned runtime dependency set
-   (`pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt`) and refreshes the editable
+   (`pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt`) and refreshes the editable
    install without resolving anything anew (`pip install --no-deps -e .`);
 5. rebuilds the Rust extension only when something under `fluctara-rs/` changed
    (two cargo jobs at `nice 15`, because the host is shared);
@@ -118,6 +118,52 @@ backup.
 Take a host snapshot before a release that touches data
 (`systemctl start anulum-backup-dump.service`, owned by the host operator).
 
+## Moving the host to a new Python version
+
+The production interpreter is the floor in `pyproject.toml` (`requires-python`),
+at the patch level CI runs; `deploy/setup.sh` names it as `PRODUCTION_PYTHON`.
+`deploy/update.sh` compares the staged release's floor with the interpreter of
+`/opt/fluctara/app/.venv` before anything else and refuses a mismatch, so a release
+that raises the floor stops untouched until the environment has been rebuilt.
+Ubuntu 24.04 ships no CPython 3.14; the host takes it from uv, installed from the
+hash-locked `deploy/requirements-uv.txt`, and uv checks each interpreter download
+against its published digest.
+
+Move the host once, with the first release that raises the floor. Stage that
+release (`FLUCTARA_STAGE_ONLY=1`, as in first provisioning), then as root on the
+host, with `stage=/opt/fluctara/releases/<sha>`:
+
+```bash
+systemctl start anulum-backup-dump.service           # host snapshot first
+uv_env=/home/fluctara/.local/share/fluctara-uv
+python_dir=/home/fluctara/.local/share/uv/python
+runuser -u fluctara -- python3 -m venv "$uv_env"
+runuser -u fluctara -- "$uv_env/bin/pip" install --require-hashes -r "$stage/deploy/requirements-uv.txt"
+runuser -u fluctara -- env UV_PYTHON_INSTALL_DIR="$python_dir" "$uv_env/bin/uv" python install 3.14.10
+
+timers="fluctara-mail-deliver.timer fluctara-user-statistics.timer fluctara-consent-proof-retention.timer"
+systemctl stop fluctara.service $timers
+mv /opt/fluctara/app/.venv /opt/fluctara/app/.venv-py312   # kept for a rollback
+runuser -u fluctara -- env UV_PYTHON_INSTALL_DIR="$python_dir" "$uv_env/bin/uv" venv --seed \
+  --python 3.14.10 /opt/fluctara/app/.venv
+runuser -u fluctara -- /opt/fluctara/app/.venv/bin/pip install maturin==1.16.0
+
+FLUCTARA_FORCE_RUST=1 FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE="$stage" \
+  bash "$stage/deploy/update.sh"
+systemctl start fluctara-mail-deliver.timer
+```
+
+The new environment holds no native extension yet, so `FLUCTARA_FORCE_RUST=1`
+rebuilds it for the new interpreter. The service is down from the stop until the
+update restarts it. `deploy/update.sh` enables the statistics and consent-proof
+timers again; the mail timer is started by hand.
+
+To roll back, stop the service and the timers, move `.venv` aside, move
+`.venv-py312` back to `.venv`, and release the last commit that required the old
+interpreter. If the failed release migrated the databases, restore them from its
+predeploy backup as for any release. Delete `.venv-py312` after the next
+successful release.
+
 ## First provisioning
 
 On a host without FLUCTARA, stage the tree and run the setup from it:
@@ -129,8 +175,9 @@ ssh root@<host> "FLUCTARA_RELEASE_SHA=<sha> FLUCTARA_STAGED_TREE=/opt/fluctara/r
 ```
 
 `deploy/setup.sh` refuses a host that already records `DEPLOYED_SHA`, then installs
-the Python and build packages, the `fluctara` user, a Rust toolchain in that user's
-home, the application tree, the venv with the native extension, the data, backup,
+the build packages, the `fluctara` user, a Rust toolchain in that user's
+home, the application tree, the production CPython through the hash-locked uv
+described above, the venv with the native extension, the data, backup,
 log and configuration directories, the environment file (if absent), the database
 schema, and the two systemd units with the limits above. It does not touch the TLS
 proxy, the firewall or DNS: the host operator installs the FLUCTARA Caddy site and

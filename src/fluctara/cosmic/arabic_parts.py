@@ -155,7 +155,7 @@ def compute_part(
         a = _resolve_term(term_a, ascendant, positions, houses)
         b = _resolve_term(term_b, ascendant, positions, houses)
         c = _resolve_term(term_c, ascendant, positions, houses)
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return None
     if reverse_at_night and not day_chart:
         b, c = c, b

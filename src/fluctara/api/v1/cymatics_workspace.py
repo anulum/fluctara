@@ -54,7 +54,7 @@ def get_workspace(
 
     try:
         return CymaticsWorkspaceResult(preferences=_store(db).get(user_id))
-    except (CymaticsWorkspaceUnavailable, SQLAlchemyError):
+    except CymaticsWorkspaceUnavailable, SQLAlchemyError:
         logger.exception("Stored cymatic workspace could not be loaded")
         raise HTTPException(503, _UNAVAILABLE) from None
 
@@ -84,7 +84,7 @@ def save_workspace(
     """
     try:
         return CymaticsWorkspaceResult(preferences=_store(db).save(user_id, preferences))
-    except (PHISealError, SQLAlchemyError):
+    except PHISealError, SQLAlchemyError:
         logger.exception("Cymatic workspace could not be saved")
         raise HTTPException(503, _UNAVAILABLE) from None
 

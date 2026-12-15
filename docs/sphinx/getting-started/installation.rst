@@ -1,7 +1,7 @@
 Installation
 ============
 
-Fluctara requires Python 3.11+ and optionally a Rust toolchain for the
+Fluctara requires Python 3.14+ and optionally a Rust toolchain for the
 native computation extension.
 
 Minimal Install (Python Only)
@@ -94,7 +94,7 @@ The ``fluctara`` application wheel provides the Python SDK and CLI. The
 
 For the native extension, choose a wheel that matches your Linux
 architecture and CPython ABI. The release build matrix covers Linux x86-64
-and ARM64 with glibc 2.39 or newer, stable CPython 3.11–3.15 and
+and ARM64 with glibc 2.39 or newer, stable CPython 3.14 and 3.15 and
 free-threaded CPython 3.14.
 
 Verify the API server

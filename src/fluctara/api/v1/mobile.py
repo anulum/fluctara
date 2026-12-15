@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -36,8 +36,6 @@ if TYPE_CHECKING:
 
 router = APIRouter(prefix="/api/v1/mobile", tags=["mobile"])
 
-_T = TypeVar("_T")
-
 
 def _suite(db: Session = Depends(get_db)) -> MobileSuite:
     """Request-scoped ORM-backed mobile suite (import deferred to first call)."""
@@ -46,7 +44,7 @@ def _suite(db: Session = Depends(get_db)) -> MobileSuite:
     return MobileSuite(db=db)
 
 
-def _guard(call: Callable[[], _T], *, status_code: int) -> _T:
+def _guard[T](call: Callable[[], T], *, status_code: int) -> T:
     """Translate authored ``MobileError`` refusals into an HTTP error."""
     from fluctara.mobile.suite import MobileError
 

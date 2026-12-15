@@ -15,7 +15,7 @@ committed inputs.
 
 | Artefact | Scope | Spec | Generated from |
 | --- | --- | --- | --- |
-| `fluctara-python-runtime.cdx.json` | Python runtime dependency set — what production installs: `deploy/setup.sh` and `deploy/update.sh` install exactly this lock with `--require-hashes`, then the project with `--no-deps`; resolved for CPython 3.12/linux | CycloneDX 1.6 | `requirements-runtime-py3.12.txt` (committed alongside, hash-pinned) |
+| `fluctara-python-runtime.cdx.json` | Python runtime dependency set — what production installs: `deploy/setup.sh` and `deploy/update.sh` install exactly this lock with `--require-hashes`, then the project with `--no-deps`; resolved for CPython 3.12/linux | CycloneDX 1.6 | `requirements-runtime-py3.14.txt` (committed alongside, hash-pinned) |
 | `rust/<crate>.cdx.json` (one file per workspace member) | Per-crate dependency graph of the Rust workspace, path-neutral and reproducible | CycloneDX 1.3 (cargo-cyclonedx 0.5.10) | `fluctara-rs/Cargo.lock` (committed) |
 
 CI-environment inventories (runtime + dev/test toolchain) are the
@@ -23,7 +23,7 @@ hash-locked `requirements-ci-py3.{11,12,13}.txt` files at the repository
 root — those ARE the exact CI installs (`--require-hashes`), so they double
 as the CI SBOMs' source of truth. The security job's installer and auditor
 (`pip`, `pip-audit` and its dependencies) come from
-`requirements-ci-audit-py3.12.txt`, so the auditor is hash-pinned like the
+`requirements-ci-audit-py3.14.txt`, so the auditor is hash-pinned like the
 locks it audits.
 
 ## Regeneration
@@ -56,7 +56,7 @@ bytes and no internal path is published. `check`, and the drift gate
 identity, another generator version, a crate version absent from
 `fluctara-rs/Cargo.lock`, or a missing workspace member.
 
-The Python generator pins its own tool versions, resolves for CPython 3.12,
+The Python generator pins its own tool versions, resolves for CPython 3.14,
 hash-pins every distribution, and requests reproducible CycloneDX 1.6 output.
 It validates direct-dependency coverage, package/version/hash parity, component
 references, generator versions, and reproducibility metadata before replacing
@@ -93,7 +93,7 @@ extras installed in every planned CI test lane, reproduced exactly by:
 scratch="$(mktemp -d)"
 printf 'h5py==3.16.0\n' > "$scratch/hdf5.in"
 printf 'pyarrow==26.0.1\n' > "$scratch/parquet.in"
-for py in 3.11 3.12 3.13; do
+for py in 3.14 3.15; do
   .venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
     --python-version "$py" --no-header --no-annotate \
     -o "requirements-ci-hdf5-py${py}.txt"
@@ -103,14 +103,18 @@ for py in 3.11 3.12 3.13; do
 done
 ```
 
+h5py 3.16.0 publishes no CPython 3.15 wheel; the 3.15 lane builds the locked
+source distribution with the hash-locked tools of
+`requirements-ci-hdf5-build-py3.15.txt`.
+
 Keep each file's three-line description at the top after regenerating. The
-production runtime lock (`docs/trust/sbom/requirements-runtime-py3.12.txt`)
+production runtime lock (`docs/trust/sbom/requirements-runtime-py3.14.txt`)
 deliberately excludes `h5py` and `pyarrow`, so application code must keep
 importing both lazily. The local audit is the CI loop, with the auditor
 installed from its lock:
 
 ```bash
-.venv/bin/python -m pip install --require-hashes -r requirements-ci-audit-py3.12.txt
+.venv/bin/python -m pip install --require-hashes -r requirements-ci-audit-py3.14.txt
 git ls-files -z -- '*requirements*.txt' |
   while IFS= read -r -d '' lock; do
     .venv/bin/pip-audit --disable-pip --no-deps --require-hashes -r "$lock"

@@ -64,7 +64,7 @@ change with the architecture in the same unit of work (see
 | Tests (Python + Rust) | <!-- metric:total_tests -->18,000+<!-- /metric --> |
 | Sphinx reference pages | <!-- metric:sphinx_pages -->130+<!-- /metric --> |
 
-The stack in one line: **Python 3.11+ with FastAPI, Starlette, Pydantic and
+The stack in one line: **Python 3.14+ with FastAPI, Starlette, Pydantic and
 SQLAlchemy** for the service; **Rust 2024** for the engines, bound to Python with
 PyO3, to the browser with WebAssembly and to native hosts through a versioned C
 ABI and UniFFI; **Next.js and React with TypeScript**, exported as static files,
@@ -126,7 +126,7 @@ previews, paid assets) and carries control, sensor and evidence data.
 
 | Part | Where | Language and runtime | Ships as |
 | --- | --- | --- | --- |
-| Backend service | this repository, `src/fluctara/` | CPython 3.11–3.15, FastAPI on Uvicorn | Python wheel `fluctara`, console script `fluctara` |
+| Backend service | this repository, `src/fluctara/` | CPython 3.14–3.15, FastAPI on Uvicorn | Python wheel `fluctara`, console script `fluctara` |
 | Native engine | this repository, `fluctara-rs/` | Rust 2024 workspace | PyO3 module `fluctara_engine`, `fluctara_wasm_bg.wasm`, C-ABI/UniFFI host library |
 | Database migrations | `src/fluctara/db/migrations/` | Alembic | applied by the deploy scripts |
 | Contracts and schemas | `src/fluctara/contracts/`, `schemas/` | Pydantic models, JSON Schema | shared by service, app and SDKs |

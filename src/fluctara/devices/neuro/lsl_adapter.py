@@ -44,7 +44,7 @@ try:
     import pylsl
 
     HAS_PYLSL = True
-except (ImportError, RuntimeError, OSError):
+except ImportError, RuntimeError, OSError:
     # pylsl raises RuntimeError/OSError (not ImportError) when the native
     # liblsl shared library cannot be loaded, so catch broadly — an unusable
     # pylsl degrades to the same contract as "not installed".

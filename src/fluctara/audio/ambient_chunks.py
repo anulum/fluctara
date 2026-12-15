@@ -73,7 +73,7 @@ def render_ambient_chunk(request: AmbientChunkRequest | AmbientChunkRequestV2) -
                 frame_count=request.frame_count,
             )
         )
-    except (ImportError, RuntimeError, ValueError):
+    except ImportError, RuntimeError, ValueError:
         raise AmbientChunkError(503, "ambient_renderer_unavailable") from None
     expected = {
         "sample_rate_hz": request.sample_rate_hz,

@@ -32,9 +32,10 @@ def _repo(
     lock_ruff: str = "0.16.8",
     docker_maturin: str = "==1.16.0",
     docker_rust: str = "1.98.1",
-    docker_python: str = "3.12.16",
+    docker_python: str = "3.14.10",
     ci_rust: str = "1.98.1",
-    ci_python: str = "3.12.16",
+    ci_python: str = "3.14.10",
+    host_python: str = "3.14.10",
     msrv: str = "1.85",
 ) -> Path:
     """Write a minimal repository whose declaration sets can be steered."""
@@ -49,7 +50,7 @@ def _repo(
         f'# dev\n_dev = ["ruff=={pyproject_ruff}", "maturin==1.16.0"]\n',
         encoding="utf-8",
     )
-    (root / "requirements-ci-py3.12.txt").write_text(
+    (root / "requirements-ci-py3.14.txt").write_text(
         f"ruff=={lock_ruff} \\\nmaturin==1.16.0 \\\n", encoding="utf-8"
     )
     (root / "Dockerfile").write_text(
@@ -65,6 +66,10 @@ def _repo(
     )
     (root / "fluctara-rs" / "Cargo.toml").write_text(
         f'[workspace.package]\nedition = "2024"\nrust-version = "{msrv}"\n', encoding="utf-8"
+    )
+    (root / "deploy").mkdir()
+    (root / "deploy" / "setup.sh").write_text(
+        f'#!/usr/bin/env bash\nPRODUCTION_PYTHON="{host_python}"\n', encoding="utf-8"
     )
     return root
 
@@ -85,7 +90,7 @@ def test_the_generated_locks_are_actually_read(tmp_path: Path) -> None:
     ruff = next(s for s in python_tool_sets(root) if s.tool == "ruff")
 
     places = {declaration.where for declaration in ruff.declarations}
-    assert "requirements-ci-py3.12.txt" in places
+    assert "requirements-ci-py3.14.txt" in places
     assert ".pre-commit-config.yaml" in places
     assert "pyproject.toml" in places
 
@@ -124,7 +129,17 @@ def test_a_floating_container_python_tag_fails(tmp_path: Path) -> None:
     runtime = python_runtime_set(root)
 
     assert runtime.agrees is False
-    assert runtime.values == {"3.12", "3.12.16"}
+    assert runtime.values == {"3.12", "3.14.10"}
+
+
+def test_a_production_host_on_another_python_fails(tmp_path: Path) -> None:
+    """The interpreter the host installs must be the one CI runs and the image ships."""
+    root = _repo(tmp_path, host_python="3.14.9")
+    runtime = python_runtime_set(root)
+
+    assert runtime.agrees is False
+    assert runtime.values == {"3.14.9", "3.14.10"}
+    assert "deploy/setup.sh" in {declaration.where for declaration in runtime.declarations}
 
 
 def test_a_base_image_below_the_declared_msrv_is_reported_separately(tmp_path: Path) -> None:
@@ -165,36 +180,36 @@ def _lock(root: Path, name: str, *pins: str) -> None:
 
 def test_two_locks_of_one_interpreter_pinning_a_package_two_ways_fail(tmp_path: Path) -> None:
     """A lock refresh that leaves a hand pin behind splits one interpreter's jobs."""
-    _lock(tmp_path, "requirements-ci-browser-py3.12.txt", "playwright==1.65.2", "greenlet==3.5.6")
-    _lock(tmp_path, "requirements-ci-typing-py3.12.txt", "playwright==1.64.1", "greenlet==3.5.6")
+    _lock(tmp_path, "requirements-ci-browser-py3.14.txt", "playwright==1.65.2", "greenlet==3.5.6")
+    _lock(tmp_path, "requirements-ci-typing-py3.14.txt", "playwright==1.64.1", "greenlet==3.5.6")
 
     sets = {collected.tool: collected for collected in lock_overlap_sets(tmp_path)}
 
-    assert sets["playwright in the Python 3.12 locks"].agrees is False
-    assert sets["playwright in the Python 3.12 locks"].values == {"1.64.1", "1.65.2"}
-    assert sets["greenlet in the Python 3.12 locks"].agrees is True
+    assert sets["playwright in the Python 3.14 locks"].agrees is False
+    assert sets["playwright in the Python 3.14 locks"].values == {"1.64.1", "1.65.2"}
+    assert sets["greenlet in the Python 3.14 locks"].agrees is True
 
 
 def test_locks_of_different_interpreters_may_pin_different_versions(tmp_path: Path) -> None:
     """The matrix spans interpreters, and a wheel may only exist for some of them."""
-    _lock(tmp_path, "requirements-ci-py3.11.txt", "numpy==2.3.5")
-    _lock(tmp_path, "requirements-ci-py3.13.txt", "numpy==2.5.5")
+    _lock(tmp_path, "requirements-ci-py3.14.txt", "numpy==2.3.5")
+    _lock(tmp_path, "requirements-ci-py3.15.txt", "numpy==2.5.5")
 
     assert lock_overlap_sets(tmp_path) == []
 
 
 def test_package_names_are_compared_in_normalised_form(tmp_path: Path) -> None:
     """An underscore and a hyphen name the same distribution."""
-    _lock(tmp_path, "requirements-ci-py3.12.txt", "types_jsonschema==4.26.0")
-    _lock(tmp_path, "requirements-ci-typing-py3.12.txt", "Types-JSONSchema==4.25.0")
+    _lock(tmp_path, "requirements-ci-py3.14.txt", "types_jsonschema==4.26.0")
+    _lock(tmp_path, "requirements-ci-typing-py3.14.txt", "Types-JSONSchema==4.25.0")
     _lock(tmp_path, "requirements-ci-notes.txt", "types-jsonschema==1.0")
 
     (collected,) = lock_overlap_sets(tmp_path)
 
-    assert collected.tool == "types-jsonschema in the Python 3.12 locks"
+    assert collected.tool == "types-jsonschema in the Python 3.14 locks"
     assert {d.where for d in collected.declarations} == {
-        "requirements-ci-py3.12.txt",
-        "requirements-ci-typing-py3.12.txt",
+        "requirements-ci-py3.14.txt",
+        "requirements-ci-typing-py3.14.txt",
     }
 
 
@@ -229,10 +244,10 @@ def test_a_declaration_records_where_it_came_from() -> None:
     assert (declaration.where, declaration.value) == ("pyproject.toml", "1.2.3")
 
 
-def test_a_repository_whose_workflows_pin_no_python_reports_only_the_image(
+def test_a_repository_whose_workflows_pin_no_python_reports_the_runtime_pins(
     tmp_path: Path,
 ) -> None:
-    """With nothing to compare against, the image stands alone rather than failing."""
+    """With no workflow pin, the image and the host interpreter stand alone rather than failing."""
     root = _repo(tmp_path)
     (root / ".github" / "workflows" / "ci.yml").write_text(
         "jobs:\n  a:\n    steps:\n      - with:\n          toolchain: 1.98.1\n",
@@ -241,7 +256,7 @@ def test_a_repository_whose_workflows_pin_no_python_reports_only_the_image(
 
     runtime = python_runtime_set(root)
 
-    assert [d.where for d in runtime.declarations] == ["Dockerfile"]
+    assert [d.where for d in runtime.declarations] == ["Dockerfile", "deploy/setup.sh"]
     assert runtime.agrees is True
 
 

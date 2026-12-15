@@ -10,7 +10,7 @@ Fluctara — Git hooks guide
 
 # Native Git attribution hooks
 
-Run from the checkout root with Python 3.11 or newer. Installation copies only
+Run from the checkout root with Python 3.14 or newer. Installation copies only
 `commit-msg` and `pre-push` into the hook directory Git actually uses:
 
 ```sh

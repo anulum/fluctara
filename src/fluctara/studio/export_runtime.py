@@ -262,7 +262,7 @@ class StudioExportRuntime(BaseModel):
                 check=True,
                 timeout=5,
             )
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             raise StudioExportRuntimeUnavailable(
                 "Studio export codec capability could not be verified"
             ) from None

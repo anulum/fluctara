@@ -25,8 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-py3.14.txt
       - name: Audit distributed workflow ownership
         run: python tools/audit_ci_workflow_modularity.py
       - name: Install immutable Actionlint revision
@@ -89,8 +89,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-py3.12.txt -r requirements-ci-quality-ratchets-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-py3.14.txt -r requirements-ci-quality-ratchets-py3.14.txt
       - name: Environment alignment gate
         # Every declaration of one tool must give one answer
         # (BROADCAST_2026-09-20_complete_environment_alignment_not_selective).
@@ -132,9 +132,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-py3.12.txt
-      - run: pip install --require-hashes -r requirements-ci-typing-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-py3.14.txt
+      - run: pip install --require-hashes -r requirements-ci-typing-py3.14.txt
       - run: pip install -e . --no-deps
       - name: mypy (strict)
         # The WHOLE tree is strict-clean and gated: src plus every test
@@ -156,8 +156,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-licence-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-licence-py3.14.txt
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
         # ships, so a recipient can obtain the licence named in the header they
@@ -257,8 +257,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-lint-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-lint-py3.14.txt
       - name: Install taplo 0.10.0 at its pinned checksum
         # The release publishes no digest; the SHA-256 is the one recorded at first download for the
         # Tier 0 lint bundle, the same binary every development machine runs.

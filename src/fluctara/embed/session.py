@@ -21,7 +21,7 @@ surfaced through the same object so an app has one regulation entry point.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from fluctara.intelligence.dose_response import DoseResponseModel
 
 #: Real-valued samples for one stream channel.
-ChannelSamples: TypeAlias = (
+type ChannelSamples = (
     Sequence[float] | np.ndarray[tuple[int, ...], np.dtype[np.floating[Any] | np.integer[Any]]]
 )
 

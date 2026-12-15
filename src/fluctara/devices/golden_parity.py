@@ -680,7 +680,7 @@ def _require_refusal(case_label: str, operation: Callable[[], object]) -> None:
     """Assert that ``operation`` fails closed with ``ValueError`` or ``TypeError``."""
     try:
         operation()
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return
     raise RuntimeError(
         f"Expected ValueError or TypeError for invalid sensorics golden case {case_label!r}."

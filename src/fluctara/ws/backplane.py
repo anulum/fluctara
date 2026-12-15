@@ -308,7 +308,7 @@ class WsBackplane:
             if isinstance(raw, bytes):
                 raw = raw.decode()
             envelope = json.loads(str(raw))
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             logger.warning("ws backplane: discarding undecodable envelope")
             return
         if not isinstance(envelope, dict) or envelope.get("origin") == self.origin:

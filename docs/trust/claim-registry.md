@@ -15,7 +15,7 @@ registry enforces.
 | "not FDA-cleared, CE-marked, or intended to diagnose/treat" (README Disclaimer) | regulatory fact | standing disclaimer — no clearance has been sought or granted | standing |
 | Scientific/physiological method claims (docs/sphinx/theory) | cited literature + `VALIDATION.md` | per-feature references in `feature-reference.rst`; validation oracles in `validation/` | rolling |
 | Benchmark/performance statements | committed benchmark scripts + JSON results only | `benchmarks/` — policy: no benchmark number may appear in docs without a committed script + result artefact | standing policy |
-| SBOM completeness (this bundle) | committed lockfiles | recipes in [sbom/README.md](sbom/README.md); Python SBOM regenerates from `docs/trust/sbom/requirements-runtime-py3.12.txt`, Rust from `Cargo.lock` | 2026-07-12 |
+| SBOM completeness (this bundle) | committed lockfiles | recipes in [sbom/README.md](sbom/README.md); Python SBOM regenerates from `docs/trust/sbom/requirements-runtime-py3.14.txt`, Rust from `Cargo.lock` | 2026-07-12 |
 | "anonymous → 401 on per-user surfaces" (threat model) | authz test suites | `pytest tests/integration -k authz` | 2026-07-12 |
 
 ## Maintenance rules

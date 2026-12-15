@@ -17,7 +17,7 @@ version = "0.3.3"
 description = "Rust-first SCPN audio engine with biometric feedback and Python"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE", "NOTICE.license", "NOTICE.md"]
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 authors = [
     { name = "Miroslav Sotek", email = "miroslav@fluctara.com" },
 ]
@@ -25,9 +25,6 @@ classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",
     "Operating System :: POSIX :: Linux",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Programming Language :: Rust",
@@ -197,7 +194,7 @@ packages = ["src/fluctara"]
 "src/fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json" = "fluctara/scpn/data/neuro_autonomic_connectome_prior_v1.json"
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py314"
 line-length = 100
 src = ["src"]
 extend-exclude = ["src/fluctara/db/migrations/versions/"]
@@ -265,9 +262,8 @@ pytest_add_cli_args_test_selection = [
 ]
 
 [tool.mypy]
-# 3.12 so mypy accepts the PEP 695 `type` statements in modern numpy stubs; the
-# 3.11 runtime is still guarded by the pytest matrix.
-python_version = "3.12"
+# The production interpreter; the next version is exercised by the pytest matrix.
+python_version = "3.14"
 strict = true
 warn_return_any = true
 warn_unused_configs = true

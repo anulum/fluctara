@@ -61,6 +61,6 @@ async def vibrana_stream(ws: WebSocket) -> None:
                 reply = {"type": "state", **asdict(engine.state)}
             else:
                 reply = {"type": "error", "msg": f"unknown action: {action}"}
-        except (ValueError, OverflowError, RecursionError):
+        except ValueError, OverflowError, RecursionError:
             reply = {"type": "error", "msg": "Invalid VIBRANA message"}
         await ws.send_json(reply)

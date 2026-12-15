@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -45,10 +45,9 @@ Database = Annotated[Session, Depends(get_db)]
 
 LAB_UNAVAILABLE = "The Experimental Lab is temporarily unavailable. Please try again later."
 """Caller text when the lab store cannot run because the server lacks its encryption key."""
-Result = TypeVar("Result")
 
 
-def _run(action: Callable[[], Result]) -> Result:
+def _run[Result](action: Callable[[], Result]) -> Result:
     """Translate store policy, ownership and conflict failures at one boundary."""
 
     try:

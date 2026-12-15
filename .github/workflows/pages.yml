@@ -17,8 +17,8 @@ on:
       - 'tools/public_locale_site.py'
       - 'tools/public_site_links.py'
       - 'tools/public_share_cards.py'
-      - 'requirements-ci-site-py3.12.in'
-      - 'requirements-ci-site-py3.12.txt'
+      - 'requirements-ci-site-py3.14.in'
+      - 'requirements-ci-site-py3.14.txt'
       - 'tests/website/**'
       - 'operations/locales/**'
       - 'tools/public_offer_content.py'
@@ -102,7 +102,7 @@ jobs:
         run: python tools/public_site_gate.py --site docs/site
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
+          python-version: "3.14.10"
       - name: Assemble reviewed website and social images
         run: |
           if [ ! -r /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]; then
@@ -110,7 +110,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fi
           python -m venv "$RUNNER_TEMP/site-env"
-          "$RUNNER_TEMP/site-env/bin/pip" install --require-hashes -r requirements-ci-site-py3.12.txt
+          "$RUNNER_TEMP/site-env/bin/pip" install --require-hashes -r requirements-ci-site-py3.14.txt
           "$RUNNER_TEMP/site-env/bin/python" -m unittest discover -s tests/website
           "$RUNNER_TEMP/site-env/bin/python" -m tools.public_locale_site --output "$RUNNER_TEMP/fluctara-pages"
           "$RUNNER_TEMP/site-env/bin/python" -m tools.public_site_links "$RUNNER_TEMP/fluctara-pages"

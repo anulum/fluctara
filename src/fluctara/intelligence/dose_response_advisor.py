@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TypeAlias
 
 from fluctara.intelligence.dose_response import (
     CarryoverDiagnostic,
@@ -20,7 +19,7 @@ from fluctara.intelligence.dose_response import (
     DoseResponseState,
 )
 
-EvidenceValue: TypeAlias = float | str | bool | None
+type EvidenceValue = float | str | bool | None
 
 
 class AdvisoryKind(StrEnum):

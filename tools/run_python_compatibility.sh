@@ -48,7 +48,13 @@ if [[ "$lane" == stable ]]; then
   minor=$("$python" -I -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
   cp -- "requirements-ci-py$minor.txt" "$lock"
   lock="$output/pylock.toml"
-  cp -- "pylock.ci-py${minor/.}.toml" "$lock"
+  # The production interpreter (the floor in pyproject.toml) owns pylock.toml.
+  production=$(sed -n 's/^requires-python = ">=\(.*\)"$/\1/p' pyproject.toml)
+  if [[ "$minor" == "$production" ]]; then
+    cp -- pylock.toml "$lock"
+  else
+    cp -- "pylock.ci-py${minor/.}.toml" "$lock"
+  fi
 else
   uv pip compile pyproject.toml --python "$python" --resolution "$strategy" \
     --prerelease if-necessary "${profile[@]}" \
@@ -56,7 +62,7 @@ else
 fi
 uv venv --python "$python" "$output/runtime"
 uv pip sync --python "$env_python" --require-hashes "$lock"
-uv build --python "$python" --wheel --build-constraints .devcontainer/requirements-build-py3.12.txt \
+uv build --python "$python" --wheel --build-constraints .devcontainer/requirements-build-py3.14.txt \
   --require-hashes --out-dir "$output/wheels"
 uv pip install --python "$env_python" --no-deps "$output"/wheels/fluctara-*.whl
 

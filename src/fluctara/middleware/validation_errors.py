@@ -136,7 +136,7 @@ def _encode_unknown_leaf(value: Any) -> Any:
         return jsonable_encoder(value)
     except RecursionError:
         return MAX_DEPTH_MARKER
-    except (TypeError, ValueError, UnicodeDecodeError):
+    except TypeError, ValueError, UnicodeDecodeError:
         return f"<{type(value).__name__}>"
 
 
@@ -343,7 +343,7 @@ def lone_surrogate_validation_errors(body: bytes) -> list[dict[str, Any]]:
         return []
     try:
         parsed = json.loads(body, object_pairs_hook=_JsonObject)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+    except UnicodeDecodeError, json.JSONDecodeError, RecursionError:
         return []
 
     errors: list[dict[str, Any]] = []

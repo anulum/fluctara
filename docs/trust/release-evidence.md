@@ -12,7 +12,7 @@ Fluctara — Release evidence
 
 ## Verify the release first
 
-Use the release tools in the backend development environment with Python 3.12 and the test dependencies.
+Use the release tools in the backend development environment with Python 3.14 and the test dependencies.
 Work outside the checkout for all inputs and outputs. Set `SOURCE` to the absolute path of the clean
 tagged checkout, `RELEASE` to the verified download directory and `TAG` to the stable version tag including `v`.
 

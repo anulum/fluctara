@@ -149,7 +149,7 @@ class PortableStudioProject(BaseModel):
         return self
 
     @classmethod
-    def from_content(cls, content: StudioProjectContent) -> "PortableStudioProject":
+    def from_content(cls, content: StudioProjectContent) -> PortableStudioProject:
         """Create an envelope from validated content without embedding account identity."""
         serialized = studio_content_json(content)
         return cls(

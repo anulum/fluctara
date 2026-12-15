@@ -263,19 +263,13 @@ def test_the_vendor_statements_are_the_crown_and_unicorn_rows() -> None:
 #: (and pin the audited version), so no install path can escape the gate.
 BRAINFLOW_PINNING_FILES = frozenset(
     {
-        "requirements-ci-py3.11.txt",
-        "requirements-ci-py3.12.txt",
-        "requirements-ci-py3.13.txt",
         "requirements-ci-py3.14.txt",
         "requirements-ci-py3.15.txt",
         "pylock.toml",
-        "pylock.ci-py311.toml",
-        "pylock.ci-py313.toml",
-        "pylock.ci-py314.toml",
         "pylock.ci-py315.toml",
-        "requirements-ci-browser-py3.12.txt",
-        "requirements-ci-sphinx-py3.12.txt",
-        "docs/trust/sbom/requirements-runtime-py3.12.txt",
+        "requirements-ci-browser-py3.14.txt",
+        "requirements-ci-sphinx-py3.14.txt",
+        "docs/trust/sbom/requirements-runtime-py3.14.txt",
     }
 )
 _NOT_SOURCE = frozenset({"node_modules", "target", "dist", "build", "__pycache__", "site"})

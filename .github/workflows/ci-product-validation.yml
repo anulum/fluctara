@@ -29,14 +29,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
+          python-version: "3.14.10"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
       - name: Install locked runtime and actual native renderer
         run: |
           python -m venv .venv
-          .venv/bin/pip install --require-hashes -r requirements-ci-py3.12.txt
+          .venv/bin/pip install --require-hashes -r requirements-ci-py3.14.txt
           .venv/bin/pip install -e . --no-deps
           . .venv/bin/activate
           maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
@@ -104,8 +104,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12.16"
-      - run: pip install --require-hashes -r requirements-ci-browser-py3.12.txt
+          python-version: "3.14.10"
+      - run: pip install --require-hashes -r requirements-ci-browser-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Install the actual offer-preview encoder
         run: |

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, ValidationError
@@ -80,9 +80,6 @@ class ExportPayload(BaseModel):
     data: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
 
 
-_EnumT = TypeVar("_EnumT", bound=Enum)
-
-
 def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
     """Validate the export body, refusing with a sentence that names the field.
 
@@ -110,7 +107,7 @@ def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
         raise ValueError(f"{field}: {error['msg']}") from None
 
 
-def _member(enum_type: type[_EnumT], value: str, field: str) -> _EnumT:
+def _member[EnumT: Enum](enum_type: type[EnumT], value: str, field: str) -> EnumT:
     """Return the member named ``value`` or refuse with the allowed values as words."""
     try:
         return enum_type(value)

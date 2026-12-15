@@ -27,9 +27,6 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from typing import Generic, TypeVar
-
-T = TypeVar("T")
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +34,7 @@ DEFAULT_MAX_ACCOUNTS = 1024
 DEFAULT_IDLE_SECONDS = 1800.0
 
 
-class AccountState(Generic[T]):
+class AccountState[T]:
     """One lazily created instance per account, bounded in count and idle time."""
 
     def __init__(

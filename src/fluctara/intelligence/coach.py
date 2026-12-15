@@ -85,7 +85,7 @@ class BrainCoach:
             from fluctara_engine import RustArcaneSapienceEngine
 
             self._engine = RustArcaneSapienceEngine(model_path)
-        except (ImportError, OSError, RuntimeError):
+        except ImportError, OSError, RuntimeError:
             self._engine = None
 
     def erase_user(self, user_id: str) -> int:

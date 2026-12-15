@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response, StreamingResponse
@@ -69,8 +69,6 @@ class RenderRequestRefused(ValueError):
 OutputEstimate = Callable[[BaseModel], int]
 """Conservative lower bound in bytes of one generator's output for validated parameters."""
 
-_Model = TypeVar("_Model", bound=BaseModel)
-
 
 class RenderedStreamResponse(StreamingResponse):
     """A generator response whose body is a synchronous chunk iterator of known length.
@@ -97,8 +95,8 @@ class RenderedStreamResponse(StreamingResponse):
         self.chunks = chunks
 
 
-def estimated_output_bytes(
-    estimate: Callable[[_Model], int],
+def estimated_output_bytes[Model: BaseModel](
+    estimate: Callable[[Model], int],
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Declare a generator's minimum output size for the pre-render storage check."""
 

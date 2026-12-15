@@ -30,7 +30,7 @@ def _apply_runtime_resource_limits(worker_argv: list[str]) -> None:
     try:
         idx = worker_argv.index("--runtime")
         payload = json.loads(worker_argv[idx + 1])
-    except (ValueError, IndexError, TypeError):
+    except ValueError, IndexError, TypeError:
         return
     if not isinstance(payload, dict):
         return
@@ -54,7 +54,7 @@ def main() -> None:
         seconds = int(sys.argv[1])
         if not 1 <= seconds <= 21600:
             raise SystemExit(2)
-    except (IndexError, ValueError):
+    except IndexError, ValueError:
         raise SystemExit(2) from None
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
     signal.setitimer(signal.ITIMER_REAL, seconds)

@@ -107,7 +107,7 @@ def _should_bypass_on_start(
 
     try:
         declared = int(content_lengths[0].decode("ascii").strip())
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         return True
     return declared < 0 or declared > max_cache_bytes
 

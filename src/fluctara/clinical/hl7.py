@@ -217,5 +217,5 @@ def _is_numeric(value: str) -> bool:
     try:
         float(value)
         return True
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return False

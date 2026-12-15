@@ -36,7 +36,7 @@ def _hook_release(repo: str) -> str:
 
 def _locked(package: str) -> str:
     """Return the version the CI lint lock pins for ``package``."""
-    lock = (_ROOT / "requirements-ci-lint-py3.12.txt").read_text()
+    lock = (_ROOT / "requirements-ci-lint-py3.14.txt").read_text()
     pin = re.search(rf"^{re.escape(package)}==([0-9.]+) \\$", lock, re.MULTILINE)
     assert pin is not None, package
     return pin.group(1)
@@ -51,7 +51,7 @@ def test_hooks_and_ci_run_the_same_linter_releases() -> None:
 def test_ci_installs_the_lock_with_hashes() -> None:
     """The config-lint job installs only the hash-locked requirements."""
     job = _WORKFLOW.read_text().split("  config-lint:")[1]
-    assert "pip install --require-hashes -r requirements-ci-lint-py3.12.txt" in job
+    assert "pip install --require-hashes -r requirements-ci-lint-py3.14.txt" in job
 
 
 def test_ci_verifies_taplo_before_unpacking() -> None:

@@ -120,7 +120,7 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
         payload_b64 += "=" * padding
     try:
         payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         # ValueError covers json.JSONDecodeError and base64 binascii.Error.
         return None
     # A signed-but-non-object payload (a bare number, string, list or null) is
@@ -148,5 +148,5 @@ def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
             result["user_id"] = payload["uid"]
             result["admission_id"] = admission
         return result
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None

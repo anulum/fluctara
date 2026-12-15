@@ -52,7 +52,7 @@ def _deletion_check(database_target: str) -> RecoveryCheck:
                 ).scalar_one()
         finally:
             engine.dispose()
-    except (SQLAlchemyError, sqlite3.Error):
+    except SQLAlchemyError, sqlite3.Error:
         return RecoveryCheck(
             name="deletion_tombstone_reconciliation",
             state=CheckState.FAILED,
@@ -122,7 +122,7 @@ def _commerce_checks(
                 canary.merchant_id,
                 canary.subject_user_id,
             )
-    except (DeliveryError, SQLAlchemyError, ValidationError, ValueError):
+    except DeliveryError, SQLAlchemyError, ValidationError, ValueError:
         return _failed_commerce_checks()
     finally:
         engine.dispose()

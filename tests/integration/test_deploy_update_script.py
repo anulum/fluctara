@@ -30,7 +30,7 @@ CONSENT_UNITS_SH = REPO_ROOT / "deploy" / "consent_proof_units.sh"
 OLD_SHA = "a" * 40
 NEW_SHA = "b" * 40
 BASE_TREE = {
-    "pyproject.toml": "[project]\nname = 'fluctara'\n",
+    "pyproject.toml": "[project]\nname = 'fluctara'\nrequires-python = \">=3.14\"\n",
     "alembic.ini": "[alembic]\n",
     "README.md": "base\n",
     "fluctara-rs/src/lib.rs": "// base\n",
@@ -137,9 +137,16 @@ class UpdateHarness:
         )
         for name in ("pip", "fluctara", "maturin", "alembic"):
             _write_stub(self.venv_bin / name, logger)
+        # The interpreter probe answers with FLUCTARA_TEST_VENV_PYTHON and is not logged.
+        probe = (
+            '[[ "$*" == *version_info* ]] && '
+            '{ [[ -n "${FLUCTARA_TEST_VENV_PYTHON-3.14}" ]] || exit 1; '
+            'echo "${FLUCTARA_TEST_VENV_PYTHON-3.14}"; exit 0; }\n'
+        )
         _write_stub(
             self.venv_bin / "python",
-            logger
+            probe
+            + logger
             + '[[ "${FLUCTARA_TEST_FAIL_DRYRUN:-0}" == 1 && "$*" == *create_app* ]] && exit 3\n'
             + "exit 0\n",
         )
@@ -226,7 +233,7 @@ def test_docs_change_syncs_tree_and_skips_rust_and_migrations(tmp_path: Path) ->
         assert f"--database {name}=" in calls
     assert "--database claim-lifecycle=" in calls
     assert "--database app=" in calls
-    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.12.txt --quiet"
+    lock = "pip install --require-hashes -r docs/trust/sbom/requirements-runtime-py3.14.txt --quiet"
     assert lock in calls
     assert "pip install --no-deps -e . --quiet" in calls
     assert calls.index(lock) < calls.index("pip install --no-deps -e .")
@@ -356,6 +363,57 @@ def test_tampered_staged_tree_refuses_before_backup(tmp_path: Path) -> None:
     assert harness.calls == ""
     assert (harness.app_dir / "README.md").read_text() == "base\n"
     assert harness.deployed_sha() == OLD_SHA
+
+
+def test_a_venv_on_another_python_refuses_before_anything_changes(tmp_path: Path) -> None:
+    """A release for another interpreter stops before backup, sync or install."""
+    harness = UpdateHarness(tmp_path, {"README.md": "reviewed\n"})
+
+    result = harness.run({"FLUCTARA_TEST_VENV_PYTHON": "3.12"})
+
+    assert result.returncode != 0
+    assert "requires Python 3.14, but" in result.stderr
+    assert "runs Python 3.12." in result.stderr
+    assert harness.calls == ""
+    assert (harness.app_dir / "README.md").read_text() == "base\n"
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_an_unusable_venv_interpreter_refuses(tmp_path: Path) -> None:
+    """A venv whose interpreter does not answer is treated as the wrong one."""
+    harness = UpdateHarness(tmp_path, {"README.md": "reviewed\n"})
+
+    result = harness.run({"FLUCTARA_TEST_VENV_PYTHON": ""})
+
+    assert result.returncode != 0
+    assert "runs Python (unavailable)." in result.stderr
+    assert harness.calls == ""
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_a_release_without_a_python_floor_refuses(tmp_path: Path) -> None:
+    """A staged project that declares no interpreter floor is not installed."""
+    harness = UpdateHarness(tmp_path, {"pyproject.toml": "[project]\nname = 'fluctara'\n"})
+
+    result = harness.run()
+
+    assert result.returncode != 0
+    assert "requires Python (undeclared)" in result.stderr
+    assert harness.calls == ""
+    assert harness.deployed_sha() == OLD_SHA
+
+
+def test_a_patch_level_floor_matches_its_minor(tmp_path: Path) -> None:
+    """A floor written with a patch level names the same interpreter minor."""
+    harness = UpdateHarness(
+        tmp_path,
+        {"pyproject.toml": "[project]\nname = 'fluctara'\nrequires-python = \">=3.14.10\"\n"},
+    )
+
+    result = harness.run()
+
+    assert result.returncode == 0, result.stderr
+    assert harness.deployed_sha() == NEW_SHA
 
 
 def test_missing_manifest_refuses_before_backup(tmp_path: Path) -> None:

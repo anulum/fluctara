@@ -29,7 +29,7 @@ try:
     import pylsl
 
     HAS_PYLSL = True
-except (ImportError, RuntimeError, OSError):
+except ImportError, RuntimeError, OSError:
     HAS_PYLSL = False
 
 from fluctara.config import local_hardware_transports_enabled

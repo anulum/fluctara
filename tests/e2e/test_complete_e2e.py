@@ -1403,7 +1403,7 @@ class TestWebSockets:
                     data = ws.receive_json()
                     assert data["type"] == "patterns"
                     assert "coherence" in data["patterns"]
-            except (WebSocketDisconnect, Exception):
+            except WebSocketDisconnect, Exception:
                 pass
 
     def test_ws_unknown_action_error(self, app: FastAPI) -> None:
@@ -1415,7 +1415,7 @@ class TestWebSockets:
                     ws.send_json({"action": "nonexistent_xyz"})
                     data = ws.receive_json()
                     assert data["type"] == "error"
-            except (WebSocketDisconnect, Exception):
+            except WebSocketDisconnect, Exception:
                 pass
 
 

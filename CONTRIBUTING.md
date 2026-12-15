@@ -17,7 +17,7 @@ Thank you for your interest in Fluctara.
 Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with a Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). The container
-uses the Python 3.12.16 and Rust 1.100.1 versions used in CI. It installs the
+uses the Python 3.14.10 and Rust 1.100.1 versions used in CI. It installs the
 hash-locked Python development packages and exposes the editable backend in
 `.venv-devcontainer`. The workspace belongs to the non-root development user.
 
@@ -73,7 +73,7 @@ checkout, install the same locked tool and run the renderer from the
 repository root.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-changelog-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-changelog-py3.14.txt
 python tools/render_changelog.py --check
 mkdir -p .tmp
 python tools/render_changelog.py > .tmp/CHANGELOG.preview.md
@@ -153,7 +153,7 @@ python tools/preflight.py --no-tests   # the static, documentation and site gate
 ```
 
 Preflight runs CI's own commands, so it needs CI's tools: the `docs` extra (`pip install -e ".[all,dev,docs]"`),
-the locked Scriv dependencies, `reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.12.txt`), `actionlint` on `PATH`, and
+the locked Scriv dependencies, `reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.14.txt`), `actionlint` on `PATH`, and
 `cargo` with `cargo-deny` 0.22.3 for the Rust gates. `tools/audit_ci_command_parity.py` requires every CI gate to run
 in preflight or have a reason in `tools/ci_command_parity.json`. Some gates need network audits, service
 containers, the pull request's base commit or CI mounts.
@@ -182,10 +182,10 @@ Pytest prints a seed in its header. Supply that value with
 
 The development container includes these tools. To run the checks outside
 the container, install the native extension and the locked test tools in
-the Python 3.12 environment.
+the Python 3.14 environment.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-test-rigour-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-test-rigour-py3.14.txt
 python -m pip check
 python -m pytest --randomly-seed=default \
   --typeguard-packages=fluctara.edge_runtime.runtime,fluctara.embed,fluctara.replay.edf \
@@ -201,8 +201,9 @@ current Python in a temporary directory for the examples and their outputs.
 
 ## Python compatibility lanes
 
-The stable support policy covers CPython 3.11 through 3.15. CI runs the backend
-correctness suites on 3.11, 3.12 and 3.13. The public matrix installs the
+Production runs CPython 3.14 and the support policy covers 3.14 and the next
+feature release, 3.15. CI measures coverage on 3.14 and runs the full suite on
+3.15. The public matrix installs the
 hash-locked Linux x86-64 profiles on 3.14 and 3.15, runs the CLI and SDK,
 loads the compiled Rust wheel and starts Uvicorn against an isolated SQLite
 database. The compatibility probe starts and stops Uvicorn twice in one process
@@ -214,12 +215,14 @@ At each stable CPython feature release, add a profile when the supported
 dependencies and both wheels install and pass the matrix. Use the
 [Scientific Python SPEC 0](https://scientific-python.org/specs/spec-0000/)
 three-year Python window and two-year core dependency window to review minimum
-versions. The project retains CPython 3.11 and some older dependency floors
-for existing callers. Release and security requirements guide floor increases
-with evidence from CI's lowest-direct-dependency lane.
+versions. Supporting the production version and the next one keeps the
+number of locks and CI lanes small; when a new feature release becomes
+production, the previous one is removed from every lock, lane and document in
+the same change. Release and security requirements guide dependency floor
+increases with evidence from CI's lowest-direct-dependency lane.
 
 The public matrix also runs the lowest compatible direct dependencies on
-CPython 3.11, exercises the SDK and Rust wheel with the GIL disabled on CPython
+CPython 3.14, exercises the SDK and Rust wheel with the GIL disabled on CPython
 3.14t, and probes the server and native wheel on Linux ARM64. The free-threaded
 lane uses the minimal install because the PostgreSQL binary extra lacks a
 compatible wheel. The public Dependency Canary runs Tuesdays at 05:37 UTC
@@ -245,14 +248,14 @@ interpreter details and the locks used for the run.
 continue to work. The CI text locks pin the development, full runtime and Rust
 builder dependencies with distribution hashes. Generate a text lock for the
 target Python version, then export its Linux x86-64 PEP 751 profile with uv
-0.13.15 and Taplo 0.10.0. The 3.14 and 3.15 profiles reuse the 3.13 package pins
+0.13.15 and Taplo 0.10.0. The 3.15 profile reuses the 3.14 package pins
 where applicable.
-The default `pylock.toml` targets CI's primary CPython 3.12.
+The default `pylock.toml` targets the production CPython 3.14.
 
 ```bash
-uv pip compile pyproject.toml --group development --extra all --extra rust --generate-hashes \
-  --prerelease=if-necessary --constraint requirements-ci-py3.13.txt \
-  --python-version 3.15.2 --output-file requirements-ci-py3.15.txt
+uv pip compile pyproject.toml --extra dev --extra all --extra rust --generate-hashes \
+  --prerelease=if-necessary --constraint requirements-ci-py3.14.txt \
+  --python-version 3.15 --output-file requirements-ci-py3.15.txt
 bash tools/export_python_locks.sh --write
 bash tools/export_python_locks.sh --check
 uv pip sync --require-hashes pylock.ci-py315.toml
@@ -276,13 +279,13 @@ packaged Alembic migrations. The native jobs use auditwheel and install each
 result in the interpreter that matches its wheel tag.
 
 The native build matrix targets glibc 2.39 or newer on Linux x86-64 and
-ARM64. It includes stable CPython 3.11 through 3.15 and the CPython 3.14
+ARM64. It includes stable CPython 3.14 and 3.15 and the CPython 3.14
 free-threaded build. The linked ONNX Runtime uses symbols introduced in
 glibc 2.38. Ubuntu 24.04 provides the glibc 2.39 build and verification
 environment. Each matrix job retains the distributions, checksums and
 installation results as workflow artifacts.
 
-Replay the source job with CPython 3.12.16, Rust 1.100.1 and uv 0.13.15 on
+Replay the source job with CPython 3.14.10, Rust 1.100.1 and uv 0.13.15 on
 Linux x86-64. The source job builds from the Git index. Stage the changes
 you intend to package and check them with `git diff --cached`. The build
 refuses unstaged changes to tracked files. Untracked and ignored files,
@@ -295,9 +298,9 @@ the final archive and checks the extension dependency tree with
 
 ```bash
 mkdir -p .tmp
-uv venv --python 3.12.16 .tmp/release-tools
+uv venv --python 3.14.10 .tmp/release-tools
 uv pip install --python .tmp/release-tools/bin/python --require-hashes \
-  -r requirements-ci-release-packaging-py3.12.txt -r requirements-ci-python-matrix-builder.txt
+  -r requirements-ci-release-packaging-py3.14.txt -r requirements-ci-python-matrix-builder.txt
 PATH="$PWD/.tmp/release-tools/bin:$PATH" \
   bash tools/run_release_packaging.sh source "$PWD/.tmp/release-tools/bin/python" .tmp/release-candidates
 ```
@@ -315,7 +318,7 @@ CycloneDX inventory before auditwheel repairs the platform tag.
 Download the six build artifacts for the same commit into `inputs/`, keeping
 each artifact's name as its directory and its `checks/` and `dist/` children
 intact. Run `bash tools/compare_release_builds.sh inputs release` from that
-checkout with Python 3.12.16. The comparison checks both inventories and
+checkout with Python 3.14.10. The comparison checks both inventories and
 their digests before copying the three source job outputs and twelve native
 wheels to a new `release/` directory. Retain all fifteen files and their
 `SHA256SUMS` together.
@@ -373,8 +376,8 @@ Run the property tests with the native wheel and the pinned qualification
 tools installed.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
-  -r requirements-ci-defensive-testing-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
+  -r requirements-ci-defensive-testing-py3.14.txt
 PYTHONPATH=src:. python -m pytest -q tools/qualification/test_compiled_decoder_properties.py \
   --hypothesis-show-statistics
 ```
@@ -409,8 +412,8 @@ across all default-feature Rust crates. Pass the same Git revision as
 `API_BASE` to reproduce the comparison locally.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
-  -r requirements-ci-quality-ratchets-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
+  -r requirements-ci-quality-ratchets-py3.14.txt
 griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
 (cd fluctara-rs && cargo semver-checks --workspace --default-features --baseline-rev "$API_BASE" --color never)
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
@@ -439,12 +442,12 @@ production package and a Cargo Machete report for the Rust workspace.
 Findings are review inputs. A failed scanner remains visible in its workflow
 and diagnostic logs.
 
-Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.12.16
+Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.14.10
 and Cargo Machete 0.10.1 for the same tool versions as CI.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.12.txt \
-  -r requirements-ci-dependency-review-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
+  -r requirements-ci-dependency-review-py3.14.txt
 bash tools/run_dependency_review.sh python "$REVIEW_DIR"
 bash tools/run_dependency_review.sh rust "$REVIEW_DIR"
 ```
@@ -496,7 +499,7 @@ directory and an optional bundle from the previous build. It produces
 subsequent releases. Inspect the output before scheduling a publication.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-docs-versioning-py3.12.txt
+python -m pip install --require-hashes -r requirements-ci-docs-versioning-py3.14.txt
 bash tools/build_versioned_manual.sh 0.3.3 build/manual-release-0.3.3
 bash tools/build_versioned_manual.sh 0.3.4 build/manual-release-0.3.4 \
   build/manual-release-0.3.3/manual-versions.bundle
