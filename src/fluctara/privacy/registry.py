@@ -14,6 +14,10 @@ from enum import StrEnum
 from typing import Any
 
 PURPOSE_REGISTRY_VERSION = "2026-07-30.1"
+#: Notice version of every purpose when each purpose received a version of its own. A purpose
+#: whose notice text changes gets a later value in its definition; decisions recorded for any
+#: other purpose stay valid.
+BASELINE_NOTICE_VERSION = "2026-07-30.1"
 RETENTION_REGISTRY_VERSION = "2026-12-09.1"
 MANIFEST_VERSION = "2026-12-09.1"
 
@@ -40,6 +44,7 @@ class PurposeDefinition:
     retention_profile: str
     optional: bool
     recipients: tuple[str, ...] = ("fluctara_service",)
+    notice_version: str = BASELINE_NOTICE_VERSION
 
 
 @dataclass(frozen=True)
@@ -521,6 +526,24 @@ def validate_registry() -> None:
             raise RuntimeError(f"purpose {purpose.id} has no allowed action")
 
 
+def notice_version_for(purpose_id: str) -> str:
+    """Return the notice version a decision for ``purpose_id`` must carry to be current.
+
+    Parameters
+    ----------
+    purpose_id : str
+        A purpose id. An id the registry does not declare gets the registry version, so that
+        the decision point can still answer with its own ``unknown_purpose`` refusal.
+
+    Returns
+    -------
+    str
+        The purpose's own notice version.
+    """
+    purpose = PURPOSES.get(purpose_id)
+    return PURPOSE_REGISTRY_VERSION if purpose is None else purpose.notice_version
+
+
 def registry_projection() -> dict[str, Any]:
     """Return the value-free live registry projection used by APIs and copy."""
 
@@ -612,6 +635,7 @@ __all__ = [
     "COMPONENT_BY_ID",
     "MANIFEST_VERSION",
     "PURPOSES",
+    "BASELINE_NOTICE_VERSION",
     "PURPOSE_REGISTRY_VERSION",
     "RETENTION_PROFILES",
     "RETENTION_REGISTRY_VERSION",
@@ -620,6 +644,7 @@ __all__ = [
     "PurposeDefinition",
     "RetentionDefinition",
     "generate_privacy_copy",
+    "notice_version_for",
     "registry_projection",
     "validate_registry",
 ]

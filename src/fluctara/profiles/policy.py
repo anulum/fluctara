@@ -16,7 +16,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
 
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, PURPOSES
+from fluctara.privacy.registry import PURPOSES, notice_version_for
 
 PROFILE_SCHEMA_VERSION = "fluctara.body-sensory-profile.v1"
 _EXECUTABLE_POLICIES = frozenset({"POL-PERSONALISE"})
@@ -131,10 +131,25 @@ def validate_field_value(field_id: str, value: object) -> None:
         raise ValueError("profile field value is outside its executable allowlist")
 
 
-def validate_registry_versions(schema_version: str, notice_version: str) -> None:
-    """Reject clients compiled against stale schema or privacy notices."""
+def validate_registry_versions(schema_version: str, notice_version: str, purpose_id: str) -> None:
+    """Reject a revision written against a stale schema or a stale notice of its purpose.
+
+    Parameters
+    ----------
+    schema_version : str
+        The profile schema the client was built for.
+    notice_version : str
+        The notice version the revision carries.
+    purpose_id : str
+        The purpose the revision is stored under; its own notice version is the current one.
+
+    Raises
+    ------
+    ValueError
+        If either version is not the current one.
+    """
 
     if schema_version != PROFILE_SCHEMA_VERSION:
         raise ValueError("profile schema version is stale")
-    if notice_version != PURPOSE_REGISTRY_VERSION:
+    if notice_version != notice_version_for(purpose_id):
         raise ValueError("privacy notice version is stale")

@@ -39,6 +39,7 @@ from fluctara.privacy.registry import (
     RETENTION_PROFILES,
     RETENTION_REGISTRY_VERSION,
     ProcessingAction,
+    notice_version_for,
 )
 from fluctara.privacy.suite import _default_hmac_key
 
@@ -1118,11 +1119,26 @@ class RightsJobStore:
                     "policy_region": str(row["policy_region"]),
                     "decision_source": str(row["decision_source"]),
                     "expires_at": str(row["expires_at"]) if row["expires_at"] else None,
-                    "state": self.grant_status(subject_id, purpose_id, str(row["notice_version"])),
+                    "current_notice_version": notice_version_for(purpose_id),
+                    "state": self.grant_status(
+                        subject_id, purpose_id, self._listed_notice_version(purpose_id, row)
+                    ),
                     "created_at": str(row["created_at"]),
                 },
             )
         return [latest[purpose_id] for purpose_id in sorted(latest)]
+
+    @staticmethod
+    def _listed_notice_version(purpose_id: str, row: sqlite3.Row) -> str:
+        """Return the version a listed decision is judged against.
+
+        A declared purpose is judged against its current notice, so a decision taken under an
+        earlier notice is listed as missing. A purpose the registry no longer declares has no
+        current notice; its decision is judged against the version it was recorded with.
+        """
+        if purpose_id in PURPOSES:
+            return notice_version_for(purpose_id)
+        return str(row["notice_version"])
 
     def set_restriction(
         self,
@@ -1478,7 +1494,7 @@ class ProcessingGate:
             return self._deny(purpose_id, action, "unknown_purpose")
         if action not in purpose.allowed_actions:
             return self._deny(purpose_id, action, "unsupported_action")
-        if notice_version != PURPOSE_REGISTRY_VERSION:
+        if notice_version != purpose.notice_version:
             return self._deny(purpose_id, action, "missing_or_stale_notice")
         retention = RETENTION_PROFILES[purpose.retention_profile]
         if purpose.optional and not retention.approved:

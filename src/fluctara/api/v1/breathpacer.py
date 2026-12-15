@@ -220,7 +220,7 @@ def _measurement_choices_granted(caller_id: str) -> bool:
     ``PUR-PERSONALISE``. Imports are deferred like the store's, to keep this route module light.
     """
     from fluctara.api.v1.privacy import get_rights_store
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+    from fluctara.privacy.registry import ProcessingAction, notice_version_for
     from fluctara.privacy.rights import ProcessingGate
 
     gate = ProcessingGate(get_rights_store())
@@ -228,7 +228,7 @@ def _measurement_choices_granted(caller_id: str) -> bool:
         gate.check(
             caller_id,
             purpose,
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for(purpose),
             ProcessingAction.COLLECT,
             requested_subject_id=caller_id,
         ).allowed

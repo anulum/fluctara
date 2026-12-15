@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from starlette.websockets import WebSocketDisconnect
@@ -48,7 +50,7 @@ from fluctara.platform import user_store_provider as provider
 from fluctara.platform.auth import create_token
 from fluctara.platform.orm_store import ORMUserStore
 from fluctara.privacy.adapters import BiometricForgetterRightsAdapter
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, PURPOSES, notice_version_for
 from fluctara.privacy.rights import ComponentStatus, RightsOperation
 from fluctara.sacredgeometry import accounts as visualizers
 from fluctara.sacredgeometry.visualizer import SacredGeometryState
@@ -291,6 +293,89 @@ def test_unknown_and_stale_consent_are_rejected(privacy_app: Any) -> None:
         ).status_code
         == 409
     )
+
+
+def test_a_revised_notice_requires_a_new_decision_for_that_purpose_only(
+    privacy_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revising one purpose's notice leaves the other purpose's consent in force."""
+    client = _client(privacy_app, _seed_user())
+    for purpose in ("PUR-DEVICE", "PUR-PERSONALISE"):
+        granted = client.post("/api/v1/privacy/consent", json={"purpose": purpose, "granted": True})
+        assert granted.status_code == 200
+        assert granted.json()["notice_version"] == notice_version_for(purpose)
+    earlier = notice_version_for("PUR-DEVICE")
+    monkeypatch.setitem(
+        PURPOSES, "PUR-DEVICE", replace(PURPOSES["PUR-DEVICE"], notice_version="2026-12-15.1")
+    )
+
+    def check(purpose: str, **extra: str) -> tuple[bool, str]:
+        body = client.post(
+            "/api/v1/privacy/processing/check",
+            json={"purpose": purpose, "action": "collect", **extra},
+        ).json()
+        return body["allowed"], body["reason"]
+
+    assert check("PUR-PERSONALISE") == (True, "allow")
+    assert check("PUR-DEVICE") == (False, "missing_grant")
+    assert check("PUR-DEVICE", notice_version=earlier) == (False, "missing_or_stale_notice")
+    listed = {row["purpose_id"]: row for row in client.get("/api/v1/privacy/consent").json()}
+    assert listed["PUR-DEVICE"]["state"] == "missing"
+    assert listed["PUR-DEVICE"]["notice_version"] == earlier
+    assert listed["PUR-DEVICE"]["current_notice_version"] == "2026-12-15.1"
+    assert listed["PUR-PERSONALISE"]["state"] == "granted"
+    projection = client.get("/api/v1/privacy/registry").json()
+    published = {row["id"]: row["notice_version"] for row in projection["purposes"]}
+    assert published["PUR-DEVICE"] == "2026-12-15.1"
+
+    stale = client.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": "PUR-DEVICE", "granted": True, "notice_version": earlier},
+    )
+    assert stale.status_code == 409
+    renewed = client.post(
+        "/api/v1/privacy/consent",
+        json={"purpose": "PUR-DEVICE", "granted": True, "notice_version": "2026-12-15.1"},
+    )
+    assert renewed.status_code == 200
+    assert renewed.json()["state"] == "granted"
+    assert check("PUR-DEVICE") == (True, "allow")
+
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-DEVICE").json() == {"withdrawn": True}
+    assert check("PUR-DEVICE") == (False, "withdrawn")
+    withdrawn = {row["purpose_id"]: row for row in client.get("/api/v1/privacy/consent").json()}
+    assert withdrawn["PUR-DEVICE"]["notice_version"] == "2026-12-15.1"
+    assert check("PUR-PERSONALISE") == (True, "allow")
+
+
+def test_a_refused_route_names_the_notice_version_to_decide_on(
+    privacy_app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The refusal carries the purpose's own notice version, not only the registry's."""
+    from fluctara.api.v1.privacy import require_processing_allowed
+    from fluctara.privacy.registry import ProcessingAction
+
+    user_id = _seed_user()
+    monkeypatch.setitem(
+        PURPOSES,
+        "PUR-PERSONALISE",
+        replace(PURPOSES["PUR-PERSONALISE"], notice_version="2026-12-15.1"),
+    )
+    with pytest.raises(HTTPException) as refusal:
+        require_processing_allowed(
+            user_id, "PUR-PERSONALISE", ProcessingAction.COLLECT, get_rights_store()
+        )
+    assert refusal.value.status_code == 403
+    detail: object = refusal.value.detail
+    assert detail == {
+        "code": "privacy_choice_required",
+        "purpose": "PUR-PERSONALISE",
+        "reason": "missing_grant",
+        "registry_version": PURPOSE_REGISTRY_VERSION,
+        "notice_version": "2026-12-15.1",
+    }
 
 
 def test_rights_jobs_are_idempotent_and_foreign_ids_are_indistinguishable(

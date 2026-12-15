@@ -26,11 +26,11 @@ from fluctara.db.models import Profile
 from fluctara.privacy.adapters import build_default_adapters
 from fluctara.privacy.orm_store import ORMPrivacyStore
 from fluctara.privacy.registry import (
-    PURPOSE_REGISTRY_VERSION,
     PURPOSES,
     RETENTION_PROFILES,
     ProcessingAction,
     generate_privacy_copy,
+    notice_version_for,
     registry_projection,
 )
 from fluctara.privacy.rights import (
@@ -90,7 +90,7 @@ def get_rights_coordinator(
 class ConsentRequest(BaseModel):
     purpose: str
     granted: bool
-    notice_version: str = PURPOSE_REGISTRY_VERSION
+    notice_version: str | None = None
     policy_region: Literal["unknown", "ch", "eea", "uk", "us-ca", "other"] = "unknown"
     source: Literal["user.explicit_choice", "browser.gpc"] = "user.explicit_choice"
     duration_days: int = Field(365, ge=1, le=365)
@@ -108,7 +108,7 @@ class ProcessingCheckRequest(BaseModel):
     """Request body for evaluating whether processing is currently permitted."""
 
     purpose: str
-    notice_version: str = PURPOSE_REGISTRY_VERSION
+    notice_version: str | None = None
     action: ProcessingAction
 
 
@@ -169,7 +169,7 @@ def require_processing_allowed(
     decision = ProcessingGate(store).check(
         user_id,
         purpose,
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for(purpose),
         action,
         requested_subject_id=user_id,
     )
@@ -181,6 +181,7 @@ def require_processing_allowed(
                 "purpose": purpose,
                 "reason": decision.reason,
                 "registry_version": decision.registry_version,
+                "notice_version": notice_version_for(purpose),
             },
         )
 
@@ -216,7 +217,7 @@ def biometric_choice_refusal_reason(user_id: str) -> str | None:
     decision = ProcessingGate(get_rights_store()).check(
         user_id,
         "PUR-BIOMETRIC",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-BIOMETRIC"),
         ProcessingAction.COLLECT,
         requested_subject_id=user_id,
     )
@@ -251,7 +252,7 @@ def device_choice_refusal_reason(user_id: str) -> str | None:
     decision = ProcessingGate(get_rights_store()).check(
         user_id,
         "PUR-DEVICE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-DEVICE"),
         ProcessingAction.COLLECT,
         requested_subject_id=user_id,
     )
@@ -318,9 +319,10 @@ def record_consent(
 ) -> Any:
     """Record one authenticated consent decision, including biometric withdrawal."""
     purpose = _require_purpose(req.purpose)
-    if req.notice_version != PURPOSE_REGISTRY_VERSION:
-        raise HTTPException(409, "Consent notice version is stale")
     definition = PURPOSES[purpose]
+    notice_version = definition.notice_version if req.notice_version is None else req.notice_version
+    if notice_version != definition.notice_version:
+        raise HTTPException(409, "Consent notice version is stale")
     if not definition.optional:
         raise HTTPException(422, "This purpose is not governed by an optional consent choice")
     if req.source == "browser.gpc":
@@ -337,7 +339,7 @@ def record_consent(
     store.record_grant(
         user_id,
         purpose,
-        req.notice_version,
+        notice_version,
         granted=req.granted,
         decision_code=("deny.gpc" if req.source == "browser.gpc" else "user.choice"),
         policy_region=req.policy_region,
@@ -384,7 +386,7 @@ def withdraw_consent(
         store.record_grant(
             user_id,
             purpose,
-            PURPOSE_REGISTRY_VERSION,
+            notice_version_for(purpose),
             granted=False,
             decision_code="user.withdrawal",
             policy_region=str(current_choice["policy_region"]),
@@ -438,7 +440,7 @@ async def check_processing(
         ProcessingGate(store).check(
             user_id,
             req.purpose,
-            req.notice_version,
+            notice_version_for(req.purpose) if req.notice_version is None else req.notice_version,
             req.action,
             requested_subject_id=user_id,
         )

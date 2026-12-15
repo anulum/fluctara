@@ -19,8 +19,9 @@ are rejected rather than stored.
 Authority and encryption
 ------------------------
 
-Every write requires an authenticated owner, the current profile schema and
-privacy-notice versions, and an active ``PUR-PERSONALISE`` decision from the
+Every write requires an authenticated owner, the current profile schema
+version, the current notice version of the revision's purpose, and an active
+``PUR-PERSONALISE`` decision from the
 cross-store privacy authority. The service requires
 ``FLUCTARA_PHI_ENCRYPTION_KEY`` even outside production. Field payloads are
 AES-GCM sealed before the database transaction commits; the database retains

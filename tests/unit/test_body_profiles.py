@@ -133,9 +133,9 @@ def test_policy_versions_authority_and_values_fail_closed(
     with pytest.raises(ValueError, match="requested purpose"):
         executable_field("FLD-AUD-BINAURAL", "PUR-SESSION")
     with pytest.raises(ValueError, match="schema version"):
-        validate_registry_versions("stale", PURPOSE_REGISTRY_VERSION)
+        validate_registry_versions("stale", PURPOSE_REGISTRY_VERSION, "PUR-PERSONALISE")
     with pytest.raises(ValueError, match="notice version"):
-        validate_registry_versions(PROFILE_SCHEMA_VERSION, "stale")
+        validate_registry_versions(PROFILE_SCHEMA_VERSION, "stale", "PUR-PERSONALISE")
     with pytest.raises(ValueError, match="allowlist"):
         validate_field_value("FLD-AUD-BINAURAL", {"free": "text"})
     validate_field_value("FLD-AUD-BINAURAL", "avoid")
@@ -556,3 +556,27 @@ def test_cross_worker_races_on_append_and_delete_roll_back_with_conflict(
 
     engine1.dispose()
     engine2.dispose()
+
+
+def test_a_revision_is_judged_by_the_notice_of_its_own_purpose(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Revising another purpose's notice does not make a personalisation revision stale."""
+    from dataclasses import replace
+
+    from fluctara.privacy.registry import PURPOSES, notice_version_for
+
+    earlier = notice_version_for("PUR-PERSONALISE")
+    monkeypatch.setitem(
+        PURPOSES, "PUR-BIOMETRIC", replace(PURPOSES["PUR-BIOMETRIC"], notice_version="2026-12-15.1")
+    )
+    validate_registry_versions(PROFILE_SCHEMA_VERSION, earlier, "PUR-PERSONALISE")
+
+    monkeypatch.setitem(
+        PURPOSES,
+        "PUR-PERSONALISE",
+        replace(PURPOSES["PUR-PERSONALISE"], notice_version="2026-12-15.2"),
+    )
+    with pytest.raises(ValueError, match="notice version"):
+        validate_registry_versions(PROFILE_SCHEMA_VERSION, earlier, "PUR-PERSONALISE")
+    validate_registry_versions(PROFILE_SCHEMA_VERSION, "2026-12-15.2", "PUR-PERSONALISE")

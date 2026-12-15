@@ -79,7 +79,9 @@ class BodyProfileStore:
         if not phi_seal_enabled():
             raise ProfileKeyUnavailable("profile encryption key is required")
         try:
-            validate_registry_versions(request.schema_version, request.notice_version)
+            validate_registry_versions(
+                request.schema_version, request.notice_version, request.purpose_id
+            )
             normalized = normalize_fields(request.fields, request.purpose_id, self._now())
         except ValueError as exc:
             raise ProfilePolicyError(str(exc)) from exc

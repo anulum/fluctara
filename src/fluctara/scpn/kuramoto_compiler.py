@@ -361,14 +361,14 @@ def load_authorized_calibration_snapshot(
 
     from fluctara.api.v1.privacy import get_rights_store
     from fluctara.personalization.calibration_passport import CalibrationPassportService
-    from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+    from fluctara.privacy.registry import ProcessingAction, notice_version_for
     from fluctara.privacy.rights import ProcessingGate
 
     store = get_rights_store() if rights_store is None else rights_store
     decision = ProcessingGate(store).check(
         user_id,
         "PUR-PERSONALISE",
-        PURPOSE_REGISTRY_VERSION,
+        notice_version_for("PUR-PERSONALISE"),
         ProcessingAction.USE,
         requested_subject_id=user_id,
     )

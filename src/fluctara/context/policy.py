@@ -190,7 +190,11 @@ def context_policy(field_id: str) -> ContextFieldPolicy:
 
 
 def validate_versions(schema_version: str, notice_version: str) -> None:
-    """Reject clients compiled against stale schema or privacy notices."""
+    """Reject clients compiled against a stale schema or a stale privacy registry.
+
+    A context event can hold fields of several purposes, so it carries the version of the
+    registry as a whole, which changes whenever any purpose's notice does.
+    """
 
     if schema_version != CONTEXT_SCHEMA_VERSION:
         raise ValueError("context schema version is stale")

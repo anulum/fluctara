@@ -25,7 +25,11 @@ from fluctara.api.v1.privacy import (
 )
 from fluctara.contracts.exg_montage import BrainFlowExgMontage
 from fluctara.db.deps import Session, get_db
-from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction
+from fluctara.privacy.registry import (
+    PURPOSE_REGISTRY_VERSION,
+    ProcessingAction,
+    notice_version_for,
+)
 
 if TYPE_CHECKING:
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
@@ -178,6 +182,7 @@ def connect_device(
                 "message": "Allow biometric processing in Privacy settings to use this montage.",
                 "reason": biometric_choice_refusal_reason(user_id) or "missing_grant",
                 "registry_version": PURPOSE_REGISTRY_VERSION,
+                "notice_version": notice_version_for("PUR-BIOMETRIC"),
             },
         ) from None
     except LocalHardwareRuntimeRequiredError as exc:

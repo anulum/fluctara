@@ -4,7 +4,7 @@ The Body and Sensory Profile service stores optional, owner-scoped presentation 
 
 ## Authority and encryption
 
-Every write requires an authenticated owner, the current profile schema and privacy-notice versions, and an active `PUR-PERSONALISE` decision from the cross-store privacy authority. The service requires `FLUCTARA_PHI_ENCRYPTION_KEY` even outside production. Field payloads are AES-GCM sealed before the database transaction commits; the database retains only ciphertext plus value-free field identifiers and integrity metadata.
+Every write requires an authenticated owner, the current profile schema version, the current notice version of the revision's purpose, and an active `PUR-PERSONALISE` decision from the cross-store privacy authority. The service requires `FLUCTARA_PHI_ENCRYPTION_KEY` even outside production. Field payloads are AES-GCM sealed before the database transaction commits; the database retains only ciphertext plus value-free field identifiers and integrity metadata.
 
 The schema endpoint lists reviewed fields whose `available` flag states whether their implementation gates are currently satisfied. Biometric, session-context, calibration, and provider-import fields remain unavailable until their separate DPIA, retention, security, device, or provider gates pass.
 
