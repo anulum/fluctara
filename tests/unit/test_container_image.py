@@ -118,6 +118,15 @@ def test_the_runtime_installs_the_hash_pinned_set_the_runtime_sbom_describes() -
     assert (ROOT / RUNTIME_LOCK).is_file()
 
 
+def test_the_runtime_ships_without_pip_after_its_last_install() -> None:
+    """pip and its vendored libraries are removed once the runtime image is installed."""
+    runtime = _instructions(_stages()[2])
+    removal = 'RUN python -m pip uninstall --yes pip && ! python -c "import pip"'
+    assert removal in runtime
+    last_install = max(i for i, step in enumerate(runtime) if "pip install" in step)
+    assert runtime.index(removal) > last_install
+
+
 def test_ffmpeg_ships_for_studio_exports_and_the_service_runs_unprivileged() -> None:
     """FFmpeg is installed for Studio exports and the service starts as the unprivileged user.
 

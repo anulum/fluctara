@@ -75,6 +75,11 @@ RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl \
     && rm -rf /tmp/wheels \
     && python -c "import fluctara_engine"
 
+# The service installs nothing at run time. Removing pip after the last install keeps
+# its vendored copies of msgpack, urllib3 and pkg_resources out of the shipped image.
+RUN python -m pip uninstall --yes pip \
+    && ! python -c "import pip"
+
 RUN mkdir -p /data && chown fluctara:fluctara /data
 
 EXPOSE 8000
