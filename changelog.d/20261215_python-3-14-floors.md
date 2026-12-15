@@ -5,6 +5,7 @@ Commercial license available
 © Code 2020–2026 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Dependency floors and typing objects for Python 3.14
 -->
 
 # Changed (2026-12-15 — dependency floors and typing objects for Python 3.14)
