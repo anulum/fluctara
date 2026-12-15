@@ -77,7 +77,7 @@ ALWAYS_AVAILABLE: Final = frozenset({"pip", "setuptools", "wheel"})
 #: That fourth mechanism is checked separately, because it depends on where the
 #: step runs rather than on what the step says.
 EXPOSURE_PATTERNS: Final = (
-    re.compile(r"pip\s+install\s+(?:--?\S+\s+)*-e\s+\."),
+    re.compile(r"pip\s+install\s[^\n]*?-e\s+\."),
     re.compile(r"pip\s+install\s+[^\n]*\.whl"),
     re.compile(r"PYTHONPATH=[^\n]*>>\s*\"?\$GITHUB_ENV"),
 )
