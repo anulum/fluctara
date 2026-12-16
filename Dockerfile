@@ -38,8 +38,8 @@ RUN pip install --no-cache-dir maturin==1.16.0 \
 FROM python:3.14.10-slim
 
 # FFmpeg encodes Studio audio and video exports. Pinned like the builder's packages.
-# The base image lags Debian's security archive: the C library, OpenSSL and Zstandard
-# are raised to the fixed revisions the image scan requires.
+# The base image lags Debian's security archive: the C library, OpenSSL, Zstandard and
+# shadow-utils (login.defs, passwd) are raised to the fixed revisions the image scan requires.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg=7:7.1.6-0+deb13u1 \
         libc6=2.41-12+deb13u6 \
@@ -48,6 +48,8 @@ RUN apt-get update \
         openssl=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
+        login.defs=1:4.17.5-0+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # A fixed numeric identity, so USER resolves without the image's passwd file. 999:999
