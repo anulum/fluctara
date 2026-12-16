@@ -1855,8 +1855,29 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/self-tracking-studies/{}/periods/{}/blinded-audio",
+      "sources": [
+        "src/lib/experiment-studio-api.ts"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/self-tracking-studies/{}/periods/{}/observation",
+      "sources": [
+        "src/lib/experiment-studio-api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/self-tracking-studies/{}/periods/{}/playback",
+      "sources": [
+        "src/lib/experiment-studio-api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/self-tracking-studies/{}/periods/{}/playback-ticket",
       "sources": [
         "src/lib/experiment-studio-api.ts"
       ]
