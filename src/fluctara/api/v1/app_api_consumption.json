@@ -1190,6 +1190,27 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/genus/score/n-back",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/genus/score/stroop",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/genus/score/trail-making",
+      "sources": [
+        "src/lib/api.ts"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/genus/tests",
       "sources": [
