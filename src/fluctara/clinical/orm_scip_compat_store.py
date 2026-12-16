@@ -72,12 +72,25 @@ import hashlib
 import json
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.self_tracking_study import adverse_severity_label
 from fluctara.db.persistent import PersistentEngineMixin
 
 _CHAIN_GENESIS = "0" * 64
+
+#: Fields of a session record that may hold a patient's measured synchrony. They are kept and
+#: read only under the recording account's ``PUR-BIOMETRIC`` choice (owner decision 2026-12-16).
+SESSION_READINGS = ("pre_session_r_global", "post_session_r_global", "peak_r_global")
+
+_ADVISORY_NAMESPACE = 5523541
+"""PostgreSQL advisory-lock namespace ordering one account's SCIP readings and their erasure."""
+
+
+def _without_readings(session: dict[str, Any]) -> dict[str, Any]:
+    """Return ``session`` with its measured synchrony values left out."""
+    return {**session, **dict.fromkeys(SESSION_READINGS)}
 
 
 def _session_entity_id(user_id: str, session_id: str) -> str:
@@ -235,28 +248,42 @@ class ORMScipCompatStore(PersistentEngineMixin):
         """
         self._store("session", _session_entity_id(user_id, session_id), entry, user_id=user_id)
 
-    def sessions_for_owner(self, user_id: str) -> list[dict[str, Any]]:
-        """Every session recorded by the caller, oldest first."""
+    def sessions_for_owner(
+        self, user_id: str, *, include_readings: bool = True
+    ) -> list[dict[str, Any]]:
+        """Every session recorded by the caller, oldest first.
+
+        Without ``include_readings`` (no biometric choice) the synchrony values read ``None``.
+        """
         sessions = self._list_entities("session", user_id=user_id, limit=None)
         sessions.sort(key=lambda s: str(s.get("recorded_at") or ""))
-        return sessions
+        return sessions if include_readings else [_without_readings(s) for s in sessions]
 
-    def sessions_for_patient(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
-        """The caller's sessions for one patient, oldest first."""
-        return [s for s in self.sessions_for_owner(user_id) if s.get("patient_id") == patient_id]
+    def sessions_for_patient(
+        self, user_id: str, patient_id: str, *, include_readings: bool = True
+    ) -> list[dict[str, Any]]:
+        """The caller's sessions for one patient, oldest first, readings only when included."""
+        return [
+            s
+            for s in self.sessions_for_owner(user_id, include_readings=include_readings)
+            if s.get("patient_id") == patient_id
+        ]
 
     def session_count(self, user_id: str) -> int:
         """Number of session records owned by the caller."""
         return self._count_entities("session", user_id=user_id)
 
-    def protocol_deltas(self, user_id: str, protocol: str) -> list[float]:
+    def protocol_deltas(
+        self, user_id: str, protocol: str, *, include_readings: bool = True
+    ) -> list[float]:
         """Within-session pre→post global-coherence changes for one protocol.
 
         Restricted to the caller's own sessions; a session missing either
-        reading contributes nothing rather than a fabricated zero.
+        reading contributes nothing rather than a fabricated zero, and without
+        ``include_readings`` no session has readings.
         """
         deltas: list[float] = []
-        for session in self.sessions_for_owner(user_id):
+        for session in self.sessions_for_owner(user_id, include_readings=include_readings):
             if session.get("protocol_type") != protocol:
                 continue
             pre = session.get("pre_session_r_global")
@@ -264,6 +291,46 @@ class ORMScipCompatStore(PersistentEngineMixin):
             if pre is not None and post is not None:
                 deltas.append(float(post) - float(pre))
         return deltas
+
+    def reserve(self, user_id: str) -> None:
+        """Hold the account's SCIP write reservation until the request commits or rolls back.
+
+        Taken before the biometric choice is checked, so readings admitted under the choice
+        cannot land after a withdrawal has erased the account's readings.
+
+        Parameters
+        ----------
+        user_id:
+            Account whose SCIP records the caller is about to change.
+        """
+        assert self._db is not None
+        if self._db.get_bind().dialect.name == "sqlite":
+            self._begin_immediate_if_sqlite()
+        else:
+            self._db.execute(
+                text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:subject))"),
+                {"namespace": _ADVISORY_NAMESPACE, "subject": user_id},
+            )
+
+    def forget_session_readings(self, user_id: str) -> int:
+        """Clear the synchrony values of every session the account recorded.
+
+        Sessions, their protocol and settings stay; only measured values go.
+
+        Returns
+        -------
+        int
+            How many sessions held at least one reading.
+        """
+        self.reserve(user_id)
+        cleared = 0
+        for session in self.sessions_for_owner(user_id):
+            if all(session.get(name) is None for name in SESSION_READINGS):
+                continue
+            entity_id = _session_entity_id(user_id, str(session["session_id"]))
+            self._store("session", entity_id, _without_readings(session), user_id=user_id)
+            cleared += 1
+        return cleared
 
     # -- outcomes and adverse events --------------------------------------------
 
@@ -398,3 +465,21 @@ class ORMScipCompatStore(PersistentEngineMixin):
         imports = self._list_entities("import", user_id=user_id, limit=None)
         imports.sort(key=lambda i: str(i.get("imported_at") or ""))
         return [i for i in imports if i.get("patient_id") == patient_id]
+
+
+def forget_scip_session_readings(user_id: str, db: Session) -> int:
+    """``PUR-BIOMETRIC`` forgetter: clear the account's SCIP session readings.
+
+    Parameters
+    ----------
+    user_id:
+        Account whose choice ended.
+    db:
+        Session the withdrawal route or the rights component works in.
+
+    Returns
+    -------
+    int
+        How many sessions held readings that were cleared.
+    """
+    return ORMScipCompatStore(db).forget_session_readings(user_id)

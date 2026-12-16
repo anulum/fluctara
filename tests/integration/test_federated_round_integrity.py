@@ -200,8 +200,11 @@ def test_private_releases(
         ("stats/private", {"values": [1, 2], "upper": 5e-324}),
     ],
 )
-def test_unavailable_release(client: TestClient, route: str, body: dict[str, Any]) -> None:
+def test_unavailable_release(
+    client: TestClient, route: str, body: dict[str, Any], grant_biometrics: Callable[[str], None]
+) -> None:
     """Reject a release with no data or no representable noise calibration."""
+    grant_biometrics("test_user")
     assert client.post(f"{_BASE}/{route}", json=body).status_code == 400
 
 

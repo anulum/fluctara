@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -156,6 +158,11 @@ class TestExportAndTemplates:
 
 
 class TestAnalysis:
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These statistics may take readings, so the caller holds the ``PUR-BIOMETRIC`` choice."""
+        grant_biometrics("test_user")
+
     def test_ttest(self, client: TestClient) -> None:
         r = client.post(
             "/api/v3/research-core/analysis/ttest",

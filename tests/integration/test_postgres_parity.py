@@ -31,6 +31,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore
 from fluctara.contracts.frames import FrameEnvelope, parse_frame
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.models import EvidenceMigrationRecord
@@ -440,3 +441,20 @@ class TestEvidenceFrameStoreOnTimescale:
         assert receipt.source_sha256 == receipt.target_sha256
         rollback = rollback_evidence_migration(target_url, migration_id)
         assert rollback.removed_rows == receipt.imported_rows
+
+
+class TestScipReadingsReservationOnPostgres:
+    """The SCIP reservation is a per-account transaction advisory lock on PostgreSQL."""
+
+    def test_the_reservation_holds_the_account_until_commit(self, pg_engine: Engine) -> None:
+        """Another transaction cannot take the account's lock until the holder commits."""
+        account = f"scip-{uuid.uuid4().hex[:12]}"
+        probe = text("SELECT pg_try_advisory_xact_lock(5523541, hashtext(:subject))")
+        with Session(pg_engine) as first, Session(pg_engine) as second:
+            ORMScipCompatStore(first).reserve(account)
+            assert second.execute(probe, {"subject": account}).scalar_one() is False
+            assert second.execute(probe, {"subject": f"other-{account}"}).scalar_one() is True
+            second.rollback()
+            first.commit()
+            assert second.execute(probe, {"subject": account}).scalar_one() is True
+            second.rollback()

@@ -45,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.clinicalvalidation.orm_studies import ORMValidationStudyStore
 from fluctara.clinicalvalidation.statistics_inputs import StatisticsInputError
 from fluctara.clinicalvalidation.suite import StatisticalAnalyzer
@@ -416,22 +417,34 @@ def _calculated(calculate: Callable[[StatisticalAnalyzer], dict[str, Any]]) -> d
 
 
 @router.post("/statistics/effect-size")
-def effect_size(req: EffectSizeRequest) -> Any:
-    """Compute Cohen's d and a 95% confidence interval for two independent groups."""
+def effect_size(req: EffectSizeRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Compute Cohen's d and a 95% confidence interval for two independent groups.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     return _calculated(lambda stats: stats.effect_size(req.group1, req.group2))
 
 
 @router.post("/statistics/t-test")
-def t_test(req: TTestRequest) -> Any:
-    """Compute an independent or paired t-test for two score samples."""
+def t_test(req: TTestRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Compute an independent or paired t-test for two score samples.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     if req.paired:
         return _calculated(lambda stats: stats.paired_t_test(req.group1, req.group2))
     return _calculated(lambda stats: stats.independent_t_test(req.group1, req.group2))
 
 
 @router.post("/statistics/responder-rate")
-def responder_rate(req: ResponderRateRequest) -> Any:
-    """Compute the proportion of paired scores improving by at least ``mcid``."""
+def responder_rate(req: ResponderRateRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Compute the proportion of paired scores improving by at least ``mcid``.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     return _calculated(
         lambda stats: stats.responder_rate(req.pre_scores, req.post_scores, req.mcid)
     )

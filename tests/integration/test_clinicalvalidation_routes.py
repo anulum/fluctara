@@ -28,7 +28,7 @@ pin that real, degraded behaviour; the divergence is logged as a finding.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -84,6 +84,11 @@ def _as(user_id: str = "cv-user") -> TestClient:
 
 
 class TestEffectSize:
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These statistics may take readings, so the caller holds the ``PUR-BIOMETRIC`` choice."""
+        grant_biometrics("cv-user")
+
     def test_identical_groups_have_zero_effect(self, app: FastAPI) -> None:
         body = (
             _as()
@@ -116,6 +121,11 @@ class TestEffectSize:
 
 
 class TestTTest:
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These statistics may take readings, so the caller holds the ``PUR-BIOMETRIC`` choice."""
+        grant_biometrics("cv-user")
+
     def test_independent_default(self, app: FastAPI) -> None:
         # paired defaults to False -> independent two-sample t-test.
         body = (
@@ -149,6 +159,11 @@ class TestTTest:
 
 
 class TestResponderRate:
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These statistics may take readings, so the caller holds the ``PUR-BIOMETRIC`` choice."""
+        grant_biometrics("cv-user")
+
     def test_responders_by_mcid(self, app: FastAPI) -> None:
         # pre-post drops: 10, 8, 1, 0; two clear the MCID of 5.
         body = (
@@ -212,6 +227,11 @@ class TestSampleSize:
 
 class TestStatisticsRefusals:
     """Input a calculator cannot answer honestly is refused with 422 and a fixed sentence."""
+
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These statistics may take readings, so the caller holds the ``PUR-BIOMETRIC`` choice."""
+        grant_biometrics("cv-user")
 
     CASES = [
         (

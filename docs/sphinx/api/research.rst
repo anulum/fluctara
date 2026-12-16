@@ -365,6 +365,10 @@ is empty in either case.
      - ``/publication/generate-abstract``
      - Markdown and a word count excluding the title
 
+``/analysis/ttest`` and ``/analysis/anova`` compute over values that may be body readings,
+so both first require the caller's ``PUR-BIOMETRIC`` choice and otherwise answer 403
+``privacy_choice_required``; nothing is stored.
+
 Create a study with ``title``, ``pi_name`` and ``institution``. The default
 template is ``rct_parallel``. An unknown template returns 400. The
 ``target_n`` field accepts 1 through 100,000 and defaults to 100.
@@ -805,7 +809,7 @@ Federated Learning & Privacy
 
 Participants, experiments and rounds form a shared ORM-backed deployment registry. Every registry read and write requires the existing operator role resolved from verified JWT identity and ``FLUCTARA_OPERATOR_USERS``. An unset or empty allowlist denies access; changes take effect on the next request. Anonymous callers receive 401 and authenticated non-operators receive 403. Participant user_id records the operator token and cannot be supplied by the body.
 
-Stored training rounds use plain FedAvg without differential privacy. Their privacy report says so explicitly. The stateless ``/aggregate`` and ``/stats/private`` requests apply their own calibrated DP release and remain available to authenticated callers. This surface does not implement FedProx or a persisted per-experiment DP budget.
+Stored training rounds use plain FedAvg without differential privacy. Their privacy report says so explicitly. The stateless ``/aggregate`` and ``/stats/private`` requests apply their own calibrated DP release and remain available to authenticated callers who hold the ``PUR-BIOMETRIC`` choice, since the values they release may be readings. This surface does not implement FedProx or a persisted per-experiment DP budget.
 
 Round rules: a revoked participant cannot join, submit or count in an aggregate; a repeated join is listed once; a round starts only with at least ``min_participants`` active members; each active member submits once, with the round's weight length; a round is aggregated once, from at least ``min_participants`` active members' updates (updates of members revoked after submitting are left out). Refusals answer 409, a malformed update 422.
 

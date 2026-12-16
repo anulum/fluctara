@@ -128,6 +128,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.coherencehealing.persistence:forget_coherence_healing_biometrics",
     # Sleep TMR gate: stateful per-plan causal EEG/IMU filter and arousal-veto controllers.
     "fluctara.api.v1.sleep:forget_tmr_gate_sessions",
+    # SCIP session records: the measured pre-, post- and peak synchrony (owner decision
+    # 2026-12-16); the session, its protocol and settings stay.
+    "fluctara.clinical.orm_scip_compat_store:forget_scip_session_readings",
 )
 """Every biometric store's forgetter, as ``"module:function"``."""
 

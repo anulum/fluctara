@@ -8,6 +8,7 @@
 """Check the published research core contract against authenticated study operations."""
 
 import json
+from collections.abc import Callable
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -71,8 +72,11 @@ def test_enrolment_after_irb_and_account_erasure(client: TestClient) -> None:
         erase_user_data(account)
 
 
-def test_anova_examples_match_http(client: TestClient) -> None:
+def test_anova_examples_match_http(
+    client: TestClient, grant_biometrics: Callable[[str], None]
+) -> None:
     """Replay the published inputs and compare the full HTTP responses for both null F cases."""
+    grant_biometrics("test_user")
     api = FastAPI()
     api.include_router(router)
     path = ROOT + "/analysis/anova"

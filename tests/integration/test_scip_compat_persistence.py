@@ -20,7 +20,7 @@ payloads seal at rest when the PHI key is configured.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -63,6 +63,13 @@ def _as(app_client: TestClient, uid: str) -> TestClient:
     client = TestClient(app_client.app)
     client.headers["Authorization"] = f"Bearer {create_token(uid, _AUTH_SECRET)}"
     return client
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice(grant_biometrics: Callable[[str], None]) -> None:
+    """Recorded synchrony needs the ``PUR-BIOMETRIC`` choice, so the module's accounts hold it."""
+    for account in ("sp_alice", "sp_bob", "sp_dora", "sp_edith"):
+        grant_biometrics(account)
 
 
 def _fresh_store_read(method: str, *args: object) -> object:

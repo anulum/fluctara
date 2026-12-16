@@ -420,6 +420,16 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/evs/samples"),
         ("POST", "/api/v1/evs/baseline/sample"),
         ("POST", "/api/v1/sleep/tmr/plans/{plan_id}/evaluate-gate"),
+        # Owner decision 2026-12-16: stateless statistics over numbers that may be readings
+        # check the choice (fail-safe), and a SCIP session record that carries its measured
+        # synchrony needs it.
+        ("POST", "/api/v3/research-core/analysis/anova"),
+        ("POST", "/api/v3/research-core/analysis/ttest"),
+        ("POST", "/api/v1/clinicalvalidation/statistics/effect-size"),
+        ("POST", "/api/v1/clinicalvalidation/statistics/responder-rate"),
+        ("POST", "/api/v1/clinicalvalidation/statistics/t-test"),
+        ("POST", "/api/v1/federated/stats/private"),
+        ("POST", "/api/v3/scip/sessions/{session_id}/record"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -762,17 +772,6 @@ PENDING: Mapping[Operation, str] = MappingProxyType(
         ("PUT", "/api/v3/scip/patients/{patient_id}"): _PF_PATIENT,
         ("POST", "/api/v3/clinical-core/validate/eeg"): _RESEARCH,
         ("POST", "/api/v3/clinical-core/validate/hrv"): _RESEARCH,
-        ("POST", "/api/v3/research-core/analysis/anova"): _RESEARCH,
-        ("POST", "/api/v3/research-core/analysis/ttest"): _RESEARCH,
-        ("POST", "/api/v1/clinicalvalidation/statistics/effect-size"): _CALCULATOR,
-        ("POST", "/api/v1/clinicalvalidation/statistics/responder-rate"): _CALCULATOR,
-        ("POST", "/api/v1/clinicalvalidation/statistics/t-test"): _CALCULATOR,
-        ("POST", "/api/v1/federated/stats/private"): _CALCULATOR,
-        ("POST", "/api/v3/scip/sessions/{session_id}/record"): (
-            "A patient's session record whose pre-, post- and peak r_global values may be "
-            "measured synchrony rather than settings; whether they are readings is the owner's "
-            "and DPO's decision."
-        ),
     }
 )
 """Operations that receive readings without checking the choice yet, with the reason."""

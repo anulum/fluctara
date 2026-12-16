@@ -580,7 +580,10 @@ class TestStatusAndPrivateStats:
         )
         assert r.status_code == 422
 
-    def test_private_stat_releases_the_clamped_noised_mean_only(self, app: FastAPI) -> None:
+    def test_private_stat_releases_the_clamped_noised_mean_only(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
@@ -595,9 +598,12 @@ class TestStatusAndPrivateStats:
         b = dp.laplace_scale(400.0, 1.0 / 3.0)
         assert abs(body["mean"] - 0.4) < 40.0 * b
 
-    def test_private_stat_clamps_values_into_the_declared_bounds(self, app: FastAPI) -> None:
+    def test_private_stat_clamps_values_into_the_declared_bounds(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
         # [5.0, -3.0] clamps to [1.0, 0.0] under the default [0, 1] bounds —
         # without the clamp no finite sensitivity (and no guarantee) exists.
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
@@ -607,7 +613,10 @@ class TestStatusAndPrivateStats:
         b = dp.laplace_scale(400.0, 0.5)
         assert abs(r.json()["mean"] - 0.5) < 40.0 * b
 
-    def test_private_stat_gaussian_mechanism(self, app: FastAPI) -> None:
+    def test_private_stat_gaussian_mechanism(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
@@ -619,7 +628,10 @@ class TestStatusAndPrivateStats:
         sigma = dp.analytic_gaussian_sigma(400.0, 1e-5, 0.5)
         assert abs(body["mean"] - 0.4) < 8.0 * sigma
 
-    def test_private_stat_invalid_bounds_are_400(self, app: FastAPI) -> None:
+    def test_private_stat_invalid_bounds_are_400(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post(
             "/api/v1/federated/stats/private",
@@ -627,7 +639,10 @@ class TestStatusAndPrivateStats:
         )
         assert r.status_code == 400
 
-    def test_private_stat_empty_values_is_400(self, app: FastAPI) -> None:
+    def test_private_stat_empty_values_is_400(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("alice-fed")
         alice = _as(app, "alice-fed")
         r = alice.post("/api/v1/federated/stats/private", json={"values": []})
         assert r.status_code == 400

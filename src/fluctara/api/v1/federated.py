@@ -385,14 +385,18 @@ def get_privacy_report(eid: str, store: _Registry = Depends(_registry)) -> Any:
 
 
 @router.post("/stats/private")
-def private_statistic(req: PrivateStatRequest) -> JSONResponse:
+def private_statistic(
+    req: PrivateStatRequest, user_id: str = Depends(get_current_user_id)
+) -> JSONResponse:
     """Differentially private mean of the submitted values.
 
     Values are clamped to ``[lower, upper]`` — a DP mean over unbounded
     values has no finite sensitivity — and the release is noised with the
     requested mechanism at sensitivity ``(upper − lower)/n`` (replace-one
-    adjacency). Only the noised mean is returned.
+    adjacency). Only the noised mean is returned. The values may be readings,
+    so the ``PUR-BIOMETRIC`` choice is checked first.
     """
+    require_biometric_choice(user_id)
     if not req.values:
         raise HTTPException(400, "Empty values")
     if req.lower >= req.upper:

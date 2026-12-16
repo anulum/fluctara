@@ -422,6 +422,12 @@ Endpoints
      - Return a dashboard overview: total studies, participants,
        adverse events, and studies grouped by phase.
 
+The three statistics ``/statistics/effect-size``, ``/statistics/t-test`` and
+``/statistics/responder-rate`` compute over scores that may be body readings, so each
+first requires the caller's ``PUR-BIOMETRIC`` choice and otherwise answers 403
+``privacy_choice_required``; nothing is stored. ``/statistics/sample-size`` takes no
+scores and needs no choice.
+
 Instruments (``PHQ-9``, ``GAD-7``, ``PSS-10``, ``ISI``) are scored by the shared
 questionnaire catalogue (``src/fluctara/clinicalvalidation/instrument_scoring.py``):
 answers that do not fit the instrument are refused with 422 and the catalogue's

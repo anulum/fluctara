@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 
 router = APIRouter(prefix="/api/v3/research-core", tags=["research-core"])
 
@@ -393,7 +394,11 @@ def run_ttest(
     request: TTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Test paired differences using post minus pre. Unequal lengths return 400."""
+    """Test paired differences using post minus pre. Unequal lengths return 400.
+
+    The values may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     return _paired_ttest(request.pre_data, request.post_data)
 
 
@@ -406,6 +411,7 @@ def run_anova(
 
     Supply at least two groups of finite values. A group with fewer than two
     observations returns 400. Fewer than two groups or nonfinite values return 422.
+    The values may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
 
     When all observations are equal, F and p are undefined.
 
@@ -432,6 +438,7 @@ def run_anova(
     }
     ```
     """
+    require_biometric_choice(user_id)
     return _one_way_anova(request.groups)
 
 

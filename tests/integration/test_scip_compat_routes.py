@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -40,6 +40,13 @@ def client(_scip_db: str) -> TestClient:
     c = TestClient(create_app())
     c.headers["Authorization"] = f"Bearer {create_token('test_user', _AUTH_SECRET)}"
     return c
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice(grant_biometrics: Callable[[str], None]) -> None:
+    """Recorded synchrony needs the ``PUR-BIOMETRIC`` choice, so the module's accounts hold it."""
+    for account in ("test_user",):
+        grant_biometrics(account)
 
 
 @pytest.fixture(autouse=True)

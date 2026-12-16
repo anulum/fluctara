@@ -79,7 +79,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from scipy import stats as _scipy_stats
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.clinical.orm_scip_compat_store import ORMScipCompatStore, verify_audit_chain
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
+from fluctara.clinical.orm_scip_compat_store import (
+    SESSION_READINGS,
+    ORMScipCompatStore,
+    verify_audit_chain,
+)
 from fluctara.contracts.self_tracking_study import AdverseSeverity
 from fluctara.db.deps import Session, get_db
 
@@ -431,7 +436,9 @@ def get_patient_timeline(
 ) -> dict[str, Any]:
     """Return all recorded sessions, outcomes and adverse events for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
-    sessions = store.sessions_for_patient(user_id, patient_id)
+    sessions = store.sessions_for_patient(
+        user_id, patient_id, include_readings=biometric_choice_given(user_id)
+    )
     outcomes = store.outcomes_for_patient(user_id, patient_id)
     aes = store.adverse_events_for_patient(user_id, patient_id)
     return {
@@ -599,8 +606,16 @@ def record_session(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    """Record a session and optional coherence readings for an owned patient."""
+    """Record a session and optional coherence readings for an owned patient.
+
+    The synchrony values may be measured, so a record that carries any of them needs the
+    recording account's ``PUR-BIOMETRIC`` choice (owner decision 2026-12-16). The account's
+    SCIP reservation is taken first, so a withdrawal's erasure cannot miss them.
+    """
     _require_owned_patient(store, request.patient_id, user_id)
+    if any(getattr(request, name) is not None for name in SESSION_READINGS):
+        store.reserve(user_id)
+        require_biometric_choice(user_id)
     entry = {
         "session_id": session_id,
         "patient_id": request.patient_id,
@@ -630,7 +645,9 @@ def get_session_history(
 ) -> dict[str, Any]:
     """List all recorded entrainment sessions for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
-    sessions = store.sessions_for_patient(user_id, patient_id)
+    sessions = store.sessions_for_patient(
+        user_id, patient_id, include_readings=biometric_choice_given(user_id)
+    )
     return {"patient_id": patient_id, "count": len(sessions), "sessions": sessions}
 
 
@@ -721,7 +738,8 @@ def get_recommendations(
 ) -> dict[str, Any]:
     """Rank SCIP protocols for an owned patient by recorded pre-to-post coherence gain."""
     _require_owned_patient(store, patient_id, user_id)
-    sessions = store.sessions_for_patient(user_id, patient_id)
+    readings = biometric_choice_given(user_id)
+    sessions = store.sessions_for_patient(user_id, patient_id, include_readings=readings)
     own = _complete_deltas(sessions)
     recommendations: list[dict[str, Any]] = []
     for protocol in _COMPAT_PROTOCOLS:
@@ -730,7 +748,7 @@ def get_recommendations(
         if not deltas:
             # The patient has not tried this protocol — the account's own
             # recorded history is the only honest prior available.
-            deltas = store.protocol_deltas(user_id, protocol)
+            deltas = store.protocol_deltas(user_id, protocol, include_readings=readings)
             basis = "account_pre_post_mean"
         if deltas:
             recommendations.append(
@@ -773,13 +791,14 @@ def predict_outcome(
 ) -> dict[str, Any]:
     """Predict response and 95% confidence interval from recorded coherence deltas."""
     _require_owned_patient(store, patient_id, user_id)
-    deltas = store.protocol_deltas(user_id, protocol)
+    readings = biometric_choice_given(user_id)
+    deltas = store.protocol_deltas(user_id, protocol, include_readings=readings)
     basis = "protocol_pre_post_mean"
     if len(deltas) < 2:
         # Fall back to the patient's own pre/post history across protocols.
         deltas = [
             float(s["post_session_r_global"]) - float(s["pre_session_r_global"])
-            for s in store.sessions_for_patient(user_id, patient_id)
+            for s in store.sessions_for_patient(user_id, patient_id, include_readings=readings)
             if s.get("pre_session_r_global") is not None
             and s.get("post_session_r_global") is not None
         ]
@@ -888,7 +907,9 @@ def optimise_protocol(
 ) -> dict[str, Any]:
     """Return parameters of the best-performing recorded session for an owned patient."""
     _require_owned_patient(store, patient_id, user_id)
-    sessions = store.sessions_for_patient(user_id, patient_id)
+    sessions = store.sessions_for_patient(
+        user_id, patient_id, include_readings=biometric_choice_given(user_id)
+    )
     by_protocol = _complete_deltas(sessions)
     empty_parameters: dict[str, Any] = {
         "beat_frequency_hz": None,
@@ -1100,7 +1121,9 @@ def causal_analysis(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Estimate within-subject pre-to-post treatment effect and 95% CI for ``protocol``."""
-    deltas = store.protocol_deltas(user_id, protocol)
+    deltas = store.protocol_deltas(
+        user_id, protocol, include_readings=biometric_choice_given(user_id)
+    )
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -1127,7 +1150,9 @@ def effectiveness_analysis(
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
     """Run a one-sample t-test over recorded ``protocol`` deltas, handling zero spread."""
-    deltas = store.protocol_deltas(user_id, protocol)
+    deltas = store.protocol_deltas(
+        user_id, protocol, include_readings=biometric_choice_given(user_id)
+    )
     if len(deltas) < 2:
         return {
             "protocol": protocol,
@@ -1199,7 +1224,11 @@ def privacy_export(
     user_id: str = Depends(get_current_user_id),
     store: ORMScipCompatStore = Depends(_engine),
 ) -> dict[str, Any]:
-    """Export an owned patient record with its sessions and outcomes and log the export."""
+    """Export an owned patient record with its sessions and outcomes and log the export.
+
+    The export answers the right of access, so it returns the synchrony readings the store
+    still holds even without a current biometric choice; withdrawing the choice erases them.
+    """
     patient = _require_owned_patient(store, patient_id, user_id)
     sessions = store.sessions_for_patient(user_id, patient_id)
     outcomes = store.outcomes_for_patient(user_id, patient_id)

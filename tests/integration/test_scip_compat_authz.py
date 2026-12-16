@@ -19,7 +19,7 @@ but forbidden" oracle).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -49,6 +49,13 @@ def client(_scip_db: str) -> TestClient:
 
 def _auth(user_id: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_token(user_id, _AUTH_SECRET)}"}
+
+
+@pytest.fixture(autouse=True)
+def _biometric_choice(grant_biometrics: Callable[[str], None]) -> None:
+    """Recorded synchrony needs the ``PUR-BIOMETRIC`` choice, so the module's accounts hold it."""
+    for account in ("owner_alice", "intruder_bob"):
+        grant_biometrics(account)
 
 
 ALICE = _auth("owner_alice")

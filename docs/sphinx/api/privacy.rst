@@ -78,7 +78,10 @@ the operation does not apply to make it ``failed``.
        Withdrawing ``PUR-BIOMETRIC`` also removes the calibration passport's
        measured anchors and the health records of personal self-tracking
        studies (observations, deviations, reported event text), keeping each
-       study's protocol, schedule, status, and stops. Withdrawing (or refusing) ``PUR-COGNITIVE`` deletes
+       study's protocol, schedule, status, and stops, and clears the measured
+       synchrony (``pre_session_r_global``, ``post_session_r_global``,
+       ``peak_r_global``) of SCIP session records, keeping the sessions and their
+       settings. Withdrawing (or refusing) ``PUR-COGNITIVE`` deletes
        the stored GENUS cognitive assessment results (``RET-COGNITIVE``,
        retention registry ``2026-12-15.1``).
    * - POST

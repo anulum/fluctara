@@ -29,6 +29,7 @@ every finite value (including a numeric string) still passes.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -412,8 +413,11 @@ class TestClinicalValidationNonFinite:
         )
         _assert_finite_422(resp)
 
-    def test_t_test_finite_still_accepted(self, client: TestClient) -> None:
+    def test_t_test_finite_still_accepted(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         """A finite t-test request is still answered."""
+        grant_biometrics("nonfinite_user")
         resp = client.post(
             "/api/v1/clinicalvalidation/statistics/t-test",
             json={"group1": [1.0, 2.0, 3.0], "group2": [2.0, 3.0, 4.0]},
