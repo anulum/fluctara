@@ -27,8 +27,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fluctara import __version__
 from fluctara.api.v1.registry import ROUTERS, WS_ROUTERS
+from fluctara.config import auth_db_in_memory, is_production, load_config
 from fluctara.config import auth_secret as _configured_auth_secret
-from fluctara.config import is_production, load_config
 from fluctara.middleware.auth import AuthMiddleware
 from fluctara.middleware.capability_policy import CapabilityPolicyMiddleware
 from fluctara.middleware.frontend_compat import FrontendCompatMiddleware
@@ -185,8 +185,17 @@ def _compose_lifespan(redis_url: str | None) -> Any:
         # Queued renders admitted before a restart continue once workers start.
         resume_render_queue(app_)
         resume_studio_exports(app_)
+
+        async def _drain_passkey_recovery() -> None:
+            """Drain recovery handoffs on this lifespan's thread unless auth lives in memory.
+
+            An in-memory auth database shares one connection with the requests that drain it.
+            """
+            if not auth_db_in_memory():
+                await submit(drain_pending_passkey_recovery_handoffs)
+
         # Drain any committed passkey recovery handoffs deferred before restart.
-        await submit(drain_pending_passkey_recovery_handoffs)
+        await _drain_passkey_recovery()
         drain_interval = max(
             1.0, _float_env("FLUCTARA_PASSKEY_RECOVERY_DRAIN_INTERVAL_SECONDS", 15.0)
         )
@@ -195,7 +204,7 @@ def _compose_lifespan(redis_url: str | None) -> Any:
             """Reuse this lifespan’s recovery thread until cancellation."""
             while True:
                 await asyncio.sleep(drain_interval)
-                await submit(drain_pending_passkey_recovery_handoffs)
+                await _drain_passkey_recovery()
 
         recovery_drain_task = asyncio.create_task(_passkey_recovery_drain_loop())
         poll_interval = _float_env("FLUCTARA_SECURITY_NOTICE_POLL_SECONDS", 2.0)

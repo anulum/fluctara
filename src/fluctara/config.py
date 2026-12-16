@@ -46,6 +46,17 @@ def auth_db_path() -> str:
     return explicit if explicit else sibling_db_path("auth.db")
 
 
+def auth_db_in_memory() -> bool:
+    """Say whether the auth and account-security stores live in process memory.
+
+    That is the dev and test default (:func:`sibling_db_path`). Such a store shares one SQLite
+    connection between every thread, which only request handling may use: a background
+    worker would use it beside a request, or find it closed by a store reset, and CPython's
+    ``sqlite3`` does not make either safe. Production always names a file.
+    """
+    return auth_db_path() == ":memory:"
+
+
 def billing_db_path() -> str:
     """Return the configured SQLite path for durable billing state.
 

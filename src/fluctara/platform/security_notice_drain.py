@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+from fluctara.config import auth_db_in_memory
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.auth_tx import (
     DEFAULT_SECURITY_NOTICE_MAX_ATTEMPTS,
@@ -157,7 +158,11 @@ def drain_auth_security_notice_outbox(
 
 @asynccontextmanager
 async def security_notice_worker(poll_interval: float) -> AsyncIterator[Callable[[], bool]]:
-    """Run one lifespan's outbox worker and expose its own readiness check."""
+    """Run one lifespan's outbox worker and expose its own readiness check.
+
+    With an in-memory auth database (dev and tests) a cycle does no work: that database's
+    one connection belongs to the requests, whose own drains deliver its notices.
+    """
     stop: asyncio.Future[None] = asyncio.get_running_loop().create_future()
     last_cycle_ok = False
 
@@ -167,7 +172,9 @@ async def security_notice_worker(poll_interval: float) -> AsyncIterator[Callable
         async with drain_worker("notices") as submit:
             while not stop.done():
                 try:
-                    await submit(drain_auth_security_notice_outbox)
+                    # An in-memory auth database is drained by the requests that use it.
+                    if not auth_db_in_memory():
+                        await submit(drain_auth_security_notice_outbox)
                 except Exception:
                     last_cycle_ok = False
                 else:
