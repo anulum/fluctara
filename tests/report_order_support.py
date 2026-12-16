@@ -29,8 +29,12 @@ def withdraw_during_insert(
     body: object,
     expected_status: int,
     purpose: str = "PUR-BIOMETRIC",
+    table: str = "generic_store",
 ) -> None:
-    """Hold the first report until the ledger confirms the withdrawal of ``purpose`` began."""
+    """Hold the first report until the ledger confirms the withdrawal of ``purpose`` began.
+
+    The report is held at this account's first insert into ``table``.
+    """
     reached, proceed = Event(), Event()
 
     def pause_insert(
@@ -43,7 +47,7 @@ def withdraw_during_insert(
     ) -> None:
         """Stop only this account's first SQL insert, without replacing the database."""
         values = parameters.values() if isinstance(parameters, dict) else parameters
-        if "INSERT INTO generic_store" in statement and user in values and not reached.is_set():
+        if f"INSERT INTO {table}" in statement and user in values and not reached.is_set():
             reached.set()
             assert proceed.wait(timeout=15)
 

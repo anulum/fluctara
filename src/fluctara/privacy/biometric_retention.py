@@ -104,6 +104,9 @@ BIOMETRIC_FORGETTERS: tuple[str, ...] = (
     "fluctara.health_data.report_retention:forget_tracker_reports",
     # Native and compatibility mood journals and scored therapy questionnaires.
     "fluctara.therapy.report_retention:forget_therapy_reports",
+    # Personal study observations, deviations and reported event text (owner decision
+    # 2026-12-16): protocols, schedules, statuses and stop records stay.
+    "fluctara.experiments.health_records:forget_study_health_records",
     # Account wellness reports and their metadata in the v1 series and v3 memory store.
     "fluctara.privacy.wellness_reports:forget_wellness_reports",
     "fluctara.privacy.score_retention:forget_scores",

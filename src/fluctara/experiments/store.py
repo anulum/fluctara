@@ -28,7 +28,6 @@ from fluctara.contracts.self_tracking_results import (
     study_export_digest,
 )
 from fluctara.contracts.self_tracking_study import (
-    AdverseSeverity,
     EventKind,
     PeriodPhase,
     PeriodPlan,
@@ -38,19 +37,17 @@ from fluctara.contracts.self_tracking_study import (
 from fluctara.db import field_seal
 from fluctara.db.models import SelfTrackingPeriodRecord, SelfTrackingStudyRecord
 from fluctara.experiments.analysis import analyse_study
+from fluctara.experiments.health_records import (
+    stop_without_text,
+    stops_the_study,
+    without_health_records,
+)
 from fluctara.experiments.persistence import (
     StudyConflictError,
     StudyPersistence,
     canonical_json,
     seal_phi_json,
 )
-
-_SEVERITY_RANK = {
-    AdverseSeverity.MILD: 0,
-    AdverseSeverity.MODERATE: 1,
-    AdverseSeverity.SEVERE: 2,
-    AdverseSeverity.URGENT_HELP_SUGGESTED: 3,
-}
 
 
 class SelfTrackingStudyStore(StudyPersistence):
@@ -92,8 +89,12 @@ class SelfTrackingStudyStore(StudyPersistence):
             raise StudyConflictError("study id already exists") from None
         return self.get(owner_id, protocol.study_id)
 
-    def list(self, owner_id: str) -> tuple[StudySnapshot, ...]:
-        """List current owner studies newest first."""
+    def list(self, owner_id: str, *, include_health: bool = True) -> tuple[StudySnapshot, ...]:
+        """List current owner studies newest first.
+
+        Without ``include_health`` each study reads as it does without the biometric choice
+        (:func:`fluctara.experiments.health_records.without_health_records`).
+        """
 
         rows = (
             self._db.query(SelfTrackingStudyRecord)
@@ -101,12 +102,20 @@ class SelfTrackingStudyStore(StudyPersistence):
             .order_by(SelfTrackingStudyRecord.updated_at.desc(), SelfTrackingStudyRecord.study_id)
             .all()
         )
-        return tuple(self._snapshot(row) for row in rows)
+        return tuple(self._read(row, include_health) for row in rows)
 
-    def get(self, owner_id: str, study_id: str) -> StudySnapshot:
-        """Read one complete owner-scoped study snapshot."""
+    def get(self, owner_id: str, study_id: str, *, include_health: bool = True) -> StudySnapshot:
+        """Read one owner-scoped study snapshot, its health records only with ``include_health``."""
 
-        return self._snapshot(self._study_row(owner_id, study_id))
+        return self._read(self._study_row(owner_id, study_id), include_health)
+
+    def stops_study(self, owner_id: str, study_id: str, request: StudyEventCreate) -> bool:
+        """Say whether ``request`` stops the study under its frozen stop rules."""
+
+        protocol = StudyProtocol.model_validate_json(
+            self._study_row(owner_id, study_id).protocol_json
+        )
+        return stops_the_study(protocol, request)
 
     def record_observation(
         self,
@@ -159,8 +168,15 @@ class SelfTrackingStudyStore(StudyPersistence):
         owner_id: str,
         study_id: str,
         request: StudyEventCreate,
+        *,
+        keep_text: bool = True,
     ) -> StudySnapshot:
-        """Append a participant event and apply prespecified stop rules."""
+        """Append a participant event and apply prespecified stop rules.
+
+        Without ``keep_text`` (no biometric choice) only a stopping event is accepted, and it is
+        kept as its fixed sentence with no description and no severity; the caller refuses any
+        other event before calling.
+        """
 
         study = self._study_row(owner_id, study_id)
         if study.protocol_sha256 != request.protocol_sha256:
@@ -171,23 +187,23 @@ class SelfTrackingStudyStore(StudyPersistence):
         if request.period_index is not None:
             self._period_row(owner_id, study_id, request.period_index)
         now = self._now()
+        should_stop = stops_the_study(protocol, request)
+        if not keep_text and not should_stop:
+            raise StudyConflictError("only a stop can be recorded without the biometric choice")
         event = StudyEvent(
             **request.model_dump(mode="python"),
             event_id=f"event-{uuid.uuid4().hex}",
             occurred_at=now,
         )
+        if not keep_text:
+            event = stop_without_text(event)
         self._append_event(owner_id, study_id, event)
-        should_stop = request.kind is EventKind.MANUAL_STOP or (
-            request.severity is not None
-            and _SEVERITY_RANK[request.severity]
-            >= _SEVERITY_RANK[protocol.stop_rules.adverse_severity]
-        )
         if should_stop and study.status == StudyStatus.ACTIVE.value:
             study.status = StudyStatus.STOPPED.value
-            study.stopped_reason = request.description
+            study.stopped_reason = event.description
         study.updated_at = now
         self._commit("concurrent study event conflict")
-        return self.get(owner_id, study_id)
+        return self.get(owner_id, study_id, include_health=keep_text)
 
     def stop_for_safety(
         self,
@@ -236,16 +252,18 @@ class SelfTrackingStudyStore(StudyPersistence):
         )
         return PeriodPlan.model_validate_json(row.plan_json) if row is not None else None
 
-    def analysis(self, owner_id: str, study_id: str) -> StudyAnalysisV2:
-        """Run the frozen descriptive plan over persisted observations."""
+    def analysis(
+        self, owner_id: str, study_id: str, *, include_health: bool = True
+    ) -> StudyAnalysisV2:
+        """Run the frozen descriptive plan over the observations the caller may read."""
 
-        snapshot = self.get(owner_id, study_id)
+        snapshot = self.get(owner_id, study_id, include_health=include_health)
         return analyse_study(snapshot.protocol, snapshot.observations)
 
-    def export(self, owner_id: str, study_id: str) -> StudyExport:
-        """Build one authenticated export without changing retained state."""
+    def export(self, owner_id: str, study_id: str, *, include_health: bool = True) -> StudyExport:
+        """Build one authenticated export of what the caller may read, changing nothing."""
 
-        snapshot = self.get(owner_id, study_id)
+        snapshot = self.get(owner_id, study_id, include_health=include_health)
         analysis = analyse_study(snapshot.protocol, snapshot.observations)
         exported_at = self._now()
         unchecked = StudyExport.model_construct(
@@ -264,6 +282,10 @@ class SelfTrackingStudyStore(StudyPersistence):
                 "export_sha256": study_export_digest(unchecked),
             }
         )
+
+    def _read(self, row: SelfTrackingStudyRecord, include_health: bool) -> StudySnapshot:
+        snapshot = self._snapshot(row)
+        return snapshot if include_health else without_health_records(snapshot)
 
     def _apply_missingness_stop(self, owner_id: str, study: SelfTrackingStudyRecord) -> None:
         protocol = StudyProtocol.model_validate_json(study.protocol_json)

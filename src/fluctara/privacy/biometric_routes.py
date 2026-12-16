@@ -272,6 +272,12 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/advancedai/protocol/generate"),
         ("POST", "/api/v1/health-data/observations"),
         ("GET", "/api/v1/health-data/observations"),
+        ("GET", "/api/v1/self-tracking-studies"),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}"),
+        ("POST", "/api/v1/self-tracking-studies/{study_id}/periods/{period_index}/observation"),
+        ("POST", "/api/v1/self-tracking-studies/{study_id}/events"),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}/analysis"),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}/export"),
         ("GET", "/api/v1/health-data/observations/{observation_id}"),
         ("DELETE", "/api/v1/health-data/observations/{observation_id}"),
         ("GET", "/api/v1/health-data/today"),
@@ -442,6 +448,24 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
             "POST",
             "/api/v1/health-data/observations",
         ): "Values, intervals and notes can contain personal health reports.",
+        ("GET", "/api/v1/self-tracking-studies"): (
+            "Leave study observations and reported event text out without the choice."
+        ),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}"): (
+            "Leave the study's observations and reported event text out without the choice."
+        ),
+        ("POST", "/api/v1/self-tracking-studies/{study_id}/periods/{period_index}/observation"): (
+            "An outcome value and note are a typed personal health report."
+        ),
+        ("POST", "/api/v1/self-tracking-studies/{study_id}/events"): (
+            "Deviation and adverse-event text is a personal health report; a stop is kept."
+        ),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}/analysis"): (
+            "Analyse only observations the account may read."
+        ),
+        ("GET", "/api/v1/self-tracking-studies/{study_id}/export"): (
+            "Export only observations and event text the account may read."
+        ),
         (
             "GET",
             "/api/v1/health-data/observations",

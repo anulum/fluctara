@@ -5,7 +5,14 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — N-of-1 Experiment Studio API
-"""Authenticated owner-scoped general self-tracking study routes."""
+"""Authenticated owner-scoped general self-tracking study routes.
+
+Observations, deviations and what the account holder writes about an adverse event or a stop
+are typed health self-reports, kept only while ``PUR-BIOMETRIC`` allows collection: a write
+reserves the account, then checks the choice, then stores. Without the choice a manual stop or
+an adverse event at the stop threshold still stops the study and keeps only a fixed sentence,
+and reads leave the health records out (:mod:`fluctara.experiments.health_records`).
+"""
 
 from __future__ import annotations
 
@@ -17,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.experiment_studio_lsl_profiles import router as lsl_profiles_router
+from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.contracts.self_tracking_results import (
     AssignmentEligibility,
     PeriodObservationCreate,
@@ -128,17 +136,19 @@ def create_study(request: StudyCreate, user_id: UserId, db: Db) -> StudySnapshot
 
 @router.get("", response_model=list[StudySnapshot])
 def list_studies(user_id: UserId, db: Db) -> list[StudySnapshot]:
-    """List only the authenticated owner's studies."""
+    """List only the authenticated owner's studies, health records only with the choice."""
 
-    return list(SelfTrackingStudyStore(db).list(user_id))
+    allowed = biometric_choice_given(user_id)
+    return list(SelfTrackingStudyStore(db).list(user_id, include_health=allowed))
 
 
 @router.get("/{study_id}", response_model=StudySnapshot)
 def get_study(study_id: str, user_id: UserId, db: Db) -> StudySnapshot:
-    """Read one complete owner-scoped study snapshot."""
+    """Read one owner-scoped study snapshot, health records only with the choice."""
 
     try:
-        return SelfTrackingStudyStore(db).get(user_id, study_id)
+        allowed = biometric_choice_given(user_id)
+        return SelfTrackingStudyStore(db).get(user_id, study_id, include_health=allowed)
     except StudyNotFoundError as exc:
         _raise_error(exc)
 
@@ -184,9 +194,11 @@ def record_observation(
     user_id: UserId,
     db: Db,
 ) -> StudySnapshot:
-    """Freeze one observed value or explicit missingness state."""
+    """Freeze one observed value or explicit missingness state under the biometric choice."""
 
     studies, programmes, qualifications, _ = _services(db)
+    studies.reserve_subject(user_id)
+    require_biometric_choice(user_id)
     try:
         snapshot = studies.get(user_id, study_id)
         reasons = current_veto_reasons(user_id, snapshot.protocol, programmes, qualifications)
@@ -205,29 +217,39 @@ def add_event(
     user_id: UserId,
     db: Db,
 ) -> StudySnapshot:
-    """Append a deviation, adverse event, or explicit participant stop."""
+    """Append a deviation, adverse event, or explicit participant stop.
 
+    Without the biometric choice only a stop is accepted, kept as its fixed sentence.
+    """
+
+    studies = SelfTrackingStudyStore(db)
+    studies.reserve_subject(user_id)
     try:
-        return SelfTrackingStudyStore(db).add_event(user_id, study_id, request)
+        allowed = biometric_choice_given(user_id)
+        if not allowed and not studies.stops_study(user_id, study_id, request):
+            require_biometric_choice(user_id)
+        return studies.add_event(user_id, study_id, request, keep_text=allowed)
     except (StudyConflictError, StudyNotFoundError) as exc:
         _raise_error(exc)
 
 
 @router.get("/{study_id}/analysis", response_model=StudyAnalysisV2)
 def get_analysis(study_id: str, user_id: UserId, db: Db) -> StudyAnalysisV2:
-    """Return the frozen within-person descriptive analysis."""
+    """Return the frozen within-person descriptive analysis of the observations it may read."""
 
     try:
-        return SelfTrackingStudyStore(db).analysis(user_id, study_id)
+        allowed = biometric_choice_given(user_id)
+        return SelfTrackingStudyStore(db).analysis(user_id, study_id, include_health=allowed)
     except StudyNotFoundError as exc:
         _raise_error(exc)
 
 
 @router.get("/{study_id}/export", response_model=StudyExport)
 def export_study(study_id: str, user_id: UserId, db: Db) -> StudyExport:
-    """Export the complete content-addressed personal study record."""
+    """Export the content-addressed personal study record the caller may read."""
 
     try:
-        return SelfTrackingStudyStore(db).export(user_id, study_id)
+        allowed = biometric_choice_given(user_id)
+        return SelfTrackingStudyStore(db).export(user_id, study_id, include_health=allowed)
     except StudyNotFoundError as exc:
         _raise_error(exc)

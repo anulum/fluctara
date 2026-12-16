@@ -76,7 +76,9 @@ the operation does not apply to make it ``failed``.
      - ---
      - Append a withdrawal without deleting the earlier evidence record.
        Withdrawing ``PUR-BIOMETRIC`` also removes the calibration passport's
-       measured anchors. Withdrawing (or refusing) ``PUR-COGNITIVE`` deletes
+       measured anchors and the health records of personal self-tracking
+       studies (observations, deviations, reported event text), keeping each
+       study's protocol, schedule, status, and stops. Withdrawing (or refusing) ``PUR-COGNITIVE`` deletes
        the stored GENUS cognitive assessment results (``RET-COGNITIVE``,
        retention registry ``2026-12-15.1``).
    * - POST

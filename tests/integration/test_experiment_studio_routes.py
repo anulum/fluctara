@@ -22,6 +22,7 @@ from sqlalchemy import create_engine, delete, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.contracts.self_tracking_results import StudyAnalysisV2, StudyExport
 from fluctara.db.deps import get_db
 from fluctara.db.models import (
@@ -31,6 +32,7 @@ from fluctara.db.models import (
     QualificationClaimRecord,
 )
 from fluctara.platform.auth import create_token
+from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
 
 PROGRAMME_FIXTURE = Path("tests/fixtures/programme_catalogue_v1.json")
@@ -56,11 +58,14 @@ _APP.dependency_overrides[get_db] = _override_db
 
 
 @pytest.fixture(autouse=True)
-def _fresh_db(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _fresh_db(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     Base.metadata.drop_all(_ENGINE)
     Base.metadata.create_all(_ENGINE)
     monkeypatch.delenv("FLUCTARA_OPERATOR_USERS", raising=False)
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     yield
+    reset_rights_store()
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +82,14 @@ def examples() -> dict[str, Any]:
 
 
 def _as(user_id: str) -> TestClient:
+    """Return a client for ``user_id``, whose studies keep health records under PUR-BIOMETRIC."""
+    get_rights_store().record_grant(
+        user_id,
+        "PUR-BIOMETRIC",
+        notice_version_for("PUR-BIOMETRIC"),
+        granted=True,
+        decision_code="test.granted",
+    )
     client = TestClient(_APP)
     client.headers["Authorization"] = f"Bearer {create_token(user_id, _AUTH_SECRET)}"
     return client

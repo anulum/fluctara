@@ -53,6 +53,16 @@ version and the analysis of that exact snapshot into the digest. Archived
 `fluctara.self-tracking-export.v1` files still validate against their original
 digests. Each export has its own timestamp.
 
+## Biometric Choice
+
+Observations, deviations, and what the account holder writes about an adverse event or a stop are typed health self-reports. They are kept only while `PUR-BIOMETRIC` allows collection, as in the tracker.
+
+- Without the choice, recording an observation, a deviation, or an adverse event below the study's stop threshold answers `403` `privacy_choice_required` and stores nothing.
+- A manual stop, or an adverse event at or above the stop threshold, always stops the study. Without the choice only a fixed sentence is kept: a manual stop stays a manual stop, and an adverse event becomes a service-recorded safety stop with no description and no severity.
+- Without the choice, listing, reading, analysing, and exporting a study leave its observations, deviations, and reported text out. Stops keep their fixed sentences.
+- Withdrawing or refusing `PUR-BIOMETRIC` deletes those health records and reduces stops to their fixed sentences. The protocol, schedule, status, and safety vetoes stay, so the study can continue after a new grant.
+- A write reserves the account before checking the choice, so a record admitted under the choice cannot land after a withdrawal has erased the account's records.
+
 ## HTTP API
 
 All routes require authentication:

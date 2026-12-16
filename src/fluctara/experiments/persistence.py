@@ -13,6 +13,7 @@ import json
 from datetime import UTC, datetime
 
 from pydantic import BaseModel
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from fluctara.contracts.self_tracking_results import (
@@ -27,6 +28,9 @@ from fluctara.db.models import (
     SelfTrackingPeriodRecord,
     SelfTrackingStudyRecord,
 )
+
+_ADVISORY_NAMESPACE = 5523540
+"""PostgreSQL advisory-lock namespace that orders one account's study writes and erasure."""
 
 
 class StudyNotFoundError(LookupError):
@@ -63,6 +67,35 @@ class StudyPersistence:
 
     def __init__(self, db: Session) -> None:
         self._db = db
+
+    def reserve_subject(self, owner_id: str) -> None:
+        """Hold the account's study write reservation until the request commits or rolls back.
+
+        Taken before the biometric choice is checked, so a health record admitted under the
+        choice cannot land after a withdrawal has erased the account's records. SQLite begins
+        an immediate transaction after closing an idle read; PostgreSQL takes a
+        transaction-scoped advisory lock per account.
+
+        Parameters
+        ----------
+        owner_id:
+            Account whose studies the caller is about to change.
+        """
+        if self._db.get_bind().dialect.name != "sqlite":
+            self._db.execute(
+                text("SELECT pg_advisory_xact_lock(:namespace, hashtext(:subject))"),
+                {"namespace": _ADVISORY_NAMESPACE, "subject": owner_id},
+            )
+            return
+        if self._db.in_transaction() and not (self._db.new or self._db.dirty or self._db.deleted):
+            open_conn = self._db.connection().connection.dbapi_connection
+            if open_conn is not None and getattr(open_conn, "in_transaction", False):
+                return  # A write transaction already holds SQLite's write lock.
+            self._db.rollback()  # Close an idle read so the reservation starts the transaction.
+        conn = self._db.connection()
+        dbapi_conn = conn.connection.dbapi_connection
+        if dbapi_conn is not None and not getattr(dbapi_conn, "in_transaction", False):
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
 
     def _study_row(self, owner_id: str, study_id: str) -> SelfTrackingStudyRecord:
         row = (
