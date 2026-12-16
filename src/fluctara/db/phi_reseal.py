@@ -41,6 +41,7 @@ from fluctara.db.models import (
     GenericStore,
     SelfTrackingEventRecord,
     SelfTrackingPeriodRecord,
+    SelfTrackingStudyRecord,
 )
 from fluctara.db.persistent import PersistentEngineMixin
 
@@ -696,6 +697,34 @@ def reseal_all_plaintext_phi(
         remaining_batch_budget=budget,
     )
     targets.append(event_report)
+
+    for target_name, table_name, pk_col, value_col in (
+        (
+            "self_tracking_studies.allocation_json",
+            "self_tracking_studies",
+            SelfTrackingStudyRecord.row_id,
+            SelfTrackingStudyRecord.allocation_json,
+        ),
+        (
+            "self_tracking_periods.playback_json",
+            "self_tracking_periods",
+            SelfTrackingPeriodRecord.row_id,
+            SelfTrackingPeriodRecord.playback_json,
+        ),
+    ):
+        blinded_report, budget = _reseal_column_target(
+            db,
+            target_name=target_name,
+            table_name=table_name,
+            pk_col=pk_col,
+            value_col=value_col,
+            extra_predicates=(),
+            preserve_updated_at=None,
+            apply=apply,
+            batch_size=batch_size,
+            remaining_batch_budget=budget,
+        )
+        targets.append(blinded_report)
 
     total_plain = sum(item.plaintext_rows for item in targets)
     total_sealed = sum(item.sealed_rows for item in targets)

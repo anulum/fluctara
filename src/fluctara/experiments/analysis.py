@@ -123,6 +123,8 @@ def analyse_study(
             observation is None
             or observation.outcome_value is None
             or observation.adherence < protocol.minimum_adherence
+            # A double-blind period's arm is unknown until the allocation is revealed.
+            or plan.condition is ConditionCode.CONCEALED
         ):
             continue
         assert plan.condition in {ConditionCode.A, ConditionCode.B}

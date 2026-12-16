@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from fluctara.contracts.blinded_study import AllocationReveal, PlaybackReceipt
 from fluctara.contracts.self_tracking_results import (
     PeriodObservation,
     StudyEvent,
@@ -146,7 +147,20 @@ class StudyPersistence:
             ),
             stopped_reason=row.stopped_reason,
             updated_at=utc(row.updated_at),
+            playbacks=tuple(
+                PlaybackReceipt.model_validate_json(field_seal.unseal(item.playback_json))
+                for item in periods
+                if item.playback_json is not None
+            ),
+            allocation=self._revealed(row),
         )
+
+    @staticmethod
+    def _revealed(row: SelfTrackingStudyRecord) -> AllocationReveal | None:
+        """Return a double-blind study's allocation once it is completed or stopped."""
+        if row.allocation_json is None or row.status == StudyStatus.ACTIVE.value:
+            return None
+        return AllocationReveal.model_validate_json(field_seal.unseal(row.allocation_json))
 
     def _append_event(self, owner_id: str, study_id: str, event: StudyEvent) -> None:
         self._db.add(

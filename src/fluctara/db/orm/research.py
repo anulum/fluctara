@@ -60,6 +60,8 @@ class SelfTrackingStudyRecord(Base):
     stopped_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    #: Sealed allocation and nonce of a double-blind study; only its commitment is public.
+    allocation_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SelfTrackingPeriodRecord(Base):
@@ -84,6 +86,8 @@ class SelfTrackingPeriodRecord(Base):
     phase: Mapped[str] = mapped_column(String(32), nullable=False)
     plan_json: Mapped[str] = mapped_column(Text, nullable=False)
     observation_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Sealed playback receipt of a double-blind period; its observation needs one.
+    playback_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SelfTrackingEventRecord(Base):

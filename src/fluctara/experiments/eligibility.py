@@ -105,10 +105,16 @@ def current_veto_reasons(
     programmes: ProgrammeStore,
     qualifications: QualificationRegistry,
 ) -> tuple[str, ...]:
-    """Return every current programme or qualification veto, never fail open."""
+    """Return every current programme or qualification veto, never fail open.
+
+    A double-blind study names no programme; its arms are one audio preset, so only its stop
+    rules and the events the account holder reports can stop it.
+    """
 
     reasons: list[str] = []
     for label, frozen in (("A", protocol.programme_a), ("B", protocol.programme_b)):
+        if frozen is None:
+            continue
         try:
             version = programmes.get_version(
                 owner_id,

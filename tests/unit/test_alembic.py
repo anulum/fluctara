@@ -817,6 +817,48 @@ def test_notification_alignment_migration_runs_on_a_database_the_application_has
             "dismissed_at",
         } <= columns
         assert "ix_notification_rules_user_active" in indexes
+        command.upgrade(cfg, "head")
+        command.check(cfg)
+
+
+def test_blinded_study_columns_are_added_once_and_removed_on_downgrade() -> None:
+    """Revision b7c8d9e0f1a2 adds both sealed columns, tolerates them present, and reverses."""
+    from fluctara.db.models import Base
+
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-blinded-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "blinded.db"))
+        cfg = alembic_config(db_url)
+        command.upgrade(cfg, "f9a0b1c2d3e4")
+
+        def columns() -> tuple[set[str], set[str]]:
+            """Return the study and period column names."""
+            engine = create_engine(db_url)
+            found = inspect(engine)
+            names = (
+                {c["name"] for c in found.get_columns("self_tracking_studies")},
+                {c["name"] for c in found.get_columns("self_tracking_periods")},
+            )
+            engine.dispose()
+            return names
+
+        studies, periods = columns()
+        assert "allocation_json" not in studies and "playback_json" not in periods
+        command.upgrade(cfg, "b7c8d9e0f1a2")
+        studies, periods = columns()
+        assert "allocation_json" in studies and "playback_json" in periods
+        command.check(cfg)
+        command.downgrade(cfg, "f9a0b1c2d3e4")
+        studies, periods = columns()
+        assert "allocation_json" not in studies and "playback_json" not in periods
+
+    with tempfile.TemporaryDirectory(prefix="fluctara-alembic-blinded-started-") as temp_dir:
+        db_url = sqlite_url_for_path(str(Path(temp_dir) / "started.db"))
+        cfg = alembic_config(db_url)
+        engine = create_engine(db_url)
+        Base.metadata.create_all(bind=engine)
+        engine.dispose()
+        command.stamp(cfg, "f9a0b1c2d3e4")
+        command.upgrade(cfg, "b7c8d9e0f1a2")
         command.check(cfg)
 
 

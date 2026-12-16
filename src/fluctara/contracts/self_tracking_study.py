@@ -61,6 +61,7 @@ class ConditionCode(StrEnum):
     BASELINE = "baseline"
     A = "A"
     B = "B"
+    CONCEALED = "concealed"
 
 
 class AdverseSeverity(StrEnum):
@@ -159,8 +160,8 @@ class PeriodPlan(FrozenModel):
         if self.end_day <= self.start_day:
             raise ValueError("period end_day must follow start_day")
         if self.phase is PeriodPhase.INTERVENTION:
-            if self.condition not in {ConditionCode.A, ConditionCode.B}:
-                raise ValueError("intervention periods require condition A or B")
+            if self.condition not in {ConditionCode.A, ConditionCode.B, ConditionCode.CONCEALED}:
+                raise ValueError("intervention periods require condition A or B, or concealed")
             if self.cycle_index is None:
                 raise ValueError("only intervention periods belong to a cycle")
             if self.analysis_starts_day is None:
@@ -179,6 +180,57 @@ class PeriodPlan(FrozenModel):
         return self
 
 
+OPEN_LABEL: Literal["open_label_self_administered"] = "open_label_self_administered"
+"""Masking of a study whose schedule names each period's programme."""
+
+DOUBLE_BLIND_ACTIVE_SHAM: Literal["double_blind_active_sham"] = "double_blind_active_sham"
+"""Masking of a study that plays an active binaural beat or its matched sham, concealed."""
+
+StudyMasking = Literal["open_label_self_administered", "double_blind_active_sham"]
+
+
+def _absent(value: object) -> bool:
+    """Leave an unset optional field out of the wire form and the protocol digest.
+
+    Protocols, snapshots and exports stored before a field existed then read back, verify and
+    serialise exactly as they did.
+    """
+    return value is None or value == ()
+
+
+class AudioPreset(FrozenModel):
+    """The binaural beat a double-blind study plays: arm A active, arm B its matched sham.
+
+    Binaural beats are heard for carriers up to about 1 kHz and beats up to about 30 Hz, so
+    the ranges stay inside them. Carrier and beat move in 0.5 Hz steps, which makes the 20 s
+    loop of both arms seamless: the active ears at ``carrier_hz`` and ``carrier_hz +
+    beat_hz`` and the sham ears at ``carrier_hz + beat_hz / 2`` all complete whole cycles.
+    """
+
+    carrier_hz: FiniteNumber = Field(ge=100.0, le=1000.0)
+    beat_hz: FiniteNumber = Field(ge=1.0, le=30.0)
+    session_minutes: int = Field(ge=5, le=60)
+
+    @model_validator(mode="after")
+    def require_half_hertz_steps(self) -> Self:
+        """Keep carrier and beat on the 0.5 Hz grid the seamless loop needs."""
+
+        for name, value in (("carrier_hz", self.carrier_hz), ("beat_hz", self.beat_hz)):
+            if not float(value * 2).is_integer():
+                raise ValueError(f"{name} must be a multiple of 0.5 Hz")
+        return self
+
+
+class FrozenAudioPreset(AudioPreset):
+    """An audio preset frozen into a protocol with the renderer that plays it."""
+
+    renderer: Literal["active_sham_loop_v1"] = "active_sham_loop_v1"
+    sample_rate_hz: Literal[48000] = 48000
+    loop_seconds: Literal[20] = 20
+    target_lufs: FiniteNumber = Field(default=-16.0, ge=-16.0, le=-16.0)
+    true_peak_ceiling_dbtp: FiniteNumber = Field(default=-1.0, ge=-1.0, le=-1.0)
+
+
 class StopRules(FrozenModel):
     """Prespecified automatic stop policy."""
 
@@ -191,8 +243,10 @@ class StudyCreate(FrozenModel):
 
     title: Label
     authority: Literal["general_self_tracking"] = "general_self_tracking"
-    programme_a: ProgrammeSelection
-    programme_b: ProgrammeSelection
+    masking: StudyMasking = OPEN_LABEL
+    programme_a: ProgrammeSelection | None = None
+    programme_b: ProgrammeSelection | None = None
+    audio: AudioPreset | None = None
     outcome_registry_id: Identifier
     primary_outcome_id: Identifier
     baseline_days: int = Field(default=3, ge=1, le=30)
@@ -206,12 +260,17 @@ class StudyCreate(FrozenModel):
 
     @model_validator(mode="after")
     def validate_design(self) -> Self:
-        """Reject self-comparisons and designs with no carryover handling."""
+        """Reject self-comparisons, arms unlike the masking and designs without carryover care."""
 
-        a = (self.programme_a.programme_id, self.programme_a.version)
-        b = (self.programme_b.programme_id, self.programme_b.version)
-        if a == b:
-            raise ValueError("programme A and B must be different exact versions")
+        if self.masking == OPEN_LABEL:
+            if self.programme_a is None or self.programme_b is None or self.audio is not None:
+                raise ValueError("an open-label study compares two programmes and no audio preset")
+            a = (self.programme_a.programme_id, self.programme_a.version)
+            b = (self.programme_b.programme_id, self.programme_b.version)
+            if a == b:
+                raise ValueError("programme A and B must be different exact versions")
+        elif self.audio is None or self.programme_a is not None or self.programme_b is not None:
+            raise ValueError("a double-blind study plays one audio preset and names no programme")
         if self.washout_days == 0 and self.early_measurement_exclusion_days == 0:
             raise ValueError("design requires washout or early-measurement exclusion")
         if self.early_measurement_exclusion_days >= self.period_days:
@@ -229,8 +288,9 @@ class StudyProtocol(FrozenModel):
     study_id: Identifier
     title: Label
     authority: Literal["general_self_tracking"]
-    programme_a: FrozenProgramme
-    programme_b: FrozenProgramme
+    programme_a: FrozenProgramme | None = Field(default=None, exclude_if=_absent)
+    programme_b: FrozenProgramme | None = Field(default=None, exclude_if=_absent)
+    audio: FrozenAudioPreset | None = Field(default=None, exclude_if=_absent)
     outcome_registry: FrozenOutcomeRegistry
     baseline_days: int
     period_days: int
@@ -239,8 +299,9 @@ class StudyProtocol(FrozenModel):
     cycles: int
     minimum_adherence: FiniteNumber
     stop_rules: StopRules
-    masking: Literal["open_label_self_administered"] = "open_label_self_administered"
+    masking: StudyMasking = OPEN_LABEL
     assignment_seed_sha256: Digest
+    allocation_commitment_sha256: Digest | None = Field(default=None, exclude_if=_absent)
     schedule: tuple[PeriodPlan, ...] = Field(min_length=5, max_length=33)
     created_at: datetime
     protocol_sha256: Digest
@@ -260,6 +321,18 @@ class StudyProtocol(FrozenModel):
 
         if tuple(item.period_index for item in self.schedule) != tuple(range(len(self.schedule))):
             raise ValueError("schedule period indexes must be contiguous")
+        concealed = [
+            plan.condition is ConditionCode.CONCEALED
+            for plan in self.schedule
+            if plan.phase is PeriodPhase.INTERVENTION
+        ]
+        programmes = (self.programme_a is not None, self.programme_b is not None)
+        audio = (self.audio is not None, self.allocation_commitment_sha256 is not None)
+        if self.masking == DOUBLE_BLIND_ACTIVE_SHAM:
+            if any(programmes) or not all(audio) or not all(concealed):
+                raise ValueError("a double-blind protocol plays audio and conceals every condition")
+        elif not all(programmes) or any(audio) or any(concealed):
+            raise ValueError("an open-label protocol names both programmes and every condition")
         if self.protocol_sha256 != study_protocol_digest(self):
             raise ValueError("protocol_sha256 does not authenticate the protocol")
         return self

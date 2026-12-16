@@ -109,6 +109,52 @@ event or a stop are typed health self-reports. They are kept only while
   admitted under the choice cannot land after a withdrawal has erased the
   account's records.
 
+Double-Blind Active versus Sham
+-------------------------------
+
+A study created with ``masking`` set to ``double_blind_active_sham`` compares
+one audio preset with its matched sham, rather than two programmes (owner
+decision 2026-12-16). The request names an ``audio`` preset and no programme.
+The preset has three fields:
+
+* ``carrier_hz``: 100 to 1000 Hz, in 0.5 Hz steps.
+* ``beat_hz``: 1 to 30 Hz, in 0.5 Hz steps.
+* ``session_minutes``: 5 to 60.
+
+These ranges keep the beat audible as a binaural beat. The 0.5 Hz steps make
+the 20 s loop of each arm seamless.
+
+* **Arm A, active.** The left ear plays the carrier and the right ear plays the
+  carrier plus the beat.
+* **Arm B, sham.** Both ears play the centre of those two tones with a constant
+  interaural phase, so there is no periodic beat.
+* **Matching.** Both loops are scaled to -16 LUFS integrated loudness (ITU-R
+  BS.1770) within 0.05 LU and checked against a true-peak ceiling of -1 dBTP.
+* **Allocation.** When the study is created, the order of the arms in each
+  cycle is drawn with the system's cryptographic random generator. The
+  allocation is stored sealed with a nonce. The protocol carries only
+  ``allocation_commitment_sha256``, and every intervention period's
+  ``condition`` is ``concealed``.
+* **Ticket.** On a study day that falls in an intervention period,
+  ``POST …/periods/{period_index}/playback-ticket`` issues an opaque HMAC
+  ticket that is valid until the day ends.
+* **Sound.** ``GET …/periods/{period_index}/blinded-audio?ticket=…`` returns
+  the period's arm as a 20 s WAV loop. The loop does not name its arm, and the
+  player repeats it for the session minutes.
+* **Confirmation.** ``POST …/periods/{period_index}/playback`` stores the
+  confirmation. The period's observation is accepted only after that.
+* **Refusals.** Any other period, day or ticket answers ``409`` with a fixed
+  sentence.
+* **Analysis and reveal.** While the study is active, the analysis has no
+  analysable period, because every arm is concealed. Once the study is
+  completed or stopped, snapshots, analyses and exports carry the
+  ``allocation`` (the arms in schedule order and the nonce). The account holder
+  can recompute the commitment from it, and the analysis is run over the
+  revealed arms.
+* **Ticket key.** Tickets are signed with ``FLUCTARA_STUDY_BLINDING_SECRET``
+  when it is set, otherwise with a subkey of the auth secret derived for this
+  purpose only.
+
 HTTP API
 --------
 
@@ -122,6 +168,9 @@ All routes require authentication:
 * ``POST /api/v1/self-tracking-studies/{study_id}/events``
 * ``GET /api/v1/self-tracking-studies/{study_id}/analysis``
 * ``GET /api/v1/self-tracking-studies/{study_id}/export``
+* ``POST /api/v1/self-tracking-studies/{study_id}/periods/{period_index}/playback-ticket``
+* ``GET /api/v1/self-tracking-studies/{study_id}/periods/{period_index}/blinded-audio``
+* ``POST /api/v1/self-tracking-studies/{study_id}/periods/{period_index}/playback``
 * ``GET /api/v1/self-tracking-studies/lsl-profiles``
 * ``POST /api/v1/self-tracking-studies/lsl-profiles/auto-map``
 

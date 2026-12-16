@@ -16,6 +16,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
+from fluctara.contracts.blinded_study import AllocationReveal, PlaybackReceipt
 from fluctara.contracts.self_tracking_study import (
     AdverseSeverity,
     ConditionCode,
@@ -103,6 +104,10 @@ class StudySnapshot(FrozenModel):
     events: tuple[StudyEvent, ...]
     stopped_reason: str | None = None
     updated_at: datetime
+    playbacks: tuple[PlaybackReceipt, ...] = Field(default=(), exclude_if=lambda value: not value)
+    allocation: AllocationReveal | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     _normalize_updated_at = field_validator("updated_at")(_aware)
 

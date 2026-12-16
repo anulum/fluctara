@@ -23,6 +23,7 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, Depends, HTTPException
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.experiment_studio_blinded import router as blinded_router
 from fluctara.api.v1.experiment_studio_lsl_profiles import router as lsl_profiles_router
 from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
 from fluctara.contracts.self_tracking_results import (
@@ -35,7 +36,7 @@ from fluctara.contracts.self_tracking_results import (
 )
 from fluctara.contracts.self_tracking_study import StudyCreate, StudyStatus
 from fluctara.db.deps import Session, get_db
-from fluctara.experiments.assignment import build_protocol
+from fluctara.experiments.assignment import build_blinded_protocol, build_protocol
 from fluctara.experiments.eligibility import (
     StudyEligibilityError,
     current_veto_reasons,
@@ -58,6 +59,7 @@ from fluctara.qualification.registry import (
 
 router = APIRouter(prefix="/api/v1/self-tracking-studies", tags=["experiment-studio"])
 router.include_router(lsl_profiles_router)
+router.include_router(blinded_router)
 
 UserId = Annotated[str, Depends(get_current_user_id)]
 Db = Annotated[Session, Depends(get_db)]
@@ -100,10 +102,27 @@ def _services(
 
 @router.post("", response_model=StudySnapshot, status_code=201)
 def create_study(request: StudyCreate, user_id: UserId, db: Db) -> StudySnapshot:
-    """Validate inputs and freeze a deterministic personal study immediately."""
+    """Validate inputs and freeze a personal study immediately.
+
+    An open-label study compares two programmes on a reproducible schedule. A double-blind
+    study plays its audio preset as an active arm and a matched sham, its allocation drawn
+    now, sealed, and committed to in the protocol.
+    """
 
     studies, programmes, qualifications, outcomes = _services(db)
+    study_id = f"study-{uuid.uuid4().hex}"
     try:
+        if request.programme_a is None or request.programme_b is None:
+            outcome = resolve_outcome(
+                user_id, request.outcome_registry_id, request.primary_outcome_id, outcomes
+            )
+            blinded, allocation = build_blinded_protocol(
+                study_id=study_id,
+                request=request,
+                outcome_registry=outcome,
+                created_at=datetime.now(UTC),
+            )
+            return studies.create(user_id, blinded, allocation)
         programme_a = resolve_programme(user_id, request.programme_a, programmes, qualifications)
         programme_b = resolve_programme(user_id, request.programme_b, programmes, qualifications)
         outcome = resolve_outcome(
@@ -113,7 +132,7 @@ def create_study(request: StudyCreate, user_id: UserId, db: Db) -> StudySnapshot
             outcomes,
         )
         protocol = build_protocol(
-            study_id=f"study-{uuid.uuid4().hex}",
+            study_id=study_id,
             request=request,
             programme_a=programme_a,
             programme_b=programme_b,

@@ -17,6 +17,7 @@ from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from fluctara.contracts.blinded_study import AllocationReveal
 from fluctara.contracts.self_tracking_results import (
     PeriodObservation,
     PeriodObservationCreate,
@@ -28,6 +29,8 @@ from fluctara.contracts.self_tracking_results import (
     study_export_digest,
 )
 from fluctara.contracts.self_tracking_study import (
+    DOUBLE_BLIND_ACTIVE_SHAM,
+    ConditionCode,
     EventKind,
     PeriodPhase,
     PeriodPlan,
@@ -57,9 +60,16 @@ class SelfTrackingStudyStore(StudyPersistence):
         super().__init__(db)
         self._now = now or (lambda: datetime.now(UTC))
 
-    def create(self, owner_id: str, protocol: StudyProtocol) -> StudySnapshot:
-        """Persist one frozen protocol and all schedule rows atomically."""
+    def create(
+        self,
+        owner_id: str,
+        protocol: StudyProtocol,
+        allocation: AllocationReveal | None = None,
+    ) -> StudySnapshot:
+        """Persist one frozen protocol, its sealed allocation if blinded, and all schedule rows."""
 
+        if (allocation is None) != (protocol.masking != DOUBLE_BLIND_ACTIVE_SHAM):
+            raise ValueError("exactly the double-blind protocols carry a sealed allocation")
         now = self._now()
         self._db.add(
             SelfTrackingStudyRecord(
@@ -70,6 +80,9 @@ class SelfTrackingStudyStore(StudyPersistence):
                 status=StudyStatus.ACTIVE.value,
                 created_at=now,
                 updated_at=now,
+                allocation_json=(
+                    None if allocation is None else seal_phi_json(canonical_json(allocation))
+                ),
             )
         )
         self._db.add_all(
@@ -131,6 +144,10 @@ class SelfTrackingStudyStore(StudyPersistence):
         period = self._period_row(owner_id, study_id, period_index)
         if PeriodPhase(period.phase) is PeriodPhase.WASHOUT:
             raise StudyConflictError("washout periods do not accept outcome observations")
+        blinded = study.allocation_json is not None
+        intervention = PeriodPhase(period.phase) is PeriodPhase.INTERVENTION
+        if blinded and intervention and period.playback_json is None:
+            raise StudyConflictError("confirm this period's playback before its observation")
         now = self._now()
         observation = PeriodObservation(
             **request.model_dump(mode="python"),
@@ -258,13 +275,13 @@ class SelfTrackingStudyStore(StudyPersistence):
         """Run the frozen descriptive plan over the observations the caller may read."""
 
         snapshot = self.get(owner_id, study_id, include_health=include_health)
-        return analyse_study(snapshot.protocol, snapshot.observations)
+        return analyse_study(analysable_protocol(snapshot), snapshot.observations)
 
     def export(self, owner_id: str, study_id: str, *, include_health: bool = True) -> StudyExport:
         """Build one authenticated export of what the caller may read, changing nothing."""
 
         snapshot = self.get(owner_id, study_id, include_health=include_health)
-        analysis = analyse_study(snapshot.protocol, snapshot.observations)
+        analysis = analyse_study(analysable_protocol(snapshot), snapshot.observations)
         exported_at = self._now()
         unchecked = StudyExport.model_construct(
             schema_id="fluctara.self-tracking-export.v2",
@@ -322,3 +339,23 @@ class SelfTrackingStudyStore(StudyPersistence):
         )
         if remaining == 0 and study.status == StudyStatus.ACTIVE.value:
             study.status = StudyStatus.COMPLETED.value
+
+
+def analysable_protocol(snapshot: StudySnapshot) -> StudyProtocol:
+    """Return the protocol to analyse: a revealed double-blind study's arms filled in.
+
+    A double-blind study conceals every intervention condition until it is completed or
+    stopped, so its analysis has no analysable period before then. Afterwards the revealed
+    allocation names each intervention period's arm in schedule order. The copy is for the
+    calculation only; the authenticated protocol itself stays concealed.
+    """
+    if snapshot.allocation is None:
+        return snapshot.protocol
+    arms = iter(snapshot.allocation.conditions)
+    schedule = tuple(
+        plan.model_copy(update={"condition": next(arms)})
+        if plan.condition is ConditionCode.CONCEALED
+        else plan
+        for plan in snapshot.protocol.schedule
+    )
+    return snapshot.protocol.model_copy(update={"schedule": schedule})
