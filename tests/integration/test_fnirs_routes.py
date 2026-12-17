@@ -28,6 +28,8 @@ routes here serve a single database-less suite, so no per-test reset is needed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -203,7 +205,8 @@ class TestMapping:
         assert body["peak_region"] == "ch2"
         assert set(body["regions"]) == {"ch1", "ch2"}
 
-    def test_heatmap_post_and_alias(self) -> None:
+    def test_heatmap_post_and_alias(self, grant_biometrics: Callable[[str], None]) -> None:
+        grant_biometrics("fn-user")
         cm = _as()
         built = cm.post(
             f"{_BASE}/mapping/heatmap",

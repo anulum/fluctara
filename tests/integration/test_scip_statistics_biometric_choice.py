@@ -7,7 +7,8 @@
 # Fluctara — SCIP synchrony readings and stateless statistics need PUR-BIOMETRIC
 """SCIP synchrony readings and the stateless statistics follow the ``PUR-BIOMETRIC`` choice.
 
-Owner decision 2026-12-16:
+Owner decisions 2026-12-16 (the classification and its follow-up for fNIRS mapping and the v3
+clinical statistics):
 
 * the stateless statistics take numbers that may be readings, so each checks the choice before
   it computes anything (fail-safe), although nothing is stored;
@@ -54,6 +55,20 @@ STATISTICS: list[tuple[str, dict[str, Any]]] = [
         {"pre_scores": [1, 2, 3], "post_scores": [3, 2, 5], "mcid": 1},
     ),
     ("/api/v1/federated/stats/private", {"values": [0.2, 0.4, 0.9], "epsilon": 4}),
+    ("/api/v1/fnirs/mapping/activation", {"channel_values": {"ch1": 0.5, "ch2": 0.7}}),
+    (
+        "/api/v1/fnirs/mapping/heatmap",
+        {"activation_map": {"regions": {"left_pfc": {"normalized": 0.6}}}, "resolution": 10},
+    ),
+    (
+        "/api/v3/clinical/statistics/effect-size",
+        {"treatment_scores": [4, 5, 7], "control_scores": [1, 2, 3]},
+    ),
+    ("/api/v3/clinical/statistics/t-test", {"group1": [1, 2, 3], "group2": [2, 4, 7]}),
+    (
+        "/api/v3/clinical/statistics/responder-rate",
+        {"baseline_scores": [1, 2, 3], "endpoint_scores": [3, 2, 5], "mcid": 1},
+    ),
 ]
 
 
@@ -130,6 +145,14 @@ def test_each_statistic_needs_the_choice_before_it_computes(
     grant_biometrics(user)
     answered = client.post(path, headers=_as(user), json=body)
     assert answered.status_code == 200, answered.text
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/fnirs/mapping/activation", "/api/v1/fnirs/mapping/heatmap"]
+)
+def test_the_fnirs_demo_maps_need_no_choice(client: TestClient, path: str) -> None:
+    """The GET demo maps compute from fixed values, not readings, so they stay open."""
+    assert client.get(path, headers=_as(_account())).status_code == 200
 
 
 def test_a_record_with_synchrony_needs_the_choice_and_settings_alone_do_not(

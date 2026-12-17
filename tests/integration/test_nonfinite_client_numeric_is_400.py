@@ -472,10 +472,13 @@ class TestClinicalCompatNonFinite:
             )
         )
 
-    def test_sample_size_positive_infinity_passes_gt_but_is_422(self, client: TestClient) -> None:
+    def test_sample_size_positive_infinity_passes_gt_but_is_422(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
         # gt=0.0 alone admits +inf; the model config closes that gap, and
         # extreme finite inputs that overflow float64 arithmetic are refused 422.
         """Positive infinity and arithmetic-overflowing finite inputs are 422."""
+        grant_biometrics("nonfinite_user")
         resp = _post_nonfinite(
             client, "/api/v3/clinical/statistics/sample-size", {"effect_size": INF}
         )

@@ -534,20 +534,31 @@ def validate_fusion(req: FusionRequest, user_id: str = Depends(get_current_user_
 # --- Mapping ---
 
 
-@router.post("/mapping/activation")
-def create_activation_map(req: ActivationMapRequest) -> Any:
+def _activation_map(req: ActivationMapRequest) -> Any:
     """Build a normalised cortical activation map from regional channel values."""
     return _STATELESS.mapper.create_activation_map(req.channel_values)
+
+
+@router.post("/mapping/activation")
+def create_activation_map(
+    req: ActivationMapRequest, user_id: str = Depends(get_current_user_id)
+) -> Any:
+    """Build a normalised cortical activation map from regional channel values.
+
+    The channel values may be readings, so the ``PUR-BIOMETRIC`` choice is checked first
+    (owner decision 2026-12-16); nothing is stored.
+    """
+    require_biometric_choice(user_id)
+    return _activation_map(req)
 
 
 @router.get("/mapping/activation")
 def create_activation_map_for_frontend() -> Any:
     """Return a reference cortical activation map for the frontend demo fixture."""
-    return create_activation_map(ActivationMapRequest(channel_values={"ch1": 0.5, "ch2": 0.7}))
+    return _activation_map(ActivationMapRequest(channel_values={"ch1": 0.5, "ch2": 0.7}))
 
 
-@router.post("/mapping/heatmap")
-def create_heatmap(req: HeatmapRequest) -> Any:
+def _heatmap(req: HeatmapRequest) -> Any:
     """Render a signed 2D cortical heatmap from a validated activation map."""
     regions = req.activation_map.get("regions", {})
     if not isinstance(regions, dict):
@@ -563,10 +574,21 @@ def create_heatmap(req: HeatmapRequest) -> Any:
     return _STATELESS.mapper.create_heatmap(activation_map, req.resolution)
 
 
+@router.post("/mapping/heatmap")
+def create_heatmap(req: HeatmapRequest, user_id: str = Depends(get_current_user_id)) -> Any:
+    """Render a signed 2D cortical heatmap from a validated activation map.
+
+    The activation values may be readings, so the ``PUR-BIOMETRIC`` choice is checked first
+    (owner decision 2026-12-16); nothing is stored.
+    """
+    require_biometric_choice(user_id)
+    return _heatmap(req)
+
+
 @router.get("/mapping/heatmap")
 def create_heatmap_for_frontend() -> Any:
     """Return a reference 50x50 cortical heatmap for the frontend demo fixture."""
-    return create_heatmap(HeatmapRequest(activation_map={"ch1": 0.5}, resolution=50))
+    return _heatmap(HeatmapRequest(activation_map={"ch1": 0.5}, resolution=50))
 
 
 # --- Info ---

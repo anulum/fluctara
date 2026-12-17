@@ -430,6 +430,13 @@ GATED: frozenset[Operation] = frozenset(
         ("POST", "/api/v1/clinicalvalidation/statistics/t-test"),
         ("POST", "/api/v1/federated/stats/private"),
         ("POST", "/api/v3/scip/sessions/{session_id}/record"),
+        # Owner decision 2026-12-16 (follow-up): the same rule for fNIRS mapping and the v3
+        # clinical statistics.
+        ("POST", "/api/v1/fnirs/mapping/activation"),
+        ("POST", "/api/v1/fnirs/mapping/heatmap"),
+        ("POST", "/api/v3/clinical/statistics/effect-size"),
+        ("POST", "/api/v3/clinical/statistics/t-test"),
+        ("POST", "/api/v3/clinical/statistics/responder-rate"),
     }
 )
 """Operations whose endpoint checks ``PUR-BIOMETRIC`` before using the readings."""
@@ -437,6 +444,10 @@ GATED: frozenset[Operation] = frozenset(
 _FREE_FORM = (
     "Its readings arrive in a free-form dictionary under caller-chosen names, which the field "
     "scan cannot see."
+)
+_SCORE_STATISTIC = (
+    "A stateless statistic over score-named number lists, which may be readings; gated "
+    "fail-safe like its /api/v1/clinicalvalidation twin (owner decision 2026-12-16)."
 )
 _STARTS = (
     "The request carries no reading; the endpoint checks the choice because it starts a "
@@ -614,6 +625,11 @@ SEEN_BY_HAND: Mapping[Operation, str] = MappingProxyType(
         ("POST", "/api/v2/apple-watch/session/start"): _STARTS,
         ("POST", "/api/v2/closedloop/start"): _STARTS,
         ("POST", "/api/v2/monitor/session/start"): _STARTS,
+        ("POST", "/api/v1/fnirs/mapping/activation"): _FREE_FORM,
+        ("POST", "/api/v1/fnirs/mapping/heatmap"): _FREE_FORM,
+        ("POST", "/api/v3/clinical/statistics/effect-size"): _SCORE_STATISTIC,
+        ("POST", "/api/v3/clinical/statistics/t-test"): _SCORE_STATISTIC,
+        ("POST", "/api/v3/clinical/statistics/responder-rate"): _SCORE_STATISTIC,
     }
 )
 """Gated operations whose readings the field scan cannot see, with the reason.
@@ -629,11 +645,6 @@ _RESEARCH = (
 
 _SOUND = "signal is a sound signal the cymatics view analyses, not a body reading."
 
-_CALCULATOR = (
-    "A stateless statistic over caller-supplied numbers, which may be readings; nothing is "
-    "stored or linked to a person. Whether such calculators need PUR-BIOMETRIC is the owner's "
-    "and DPO's decision."
-)
 _QUESTIONNAIRE = (
     "responses are a questionnaire's item answers, a self-report rather than a body reading."
 )
@@ -751,8 +762,6 @@ _FF_FORECAST = "transits are astrological transits the caller supplies, not body
 
 PENDING: Mapping[Operation, str] = MappingProxyType(
     {
-        ("POST", "/api/v1/fnirs/mapping/activation"): _CALCULATOR,
-        ("POST", "/api/v1/fnirs/mapping/heatmap"): _CALCULATOR,
         ("POST", "/api/v1/mobile/healthkit/sync"): _PF_STATELESS,
         ("POST", "/api/v1/mobile/sync/batch"): _PF_OFFLINE,
         ("POST", "/api/v1/mobile/sync/queue"): _PF_OFFLINE,

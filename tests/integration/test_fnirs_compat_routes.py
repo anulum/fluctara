@@ -11,7 +11,7 @@ analysis, fusion, and mapping flows."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -366,6 +366,11 @@ class TestFnirsFusion:
 
 
 class TestFnirsMapping:
+    @pytest.fixture(autouse=True)
+    def _biometric_choice(self, grant_biometrics: Callable[[str], None]) -> None:
+        """These calculations may take readings, so the caller holds the biometric choice."""
+        grant_biometrics("test_user")
+
     def test_activation_map(self, client: TestClient) -> None:
         r = client.post(
             "/api/v1/fnirs/mapping/activation",

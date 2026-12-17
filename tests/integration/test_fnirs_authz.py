@@ -17,7 +17,7 @@ and static catalogues stay intentionally shared across callers.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 
 import pytest
@@ -224,7 +224,10 @@ class TestSharedCalculatorsAndCatalogues:
             == 200
         )
 
-    def test_fusion_and_mapping_shared(self, app: FastAPI) -> None:
+    def test_fusion_and_mapping_shared(
+        self, app: FastAPI, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        grant_biometrics("bob")
         bob = _as(app, "bob")
         assert (
             bob.post("/api/v1/fnirs/fusion/analyze", json={"fnirs": {"hbo": 0.5}}).status_code

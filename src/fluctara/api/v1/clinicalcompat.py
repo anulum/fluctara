@@ -55,6 +55,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from fluctara import stats
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.clinicalvalidation.instrument_scoring import score_catalogued
 from fluctara.clinicalvalidation.statistics_inputs import (
     NEEDS_A_PAIR,
@@ -843,7 +844,11 @@ def calculate_effect_size(
     request: StatisticalAnalysisRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Compute closed-form Cohen's d between treatment and control score groups."""
+    """Compute closed-form Cohen's d between treatment and control score groups.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     return _cohens_d(request.treatment_scores, request.control_scores)
 
 
@@ -852,7 +857,11 @@ def perform_t_test(
     request: TTestRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Compute an independent or paired two-tailed Student's t-test."""
+    """Compute an independent or paired two-tailed Student's t-test.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     if request.paired:
         return _paired_t_test(request.group1, request.group2)
     return _independent_t_test(request.group1, request.group2)
@@ -863,7 +872,11 @@ def calculate_responder_rate(
     request: ResponderRateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Compute the proportion of participants reaching the MCID improvement threshold."""
+    """Compute the proportion of participants reaching the MCID improvement threshold.
+
+    The scores may be readings, so the ``PUR-BIOMETRIC`` choice is checked first.
+    """
+    require_biometric_choice(user_id)
     if len(request.baseline_scores) != len(request.endpoint_scores):
         raise HTTPException(400, "baseline and endpoint scores must match length")
     if not request.baseline_scores:
