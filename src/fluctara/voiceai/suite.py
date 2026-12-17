@@ -26,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sqlalchemy.orm import Session
@@ -39,24 +39,29 @@ _RustVoiceDispersionFn = Callable[
 ]
 _rust_analyze_voice_with_dispersion: _RustVoiceDispersionFn | None = None
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_generate_soundscape as _rust_generate_soundscape,
     )
-
+else:
     try:
         from fluctara_engine import (
-            py_analyze_voice_with_dispersion as _imported_rust_voice_dispersion,
+            py_generate_soundscape as _rust_generate_soundscape,
         )
-
-        _rust_analyze_voice_with_dispersion = _imported_rust_voice_dispersion
     except ImportError:
-        _rust_analyze_voice_with_dispersion = None
+        _rust_generate_soundscape = None
 
-    _HAS_RUST = True
+# Older engine wheels lack the dispersion analysis; the voice path falls back to Python then.
+try:
+    from fluctara_engine import (
+        py_analyze_voice_with_dispersion as _imported_rust_voice_dispersion,
+    )
+
+    _rust_analyze_voice_with_dispersion = _imported_rust_voice_dispersion
 except ImportError:
     _rust_analyze_voice_with_dispersion = None
-    _HAS_RUST = False
+
+_HAS_RUST = _rust_generate_soundscape is not None
 
 
 class SoundscapeType(StrEnum):

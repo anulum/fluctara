@@ -37,7 +37,7 @@ import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -45,7 +45,9 @@ import numpy.typing as npt
 # Fail closed when ``fluctara_engine`` is installed: a missing or stale PyO3
 # binding raises ``ImportError`` immediately instead of silently falling back to
 # pure Python or failing later with ``AttributeError`` on session hydration.
-if importlib.util.find_spec("fluctara_engine") is not None:
+if TYPE_CHECKING:
+    from fluctara_engine import RustHealingKuramoto
+elif importlib.util.find_spec("fluctara_engine") is not None:
     from fluctara_engine import RustHealingKuramoto
 
     if not hasattr(RustHealingKuramoto, "set_phases"):
@@ -53,10 +55,10 @@ if importlib.util.find_spec("fluctara_engine") is not None:
             "fluctara_engine.RustHealingKuramoto lacks set_phases; rebuild with: "
             "maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml"
         )
-
-    _HAS_RUST = True
 else:
-    _HAS_RUST = False
+    RustHealingKuramoto = None
+
+_HAS_RUST = RustHealingKuramoto is not None
 
 PHI_THRESHOLD = 0.95
 ALPHA_HEAL_MAX = 1.80  # maximum healing acceleration factor
