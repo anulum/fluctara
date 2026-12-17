@@ -1101,8 +1101,8 @@ def compare_cohorts(
         p_value: float | None = None
         significant = False
     else:
-        _t, raw_p = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
-        p_val = float(raw_p)
+        welch = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
+        p_val = float(welch.pvalue)
         p_value = round(p_val, 4)
         significant = bool(p_val < 0.05)
     return {
@@ -1166,8 +1166,8 @@ def effectiveness_analysis(
         p_value: float | None = None
         significant = False
     else:
-        _t, raw_p = _scipy_stats.ttest_1samp(deltas, 0.0)
-        p_val = float(raw_p)
+        paired = _scipy_stats.ttest_1samp(deltas, 0.0)
+        p_val = float(paired.pvalue)
         p_value = round(p_val, 4)
         significant = bool(p_val < 0.05 and mean > 0)
     return {

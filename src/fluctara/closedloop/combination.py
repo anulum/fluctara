@@ -186,7 +186,7 @@ def channel_relative_powers(
 
 def stream_profile(analyzer: Any, windows: StreamWindows) -> StreamProfile | None:
     """Pool a stream's usable channels into sums of relative powers; ``None`` if none is usable."""
-    sums = dict.fromkeys(RELATIVE_BANDS, 0.0)
+    sums: dict[str, float] = dict.fromkeys(RELATIVE_BANDS, 0.0)
     gamma_sum: float | None = 0.0 if windows.rate_hz >= GAMMA_MIN_RATE_HZ else None
     usable: list[str] = []
     channel_profiles: list[dict[str, float]] = []

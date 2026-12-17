@@ -127,8 +127,9 @@ def analyse_study(
             or plan.condition is ConditionCode.CONCEALED
         ):
             continue
-        assert plan.condition in {ConditionCode.A, ConditionCode.B}
-        by_cycle.setdefault(plan.cycle_index, {})[plan.condition] = observation.outcome_value
+        condition = plan.condition
+        assert condition is ConditionCode.A or condition is ConditionCode.B
+        by_cycle.setdefault(plan.cycle_index, {})[condition] = observation.outcome_value
     contrasts, denominator = _integer_contrasts(
         (values[ConditionCode.A], values[ConditionCode.B])
         for _, values in sorted(by_cycle.items())

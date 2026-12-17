@@ -22,7 +22,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, SupportsInt, cast
 from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
@@ -269,7 +269,8 @@ class LslMarkersAdapter:
             or f"lsl:{self._resolved_name}"
         )
         channel_count_fn = getattr(info, "channel_count", None)
-        ch_count = int(channel_count_fn()) if callable(channel_count_fn) else 1
+        # liblsl reports the count as an int; the resolved info object is untyped here.
+        ch_count = int(cast(SupportsInt, channel_count_fn())) if callable(channel_count_fn) else 1
         self._metadata = extract_lsl_stream_metadata(
             info,
             fallback_name=self._resolved_name,

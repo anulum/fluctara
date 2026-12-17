@@ -29,6 +29,7 @@ from typing import Any, TypedDict
 import pyotp
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
+from pyotp.totp import TOTP
 
 from fluctara.mail.provider import get_mail_service, get_mail_store
 from fluctara.platform.account_recovery_service import AccountRecoveryFlow
@@ -902,7 +903,7 @@ def mfa_enroll(req: MFAEnrollRequest, request: Request) -> Any:
         raise HTTPException(
             409, "MFA is already enabled; disable it before enrolling a new factor"
         ) from None
-    uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
+    uri = TOTP(secret).provisioning_uri(name=user.email, issuer_name=_TOTP_ISSUER)
     return {"secret": secret, "provisioning_uri": uri, "enrollment_id": enrollment_id}
 
 
@@ -1104,7 +1105,7 @@ def _totp_clock() -> datetime:
 def _match_totp_step(secret: str, code: str) -> int | None:
     """Return the matched RFC 6238 time step for ``code`` within +-1 step, without DB mutation."""
     now = _totp_clock()
-    totp = pyotp.TOTP(secret)
+    totp = TOTP(secret)
     interval = int(getattr(totp, "interval", 30))
     base_step = int(now.timestamp()) // interval
     clean = code.strip().replace(" ", "")
@@ -1123,7 +1124,7 @@ def _accept_totp(user_id: str, secret: str, code: str) -> bool:
     endpoints always allowed); the matched step must be later than every step already
     accepted for the account, so a seen code cannot be replayed inside the window.
     """
-    totp = pyotp.TOTP(secret)
+    totp = TOTP(secret)
     current = totp.timecode(_totp_clock())
     for step in (current - 1, current, current + 1):
         if hmac.compare_digest(totp.generate_otp(step), code):

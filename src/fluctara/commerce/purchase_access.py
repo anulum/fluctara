@@ -322,8 +322,9 @@ class PurchaseAccessService:
         }:
             raise CommerceTransitionError("inactive purchase cannot be reactivated")
         now = self._utcnow()
-        row.activated_at = row.activated_at or self._utc(event.occurred_at)
-        access_ends = purchase_access_ends(row.activated_at)
+        activated_at = row.activated_at or self._utc(event.occurred_at)
+        row.activated_at = activated_at
+        access_ends = purchase_access_ends(activated_at)
         if access_ends <= now:
             self._expire(row, now)
             return

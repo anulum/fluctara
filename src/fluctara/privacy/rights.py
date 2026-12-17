@@ -17,12 +17,12 @@ import secrets
 import sqlite3
 import threading
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 from fluctara.config import is_production, privacy_hmac_key
 from fluctara.db import field_seal
@@ -1592,7 +1592,8 @@ class RightsCoordinator:
                 if not callable(collect):
                     continue
                 try:
-                    proofs = list(collect(subject_id))
+                    # The adapter contract yields an iterable of proofs; adapters are untyped here.
+                    proofs = list(cast(Iterable[Any], collect(subject_id)))
                 except Exception:  # adapter boundary, as for process(); nothing is persisted
                     proofs = []
                 self.store.retain_consent_proofs(subject_id, job_id, proofs)

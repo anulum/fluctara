@@ -806,7 +806,7 @@ def _create_lsl_outlet(
         stream_type,
         len(channels),
         nominal_srate,
-        "float32",
+        pylsl.cf_float32,
         source_id,
     )
     xml_channels = info.desc().append_child("channels")

@@ -314,7 +314,9 @@ def _run_synthetic_lsl_outlet(
     """Publish a deterministic 2-channel 256 Hz LSL outlet for bench rehearsal."""
     import pylsl
 
-    info = pylsl.StreamInfo(stream_name, stream_type, 2, 256.0, "float32", f"{stream_name}-src")
+    info = pylsl.StreamInfo(
+        stream_name, stream_type, 2, 256.0, pylsl.cf_float32, f"{stream_name}-src"
+    )
     desc = info.desc()
     desc.append_child_value("manufacturer", "FluctaraBenchSynthetic")
     desc.append_child_value("model", stream_name)
