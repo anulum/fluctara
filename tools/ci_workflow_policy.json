@@ -24,7 +24,7 @@
       "taxonomy_category": 4,
       "workflow": ".github/workflows/ci-unit-quality.yml",
       "caller_needs": [],
-      "jobs": ["host-core", "native-wheels", "python", "python-gates", "test-rigour", "python-compatibility", "storefront-coverage", "coverage", "shard-timings", "rust"]
+      "jobs": ["host-core", "native-wheels", "python", "python-gates", "test-rigour", "python-compatibility", "development-container", "storefront-coverage", "coverage", "shard-timings", "rust"]
     },
     {
       "id": "integration-runtime",
@@ -144,6 +144,7 @@
     "python-gates",
     "test-rigour",
     "python-compatibility",
+    "development-container",
     "storefront-coverage",
     "coverage",
     "shard-timings",

@@ -514,6 +514,40 @@ jobs:
             ${{ runner.temp }}/fluctara-compatibility/pylock.toml
           retention-days: 14
 
+  # The development container the repository ships, built and used as an editor would:
+  # the post-create command installs the locked environment as the container user over
+  # this checkout, then the checks CONTRIBUTING.md lists run inside the container.
+  development-container:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the development container from its pinned base images
+        run: docker build --pull --tag fluctara-devcontainer .devcontainer
+      - name: Give the checkout to the container user
+        # devcontainer.json names the non-root user fluctara, uid 1000 in the Dockerfile.
+        run: sudo chown -R 1000:1000 "$GITHUB_WORKSPACE"
+      - name: Run the post-create command as the container user
+        run: >-
+          docker run --rm --init --user 1000:1000
+          --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace
+          fluctara-devcontainer bash .devcontainer/post-create.sh
+      - name: Run the environment checks CONTRIBUTING.md lists
+        run: >-
+          docker run --rm --init --user 1000:1000
+          --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace
+          --env PATH=/workspace/.venv-devcontainer/bin:/usr/local/cargo/bin:/usr/local/bin:/usr/bin:/bin
+          fluctara-devcontainer bash -euo pipefail -c
+          'fluctara --version && ruff --version
+          && cargo test --locked --manifest-path fluctara-rs/Cargo.toml -p fluctara-types'
+
   # Measured on the production interpreter, the same as aggregate coverage; the
   # next-version suite also runs these tests.
   storefront-coverage:

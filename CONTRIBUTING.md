@@ -21,6 +21,8 @@ uses the Python 3.14.10 and Rust 1.100.1 versions used in CI. It installs the
 hash-locked Python development packages and exposes the editable backend in
 `.venv-devcontainer`. The workspace belongs to the non-root development user.
 
+CI builds this container on every push, runs its post-create command as the
+development user and then runs the same checks (job `development-container`).
 In a container terminal, run these commands to check the environment.
 
 ```bash
