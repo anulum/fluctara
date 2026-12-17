@@ -153,7 +153,7 @@ data goes and how it is protected.
 - **Trust bundle.** [`docs/trust/`](docs/trust/README.md) holds the threat model, data-flow map, claim registry, provenance policy and CycloneDX SBOMs of the Python runtime and the Rust workspace.
 - **Pinned dependencies.** Every CI and runtime environment installs from hash-locked requirement files, and the Rust workspace builds from its committed `Cargo.lock`.
 - **Scanning in CI.** pip-audit over every committed lock, bandit (medium severity and above), cargo-audit, OSV-Scanner, and a gitleaks whole-history secret scan that must catch a planted secret before it is trusted.
-- **Static analysis in CI.** ruff, mypy in strict mode, cargo clippy with zero warnings, actionlint, hadolint, REUSE licence compliance, typos, yamllint, Markdown lint and TOML formatting.
+- **Static analysis in CI.** ruff, mypy in strict mode, cargo clippy with zero warnings, actionlint, hadolint, ShellCheck on every shell script, REUSE licence compliance, typos, yamllint, Markdown lint and TOML formatting.
 - **Coverage.** The combined Python coverage of the unit, integration and native-runtime lanes must stay at or above <!-- metric:coverage_floor -->99.87 %<!-- /metric -->.
 
 ## For partners and investors

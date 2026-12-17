@@ -4,8 +4,9 @@
 # © Code 2020–2026 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
-# Fluctara — Configuration-file lint dependencies (YAML and Markdown)
+# Fluctara — Configuration-file and shell-script lint dependencies (YAML, Markdown and ShellCheck)
 # Constrain overlapping runtime packages to the base CI lock.
 -c requirements-ci-py3.14.txt
 yamllint==1.38.0
 pymarkdownlnt==0.9.42
+shellcheck-py==0.11.0.1

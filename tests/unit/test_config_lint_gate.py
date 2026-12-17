@@ -5,9 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Configuration-file lint gate: YAML, Markdown and TOML, hook and CI on one release
-"""The YAML, Markdown and TOML linters run the same releases in the hook and in CI.
+"""The YAML, Markdown, shell-script and TOML linters run the same releases in the hook and in CI.
 
-yamllint and pymarkdownlnt are frozen in ``.pre-commit-config.yaml`` and hash-locked
+yamllint, pymarkdownlnt and shellcheck-py are frozen in ``.pre-commit-config.yaml`` and hash-locked
 for the ``config-lint`` job; the two must name one release each, or a file that passes
 locally can fail in CI. taplo is checksum-verified before it is unpacked, and each CI
 step lints every tracked file of its type rather than a hand-kept list.
@@ -46,6 +46,7 @@ def test_hooks_and_ci_run_the_same_linter_releases() -> None:
     """The frozen hook releases equal the hash-locked CI releases."""
     assert _hook_release("adrienverge/yamllint") == _locked("yamllint")
     assert _hook_release("jackdewinter/pymarkdown") == _locked("pymarkdownlnt")
+    assert _hook_release("shellcheck-py/shellcheck-py") == _locked("shellcheck-py")
 
 
 def test_ci_installs_the_lock_with_hashes() -> None:
@@ -70,3 +71,17 @@ def test_ci_lints_every_tracked_file_of_each_type() -> None:
         ' | xargs -0 -n 8 -P "$(nproc)" pymarkdown scan'
     ) in " ".join(job.split("\n          "))
     assert "git ls-files -z '*.toml' | xargs -0 \"$RUNNER_TEMP/taplo\" fmt --check" in job
+    assert "git ls-files -z '*.sh' | xargs -0 shellcheck" in job
+
+
+def test_ci_runs_the_locked_shellcheck_release() -> None:
+    """The shell lint step refuses to run unless ShellCheck is the locked release.
+
+    shellcheck-py 0.11.0.1 ships ShellCheck 0.11.0; the runner image carries an older copy, so
+    the step checks the version on ``PATH`` before it lints anything.
+    """
+    job = _WORKFLOW.read_text().split("  config-lint:")[1]
+    release = ".".join(_locked("shellcheck-py").split(".")[:3])
+    guard = f"shellcheck --version | grep -qx 'version: {release}'"
+    assert guard in job
+    assert job.index(guard) < job.index("xargs -0 shellcheck")

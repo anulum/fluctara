@@ -287,6 +287,12 @@ jobs:
         run: >-
           git ls-files -z '*.md' ':!.github/pull_request_template.md'
           | xargs -0 -n 8 -P "$(nproc)" pymarkdown scan
+      - name: Lint shell scripts
+        # ShellCheck from the hash-locked lint set (shellcheck-py), not the runner's older copy;
+        # every tracked script is checked with the default rules, as the pre-commit hook does.
+        run: |
+          shellcheck --version | grep -qx 'version: 0.11.0'
+          git ls-files -z '*.sh' | xargs -0 shellcheck
       - name: Check TOML formatting
         # .taplo.toml sets the style; a file taplo would rewrite fails the check.
         run: git ls-files -z '*.toml' | xargs -0 "$RUNNER_TEMP/taplo" fmt --check
