@@ -303,6 +303,18 @@ ignore_missing_imports = true
 module = ["scipy", "scipy.signal", "scipy.special", "pylsl", "soundfile", "yaml"]
 ignore_missing_imports = true
 
+[tool.pyright]
+# Second type checker next to mypy --strict (Tier 0 v2 row C25), in standard mode. Strict mode
+# would mostly report unknown types from untyped libraries, which mypy's overrides already govern.
+include = ["src/fluctara"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+# The compiled engine ships its stub in its wheel; reading it from the binding crate types the
+# engine where the wheel is not installed, as mypy_path does for mypy.
+stubPath = "fluctara-rs/crates/fluctara-python"
+# Resolve `fluctara` from src/, not from the repo-root checkout shim (see mypy_path above).
+executionEnvironments = [{ root = "src" }]
+
 [tool.coverage.run]
 source = ["src/fluctara"]
 branch = true

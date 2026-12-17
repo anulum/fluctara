@@ -95,6 +95,7 @@ path = [
     "requirements-ci-licence-py3.14.txt",
     "requirements-ci-lint-py3.14.txt",
     "requirements-ci-parquet-py3.14.txt",
+    "requirements-ci-pyright-py3.14.txt",
     "requirements-ci-parquet-py3.15.txt",
     "requirements-ci-site-py3.14.txt",
     "requirements-ci-sphinx-py3.14.txt",

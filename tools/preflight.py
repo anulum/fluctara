@@ -105,6 +105,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         ROOT,
     ),
     ("mypy (git hooks)", [_PY, "-m", "mypy", "--strict", *_GIT_HOOK_FILES], ROOT),
+    ("pyright", [_PY, "-m", "pyright"], ROOT),
     ("Alembic schema drift", [_PY, "tools/check_alembic_drift.py"], ROOT),
     ("REUSE compliance", ["reuse", "lint"], ROOT),
     (
