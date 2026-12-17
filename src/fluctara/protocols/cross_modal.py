@@ -19,13 +19,13 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from fluctara.protocols.schumann import SCHUMANN_HARMONICS_HZ
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         RustFrequencyTracker,
         RustPhaseLockLoop,
@@ -33,10 +33,21 @@ try:
     from fluctara_engine import (
         py_phase_locking_value as _rust_plv,
     )
+else:
+    try:
+        from fluctara_engine import (
+            RustFrequencyTracker,
+            RustPhaseLockLoop,
+        )
+        from fluctara_engine import (
+            py_phase_locking_value as _rust_plv,
+        )
+    except ImportError:
+        RustFrequencyTracker = None
+        RustPhaseLockLoop = None
+        _rust_plv = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustFrequencyTracker is not None
 
 PHI = 1.6180339887498949
 

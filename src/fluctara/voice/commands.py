@@ -17,18 +17,21 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_voice_match as _rust_match
+else:
+    try:
+        from fluctara_engine import py_voice_match as _rust_match
+    except ImportError:
+        _rust_match = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_match is not None
 
 
 class CommandCategory(StrEnum):

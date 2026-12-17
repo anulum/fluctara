@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, SupportsIndex
 if TYPE_CHECKING:
     from fluctara_engine import _AdaptationOutcome, _EEGBandPowers, _HRVMetrics
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         RustAdaptationRuleEvaluator,
         RustBiquadFilter,
@@ -45,10 +45,39 @@ try:
     from fluctara_engine import (
         py_permutation_entropy as _rust_permutation_entropy,
     )
+else:
+    try:
+        from fluctara_engine import (
+            RustAdaptationRuleEvaluator,
+            RustBiquadFilter,
+            RustCoherenceAnalyzer,
+            RustEEGProcessor,
+            RustHRVAnalyzer,
+            RustPidController,
+            RustSessionStateMachine,
+        )
+        from fluctara_engine import (
+            py_classify_artifact as _rust_classify_artifact,
+        )
+        from fluctara_engine import (
+            py_heart_brain_coherence as _rust_heart_brain_coherence,
+        )
+        from fluctara_engine import (
+            py_permutation_entropy as _rust_permutation_entropy,
+        )
+    except ImportError:
+        RustAdaptationRuleEvaluator = None
+        RustBiquadFilter = None
+        RustCoherenceAnalyzer = None
+        RustEEGProcessor = None
+        RustHRVAnalyzer = None
+        RustPidController = None
+        RustSessionStateMachine = None
+        _rust_classify_artifact = None
+        _rust_heart_brain_coherence = None
+        _rust_permutation_entropy = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustAdaptationRuleEvaluator is not None
 
 
 def _require_rust(name: str) -> None:

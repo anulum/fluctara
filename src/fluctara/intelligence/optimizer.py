@@ -26,18 +26,23 @@ import random
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
-
-try:
-    from fluctara_engine import py_q_update as _rust_q
-    from fluctara_engine import py_ucb1_select as _rust_ucb1
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from fluctara_engine import py_q_update as _rust_q
+    from fluctara_engine import py_ucb1_select as _rust_ucb1
+else:
+    try:
+        from fluctara_engine import py_q_update as _rust_q
+        from fluctara_engine import py_ucb1_select as _rust_ucb1
+    except ImportError:
+        _rust_q = None
+        _rust_ucb1 = None
+
+_HAS_RUST = _rust_q is not None
 
 LEARNING_RATE = 0.1
 DISCOUNT = 0.95

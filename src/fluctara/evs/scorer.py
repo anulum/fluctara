@@ -19,12 +19,15 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fluctara_engine import _BaselineReport, _EVSBaseline, _EVSSessionSummary, _EVSSnapshot
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import RustEVSScorer
+else:
+    try:
+        from fluctara_engine import RustEVSScorer
+    except ImportError:
+        RustEVSScorer = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustEVSScorer is not None
 
 
 def _require_rust(name: str) -> None:

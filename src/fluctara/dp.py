@@ -34,8 +34,9 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_analytic_gaussian_sigma as _rust_analytic_gaussian_sigma,
     )
@@ -45,10 +46,23 @@ try:
     from fluctara_engine import (
         py_clip_l2 as _rust_clip_l2,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_analytic_gaussian_sigma as _rust_analytic_gaussian_sigma,
+        )
+        from fluctara_engine import (
+            py_clip_l1 as _rust_clip_l1,
+        )
+        from fluctara_engine import (
+            py_clip_l2 as _rust_clip_l2,
+        )
+    except ImportError:
+        _rust_analytic_gaussian_sigma = None
+        _rust_clip_l1 = None
+        _rust_clip_l2 = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_analytic_gaussian_sigma is not None
 
 __all__ = [
     "add_gaussian_noise",

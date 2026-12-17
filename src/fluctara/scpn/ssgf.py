@@ -14,6 +14,7 @@ stateful bridge with audio-parameter mapping.
 from __future__ import annotations
 
 from threading import RLock
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
@@ -35,12 +36,15 @@ from fluctara.scpn.ssgf_types import (
 )
 from fluctara.scpn.ssgf_types import SSGFStepLog as SSGFStepLog
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import RustSSGFEngine
+else:
+    try:
+        from fluctara_engine import RustSSGFEngine
+    except ImportError:
+        RustSSGFEngine = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustSSGFEngine is not None
 
 
 def _require_rust() -> None:

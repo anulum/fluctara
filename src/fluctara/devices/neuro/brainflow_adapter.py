@@ -51,7 +51,7 @@ from importlib.resources import files as resource_files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from fluctara.config import local_hardware_transports_enabled
@@ -72,13 +72,21 @@ from fluctara.devices.exg_montage import (
 )
 from fluctara.devices.frames import SignalChannel, SignalFrameFactory
 
-try:
+if TYPE_CHECKING:
     import brainflow.board_shim as board_shim
     from brainflow.board_shim import BoardIds, BoardShim, BrainFlowError, BrainFlowInputParams
+else:
+    try:
+        import brainflow.board_shim as board_shim
+        from brainflow.board_shim import BoardIds, BoardShim, BrainFlowError, BrainFlowInputParams
+    except ImportError:
+        board_shim = None
+        BoardIds = None
+        BoardShim = None
+        BrainFlowError = None
+        BrainFlowInputParams = None
 
-    HAS_BRAINFLOW = True
-except ImportError:
-    HAS_BRAINFLOW = False
+HAS_BRAINFLOW = board_shim is not None
 
 logger = logging.getLogger(__name__)
 

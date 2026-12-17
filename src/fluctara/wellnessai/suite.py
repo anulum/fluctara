@@ -35,7 +35,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import Session
 
@@ -48,25 +48,33 @@ from fluctara.wellness.fixed_weight_rules import (
 )
 from fluctara.wellness.self_ratings import rating_extrapolation, rating_trend
 
-MAX_POINTS_PER_ACCOUNT = 10_000
-"""Most recorded points kept per account; the oldest are dropped first."""
-
-
-class CrisisRiskNotScoredError(Exception):
-    """Crisis risk was requested; it is never scored."""
-
-
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_risk_level as _rust_risk_level,
     )
     from fluctara_engine import (
         py_risk_score as _rust_risk_score,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_risk_level as _rust_risk_level,
+        )
+        from fluctara_engine import (
+            py_risk_score as _rust_risk_score,
+        )
+    except ImportError:
+        _rust_risk_level = None
+        _rust_risk_score = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_risk_level is not None
+
+MAX_POINTS_PER_ACCOUNT = 10_000
+"""Most recorded points kept per account; the oldest are dropped first."""
+
+
+class CrisisRiskNotScoredError(Exception):
+    """Crisis risk was requested; it is never scored."""
 
 
 class PredictionType(StrEnum):

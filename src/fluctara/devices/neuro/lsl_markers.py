@@ -22,15 +22,8 @@ import math
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
-
-try:
-    import pylsl
-
-    HAS_PYLSL = True
-except ImportError, RuntimeError, OSError:
-    HAS_PYLSL = False
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.contracts.frames import (
@@ -54,6 +47,16 @@ from fluctara.devices.neuro.lsl_xml import (
     extract_lsl_stream_metadata,
     sanitise_lsl_text,
 )
+
+if TYPE_CHECKING:
+    import pylsl
+else:
+    try:
+        import pylsl
+    except ImportError, RuntimeError, OSError:
+        pylsl = None
+
+HAS_PYLSL = pylsl is not None
 
 MarkerEventSink = Callable[[EventFrame], None]
 LossSink = Callable[[str], None]

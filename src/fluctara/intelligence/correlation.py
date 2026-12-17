@@ -17,18 +17,28 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_lagged_correlation as _rust_lagged_corr,
     )
     from fluctara_engine import (
         py_pearson_r as _rust_pearson_r,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_lagged_correlation as _rust_lagged_corr,
+        )
+        from fluctara_engine import (
+            py_pearson_r as _rust_pearson_r,
+        )
+    except ImportError:
+        _rust_lagged_corr = None
+        _rust_pearson_r = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_lagged_corr is not None
 
 
 @dataclass

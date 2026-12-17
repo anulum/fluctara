@@ -46,7 +46,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
@@ -65,12 +65,15 @@ from fluctara.predictive.trends import (
     trend_summary,
 )
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_predict_linear as _rust_predict_linear
+else:
+    try:
+        from fluctara_engine import py_predict_linear as _rust_predict_linear
+    except ImportError:
+        _rust_predict_linear = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_predict_linear is not None
 
 router = APIRouter(prefix="/api/v3/health-analytics", tags=["health-analytics"])
 

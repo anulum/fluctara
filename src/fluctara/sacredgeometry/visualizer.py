@@ -26,23 +26,34 @@ import time
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from threading import Lock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.visualization.photosensitivity import (
     MAXIMUM_GENERAL_FLASH_HZ,
     safe_subharmonic_hz,
 )
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_flower_of_life as _rust_flower_of_life
     from fluctara_engine import py_metatron_cube as _rust_metatron_cube
     from fluctara_engine import py_thirteen_fold as _rust_thirteen_fold
     from fluctara_engine import py_torus as _rust_torus
     from fluctara_engine import py_visual_sync as _rust_visual_sync
+else:
+    try:
+        from fluctara_engine import py_flower_of_life as _rust_flower_of_life
+        from fluctara_engine import py_metatron_cube as _rust_metatron_cube
+        from fluctara_engine import py_thirteen_fold as _rust_thirteen_fold
+        from fluctara_engine import py_torus as _rust_torus
+        from fluctara_engine import py_visual_sync as _rust_visual_sync
+    except ImportError:
+        _rust_flower_of_life = None
+        _rust_metatron_cube = None
+        _rust_thirteen_fold = None
+        _rust_torus = None
+        _rust_visual_sync = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_flower_of_life is not None
 
 PHI = 1.6180339887498949
 THIRTEEN_FOLD_ANGLE = 2 * math.pi / 13

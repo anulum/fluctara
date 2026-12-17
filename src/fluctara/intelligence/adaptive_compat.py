@@ -31,16 +31,19 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.intelligence.adaptive import BayesianOptimizer, OptimizationGoal
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_score_session_record as _rust_score_record
+else:
+    try:
+        from fluctara_engine import py_score_session_record as _rust_score_record
+    except ImportError:
+        _rust_score_record = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_score_record is not None
 
 
 class ResponsePattern(StrEnum):

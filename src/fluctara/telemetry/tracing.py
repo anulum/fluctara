@@ -17,7 +17,7 @@ hand-written middleware rather than the beta auto-instrumentation package.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -25,16 +25,27 @@ from starlette.responses import Response
 
 from fluctara.telemetry.http_middleware import _route_label
 
-try:
+if TYPE_CHECKING:
     from opentelemetry import trace
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
+else:
+    try:
+        from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    except ImportError:
+        trace = None
+        OTLPSpanExporter = None
+        Resource = None
+        TracerProvider = None
+        BatchSpanProcessor = None
 
-    HAS_OTEL = True
-except ImportError:
-    HAS_OTEL = False
+HAS_OTEL = trace is not None
 
 #: Default logical service name attached to exported spans.
 DEFAULT_SERVICE_NAME = "fluctara"

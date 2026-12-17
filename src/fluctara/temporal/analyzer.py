@@ -20,17 +20,26 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_cross_correlate as _rust_cross_correlate
     from fluctara_engine import py_detect_cycles as _rust_detect_cycles
     from fluctara_engine import py_detect_trend as _rust_detect_trend
     from fluctara_engine import py_welch_psd as _rust_welch_psd
+else:
+    try:
+        from fluctara_engine import py_cross_correlate as _rust_cross_correlate
+        from fluctara_engine import py_detect_cycles as _rust_detect_cycles
+        from fluctara_engine import py_detect_trend as _rust_detect_trend
+        from fluctara_engine import py_welch_psd as _rust_welch_psd
+    except ImportError:
+        _rust_cross_correlate = None
+        _rust_detect_cycles = None
+        _rust_detect_trend = None
+        _rust_welch_psd = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_cross_correlate is not None
 
 HISTORICAL_EVENTS = [
     {

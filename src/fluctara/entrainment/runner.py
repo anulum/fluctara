@@ -14,17 +14,28 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fluctara_engine import _BrainwaveBand, _ProtocolSnapshot, _ProtocolSummary, _ProtocolTarget
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         RustProtocolRunner,
         py_brainwave_bands,
         py_classify_frequency,
         py_list_protocols,
     )
+else:
+    try:
+        from fluctara_engine import (
+            RustProtocolRunner,
+            py_brainwave_bands,
+            py_classify_frequency,
+            py_list_protocols,
+        )
+    except ImportError:
+        RustProtocolRunner = None
+        py_brainwave_bands = None
+        py_classify_frequency = None
+        py_list_protocols = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustProtocolRunner is not None
 
 
 def _require_rust(name: str) -> None:

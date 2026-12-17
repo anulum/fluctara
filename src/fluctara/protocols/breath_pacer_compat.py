@@ -31,12 +31,15 @@ if TYPE_CHECKING:
 
     from fluctara.protocols.breath_persistence import BreathResonanceStore, ResonanceSource
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_breath_cycle_phase as _rust_cycle_phase
+else:
+    try:
+        from fluctara_engine import py_breath_cycle_phase as _rust_cycle_phase
+    except ImportError:
+        _rust_cycle_phase = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_cycle_phase is not None
 
 RESONANCE_FREQ_MIN = 0.04
 RESONANCE_FREQ_MAX = 0.15

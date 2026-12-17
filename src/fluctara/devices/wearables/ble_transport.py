@@ -9,14 +9,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from bleak import BleakClient, BleakScanner
+else:
+    try:
+        from bleak import BleakClient, BleakScanner
+    except ImportError:
+        BleakClient = None
+        BleakScanner = None
 
-    HAS_BLEAK = True
-except ImportError:
-    HAS_BLEAK = False
+HAS_BLEAK = BleakClient is not None
 
 
 def _require_bleak() -> None:

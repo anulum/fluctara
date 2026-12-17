@@ -18,8 +18,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, fields
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_hrv_improvement as _rust_hrv,
     )
@@ -32,10 +33,27 @@ try:
     from fluctara_engine import (
         py_stress_reduction as _rust_stress,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_hrv_improvement as _rust_hrv,
+        )
+        from fluctara_engine import (
+            py_neural_efficiency as _rust_nei,
+        )
+        from fluctara_engine import (
+            py_score_effectiveness as _rust_score,
+        )
+        from fluctara_engine import (
+            py_stress_reduction as _rust_stress,
+        )
+    except ImportError:
+        _rust_hrv = None
+        _rust_nei = None
+        _rust_score = None
+        _rust_stress = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_hrv is not None
 
 
 @dataclass

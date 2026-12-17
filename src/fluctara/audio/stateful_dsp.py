@@ -33,18 +33,21 @@ from __future__ import annotations
 
 import math
 from abc import ABC, abstractmethod
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import numpy.typing as npt
 from scipy.signal import butter, lfilter, sosfilt
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import RustNoiseGenerator
+else:
+    try:
+        from fluctara_engine import RustNoiseGenerator
+    except ImportError:
+        RustNoiseGenerator = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustNoiseGenerator is not None
 
 #: Seed the compiled generator substitutes for zero, which xorshift cannot leave.
 ZERO_SEED_SUBSTITUTE = 0xDEAD_BEEF_CAFE_BABE

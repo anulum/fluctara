@@ -19,14 +19,17 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_estimate_half_life as _rust_half_life
+else:
+    try:
+        from fluctara_engine import py_estimate_half_life as _rust_half_life
+    except ImportError:
+        _rust_half_life = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_half_life is not None
 
 
 @dataclass

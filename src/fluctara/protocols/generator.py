@@ -14,17 +14,21 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import RustBinauralGenerator, RustIsochronicGenerator
+else:
+    try:
+        from fluctara_engine import RustBinauralGenerator, RustIsochronicGenerator
+    except ImportError:
+        RustBinauralGenerator = None
+        RustIsochronicGenerator = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustBinauralGenerator is not None
 
 
 class GammaProtocolType(StrEnum):

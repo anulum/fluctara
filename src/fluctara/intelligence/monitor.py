@@ -20,14 +20,17 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_trend_metrics as _rust_trend
+else:
+    try:
+        from fluctara_engine import py_trend_metrics as _rust_trend
+    except ImportError:
+        _rust_trend = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
-from typing import Any
+_HAS_RUST = _rust_trend is not None
 
 
 class AlertLevel(StrEnum):

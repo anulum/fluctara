@@ -16,17 +16,20 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean
-
-try:
-    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+else:
+    try:
+        from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+    except ImportError:
+        _rust_mean = None
+
+_HAS_RUST = _rust_mean is not None
 
 
 class AdaptiveSessionRefusal(ValueError):

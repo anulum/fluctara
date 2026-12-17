@@ -24,7 +24,7 @@ import math
 import struct
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -38,7 +38,7 @@ from fluctara.audio.lut_mixer import (
 )
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         RustBinauralGenerator,
         RustChaosEngine,
@@ -48,10 +48,27 @@ try:
         RustNoiseGenerator,
         RustSpatialProcessor,
     )
+else:
+    try:
+        from fluctara_engine import (
+            RustBinauralGenerator,
+            RustChaosEngine,
+            RustGenerativeEngine,
+            RustIsochronicGenerator,
+            RustMultiCarrierMixer,
+            RustNoiseGenerator,
+            RustSpatialProcessor,
+        )
+    except ImportError:
+        RustBinauralGenerator = None
+        RustChaosEngine = None
+        RustGenerativeEngine = None
+        RustIsochronicGenerator = None
+        RustMultiCarrierMixer = None
+        RustNoiseGenerator = None
+        RustSpatialProcessor = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = RustBinauralGenerator is not None
 
 NoiseColorName = Literal["white", "pink", "brown", "blue", "violet"]
 

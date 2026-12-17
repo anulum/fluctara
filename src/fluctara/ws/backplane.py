@@ -36,17 +36,20 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
-try:
-    from redis import asyncio as aioredis
-
-    HAS_REDIS = True
-except ImportError:
-    HAS_REDIS = False
-
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
     from fastapi import FastAPI
+
+if TYPE_CHECKING:
+    from redis import asyncio as aioredis
+else:
+    try:
+        from redis import asyncio as aioredis
+    except ImportError:
+        aioredis = None
+
+HAS_REDIS = aioredis is not None
 
 logger = logging.getLogger(__name__)
 

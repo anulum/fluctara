@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
@@ -34,12 +34,15 @@ from .catalogues import (
     _RISK_WEIGHTS,
 )
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_predict_linear as _rust_predict_linear
+else:
+    try:
+        from fluctara_engine import py_predict_linear as _rust_predict_linear
+    except ImportError:
+        _rust_predict_linear = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_predict_linear is not None
 
 _LOCK = RLock()
 _user_data: dict[str, list[dict[str, Any]]] = {}

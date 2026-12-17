@@ -20,9 +20,9 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_compute_streak as _rust_streak,
     )
@@ -38,10 +38,31 @@ try:
     from fluctara_engine import (
         py_std_dev as _rust_std_dev,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_compute_streak as _rust_streak,
+        )
+        from fluctara_engine import (
+            py_ewma as _rust_ewma,
+        )
+        from fluctara_engine import (
+            py_linear_predict as _rust_linear_predict,
+        )
+        from fluctara_engine import (
+            py_sma as _rust_sma,
+        )
+        from fluctara_engine import (
+            py_std_dev as _rust_std_dev,
+        )
+    except ImportError:
+        _rust_streak = None
+        _rust_ewma = None
+        _rust_linear_predict = None
+        _rust_sma = None
+        _rust_std_dev = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_streak is not None
 
 
 class MetricType(StrEnum):

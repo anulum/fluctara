@@ -16,15 +16,23 @@ import math
 import random
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_inv_distance_predict as _rust_idp
     from fluctara_engine import py_normalised_distance as _rust_dist
     from fluctara_engine import py_ucb_score as _rust_ucb
+else:
+    try:
+        from fluctara_engine import py_inv_distance_predict as _rust_idp
+        from fluctara_engine import py_normalised_distance as _rust_dist
+        from fluctara_engine import py_ucb_score as _rust_ucb
+    except ImportError:
+        _rust_idp = None
+        _rust_dist = None
+        _rust_ucb = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_idp is not None
 
 
 class OptimizationGoal(StrEnum):

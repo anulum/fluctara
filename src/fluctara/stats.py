@@ -25,8 +25,9 @@ Rust path: ``py_student_t_two_tailed_p``, ``py_student_t_sf``, ``py_f_sf``,
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_f_sf as _rust_f_sf,
     )
@@ -45,10 +46,35 @@ try:
     from fluctara_engine import (
         py_student_t_two_tailed_p as _rust_student_t_two_tailed_p,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_f_sf as _rust_f_sf,
+        )
+        from fluctara_engine import (
+            py_normal_cdf as _rust_normal_cdf,
+        )
+        from fluctara_engine import (
+            py_normal_ppf as _rust_normal_ppf,
+        )
+        from fluctara_engine import (
+            py_reg_inc_beta as _rust_reg_inc_beta,
+        )
+        from fluctara_engine import (
+            py_student_t_sf as _rust_student_t_sf,
+        )
+        from fluctara_engine import (
+            py_student_t_two_tailed_p as _rust_student_t_two_tailed_p,
+        )
+    except ImportError:
+        _rust_f_sf = None
+        _rust_normal_cdf = None
+        _rust_normal_ppf = None
+        _rust_reg_inc_beta = None
+        _rust_student_t_sf = None
+        _rust_student_t_two_tailed_p = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_f_sf is not None
 
 __all__ = [
     "f_sf",

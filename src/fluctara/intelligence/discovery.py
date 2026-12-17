@@ -32,15 +32,20 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_linear_slope as _rust_slope
     from fluctara_engine import py_pearson_r as _rust_pearson
+else:
+    try:
+        from fluctara_engine import py_linear_slope as _rust_slope
+        from fluctara_engine import py_pearson_r as _rust_pearson
+    except ImportError:
+        _rust_slope = None
+        _rust_pearson = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_slope is not None
 
 
 @dataclass

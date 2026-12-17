@@ -19,18 +19,22 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-
-try:
-    from fluctara_engine import py_contains_suspicious as _rust_suspicious
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+from typing import TYPE_CHECKING
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
+
+if TYPE_CHECKING:
+    from fluctara_engine import py_contains_suspicious as _rust_suspicious
+else:
+    try:
+        from fluctara_engine import py_contains_suspicious as _rust_suspicious
+    except ImportError:
+        _rust_suspicious = None
+
+_HAS_RUST = _rust_suspicious is not None
 
 MAX_BODY_BYTES = 1_048_576  # 1 MB
 

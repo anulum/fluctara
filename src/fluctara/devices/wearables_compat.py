@@ -46,6 +46,16 @@ from fluctara.webhooks.replay_store import (
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+if TYPE_CHECKING:
+    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+else:
+    try:
+        from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
+    except ImportError:
+        _rust_mean = None
+
+_HAS_RUST = _rust_mean is not None
+
 
 # Terra signs ``t=<unix seconds>,v1=<hex>`` and the payload ``f"{t}.{raw_body}"``.
 # https://docs.tryterra.co/destinations/webhooks.md (Manual verification, step 2–4).
@@ -108,14 +118,6 @@ def _iso(value: datetime) -> str:
 def _seed(*parts: str) -> int:
     digest = sha256("::".join(parts).encode("utf-8")).digest()
     return int.from_bytes(digest[:8], "big")
-
-
-try:
-    from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
 
 
 def _mean(values: list[float]) -> float:

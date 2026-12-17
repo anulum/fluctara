@@ -16,17 +16,20 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_detect_iaf as _rust_detect_iaf
+else:
+    try:
+        from fluctara_engine import py_detect_iaf as _rust_detect_iaf
+    except ImportError:
+        _rust_detect_iaf = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_detect_iaf is not None
 
 POPULATION_IAF = 10.0  # Hz — Klimesch 1999
 IAF_MIN, IAF_MAX = 7.5, 13.0

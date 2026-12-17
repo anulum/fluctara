@@ -19,17 +19,20 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_measure_pac as _rust_measure_pac
+else:
+    try:
+        from fluctara_engine import py_measure_pac as _rust_measure_pac
+    except ImportError:
+        _rust_measure_pac = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_measure_pac is not None
 
 
 class CouplingMode(StrEnum):

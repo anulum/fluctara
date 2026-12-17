@@ -27,7 +27,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import RLock
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,12 +39,15 @@ from fluctara.devices.provider_integration import (
     catalogue_requirement,
 )
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg
+else:
+    try:
+        from fluctara_engine import py_synthetic_eeg_signal as _rust_synth_eeg
+    except AttributeError, ImportError:
+        _rust_synth_eeg = None
 
-    _HAS_RUST = True
-except AttributeError, ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_synth_eeg is not None
 
 
 _BANDS: tuple[dict[str, Any], ...] = (

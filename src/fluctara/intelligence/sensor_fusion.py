@@ -16,13 +16,17 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_fuse_weighted as _rust_fuse
+else:
+    try:
+        from fluctara_engine import py_fuse_weighted as _rust_fuse
+    except ImportError:
+        _rust_fuse = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_fuse is not None
 
 # Device reliability priors (0-1), based on peer-reviewed validation studies
 _DEVICE_CONFIDENCE: dict[str, float] = {

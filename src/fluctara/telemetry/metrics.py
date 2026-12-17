@@ -24,9 +24,9 @@ from __future__ import annotations
 
 import math
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from prometheus_client import (
         CONTENT_TYPE_LATEST,
         CollectorRegistry,
@@ -35,10 +35,25 @@ try:
         Histogram,
         generate_latest,
     )
+else:
+    try:
+        from prometheus_client import (
+            CONTENT_TYPE_LATEST,
+            CollectorRegistry,
+            Counter,
+            Gauge,
+            Histogram,
+            generate_latest,
+        )
+    except ImportError:
+        CONTENT_TYPE_LATEST = None
+        CollectorRegistry = None
+        Counter = None
+        Gauge = None
+        Histogram = None
+        generate_latest = None
 
-    HAS_PROMETHEUS = True
-except ImportError:
-    HAS_PROMETHEUS = False
+HAS_PROMETHEUS = CONTENT_TYPE_LATEST is not None
 
 #: Metric names, kept as module constants so tests assert on one source.
 REQUESTS_TOTAL = "fluctara_http_requests_total"

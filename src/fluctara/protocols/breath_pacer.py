@@ -22,16 +22,19 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.protocols import breath_patterns
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
+else:
+    try:
+        from fluctara_engine import py_compute_hrv_coherence as _rust_hrv_coherence
+    except ImportError:
+        _rust_hrv_coherence = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_hrv_coherence is not None
 
 
 #: Total-power band, resonance-peak search band and peak half width, in hertz; the grid

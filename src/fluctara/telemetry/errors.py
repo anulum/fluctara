@@ -27,12 +27,15 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from sentry_sdk._types import DataCollectionUserOptions, Event
 
-try:
+if TYPE_CHECKING:
     import sentry_sdk
+else:
+    try:
+        import sentry_sdk
+    except ImportError:
+        sentry_sdk = None
 
-    HAS_SENTRY = True
-except ImportError:
-    HAS_SENTRY = False
+HAS_SENTRY = sentry_sdk is not None
 
 #: Errors only by default; request tracing lives in the OpenTelemetry subsystem.
 DEFAULT_TRACES_SAMPLE_RATE = 0.0

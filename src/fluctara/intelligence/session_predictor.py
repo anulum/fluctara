@@ -17,15 +17,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import py_gradient_update as _rust_grad
     from fluctara_engine import py_predict_linear as _rust_predict
+else:
+    try:
+        from fluctara_engine import py_gradient_update as _rust_grad
+        from fluctara_engine import py_predict_linear as _rust_predict
+    except ImportError:
+        _rust_grad = None
+        _rust_predict = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_grad is not None
 
 
 @dataclass

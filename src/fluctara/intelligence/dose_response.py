@@ -19,7 +19,7 @@ import math
 import time
 from collections.abc import Mapping
 from dataclasses import asdict
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara.intelligence.exposure_priors import (
     CarryoverDiagnostic,
@@ -31,6 +31,16 @@ from fluctara.intelligence.exposure_priors import (
     SessionExposure,
 )
 
+if TYPE_CHECKING:
+    from fluctara_engine import py_dose_effect as _rust_dose
+else:
+    try:
+        from fluctara_engine import py_dose_effect as _rust_dose
+    except ImportError:
+        _rust_dose = None
+
+_HAS_RUST = _rust_dose is not None
+
 __all__ = [
     "CarryoverDiagnostic",
     "CarryoverStatus",
@@ -41,13 +51,6 @@ __all__ = [
     "PriorUncertainty",
     "SessionExposure",
 ]
-
-try:
-    from fluctara_engine import py_dose_effect as _rust_dose
-
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
 
 
 def _stored_bounds(value: Mapping[str, Any]) -> tuple[float, float] | None:
