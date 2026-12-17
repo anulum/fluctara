@@ -12,22 +12,31 @@ from __future__ import annotations
 import hashlib
 import math
 import os
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 KernelBackend = Literal["auto", "python", "rust"]
 
-try:
-    if os.getenv("FLUCTARA_CAUSAL_KERNEL_BACKEND") == "python":
-        raise ImportError("Python causal kernels requested by process configuration")
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_causal_bounded_probability as _rust_probability,
     )
     from fluctara_engine import py_causal_deterministic_draw as _rust_draw
     from fluctara_engine import py_causal_wcls_constant_effect as _rust_wcls
+else:
+    try:
+        if os.getenv("FLUCTARA_CAUSAL_KERNEL_BACKEND") == "python":
+            raise ImportError("Python causal kernels requested by process configuration")
+        from fluctara_engine import (
+            py_causal_bounded_probability as _rust_probability,
+        )
+        from fluctara_engine import py_causal_deterministic_draw as _rust_draw
+        from fluctara_engine import py_causal_wcls_constant_effect as _rust_wcls
+    except ImportError:
+        _rust_probability = None
+        _rust_draw = None
+        _rust_wcls = None
 
-    _HAS_RUST = True
-except ImportError:
-    _HAS_RUST = False
+_HAS_RUST = _rust_probability is not None
 
 
 class KernelEstimate(NamedTuple):

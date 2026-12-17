@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import TypeAdapter
 
@@ -27,7 +27,7 @@ from fluctara.cymatics.contracts import (
 )
 from fluctara.cymatics.fields import FIELD_BUILDERS, FieldError, FieldPair
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         py_chladni_pattern as _rust_chladni,
     )
@@ -38,10 +38,26 @@ try:
     from fluctara_engine import (
         py_lissajous_pattern as _rust_lissajous,
     )
+else:
+    try:
+        from fluctara_engine import (
+            py_chladni_pattern as _rust_chladni,
+        )
+        from fluctara_engine import py_cymatics_model_version
+        from fluctara_engine import (
+            py_faraday_pattern as _rust_faraday,
+        )
+        from fluctara_engine import (
+            py_lissajous_pattern as _rust_lissajous,
+        )
+    except ImportError:
+        _rust_chladni = None
+        py_cymatics_model_version = None
+        _rust_faraday = None
+        _rust_lissajous = None
 
-    _HAS_RUST = py_cymatics_model_version() == MODEL_VERSION
-except ImportError:
-    _HAS_RUST = False
+# An engine built for another model version is treated as absent.
+_HAS_RUST = py_cymatics_model_version is not None and py_cymatics_model_version() == MODEL_VERSION
 
 
 class PatternType(StrEnum):

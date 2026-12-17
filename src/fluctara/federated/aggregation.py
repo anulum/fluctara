@@ -28,21 +28,30 @@ from __future__ import annotations
 import math
 import random
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fluctara import dp
 
-try:
+if TYPE_CHECKING:
     from fluctara_engine import (
         RustFederatedAggregator,
         RustProtocolWeights,
     )
+else:
+    try:
+        from fluctara_engine import (
+            RustFederatedAggregator,
+            RustProtocolWeights,
+        )
+    except ImportError:
+        RustFederatedAggregator = None
+        RustProtocolWeights = None
 
-    # API-version sentinel: the DP-calibrated aggregator ships together with
-    # this symbol; a wheel lacking it predates the four-argument constructor.
-    _HAS_RUST = hasattr(import_module("fluctara_engine"), "py_analytic_gaussian_sigma")
-except ImportError:
-    _HAS_RUST = False
+# API-version sentinel: the DP-calibrated aggregator ships together with
+# this symbol; a wheel lacking it predates the four-argument constructor.
+_HAS_RUST = RustFederatedAggregator is not None and hasattr(
+    import_module("fluctara_engine"), "py_analytic_gaussian_sigma"
+)
 
 __all__ = ["aggregate_protocol_updates"]
 
