@@ -12,7 +12,7 @@ Fluctara — Pyright as a second type checker
 
 - CI's mypy job now also runs Pyright 1.1.414 over `src/fluctara`, in standard mode, and preflight runs it too.
   - The configuration lives in `[tool.pyright]`.
-  - Pyright and the optional coherence auditor it resolves come from a new hash-locked set, `requirements-ci-pyright-py3.14.txt`.
+  - Pyright comes from a new hash-locked set, `requirements-ci-pyright-py3.14.txt`.
 - Getting to zero errors took 266 fixes. None changes behaviour, and no suppression comment was added:
   - Optional imports are declared for type checkers through `TYPE_CHECKING`: the engine, pylsl, Prometheus, OpenTelemetry, BrainFlow, Bleak, Sentry, Redis and others.
   - Protocol methods get stub bodies.

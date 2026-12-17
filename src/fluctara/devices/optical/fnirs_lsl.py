@@ -250,8 +250,8 @@ def capture_optical_lsl_chunk(
         while len(collected) < min_samples and time.monotonic() < deadline:
             remaining = max(0.01, min(pull_timeout_s, deadline - time.monotonic()))
             chunk, timestamps = inlet.pull_chunk(timeout=remaining)
-            if chunk is None or timestamps is None:
-                continue
+            # Without a destination buffer pylsl returns two lists; its annotation also allows None.
+            assert chunk is not None and timestamps is not None
             for row, ts in zip(chunk, timestamps, strict=True):
                 vals = tuple(float(v) for v in row)
                 raw_ts = float(ts)

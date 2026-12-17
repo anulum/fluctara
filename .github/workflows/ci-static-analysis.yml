@@ -142,9 +142,8 @@ jobs:
         # directory slices), plus the benchmark, example and validation
         # trees. Keep it whole; never loosen the config.
         run: mypy --strict src/fluctara/ tests benchmarks examples validation
-      - name: Install the optional modules Pyright resolves, and Pyright
-        # The HDF5 runtime goes in as the unit lanes install it; the Pyright set adds the
-        # optional coherence auditor's package and pins Pyright itself.
+      - name: Install the optional HDF5 runtime Pyright resolves, and Pyright
+        # The HDF5 runtime goes in as the unit lanes install it; the Pyright set pins Pyright.
         run: |
           pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt
           pip install --require-hashes -r requirements-ci-pyright-py3.14.txt

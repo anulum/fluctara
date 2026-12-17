@@ -29,6 +29,7 @@ import importlib.util
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from importlib import import_module
 from typing import Protocol
 
 import numpy as np
@@ -79,7 +80,8 @@ class _SpoCoherenceAuditor:
         epoch_seconds: float,
         fs: float,
     ) -> npt.NDArray[np.float64]:
-        from scpn_phase_orchestrator import monitor
+        # The optional auditor ships no typing and supports only Python < 3.14; import it by name.
+        monitor = import_module("scpn_phase_orchestrator.monitor")
 
         result = monitor.compute_weighted_kuramoto_r(
             np.ascontiguousarray(phases),
@@ -90,7 +92,8 @@ class _SpoCoherenceAuditor:
         return np.asarray(result, dtype=np.float64)
 
     def surrogate_pvalue(self, observed: float, surrogates: Sequence[float]) -> float:
-        from scpn_phase_orchestrator.evaluation import surrogate_rank_pvalue
+        evaluation = import_module("scpn_phase_orchestrator.evaluation")
+        surrogate_rank_pvalue = evaluation.surrogate_rank_pvalue
 
         return float(surrogate_rank_pvalue(observed, list(surrogates)))
 

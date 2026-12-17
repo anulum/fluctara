@@ -276,13 +276,6 @@ warn_unused_configs = true
 mypy_path = ["src", "fluctara-rs/crates/fluctara-python"]
 
 [[tool.mypy.overrides]]
-# scpn-phase-orchestrator is an optional dev/validation extra (not a shipped-runtime
-# dependency) and ships no type information; the coherence-audit adapter narrows its
-# results back to typed numpy arrays / floats at the boundary.
-module = ["scpn_phase_orchestrator.*"]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
 # h5py is an optional HDF5 runtime without a py.typed marker. The exporter
 # narrows its inputs and returns typed ExportResult values at the public edge.
 module = ["h5py"]
