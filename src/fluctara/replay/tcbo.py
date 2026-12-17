@@ -41,10 +41,12 @@ class TcboObserver(Protocol):
 
     def compute(self) -> float:
         """Compute ``p_h1`` for the current window."""
+        ...
 
     @property
     def is_conscious(self) -> bool:
         """Whether the latest ``p_h1`` crossed the consciousness threshold."""
+        ...
 
 
 class _RustTcboObserver:

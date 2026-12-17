@@ -41,15 +41,18 @@ class EegDsp(Protocol):
 
     def band_powers(self, window: list[float]) -> Mapping[str, object]:
         """Power per frequency band for a single window."""
+        ...
 
     def peak_frequency(self, window: list[float]) -> float | None:
         """Dominant frequency in hertz, or ``None`` if undefined."""
 
     def has_artifact(self, window: list[float]) -> bool:
         """Whether the window is flagged as an artifact."""
+        ...
 
     def phi(self, channels: list[list[float]]) -> float:
         """Integrated-information Φ_E over the fused channels."""
+        ...
 
 
 class _RustEegDsp:

@@ -54,27 +54,32 @@ class _Registry(Protocol):
         self, user_id: str, display_name: str, data_samples: int
     ) -> dict[str, Any]:
         """Register a participant, recording the registering account."""
+        ...
 
     def get_participant(self, pid: str) -> dict[str, Any] | None:
         """Return one participant of the shared roster, or ``None``."""
 
     def list_participants(self) -> list[dict[str, Any]]:
         """The full federation roster in registration order."""
+        ...
 
     def revoke_participant(self, pid: str) -> dict[str, Any] | None:
         """Mark a participant revoked. ``None`` when the id is unknown."""
 
     def active_participant_count(self) -> int:
         """Number of non-revoked participants across the federation."""
+        ...
 
     def create_experiment(self, name: str, min_participants: int) -> dict[str, Any]:
         """Create an experiment shell (no rounds, no participants yet)."""
+        ...
 
     def get_experiment(self, eid: str) -> dict[str, Any] | None:
         """Return one experiment, or ``None``."""
 
     def list_experiments(self) -> list[dict[str, Any]]:
         """All experiments in creation order."""
+        ...
 
     def join_experiment(self, eid: str, participant_id: str) -> dict[str, Any] | None:
         """Append a participant to an experiment's member list."""
@@ -95,6 +100,7 @@ class _Registry(Protocol):
 
     def rounds_by_ids(self, round_ids: list[str]) -> list[dict[str, Any]]:
         """The rounds among ``round_ids`` that exist, in the given order."""
+        ...
 
 
 router = APIRouter(prefix="/api/v1/federated", tags=["federated"])

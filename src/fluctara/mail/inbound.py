@@ -133,6 +133,7 @@ class IMAPIntake(Protocol):
 
     def poll(self) -> list[InboundMailIntakeResult]:
         """Poll the configured mailbox and ingest newly discovered messages."""
+        ...
 
 
 class IMAPMailboxAdapter(Protocol):
@@ -148,6 +149,7 @@ class IMAPMailboxAdapter(Protocol):
         is_ingested: Callable[[str], bool],
     ) -> list[InboundMailMessage]:
         """Fetch at most ``limit`` messages whose provider IDs are not yet ingested."""
+        ...
 
 
 class ConfiguredIMAPIntake:

@@ -51,6 +51,7 @@ class PolarNotificationFlow(Protocol):
         self, *, user: User, subscription: Subscription, session_id: str
     ) -> dict[str, Any]:
         """Queue the notice for an activated subscription."""
+        ...
 
     def queue_subscription_cancelled(
         self, *, user: User, subscription: Subscription, cancellation_id: str = ""
@@ -61,6 +62,7 @@ class PolarNotificationFlow(Protocol):
         self, *, user: User, subscription: Subscription, ended_at: str
     ) -> dict[str, Any]:
         """Queue the notice for a subscription whose paid access has ended."""
+        ...
 
     def queue_subscription_resumed(
         self, *, user: User, subscription: Subscription, resumed_at: str
@@ -79,6 +81,7 @@ class PolarNotificationFlow(Protocol):
         occurrence: str = "",
     ) -> dict[str, Any]:
         """Queue the notice for a past-due subscription."""
+        ...
 
     def queue_invoice_available(
         self,
@@ -91,6 +94,7 @@ class PolarNotificationFlow(Protocol):
         currency: str,
     ) -> dict[str, Any]:
         """Queue the notice for a paid order."""
+        ...
 
 
 class UserLookup(Protocol):

@@ -27,6 +27,7 @@ class _ResponseEngine(Protocol):
         self, system_prompt: str, user_message: str, biometric_context: str, /
     ) -> str:
         """Return the engine's reply to ``user_message`` under ``system_prompt``."""
+        ...
 
 
 class CoachingStyle(StrEnum):

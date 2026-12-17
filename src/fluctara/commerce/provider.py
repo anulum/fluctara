@@ -54,10 +54,12 @@ class CommerceProvider(Protocol):
     @property
     def environment(self) -> CheckoutEnvironment:
         """Return the immutable provider environment."""
+        ...
 
     @property
     def checkout_origin(self) -> str:
         """Return the validated checkout origin for recovered records."""
+        ...
 
     def create_checkout(
         self,
@@ -70,12 +72,15 @@ class CommerceProvider(Protocol):
         customer_email: str | None = None,
     ) -> Mapping[str, object]:
         """Create a checkout in the provider environment bound at construction."""
+        ...
 
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
         """Verify and minimise one provider delivery."""
+        ...
 
     def get_order(self, provider_order_id: str) -> ProviderEvent:
         """Load current provider order state for reconciliation."""
+        ...
 
 
 class PolarProvider:

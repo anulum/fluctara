@@ -146,6 +146,7 @@ class NativeSSGFEngine(Protocol):
         list[NativeStepLog]
             Native fifteen-field logs in execution order.
         """
+        ...
 
     def audio_mapping(self) -> SSGFAudioMapping:
         """Describe the current native audio projection.
@@ -155,6 +156,7 @@ class NativeSSGFEngine(Protocol):
         SSGFAudioMapping
             Seventeen native audio intent fields.
         """
+        ...
 
     def r_global(self) -> float:
         """Describe the native coherence read.
@@ -164,6 +166,7 @@ class NativeSSGFEngine(Protocol):
         float
             Dimensionless native order parameter.
         """
+        ...
 
     def step_count(self) -> int:
         """Describe the native cumulative cycle count.
@@ -173,6 +176,7 @@ class NativeSSGFEngine(Protocol):
         int
             Number of completed outer cycles.
         """
+        ...
 
     def active_cost_weights(self) -> SSGFL16Weights:
         """Describe the active cost weights and latest L16 lambda values.
@@ -182,6 +186,7 @@ class NativeSSGFEngine(Protocol):
         SSGFL16Weights
             Current adaptation flag, active C7/C8/C10 weights, and latest lambdas.
         """
+        ...
 
     def set_protected_mask(self, mask: list[bool]) -> None:
         """Configure the canonical n-node protected boundary mask.

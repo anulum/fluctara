@@ -67,6 +67,7 @@ class ProviderAdapter(Protocol):
 
     def fetch_page(self, access_token: str, cursor: str | None) -> SyncPage:
         """Fetch one page using only documented provider endpoints."""
+        ...
 
 
 @dataclass(frozen=True)

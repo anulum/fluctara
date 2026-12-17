@@ -199,6 +199,7 @@ class RightsAdapter(Protocol):
         job_id: str,
     ) -> AdapterResult:
         """Apply one idempotent rights operation for one subject."""
+        ...
 
 
 @dataclass(frozen=True)

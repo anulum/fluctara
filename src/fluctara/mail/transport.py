@@ -59,6 +59,7 @@ class MailTransport(Protocol):
 
     def deliver(self, message: Mapping[str, Any]) -> MailTransportResult:
         """Deliver a queued message and return provider metadata."""
+        ...
 
 
 class SMTPClient(Protocol):
@@ -66,21 +67,26 @@ class SMTPClient(Protocol):
 
     def __enter__(self) -> SMTPClient:
         """Enter the SMTP client context."""
+        ...
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         """Close the SMTP client context."""
 
     def ehlo(self) -> tuple[int, bytes]:
         """Send EHLO to the server."""
+        ...
 
     def starttls(self, *, context: ssl.SSLContext) -> tuple[int, bytes]:
         """Upgrade the connection with STARTTLS."""
+        ...
 
     def login(self, username: str, password: str) -> tuple[int, bytes]:
         """Authenticate to the SMTP provider."""
+        ...
 
     def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
         """Send an RFC 5322 message."""
+        ...
 
 
 class SMTPFactory(Protocol):
@@ -88,6 +94,7 @@ class SMTPFactory(Protocol):
 
     def __call__(self, host: str, port: int, *, timeout: float) -> SMTPClient:
         """Create an SMTP client for ``host`` and ``port``."""
+        ...
 
 
 class SinkMailTransport:

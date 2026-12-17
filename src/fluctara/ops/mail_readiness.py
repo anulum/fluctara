@@ -31,9 +31,11 @@ class DnsResolver(Protocol):
 
     def mx_records(self, domain: str) -> tuple[str, ...]:
         """Return MX hostnames for a domain."""
+        ...
 
     def txt_records(self, name: str) -> tuple[str, ...]:
         """Return TXT record values for a DNS name."""
+        ...
 
 
 class TlsProbe(Protocol):
@@ -41,9 +43,11 @@ class TlsProbe(Protocol):
 
     def smtp_starttls(self, host: str, port: int) -> str:
         """Verify SMTP STARTTLS and return TLS evidence text."""
+        ...
 
     def imap_tls(self, host: str, port: int) -> str:
         """Verify IMAP TLS and return TLS evidence text."""
+        ...
 
 
 @dataclass(frozen=True)

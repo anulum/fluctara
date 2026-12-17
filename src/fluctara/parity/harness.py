@@ -30,6 +30,7 @@ class _Response(Protocol):
     @property
     def text(self) -> str:
         """Return the decoded response when the body is not JSON."""
+        ...
 
     def json(self) -> Any:
         """Decode the response body or raise ValueError."""
@@ -40,6 +41,7 @@ class _Client(Protocol):
 
     def request(self, method: str, url: str, *, json: object) -> _Response:
         """Send one request and return its status and content."""
+        ...
 
 
 @dataclass(frozen=True)

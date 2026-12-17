@@ -112,6 +112,7 @@ class _ProtocolSessionStore(Protocol):
 
     def get_protocol_info(self, protocol_type: str) -> dict[str, Any]:
         """Return metadata for a built-in protocol type."""
+        ...
 
     def start_session(
         self,
@@ -120,12 +121,14 @@ class _ProtocolSessionStore(Protocol):
         owner: str | None = None,
     ) -> dict[str, Any]:
         """Create and persist a protocol session owned by ``owner``."""
+        ...
 
     def stop_session(self, session_id: str, owner: str | None = None) -> dict[str, Any] | None:
         """Stop ``owner``'s protocol session, or return ``None`` if absent."""
 
     def list_sessions(self, limit: int = 20, owner: str | None = None) -> list[dict[str, Any]]:
         """List up to ``limit`` protocol sessions owned by ``owner``."""
+        ...
 
 
 class _TemplateSessions(Protocol):
@@ -133,15 +136,19 @@ class _TemplateSessions(Protocol):
 
     def start(self, protocol_id: str, user_id: str) -> dict[str, Any]:
         """Start and persist a template session for ``user_id``."""
+        ...
 
     def get(self, session_id: str, owner: str) -> dict[str, Any]:
         """Return ``owner``'s template session."""
+        ...
 
     def advance(self, session_id: str, owner: str) -> dict[str, Any]:
         """Advance ``owner``'s template session to its next phase."""
+        ...
 
     def stop(self, session_id: str, owner: str) -> dict[str, Any]:
         """Stop ``owner``'s template session."""
+        ...
 
 
 def _engine(db: Session = Depends(get_db)) -> _ProtocolSessionStore:

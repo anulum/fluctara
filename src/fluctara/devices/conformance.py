@@ -55,22 +55,28 @@ class ConformanceAdapter(Protocol):
     @property
     def adapter_id(self) -> str:
         """Return the stable vendor-neutral adapter identifier."""
+        ...
 
     @property
     def adapter_version(self) -> str:
         """Return the implementation version under test."""
+        ...
 
     def capability_descriptor(self) -> CapabilityDescriptor:
         """Return the exact observed replay capability descriptor."""
+        ...
 
     def signal_frames(self) -> Iterable[SignalFrame]:
         """Yield canonical sensor frames, or no frames for actuator-only adapters."""
+        ...
 
     def lifecycle_events(self) -> Iterable[DiscoveryEvent]:
         """Yield monotonic permission, disconnect and reconnect events."""
+        ...
 
     def delivery_receipts(self) -> Iterable[DeliveryReceipt]:
         """Yield canonical actuator delivery evidence, or no receipts for sensors."""
+        ...
 
 
 def suite_from_adapter(

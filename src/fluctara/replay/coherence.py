@@ -61,9 +61,11 @@ class CoherenceAuditor(Protocol):
         fs: float,
     ) -> npt.NDArray[np.float64]:
         """Weighted Kuramoto order parameter ``R`` per epoch, in ``[0, 1]``."""
+        ...
 
     def surrogate_pvalue(self, observed: float, surrogates: Sequence[float]) -> float:
         """Rank ``p`` of ``observed`` against the ``surrogates`` null, in ``[0, 1]``."""
+        ...
 
 
 class _SpoCoherenceAuditor:

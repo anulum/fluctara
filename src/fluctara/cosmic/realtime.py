@@ -423,6 +423,7 @@ class ObservationSource(Protocol):
 
     def get_observation(self) -> SpaceWeatherObservation:
         """Return the current measured observation, or one that states why there is none."""
+        ...
 
 
 def _iso(epoch: float) -> str:
