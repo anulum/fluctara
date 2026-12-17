@@ -87,6 +87,8 @@ pub mod spatial;
 pub mod stateful_synth;
 /// Bounded phase and seeded-noise kernels matching the Studio player's worklets.
 pub mod studio_stream;
+/// Primary-source vibroacoustic transducer calibration profiles, ISO vibration-dose tracking, and bone-conduction routing.
+pub mod tactile_profiles;
 /// Deterministic Neo-Riemannian 5-limit Just-Intonation Tonnetz procedural harmony engine.
 pub mod tonnetz_harmony;
 /// Microtonal cultural and mathematical tuning lattices.
@@ -187,6 +189,21 @@ pub use studio_stream::{
     DEFAULT_STUDIO_NOISE_RAMP_FRAMES, LinearParameterRamp, MAX_STUDIO_BLOCK_FRAMES,
     STUDIO_PARAMETER_RAMP_SECONDS, StudioNoiseStream, StudioStreamError, StudioTonalConfig,
     StudioTonalStream, studio_parameter_ramp_frames,
+};
+pub use tactile_profiles::{
+    BoneConductionRouteConfig, DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS,
+    DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS, FourChannelAirBoneOutput, ISO_2631_CALIBRATED_AUTHORITY,
+    ISO_2631_EAV_A8_M_S2, ISO_2631_EAV_VDV_M_S175, ISO_2631_ELV_A8_M_S2, ISO_2631_ELV_VDV_M_S175,
+    ISO_2631_PROXY_AUTHORITY, ISO_5349_CALIBRATED_AUTHORITY, ISO_5349_EAV_A8_M_S2,
+    ISO_5349_ELV_A8_M_S2, ISO_5349_PROXY_AUTHORITY, MAX_BONE_CONDUCTION_DELAY_MS,
+    MAX_TACTILE_SAMPLE_RATE_HZ, MIN_BONE_CONDUCTION_TRIM_DB, MIN_TACTILE_SAMPLE_RATE_HZ,
+    ProvenanceScalar, RESONANCE_DAMPING_GAIN_DB, RESONANCE_DAMPING_Q, ShokzBoneConductionRouter,
+    SomaticScreenConfirmation, TACTILE_CEILING_DBFS, TACTILE_CEILING_GAIN, TACTILE_MAX_HZ,
+    TACTILE_MIN_HZ, TactileProfileShaper, TactileTransducerId, TactileTransducerProfile,
+    ValueProvenance, VibrationDoseConfig, VibrationDoseSnapshot, VibrationDoseStatus,
+    VibrationDoseTracker, VibrationWeighting, all_tactile_transducer_profiles,
+    all_tactile_transducer_profiles_json, apply_tactile_ceiling_f32, compute_monotonic_dose_taper,
+    tactile_transducer_profile, tactile_transducer_profile_json,
 };
 pub use tonnetz_harmony::{
     CANONICAL_5LIMIT_RATIOS, MAX_CHORD_DURATION_S, MAX_TONNETZ_ANCHOR_HZ, MAX_TONNETZ_BEAT_HZ,

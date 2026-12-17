@@ -66,6 +66,9 @@ __all__ = [
     "py_tuning_lattice_cents",
     "py_tuning_lattice_frequency_hz",
     "py_limit_stereo_true_peak",
+    "py_list_tactile_profiles_json",
+    "py_get_tactile_profile_json",
+    "py_iso_vibration_weighting_magnitude",
     "RustTonnetzHarmonyEngine",
     "py_tonnetz_unanchored_comma_drift_cents",
     "RustStudioTonalStream",
@@ -196,6 +199,8 @@ __all__ = [
     "py_faraday_pattern",
     "py_lissajous_pattern",
     "RustAcousticDoseTracker",
+    "RustTactileProfileShaper",
+    "RustShokzBoneConductionRouter",
     "py_velvet_pink_carrier",
     "py_harmonic_triad_carrier",
     "py_normalise_lufs_dbtp",
@@ -1236,6 +1241,25 @@ class RustSessionStateMachine:
     def state(self) -> str: ...
 
 @final
+class RustShokzBoneConductionRouter:
+    def __new__(
+        cls,
+        sample_rate_hz: int = 48000,
+        bone_delay_ms: float = 0.0,
+        bone_trim_db: float = 0.0,
+        invert_bone_polarity: bool = False,
+    ) -> Self: ...
+    def set_safety_scale(self, scale: float) -> None: ...
+    def process_four_channel(
+        self,
+        air_l: Sequence[float],
+        air_r: Sequence[float],
+        bone_l: Sequence[float],
+        bone_r: Sequence[float],
+    ) -> tuple[list[float], list[float], list[float], list[float]]: ...
+    def reset(self) -> None: ...
+
+@final
 class RustSleepCueGate:
     def __new__(
         cls,
@@ -1466,6 +1490,30 @@ class RustTCBOObserver:
     def s_h1(self) -> float: ...
 
 @final
+class RustTactileProfileShaper:
+    def __new__(
+        cls,
+        profile_id: str,
+        sample_rate_hz: int = 48000,
+        no_pacemaker_or_implant: bool = False,
+        no_acute_thrombosis: bool = False,
+        not_pregnant: bool = False,
+        intact_contact_skin: bool = False,
+    ) -> Self: ...
+    def configure_dose(
+        self,
+        calibration_m_s2_per_fs: float | None = None,
+        proxy_eav_a8_fs: float | None = None,
+        proxy_elv_a8_fs: float | None = None,
+    ) -> None: ...
+    def set_user_level(self, level: float) -> None: ...
+    def set_safety_scale(self, scale: float) -> None: ...
+    def effective_gain_linear(self) -> float: ...
+    def process_block(self, input: Sequence[float]) -> list[float]: ...
+    def dose_snapshot_json(self) -> str: ...
+    def reset(self) -> None: ...
+
+@final
 class RustTonnetzHarmonyEngine:
     def __new__(
         cls,
@@ -1684,6 +1732,7 @@ def py_generate_soundscape(
 def py_generate_synthetic_room_ir(
     preset: str, sample_rate_hz: int = 48000, duration_s: float = 1.0
 ) -> tuple[list[float], list[float]]: ...
+def py_get_tactile_profile_json(profile_id: str) -> str: ...
 def py_gradient_update(
     weights: Sequence[float], features: Sequence[float], error: float, alpha: float
 ) -> list[float]: ...
@@ -1705,6 +1754,9 @@ def py_inv_distance_predict(observations: Sequence[tuple[float, float]]) -> tupl
 def py_julian_day(
     year: int, month: int, day: int, hour: int, minute: int, second: int
 ) -> float: ...
+def py_iso_vibration_weighting_magnitude(
+    weighting: str, sample_rate_hz: int, freq_hz: float
+) -> float: ...
 def py_lagged_correlation(
     x: Sequence[float], y: Sequence[float], max_lag: int = 7
 ) -> list[tuple[int, float]]: ...
@@ -1722,6 +1774,7 @@ def py_lissajous_pattern(
     freq_x: float, freq_y: float, phase: float, n_points: int
 ) -> list[tuple[float, float]]: ...
 def py_list_protocols() -> list[_ProtocolSummary]: ...
+def py_list_tactile_profiles_json() -> str: ...
 def py_map_metatron_xr(radius: float) -> list[_MetatronNode]: ...
 def py_measure_ebu_mode(channels: Sequence[Sequence[float]], sample_rate_hz: int) -> str: ...
 def py_measure_pac(

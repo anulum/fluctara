@@ -523,6 +523,30 @@ export class WasmSensorProjector {
 }
 
 /**
+ * Browser-facing WebAssembly wrapper for [`ShokzBoneConductionRouter`].
+ */
+export class WasmShokzBoneConductionRouter {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Construct a validated air+bone phase router at `sample_rate_hz`.
+     */
+    constructor(sample_rate_hz: number, bone_delay_ms: number, bone_trim_db: number, invert_bone_polarity: boolean);
+    /**
+     * Route stereo air and stereo bone buffers into 4-channel interleaved `Float32Array` (`[aL, aR, bL, bR, ...]`).
+     */
+    process_four_channel_interleaved(air_l: Float32Array, air_r: Float32Array, bone_l: Float32Array, bone_r: Float32Array): Float32Array;
+    /**
+     * Reset fractional delay-line histories to zero.
+     */
+    reset(): void;
+    /**
+     * Set the single physiological-safety scale factor in `[0.0, 1.0]` for the bone stem.
+     */
+    set_safety_scale(scale: number): void;
+}
+
+/**
  * Lean numeric-ABI `wasm-bindgen` wrapper around [`SleepCueGate`].
  *
  * Telemetry snapshots are returned as a 10-element `Float64Array`:
@@ -664,6 +688,54 @@ export class WasmSymmetricDcBlocker {
      * Reset left and right filter memory symmetrically to zero.
      */
     reset(): void;
+}
+
+/**
+ * Browser-facing WebAssembly wrapper for [`TactileProfileShaper`].
+ *
+ * Runs the identical pure-Rust `libm` `[25, 80] Hz` crossover, optional passive
+ * in-band resonance damping notch, single physiological-safety scale point,
+ * ISO 2631-1 / ISO 5349-1 vibration-dose tracker, and hard `-12 dBFS` ceiling
+ * as native `fluctara-audio`, preserving bit-exact IEEE-754 parity across targets.
+ */
+export class WasmTactileProfileShaper {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Configure optional accelerometer sensitivity and uncalibrated digital proxy taper bounds.
+     */
+    configure_dose(calibration_m_s2_per_fs?: number | null, proxy_eav_a8_fs?: number | null, proxy_elv_a8_fs?: number | null): void;
+    /**
+     * Return the current cumulative ISO vibration-dose snapshot as a canonical JSON string.
+     */
+    dose_snapshot_json(): string;
+    /**
+     * Return the current effective pre-ceiling linear scale (`<= TACTILE_CEILING_GAIN`).
+     */
+    effective_gain_linear(): number;
+    /**
+     * Construct a somatic-screen-gated tactile shaper for `profile_id` at `sample_rate_hz`.
+     *
+     * Fails closed if any of the four somatic screening checks is `false` or `profile_id`
+     * is unknown.
+     */
+    constructor(profile_id: string, sample_rate_hz: number, no_pacemaker_or_implant: boolean, no_acute_thrombosis: boolean, not_pregnant: boolean, intact_contact_skin: boolean);
+    /**
+     * Process a mono input block and return the bounded tactile samples as a `Float32Array`.
+     */
+    process_block(input: Float32Array): Float32Array;
+    /**
+     * Reset crossover filters, resonance notch, and vibration-dose accumulators.
+     */
+    reset(): void;
+    /**
+     * Set the single physiological-safety supervisor scale factor in `[0.0, 1.0]`.
+     */
+    set_safety_scale(scale: number): void;
+    /**
+     * Set the listener's relative tactile level in `[0.0, 1.0]`.
+     */
+    set_user_level(level: number): void;
 }
 
 /**
@@ -1063,6 +1135,11 @@ export function vocal_worklet_telemetry_ptr(handle: number): number;
 export function wasm_analyze_vocal_toning_frame(samples: Float64Array, sample_rate_hz: number, target_hz: number, lock_tolerance_cents: number): Float64Array;
 
 /**
+ * Return the canonical JSON list of all primary-source tactile transducer calibration profiles.
+ */
+export function wasm_tactile_profiles_json(): string;
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  */
 export function wasm_tuning_lattice_frequency_hz(lattice: string, anchor_hz: number, degree: number): number;
@@ -1082,11 +1159,13 @@ export interface InitOutput {
     readonly __wbg_wasmmonauralbeatgenerator_free: (a: number, b: number) => void;
     readonly __wbg_wasmpartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsensorprojector_free: (a: number, b: number) => void;
+    readonly __wbg_wasmshokzboneconductionrouter_free: (a: number, b: number) => void;
     readonly __wbg_wasmsleepcuegate_free: (a: number, b: number) => void;
     readonly __wbg_wasmspatialamprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmsspeforecaster_free: (a: number, b: number) => void;
     readonly __wbg_wasmstereopartitionedconvolver_free: (a: number, b: number) => void;
     readonly __wbg_wasmsymmetricdcblocker_free: (a: number, b: number) => void;
+    readonly __wbg_wasmtactileprofileshaper_free: (a: number, b: number) => void;
     readonly __wbg_wasmtonnetzharmonyengine_free: (a: number, b: number) => void;
     readonly __wbg_wasmvirtualbassprocessor_free: (a: number, b: number) => void;
     readonly __wbg_wasmvocaltoningtracker_free: (a: number, b: number) => void;
@@ -1139,6 +1218,7 @@ export interface InitOutput {
     readonly vocal_worklet_telemetry_len: () => number;
     readonly vocal_worklet_telemetry_ptr: (a: number) => number;
     readonly wasm_analyze_vocal_toning_frame: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly wasm_tactile_profiles_json: (a: number) => void;
     readonly wasm_tuning_lattice_frequency_hz: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly wasmartifactpipeline_active_mains_hz: (a: number) => number;
     readonly wasmartifactpipeline_active_mode: (a: number, b: number) => void;
@@ -1231,6 +1311,10 @@ export interface InitOutput {
     readonly wasmsensorprojector_new: () => number;
     readonly wasmsensorprojector_reset: (a: number) => void;
     readonly wasmsensorprojector_unplug_stream: (a: number, b: number, c: number, d: number) => void;
+    readonly wasmshokzboneconductionrouter_new: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmshokzboneconductionrouter_process_four_channel_interleaved: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly wasmshokzboneconductionrouter_reset: (a: number) => void;
+    readonly wasmshokzboneconductionrouter_set_safety_scale: (a: number, b: number) => void;
     readonly wasmsleepcuegate_cues_admitted: (a: number) => number;
     readonly wasmsleepcuegate_new: (a: number, b: number, c: number) => void;
     readonly wasmsleepcuegate_observe_imu_motion: (a: number, b: number) => number;
@@ -1255,6 +1339,14 @@ export interface InitOutput {
     readonly wasmsymmetricdcblocker_new: (a: number, b: number, c: number) => void;
     readonly wasmsymmetricdcblocker_process_interleaved: (a: number, b: number, c: number, d: number) => void;
     readonly wasmsymmetricdcblocker_reset: (a: number) => void;
+    readonly wasmtactileprofileshaper_configure_dose: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmtactileprofileshaper_dose_snapshot_json: (a: number, b: number) => void;
+    readonly wasmtactileprofileshaper_effective_gain_linear: (a: number) => number;
+    readonly wasmtactileprofileshaper_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly wasmtactileprofileshaper_process_block: (a: number, b: number, c: number) => number;
+    readonly wasmtactileprofileshaper_reset: (a: number) => void;
+    readonly wasmtactileprofileshaper_set_safety_scale: (a: number, b: number) => void;
+    readonly wasmtactileprofileshaper_set_user_level: (a: number, b: number) => void;
     readonly wasmtonnetzharmonyengine_apply_transform_code: (a: number, b: number, c: number) => void;
     readonly wasmtonnetzharmonyengine_configure_dynamics: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly wasmtonnetzharmonyengine_new: (a: number, b: number, c: number, d: bigint, e: number, f: number, g: number) => void;

@@ -655,3 +655,615 @@ def canonical_contract_json(contract: ActuationContract) -> str:
         separators=(",", ":"),
         allow_nan=False,
     )
+
+
+TACTILE_PROFILE_SCHEMA_V1: Literal["fluctara.tactile-profile.v1"] = "fluctara.tactile-profile.v1"
+TACTILE_MIN_HZ = 25.0
+TACTILE_MAX_HZ = 80.0
+TACTILE_CEILING_DBFS = -12.0
+TACTILE_CEILING_GAIN = 10.0 ** (TACTILE_CEILING_DBFS / 20.0)
+RESONANCE_DAMPING_GAIN_DB = -3.0
+RESONANCE_DAMPING_Q = 2.0
+ISO_2631_EAV_A8_M_S2 = 0.5
+ISO_2631_ELV_A8_M_S2 = 1.15
+ISO_2631_EAV_VDV_M_S175 = 9.1
+ISO_2631_ELV_VDV_M_S175 = 21.0
+ISO_5349_EAV_A8_M_S2 = 2.5
+ISO_5349_ELV_A8_M_S2 = 5.0
+MAX_BONE_CONDUCTION_DELAY_MS = 20.0
+MIN_BONE_CONDUCTION_TRIM_DB = -24.0
+TACTILE_MODALITIES_V1 = frozenset(
+    {"tactile_local", "vibration_whole_body", "vibration_hand_arm", "audio_bone"}
+)
+
+_SOURCE_UNPUBLISHED = "unpublished_by_manufacturer"
+_SOURCE_FLUCTARA_SAFETY = (
+    "Fluctara published safety envelope (25–80 Hz passband, -12 dBFS hard ceiling)"
+)
+_SOURCE_WOOJER_STRAP_4 = "Woojer official technical specifications (woojer.com, Strap 4)"
+_SOURCE_WOOJER_VEST_4 = "Woojer official technical specifications (woojer.com, Vest 4)"
+_SOURCE_WOOJER_MAT = "Woojer official technical specifications (woojer.com, Woojer Mat)"
+_SOURCE_SUBPAC_X1 = "SUBPAC official technical specifications (subpac.com, X1)"
+_SOURCE_DAYTON_BST1 = (
+    "Dayton Audio BST-1 official datasheet (daytonaudio.com, High Power Pro Tactile Bass Shaker)"
+)
+_SOURCE_DAYTON_TT25_8 = (
+    "Dayton Audio TT25-8 official datasheet"
+    " (daytonaudio.com, Puck Tactile Transducer Mini Bass Shaker 8 Ohm)"
+)
+_SOURCE_DAYTON_TT25_16 = (
+    "Dayton Audio TT25-16 official datasheet"
+    " (daytonaudio.com, Puck Tactile Transducer Mini Bass Shaker 16 Ohm)"
+)
+_SOURCE_CLARK_TST209 = "Clark Synthesis TST209 official specification sheet (clarksynthesis.com)"
+_SOURCE_CLARK_TST239 = (
+    "Clark Synthesis TST239 Silver official specification sheet (clarksynthesis.com)"
+)
+_SOURCE_CLARK_TST429 = (
+    "Clark Synthesis TST429 Platinum official specification sheet (clarksynthesis.com)"
+)
+_SOURCE_BUTTKICKER_LFE = (
+    "ButtKicker LFE official product manual and specifications (thebuttkicker.com)"
+)
+_SOURCE_BUTTKICKER_MINI_LFE = (
+    "ButtKicker Mini LFE official technical specifications (thebuttkicker.com)"
+)
+_SOURCE_BUTTKICKER_GAMER_PLUS = (
+    "ButtKicker Gamer PLUS official technical specifications (thebuttkicker.com)"
+)
+_SOURCE_SENSIKS_POD = (
+    "Sensiks Sensory Reality Pod official documentation"
+    " (sensiks.com; electroacoustic parameters unpublished)"
+)
+_SOURCE_RAZER_FREYJA = (
+    "Razer Freyja HD Haptic Gaming Cushion official technical specifications (razer.com)"
+)
+_SOURCE_SHOKZ_OPENRUN_PRO_2 = (
+    "Shokz OpenRun Pro 2 official technical specifications"
+    " (shokz.com, DualPitch bone + air conduction)"
+)
+
+
+class SpecProvenance(StrEnum):
+    """Provenance classification for a transducer hardware specification scalar."""
+
+    MANUFACTURER_PUBLISHED = "manufacturer_published"
+    NORMATIVE_STANDARD = "normative_standard"
+    FLUCTARA_SAFETY_ENVELOPE = "fluctara_safety_envelope"
+    UNKNOWN = "unknown"
+
+
+class VibrationWeighting(StrEnum):
+    """Normative human-vibration frequency-weighting curve identifier."""
+
+    ISO_2631_WK = "iso_2631_wk"
+    ISO_2631_WD = "iso_2631_wd"
+    ISO_5349_WH = "iso_5349_wh"
+
+
+class ProvenanceScalarSpec(BaseModel):
+    """Hardware specification value paired with explicit provenance and primary source."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    value: float | None = None
+    unit: Identifier
+    provenance: SpecProvenance
+    source: Annotated[str, Field(min_length=1, max_length=256)]
+
+    @model_validator(mode="after")
+    def _validate_provenance(self) -> ProvenanceScalarSpec:
+        if self.provenance is SpecProvenance.UNKNOWN:
+            if self.value is not None or self.source != _SOURCE_UNPUBLISHED:
+                raise ValueError("unknown provenance requires value=None and unpublished source")
+            return self
+        if self.value is None or not math.isfinite(self.value):
+            raise ValueError("published provenance requires a finite numeric value")
+        if self.source == _SOURCE_UNPUBLISHED:
+            raise ValueError("published provenance requires an explicit primary source")
+        return self
+
+
+class SomaticScreenAttestation(BaseModel):
+    """Four-item per-session somatic contraindication screen (never persisted)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    no_pacemaker_or_implant: bool = False
+    no_acute_thrombosis: bool = False
+    not_pregnant: bool = False
+    intact_contact_skin: bool = False
+
+    def is_complete(self) -> bool:
+        """Return ``True`` only when all four somatic contraindication checks are confirmed."""
+        return (
+            self.no_pacemaker_or_implant
+            and self.no_acute_thrombosis
+            and self.not_pregnant
+            and self.intact_contact_skin
+        )
+
+    def require_complete(self) -> None:
+        """Raise ``ValueError`` if any of the four somatic screening checks is unconfirmed."""
+        if not self.is_complete():
+            raise ValueError("all four somatic contraindication screening checks must be confirmed")
+
+
+class VibrationDoseEnvelopeSpec(BaseModel):
+    """Normative ISO 2631-1 / ISO 5349-1 vibration-dose envelope bound to one transducer."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    weighting: VibrationWeighting
+    eav_a8_m_s2: float
+    elv_a8_m_s2: float
+    calibration_m_s2_per_fs: float | None = None
+
+    @model_validator(mode="after")
+    def _validate_envelope(self) -> VibrationDoseEnvelopeSpec:
+        if (
+            not math.isfinite(self.eav_a8_m_s2)
+            or not math.isfinite(self.elv_a8_m_s2)
+            or self.eav_a8_m_s2 <= 0.0
+            or self.elv_a8_m_s2 <= self.eav_a8_m_s2
+        ):
+            raise ValueError("vibration dose envelope requires 0 < eav_a8_m_s2 < elv_a8_m_s2")
+        normative_elv = (
+            ISO_5349_ELV_A8_M_S2
+            if self.weighting is VibrationWeighting.ISO_5349_WH
+            else ISO_2631_ELV_A8_M_S2
+        )
+        if self.elv_a8_m_s2 > normative_elv:
+            raise ValueError("elv_a8_m_s2 cannot exceed normative EU Directive 2002/44/EC ELV")
+        if self.calibration_m_s2_per_fs is not None and (
+            not math.isfinite(self.calibration_m_s2_per_fs) or self.calibration_m_s2_per_fs <= 0.0
+        ):
+            raise ValueError("calibration_m_s2_per_fs must be finite and positive when supplied")
+        return self
+
+
+class BoneConductionRouteSpec(BaseModel):
+    """Air+bone phase-alignment routing contract over strictly disjoint channel pairs."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    air_channels: tuple[int, int] = (0, 1)
+    bone_channels: tuple[int, int] = (2, 3)
+    bone_delay_ms: float = 0.0
+    bone_trim_db: float = 0.0
+    invert_bone_polarity: bool = False
+    delay_certainty: LimitCertainty = LimitCertainty.UNKNOWN
+
+    @model_validator(mode="after")
+    def _validate_route(self) -> BoneConductionRouteSpec:
+        air_set = set(self.air_channels)
+        bone_set = set(self.bone_channels)
+        if (
+            len(air_set) != 2
+            or len(bone_set) != 2
+            or min(air_set | bone_set) < 0
+            or air_set & bone_set
+        ):
+            raise ValueError("air_channels and bone_channels must be non-negative disjoint pairs")
+        if (
+            not math.isfinite(self.bone_delay_ms)
+            or self.bone_delay_ms < 0.0
+            or self.bone_delay_ms > MAX_BONE_CONDUCTION_DELAY_MS
+        ):
+            raise ValueError("bone_delay_ms must lie within [0.0, 20.0]")
+        if (
+            not math.isfinite(self.bone_trim_db)
+            or self.bone_trim_db > 0.0
+            or self.bone_trim_db < MIN_BONE_CONDUCTION_TRIM_DB
+        ):
+            raise ValueError("bone_trim_db must lie within [-24.0, 0.0]")
+        return self
+
+
+class TactileTransducerProfileSpec(BaseModel):
+    """Validated primary-source vibroacoustic transducer calibration profile contract."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_id: Literal["fluctara.tactile-profile.v1"] = Field(
+        default=TACTILE_PROFILE_SCHEMA_V1,
+        alias="schema",
+    )
+    profile_id: Identifier
+    manufacturer: Identifier
+    model: Identifier
+    modality_id: Identifier
+    default_weighting: VibrationWeighting
+    supports_air_bone_routing: bool = False
+    single_safety_scale_point: Literal[True] = True
+    published_min_hz: ProvenanceScalarSpec
+    published_max_hz: ProvenanceScalarSpec
+    resonance_hz: ProvenanceScalarSpec
+    resonance_q: ProvenanceScalarSpec
+    impedance_ohm: ProvenanceScalarSpec
+    continuous_power_w: ProvenanceScalarSpec
+    transducer_count: ProvenanceScalarSpec
+    excursion_limit_mm: ProvenanceScalarSpec
+    sensitivity_m_s2_per_fs: ProvenanceScalarSpec
+    air_sensitivity_db: ProvenanceScalarSpec
+    bone_sensitivity_db: ProvenanceScalarSpec
+    air_bone_delay_delta_ms: ProvenanceScalarSpec
+    effective_min_hz: float
+    effective_max_hz: float
+    resonance_notch_hz: float | None = None
+    resonance_notch_gain_db: float = 0.0
+    resonance_notch_q: float = RESONANCE_DAMPING_Q
+    ceiling_dbfs: float = TACTILE_CEILING_DBFS
+    dose_envelope: VibrationDoseEnvelopeSpec
+    primary_source: Annotated[str, Field(min_length=1, max_length=256)]
+
+    @model_validator(mode="after")
+    def _validate_profile(self) -> TactileTransducerProfileSpec:
+        if self.modality_id not in TACTILE_MODALITIES_V1:
+            raise ValueError("modality_id must be a supported tactile or bone-conduction modality")
+        if (
+            not math.isfinite(self.effective_min_hz)
+            or not math.isfinite(self.effective_max_hz)
+            or self.effective_min_hz < TACTILE_MIN_HZ
+            or self.effective_max_hz > TACTILE_MAX_HZ
+            or self.effective_min_hz >= self.effective_max_hz
+        ):
+            raise ValueError("effective passband must lie strictly within [25.0, 80.0] Hz")
+        if not math.isfinite(self.ceiling_dbfs) or self.ceiling_dbfs > TACTILE_CEILING_DBFS:
+            raise ValueError("ceiling_dbfs cannot exceed -12.0 dBFS")
+        if not math.isfinite(self.resonance_notch_gain_db) or self.resonance_notch_gain_db > 0.0:
+            raise ValueError("resonance_notch_gain_db must be passive (<= 0.0 dB)")
+        if self.resonance_notch_hz is not None and (
+            self.resonance_hz.provenance is not SpecProvenance.MANUFACTURER_PUBLISHED
+            or self.resonance_notch_hz < self.effective_min_hz
+            or self.resonance_notch_hz > self.effective_max_hz
+        ):
+            raise ValueError(
+                "resonance_notch_hz requires a manufacturer-published resonance inside the passband"
+            )
+        return self
+
+
+def _pub(value: float, unit: str, source: str) -> ProvenanceScalarSpec:
+    return ProvenanceScalarSpec(
+        value=value,
+        unit=unit,
+        provenance=SpecProvenance.MANUFACTURER_PUBLISHED,
+        source=source,
+    )
+
+
+def _env(value: float, unit: str) -> ProvenanceScalarSpec:
+    return ProvenanceScalarSpec(
+        value=value,
+        unit=unit,
+        provenance=SpecProvenance.FLUCTARA_SAFETY_ENVELOPE,
+        source=_SOURCE_FLUCTARA_SAFETY,
+    )
+
+
+def _unk(unit: str) -> ProvenanceScalarSpec:
+    return ProvenanceScalarSpec(
+        value=None,
+        unit=unit,
+        provenance=SpecProvenance.UNKNOWN,
+        source=_SOURCE_UNPUBLISHED,
+    )
+
+
+def _make_tactile_profile(
+    *,
+    profile_id: str,
+    manufacturer: str,
+    model: str,
+    modality_id: str,
+    default_weighting: VibrationWeighting,
+    primary_source: str,
+    published_min_hz: ProvenanceScalarSpec,
+    published_max_hz: ProvenanceScalarSpec,
+    resonance_hz: ProvenanceScalarSpec | None = None,
+    impedance_ohm: ProvenanceScalarSpec | None = None,
+    continuous_power_w: ProvenanceScalarSpec | None = None,
+    transducer_count: ProvenanceScalarSpec | None = None,
+    supports_air_bone_routing: bool = False,
+    air_sensitivity_db: ProvenanceScalarSpec | None = None,
+    bone_sensitivity_db: ProvenanceScalarSpec | None = None,
+) -> TactileTransducerProfileSpec:
+    res = resonance_hz or _unk("Hz")
+    eff_min = (
+        published_min_hz.value
+        if published_min_hz.value is not None
+        and TACTILE_MIN_HZ < published_min_hz.value < TACTILE_MAX_HZ
+        else TACTILE_MIN_HZ
+    )
+    eff_max = (
+        published_max_hz.value
+        if published_max_hz.value is not None and eff_min < published_max_hz.value < TACTILE_MAX_HZ
+        else TACTILE_MAX_HZ
+    )
+    notch_hz = (
+        res.value
+        if res.provenance is SpecProvenance.MANUFACTURER_PUBLISHED
+        and res.value is not None
+        and eff_min <= res.value <= eff_max
+        else None
+    )
+    eav, elv = (
+        (ISO_5349_EAV_A8_M_S2, ISO_5349_ELV_A8_M_S2)
+        if default_weighting is VibrationWeighting.ISO_5349_WH
+        else (ISO_2631_EAV_A8_M_S2, ISO_2631_ELV_A8_M_S2)
+    )
+    return TactileTransducerProfileSpec(
+        profile_id=profile_id,
+        manufacturer=manufacturer,
+        model=model,
+        modality_id=modality_id,
+        default_weighting=default_weighting,
+        supports_air_bone_routing=supports_air_bone_routing,
+        published_min_hz=published_min_hz,
+        published_max_hz=published_max_hz,
+        resonance_hz=res,
+        resonance_q=_unk("ratio"),
+        impedance_ohm=impedance_ohm or _unk("ohm"),
+        continuous_power_w=continuous_power_w or _unk("W"),
+        transducer_count=transducer_count or _unk("count"),
+        excursion_limit_mm=_unk("mm"),
+        sensitivity_m_s2_per_fs=_unk("m/s2/FS"),
+        air_sensitivity_db=air_sensitivity_db or _unk("dB"),
+        bone_sensitivity_db=bone_sensitivity_db or _unk("dB"),
+        air_bone_delay_delta_ms=_unk("ms"),
+        effective_min_hz=eff_min,
+        effective_max_hz=eff_max,
+        resonance_notch_hz=notch_hz,
+        resonance_notch_gain_db=RESONANCE_DAMPING_GAIN_DB if notch_hz is not None else 0.0,
+        dose_envelope=VibrationDoseEnvelopeSpec(
+            weighting=default_weighting,
+            eav_a8_m_s2=eav,
+            elv_a8_m_s2=elv,
+        ),
+        primary_source=primary_source,
+    )
+
+
+TACTILE_TRANSDUCER_PROFILES: dict[str, TactileTransducerProfileSpec] = {
+    profile.profile_id: profile
+    for profile in (
+        _make_tactile_profile(
+            profile_id="generic_bounded_25_80hz",
+            manufacturer="Generic",
+            model="Bounded 25–80 Hz Tactile Transducer",
+            modality_id="tactile_local",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_FLUCTARA_SAFETY,
+            published_min_hz=_env(TACTILE_MIN_HZ, "Hz"),
+            published_max_hz=_env(TACTILE_MAX_HZ, "Hz"),
+        ),
+        _make_tactile_profile(
+            profile_id="woojer_strap_4",
+            manufacturer="Woojer",
+            model="Strap 4",
+            modality_id="tactile_local",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_WOOJER_STRAP_4,
+            published_min_hz=_pub(1.0, "Hz", _SOURCE_WOOJER_STRAP_4),
+            published_max_hz=_pub(250.0, "Hz", _SOURCE_WOOJER_STRAP_4),
+            transducer_count=_pub(1.0, "count", _SOURCE_WOOJER_STRAP_4),
+        ),
+        _make_tactile_profile(
+            profile_id="woojer_vest_4",
+            manufacturer="Woojer",
+            model="Vest 4",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_WOOJER_VEST_4,
+            published_min_hz=_pub(1.0, "Hz", _SOURCE_WOOJER_VEST_4),
+            published_max_hz=_pub(250.0, "Hz", _SOURCE_WOOJER_VEST_4),
+            transducer_count=_pub(6.0, "count", _SOURCE_WOOJER_VEST_4),
+        ),
+        _make_tactile_profile(
+            profile_id="woojer_mat",
+            manufacturer="Woojer",
+            model="Mat",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_WOOJER_MAT,
+            published_min_hz=_pub(1.0, "Hz", _SOURCE_WOOJER_MAT),
+            published_max_hz=_pub(250.0, "Hz", _SOURCE_WOOJER_MAT),
+            impedance_ohm=_pub(11.0, "ohm", _SOURCE_WOOJER_MAT),
+            transducer_count=_pub(6.0, "count", _SOURCE_WOOJER_MAT),
+        ),
+        _make_tactile_profile(
+            profile_id="subpac_x1",
+            manufacturer="SUBPAC",
+            model="X1",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_SUBPAC_X1,
+            published_min_hz=_pub(1.0, "Hz", _SOURCE_SUBPAC_X1),
+            published_max_hz=_pub(250.0, "Hz", _SOURCE_SUBPAC_X1),
+        ),
+        _make_tactile_profile(
+            profile_id="dayton_bst_1",
+            manufacturer="Dayton Audio",
+            model="BST-1",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_DAYTON_BST1,
+            published_min_hz=_pub(10.0, "Hz", _SOURCE_DAYTON_BST1),
+            published_max_hz=_pub(80.0, "Hz", _SOURCE_DAYTON_BST1),
+            resonance_hz=_pub(30.0, "Hz", _SOURCE_DAYTON_BST1),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_DAYTON_BST1),
+            continuous_power_w=_pub(50.0, "W", _SOURCE_DAYTON_BST1),
+            transducer_count=_pub(1.0, "count", _SOURCE_DAYTON_BST1),
+        ),
+        _make_tactile_profile(
+            profile_id="dayton_tt25_8",
+            manufacturer="Dayton Audio",
+            model="TT25-8 Puck",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_DAYTON_TT25_8,
+            published_min_hz=_pub(20.0, "Hz", _SOURCE_DAYTON_TT25_8),
+            published_max_hz=_pub(80.0, "Hz", _SOURCE_DAYTON_TT25_8),
+            resonance_hz=_pub(40.0, "Hz", _SOURCE_DAYTON_TT25_8),
+            impedance_ohm=_pub(8.0, "ohm", _SOURCE_DAYTON_TT25_8),
+            continuous_power_w=_pub(15.0, "W", _SOURCE_DAYTON_TT25_8),
+            transducer_count=_pub(1.0, "count", _SOURCE_DAYTON_TT25_8),
+        ),
+        _make_tactile_profile(
+            profile_id="dayton_tt25_16",
+            manufacturer="Dayton Audio",
+            model="TT25-16 Puck",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_DAYTON_TT25_16,
+            published_min_hz=_pub(20.0, "Hz", _SOURCE_DAYTON_TT25_16),
+            published_max_hz=_pub(80.0, "Hz", _SOURCE_DAYTON_TT25_16),
+            resonance_hz=_pub(40.0, "Hz", _SOURCE_DAYTON_TT25_16),
+            impedance_ohm=_pub(16.0, "ohm", _SOURCE_DAYTON_TT25_16),
+            continuous_power_w=_pub(15.0, "W", _SOURCE_DAYTON_TT25_16),
+            transducer_count=_pub(1.0, "count", _SOURCE_DAYTON_TT25_16),
+        ),
+        _make_tactile_profile(
+            profile_id="clark_tst209",
+            manufacturer="Clark Synthesis",
+            model="TST209",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_CLARK_TST209,
+            published_min_hz=_pub(15.0, "Hz", _SOURCE_CLARK_TST209),
+            published_max_hz=_pub(800.0, "Hz", _SOURCE_CLARK_TST209),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_CLARK_TST209),
+            continuous_power_w=_pub(100.0, "W", _SOURCE_CLARK_TST209),
+            transducer_count=_pub(1.0, "count", _SOURCE_CLARK_TST209),
+        ),
+        _make_tactile_profile(
+            profile_id="clark_tst239",
+            manufacturer="Clark Synthesis",
+            model="TST239 Silver",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_CLARK_TST239,
+            published_min_hz=_pub(15.0, "Hz", _SOURCE_CLARK_TST239),
+            published_max_hz=_pub(17_000.0, "Hz", _SOURCE_CLARK_TST239),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_CLARK_TST239),
+            continuous_power_w=_pub(100.0, "W", _SOURCE_CLARK_TST239),
+            transducer_count=_pub(1.0, "count", _SOURCE_CLARK_TST239),
+        ),
+        _make_tactile_profile(
+            profile_id="clark_tst429",
+            manufacturer="Clark Synthesis",
+            model="TST429 Platinum",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_CLARK_TST429,
+            published_min_hz=_pub(5.0, "Hz", _SOURCE_CLARK_TST429),
+            published_max_hz=_pub(17_000.0, "Hz", _SOURCE_CLARK_TST429),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_CLARK_TST429),
+            continuous_power_w=_pub(135.0, "W", _SOURCE_CLARK_TST429),
+            transducer_count=_pub(1.0, "count", _SOURCE_CLARK_TST429),
+        ),
+        _make_tactile_profile(
+            profile_id="buttkicker_lfe",
+            manufacturer="ButtKicker",
+            model="LFE",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_BUTTKICKER_LFE,
+            published_min_hz=_pub(5.0, "Hz", _SOURCE_BUTTKICKER_LFE),
+            published_max_hz=_pub(200.0, "Hz", _SOURCE_BUTTKICKER_LFE),
+            resonance_hz=_pub(9.0, "Hz", _SOURCE_BUTTKICKER_LFE),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_BUTTKICKER_LFE),
+            continuous_power_w=_pub(400.0, "W", _SOURCE_BUTTKICKER_LFE),
+            transducer_count=_pub(1.0, "count", _SOURCE_BUTTKICKER_LFE),
+        ),
+        _make_tactile_profile(
+            profile_id="buttkicker_mini_lfe",
+            manufacturer="ButtKicker",
+            model="Mini LFE",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_BUTTKICKER_MINI_LFE,
+            published_min_hz=_pub(10.0, "Hz", _SOURCE_BUTTKICKER_MINI_LFE),
+            published_max_hz=_pub(200.0, "Hz", _SOURCE_BUTTKICKER_MINI_LFE),
+            impedance_ohm=_pub(4.0, "ohm", _SOURCE_BUTTKICKER_MINI_LFE),
+            transducer_count=_pub(1.0, "count", _SOURCE_BUTTKICKER_MINI_LFE),
+        ),
+        _make_tactile_profile(
+            profile_id="buttkicker_gamer_plus",
+            manufacturer="ButtKicker",
+            model="Gamer PLUS",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_BUTTKICKER_GAMER_PLUS,
+            published_min_hz=_pub(5.0, "Hz", _SOURCE_BUTTKICKER_GAMER_PLUS),
+            published_max_hz=_pub(200.0, "Hz", _SOURCE_BUTTKICKER_GAMER_PLUS),
+            impedance_ohm=_pub(2.0, "ohm", _SOURCE_BUTTKICKER_GAMER_PLUS),
+            transducer_count=_pub(1.0, "count", _SOURCE_BUTTKICKER_GAMER_PLUS),
+        ),
+        _make_tactile_profile(
+            profile_id="sensiks_pod",
+            manufacturer="Sensiks",
+            model="Sensory Reality Pod",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_SENSIKS_POD,
+            published_min_hz=_unk("Hz"),
+            published_max_hz=_unk("Hz"),
+        ),
+        _make_tactile_profile(
+            profile_id="razer_freyja",
+            manufacturer="Razer",
+            model="Freyja HD Haptic Gaming Cushion",
+            modality_id="vibration_whole_body",
+            default_weighting=VibrationWeighting.ISO_2631_WK,
+            primary_source=_SOURCE_RAZER_FREYJA,
+            published_min_hz=_unk("Hz"),
+            published_max_hz=_unk("Hz"),
+            transducer_count=_pub(6.0, "count", _SOURCE_RAZER_FREYJA),
+        ),
+        _make_tactile_profile(
+            profile_id="shokz_openrun_pro_2",
+            manufacturer="Shokz",
+            model="OpenRun Pro 2",
+            modality_id="audio_bone",
+            default_weighting=VibrationWeighting.ISO_5349_WH,
+            primary_source=_SOURCE_SHOKZ_OPENRUN_PRO_2,
+            published_min_hz=_pub(20.0, "Hz", _SOURCE_SHOKZ_OPENRUN_PRO_2),
+            published_max_hz=_pub(20_000.0, "Hz", _SOURCE_SHOKZ_OPENRUN_PRO_2),
+            supports_air_bone_routing=True,
+            air_sensitivity_db=_pub(96.0, "dB", _SOURCE_SHOKZ_OPENRUN_PRO_2),
+            bone_sensitivity_db=_pub(101.3, "dB", _SOURCE_SHOKZ_OPENRUN_PRO_2),
+        ),
+    )
+}
+
+
+def get_tactile_transducer_profile(profile_id: str) -> TactileTransducerProfileSpec:
+    """Return one validated transducer calibration profile; unknown IDs fail closed."""
+    key = profile_id.strip().lower()
+    if key not in TACTILE_TRANSDUCER_PROFILES:
+        raise ValueError(f"unknown tactile transducer profile '{profile_id}'")
+    return TACTILE_TRANSDUCER_PROFILES[key]
+
+
+def list_tactile_transducer_profiles() -> list[TactileTransducerProfileSpec]:
+    """Return all primary-source tactile transducer calibration profiles in canonical order."""
+    return list(TACTILE_TRANSDUCER_PROFILES.values())
+
+
+def validate_tactile_actuation_request(
+    profile_id: str,
+    screen: SomaticScreenAttestation,
+    safety_scale: float,
+    *,
+    bone_route: BoneConductionRouteSpec | None = None,
+) -> TactileTransducerProfileSpec:
+    """Validate somatic screening, safety scale point, and routing fail-closed."""
+    screen.require_complete()
+    if not math.isfinite(safety_scale) or safety_scale < 0.0 or safety_scale > 1.0:
+        raise ValueError("safety_scale must be finite and bounded within [0.0, 1.0]")
+    profile = get_tactile_transducer_profile(profile_id)
+    if bone_route is not None and not profile.supports_air_bone_routing:
+        raise ValueError(f"profile '{profile.profile_id}' does not support air+bone phase routing")
+    return profile

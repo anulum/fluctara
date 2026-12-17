@@ -31,6 +31,9 @@ use fluctara_closedloop::{
 use fluctara_signal::{PhaseEstimatorMode, RealtimeQualityFlag, SspeConfig, SspeScaleMode};
 use wasm_bindgen::prelude::*;
 
+/// Sample-accurate ISO vibration-dose limiter for the tactile stem's last node.
+pub mod tactile_dose;
+
 /// Maximum UTF-8 byte length accepted for a custom `CompiledKuramotoProgramV1` JSON payload.
 pub const MAX_PROGRAM_UTF8_BYTES: usize = 262_144;
 

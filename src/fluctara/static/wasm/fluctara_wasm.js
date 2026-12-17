@@ -1592,6 +1592,91 @@ export class WasmSensorProjector {
 if (Symbol.dispose) WasmSensorProjector.prototype[Symbol.dispose] = WasmSensorProjector.prototype.free;
 
 /**
+ * Browser-facing WebAssembly wrapper for [`ShokzBoneConductionRouter`].
+ */
+export class WasmShokzBoneConductionRouter {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmShokzBoneConductionRouterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmshokzboneconductionrouter_free(ptr, 0);
+    }
+    /**
+     * Construct a validated air+bone phase router at `sample_rate_hz`.
+     * @param {number} sample_rate_hz
+     * @param {number} bone_delay_ms
+     * @param {number} bone_trim_db
+     * @param {boolean} invert_bone_polarity
+     */
+    constructor(sample_rate_hz, bone_delay_ms, bone_trim_db, invert_bone_polarity) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmshokzboneconductionrouter_new(retptr, sample_rate_hz, bone_delay_ms, bone_trim_db, invert_bone_polarity);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmShokzBoneConductionRouterFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Route stereo air and stereo bone buffers into 4-channel interleaved `Float32Array` (`[aL, aR, bL, bR, ...]`).
+     * @param {Float32Array} air_l
+     * @param {Float32Array} air_r
+     * @param {Float32Array} bone_l
+     * @param {Float32Array} bone_r
+     * @returns {Float32Array}
+     */
+    process_four_channel_interleaved(air_l, air_r, bone_l, bone_r) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passArrayF32ToWasm0(air_l, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            const ptr1 = passArrayF32ToWasm0(air_r, wasm.__wbindgen_export2);
+            const len1 = WASM_VECTOR_LEN;
+            const ptr2 = passArrayF32ToWasm0(bone_l, wasm.__wbindgen_export2);
+            const len2 = WASM_VECTOR_LEN;
+            const ptr3 = passArrayF32ToWasm0(bone_r, wasm.__wbindgen_export2);
+            const len3 = WASM_VECTOR_LEN;
+            wasm.wasmshokzboneconductionrouter_process_four_channel_interleaved(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            return takeObject(r0);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Reset fractional delay-line histories to zero.
+     */
+    reset() {
+        wasm.wasmshokzboneconductionrouter_reset(this.__wbg_ptr);
+    }
+    /**
+     * Set the single physiological-safety scale factor in `[0.0, 1.0]` for the bone stem.
+     * @param {number} scale
+     */
+    set_safety_scale(scale) {
+        wasm.wasmshokzboneconductionrouter_set_safety_scale(this.__wbg_ptr, scale);
+    }
+}
+if (Symbol.dispose) WasmShokzBoneConductionRouter.prototype[Symbol.dispose] = WasmShokzBoneConductionRouter.prototype.free;
+
+/**
  * Lean numeric-ABI `wasm-bindgen` wrapper around [`SleepCueGate`].
  *
  * Telemetry snapshots are returned as a 10-element `Float64Array`:
@@ -2066,6 +2151,145 @@ export class WasmSymmetricDcBlocker {
     }
 }
 if (Symbol.dispose) WasmSymmetricDcBlocker.prototype[Symbol.dispose] = WasmSymmetricDcBlocker.prototype.free;
+
+/**
+ * Browser-facing WebAssembly wrapper for [`TactileProfileShaper`].
+ *
+ * Runs the identical pure-Rust `libm` `[25, 80] Hz` crossover, optional passive
+ * in-band resonance damping notch, single physiological-safety scale point,
+ * ISO 2631-1 / ISO 5349-1 vibration-dose tracker, and hard `-12 dBFS` ceiling
+ * as native `fluctara-audio`, preserving bit-exact IEEE-754 parity across targets.
+ */
+export class WasmTactileProfileShaper {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmTactileProfileShaperFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmtactileprofileshaper_free(ptr, 0);
+    }
+    /**
+     * Configure optional accelerometer sensitivity and uncalibrated digital proxy taper bounds.
+     * @param {number | null} [calibration_m_s2_per_fs]
+     * @param {number | null} [proxy_eav_a8_fs]
+     * @param {number | null} [proxy_elv_a8_fs]
+     */
+    configure_dose(calibration_m_s2_per_fs, proxy_eav_a8_fs, proxy_elv_a8_fs) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtactileprofileshaper_configure_dose(retptr, this.__wbg_ptr, !isLikeNone(calibration_m_s2_per_fs), isLikeNone(calibration_m_s2_per_fs) ? 0 : calibration_m_s2_per_fs, !isLikeNone(proxy_eav_a8_fs), isLikeNone(proxy_eav_a8_fs) ? 0 : proxy_eav_a8_fs, !isLikeNone(proxy_elv_a8_fs), isLikeNone(proxy_elv_a8_fs) ? 0 : proxy_elv_a8_fs);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            if (r1) {
+                throw takeObject(r0);
+            }
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Return the current cumulative ISO vibration-dose snapshot as a canonical JSON string.
+     * @returns {string}
+     */
+    dose_snapshot_json() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmtactileprofileshaper_dose_snapshot_json(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            var ptr1 = r0;
+            var len1 = r1;
+            if (r3) {
+                ptr1 = 0; len1 = 0;
+                throw takeObject(r2);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * Return the current effective pre-ceiling linear scale (`<= TACTILE_CEILING_GAIN`).
+     * @returns {number}
+     */
+    effective_gain_linear() {
+        const ret = wasm.wasmtactileprofileshaper_effective_gain_linear(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Construct a somatic-screen-gated tactile shaper for `profile_id` at `sample_rate_hz`.
+     *
+     * Fails closed if any of the four somatic screening checks is `false` or `profile_id`
+     * is unknown.
+     * @param {string} profile_id
+     * @param {number} sample_rate_hz
+     * @param {boolean} no_pacemaker_or_implant
+     * @param {boolean} no_acute_thrombosis
+     * @param {boolean} not_pregnant
+     * @param {boolean} intact_contact_skin
+     */
+    constructor(profile_id, sample_rate_hz, no_pacemaker_or_implant, no_acute_thrombosis, not_pregnant, intact_contact_skin) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            const ptr0 = passStringToWasm0(profile_id, wasm.__wbindgen_export2, wasm.__wbindgen_export3);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.wasmtactileprofileshaper_new(retptr, ptr0, len0, sample_rate_hz, no_pacemaker_or_implant, no_acute_thrombosis, not_pregnant, intact_contact_skin);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            if (r2) {
+                throw takeObject(r1);
+            }
+            this.__wbg_ptr = r0;
+            WasmTactileProfileShaperFinalization.register(this, this.__wbg_ptr, this);
+            return this;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Process a mono input block and return the bounded tactile samples as a `Float32Array`.
+     * @param {Float32Array} input
+     * @returns {Float32Array}
+     */
+    process_block(input) {
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmtactileprofileshaper_process_block(this.__wbg_ptr, ptr0, len0);
+        return takeObject(ret);
+    }
+    /**
+     * Reset crossover filters, resonance notch, and vibration-dose accumulators.
+     */
+    reset() {
+        wasm.wasmtactileprofileshaper_reset(this.__wbg_ptr);
+    }
+    /**
+     * Set the single physiological-safety supervisor scale factor in `[0.0, 1.0]`.
+     * @param {number} scale
+     */
+    set_safety_scale(scale) {
+        wasm.wasmtactileprofileshaper_set_safety_scale(this.__wbg_ptr, scale);
+    }
+    /**
+     * Set the listener's relative tactile level in `[0.0, 1.0]`.
+     * @param {number} level
+     */
+    set_user_level(level) {
+        wasm.wasmtactileprofileshaper_set_user_level(this.__wbg_ptr, level);
+    }
+}
+if (Symbol.dispose) WasmTactileProfileShaper.prototype[Symbol.dispose] = WasmTactileProfileShaper.prototype.free;
 
 /**
  * Lean numeric-ABI WebAssembly binding for [`TonnetzHarmonyEngine`]: deterministic
@@ -2998,6 +3222,35 @@ export function wasm_analyze_vocal_toning_frame(samples, sample_rate_hz, target_
 }
 
 /**
+ * Return the canonical JSON list of all primary-source tactile transducer calibration profiles.
+ * @returns {string}
+ */
+export function wasm_tactile_profiles_json() {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        wasm.wasm_tactile_profiles_json(retptr);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr1 = r0;
+        var len1 = r1;
+        if (r3) {
+            ptr1 = 0; len1 = 0;
+            throw takeObject(r2);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * Resolve an exact microtonal tuning lattice frequency in hertz for `lattice`, `anchor_hz`, and signed `degree`.
  * @param {string} lattice
  * @param {number} anchor_hz
@@ -3145,6 +3398,9 @@ const WasmPartitionedConvolverFinalization = (typeof FinalizationRegistry === 'u
 const WasmSensorProjectorFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsensorprojector_free(ptr, 1));
+const WasmShokzBoneConductionRouterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmshokzboneconductionrouter_free(ptr, 1));
 const WasmSleepCueGateFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsleepcuegate_free(ptr, 1));
@@ -3160,6 +3416,9 @@ const WasmStereoPartitionedConvolverFinalization = (typeof FinalizationRegistry 
 const WasmSymmetricDcBlockerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmsymmetricdcblocker_free(ptr, 1));
+const WasmTactileProfileShaperFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmtactileprofileshaper_free(ptr, 1));
 const WasmTonnetzHarmonyEngineFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmtonnetzharmonyengine_free(ptr, 1));

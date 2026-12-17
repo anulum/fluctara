@@ -198,8 +198,9 @@ Fluctara ships two WebAssembly binaries compiled from ``fluctara-rs/``:
 
 - ``fluctara_worklet_wasm_bg.wasm`` (``crates/fluctara-worklet-wasm``, strictly
   ``< 120 KB``, zero JavaScript imports): real-time ``AudioWorklet`` closed-loop
-  engine (``closedloop_worklet_*`` numeric ABI) compiled with ``opt-level = "z"``,
-  ``panic = "abort"``, and ``wasm-opt -Oz``.
+  engine (``closedloop_worklet_*`` numeric ABI) and tactile vibration-dose limiter
+  (``tactile_dose_*``), compiled with ``opt-level = "z"``, ``panic = "abort"``, and
+  ``wasm-opt -Oz``.
 - ``fluctara_wasm_bg.wasm`` (``crates/fluctara-wasm``, plus ``fluctara_wasm.js``,
   ``fluctara_wasm.d.ts``, and ``fluctara_wasm_bg.wasm.d.ts``): main-thread
   browser engine for loopback qualification, synthesis, Kuramoto twins, artifact

@@ -1344,6 +1344,172 @@ fn py_tuning_lattice_frequency_hz(lattice: &str, anchor_hz: f64, degree: i32) ->
         .map_err(PyValueError::new_err)
 }
 
+/// Somatic-screen-gated tactile transducer calibration shaper exposed to Python.
+#[pyclass(name = "RustTactileProfileShaper")]
+struct PyTactileProfileShaper {
+    inner: TactileProfileShaper,
+}
+
+#[pymethods]
+impl PyTactileProfileShaper {
+    #[new]
+    #[pyo3(signature = (profile_id, sample_rate_hz=48000, no_pacemaker_or_implant=false, no_acute_thrombosis=false, not_pregnant=false, intact_contact_skin=false))]
+    fn new(
+        profile_id: &str,
+        sample_rate_hz: u32,
+        no_pacemaker_or_implant: bool,
+        no_acute_thrombosis: bool,
+        not_pregnant: bool,
+        intact_contact_skin: bool,
+    ) -> PyResult<Self> {
+        let id = TactileTransducerId::parse(profile_id).map_err(PyValueError::new_err)?;
+        let screen = SomaticScreenConfirmation {
+            no_pacemaker_or_implant,
+            no_acute_thrombosis,
+            not_pregnant,
+            intact_contact_skin,
+        };
+        let inner = TactileProfileShaper::try_new(id, sample_rate_hz, screen, None)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Configure optional accelerometer sensitivity and uncalibrated digital proxy taper bounds.
+    #[pyo3(signature = (calibration_m_s2_per_fs=None, proxy_eav_a8_fs=None, proxy_elv_a8_fs=None))]
+    fn configure_dose(
+        &mut self,
+        calibration_m_s2_per_fs: Option<f64>,
+        proxy_eav_a8_fs: Option<f64>,
+        proxy_elv_a8_fs: Option<f64>,
+    ) -> PyResult<()> {
+        let cfg = VibrationDoseConfig {
+            weighting: self.inner.profile().default_weighting,
+            calibration_m_s2_per_fs,
+            proxy_eav_a8_fs: proxy_eav_a8_fs.unwrap_or(DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS),
+            proxy_elv_a8_fs: proxy_elv_a8_fs.unwrap_or(DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS),
+        };
+        self.inner
+            .set_dose_config(cfg)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Set listener tactile level in `[0.0, 1.0]`.
+    fn set_user_level(&mut self, level: f64) {
+        self.inner.set_user_level(level);
+    }
+
+    /// Set the single physiological-safety supervisor scale factor in `[0.0, 1.0]`.
+    fn set_safety_scale(&mut self, scale: f64) {
+        self.inner.set_safety_scale(scale);
+    }
+
+    /// Return the current effective pre-ceiling linear scale (`<= TACTILE_CEILING_GAIN`).
+    fn effective_gain_linear(&self) -> f64 {
+        self.inner.effective_gain_linear()
+    }
+
+    /// Process a mono sample block deterministically.
+    fn process_block(&mut self, py: Python<'_>, input: Vec<f32>) -> Vec<f32> {
+        py.detach(|| self.inner.process_block(&input))
+    }
+
+    /// Return the cumulative ISO vibration-dose snapshot as a canonical JSON string.
+    fn dose_snapshot_json(&self) -> PyResult<String> {
+        self.inner
+            .dose_snapshot_json()
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Reset crossover filters, resonance notch, and vibration-dose accumulators.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Deterministic air+bone phase router for hybrid bone-conduction headsets exposed to Python.
+#[pyclass(name = "RustShokzBoneConductionRouter")]
+struct PyShokzBoneConductionRouter {
+    inner: ShokzBoneConductionRouter,
+}
+
+type FourChannelPlanar = (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>);
+
+#[pymethods]
+impl PyShokzBoneConductionRouter {
+    #[new]
+    #[pyo3(signature = (sample_rate_hz=48000, bone_delay_ms=0.0, bone_trim_db=0.0, invert_bone_polarity=false))]
+    fn new(
+        sample_rate_hz: u32,
+        bone_delay_ms: f64,
+        bone_trim_db: f64,
+        invert_bone_polarity: bool,
+    ) -> PyResult<Self> {
+        let cfg = BoneConductionRouteConfig {
+            bone_delay_ms,
+            bone_trim_db,
+            invert_bone_polarity,
+        };
+        let inner = ShokzBoneConductionRouter::try_new(sample_rate_hz, cfg)
+            .map_err(PyValueError::new_err)?;
+        Ok(Self { inner })
+    }
+
+    /// Set the single physiological-safety scale factor in `[0.0, 1.0]` for the bone stem.
+    fn set_safety_scale(&mut self, scale: f64) {
+        self.inner.set_safety_scale(scale);
+    }
+
+    /// Route stereo air and stereo bone inputs into four planar channels `(air_l, air_r, bone_l, bone_r)`.
+    fn process_four_channel(
+        &mut self,
+        py: Python<'_>,
+        air_l: Vec<f32>,
+        air_r: Vec<f32>,
+        bone_l: Vec<f32>,
+        bone_r: Vec<f32>,
+    ) -> PyResult<FourChannelPlanar> {
+        let out = py
+            .detach(|| {
+                self.inner
+                    .process_four_channel(&air_l, &air_r, &bone_l, &bone_r)
+            })
+            .map_err(PyValueError::new_err)?;
+        Ok((out.air_left, out.air_right, out.bone_left, out.bone_right))
+    }
+
+    /// Reset delay-line histories to zero.
+    fn reset(&mut self) {
+        self.inner.reset();
+    }
+}
+
+/// Return the canonical JSON list of all primary-source tactile transducer calibration profiles.
+#[pyfunction]
+fn py_list_tactile_profiles_json() -> PyResult<String> {
+    all_tactile_transducer_profiles_json().map_err(PyValueError::new_err)
+}
+
+/// Return the canonical JSON specification for one tactile transducer calibration profile.
+#[pyfunction]
+fn py_get_tactile_profile_json(profile_id: &str) -> PyResult<String> {
+    let id = TactileTransducerId::parse(profile_id).map_err(PyValueError::new_err)?;
+    tactile_transducer_profile_json(id).map_err(PyValueError::new_err)
+}
+
+/// Evaluate exact ISO 2631-1 (`W_k`, `W_d`) or ISO 5349-1 (`W_h`) weighting magnitude at `freq_hz`.
+#[pyfunction]
+fn py_iso_vibration_weighting_magnitude(
+    weighting: &str,
+    sample_rate_hz: u32,
+    freq_hz: f64,
+) -> PyResult<f64> {
+    let w = VibrationWeighting::parse(weighting).map_err(PyValueError::new_err)?;
+    let tracker =
+        VibrationDoseTracker::try_new(sample_rate_hz, VibrationDoseConfig::uncalibrated(w))
+            .map_err(PyValueError::new_err)?;
+    Ok(tracker.weighting_magnitude_at(freq_hz))
+}
+
 pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBinauralGenerator>()?;
     m.add_class::<PyIsochronicGenerator>()?;
@@ -1370,9 +1536,14 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_tuning_lattice_frequency_hz, m)?)?;
     m.add_function(wrap_pyfunction!(py_limit_stereo_true_peak, m)?)?;
     m.add_class::<PyTonnetzHarmonyEngine>()?;
+    m.add_class::<PyTactileProfileShaper>()?;
+    m.add_class::<PyShokzBoneConductionRouter>()?;
     m.add_function(wrap_pyfunction!(
         py_tonnetz_unanchored_comma_drift_cents,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(py_list_tactile_profiles_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_get_tactile_profile_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_iso_vibration_weighting_magnitude, m)?)?;
     Ok(())
 }

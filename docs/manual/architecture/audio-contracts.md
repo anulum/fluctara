@@ -47,6 +47,7 @@ Reference generation does not publish the output.
 | `sonification` | Bounded phase-continuous sinusoidal representation of declared control points. |
 | `generative`, `cymatics` | Native-only ONNX adapter and mathematical visual studies; model inference and decorative fields do not measure biological effects. |
 | `somatic`, `sacred_geometry`, `webxr` | Sample-domain patterns, geometry and node descriptions; they do not drive or qualify physical devices. |
+| `tactile_profiles` | Primary-source vibroacoustic transducer calibration profiles, ISO 2631-1 (`W_k`/`W_d`) and ISO 5349-1 (`W_h`) vibration-dose tracking with monotonic tapering, and Shokz air+bone phase routing strictly inside `[25, 80] Hz` and `<= -12 dBFS` before a single physiological-safety scale point; unpublished vendor figures remain explicitly `Unknown` and uncalibrated dose readouts carry a digital-proxy authority label. The worklet engine runs the same tracker as the tactile stem's sample-accurate dose limiter (`tactile_dose_*`): it counts each sample before the taper and silences output at the exposure limit value. |
 
 ## Buffers, clocks and continuation
 

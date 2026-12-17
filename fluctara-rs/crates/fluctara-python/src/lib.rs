@@ -40,18 +40,22 @@ use fluctara_types::score::CoherenceScore;
 use fluctara_types::{FluctaraConfig, StreamSession};
 
 use fluctara_audio::{
-    AttractorType, BinauralGenerator, ChaosEngine, ChaosPoint, DEFAULT_DC_BLOCKER_HZ,
-    DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS, DEFAULT_LIMITER_RELEASE_MS,
-    DEFAULT_VIRTUAL_BASS_CROSSOVER_HZ, DEFAULT_VIRTUAL_BASS_MIX, DEFAULT_VIRTUAL_BASS_UPPER_HZ,
-    GenerativeConfig, GenerativeEngine, HapticPattern, IsochronicGenerator,
-    LookaheadTruePeakLimiter, MonauralBeatGenerator, MultiCarrierMixer, NoiseColor, NoiseGenerator,
-    PartitionedConvolver, Position3D, QualityConfig, QualityReport, SomaticEngine,
+    AttractorType, BinauralGenerator, BoneConductionRouteConfig, ChaosEngine, ChaosPoint,
+    DEFAULT_DC_BLOCKER_HZ, DEFAULT_LIMITER_CEILING_DBTP, DEFAULT_LIMITER_LOOKAHEAD_MS,
+    DEFAULT_LIMITER_RELEASE_MS, DEFAULT_UNCALIBRATED_PROXY_EAV_A8_FS,
+    DEFAULT_UNCALIBRATED_PROXY_ELV_A8_FS, DEFAULT_VIRTUAL_BASS_CROSSOVER_HZ,
+    DEFAULT_VIRTUAL_BASS_MIX, DEFAULT_VIRTUAL_BASS_UPPER_HZ, GenerativeConfig, GenerativeEngine,
+    HapticPattern, IsochronicGenerator, LookaheadTruePeakLimiter, MonauralBeatGenerator,
+    MultiCarrierMixer, NoiseColor, NoiseGenerator, PartitionedConvolver, Position3D, QualityConfig,
+    QualityReport, ShokzBoneConductionRouter, SomaticEngine, SomaticScreenConfirmation,
     SpatialAmProcessor, SpatialProcessor, StereoPartitionedConvolver, SymmetricDcBlocker,
-    SyntheticRoomPreset, TuningLatticeKind, VirtualBassConfig, VirtualBassProcessor, XRMapper,
-    analyze_quality, audio_fingerprint, convolve_stereo_loudness_compensated,
-    fingerprint_similarity, generate_synthetic_room_ir, limit_stereo_true_peak,
+    SyntheticRoomPreset, TactileProfileShaper, TactileTransducerId, TuningLatticeKind,
+    VibrationDoseConfig, VibrationDoseTracker, VibrationWeighting, VirtualBassConfig,
+    VirtualBassProcessor, XRMapper, all_tactile_transducer_profiles_json, analyze_quality,
+    audio_fingerprint, convolve_stereo_loudness_compensated, fingerprint_similarity,
+    generate_synthetic_room_ir, limit_stereo_true_peak,
     mixer::{CarrierConfig, MixNormalisationMode, MixerConfig},
-    observe_codec_survival, plan_mastering_gain,
+    observe_codec_survival, plan_mastering_gain, tactile_transducer_profile_json,
 };
 use fluctara_consciousness::{
     DEFAULT_LIVE_SUBSAMPLE_MAX, DEFAULT_TOPOLOGY_BUDGET_MS, PGBOConfig, PGBOEngine, TCBOConfig,
