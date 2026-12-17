@@ -86,7 +86,7 @@ class TcboValidationReport:
 
 def _instantaneous_phase(channels: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """Hilbert instantaneous phase (radians) per channel, shape ``(n_channels, n_samples)``."""
-    analytic = hilbert(channels, axis=1)
+    analytic = np.asarray(hilbert(channels, axis=1), dtype=np.complex128)
     phase: npt.NDArray[np.float64] = np.angle(analytic)
     return phase
 
