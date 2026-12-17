@@ -37,9 +37,10 @@ def password_breach_count(password: str) -> int | None:
     digest = hashlib.sha1(password.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
 
-    try:
-        import httpx
+    # httpx is a core dependency, imported here only on first use; the handlers below name it.
+    import httpx
 
+    try:
         with httpx.Client(
             timeout=hibp_timeout_seconds(),
             follow_redirects=False,

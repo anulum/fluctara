@@ -148,11 +148,12 @@ def _export_s3(source: S3ResourceSource, scratch: Path) -> list[ExportedFile]:
         raise RecoverySourceError("S3-compatible endpoint is unsafe") from exc
     access_key = _required_environment(source.access_key_env, "object access key")
     secret_key = _required_environment(source.secret_key_env, "object secret key")
-    try:
-        import boto3
-        from botocore.client import Config
-        from botocore.exceptions import BotoCoreError, ClientError
+    # boto3 is a core dependency, imported here only on first use; the handler below names it.
+    import boto3
+    from botocore.client import Config
+    from botocore.exceptions import BotoCoreError, ClientError
 
+    try:
         client: Any = boto3.client(
             "s3",
             region_name=source.region,
