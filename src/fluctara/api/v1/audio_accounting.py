@@ -130,11 +130,14 @@ def _admit(
             end,
             RESOURCE_QUOTAS[policy.tier.lower()][AUDIO_RESOURCE],
         )
-        operation = stores.ledger.reserve(
-            admission, now=now, within=stores.queue.admission(render_request)
-        )
-    except ResourceCapacityExceeded as exc:
-        raise HTTPException(429, str(exc), headers={"Retry-After": str(max(1, end - now))}) from exc
+        # Only the reservation can exhaust capacity; the window it measured is known here.
+        try:
+            operation = stores.ledger.reserve(
+                admission, now=now, within=stores.queue.admission(render_request)
+            )
+        except ResourceCapacityExceeded as exc:
+            retry_after = str(max(1, end - now))
+            raise HTTPException(429, str(exc), headers={"Retry-After": retry_after}) from exc
     except ResourceConflict as exc:
         raise HTTPException(409, str(exc)) from exc
     except PHISealError as exc:

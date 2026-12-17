@@ -554,11 +554,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     # pays no import cost. Registered outermost to time the full stack.
     metrics = None
     if cfg.metrics_enabled:
-        from fluctara.telemetry import (
-            MetricsMiddleware,
-            MetricsRegistry,
-            refresh_runtime_metrics,
-        )
+        from fluctara.telemetry import MetricsMiddleware, MetricsRegistry
 
         candidate = MetricsRegistry()
         if candidate.enabled:
@@ -578,6 +574,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     app.include_router(probe_router(redis_configured=bool(cfg.redis_url)))
 
     if metrics is not None:
+        from fluctara.telemetry import refresh_runtime_metrics
 
         @app.get("/metrics", include_in_schema=False)
         async def metrics_endpoint(request: Request) -> Response:
