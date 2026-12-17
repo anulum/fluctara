@@ -272,7 +272,7 @@ def _stream_coherence(channels: Sequence[ChannelSamples], sample_rate: float) ->
         target_rate=sample_rate,
     )
     weights = np.asarray(stream.quality_weights, dtype=np.float64)
-    phase = np.angle(hilbert(stream.signals, axis=1))
+    phase = np.angle(np.asarray(hilbert(stream.signals, axis=1), dtype=np.complex128))
     total = float(weights.sum())
     if total < _STD_FLOOR:
         weights = np.ones(phase.shape[0])

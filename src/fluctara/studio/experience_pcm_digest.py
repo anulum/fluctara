@@ -22,7 +22,7 @@ import struct
 import zipfile
 from collections.abc import Callable
 from io import BytesIO
-from typing import IO, Literal
+from typing import IO, Any, Literal, cast
 
 import numpy as np
 import soundfile as sf
@@ -224,7 +224,8 @@ def verify_flac_pcm_sha256(
     source.seek(0)
     expected_subtype = "PCM_16" if master_bit_depth == 16 else "PCM_24"
     try:
-        flac_file = sf.SoundFile(source)
+        # soundfile reads file objects; its annotation lists only paths and descriptors.
+        flac_file = sf.SoundFile(cast(Any, source))
     except Exception as exc:
         raise ExperiencePcmDigestError("Experience FLAC stream could not be opened") from exc
 

@@ -821,7 +821,7 @@ def capture_pupil_lsl_chunk(
     finally:
         inlet.close_stream()
 
-    if len(raw_samples) < 4:
+    if raw_samples is None or raw_ts is None or len(raw_samples) < 4:
         raise ValueError("Insufficient ocular LSL samples received (at least 4 required).")
 
     base_ts = float(raw_ts[0]) + offset_s

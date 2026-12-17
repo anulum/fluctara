@@ -752,7 +752,7 @@ def parse_brainflow_descriptor(
         take(rows, sourced.modality, sourced.measure_id, sourced.unit_ucum, sourced.not_reported)
 
     if exg_montage:
-        advertised_rows = {
+        advertised_rows: dict[ExgModality, list[int]] = {
             modality: _extract_channel_rows(descr.get(key))
             for modality, key in EXG_DESCRIPTOR_KEYS.items()
         }

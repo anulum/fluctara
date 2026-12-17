@@ -65,7 +65,10 @@ def detect_rr_intervals(
         return np.empty(0, dtype=np.float64)
 
     nyquist = sample_rate / 2.0
-    coeff_b, coeff_a = butter(_BANDPASS_ORDER, [low_hz / nyquist, high_hz / nyquist], btype="band")
+    coefficients = butter(_BANDPASS_ORDER, [low_hz / nyquist, high_hz / nyquist], btype="band")
+    # The default output="ba" returns the numerator and denominator pair.
+    assert isinstance(coefficients, tuple) and len(coefficients) == 2
+    coeff_b, coeff_a = coefficients
     filtered = filtfilt(coeff_b, coeff_a, ecg)
     derivative = np.diff(filtered, prepend=filtered[0])
     squared = derivative * derivative

@@ -780,7 +780,10 @@ class KuramotoProtocolCompiler:
         nodes = doc["nodes"]
         n = len(nodes)
         names = [str(node["id"]) for node in nodes]
-        node_roles = [_DEFAULT_CONNECTOME_NODE_ROLES.get(name) for name in names]
+        default_roles: list[OscillatorRoleLiteral | None] = [
+            _DEFAULT_CONNECTOME_NODE_ROLES.get(name) for name in names
+        ]
+        node_roles = default_roles
         anchors = [str(node["band_anchor"]) for node in nodes]
         prcs = [node["prc_kind"] for node in nodes]
         c_mat = [[0.0] * n for _ in range(n)]

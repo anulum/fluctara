@@ -72,7 +72,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 from statistics import fmean, stdev
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -1101,8 +1101,9 @@ def compare_cohorts(
         p_value: float | None = None
         significant = False
     else:
-        welch = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
-        p_val = float(welch.pvalue)
+        # scipy builds its result tuple at runtime; for 1-D samples the p-value is a float.
+        _t, raw_p = _scipy_stats.ttest_ind(a_scores, b_scores, equal_var=False)
+        p_val = float(cast(float, raw_p))
         p_value = round(p_val, 4)
         significant = bool(p_val < 0.05)
     return {
@@ -1166,8 +1167,9 @@ def effectiveness_analysis(
         p_value: float | None = None
         significant = False
     else:
-        paired = _scipy_stats.ttest_1samp(deltas, 0.0)
-        p_val = float(paired.pvalue)
+        # scipy builds its result tuple at runtime; for 1-D samples the p-value is a float.
+        _t, raw_p = _scipy_stats.ttest_1samp(deltas, 0.0)
+        p_val = float(cast(float, raw_p))
         p_value = round(p_val, 4)
         significant = bool(p_val < 0.05 and mean > 0)
     return {
