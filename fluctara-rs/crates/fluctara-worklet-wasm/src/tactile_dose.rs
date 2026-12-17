@@ -9,9 +9,9 @@
 //! Sample-accurate tactile vibration-dose limiter for the `AudioWorklet` thread.
 //!
 //! The tactile stem's last node before the transducer runs each render quantum through
-//! [`tactile_dose_process`]. Each sample arrives with the listener's level, the safety scale
+//! [`tactile_dose_process`](crate::tactile_dose::tactile_dose_process). Each sample arrives with the listener's level, the safety scale
 //! and the `-12 dBFS` ceiling already applied; it is added to the ISO 2631-1 / ISO 5349-1
-//! [`VibrationDoseTracker`] and then scaled by the dose taper, which is recomputed after every
+//! [`VibrationDoseTracker`](fluctara_audio::VibrationDoseTracker) and then scaled by the dose taper, which is recomputed after every
 //! sample and never rises.
 //!
 //! The tracker therefore counts the dose the stem would deliver without its own taper, an upper

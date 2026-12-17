@@ -186,26 +186,30 @@ class TestHistoryAndFavorites:
         engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(engine)
         db = sessionmaker(bind=engine)()
-        eng = ORMContentLibrary(db=db)
-        cid = _first_content(eng)["content_id"]
-        on = eng.toggle_favorite("u1", cid)
-        assert on["favorited"] is True
-        assert len(eng.get_favorites("u1")) == 1
-        off = eng.toggle_favorite("u1", cid)
-        assert off["favorited"] is False
-        assert eng.get_favorites("u1") == []
-        # Legacy underscore-keyed row owned by u1 still toggles off cleanly without
-        # allowing a colliding ("u1_x", "y") vs ("u1", "x_y") cross-account delete.
-        db.add(
-            GenericStore(
-                engine="content",
-                entity_type="favorite",
-                entity_id="a_b_c",
-                user_id="a",
-                data_json=json.dumps({"user_id": "a", "content_id": "b_c"}),
+        try:
+            eng = ORMContentLibrary(db=db)
+            cid = _first_content(eng)["content_id"]
+            on = eng.toggle_favorite("u1", cid)
+            assert on["favorited"] is True
+            assert len(eng.get_favorites("u1")) == 1
+            off = eng.toggle_favorite("u1", cid)
+            assert off["favorited"] is False
+            assert eng.get_favorites("u1") == []
+            # Legacy underscore-keyed row owned by u1 still toggles off cleanly without
+            # allowing a colliding ("u1_x", "y") vs ("u1", "x_y") cross-account delete.
+            db.add(
+                GenericStore(
+                    engine="content",
+                    entity_type="favorite",
+                    entity_id="a_b_c",
+                    user_id="a",
+                    data_json=json.dumps({"user_id": "a", "content_id": "b_c"}),
+                )
             )
-        )
-        db.commit()
-        assert eng.toggle_favorite("a_b", "c")["favorited"] is True
-        assert eng.toggle_favorite("a", "b_c")["favorited"] is False
-        assert [f["content_id"] for f in eng.get_favorites("a_b")] == ["c"]
+            db.commit()
+            assert eng.toggle_favorite("a_b", "c")["favorited"] is True
+            assert eng.toggle_favorite("a", "b_c")["favorited"] is False
+            assert [f["content_id"] for f in eng.get_favorites("a_b")] == ["c"]
+        finally:
+            db.close()
+            engine.dispose()
