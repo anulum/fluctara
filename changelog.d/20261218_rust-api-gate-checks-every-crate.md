@@ -14,10 +14,13 @@ Fluctara — The Rust public API comparison checks every library crate
   nothing. `cargo semver-checks --workspace` skips every crate with
   `publish = false`, and every crate in the workspace is unpublished, so the
   step cloned the base and exited 0 without a single check. The new
-  `tools/check_rust_semver.py` names each library crate explicitly. It fails
-  unless the report shows every named crate checked, and it fails when a
-  crate present at the base has gone. A crate added since the base is listed
-  and not compared.
+  `tools/check_rust_semver.py` names each library crate explicitly. It reads
+  the library crates of both revisions from `cargo metadata`, the base's from
+  its own copy of the workspace taken from Git, so a member anywhere counts
+  and a binary-only package counts on neither side. It fails unless the
+  report shows every named crate checked, when the comparison fails, when
+  nothing is left to compare, and when a library crate present at the base
+  has gone. A crate added since the base is listed and not compared.
 - The gate now fails on real breaks. Run against 2026-12-04, it reports 19
   crates checked, the new worklet crate listed, and several breaking
   changes, among them a removed function and enum variants added. Those

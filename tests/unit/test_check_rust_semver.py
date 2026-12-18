@@ -7,9 +7,10 @@
 # Fluctara — Rust public API comparison gate tests
 """The Rust API gate names every library crate and refuses a report that checked nothing.
 
-The baseline reader runs real ``git`` commands, both in a small repository built in
-the test's directory and in this checkout. The report parser reads the text that the
-pinned ``cargo-semver-checks`` 0.52.0 printed for this workspace.
+:func:`decide` is fed report text that the pinned ``cargo-semver-checks`` 0.52.0 printed
+for this workspace, real crate lists and real exit statuses. The baseline reader runs real
+``git`` and ``cargo metadata`` on a small workspace committed in the test's directory,
+with a binary-only member and a member outside ``crates/``, and on this checkout.
 """
 
 from __future__ import annotations
@@ -19,11 +20,13 @@ import subprocess
 from pathlib import Path
 
 from tools.check_rust_semver import (
-    baseline_packages,
+    Verdict,
+    baseline_libraries,
     checked_crates,
+    compared_crates,
+    decide,
     library_crates,
-    plan,
-    unchecked_crates,
+    workspace_metadata,
 )
 
 REPO = Path(__file__).resolve().parents[2]
@@ -53,21 +56,101 @@ CHECKED_REPORT = """\
 # All that `cargo semver-checks --workspace` printed: every crate is publish = false.
 VACUOUS_REPORT = "     Cloning be2dfc9e\n"
 
+# The first crate's check never reported a result; the second one did.
+UNPAIRED_THEN_PAIRED = """\
+    Checking fluctara-closedloop v0.1.0 -> v0.1.0 (no change; assume minor)
+    Checking fluctara-types v0.1.0 -> v0.1.0 (no change; assume minor)
+     Checked [   0.247s] 208 checks: 208 pass, 71 skip
+     Summary no semver update required
+    Finished [  10.585s] fluctara-types
+"""
+
+# A removed public function, as the tool reported it with exit status 100.
+BREAK_REPORT = """\
+--- failure function_missing: pub fn removed or renamed ---
+
+Failed in:
+  function fluctara_dsp_core::fft::radix2_twiddle_len, previously in file src/fft.rs:34
+  function fluctara_dsp_core::radix2_twiddle_len, previously in file src/fft.rs:34
+    Checking fluctara-dsp-core v0.1.0 -> v0.1.0 (no change; assume minor)
+     Checked [   0.107s] 208 checks: 207 pass, 1 fail, 0 warn, 71 skip
+
+     Summary semver requires new major version: 1 major and 0 minor checks failed
+    Finished [   2.198s] fluctara-dsp-core
+"""
+
+BOTH = ["fluctara-closedloop", "fluctara-types"]
+
 
 def test_the_report_parser_counts_only_crates_whose_checks_ran() -> None:
     """A crate counts once its Checking line has a Checked result; a bare clone counts none."""
-    assert checked_crates(CHECKED_REPORT) == ["fluctara-closedloop", "fluctara-types"]
+    assert checked_crates(CHECKED_REPORT) == BOTH
     assert checked_crates(VACUOUS_REPORT) == []
     interrupted = CHECKED_REPORT.split("     Checked [   0.247s]")[0]
     assert checked_crates(interrupted) == ["fluctara-closedloop"]
 
 
-def test_a_report_that_checked_nothing_leaves_every_crate_unchecked() -> None:
-    """The workspace command's silent success names both crates as unchecked."""
-    compared = ["fluctara-types", "fluctara-closedloop"]
-    assert unchecked_crates(compared, VACUOUS_REPORT) == ["fluctara-closedloop", "fluctara-types"]
-    assert unchecked_crates(compared, CHECKED_REPORT) == []
-    assert unchecked_crates([*compared, "fluctara-audio"], CHECKED_REPORT) == ["fluctara-audio"]
+def test_a_result_line_counts_only_for_the_crate_it_follows() -> None:
+    """An unpaired crate followed by a paired one leaves the first one unchecked."""
+    assert checked_crates(UNPAIRED_THEN_PAIRED) == ["fluctara-types"]
+
+
+def test_every_compared_crate_reported_checked_passes() -> None:
+    """Both crates checked: exit 0, the new crate listed and the count reported."""
+    current = [*BOTH, "fluctara-worklet-wasm"]
+    verdict = decide(current, BOTH, 0, CHECKED_REPORT)
+    assert verdict == Verdict(
+        0,
+        (
+            "new since the baseline, nothing to compare: fluctara-worklet-wasm",
+            "checked 2 of 3 library crates",
+        ),
+        (),
+    )
+
+
+def test_a_report_that_checked_nothing_fails() -> None:
+    """The workspace command's silent success, exit 0, fails and names both crates."""
+    verdict = decide(BOTH, BOTH, 0, VACUOUS_REPORT)
+    assert verdict.exit_code == 1
+    assert verdict.errors == ("not checked: fluctara-closedloop, fluctara-types",)
+
+
+def test_a_crate_whose_result_belongs_to_the_next_one_fails() -> None:
+    """Exit 0 with one crate unpaired still fails for that crate."""
+    verdict = decide(BOTH, BOTH, 0, UNPAIRED_THEN_PAIRED)
+    assert verdict.exit_code == 1
+    assert verdict.errors == ("not checked: fluctara-closedloop",)
+
+
+def test_a_breaking_change_keeps_the_tools_exit_status() -> None:
+    """A failed comparison returns the tool's own status even though its crate was checked."""
+    crates = ["fluctara-dsp-core"]
+    verdict = decide(crates, crates, 100, BREAK_REPORT)
+    assert verdict.exit_code == 100
+    assert verdict.errors == ("cargo semver-checks exited 100",)
+    assert decide(crates, crates, -9, BREAK_REPORT).exit_code == 1
+
+
+def test_a_library_crate_removed_since_the_baseline_fails() -> None:
+    """A complete, passing report cannot hide a library crate that has gone."""
+    verdict = decide(["fluctara-closedloop"], BOTH, 0, CHECKED_REPORT)
+    assert verdict.exit_code == 1
+    assert verdict.errors == ("library crates removed since the baseline: fluctara-types",)
+
+
+def test_nothing_to_compare_fails() -> None:
+    """When no crate existed at the baseline, the gate fails instead of passing empty."""
+    verdict = decide(["fluctara-worklet-wasm"], [], 0, CHECKED_REPORT)
+    assert verdict.exit_code == 1
+    assert verdict.errors == ("no library crate exists at the baseline to compare",)
+    assert verdict.notes == ("new since the baseline, nothing to compare: fluctara-worklet-wasm",)
+
+
+def test_a_comparison_that_did_not_run_fails() -> None:
+    """Crates to compare but no run fails, and so does a workspace without libraries."""
+    assert decide(BOTH, BOTH, None, "") == Verdict(1, (), ("cargo semver-checks did not run",))
+    assert decide([], [], 0, CHECKED_REPORT).errors == ("no library crate found in the workspace",)
 
 
 def test_only_packages_that_build_a_library_are_named() -> None:
@@ -80,15 +163,17 @@ def test_only_packages_that_build_a_library_are_named() -> None:
         ]
     }
     assert library_crates(metadata) == ["fluctara-types", "fluctara-wasm"]
+    assert compared_crates(["c", "a", "new"], ["a", "c", "gone"]) == ["a", "c"]
 
 
-def test_the_plan_compares_shared_crates_and_reports_added_and_removed_ones() -> None:
-    """A crate only in the current tree is added; one only at the baseline is removed."""
-    compared, added, removed = plan(["c", "a", "new"], {"a", "c", "gone"})
-    assert compared == ["a", "c"]
-    assert added == ["new"]
-    assert removed == ["gone"]
-    assert plan(["a"], {"a"}) == (["a"], [], [])
+def test_each_library_target_kind_counts_alone_and_no_other_kind_does() -> None:
+    """Every library kind makes a package a library on its own; tools and tests never do."""
+    kinds = ["lib", "rlib", "cdylib", "staticlib", "proc-macro"]
+    others = ["bin", "test", "bench", "example", "custom-build"]
+    metadata = {
+        "packages": [{"name": kind, "targets": [{"kind": [kind]}]} for kind in kinds + others]
+    }
+    assert library_crates(metadata) == sorted(kinds)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -104,35 +189,57 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _write_manifest(path: Path, name: str) -> None:
-    """Write a minimal Cargo manifest for package ``name`` at ``path``."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f'[package]\nname = "{name}"\n', encoding="utf-8")
+def _member(workspace: Path, path: str, name: str, source: str) -> None:
+    """Write a minimal member package at ``path`` whose only target is ``source``."""
+    root = workspace / path
+    (root / "src").mkdir(parents=True)
+    (root / "Cargo.toml").write_text(
+        f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n', encoding="utf-8"
+    )
+    body = "fn main() {}\n" if source == "main.rs" else "pub fn value() -> u8 { 1 }\n"
+    (root / "src" / source).write_text(body, encoding="utf-8")
 
 
-def test_a_crate_added_after_the_baseline_is_absent_from_it(tmp_path: Path) -> None:
-    """In a real repository the baseline revision lists only the crates it already had."""
+def _workspace(workspace: Path, members: list[str]) -> None:
+    """Write the workspace root manifest listing ``members``."""
+    listed = ", ".join(f'"{member}"' for member in members)
+    (workspace / "Cargo.toml").write_text(
+        f'[workspace]\nresolver = "2"\nmembers = [{listed}]\n', encoding="utf-8"
+    )
+
+
+def test_the_baseline_is_read_from_its_own_workspace_members(tmp_path: Path) -> None:
+    """Members anywhere count; a binary-only member is no library on either side."""
     repo = tmp_path / "repo"
-    crates = repo / "fluctara-rs" / "crates"
-    _write_manifest(crates / "first" / "Cargo.toml", "first")
+    workspace = repo / "rust"
+    workspace.mkdir(parents=True)
+    _member(workspace, "crates/alpha", "alpha", "lib.rs")
+    _member(workspace, "tools/runner", "runner", "main.rs")
+    _member(workspace, "extra/beta", "beta", "lib.rs")
+    _workspace(workspace, ["crates/alpha", "tools/runner", "extra/beta"])
     _git(tmp_path, "init", "-q", str(repo))
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "one")
     baseline = _git(repo, "rev-parse", "HEAD")
-    _write_manifest(crates / "second-dir" / "Cargo.toml", "second")
-    _write_manifest(crates / "second-dir" / "fuzz" / "Cargo.toml", "second-fuzz")
-    (crates / "README.md").write_text("Crates.\n", encoding="utf-8")
+    _member(workspace, "crates/gamma", "gamma", "lib.rs")
+    _workspace(workspace, ["crates/alpha", "tools/runner", "extra/beta", "crates/gamma"])
     _git(repo, "add", ".")
     _git(repo, "commit", "-qm", "two")
 
-    workspace = repo / "fluctara-rs"
-    assert baseline_packages(baseline, workspace) == {"first"}
-    assert baseline_packages("HEAD", workspace) == {"first", "second"}
+    then = baseline_libraries(baseline, workspace)
+    now = library_crates(workspace_metadata(workspace))
+    assert then == ["alpha", "beta"]
+    assert now == ["alpha", "beta", "gamma"]
+    assert baseline_libraries("HEAD", workspace) == now
+    assert decide(now, then, None, "") == Verdict(
+        1,
+        ("new since the baseline, nothing to compare: gamma",),
+        ("cargo semver-checks did not run",),
+    )
 
 
-def test_the_checked_out_workspace_lists_its_own_crates() -> None:
-    """At HEAD the baseline reader finds every crate whose manifest is in this checkout."""
-    names = baseline_packages("HEAD", WORKSPACE)
-    on_disk = {path.parent.name for path in (WORKSPACE / "crates").glob("*/Cargo.toml")}
-    assert names == on_disk
-    assert {"fluctara-closedloop", "fluctara-types", "fluctara-worklet-wasm"} <= names
+def test_this_checkout_reads_the_same_crates_from_git_and_from_cargo() -> None:
+    """At HEAD the baseline reader finds exactly the workspace's own library crates."""
+    now = library_crates(workspace_metadata(WORKSPACE))
+    assert baseline_libraries("HEAD", WORKSPACE) == now
+    assert {"fluctara-closedloop", "fluctara-types", "fluctara-worklet-wasm"} <= set(now)

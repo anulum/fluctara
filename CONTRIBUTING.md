@@ -427,7 +427,9 @@ interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src
 CI pins Cargo SemVer Checks to 0.52.0. Its `--workspace` option skips every
 crate with `publish = false`, which is all of ours, so
 `tools/check_rust_semver.py` names each library crate that exists at the base and
-fails unless the report shows every one of them checked. A crate added since the
+fails unless the report shows every one of them checked. It reads the library
+crates of both revisions from `cargo metadata`, the base's from its own copy of
+the workspace. A crate added since the
 base is listed and not compared; a crate removed since the base fails the check.
 A deliberate breaking change to a crate's public API needs a new version of
 that crate in its `Cargo.toml`. Import Linter checks that the canonical
