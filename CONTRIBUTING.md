@@ -432,8 +432,8 @@ functions above ten or existing functions above their recorded scores. Use
 lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
-Python package. The measured package floor is 14,137 of 17,036 definitions
-(82.983095%). The two WebSocket modules have a 100% gate. The native
+Python package. The measured package floor is 15,596 of 17,527 definitions
+(88.982712%). The two WebSocket modules have a 100% gate. The native
 documentation audit also tracks the absolute public docstring debt.
 
 ## Dependency and unused-code reports
