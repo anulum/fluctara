@@ -268,6 +268,7 @@ class GarminWhoopBridge:
         self._records.pop(subject_id, None)
 
     def _ensure_record(self, user_id: str, provider: str) -> WearableConnectionRecord:
+        """Return the caller's record for ``provider``, creating an unauthenticated one."""
         if provider not in {"garmin", "whoop"}:
             raise ValueError(f"Unsupported wearable provider: {provider}")
         user_records = self._records.setdefault(user_id, {})
@@ -284,18 +285,21 @@ class GarminWhoopBridge:
         return record
 
     def _connection_payload(self, record: WearableConnectionRecord | None) -> dict[str, Any]:
+        """Report whether a record is connected and whether its client holds credentials."""
         return {
             "connected": bool(record and record.connected),
             "authenticated": bool(record and record.client.is_authenticated),
         }
 
     def _require_connection(self, user_id: str, provider: str) -> WearableConnectionRecord:
+        """Return the caller's connected record for ``provider``, or refuse without one."""
         record = self._records.get(user_id, {}).get(provider)
         if record is None or not record.connected:
             raise ValueError(f"{provider.capitalize()} not connected for user")
         return record
 
     def _new_client(self, provider: str) -> GarminClient | WhoopCloudClient:
+        """Build the provider's client object; it holds no credentials."""
         if provider == "garmin":
             return GarminClient()
         if provider == "whoop":
@@ -303,6 +307,7 @@ class GarminWhoopBridge:
         raise ValueError(f"Unsupported wearable provider: {provider}")
 
     def _scope_string(self, provider: str) -> str:
+        """Return the OAuth scopes a sign-in would ask the provider for, space-separated."""
         if provider == "garmin":
             return "stress_level sleep_data activity_data"
         if provider == "whoop":
@@ -310,15 +315,18 @@ class GarminWhoopBridge:
         raise ValueError(f"Unsupported wearable provider: {provider}")
 
     def _scope_list(self, provider: str) -> list[str]:
+        """Return the provider's OAuth scopes as a list."""
         return self._scope_string(provider).split()
 
     def _date_range(self, days_back: int) -> list[date]:
+        """Return every day from ``days_back`` days ago to today, inclusive."""
         end_date = now_utc().date()
         start_date = end_date - timedelta(days=days_back)
         total_days = (end_date - start_date).days + 1
         return [start_date + timedelta(days=offset) for offset in range(total_days)]
 
     def _garmin_stress_level(self, user_id: str, current_day: date, hour: int) -> int:
+        """Return a simulated Garmin stress level, 0 to 100, with a daily rhythm."""
         if 6 <= hour <= 9:
             base = 46
         elif 12 <= hour <= 14:
@@ -341,6 +349,7 @@ class GarminWhoopBridge:
         hour: int,
         stress_level: int | None = None,
     ) -> int:
+        """Return a simulated body battery, 5 to 100, that falls as stress rises."""
         if stress_level is None:
             stress_level = self._garmin_stress_level(user_id, current_day, hour)
         offset = (
@@ -349,6 +358,7 @@ class GarminWhoopBridge:
         return max(5, min(100, 100 - stress_level + offset))
 
     def _stress_category(self, stress_level: int) -> str:
+        """Name the stress band: rest under 25, low under 50, medium under 75, else high."""
         if stress_level < 25:
             return "rest"
         if stress_level < 50:
@@ -358,6 +368,7 @@ class GarminWhoopBridge:
         return "high"
 
     def _recovery_status(self, score: float) -> str:
+        """Name the recovery band: optimal from 67, moderate from 34, otherwise low."""
         if score >= 67:
             return "optimal"
         if score >= 34:
@@ -365,6 +376,7 @@ class GarminWhoopBridge:
         return "low"
 
     def _readiness_recommendation(self, score: float) -> str:
+        """Return the readiness advice for a recovery score's band."""
         if score >= 67:
             return "Great recovery! Ideal for high-intensity sessions."
         if score >= 34:
@@ -372,6 +384,7 @@ class GarminWhoopBridge:
         return "Low recovery. Prioritize rest and relaxation."
 
     def _whoop_recovery_entries(self, user_id: str, days_back: int) -> list[dict[str, Any]]:
+        """Return one simulated WHOOP recovery entry per day of the window."""
         entries: list[dict[str, Any]] = []
         for current_day in self._date_range(days_back):
             raw_score = (
@@ -421,6 +434,7 @@ class GarminWhoopBridge:
         return entries
 
     def _sleep_entry(self, provider: str, user_id: str, current_day: date) -> dict[str, Any]:
+        """Return the provider's simulated sleep summary for one day."""
         total_sleep_seconds = 21600 + (
             stable_seed(user_id, provider, "sleep_total", current_day.isoformat()) % 10801
         )
@@ -479,6 +493,7 @@ class GarminWhoopBridge:
         }
 
     def _activity_entry(self, user_id: str, current_day: date) -> dict[str, Any]:
+        """Return a simulated Garmin activity day, with more steps at weekends."""
         is_weekend = current_day.weekday() >= 5
         base_steps = 8000 if is_weekend else 6000
         steps = (
@@ -505,6 +520,7 @@ class GarminWhoopBridge:
         }
 
     def _whoop_strain_entries(self, user_id: str, days_back: int) -> list[dict[str, Any]]:
+        """Return one simulated WHOOP strain entry per day of the window."""
         entries: list[dict[str, Any]] = []
         for current_day in self._date_range(days_back):
             entries.append(

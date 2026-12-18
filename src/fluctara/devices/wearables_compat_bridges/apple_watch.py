@@ -315,11 +315,13 @@ class AppleWatchBridge:
         }
 
     def _ensure_adapter(self, user_id: str) -> AppleWatchAdapter:
+        """Return the caller's watch adapter, opening one that feeds the caller's sessions."""
         if user_id not in self._adapters:
             adapter = AppleWatchAdapter(DEVICE_CATALOG[DeviceType.APPLE_WATCH])
             uid = user_id
 
             def _on_payload(payload: dict[str, Any], uid: str = uid) -> None:
+                """Feed one adapter payload into the caller's streaming sessions."""
                 self._apply_payload(uid, payload)
 
             adapter.start_stream(_on_payload)
@@ -327,6 +329,7 @@ class AppleWatchBridge:
         return self._adapters[user_id]
 
     def _canonical_data_type(self, data_type: str) -> str:
+        """Map the companion app's data-type aliases to a stored bucket name."""
         if data_type in {"heart_rate", "hr"}:
             return "heart_rate"
         if data_type in {"hrv", "rr", "hrv_rr"}:
@@ -340,6 +343,7 @@ class AppleWatchBridge:
         bucket_names: tuple[str, ...],
         value_fields: tuple[str, ...],
     ) -> list[float]:
+        """Return one day's sample values, taking the first present field of each sample."""
         samples = self._samples.get(user_id, {})
         values: list[float] = []
         for bucket_name in bucket_names:
@@ -354,6 +358,7 @@ class AppleWatchBridge:
         return values
 
     def _apply_payload(self, user_id: str, payload: dict[str, Any]) -> None:
+        """Add a payload's heart rate and RR interval to the caller's streaming sessions."""
         for session in self._sessions.values():
             if session.user_id != user_id or session.state != "streaming":
                 continue
@@ -364,6 +369,7 @@ class AppleWatchBridge:
             session.sample_count += 1
 
     def _require_session(self, user_id: str, session_id: str) -> AppleWatchSessionRecord:
+        """Return the caller's session; a foreign or unknown id is refused as not found."""
         # A watch session belongs to the user who started it; a non-owner is
         # refused as if it were missing so session ids cannot be probed.
         session = self._sessions.get(session_id)

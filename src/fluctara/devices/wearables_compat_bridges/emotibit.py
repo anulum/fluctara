@@ -230,12 +230,18 @@ class EmotiBitBridge:
         self._records.pop(subject_id, None)
 
     def _require(self, user_id: str) -> EmotiBitRecord:
+        """Return the caller's connected EmotiBit, or refuse with ``EmotiBit not connected``."""
         record = self._records.get(user_id)
         if record is None or not record.connected:
             raise ValueError("EmotiBit not connected")
         return record
 
     def _generate_snapshot(self, user_id: str, force: bool = False) -> dict[str, Any]:
+        """Return the latest snapshot, or generate the next one into every buffer.
+
+        A new snapshot is generated when ``force`` is set, while streaming, or when none
+        exists yet.
+        """
         record = self._require(user_id)
         if not force and not record.streaming and record.snapshots:
             return record.snapshots[-1]

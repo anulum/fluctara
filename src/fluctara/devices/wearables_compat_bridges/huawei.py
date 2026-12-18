@@ -310,12 +310,14 @@ class HuaweiBridge:
         self._records.pop(subject_id, None)
 
     def _require(self, user_id: str) -> HuaweiConnectionRecord:
+        """Return the caller's Huawei connection, or refuse when there is none."""
         record = self._records.get(user_id)
         if record is None:
             raise ValueError("Huawei not connected for user")
         return record
 
     def _value(self, user_id: str, day_offset: int, slot: int, low: float, high: float) -> float:
+        """Return a stable simulated value from ``low`` to ``high`` for this user, day and slot."""
         seed = stable_seed(user_id, str(day_offset), str(slot))
         fraction = (seed % 10_000) / 10_000.0
         return low + (high - low) * fraction

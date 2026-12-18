@@ -497,6 +497,7 @@ class TerraBridge:
         return forgotten
 
     def _validate_provider(self, provider: str) -> str:
+        """Normalise a Terra provider name, refusing one Terra does not support."""
         normalized = provider.strip().replace(" ", "_").upper()
         normalized = normalized.replace("FREESTYLE_LIBRE", "FREESTYLELIBRE")
         normalized = normalized.replace("DEXCOM_V3", "DEXCOMV3")
@@ -505,6 +506,10 @@ class TerraBridge:
         return normalized
 
     def _require_user(self, caller_id: str, terra_user_id: str) -> TerraUserRecord:
+        """Return the caller's simulated Terra connection; foreign and unknown ids alike fail.
+
+        A real, webhook-only connection is refused with 501: no Terra API retrieval exists.
+        """
         # A Terra connection's data is confined to the caller who owns it (its
         # ``reference_id``); a foreign or unknown id is refused identically so a
         # Terra user id cannot be probed for existence across accounts.
@@ -517,6 +522,7 @@ class TerraBridge:
         return user
 
     def _dates(self, start_date: date, end_date: date | None) -> list[date]:
+        """Return every day from ``start_date`` to ``end_date`` inclusive, or the one day."""
         end = end_date or start_date
         if end < start_date:
             raise ValueError("end_date must be on or after start_date")
@@ -525,6 +531,7 @@ class TerraBridge:
         ]
 
     def _identity(self, terra_user: TerraUserRecord) -> str:
+        """Return what simulated values are seeded from: the owner, else the Terra user id."""
         return terra_user.reference_id or terra_user.user_id
 
     def _float(
@@ -535,6 +542,7 @@ class TerraBridge:
         low: float,
         high: float,
     ) -> float:
+        """Return a stable simulated value from ``low`` to ``high`` for this day and metric."""
         identity = self._identity(terra_user)
         fraction = (
             stable_seed(identity, "terra", terra_user.provider, current_day.isoformat(), metric)
@@ -543,6 +551,7 @@ class TerraBridge:
         return low + (high - low) * fraction
 
     def _sleep_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        """Return a simulated Terra sleep record for the night before ``current_day``."""
         start_hour = 22 + int(self._float(terra_user, current_day, "sleep_start_hour", 0, 1.99))
         start_minute = int(self._float(terra_user, current_day, "sleep_start_minute", 0, 59.99))
         duration_hours = self._float(terra_user, current_day, "sleep_duration", 6.4, 8.7)
@@ -593,6 +602,7 @@ class TerraBridge:
         }
 
     def _daily_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        """Return a simulated Terra daily summary for one day."""
         steps = int(self._float(terra_user, current_day, "daily_steps", 4500, 16500))
         distance_meters = round(
             steps * self._float(terra_user, current_day, "daily_stride", 0.68, 0.82), 1
@@ -668,6 +678,7 @@ class TerraBridge:
         }
 
     def _activity_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        """Return one simulated Terra activity, its type chosen per connection and day."""
         activity_types = (
             ("running", "Run"),
             ("walking", "Walk"),
@@ -744,6 +755,7 @@ class TerraBridge:
         }
 
     def _body_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        """Return a simulated Terra body measurement taken at 07:00 on the day."""
         timestamp = datetime.combine(current_day, dt_time(hour=7, minute=0), tzinfo=UTC)
         weight_kg = round(self._float(terra_user, current_day, "body_weight", 62, 92), 1)
         height_cm = round(self._float(terra_user, current_day, "body_height", 160, 192), 1)
@@ -781,6 +793,7 @@ class TerraBridge:
         }
 
     def _nutrition_entry(self, terra_user: TerraUserRecord, current_day: date) -> dict[str, Any]:
+        """Return a simulated Terra nutrition log for midday on the day."""
         timestamp = datetime.combine(current_day, dt_time(hour=12, minute=0), tzinfo=UTC)
         return {
             "timestamp": iso(timestamp),
