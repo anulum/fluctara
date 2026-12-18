@@ -673,7 +673,7 @@
       "method": "POST",
       "path": "/api/v1/context-profile/readiness-inputs",
       "sources": [
-        "src/lib/api-client/privacy.ts"
+        "src/lib/api-client/context-profile.ts"
       ]
     },
     {
