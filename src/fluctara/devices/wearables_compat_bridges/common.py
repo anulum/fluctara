@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
 
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
@@ -24,6 +26,60 @@ PROVIDER_REQUIREMENTS = {
     "terra": "Needs a paid Terra plan and API key held by the operator.",
 }
 """What the operator would need before each provider could be integrated for real."""
+
+_RIGHTS_SECRET_KEYS = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "authorization",
+        "challenge",
+        "client_secret",
+        "credential",
+        "credential_id",
+        "failure_url",
+        "lookup_hash",
+        "oauth_token",
+        "password",
+        "refresh_token",
+        "secret",
+        "signature",
+        "success_url",
+        "token",
+        "token_hash",
+        "url",
+    }
+)
+
+
+def now_utc() -> datetime:
+    """Return the current time, timezone-aware in UTC."""
+    return datetime.now(UTC)
+
+
+def iso(value: datetime) -> str:
+    """Render ``value`` as an ISO 8601 timestamp in UTC."""
+    return value.astimezone(UTC).isoformat()
+
+
+def parse_timestamp(value: str) -> datetime:
+    """Parse an ISO 8601 timestamp, reading one without an offset as UTC."""
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def rights_value(value: Any) -> Any:
+    """Recursively remove credential-like fields from an authenticated export."""
+
+    if isinstance(value, dict):
+        return {
+            str(key): rights_value(nested)
+            for key, nested in value.items()
+            if str(key).lower() not in _RIGHTS_SECRET_KEYS
+            and not str(key).lower().endswith(("_secret", "_token", "_sealed"))
+        }
+    if isinstance(value, (list, tuple)):
+        return [rights_value(item) for item in value]
+    return value
 
 
 def unavailable(provider: str, operation: str) -> ProviderIntegrationUnavailable:

@@ -49,6 +49,7 @@ from fluctara.devices.wearables_compat import (
 )
 
 from .dexcom import dexcom_router
+from .emotibit import emotibit_router
 
 router = APIRouter()
 
@@ -97,7 +98,6 @@ wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
 terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
 huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
-emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
 
 
 class DeviceRegistrationRequest(BaseModel):
@@ -752,117 +752,6 @@ def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dic
     """Summarise today's simulated Huawei values."""
     try:
         return get_wearables_compat_service().huawei_daily_summary(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/status")
-def get_emotibit_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Report the caller's EmotiBit connection and buffer sizes."""
-    return get_wearables_compat_service().emotibit_status(user_id)
-
-
-@emotibit_router.post("/connect/simulated")
-def connect_emotibit_simulated(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Connect a simulated EmotiBit for the caller."""
-    return get_wearables_compat_service().emotibit_connect_simulated(user_id)
-
-
-@emotibit_router.get("/discover")
-async def discover_emotibit_devices() -> dict[str, Any]:
-    """List the simulated EmotiBit the bridge can connect."""
-    return await get_wearables_compat_service().emotibit_discover()
-
-
-@emotibit_router.post("/disconnect")
-def disconnect_emotibit(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Disconnect the caller's EmotiBit."""
-    return get_wearables_compat_service().emotibit_disconnect(user_id)
-
-
-@emotibit_router.post("/stream/start")
-def start_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Start generating simulated EmotiBit snapshots."""
-    try:
-        return get_wearables_compat_service().emotibit_start_streaming(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.post("/stream/stop")
-def stop_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Stop generating simulated EmotiBit snapshots."""
-    try:
-        return get_wearables_compat_service().emotibit_stop_streaming(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/snapshot")
-def get_emotibit_snapshot(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the latest simulated EmotiBit snapshot."""
-    try:
-        return get_wearables_compat_service().emotibit_snapshot(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/snapshots")
-def get_emotibit_snapshots(
-    minutes: int = Query(60, ge=1, le=1440),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated EmotiBit snapshots from the last minutes."""
-    try:
-        return get_wearables_compat_service().emotibit_snapshots(user_id, minutes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/ppg")
-def get_emotibit_ppg(
-    seconds: int = Query(60, ge=1, le=300),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated EmotiBit PPG values from the last seconds."""
-    try:
-        return get_wearables_compat_service().emotibit_ppg(user_id, seconds)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/eda")
-def get_emotibit_eda(
-    minutes: int = Query(60, ge=1, le=1440),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated EmotiBit EDA values from the last minutes."""
-    try:
-        return get_wearables_compat_service().emotibit_eda(user_id, minutes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/heart-rate")
-def get_emotibit_heart_rate(
-    minutes: int = Query(60, ge=1, le=1440),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated EmotiBit heart rate from the last minutes."""
-    try:
-        return get_wearables_compat_service().emotibit_heart_rate(user_id, minutes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@emotibit_router.get("/stress")
-def get_emotibit_stress(
-    minutes: int = Query(60, ge=1, le=1440),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated EmotiBit stress from the last minutes."""
-    try:
-        return get_wearables_compat_service().emotibit_stress(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 

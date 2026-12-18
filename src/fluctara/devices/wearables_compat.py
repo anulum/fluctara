@@ -22,15 +22,21 @@ from datetime import time as dt_time
 from hashlib import sha256
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.oauth import OAuthCredentials
 from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
-from fluctara.devices.wearables_compat_bridges.common import SubjectSummary, unavailable
+from fluctara.devices.wearables_compat_bridges.common import (
+    SubjectSummary,
+    iso,
+    now_utc,
+    rights_value,
+    unavailable,
+)
 from fluctara.devices.wearables_compat_bridges.dexcom import DexcomBridge
+from fluctara.devices.wearables_compat_bridges.emotibit import EmotiBitBridge
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
@@ -102,18 +108,10 @@ class WebhookConfigurationError(RuntimeError):
     """
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def _retain_nothing(owner: str) -> bool:
     """Keep no webhook readings: the default when no caller decides for the account."""
     del owner
     return False
-
-
-def _iso(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat()
 
 
 def _seed(*parts: str) -> int:
@@ -150,45 +148,6 @@ def _numeric_sample_value(value: Any, field: str) -> float:
     if not math.isfinite(result):
         raise ValueError(f"sample field '{field}' must be finite")
     return result
-
-
-_RIGHTS_SECRET_KEYS = frozenset(
-    {
-        "access_token",
-        "api_key",
-        "authorization",
-        "challenge",
-        "client_secret",
-        "credential",
-        "credential_id",
-        "failure_url",
-        "lookup_hash",
-        "oauth_token",
-        "password",
-        "refresh_token",
-        "secret",
-        "signature",
-        "success_url",
-        "token",
-        "token_hash",
-        "url",
-    }
-)
-
-
-def _rights_value(value: Any) -> Any:
-    """Recursively remove credential-like fields from an authenticated export."""
-
-    if isinstance(value, dict):
-        return {
-            str(key): _rights_value(nested)
-            for key, nested in value.items()
-            if str(key).lower() not in _RIGHTS_SECRET_KEYS
-            and not str(key).lower().endswith(("_secret", "_token", "_sealed"))
-        }
-    if isinstance(value, (list, tuple)):
-        return [_rights_value(item) for item in value]
-    return value
 
 
 TERRA_SUPPORTED_PROVIDERS = (
@@ -260,7 +219,7 @@ class AppleWatchDeviceRecord:
     os_version: str
     connected: bool = False
     simulated: bool = False
-    registered_at: datetime = field(default_factory=_now)
+    registered_at: datetime = field(default_factory=now_utc)
 
     def to_dict(self) -> dict[str, Any]:
         """Return the record's public fields."""
@@ -272,7 +231,7 @@ class AppleWatchDeviceRecord:
             "os_version": self.os_version,
             "connected": self.connected,
             "simulated": self.simulated,
-            "registered_at": _iso(self.registered_at),
+            "registered_at": iso(self.registered_at),
         }
 
 
@@ -284,7 +243,7 @@ class AppleWatchSessionRecord:
     user_id: str
     device_id: str
     workout_type: str
-    started_at: datetime = field(default_factory=_now)
+    started_at: datetime = field(default_factory=now_utc)
     state: str = "streaming"
     stopped_at: datetime | None = None
     heart_rates: list[float] = field(default_factory=list)
@@ -293,7 +252,7 @@ class AppleWatchSessionRecord:
 
     def to_dict(self) -> dict[str, Any]:
         """Return the record's public fields."""
-        end_time = self.stopped_at or _now()
+        end_time = self.stopped_at or now_utc()
         duration = (end_time - self.started_at).total_seconds()
         return {
             "session_id": self.session_id,
@@ -301,8 +260,8 @@ class AppleWatchSessionRecord:
             "device_id": self.device_id,
             "workout_type": self.workout_type,
             "state": self.state,
-            "started_at": _iso(self.started_at),
-            "stopped_at": _iso(self.stopped_at) if self.stopped_at else None,
+            "started_at": iso(self.started_at),
+            "stopped_at": iso(self.stopped_at) if self.stopped_at else None,
             "duration_seconds": round(duration, 3),
             "sample_count": self.sample_count,
             "metrics": {
@@ -320,7 +279,7 @@ class HuaweiConnectionRecord:
     client: HuaweiHealthClient
     device_type: str
     simulated: bool
-    connected_at: datetime = field(default_factory=_now)
+    connected_at: datetime = field(default_factory=now_utc)
     auth_state: str = "authenticated"
 
     def device_payload(self) -> dict[str, Any]:
@@ -330,34 +289,8 @@ class HuaweiConnectionRecord:
             "display_name": self.device_type.replace("_", " ").title(),
             "provider": "huawei",
             "simulated": self.simulated,
-            "connected_at": _iso(self.connected_at),
+            "connected_at": iso(self.connected_at),
         }
-
-
-@dataclass
-class EmotiBitRecord:
-    """A simulated EmotiBit connection and its generated buffers."""
-
-    device_id: str
-    adapter: EmotiBitAdapter
-    simulated: bool
-    connected: bool = False
-    streaming: bool = False
-    connected_at: datetime = field(default_factory=_now)
-    snapshots: list[dict[str, Any]] = field(default_factory=list)
-    ppg: list[dict[str, Any]] = field(default_factory=list)
-    eda: list[dict[str, Any]] = field(default_factory=list)
-    heart_rate: list[dict[str, Any]] = field(default_factory=list)
-    stress: list[dict[str, Any]] = field(default_factory=list)
-    current_values: dict[str, float | None] = field(
-        default_factory=lambda: {
-            "heart_rate": None,
-            "hrv_sdnn": None,
-            "eda": None,
-            "temperature": None,
-            "spo2": None,
-        }
-    )
 
 
 @dataclass
@@ -369,7 +302,7 @@ class WearableConnectionRecord:
     client: GarminClient | WhoopCloudClient
     simulated: bool
     auth_state: str
-    connected_at: datetime = field(default_factory=_now)
+    connected_at: datetime = field(default_factory=now_utc)
     simulated_scopes: list[str] = field(default_factory=list)
 
     @property
@@ -388,7 +321,7 @@ class TerraUserRecord:
     provider: str
     reference_id: str | None = None
     scopes: list[str] = field(default_factory=list)
-    created_at: datetime = field(default_factory=_now)
+    created_at: datetime = field(default_factory=now_utc)
     last_webhook_update: datetime | None = None
     simulated: bool = False
 
@@ -398,11 +331,11 @@ class TerraUserRecord:
             "user_id": self.user_id,
             "provider": self.provider,
             "reference_id": self.reference_id,
-            "last_webhook_update": _iso(self.last_webhook_update)
+            "last_webhook_update": iso(self.last_webhook_update)
             if self.last_webhook_update
             else None,
             "scopes": list(self.scopes),
-            "created_at": _iso(self.created_at),
+            "created_at": iso(self.created_at),
             "simulated": self.simulated,
         }
 
@@ -426,11 +359,12 @@ class WearablesCompatibilityService:
         self._apple_samples: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self._wearables: dict[str, dict[str, WearableConnectionRecord]] = {}
         self._huawei: dict[str, HuaweiConnectionRecord] = {}
-        self._emotibit: dict[str, EmotiBitRecord] = {}
         self._terra_users: dict[str, TerraUserRecord] = {}
         self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
         self.dexcom = DexcomBridge()
         """The Dexcom Share bridge; it refuses every data access."""
+        self.emotibit = EmotiBitBridge()
+        """The EmotiBit bridge: one simulated device per account."""
 
     def apple_status(self) -> dict[str, Any]:
         """Return registered-device and active-session counts."""
@@ -514,7 +448,7 @@ class WearablesCompatibilityService:
         """Stop one of the caller's sessions."""
         session = self._require_apple_session(user_id, session_id)
         session.state = "stopped"
-        session.stopped_at = _now()
+        session.stopped_at = now_utc()
         return session.to_dict()
 
     def apple_get_session_state(self, user_id: str, session_id: str) -> dict[str, Any]:
@@ -531,14 +465,14 @@ class WearablesCompatibilityService:
     def apple_sync_healthkit(self, user_id: str, days_back: int) -> dict[str, Any]:
         """Report retained HealthKit sample counts; no HealthKit request is made."""
         samples = self._apple_samples.get(user_id, {})
-        end_date = _now()
+        end_date = now_utc()
         start_date = end_date - timedelta(days=days_back)
         hrv_count = len(samples.get("hrv", []))
         hr_count = len(samples.get("heart_rate", []))
         return {
             "status": "sync_requested",
             "user_id": user_id,
-            "date_range": {"start": _iso(start_date), "end": _iso(end_date)},
+            "date_range": {"start": iso(start_date), "end": iso(end_date)},
             "hrv_samples": hrv_count,
             "heart_rate_samples": hr_count,
         }
@@ -556,7 +490,7 @@ class WearablesCompatibilityService:
             record = dict(sample)
             timestamp = sample.get("timestamp")
             if timestamp is None:
-                record["timestamp"] = _iso(_now())
+                record["timestamp"] = iso(now_utc())
             payload: dict[str, Any] = {}
             if data_type in {"heart_rate", "hr"}:
                 value = sample.get("heart_rate") or sample.get("hr_bpm") or sample.get("value")
@@ -633,7 +567,7 @@ class WearablesCompatibilityService:
         record.simulated_scopes = self._wearable_scope_list(provider)
         record.simulated = True
         record.auth_state = "simulated"
-        record.connected_at = _now()
+        record.connected_at = now_utc()
         return {"status": "connected", "provider": provider, "simulated": True}
 
     def wearable_auth_url(self, user_id: str, provider: str, redirect_uri: str) -> dict[str, Any]:
@@ -672,7 +606,7 @@ class WearablesCompatibilityService:
                 stress = self._garmin_stress_level(user_id, current_day, hour)
                 data.append(
                     {
-                        "timestamp": _iso(
+                        "timestamp": iso(
                             datetime.combine(current_day, dt_time(hour=hour), tzinfo=UTC)
                         ),
                         "stress_level": stress,
@@ -750,7 +684,7 @@ class WearablesCompatibilityService:
     def wearable_readiness(self, user_id: str) -> dict[str, Any]:
         """Combine simulated body battery and recovery into a labelled readiness score."""
         provider_records = self._wearables.get(user_id, {})
-        today = _now().date()
+        today = now_utc().date()
         scores: list[float] = []
         components: dict[str, float] = {}
         garmin = provider_records.get("garmin")
@@ -772,7 +706,7 @@ class WearablesCompatibilityService:
             "status": self._recovery_status(combined_score),
             "recommendation": self._readiness_recommendation(combined_score),
             "components": components,
-            "timestamp": _iso(_now()),
+            "timestamp": iso(now_utc()),
             "simulated": True,
         }
 
@@ -857,12 +791,12 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = []
         for day_offset in range(days_back):
-            current_day = _now() - timedelta(days=day_offset)
+            current_day = now_utc() - timedelta(days=day_offset)
             for hour in (6, 9, 12, 18, 22):
                 value = self._huawei_value(user_id, day_offset, hour, 54, 94)
                 data.append(
                     {
-                        "timestamp": _iso(
+                        "timestamp": iso(
                             current_day.replace(
                                 hour=hour,
                                 minute=0,
@@ -881,7 +815,9 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = [
             {
-                "timestamp": _iso((_now() - timedelta(days=day_offset)).replace(hour=7, minute=0)),
+                "timestamp": iso(
+                    (now_utc() - timedelta(days=day_offset)).replace(hour=7, minute=0)
+                ),
                 "hrv_rmssd_ms": round(self._huawei_value(user_id, day_offset, 1, 24, 68), 3),
                 "readiness": round(self._huawei_value(user_id, day_offset, 2, 0.3, 0.95), 3),
                 "simulated": True,
@@ -895,7 +831,9 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = [
             {
-                "timestamp": _iso((_now() - timedelta(days=day_offset)).replace(hour=14, minute=0)),
+                "timestamp": iso(
+                    (now_utc() - timedelta(days=day_offset)).replace(hour=14, minute=0)
+                ),
                 "stress_score": round(self._huawei_value(user_id, day_offset, 3, 18, 74), 3),
                 "simulated": True,
             }
@@ -908,7 +846,9 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = [
             {
-                "timestamp": _iso((_now() - timedelta(days=day_offset)).replace(hour=6, minute=30)),
+                "timestamp": iso(
+                    (now_utc() - timedelta(days=day_offset)).replace(hour=6, minute=30)
+                ),
                 "spo2_pct": round(self._huawei_value(user_id, day_offset, 4, 95, 100), 3),
                 "simulated": True,
             }
@@ -921,7 +861,7 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = [
             {
-                "date": (_now() - timedelta(days=day_offset)).date().isoformat(),
+                "date": (now_utc() - timedelta(days=day_offset)).date().isoformat(),
                 "sleep_minutes": int(self._huawei_value(user_id, day_offset, 5, 360, 510)),
                 "deep_sleep_minutes": int(self._huawei_value(user_id, day_offset, 6, 70, 140)),
                 "rem_sleep_minutes": int(self._huawei_value(user_id, day_offset, 7, 60, 130)),
@@ -937,7 +877,7 @@ class WearablesCompatibilityService:
         self._require_huawei(user_id)
         data = [
             {
-                "date": (_now() - timedelta(days=day_offset)).date().isoformat(),
+                "date": (now_utc() - timedelta(days=day_offset)).date().isoformat(),
                 "steps": int(self._huawei_value(user_id, day_offset, 9, 3500, 16000)),
                 "active_calories": int(self._huawei_value(user_id, day_offset, 10, 180, 860)),
                 "distance_km": round(self._huawei_value(user_id, day_offset, 11, 2.0, 12.0), 3),
@@ -951,7 +891,7 @@ class WearablesCompatibilityService:
         """Generate labelled simulated workouts for the window."""
         self._require_huawei(user_id)
         workouts = []
-        now = _now()
+        now = now_utc()
         for day_offset in range(days_back):
             seed = _seed(user_id, "workout", str(day_offset))
             if seed % 5 > 2:
@@ -966,8 +906,8 @@ class WearablesCompatibilityService:
                     {
                         "workout_id": f"hw_{seed % 10_000_000:07d}",
                         "workout_type": ["running", "walking", "cycling", "strength"][seed % 4],
-                        "start_time": _iso(start),
-                        "end_time": _iso(start + timedelta(minutes=duration_minutes)),
+                        "start_time": iso(start),
+                        "end_time": iso(start + timedelta(minutes=duration_minutes)),
                         "duration_seconds": duration_minutes * 60,
                         "calories": int(duration_minutes * (6 + seed % 5)),
                         "simulated": True,
@@ -986,7 +926,7 @@ class WearablesCompatibilityService:
         activity = self.huawei_activity(user_id, 1)["activity_data"]
         return {
             "user_id": user_id,
-            "date": _now().date().isoformat(),
+            "date": now_utc().date().isoformat(),
             "heart_rate_resting": heart_rate[0]["heart_rate_bpm"] if heart_rate else None,
             "hrv_rmssd_ms": hrv[0]["hrv_rmssd_ms"] if hrv else None,
             "stress_score": stress[0]["stress_score"] if stress else None,
@@ -995,138 +935,6 @@ class WearablesCompatibilityService:
             "steps": activity[0]["steps"] if activity else None,
             "simulated": True,
         }
-
-    def emotibit_status(self, user_id: str) -> dict[str, Any]:
-        """Report the caller's EmotiBit state, current values and buffer sizes."""
-        record = self._emotibit.get(user_id)
-        if record is None:
-            return {
-                "status": "disconnected",
-                "simulated_mode": False,
-                "device": None,
-                "streaming": False,
-                "current_values": {
-                    "heart_rate": None,
-                    "hrv_sdnn": None,
-                    "eda": None,
-                    "temperature": None,
-                    "spo2": None,
-                },
-                "buffer_sizes": {"ppg": 0, "eda": 0, "snapshots": 0},
-            }
-        device = {
-            "device_id": record.device_id,
-            "display_name": DEVICE_CATALOG[DeviceType.EMOTIBIT].display_name,
-            "connected_at": _iso(record.connected_at),
-        }
-        return {
-            "status": "connected" if record.connected else "disconnected",
-            "simulated_mode": record.simulated,
-            "device": device,
-            "streaming": record.streaming,
-            "current_values": record.current_values,
-            "buffer_sizes": {
-                "ppg": len(record.ppg),
-                "eda": len(record.eda),
-                "snapshots": len(record.snapshots),
-            },
-        }
-
-    async def emotibit_discover(self) -> dict[str, Any]:
-        """List the single simulated EmotiBit that can be connected.
-
-        A simulated device has no network address, so ``ip_address`` is ``None`` rather than an
-        invented private address.
-        """
-        devices = [
-            {
-                "device_id": "emotibit_sim_001",
-                "ip_address": None,
-                "display_name": "EmotiBit Simulated",
-                "simulated": True,
-            }
-        ]
-        return {"devices": devices, "count": len(devices)}
-
-    def emotibit_connect_simulated(self, user_id: str) -> dict[str, Any]:
-        """Connect a simulated EmotiBit and generate its first snapshot."""
-        adapter = EmotiBitAdapter(DEVICE_CATALOG[DeviceType.EMOTIBIT])
-        adapter.open_session()
-        adapter.start_stream(lambda _data: None)
-        record = EmotiBitRecord(
-            device_id=f"emotibit_{uuid.uuid4().hex[:8]}",
-            adapter=adapter,
-            simulated=True,
-            connected=True,
-        )
-        self._emotibit[user_id] = record
-        self._generate_emotibit_snapshot(user_id, force=True)
-        return {"status": "connected", "simulated": True, "device_id": record.device_id}
-
-    def emotibit_disconnect(self, user_id: str) -> dict[str, Any]:
-        """Disconnect the caller's EmotiBit, if any."""
-        record = self._emotibit.get(user_id)
-        if record is not None:
-            record.adapter.close_session()
-            record.connected = False
-            record.streaming = False
-        return {"status": "disconnected"}
-
-    def emotibit_start_streaming(self, user_id: str) -> dict[str, Any]:
-        """Start generating simulated snapshots."""
-        record = self._require_emotibit(user_id)
-        record.streaming = True
-        self._generate_emotibit_snapshot(user_id, force=True)
-        return {"status": "streaming"}
-
-    def emotibit_stop_streaming(self, user_id: str) -> dict[str, Any]:
-        """Stop generating simulated snapshots."""
-        record = self._require_emotibit(user_id)
-        record.streaming = False
-        return {"status": "stopped"}
-
-    def emotibit_snapshot(self, user_id: str) -> dict[str, Any]:
-        """Return the latest or a newly generated simulated snapshot."""
-        return self._generate_emotibit_snapshot(user_id)
-
-    def emotibit_snapshots(self, user_id: str, minutes: int) -> dict[str, Any]:
-        """Return simulated snapshots newer than the cutoff."""
-        record = self._require_emotibit(user_id)
-        cutoff = _now() - timedelta(minutes=minutes)
-        readings = [
-            item for item in record.snapshots if self._parse_ts(item["timestamp"]) >= cutoff
-        ]
-        return {"snapshots": readings, "count": len(readings), "minutes": minutes}
-
-    def emotibit_ppg(self, user_id: str, seconds: int) -> dict[str, Any]:
-        """Return simulated PPG values newer than the cutoff."""
-        record = self._require_emotibit(user_id)
-        cutoff = _now() - timedelta(seconds=seconds)
-        readings = [item for item in record.ppg if self._parse_ts(item["timestamp"]) >= cutoff]
-        return {"ppg_data": readings, "count": len(readings), "seconds": seconds}
-
-    def emotibit_eda(self, user_id: str, minutes: int) -> dict[str, Any]:
-        """Return simulated EDA values newer than the cutoff."""
-        record = self._require_emotibit(user_id)
-        cutoff = _now() - timedelta(minutes=minutes)
-        readings = [item for item in record.eda if self._parse_ts(item["timestamp"]) >= cutoff]
-        return {"eda_data": readings, "count": len(readings), "minutes": minutes}
-
-    def emotibit_heart_rate(self, user_id: str, minutes: int) -> dict[str, Any]:
-        """Return simulated heart-rate values newer than the cutoff."""
-        record = self._require_emotibit(user_id)
-        cutoff = _now() - timedelta(minutes=minutes)
-        readings = [
-            item for item in record.heart_rate if self._parse_ts(item["timestamp"]) >= cutoff
-        ]
-        return {"heart_rate_data": readings, "count": len(readings), "minutes": minutes}
-
-    def emotibit_stress(self, user_id: str, minutes: int) -> dict[str, Any]:
-        """Return simulated stress values newer than the cutoff."""
-        record = self._require_emotibit(user_id)
-        cutoff = _now() - timedelta(minutes=minutes)
-        readings = [item for item in record.stress if self._parse_ts(item["timestamp"]) >= cutoff]
-        return {"stress_data": readings, "count": len(readings), "minutes": minutes}
 
     def terra_status(self) -> dict[str, Any]:
         """Report the Terra bridge, which serves simulated users only."""
@@ -1270,7 +1078,9 @@ class WearablesCompatibilityService:
             ),
             _RightsPart(self._huawei_subject_summary, self._huawei_export, self._huawei_purge),
             _RightsPart(
-                self._emotibit_subject_summary, self._emotibit_export, self._emotibit_purge
+                self.emotibit.subject_summary,
+                self.emotibit.export_subject,
+                self.emotibit.purge_subject,
             ),
             _RightsPart(self._terra_subject_summary, self._terra_export, self._terra_purge),
         )
@@ -1311,16 +1121,16 @@ class WearablesCompatibilityService:
         """Export the subject's watches, sessions and pushed samples without credentials."""
         return {
             "apple_devices": [
-                _rights_value(record.to_dict())
+                rights_value(record.to_dict())
                 for record in self._apple_devices.get(subject_id, [])
                 if hasattr(record, "to_dict")
             ],
             "apple_sessions": [
-                _rights_value(self._apple_sessions[session_id].to_dict())
+                rights_value(self._apple_sessions[session_id].to_dict())
                 for session_id in sorted(self._apple_session_ids(subject_id))
                 if hasattr(self._apple_sessions[session_id], "to_dict")
             ],
-            "apple_samples": _rights_value(self._apple_samples.get(subject_id, {})),
+            "apple_samples": rights_value(self._apple_samples.get(subject_id, {})),
         }
 
     def _apple_purge(self, subject_id: str) -> None:
@@ -1351,7 +1161,7 @@ class WearablesCompatibilityService:
                     "provider": record.provider,
                     "simulated": record.simulated,
                     "auth_state": record.auth_state,
-                    "connected_at": _iso(record.connected_at),
+                    "connected_at": iso(record.connected_at),
                 }
                 for record in self._wearables.get(subject_id, {}).values()
                 if all(
@@ -1378,7 +1188,7 @@ class WearablesCompatibilityService:
         """Export the subject's Huawei device payload without credentials."""
         huawei = self._huawei.get(subject_id)
         return {
-            "huawei": _rights_value(huawei.device_payload())
+            "huawei": rights_value(huawei.device_payload())
             if huawei is not None and hasattr(huawei, "device_payload")
             else None
         }
@@ -1386,39 +1196,6 @@ class WearablesCompatibilityService:
     def _huawei_purge(self, subject_id: str) -> None:
         """Drop the subject's Huawei connection."""
         self._huawei.pop(subject_id, None)
-
-    def _emotibit_subject_summary(self, subject_id: str) -> SubjectSummary:
-        """Count the subject's simulated EmotiBit, which never needs reconciliation."""
-        return SubjectSummary(
-            providers=frozenset({"EMOTIBIT"}) if subject_id in self._emotibit else frozenset(),
-            counts={"emotibit_connections": int(subject_id in self._emotibit)},
-            reconciliation_required=False,
-        )
-
-    def _emotibit_export(self, subject_id: str) -> dict[str, Any]:
-        """Export the subject's EmotiBit state and generated buffers."""
-        emotibit = self._emotibit.get(subject_id)
-        return {
-            "emotibit": _rights_value(
-                {
-                    "simulated": getattr(emotibit, "simulated", None),
-                    "connected": getattr(emotibit, "connected", None),
-                    "streaming": getattr(emotibit, "streaming", None),
-                    "snapshots": getattr(emotibit, "snapshots", []),
-                    "ppg": getattr(emotibit, "ppg", []),
-                    "eda": getattr(emotibit, "eda", []),
-                    "heart_rate": getattr(emotibit, "heart_rate", []),
-                    "stress": getattr(emotibit, "stress", []),
-                    "current_values": getattr(emotibit, "current_values", {}),
-                }
-            )
-            if emotibit is not None
-            else None
-        }
-
-    def _emotibit_purge(self, subject_id: str) -> None:
-        """Drop the subject's EmotiBit connection and its buffers."""
-        self._emotibit.pop(subject_id, None)
 
     def _terra_ids_of(self, subject_id: str) -> set[str]:
         """Return the Terra user ids whose connection belongs to the subject."""
@@ -1449,9 +1226,9 @@ class WearablesCompatibilityService:
         terra_ids = sorted(self._terra_ids_of(subject_id))
         return {
             "terra_users": [
-                _rights_value(self._terra_users[terra_id].to_dict()) for terra_id in terra_ids
+                rights_value(self._terra_users[terra_id].to_dict()) for terra_id in terra_ids
             ],
-            "terra_webhooks": _rights_value(
+            "terra_webhooks": rights_value(
                 {terra_id: self._terra_webhooks.get(terra_id, []) for terra_id in terra_ids}
             ),
         }
@@ -1581,7 +1358,7 @@ class WearablesCompatibilityService:
             user = data.get("user") or {}
             user_id = str(user.get("user_id") or "")
             provider = str(user.get("provider") or "UNKNOWN").upper()
-            timestamp = _now()
+            timestamp = now_utc()
 
             known = self._terra_users.get(user_id)
             owner = known.reference_id if known is not None else user.get("reference_id")
@@ -1590,7 +1367,7 @@ class WearablesCompatibilityService:
                 self._terra_webhooks.setdefault(user_id, []).append(
                     {
                         "event_type": event_type,
-                        "timestamp": _iso(timestamp),
+                        "timestamp": iso(timestamp),
                         "data": data,
                     }
                 )
@@ -1622,7 +1399,7 @@ class WearablesCompatibilityService:
                 "user_id": user_id,
                 "provider": provider if provider != "UNKNOWN" else user.get("provider"),
                 "data_type": data.get("type"),
-                "processed_at": _iso(timestamp),
+                "processed_at": iso(timestamp),
                 # Reaching here means both the secret and the signature checks passed
                 # (either raises otherwise), so the payload is always verified.
                 "signature_verified": True,
@@ -1756,7 +1533,7 @@ class WearablesCompatibilityService:
         return values
 
     def _date_range(self, days_back: int) -> list[date]:
-        end_date = _now().date()
+        end_date = now_utc().date()
         start_date = end_date - timedelta(days=days_back)
         total_days = (end_date - start_date).days + 1
         return [start_date + timedelta(days=offset) for offset in range(total_days)]
@@ -1993,60 +1770,6 @@ class WearablesCompatibilityService:
         fraction = (seed % 10_000) / 10_000.0
         return low + (high - low) * fraction
 
-    def _require_emotibit(self, user_id: str) -> EmotiBitRecord:
-        record = self._emotibit.get(user_id)
-        if record is None or not record.connected:
-            raise ValueError("EmotiBit not connected")
-        return record
-
-    def _generate_emotibit_snapshot(self, user_id: str, force: bool = False) -> dict[str, Any]:
-        record = self._require_emotibit(user_id)
-        if not force and not record.streaming and record.snapshots:
-            return record.snapshots[-1]
-
-        timestamp = _now()
-        phase = len(record.snapshots) + 1
-        hr = 62.0 + 6.0 * math.sin(phase / 3.0)
-        hrv = 38.0 + 5.0 * math.cos(phase / 4.0)
-        eda = 1.2 + 0.25 * math.sin(phase / 5.0)
-        temp = 33.1 + 0.2 * math.cos(phase / 6.0)
-        spo2 = 97.0 + 0.8 * math.sin(phase / 7.0)
-        stress = max(5.0, min(95.0, 48.0 + 14.0 * math.sin(phase / 4.5)))
-
-        record.adapter.ingest(
-            {
-                "eda": eda,
-                "ppg_ir": 1200 + 25 * phase,
-                "temp_c": temp,
-                "accel": [0.01 * phase, 0.02, 0.98],
-            }
-        )
-
-        snapshot: dict[str, Any] = {
-            "timestamp": _iso(timestamp),
-            "heart_rate": round(hr, 3),
-            "hrv_sdnn": round(hrv, 3),
-            "eda_level": round(eda, 4),
-            "temperature": round(temp, 3),
-            "spo2": round(spo2, 3),
-            "stress_score": round(stress, 3),
-            "simulated": True,
-        }
-        record.current_values = {
-            "heart_rate": float(snapshot["heart_rate"]),
-            "hrv_sdnn": float(snapshot["hrv_sdnn"]),
-            "eda": float(snapshot["eda_level"]),
-            "temperature": float(snapshot["temperature"]),
-            "spo2": float(snapshot["spo2"]),
-        }
-        record.snapshots.append(snapshot)
-        stamp = {"timestamp": snapshot["timestamp"], "simulated": True}
-        record.ppg.append(stamp | {"ppg_ir": 1200 + 25 * phase})
-        record.eda.append(stamp | {"eda_us": snapshot["eda_level"]})
-        record.heart_rate.append(stamp | {"heart_rate_bpm": snapshot["heart_rate"]})
-        record.stress.append(stamp | {"stress_score": snapshot["stress_score"]})
-        return snapshot
-
     def _terra_validate_provider(self, provider: str) -> str:
         normalized = provider.strip().replace(" ", "_").upper()
         normalized = normalized.replace("FREESTYLE_LIBRE", "FREESTYLELIBRE")
@@ -2120,8 +1843,8 @@ class WearablesCompatibilityService:
         )
         max_hr = int(avg_hr + self._terra_float(terra_user, current_day, "sleep_max_hr", 9, 19))
         return {
-            "start_time": _iso(start_time),
-            "end_time": _iso(end_time),
+            "start_time": iso(start_time),
+            "end_time": iso(end_time),
             "duration_seconds": duration_seconds,
             "duration_hours": round(duration_seconds / 3600, 2),
             "sleep_efficiency": round(
@@ -2276,8 +1999,8 @@ class WearablesCompatibilityService:
         )
         avg_pace = round(60 / avg_speed_kmh, 2) if avg_speed_kmh else None
         return {
-            "start_time": _iso(start_time),
-            "end_time": _iso(start_time + timedelta(seconds=duration_seconds)),
+            "start_time": iso(start_time),
+            "end_time": iso(start_time + timedelta(seconds=duration_seconds)),
             "activity_type": activity_type,
             "activity_name": activity_name,
             "duration_seconds": duration_seconds,
@@ -2315,7 +2038,7 @@ class WearablesCompatibilityService:
         height_cm = round(self._terra_float(terra_user, current_day, "body_height", 160, 192), 1)
         bmi = round(weight_kg / ((height_cm / 100) ** 2), 1)
         return {
-            "timestamp": _iso(timestamp),
+            "timestamp": iso(timestamp),
             "weight_kg": weight_kg,
             "height_cm": height_cm,
             "bmi": bmi,
@@ -2353,7 +2076,7 @@ class WearablesCompatibilityService:
     ) -> dict[str, Any]:
         timestamp = datetime.combine(current_day, dt_time(hour=12, minute=0), tzinfo=UTC)
         return {
-            "timestamp": _iso(timestamp),
+            "timestamp": iso(timestamp),
             "macros": {
                 "calories": int(
                     self._terra_float(terra_user, current_day, "nutrition_cal", 1800, 2800)
@@ -2446,10 +2169,6 @@ class WearablesCompatibilityService:
         delivery_key = sha256(f"{timestamp}.{payload}".encode()).hexdigest()
         state, token = _claim_terra_delivery(delivery_key, current)
         return state, delivery_key, token, signed_at
-
-    def _parse_ts(self, value: str) -> datetime:
-        parsed = datetime.fromisoformat(value)
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 _service: WearablesCompatibilityService | None = None
