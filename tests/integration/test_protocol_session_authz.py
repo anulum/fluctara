@@ -8,7 +8,7 @@
 """Cross-tenant authorisation for the two by-id protocol-session surfaces (R84,
 R66 second pass).
 
-`api/v1/protocols.py` drives two kinds of per-user session by a raw client id
+`api/v1/protocols` drives two kinds of per-user session by a raw client id
 with no owner check:
 
   * **template sessions** (in-memory `_ACTIVE_TEMPLATE_SESSIONS`) — created with

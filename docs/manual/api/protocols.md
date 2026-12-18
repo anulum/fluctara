@@ -10,7 +10,7 @@ Fluctara — protocols documentation
 
 # Clinical Protocols
 
-**Module:** `src/fluctara/api/v1/protocols.py` **Prefix:** `/api/v1/protocols`
+**Module:** `src/fluctara/api/v1/protocols/` (one module per protocol family) **Prefix:** `/api/v1/protocols`
 
 The protocols API generates clinically referenced audio stimulation and manages protocol sessions. It covers eight protocol types: gamma entrainment (40 Hz), vagus nerve stimulation (SSP-inspired), HRV biofeedback breathing guides, tinnitus therapy (notched music, residual inhibition), individual alpha frequency (IAF) personalisation, theta-gamma coupling, autonomic nervous system (ANS) protocol selection, and breath pacing.
 

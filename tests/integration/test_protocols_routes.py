@@ -32,11 +32,8 @@ from sqlalchemy.pool import StaticPool
 
 import fluctara.protocols.templates as templates
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-from fluctara.api.v1.protocols import (
-    BreathHRVRequest,
-    TemplateAudioRequest,
-    _generated_wav,
-)
+from fluctara.api.v1.protocols import BreathHRVRequest, TemplateAudioRequest
+from fluctara.api.v1.protocols.generated_audio import _generated_wav
 from fluctara.audio.pcm_stream import PcmWavStream
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base

@@ -9,7 +9,7 @@
 Clinical Protocols
 ==================
 
-**Module:** ``src/fluctara/api/v1/protocols.py``
+**Module:** ``src/fluctara/api/v1/protocols/`` (one module per protocol family)
 **Prefix:** ``/api/v1/protocols``
 
 The protocols API generates clinically referenced audio stimulation and
