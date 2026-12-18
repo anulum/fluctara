@@ -362,7 +362,7 @@ also carries ``provider``.
 ``/api/v2`` — Wearable compatibility routes
 ---------------------------------------------
 
-**Module:** ``src/fluctara/api/v1/wearablescompat.py``
+**Module:** ``src/fluctara/api/v1/wearablescompat/``
 **Service:** ``src/fluctara/devices/wearables_compat.py``
 
 These routes keep the request shapes of the standalone wearable bridge. Every
@@ -696,7 +696,7 @@ Source Files
    * - Hardware v2 REST routes
      - ``src/fluctara/api/v1/hardwarev2.py``
    * - Wearable compatibility routes
-     - ``src/fluctara/api/v1/wearablescompat.py``
+     - ``src/fluctara/api/v1/wearablescompat/``
    * - Wearable compatibility service
      - ``src/fluctara/devices/wearables_compat.py``
    * - Provider refusal (HTTP 501)

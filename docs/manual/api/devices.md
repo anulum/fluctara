@@ -125,7 +125,7 @@ A 501 body has the form shown in the `/api/v2` section below, with `provider` se
 
 ## `/api/v2` — Wearable compatibility routes
 
-**Module:** `src/fluctara/api/v1/wearablescompat.py` **Service:** `src/fluctara/devices/wearables_compat.py`
+**Module:** `src/fluctara/api/v1/wearablescompat/` **Service:** `src/fluctara/devices/wearables_compat.py`
 
 These routes keep the request shapes of the standalone wearable bridge. Every route needs an authenticated account except `GET /api/v2/terra/providers` and the signed `POST /api/v2/terra/webhook`. No vendor account is reached from them: the server holds no provider OAuth client, token exchange or partner agreement for Garmin, WHOOP, Huawei, Terra or Dexcom.
 
@@ -355,7 +355,7 @@ The stream is managed by an internal listener queue (capacity 100). Disconnectin
 |----------------------------|------------------------------------------|
 | Device REST routes         | `src/fluctara/api/v1/devices.py`         |
 | Hardware v2 REST routes    | `src/fluctara/api/v1/hardwarev2.py`      |
-| Wearable compatibility routes | `src/fluctara/api/v1/wearablescompat.py` |
+| Wearable compatibility routes | `src/fluctara/api/v1/wearablescompat/` |
 | Wearable compatibility service | `src/fluctara/devices/wearables_compat.py` |
 | Provider refusal (HTTP 501) | `src/fluctara/devices/provider_integration.py` |
 | Standalone device compatibility routes | `src/fluctara/api/v1/focuscalmcompat.py`, `apollocompat.py`, `devicescompat.py` |

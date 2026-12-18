@@ -237,7 +237,7 @@ Indices and tables
 .. |metric:rest_operations| replace:: 2,300+
 .. |metric:ws_routers| replace:: 14
 .. |metric:ws_endpoints| replace:: 24
-.. |metric:python_packages| replace:: 110+
+.. |metric:python_packages| replace:: 120+
 .. |metric:persistent_stores| replace:: 67
 .. |metric:device_types| replace:: 39
 .. |metric:device_adapters_unqualified| replace:: 17
