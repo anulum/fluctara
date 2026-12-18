@@ -287,27 +287,38 @@ _ARTEFACT_COMMANDS: dict[str, list[str]] = {
 }
 
 
-@pytest.mark.parametrize("taken", ["artefact", "temporary file"])
+@pytest.mark.parametrize(
+    "taken",
+    ["artefact", "temporary file", "dangling artefact link", "dangling temporary link"],
+)
 @pytest.mark.parametrize("command", sorted(_ARTEFACT_COMMANDS))
 def test_an_ops_command_refuses_an_existing_artefact_before_any_work(
     command: str, taken: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An existing artefact, or its temporary file, is refused before the command works.
 
-    The refusal names the artefact, the existing file is untouched and nothing else is
+    A symbolic link counts as existing even when it points nowhere: the final hard link
+    could not replace it, so it must be refused before the work, not after it. The
+    refusal names the artefact, the existing entry is untouched and nothing else is
     created, so a migration, rollback, drill, probe or re-seal never runs only to be
     refused at the end.
     """
     artefact = tmp_path / "artefact.json"
-    existing = artefact if taken == "artefact" else tmp_path / ".artefact.json.tmp"
-    existing.write_text("kept\n", encoding="utf-8")
+    existing = artefact if "artefact" in taken else tmp_path / ".artefact.json.tmp"
+    if taken.startswith("dangling"):
+        existing.symlink_to(tmp_path / "nowhere")
+    else:
+        existing.write_text("kept\n", encoding="utf-8")
     argv = [
         value.format(artefact=artefact, missing=tmp_path / "missing.json")
         for value in _ARTEFACT_COMMANDS[command]
     ]
     assert main(["ops", command, *argv]) == 1
     assert f"refusing to overwrite evidence artefact: {artefact}" in capsys.readouterr().err
-    assert existing.read_text(encoding="utf-8") == "kept\n"
+    if taken.startswith("dangling"):
+        assert existing.is_symlink() and existing.readlink() == tmp_path / "nowhere"
+    else:
+        assert existing.read_text(encoding="utf-8") == "kept\n"
     assert [path.name for path in tmp_path.iterdir()] == [existing.name]
 
 

@@ -50,6 +50,10 @@ def new_artefact_path(value: str) -> Path:
 def refuse_existing_artefact(path: Path) -> None:
     """Refuse an artefact path when it, or its temporary file, already exists.
 
+    A symbolic link counts as existing even when its target does not: the final hard
+    link and the exclusive create of the temporary file could not replace it either, so
+    it is refused here, before any work, instead of after it.
+
     Parameters
     ----------
     path:
@@ -58,10 +62,10 @@ def refuse_existing_artefact(path: Path) -> None:
     Raises
     ------
     RuntimeError
-        If ``path`` or its ``.<name>.tmp`` sibling exists.
+        If ``path`` or its ``.<name>.tmp`` sibling exists, as a link included.
     """
 
-    if path.exists() or path.with_name(f".{path.name}.tmp").exists():
+    if os.path.lexists(path) or os.path.lexists(path.with_name(f".{path.name}.tmp")):
         raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
 
 
