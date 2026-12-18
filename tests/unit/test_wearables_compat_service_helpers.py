@@ -25,13 +25,13 @@ import pytest
 
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
-from fluctara.devices.wearables_compat import (
-    TERRA_SIGNATURE_TOLERANCE_S,
-    WearablesCompatibilityService,
-    WebhookConfigurationError,
-)
+from fluctara.devices.wearables_compat import WearablesCompatibilityService
 from fluctara.devices.wearables_compat_bridges import apple_watch
 from fluctara.devices.wearables_compat_bridges.apple_watch import _mean, _numeric_sample_value
+from fluctara.devices.wearables_compat_bridges.terra import (
+    TERRA_SIGNATURE_TOLERANCE_S,
+    WebhookConfigurationError,
+)
 from fluctara.webhooks.replay_store import TERRA_PROCESSED_RETENTION_S
 
 
@@ -169,17 +169,17 @@ class TestProviderAndDateGuards:
 
     def test_terra_dates_single_day(self, service: WearablesCompatibilityService) -> None:
         """No end date gives the start day alone."""
-        assert service._terra_dates(date(2026, 1, 1), None) == [date(2026, 1, 1)]
+        assert service.terra._dates(date(2026, 1, 1), None) == [date(2026, 1, 1)]
 
     def test_terra_dates_inclusive_range(self, service: WearablesCompatibilityService) -> None:
         """A range includes both ends."""
-        days = service._terra_dates(date(2026, 1, 1), date(2026, 1, 3))
+        days = service.terra._dates(date(2026, 1, 1), date(2026, 1, 3))
         assert days == [date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 3)]
 
     def test_terra_dates_reversed_raises(self, service: WearablesCompatibilityService) -> None:
         """An end before the start raises."""
         with pytest.raises(ValueError, match="on or after"):
-            service._terra_dates(date(2026, 1, 5), date(2026, 1, 1))
+            service.terra._dates(date(2026, 1, 5), date(2026, 1, 1))
 
 
 class TestTerraSignatureVerification:
@@ -187,21 +187,21 @@ class TestTerraSignatureVerification:
 
     def test_empty_signature_is_false(self, service: WearablesCompatibilityService) -> None:
         """An empty signature does not verify."""
-        assert service._terra_verify_signature("payload", "", "secret") is False
+        assert service.terra._verify_signature("payload", "", "secret") is False
 
     def test_fresh_header_matches_and_a_later_v1_is_enough(
         self, service: WearablesCompatibilityService
     ) -> None:
         """A fresh ``t,v1`` header matches, including when an earlier ``v1`` does not."""
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         payload, secret, now = '{"type":"auth"}', "s3cr3t", 1_700_000_000.0
         timestamp = str(int(now))
         digest = hmac.new(secret.encode(), f"{timestamp}.{payload}".encode(), sha256).hexdigest()
         header = f"t={timestamp},v0=abcdef,v1=deadbeef,v1={digest}"
-        assert service._terra_verify_signature(payload, header, secret, now=now) is True
-        assert service._terra_verify_signature(payload, header, secret, now=now) is False
+        assert service.terra._verify_signature(payload, header, secret, now=now) is True
+        assert service.terra._verify_signature(payload, header, secret, now=now) is False
 
     def test_stale_timestamp_is_false(self, service: WearablesCompatibilityService) -> None:
         """A signature older than five minutes does not verify."""
@@ -209,14 +209,14 @@ class TestTerraSignatureVerification:
         timestamp = str(int(now) - 301)
         digest = hmac.new(secret.encode(), f"{timestamp}.{payload}".encode(), sha256).hexdigest()
         assert (
-            service._terra_verify_signature(payload, f"t={timestamp},v1={digest}", secret, now=now)
+            service.terra._verify_signature(payload, f"t={timestamp},v1={digest}", secret, now=now)
             is False
         )
 
     def test_wrong_digest_is_false(self, service: WearablesCompatibilityService) -> None:
         """A wrong digest does not verify."""
         assert (
-            service._terra_verify_signature("payload", "t=1700000000,v1=deadbeef", "secret")
+            service.terra._verify_signature("payload", "t=1700000000,v1=deadbeef", "secret")
             is False
         )
 
@@ -224,7 +224,7 @@ class TestTerraSignatureVerification:
         """A 64-character non-ASCII ``v1`` is refused and does not raise."""
         header = "t=1700000000,v1=" + ("é" * 64)
         assert (
-            service._terra_verify_signature("payload", header, "secret", now=1_700_000_000.0)
+            service.terra._verify_signature("payload", header, "secret", now=1_700_000_000.0)
             is False
         )
 
@@ -232,7 +232,7 @@ class TestTerraSignatureVerification:
         self, service: WearablesCompatibilityService
     ) -> None:
         """A sender 200 seconds ahead does not free the key before ``t + 150``."""
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         payload = json.dumps(
@@ -256,22 +256,22 @@ class TestTerraSignatureVerification:
         monkeypatch = pytest.MonkeyPatch()
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", secret)
         try:
-            first = service.terra_process_webhook(
+            first = service.terra.process_webhook(
                 payload,
                 header,
                 may_retain=lambda _owner: True,
                 now=float(signed_at - 200),
             )
             assert first["event_type"] == "auth"
-            assert len(service._terra_webhooks["terra-ahead"]) == 1
-            again = service.terra_process_webhook(
+            assert len(service.terra._webhooks["terra-ahead"]) == 1
+            again = service.terra.process_webhook(
                 payload,
                 header,
                 may_retain=lambda _owner: True,
                 now=float(signed_at + 150),
             )
             assert again == {"detail": "already processed", "ok": True, "provider": "terra"}
-            assert len(service._terra_webhooks["terra-ahead"]) == 1
+            assert len(service.terra._webhooks["terra-ahead"]) == 1
         finally:
             monkeypatch.undo()
 
@@ -283,7 +283,7 @@ class TestTerraSignatureVerification:
         One second later the signature is outside the window and stays invalid. A marker
         that expired at exactly ``t + 300`` would already have been pruned.
         """
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         assert TERRA_PROCESSED_RETENTION_S == TERRA_SIGNATURE_TOLERANCE_S + 1
@@ -314,21 +314,21 @@ class TestTerraSignatureVerification:
         monkeypatch = pytest.MonkeyPatch()
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", secret)
         try:
-            first = service.terra_process_webhook(
+            first = service.terra.process_webhook(
                 payload, header, may_retain=retain, now=float(signed_at)
             )
             assert first["retained"] is True
-            boundary = service.terra_process_webhook(
+            boundary = service.terra.process_webhook(
                 payload,
                 header,
                 may_retain=retain,
                 now=float(signed_at + TERRA_SIGNATURE_TOLERANCE_S),
             )
             assert boundary == {"detail": "already processed", "ok": True, "provider": "terra"}
-            assert len(service._terra_webhooks["terra-boundary"]) == 1
+            assert len(service.terra._webhooks["terra-boundary"]) == 1
             assert calls["n"] == 1
             with pytest.raises(ValueError, match="Invalid webhook signature"):
-                service.terra_process_webhook(
+                service.terra.process_webhook(
                     payload,
                     header,
                     may_retain=retain,
@@ -345,7 +345,7 @@ class TestTerraSignatureVerification:
 
         Replaying the first signature is still the already-processed delivery.
         """
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         secret = "s3cr3t"
@@ -354,7 +354,7 @@ class TestTerraSignatureVerification:
         signed_at = 1_700_000_000
         first = hmac.new(secret.encode(), f"{signed_at}.{payload}".encode(), sha256).hexdigest()
         assert (
-            service.terra_process_webhook(
+            service.terra.process_webhook(
                 payload, f"t={signed_at},v1={first}", now=float(signed_at)
             )["event_type"]
             == "ping"
@@ -362,12 +362,12 @@ class TestTerraSignatureVerification:
         later = signed_at + 120
         second = hmac.new(secret.encode(), f"{later}.{payload}".encode(), sha256).hexdigest()
         assert (
-            service.terra_process_webhook(payload, f"t={later},v1={second}", now=float(later))[
+            service.terra.process_webhook(payload, f"t={later},v1={second}", now=float(later))[
                 "event_type"
             ]
             == "ping"
         )
-        assert service.terra_process_webhook(
+        assert service.terra.process_webhook(
             payload, f"t={signed_at},v1={first}", now=float(signed_at)
         ) == {"detail": "already processed", "ok": True, "provider": "terra"}
 
@@ -375,18 +375,18 @@ class TestTerraSignatureVerification:
         self, service: WearablesCompatibilityService
     ) -> None:
         """A correctly signed ``t`` that is not an integer count of seconds is not a delivery."""
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         payload, secret, timestamp = '{"type":"ping"}', "s3cr3t", "1700000000.5"
         digest = hmac.new(secret.encode(), f"{timestamp}.{payload}".encode(), sha256).hexdigest()
         header = f"t={timestamp},v1={digest}"
         assert (
-            service._terra_verify_signature(payload, header, secret, now=1_700_000_000.0) is False
+            service.terra._verify_signature(payload, header, secret, now=1_700_000_000.0) is False
         )
         whole = "1700000000"
         signed = hmac.new(secret.encode(), f"{whole}.{payload}".encode(), sha256).hexdigest()
-        assert service._terra_verify_signature(
+        assert service.terra._verify_signature(
             payload, f"t={whole},v1={signed}", secret, now=1_700_000_000.0
         )
 
@@ -394,24 +394,24 @@ class TestTerraSignatureVerification:
         self, service: WearablesCompatibilityService
     ) -> None:
         """A claim that is never finished can be acquired again after the lease."""
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         payload, secret, signed_at = '{"type":"auth"}', "s3cr3t", 1_700_000_000
         digest = hmac.new(secret.encode(), f"{signed_at}.{payload}".encode(), sha256).hexdigest()
         header = f"t={signed_at},v1={digest}"
-        assert service._terra_verify_signature(payload, header, secret, now=float(signed_at))
+        assert service.terra._verify_signature(payload, header, secret, now=float(signed_at))
         assert (
-            service._terra_verify_signature(payload, header, secret, now=float(signed_at + 10))
+            service.terra._verify_signature(payload, header, secret, now=float(signed_at + 10))
             is False
         )
-        assert service._terra_verify_signature(payload, header, secret, now=float(signed_at + 31))
+        assert service.terra._verify_signature(payload, header, secret, now=float(signed_at + 31))
 
     def test_a_failed_process_releases_the_claim(
         self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A processing error frees the signed delivery so the retry can succeed."""
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", "s3cr3t")
@@ -428,12 +428,12 @@ class TestTerraSignatureVerification:
             return False
 
         with pytest.raises(RuntimeError, match="down"):
-            service.terra_process_webhook(payload, header, may_retain=flaky)
+            service.terra.process_webhook(payload, header, may_retain=flaky)
         assert (
-            service.terra_process_webhook(payload, header, may_retain=flaky)["event_type"]
+            service.terra.process_webhook(payload, header, may_retain=flaky)["event_type"]
             == "daily"
         )
-        assert service.terra_process_webhook(payload, header, may_retain=flaky) == {
+        assert service.terra.process_webhook(payload, header, may_retain=flaky) == {
             "detail": "already processed",
             "ok": True,
             "provider": "terra",
@@ -452,7 +452,7 @@ class TestTerraWebhookFailClosed:
         """A webhook without a configured secret raises a configuration error."""
         monkeypatch.delenv("FLUCTARA_TERRA_SIGNING_SECRET", raising=False)
         with pytest.raises(WebhookConfigurationError, match="signing secret is not configured"):
-            service.terra_process_webhook('{"type":"ping"}', "any-signature")
+            service.terra.process_webhook('{"type":"ping"}', "any-signature")
 
     def test_bad_signature_raises_value_error(
         self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
@@ -460,7 +460,7 @@ class TestTerraWebhookFailClosed:
         """A webhook with a wrong signature raises ValueError."""
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", self.SECRET)
         with pytest.raises(ValueError, match="Invalid webhook signature"):
-            service.terra_process_webhook('{"type":"ping"}', "wrong")
+            service.terra.process_webhook('{"type":"ping"}', "wrong")
 
     def test_valid_signature_is_processed(
         self, service: WearablesCompatibilityService, monkeypatch: pytest.MonkeyPatch
@@ -479,5 +479,5 @@ class TestTerraWebhookFailClosed:
             f"{timestamp}.{payload}".encode(),
             sha256,
         ).hexdigest()
-        result = service.terra_process_webhook(payload, f"t={timestamp},v1={digest}")
+        result = service.terra.process_webhook(payload, f"t={timestamp},v1={digest}")
         assert result["event_type"] == "ping"

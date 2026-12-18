@@ -20,8 +20,7 @@ from fluctara.privacy.rights import ComponentStatus, RightsOperation
 
 def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     # The seed plants stand-ins of the wrong types on purpose, carrying secrets the export
-    # must never read; they go in through the instance dictionary, which is untyped.
-    state = vars(service)
+    # must never read; they go in through each bridge's instance dictionary, which is untyped.
     apple_watch = vars(service.apple_watch)
     apple_watch["_adapters"][subject] = SimpleNamespace(oauth_token="apple-secret")
     apple_watch["_devices"][subject] = [SimpleNamespace(device_id="private-device-id")]
@@ -32,8 +31,8 @@ def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     }
     vars(service.huawei)["_records"][subject] = SimpleNamespace(access_token="huawei-secret")
     vars(service.emotibit)["_records"][subject] = SimpleNamespace(device_secret="emotibit-secret")
-    terra = service.terra_connect_simulated(subject, "OURA")["user"]
-    state["_terra_webhooks"][terra["user_id"]] = [{"heart_rate": 70}]
+    terra = service.terra.connect_simulated(subject, "OURA")["user"]
+    vars(service.terra)["_webhooks"][terra["user_id"]] = [{"heart_rate": 70}]
 
 
 def _getter(service: WearablesCompatibilityService) -> Callable[[], WearablesCompatibilityService]:

@@ -56,7 +56,7 @@ def _retained_terra_events(terra_user_id: str) -> int:
 
     service = wearables_compat._service
     assert service is not None
-    return len(service._terra_webhooks.get(terra_user_id, []))
+    return len(service.terra._webhooks.get(terra_user_id, []))
 
 
 @pytest.fixture(autouse=True)
@@ -936,7 +936,7 @@ class TestTerraWebhook:
     def _signing_secret(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # The webhook fails closed without a configured signing secret, so every
         # verified-path case in this class needs one present.
-        from fluctara.devices.wearables_compat import reset_terra_replay_cache
+        from fluctara.devices.wearables_compat_bridges.terra import reset_terra_replay_cache
 
         reset_terra_replay_cache()
         monkeypatch.setenv("FLUCTARA_TERRA_SIGNING_SECRET", TERRA_WEBHOOK_SECRET)
@@ -1000,7 +1000,7 @@ class TestTerraWebhook:
         A timestamp outside five minutes stays HTTP 400.
         """
         monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.biometric_choice_given",
+            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given",
             _retain_every_owner,
         )
         payload = json.dumps(
@@ -1034,7 +1034,7 @@ class TestTerraWebhook:
         """The same delivery is already processed on a second app, and the stored list stays put."""
         monkeypatch.setenv("FLUCTARA_SHARED_COUNTERS_DB_PATH", str(tmp_path / "counters.sqlite"))
         monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.biometric_choice_given",
+            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given",
             _retain_every_owner,
         )
         payload = json.dumps(
@@ -1095,7 +1095,7 @@ class TestTerraWebhook:
             return True
 
         monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat.biometric_choice_given", retain_while_redelivered
+            "fluctara.api.v1.wearablescompat.terra.biometric_choice_given", retain_while_redelivered
         )
         first = TestClient(create_app()).post(
             self.URL, json={"payload": payload, "signature": signature}
