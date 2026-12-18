@@ -6,42 +6,42 @@
       "method": "POST",
       "path": "/api/v1/analytics/charts",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/goals",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/insights",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/analytics/insights/{}/dismiss",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/metrics",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/analytics/trends",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/analytics.ts"
       ]
     },
     {
@@ -483,42 +483,42 @@
       "method": "POST",
       "path": "/api/v1/billing/checkout/complete/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/checkout/session",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/invoices",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/mode",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/billing/subscription",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/cancel",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
@@ -680,56 +680,56 @@
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/bodies",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/body/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/galactic-position",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/metronome",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/provenance/records",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/provenance/sources",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/statistics",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/cosmic/catalogue/zodiac",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/cosmic.ts"
       ]
     },
     {
@@ -883,35 +883,35 @@
       "method": "GET",
       "path": "/api/v1/devices/catalog",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/connect",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/devices/data",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/devices/disconnect",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/devices/status",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/devices.ts"
       ]
     },
     {
@@ -1074,35 +1074,35 @@
       "method": "POST",
       "path": "/api/v1/evs/demo/start",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evs.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/evs/demo/step",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evs.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/evs/demo/stop",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evs.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/evs/history",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evs.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/evs/snapshot",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evs.ts"
       ]
     },
     {
@@ -1116,161 +1116,161 @@
       "method": "GET",
       "path": "/api/v1/gamification/leaderboard/global",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/gamification/leaderboard/participation",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/gamification/leaderboard/participation",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "PUT",
       "path": "/api/v1/gamification/leaderboard/participation",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/gamification/levels",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/gamification/progress",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/gamification/sessions/{}/award",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/gamification/streak/rest-day",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/gamification/streak/settings",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "PUT",
       "path": "/api/v1/gamification/streak/settings",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/gamification.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/genus/protocol",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/genus.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/genus/score/n-back",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/genus.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/genus/score/stroop",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/genus.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/genus/score/trail-making",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/genus.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/genus/tests",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/genus.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/consents",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/health-data/consents/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/observations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/health-data/observations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/health-data/observations/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/today",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/trends/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/health-data/types",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/health-data.ts"
       ]
     },
     {
@@ -1403,7 +1403,7 @@
       "method": "GET",
       "path": "/api/v1/membership/capabilities",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
@@ -1445,7 +1445,7 @@
       "method": "GET",
       "path": "/api/v1/membership/tiers",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/membership.ts"
       ]
     },
     {
@@ -1746,28 +1746,28 @@
       "method": "DELETE",
       "path": "/api/v1/schedule/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/schedule.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/schedule/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/schedule.ts"
       ]
     },
     {
       "method": "PUT",
       "path": "/api/v1/schedule/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/schedule.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/schedule/week",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/schedule.ts"
       ]
     },
     {
@@ -1963,7 +1963,7 @@
       "method": "GET",
       "path": "/api/v1/sessions",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/sessions.ts"
       ]
     },
     {
@@ -2054,14 +2054,14 @@
       "method": "DELETE",
       "path": "/api/v1/sessions/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/sessions.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/sessions/{}/recording",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/sessions.ts"
       ]
     },
     {
@@ -2201,7 +2201,7 @@
       "method": "GET",
       "path": "/api/v1/spaceweather/current",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/space-weather.ts"
       ]
     },
     {
@@ -2327,49 +2327,49 @@
       "method": "GET",
       "path": "/api/v1/therapy/assessments",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/crisis-resources",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/exercises",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/exercises/categories",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/mood/entries",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/therapy/mood/entry",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/therapy/mood/summary",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/therapy.ts"
       ]
     },
     {
