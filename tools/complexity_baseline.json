@@ -208,7 +208,6 @@
   "src/fluctara/ws/evs.py:evs_stream": 27,
   "src/fluctara/ws/group_session.py:_local_broadcast_room": 14,
   "src/fluctara/ws/group_session.py:_project_room": 13,
-  "src/fluctara/ws/group_session.py:group_session_stream": 74,
   "src/fluctara/ws/lazarus.py:lazarus_stream": 13,
   "src/fluctara/ws/notifications.py:notifications_stream": 28,
   "src/fluctara/ws/orchestrator.py:orchestrator_stream": 21,

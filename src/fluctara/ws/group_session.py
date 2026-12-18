@@ -89,8 +89,9 @@ import contextlib
 import json
 import math
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Concatenate, Protocol, runtime_checkable
 
@@ -808,6 +809,509 @@ def _metrics_drop_observer(ws: WebSocket) -> Callable[[], None] | None:
     return _record_drop
 
 
+@dataclass
+class _GroupConnection:
+    """Per-socket state shared by the receive loop, the action handlers and teardown.
+
+    ``user_id`` is always the token subject once set; ``room_id`` is the room this
+    socket currently belongs to, cleared when it leaves, is removed or deletes the room.
+    """
+
+    auth_user_id: str
+    mailbox: _ClientMailbox
+    user_id: str | None = None
+    room_id: str | None = None
+
+    def refuse(self, message: str) -> None:
+        """Send one authored error frame to this socket."""
+        self.mailbox.send_direct({"type": "error", "msg": message})
+
+    def joined(self) -> tuple[str, str] | None:
+        """Return ``(room_id, user_id)``, or refuse with ``not in a room`` and return ``None``."""
+        if self.room_id and self.user_id:
+            return self.room_id, self.user_id
+        self.refuse("not in a room")
+        return None
+
+
+_ActionHandler = Callable[
+    [_GroupConnection, dict[str, Any], frozenset[str] | None], Awaitable[None]
+]
+
+
+def _send_pong(conn: _GroupConnection, msg: dict[str, Any]) -> None:
+    """Answer a clock ping with the server time and the client's finite ``t0`` echoed."""
+    t0 = msg.get("t0")
+    conn.mailbox.send_direct(
+        {
+            "type": "pong",
+            "t0": t0
+            if isinstance(t0, (int, float)) and not isinstance(t0, bool) and math.isfinite(t0)
+            else None,
+            "server_ms": epoch_ms(datetime.now(UTC)),
+        }
+    )
+
+
+async def _current_members(conn: _GroupConnection, action: Any) -> frozenset[str] | None:
+    """Revalidate room membership against the database before a room action.
+
+    A socket the room no longer lists (a missed Redis leave broadcast, an eviction)
+    leaves the room locally, so the action then fails closed with ``not in a room``.
+    Returns the authoritative member set when the room still exists.
+    """
+    if not (conn.room_id and conn.user_id) or action in ("create", "join"):
+        return None
+    if conn.mailbox.left_room:
+        # Already evicted locally or via backplane: this socket is no longer in it.
+        conn.room_id = None
+        return None
+    still_member, room_members = await _run_mgr(_mgr_membership_state, conn.room_id, conn.user_id)
+    if room_members is not None and not still_member:
+        # Fail closed against authoritative DB even when a Redis leave
+        # broadcast was missed during a pub/sub interruption.
+        await _unregister_room_client(conn.room_id, conn.user_id, left=True)
+        conn.room_id = None
+    return room_members
+
+
+async def _action_create(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Create a room hosted by the token subject and join this socket to it."""
+    requested = msg.get("user_id")
+    if requested is not None and requested != conn.auth_user_id:
+        conn.refuse("forbidden user_id")
+        return
+    conn.user_id = conn.auth_user_id
+    protocol_id = msg.get("protocol_id")
+    max_p = msg.get("max_participants", MAX_PARTICIPANTS)
+    if (
+        not isinstance(max_p, int)
+        or isinstance(max_p, bool)
+        or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
+    ):
+        conn.refuse(f"max_participants must be {MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}")
+        return
+    visibility = msg.get("visibility", RoomVisibility.INVITE.value)
+    if visibility not in ROOM_VISIBILITIES:
+        conn.refuse(f"visibility must be one of: {', '.join(sorted(ROOM_VISIBILITIES))}")
+        return
+    host_name = msg.get("display_name", "Host")
+    room = await _run_mgr(
+        _mgr_create_and_join, conn.user_id, protocol_id, max_p, visibility, host_name
+    )
+    conn.room_id = room.room_id
+    await _register_room_client(conn.room_id, conn.user_id, conn.mailbox)
+    conn.mailbox.send_direct(
+        {
+            "type": "room_created",
+            "room_id": conn.room_id,
+            "protocol_id": protocol_id,
+            "max_participants": max_p,
+            "join_code": room.join_code,
+        }
+    )
+
+
+async def _join_snapshot(conn: _GroupConnection, msg: dict[str, Any]) -> GroupRoom | None:
+    """Join by room id or join code; refuse and return ``None`` when neither works."""
+    display_name = msg.get("display_name", "")
+    rid = msg.get("room_id")
+    code = msg.get("code")
+    if rid:
+        snapshot = await _run_mgr(GroupRoomManager.join_by_id, rid, conn.auth_user_id, display_name)
+    elif isinstance(code, str) and code:
+        try:
+            snapshot = await _run_mgr(
+                GroupRoomManager.join_by_code, code, conn.auth_user_id, display_name
+            )
+        except JoinAttemptsExceededError:
+            conn.refuse("too many attempts; try later")
+            return None
+    else:
+        conn.refuse("room_id or code required")
+        return None
+    if snapshot is None:
+        conn.refuse("cannot join room")
+    return snapshot
+
+
+async def _action_join(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Join an existing room as the token subject and announce the arrival."""
+    requested = msg.get("user_id")
+    if requested is not None and requested != conn.auth_user_id:
+        conn.refuse("forbidden user_id")
+        return
+    snapshot = await _join_snapshot(conn, msg)
+    if snapshot is None:
+        return
+    conn.user_id = conn.auth_user_id
+    conn.room_id = snapshot.room_id
+    await _register_room_client(conn.room_id, conn.user_id, conn.mailbox)
+    conn.mailbox.send_direct(
+        {
+            "type": "joined",
+            "room_id": conn.room_id,
+            "status": snapshot.status.value,
+            "protocol_id": snapshot.protocol_id,
+            "intensity": snapshot.intensity,
+            **snapshot.timing(datetime.now(UTC)),
+        }
+    )
+    await _broadcast_room(
+        conn.room_id,
+        {
+            "type": "participant_joined",
+            "user_id": conn.user_id,
+            "display_name": msg.get("display_name", ""),
+        },
+        exclude=conn.user_id,
+        member_ids=frozenset(p.user_id for p in snapshot.participants),
+    )
+
+
+async def _action_start(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Start the host's waiting room after the requested lead time."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+    if (
+        not isinstance(lead, int)
+        or isinstance(lead, bool)
+        or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
+    ):
+        conn.refuse(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
+        return
+    started = await _run_mgr(_mgr_start_and_fetch, room_id, user_id, lead)
+    if started is None:
+        conn.refuse("cannot start (not host or not waiting)")
+        return
+    await announce_started(started)
+
+
+async def _action_evs_update(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Record the subject's EVS score under the biometric choice and signal the room."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    refusal = await _run_db(biometric_choice_refusal_reason, user_id)
+    if refusal is not None:
+        conn.mailbox.send_direct(biometric_choice_required_frame(refusal))
+        return
+    raw_score = msg.get("evs_score")
+    if raw_score is None:
+        conn.refuse("evs_score required")
+        return
+    score = valid_evs_score(raw_score)
+    if score is None:
+        conn.refuse("evs_score must be a number from 0 to 100")
+        return
+    posted = await _run_mgr(GroupRoomManager.post_evs, room_id, user_id, score)
+    if posted is None:
+        return
+    await _signal_room(
+        room_id, {"event": "evs", "sender_id": user_id, "band_changed": posted.average}
+    )
+    if posted.synchrony:
+        await _signal_room(room_id, {"event": "sync", "sender_id": user_id, "band_changed": True})
+
+
+def _share_scope(conn: _GroupConnection, msg: dict[str, Any]) -> str | None:
+    """Return the requested share scope, or refuse and return ``None`` when it is unknown."""
+    scope = msg.get("share")
+    if scope in SHARE_SCOPES:
+        return str(scope)
+    conn.refuse(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
+    return None
+
+
+async def _action_share(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Set how the subject's readings are shared; any sharing needs the biometric choice."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    scope = _share_scope(conn, msg)
+    if scope is None:
+        return
+    if scope != ShareScope.NONE.value:
+        refusal = await _run_db(biometric_choice_refusal_reason, user_id)
+        if refusal is not None:
+            conn.mailbox.send_direct(biometric_choice_required_frame(refusal))
+            return
+    if not await _run_mgr(GroupRoomManager.set_share, room_id, user_id, scope):
+        conn.refuse("not in a room")
+        return
+    conn.mailbox.send_direct({"type": "share_set", "share": scope})
+
+
+async def _action_self_report_share(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Set how the subject's self-reported feeling is shared."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    scope = _share_scope(conn, msg)
+    if scope is None:
+        return
+    if not await _run_mgr(GroupRoomManager.set_self_report_share, room_id, user_id, scope):
+        conn.refuse("not in a room")
+        return
+    conn.mailbox.send_direct({"type": "self_report_share_set", "share": scope})
+
+
+async def _action_feeling(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Store the subject's calm and alert self-report and announce a band change."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    try:
+        changed = await _run_mgr(
+            GroupRoomManager.store_feeling,
+            room_id,
+            user_id,
+            msg.get("calm"),
+            msg.get("alert"),
+        )
+    except ValueError as exc:
+        conn.refuse(str(exc))
+        return
+    if changed is None:
+        conn.refuse("the room has ended")
+        return
+    await announce_feeling(room_id, user_id, changed)
+
+
+async def _action_chat(
+    conn: _GroupConnection, msg: dict[str, Any], members: frozenset[str] | None
+) -> None:
+    """Broadcast a chat line to the room's current members only."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    if members is None or user_id not in members:
+        await _unregister_room_client(room_id, user_id, left=True)
+        conn.room_id = None
+        conn.refuse("not in a room")
+        return
+    text = msg.get("text", "")
+    if not text:
+        conn.refuse("text required")
+        return
+    await _broadcast_room(
+        room_id,
+        {"type": "chat", "user_id": user_id, "text": text},
+        member_ids=members,
+    )
+
+
+async def _action_status(
+    conn: _GroupConnection, _msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Send the room's state, roster and the shared group readings this viewer may see."""
+    if not conn.room_id:
+        conn.refuse("not in a room")
+        return
+    room = await _run_mgr(GroupRoomManager.refresh_room, conn.room_id)
+    if not room:
+        conn.refuse("room not found")
+        return
+    viewer = conn.user_id or ""
+    conn.mailbox.send_direct(
+        {
+            "type": "room_status",
+            "room_id": conn.room_id,
+            "status": room.status.value,
+            "protocol_id": room.protocol_id,
+            "intensity": room.intensity,
+            "participants": room.roster_for(viewer),
+            "group_avg": room.shared_average_for(viewer),
+            "group_sync": room.shared_sync_for(viewer),
+            **{f"group_{name}": band for name, band in room.shared_feeling_for(viewer).items()},
+            **room.timing(datetime.now(UTC)),
+        }
+    )
+
+
+async def _action_delete(
+    conn: _GroupConnection, _msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Delete the host's waiting or ended room and announce it."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    if not await _run_mgr(GroupRoomManager.delete_room, room_id, user_id):
+        conn.refuse("only the host can delete a waiting or ended room")
+        return
+    await announce_deleted(room_id)
+    conn.room_id = None
+
+
+async def _action_adapt(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Change the host's running room protocol or intensity after a lead time."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
+    if isinstance(lead, bool) or not isinstance(lead, int):
+        conn.refuse("lead_seconds must be a whole number")
+        return
+    try:
+        adapted = await _run_mgr(
+            GroupRoomManager.adapt_room,
+            room_id,
+            user_id,
+            msg.get("protocol_id"),
+            msg.get("intensity"),
+            lead,
+        )
+    except ValueError as exc:
+        conn.refuse(str(exc))
+        return
+    if adapted is None:
+        conn.refuse("only the host can adapt a running room")
+        return
+    await announce_adapted(adapted)
+
+
+async def _action_pause_or_resume(
+    conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Pause the host's running room or resume a paused one."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    action = msg["action"]
+    changed = await _run_mgr(_mgr_pause_or_resume, room_id, user_id, action)
+    if changed is None:
+        state = "running" if action == "pause" else "paused"
+        conn.refuse(f"only the host can {action} a {state} room")
+        return
+    await announce_pause(changed)
+
+
+async def _action_end(
+    conn: _GroupConnection, _msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """End the host's room for everyone."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    room_id, user_id = ids
+    error, ended_room = await _run_mgr(_mgr_end_if_host, room_id, user_id)
+    if error is not None:
+        conn.refuse(error)
+        return
+    await announce_ended(room_id, room=ended_room)
+
+
+async def _action_leave(
+    conn: _GroupConnection, _msg: dict[str, Any], _members: frozenset[str] | None
+) -> None:
+    """Give up the subject's seat in the room and announce the departure."""
+    ids = conn.joined()
+    if ids is None:
+        return
+    left_id, user_id = ids
+    outcome = await _run_mgr(GroupRoomManager.leave_room, left_id, user_id)
+    conn.room_id = None
+    if outcome is None:
+        await _unregister_room_client(left_id, user_id)
+        conn.refuse("room not found")
+        return
+    conn.mailbox.send_direct({"type": "left", "room_id": left_id})
+    await announce_leave(outcome[0], user_id, outcome[1])
+
+
+_ACTIONS: dict[str, _ActionHandler] = {
+    "create": _action_create,
+    "join": _action_join,
+    "start": _action_start,
+    "evs_update": _action_evs_update,
+    "share": _action_share,
+    "self_report_share": _action_self_report_share,
+    "feeling": _action_feeling,
+    "chat": _action_chat,
+    "status": _action_status,
+    "delete": _action_delete,
+    "adapt": _action_adapt,
+    "pause": _action_pause_or_resume,
+    "resume": _action_pause_or_resume,
+    "end": _action_end,
+    "leave": _action_leave,
+}
+"""One handler per client action; the stream only receives, dispatches and tears down."""
+
+
+def _evict_dead_socket(conn: _GroupConnection) -> None:
+    """Drop a socket whose writer died from its room, and the room's channel if now empty."""
+    room_id, user_id = conn.room_id, conn.user_id
+    if not (
+        room_id
+        and user_id
+        and room_id in _room_clients
+        and _room_clients[room_id].get(user_id) is conn.mailbox
+    ):
+        return
+    room = _room_clients[room_id]
+    room.pop(user_id, None)
+    if room:
+        return
+    # The last live socket is gone. An explicit disconnect already drops the
+    # slot; a dead writer must do the same, or the empty room keeps its channel.
+    _room_clients.pop(room_id, None)
+
+    async def _unsubscribe_if_still_empty(dropped: str = room_id) -> None:
+        # A join in this turn re-registers before the task runs. Its subscribe
+        # is a no-op while this channel is still held, so unsubscribing now
+        # would drop a live room.
+        if dropped in _room_clients:
+            return
+        await backplane.unsubscribe_room(dropped)
+
+    task = asyncio.ensure_future(_unsubscribe_if_still_empty())
+    _room_channel_tasks.add(task)
+    task.add_done_callback(_room_channel_tasks.discard)
+
+
+async def _release_socket(conn: _GroupConnection) -> None:
+    """Close the mailbox and drop this socket's presence; the seat stays in the room."""
+    await conn.mailbox.close()
+    room_id, user_id = conn.room_id, conn.user_id
+    if not (room_id and user_id and room_id in _room_clients):
+        return
+    # Presence only: the seat stays. Nothing to say when a leave already removed
+    # this socket, and the room's entry goes once no socket is left in it.
+    still_here = await _unregister_room_client(room_id, user_id)
+    if still_here and room_id in _room_clients:
+        asyncio.ensure_future(
+            _broadcast_room(room_id, {"type": "participant_left", "user_id": user_id})
+        )
+
+
 @router.websocket(GROUP_SESSION_PATH)
 async def group_session_stream(ws: WebSocket) -> None:
     """Stream real-time group-session events for the authenticated subject.
@@ -818,437 +1322,33 @@ async def group_session_stream(ws: WebSocket) -> None:
     subject is rejected with ``forbidden user_id``. All database queries run off the
     event loop via :func:`_run_mgr`, and outbound frames flow through a bounded
     per-connection :class:`_ClientMailbox` so a slow client never stalls its room.
+    Each action is handled by its entry in :data:`_ACTIONS`.
     """
     auth_user_id = await authenticate_ws(ws)
     if auth_user_id is None:
         return
-    user_id: str | None = auth_user_id
-    room_id: str | None = None
+    conn: _GroupConnection
 
     def _evict_dead() -> None:
-        if not (
-            room_id
-            and user_id
-            and room_id in _room_clients
-            and _room_clients[room_id].get(user_id) is mailbox
-        ):
-            return
-        room = _room_clients[room_id]
-        room.pop(user_id, None)
-        if room:
-            return
-        # The last live socket is gone. An explicit disconnect already drops the
-        # slot; a dead writer must do the same, or the empty room keeps its channel.
-        _room_clients.pop(room_id, None)
-        dropped = room_id
-
-        async def _unsubscribe_if_still_empty(room: str = dropped) -> None:
-            # A join in this turn re-registers before the task runs. Its subscribe
-            # is a no-op while this channel is still held, so unsubscribing now
-            # would drop a live room.
-            if room in _room_clients:
-                return
-            await backplane.unsubscribe_room(room)
-
-        task = asyncio.ensure_future(_unsubscribe_if_still_empty())
-        _room_channel_tasks.add(task)
-        task.add_done_callback(_room_channel_tasks.discard)
+        _evict_dead_socket(conn)
 
     mailbox = _ClientMailbox(ws, on_dead=_evict_dead, on_drop=_metrics_drop_observer(ws))
+    conn = _GroupConnection(auth_user_id=auth_user_id, mailbox=mailbox, user_id=auth_user_id)
     mailbox.start()
-
     try:
         while True:
             msg = await ws.receive_json()
             action = msg.get("action")
             if action == "ping":
-                t0 = msg.get("t0")
-                mailbox.send_direct(
-                    {
-                        "type": "pong",
-                        "t0": t0
-                        if isinstance(t0, (int, float))
-                        and not isinstance(t0, bool)
-                        and math.isfinite(t0)
-                        else None,
-                        "server_ms": epoch_ms(datetime.now(UTC)),
-                    }
-                )
+                _send_pong(conn, msg)
                 continue
-
-            room_members: frozenset[str] | None = None
-            if room_id and user_id and action not in ("create", "join"):
-                if mailbox.left_room:
-                    # Already evicted locally or via backplane: this socket is no longer in it.
-                    room_id = None
-                else:
-                    still_member, room_members = await _run_mgr(
-                        _mgr_membership_state, room_id, user_id
-                    )
-                    if room_members is not None and not still_member:
-                        # Fail closed against authoritative DB even when a Redis leave
-                        # broadcast was missed during a pub/sub interruption.
-                        await _unregister_room_client(room_id, user_id, left=True)
-                        room_id = None
-
-            if action == "create":
-                requested = msg.get("user_id")
-                if requested is not None and requested != auth_user_id:
-                    mailbox.send_direct({"type": "error", "msg": "forbidden user_id"})
-                    continue
-                user_id = auth_user_id
-                protocol_id = msg.get("protocol_id")
-                max_p = msg.get("max_participants", MAX_PARTICIPANTS)
-                if (
-                    not isinstance(max_p, int)
-                    or isinstance(max_p, bool)
-                    or not MIN_PARTICIPANTS <= max_p <= MAX_PARTICIPANTS
-                ):
-                    bounds = f"{MIN_PARTICIPANTS} to {MAX_PARTICIPANTS}"
-                    mailbox.send_direct(
-                        {"type": "error", "msg": f"max_participants must be {bounds}"}
-                    )
-                    continue
-                visibility = msg.get("visibility", RoomVisibility.INVITE.value)
-                if visibility not in ROOM_VISIBILITIES:
-                    allowed = ", ".join(sorted(ROOM_VISIBILITIES))
-                    mailbox.send_direct(
-                        {"type": "error", "msg": f"visibility must be one of: {allowed}"}
-                    )
-                    continue
-                host_uid = user_id
-                host_name = msg.get("display_name", "Host")
-
-                room = await _run_mgr(
-                    _mgr_create_and_join, host_uid, protocol_id, max_p, visibility, host_name
-                )
-                room_id = room.room_id
-                await _register_room_client(room_id, user_id, mailbox)
-                mailbox.send_direct(
-                    {
-                        "type": "room_created",
-                        "room_id": room_id,
-                        "protocol_id": protocol_id,
-                        "max_participants": max_p,
-                        "join_code": room.join_code,
-                    }
-                )
-
-            elif action == "join":
-                requested = msg.get("user_id")
-                display_name = msg.get("display_name", "")
-                rid = msg.get("room_id")
-                if requested is not None and requested != auth_user_id:
-                    mailbox.send_direct({"type": "error", "msg": "forbidden user_id"})
-                    continue
-                code = msg.get("code")
-                if rid:
-                    snapshot = await _run_mgr(
-                        GroupRoomManager.join_by_id, rid, auth_user_id, display_name
-                    )
-                elif isinstance(code, str) and code:
-                    join_code = code
-                    try:
-                        snapshot = await _run_mgr(
-                            GroupRoomManager.join_by_code, join_code, auth_user_id, display_name
-                        )
-                    except JoinAttemptsExceededError:
-                        mailbox.send_direct(
-                            {"type": "error", "msg": "too many attempts; try later"}
-                        )
-                        continue
-                else:
-                    mailbox.send_direct({"type": "error", "msg": "room_id or code required"})
-                    continue
-                if snapshot is None:
-                    mailbox.send_direct({"type": "error", "msg": "cannot join room"})
-                    continue
-                user_id = auth_user_id
-                room_id = snapshot.room_id
-                await _register_room_client(room_id, user_id, mailbox)
-                mailbox.send_direct(
-                    {
-                        "type": "joined",
-                        "room_id": room_id,
-                        "status": snapshot.status.value,
-                        "protocol_id": snapshot.protocol_id,
-                        "intensity": snapshot.intensity,
-                        **snapshot.timing(datetime.now(UTC)),
-                    }
-                )
-                await _broadcast_room(
-                    room_id,
-                    {
-                        "type": "participant_joined",
-                        "user_id": user_id,
-                        "display_name": display_name,
-                    },
-                    exclude=user_id,
-                    member_ids=frozenset(p.user_id for p in snapshot.participants),
-                )
-
-            elif action == "start":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
-                if (
-                    not isinstance(lead, int)
-                    or isinstance(lead, bool)
-                    or not MIN_LEAD_SECONDS <= lead <= MAX_LEAD_SECONDS
-                ):
-                    bounds = f"{MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}"
-                    mailbox.send_direct({"type": "error", "msg": f"lead_seconds must be {bounds}"})
-                    continue
-                s_rid, s_uid, s_lead = room_id, user_id, lead
-                started = await _run_mgr(_mgr_start_and_fetch, s_rid, s_uid, s_lead)
-                if started is None:
-                    mailbox.send_direct(
-                        {"type": "error", "msg": "cannot start (not host or not waiting)"},
-                    )
-                    continue
-                await announce_started(started)
-
-            elif action == "evs_update":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                evs_refusal = await _run_db(biometric_choice_refusal_reason, user_id)
-                if evs_refusal is not None:
-                    mailbox.send_direct(biometric_choice_required_frame(evs_refusal))
-                    continue
-                raw_score = msg.get("evs_score")
-                if raw_score is None:
-                    mailbox.send_direct({"type": "error", "msg": "evs_score required"})
-                    continue
-                score = valid_evs_score(raw_score)
-                if score is None:
-                    mailbox.send_direct(
-                        {"type": "error", "msg": "evs_score must be a number from 0 to 100"}
-                    )
-                    continue
-                e_rid, e_uid, e_score = room_id, user_id, score
-                posted = await _run_mgr(GroupRoomManager.post_evs, e_rid, e_uid, e_score)
-                if posted is not None:
-                    await _signal_room(
-                        room_id,
-                        {"event": "evs", "sender_id": user_id, "band_changed": posted.average},
-                    )
-                    if posted.synchrony:
-                        await _signal_room(
-                            room_id,
-                            {"event": "sync", "sender_id": user_id, "band_changed": True},
-                        )
-
-            elif action == "share":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                scope = msg.get("share")
-                if scope not in SHARE_SCOPES:
-                    allowed = ", ".join(sorted(SHARE_SCOPES))
-                    mailbox.send_direct(
-                        {"type": "error", "msg": f"share must be one of: {allowed}"}
-                    )
-                    continue
-                if scope != ShareScope.NONE.value:
-                    share_refusal = await _run_db(biometric_choice_refusal_reason, user_id)
-                    if share_refusal is not None:
-                        mailbox.send_direct(biometric_choice_required_frame(share_refusal))
-                        continue
-                sh_rid, sh_uid, sh_scope = room_id, user_id, scope
-                if not await _run_mgr(GroupRoomManager.set_share, sh_rid, sh_uid, sh_scope):
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                mailbox.send_direct({"type": "share_set", "share": scope})
-
-            elif action == "self_report_share":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                scope = msg.get("share")
-                if scope not in SHARE_SCOPES:
-                    allowed = ", ".join(sorted(SHARE_SCOPES))
-                    mailbox.send_direct(
-                        {"type": "error", "msg": f"share must be one of: {allowed}"}
-                    )
-                    continue
-                sr_rid, sr_uid, sr_scope = room_id, user_id, scope
-                if not await _run_mgr(
-                    GroupRoomManager.set_self_report_share, sr_rid, sr_uid, sr_scope
-                ):
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                mailbox.send_direct({"type": "self_report_share_set", "share": scope})
-
-            elif action == "feeling":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                f_rid, f_uid = room_id, user_id
-                f_calm, f_alert = msg.get("calm"), msg.get("alert")
-                try:
-                    feeling_changed = await _run_mgr(
-                        GroupRoomManager.store_feeling, f_rid, f_uid, f_calm, f_alert
-                    )
-                except ValueError as exc:
-                    mailbox.send_direct({"type": "error", "msg": str(exc)})
-                    continue
-                if feeling_changed is None:
-                    mailbox.send_direct({"type": "error", "msg": "the room has ended"})
-                    continue
-                await announce_feeling(room_id, user_id, feeling_changed)
-
-            elif action == "chat":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                if room_members is None or user_id not in room_members:
-                    await _unregister_room_client(room_id, user_id, left=True)
-                    room_id = None
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                text = msg.get("text", "")
-                if not text:
-                    mailbox.send_direct({"type": "error", "msg": "text required"})
-                    continue
-                await _broadcast_room(
-                    room_id,
-                    {
-                        "type": "chat",
-                        "user_id": user_id,
-                        "text": text,
-                    },
-                    member_ids=room_members,
-                )
-
-            elif action == "status":
-                if not room_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                st_rid = room_id
-                status_room = await _run_mgr(GroupRoomManager.refresh_room, st_rid)
-                if not status_room:
-                    mailbox.send_direct({"type": "error", "msg": "room not found"})
-                    continue
-                mailbox.send_direct(
-                    {
-                        "type": "room_status",
-                        "room_id": room_id,
-                        "status": status_room.status.value,
-                        "protocol_id": status_room.protocol_id,
-                        "intensity": status_room.intensity,
-                        "participants": status_room.roster_for(user_id or ""),
-                        "group_avg": status_room.shared_average_for(user_id or ""),
-                        "group_sync": status_room.shared_sync_for(user_id or ""),
-                        **{
-                            f"group_{name}": band
-                            for name, band in status_room.shared_feeling_for(user_id or "").items()
-                        },
-                        **status_room.timing(datetime.now(UTC)),
-                    }
-                )
-
-            elif action == "delete":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                d_rid, d_uid = room_id, user_id
-                if not await _run_mgr(GroupRoomManager.delete_room, d_rid, d_uid):
-                    mailbox.send_direct(
-                        {
-                            "type": "error",
-                            "msg": "only the host can delete a waiting or ended room",
-                        }
-                    )
-                    continue
-                await announce_deleted(room_id)
-                room_id = None
-
-            elif action == "adapt":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                lead = msg.get("lead_seconds", DEFAULT_LEAD_SECONDS)
-                if isinstance(lead, bool) or not isinstance(lead, int):
-                    mailbox.send_direct(
-                        {"type": "error", "msg": "lead_seconds must be a whole number"}
-                    )
-                    continue
-                a_rid, a_uid, a_lead = room_id, user_id, lead
-                a_proto, a_int = msg.get("protocol_id"), msg.get("intensity")
-                try:
-                    adapted = await _run_mgr(
-                        GroupRoomManager.adapt_room, a_rid, a_uid, a_proto, a_int, a_lead
-                    )
-                except ValueError as exc:
-                    mailbox.send_direct({"type": "error", "msg": str(exc)})
-                    continue
-                if adapted is None:
-                    mailbox.send_direct(
-                        {"type": "error", "msg": "only the host can adapt a running room"}
-                    )
-                    continue
-                await announce_adapted(adapted)
-
-            elif action in ("pause", "resume"):
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                p_rid, p_uid, p_act = room_id, user_id, action
-                changed = await _run_mgr(_mgr_pause_or_resume, p_rid, p_uid, p_act)
-                if changed is None:
-                    state = "running" if action == "pause" else "paused"
-                    mailbox.send_direct(
-                        {"type": "error", "msg": f"only the host can {action} a {state} room"}
-                    )
-                    continue
-                await announce_pause(changed)
-
-            elif action == "end":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                end_rid, end_uid = room_id, user_id
-
-                end_err, ended_room = await _run_mgr(_mgr_end_if_host, end_rid, end_uid)
-                if end_err is not None:
-                    mailbox.send_direct({"type": "error", "msg": end_err})
-                    continue
-                await announce_ended(room_id, room=ended_room)
-
-            elif action == "leave":
-                if not room_id or not user_id:
-                    mailbox.send_direct({"type": "error", "msg": "not in a room"})
-                    continue
-                lv_rid, lv_uid = room_id, user_id
-                outcome = await _run_mgr(GroupRoomManager.leave_room, lv_rid, lv_uid)
-                left_id, room_id = room_id, None
-                if outcome is None:
-                    await _unregister_room_client(left_id, user_id)
-                    mailbox.send_direct({"type": "error", "msg": "room not found"})
-                    continue
-                mailbox.send_direct({"type": "left", "room_id": left_id})
-                await announce_leave(outcome[0], user_id, outcome[1])
-
-            else:
-                mailbox.send_direct({"type": "error", "msg": f"unknown action: {action}"})
-
+            members = await _current_members(conn, action)
+            handler = _ACTIONS.get(action) if isinstance(action, str) else None
+            if handler is None:
+                conn.refuse(f"unknown action: {action}")
+                continue
+            await handler(conn, msg, members)
     except WebSocketDisconnect, WebSocketDisconnected:
         pass
     finally:
-        await mailbox.close()
-        if room_id and user_id and room_id in _room_clients:
-            # Presence only: the seat stays. Nothing to say when a leave already removed
-            # this socket, and the room's entry goes once no socket is left in it.
-            still_here = await _unregister_room_client(room_id, user_id)
-            if still_here and room_id in _room_clients:
-                asyncio.ensure_future(
-                    _broadcast_room(
-                        room_id,
-                        {
-                            "type": "participant_left",
-                            "user_id": user_id,
-                        },
-                    )
-                )
+        await _release_socket(conn)
