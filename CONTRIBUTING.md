@@ -410,21 +410,27 @@ mutants.
 
 The static workflow compares the Python public API against the pull request's
 target commit or the preceding push. The public CI window runs the same check
-across all default-feature Rust crates. Pass the same Git revision as
+across every default-feature Rust library crate. Pass the same Git revision as
 `API_BASE` to reproduce the comparison locally.
 
 ```bash
 python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
   -r requirements-ci-quality-ratchets-py3.14.txt
 griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
-(cd fluctara-rs && cargo semver-checks --workspace --default-features --baseline-rev "$API_BASE" --color never)
+(cd fluctara-rs && python ../tools/check_rust_semver.py --baseline-rev "$API_BASE")
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
 python tools/check_complexity.py
 interrogate --config pyproject.toml src/fluctara
 interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
 ```
 
-CI pins Cargo SemVer Checks to 0.52.0. Import Linter checks that the canonical
+CI pins Cargo SemVer Checks to 0.52.0. Its `--workspace` option skips every
+crate with `publish = false`, which is all of ours, so
+`tools/check_rust_semver.py` names each library crate that exists at the base and
+fails unless the report shows every one of them checked. A crate added since the
+base is listed and not compared; a crate removed since the base fails the check.
+A deliberate breaking change to a crate's public API needs a new version of
+that crate in its `Cargo.toml`. Import Linter checks that the canonical
 encoding, contract, embedded SDK and entrainment packages stay independent
 of the service entry points and persistence. The complexity audit reports new
 functions above ten or existing functions above their recorded scores. Use

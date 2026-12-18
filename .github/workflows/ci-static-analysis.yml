@@ -208,7 +208,9 @@ jobs:
             | sha256sum --check --strict
           tar -xzf "$archive" -C "$RUNNER_TEMP" cargo-semver-checks
           export PATH="$RUNNER_TEMP:$PATH"
-          cargo semver-checks --workspace --default-features --baseline-rev "$API_BASE" --color never
+          # `--workspace` skips every publish = false crate, and all of ours are, so the
+          # tool names each library crate and fails unless every one was checked.
+          python3 ../tools/check_rust_semver.py --baseline-rev "$API_BASE"
 
   dockerfile-lint:
     runs-on: ubuntu-26.04
