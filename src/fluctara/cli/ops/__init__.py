@@ -41,6 +41,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     ops_sub = ops.add_subparsers(dest="ops_command")
     for area in AREAS:
         area.register(ops_sub)
+    ops.set_defaults(handler=run)
 
 
 def run(args: argparse.Namespace) -> int:
