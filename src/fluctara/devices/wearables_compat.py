@@ -25,11 +25,12 @@ from typing import TYPE_CHECKING, Any
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
 from fluctara.devices.oauth import OAuthCredentials
-from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
+from fluctara.devices.wearables_compat_bridges.common import unavailable
+from fluctara.devices.wearables_compat_bridges.dexcom import DexcomBridge
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
@@ -245,23 +246,6 @@ TERRA_PROVIDER_CATEGORIES = {
     "scales": ["WITHINGS", "RENPHO", "OMRON"],
 }
 
-_PROVIDER_REQUIREMENTS = {
-    "garmin": "Needs Garmin Health API partner approval for the operator.",
-    "whoop": "Needs a WHOOP developer application registered by the operator.",
-    "huawei": "Needs Huawei Health Kit partner approval for the operator.",
-    "dexcom": (
-        "Needs a Dexcom developer application registered by the operator; Dexcom account "
-        "passwords are never accepted."
-    ),
-    "terra": "Needs a paid Terra plan and API key held by the operator.",
-}
-
-
-def _unavailable(provider: str, operation: str) -> ProviderIntegrationUnavailable:
-    """Build the refusal for a provider operation that has no real integration."""
-    return ProviderIntegrationUnavailable(provider, operation, _PROVIDER_REQUIREMENTS[provider])
-
-
 TERRA_DATA_TYPES = ("activity", "sleep", "body", "daily", "nutrition", "menstruation", "athlete")
 
 
@@ -437,6 +421,8 @@ class WearablesCompatibilityService:
         self._emotibit: dict[str, EmotiBitRecord] = {}
         self._terra_users: dict[str, TerraUserRecord] = {}
         self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
+        self.dexcom = DexcomBridge()
+        """The Dexcom Share bridge; it refuses every data access."""
 
     def apple_status(self) -> dict[str, Any]:
         """Return registered-device and active-session counts."""
@@ -646,7 +632,7 @@ class WearablesCompatibilityService:
         """Refuse to start an OAuth flow that no token exchange could complete."""
         del user_id, redirect_uri
         self._wearable_scope_string(provider)
-        raise _unavailable(provider, "Provider sign-in")
+        raise unavailable(provider, "Provider sign-in")
 
     def wearable_complete_auth(
         self,
@@ -659,7 +645,7 @@ class WearablesCompatibilityService:
         """Refuse an OAuth callback; no code is exchanged and no token is invented."""
         del user_id, code, redirect_uri, state
         self._wearable_scope_string(provider)
-        raise _unavailable(provider, "Provider sign-in")
+        raise unavailable(provider, "Provider sign-in")
 
     def wearable_connection_status(self, user_id: str) -> dict[str, Any]:
         """Report Garmin and WHOOP connection flags for the caller."""
@@ -849,14 +835,14 @@ class WearablesCompatibilityService:
     def huawei_auth_url(self, user_id: str, redirect_uri: str) -> dict[str, Any]:
         """Refuse to start a Huawei sign-in that no token exchange could complete."""
         del user_id, redirect_uri
-        raise _unavailable("huawei", "Provider sign-in")
+        raise unavailable("huawei", "Provider sign-in")
 
     def huawei_complete_auth(
         self, user_id: str, code: str, redirect_uri: str, state: str
     ) -> dict[str, Any]:
         """Refuse a Huawei callback; no code is exchanged and no token is invented."""
         del user_id, code, redirect_uri, state
-        raise _unavailable("huawei", "Provider sign-in")
+        raise unavailable("huawei", "Provider sign-in")
 
     def huawei_heart_rate(self, user_id: str, days_back: int) -> dict[str, Any]:
         """Generate labelled simulated heart rate for the window."""
@@ -1134,50 +1120,6 @@ class WearablesCompatibilityService:
         readings = [item for item in record.stress if self._parse_ts(item["timestamp"]) >= cutoff]
         return {"stress_data": readings, "count": len(readings), "minutes": minutes}
 
-    def dexcom_status(self, user_id: str) -> dict[str, Any]:
-        """Report that no Dexcom connection can exist; nothing reads Dexcom data."""
-        del user_id
-        return {
-            "service": "dexcom_share",
-            "connected": False,
-            "polling": False,
-            "region": None,
-            "username": None,
-            "current": None,
-            "integration": "not_integrated",
-            "requirement": _PROVIDER_REQUIREMENTS["dexcom"],
-        }
-
-    def dexcom_connect(self, user_id: str) -> dict[str, Any]:
-        """Refuse a Dexcom connection; no Dexcom API client is integrated."""
-        del user_id
-        raise _unavailable("dexcom", "Dexcom data access")
-
-    def dexcom_disconnect(self, user_id: str) -> dict[str, Any]:
-        """Acknowledge a disconnect; no Dexcom connection is ever held."""
-        del user_id
-        return {"status": "disconnected"}
-
-    def dexcom_current(self, user_id: str) -> dict[str, Any]:
-        """Refuse a current glucose reading; no Dexcom data is read."""
-        del user_id
-        raise _unavailable("dexcom", "Dexcom data access")
-
-    def dexcom_readings(self, user_id: str, hours: int) -> dict[str, Any]:
-        """Refuse glucose history; no Dexcom data is read."""
-        del user_id, hours
-        raise _unavailable("dexcom", "Dexcom data access")
-
-    def dexcom_start_polling(self, user_id: str, interval: int) -> dict[str, Any]:
-        """Refuse Dexcom polling; no Dexcom data is read."""
-        del user_id, interval
-        raise _unavailable("dexcom", "Dexcom data access")
-
-    def dexcom_stop_polling(self, user_id: str) -> dict[str, Any]:
-        """Refuse Dexcom polling control; no Dexcom data is read."""
-        del user_id
-        raise _unavailable("dexcom", "Dexcom data access")
-
     def terra_status(self) -> dict[str, Any]:
         """Report the Terra bridge, which serves simulated users only."""
         return {
@@ -1212,7 +1154,7 @@ class WearablesCompatibilityService:
         del user_id, success_url, failure_url
         for provider in providers or []:
             self._terra_validate_provider(provider)
-        raise _unavailable("terra", "Terra connection widget")
+        raise unavailable("terra", "Terra connection widget")
 
     def terra_connect_simulated(self, user_id: str, provider: str) -> dict[str, Any]:
         """Create a simulated Terra user owned by the caller."""
@@ -2016,7 +1958,7 @@ class WearablesCompatibilityService:
             raise ValueError(f"Unknown Terra user: {terra_user_id}")
         if not user.simulated:
             # Webhook payloads are retained, but no Terra API retrieval converts them.
-            raise _unavailable("terra", "Terra data retrieval")
+            raise unavailable("terra", "Terra data retrieval")
         return user
 
     def _terra_dates(self, start_date: date, end_date: date | None) -> list[date]:

@@ -48,6 +48,8 @@ from fluctara.devices.wearables_compat import (
     get_wearables_compat_service,
 )
 
+from .dexcom import dexcom_router
+
 router = APIRouter()
 
 
@@ -96,7 +98,6 @@ terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
 huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
 emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
-dexcom_router = APIRouter(prefix="/api/v2/dexcom", tags=["Dexcom Share CGM"])
 
 
 class DeviceRegistrationRequest(BaseModel):
@@ -864,54 +865,6 @@ def get_emotibit_stress(
         return get_wearables_compat_service().emotibit_stress(user_id, minutes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@dexcom_router.get("/status")
-def get_dexcom_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Report that no Dexcom connection exists and what one would need."""
-    return get_wearables_compat_service().dexcom_status(user_id)
-
-
-@dexcom_router.post("/connect")
-def connect_dexcom(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Refuse a Dexcom connection with 501; no credentials are read or retained."""
-    return get_wearables_compat_service().dexcom_connect(user_id)
-
-
-@dexcom_router.post("/disconnect")
-def disconnect_dexcom(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Acknowledge a Dexcom disconnect; no connection is ever held."""
-    return get_wearables_compat_service().dexcom_disconnect(user_id)
-
-
-@dexcom_router.get("/current")
-def get_dexcom_current(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Refuse a current Dexcom reading with 501; no Dexcom data is read."""
-    return get_wearables_compat_service().dexcom_current(user_id)
-
-
-@dexcom_router.get("/readings")
-def get_dexcom_readings(
-    hours: int = Query(24, ge=1, le=24),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Refuse Dexcom history with 501; no Dexcom data is read."""
-    return get_wearables_compat_service().dexcom_readings(user_id, hours)
-
-
-@dexcom_router.post("/polling/start")
-def start_dexcom_polling(
-    interval: int = Query(300, ge=60, le=900),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Refuse Dexcom polling with 501; no Dexcom data is read."""
-    return get_wearables_compat_service().dexcom_start_polling(user_id, interval)
-
-
-@dexcom_router.post("/polling/stop")
-def stop_dexcom_polling(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Refuse Dexcom polling control with 501; no Dexcom data is read."""
-    return get_wearables_compat_service().dexcom_stop_polling(user_id)
 
 
 router.include_router(wearable_router)

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Wearables Compatibility Shared Helpers
+"""Helpers shared by more than one wearable provider bridge."""
+
+from __future__ import annotations
+
+from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+
+PROVIDER_REQUIREMENTS = {
+    "garmin": "Needs Garmin Health API partner approval for the operator.",
+    "whoop": "Needs a WHOOP developer application registered by the operator.",
+    "huawei": "Needs Huawei Health Kit partner approval for the operator.",
+    "dexcom": (
+        "Needs a Dexcom developer application registered by the operator; Dexcom account "
+        "passwords are never accepted."
+    ),
+    "terra": "Needs a paid Terra plan and API key held by the operator.",
+}
+"""What the operator would need before each provider could be integrated for real."""
+
+
+def unavailable(provider: str, operation: str) -> ProviderIntegrationUnavailable:
+    """Build the refusal for a provider operation that has no real integration."""
+    return ProviderIntegrationUnavailable(provider, operation, PROVIDER_REQUIREMENTS[provider])

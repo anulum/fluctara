@@ -363,7 +363,8 @@ also carries ``provider``.
 ---------------------------------------------
 
 **Module:** ``src/fluctara/api/v1/wearablescompat/``
-**Service:** ``src/fluctara/devices/wearables_compat.py``
+**Service:** ``src/fluctara/devices/wearables_compat.py``, with one bridge per provider in
+``src/fluctara/devices/wearables_compat_bridges/``
 
 These routes keep the request shapes of the standalone wearable bridge. Every
 route needs an authenticated account except ``GET /api/v2/terra/providers``
@@ -699,6 +700,8 @@ Source Files
      - ``src/fluctara/api/v1/wearablescompat/``
    * - Wearable compatibility service
      - ``src/fluctara/devices/wearables_compat.py``
+   * - Wearable provider bridges
+     - ``src/fluctara/devices/wearables_compat_bridges/``
    * - Provider refusal (HTTP 501)
      - ``src/fluctara/devices/provider_integration.py``
    * - Standalone device compatibility routes

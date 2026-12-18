@@ -241,6 +241,7 @@ FULL_COVERAGE_GROUPS: Final[tuple[tuple[str, ...], ...]] = (
     (
         "src/fluctara/devices/wearables_compat.py",
         "src/fluctara/api/v1/wearablescompat/*.py",
+        "src/fluctara/devices/wearables_compat_bridges/*.py",
         "src/fluctara/devices/provider_integration.py",
     ),
     (
