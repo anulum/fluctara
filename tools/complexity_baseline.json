@@ -36,7 +36,7 @@
   "src/fluctara/billing/grant_authority_store.py:GrantAuthorityStore.apply": 11,
   "src/fluctara/billing/polar_provider.py:PolarProvider.customer_subscription": 13,
   "src/fluctara/causal/analysis_data.py:prepare_analysis_rows": 13,
-  "src/fluctara/cli.py:_ops": 26,
+  "src/fluctara/cli/__init__.py:_ops": 26,
   "src/fluctara/closedloop/compat.py:AdaptationRule.evaluate": 12,
   "src/fluctara/closedloop/compat.py:ClosedLoopCompatibilityOrchestrator._compute_signature": 13,
   "src/fluctara/closedloop/coordinator.py:ClosedLoopCoordinator._resolve_artifact_pipeline": 14,

@@ -32,7 +32,7 @@ PUBLIC_TEXT_PATHS = (
     Path("pyproject.toml"),
     Path("src/fluctara/__init__.py"),
     Path("src/fluctara/api/v1/mobilepwacompat.py"),
-    Path("src/fluctara/cli.py"),
+    Path("src/fluctara/cli/__init__.py"),
     Path("src/fluctara/server.py"),
 )
 

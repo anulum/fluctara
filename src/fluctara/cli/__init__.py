@@ -1097,7 +1097,3 @@ def _version() -> str:
     from fluctara import __version__
 
     return __version__
-
-
-if __name__ == "__main__":
-    sys.exit(main())
