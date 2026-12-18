@@ -283,7 +283,7 @@ COVERAGE_GATE: tuple[str, list[str], Path] = (
         "--timeout=30",
         "--cov=src/fluctara",
         "--cov-report=term-missing",
-        "--cov-fail-under=99.73",
+        "--cov-fail-under=99.75",
         "--cov-precision=2",
         *_WITHOUT_BROWSER_TESTS,
     ],

@@ -150,7 +150,7 @@ pymarkdown, ShellCheck and taplo, at the releases CI runs. The taplo hook uses t
 
 ```bash
 make preflight    # tools/preflight.py: every CI gate a checkout can run, then the suite
-make coverage     # the same, with the suite under CI's 99.73 % unit-lane coverage floor
+make coverage     # the same, with the suite under CI's 99.75 % unit-lane coverage floor
 python tools/preflight.py --no-tests   # the static, documentation and site gates only
 ```
 
