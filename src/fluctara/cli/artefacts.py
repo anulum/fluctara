@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Command-line evidence artefacts
+"""Write the evidence artefacts of ops commands: never over an existing one, never partial.
+
+Every ops command that records its result in an artefact (a receipt, report, inventory
+or export) checks the path with :func:`new_artefact_path` before any other work and
+writes it with :func:`write_json_atomic` at the end.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+
+def new_artefact_path(value: str) -> Path:
+    """Return ``value`` as the path of an evidence artefact that does not exist yet.
+
+    Every ops command that writes an artefact calls this before any other work, so a
+    migration, rollback, drill, probe or re-seal never runs only to be refused at
+    the end, with its work done and no artefact recording it.
+
+    Parameters
+    ----------
+    value:
+        The artefact path given on the command line.
+
+    Returns
+    -------
+    Path
+        ``value`` as a path.
+
+    Raises
+    ------
+    RuntimeError
+        If the artefact or its temporary file already exists.
+    """
+
+    path = Path(value)
+    refuse_existing_artefact(path)
+    return path
+
+
+def refuse_existing_artefact(path: Path) -> None:
+    """Refuse an artefact path when it, or its temporary file, already exists.
+
+    Parameters
+    ----------
+    path:
+        The artefact path.
+
+    Raises
+    ------
+    RuntimeError
+        If ``path`` or its ``.<name>.tmp`` sibling exists.
+    """
+
+    if path.exists() or path.with_name(f".{path.name}.tmp").exists():
+        raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
+
+
+def write_json_atomic(path: Path, payload: dict[str, object]) -> None:
+    """Write one mode-0600 JSON artefact without exposing a partial file.
+
+    The JSON goes to a mode-0600 temporary sibling first, is flushed and synced, and is
+    then hard-linked to ``path``, so the artefact either appears complete or not at all.
+    The temporary file is removed in every case.
+
+    Parameters
+    ----------
+    path:
+        The artefact path; its parent is created mode 0700 if missing.
+    payload:
+        The JSON object to write, with sorted keys and two-space indentation.
+
+    Raises
+    ------
+    RuntimeError
+        If the artefact, or its temporary file, already exists.
+    """
+
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    refuse_existing_artefact(path)
+    descriptor: int | None = None
+    created = False
+    try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        created = True
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = None
+            json.dump(payload, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.chmod(0o600)
+        try:
+            os.link(temporary, path)
+        except FileExistsError as exc:
+            raise RuntimeError(f"refusing to overwrite evidence artefact: {path}") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if created:
+            temporary.unlink(missing_ok=True)
