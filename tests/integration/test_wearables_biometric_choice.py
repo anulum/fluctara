@@ -179,15 +179,15 @@ def test_forgetting_counts_what_went_and_never_creates_the_service() -> None:
     assert forget_wearable_readings("wear-nobody", cast("Session", None)) == 0
     assert wearables_compat._service is None
     service = WearablesCompatibilityService()
-    service.apple_register_device("wear-mine", {"device_id": "aw1"})
-    service.apple_start_session("wear-mine", "aw1", "meditation")
-    service.apple_push_data("wear-mine", "hrv", [{"rr_ms": 820.0}, {"rr_ms": 840.0}])
+    service.apple_watch.register_device("wear-mine", {"device_id": "aw1"})
+    service.apple_watch.start_session("wear-mine", "aw1", "meditation")
+    service.apple_watch.push_data("wear-mine", "hrv", [{"rr_ms": 820.0}, {"rr_ms": 840.0}])
     simulated = service.terra_connect_simulated("wear-mine", "GARMIN")["user"]["user_id"]
     service._terra_webhooks[simulated] = [{"event_type": "daily"}]
     service.terra_connect_simulated("wear-else", "GARMIN")
     assert service.forget_biometric("wear-mine") == 4
     assert service.forget_biometric("wear-mine") == 0
-    assert service.apple_get_devices("wear-mine")[0]["device_id"] == "aw1"
+    assert service.apple_watch.get_devices("wear-mine")[0]["device_id"] == "aw1"
     # Called without a retention decision, the service keeps nothing even for a known owner.
     payload = json.dumps({"type": "daily", "user": {"user_id": simulated}})
     signature = _terra_signature(payload)

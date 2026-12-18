@@ -299,7 +299,8 @@ class TestWearablesNonFinite:
     def _biometric_choice_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """These tests exercise value checks; the biometric choice has its own tests."""
         monkeypatch.setattr(
-            "fluctara.api.v1.wearablescompat._require_biometric_choice", lambda user_id: None
+            "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
+            lambda user_id: None,
         )
 
     def test_nan_heart_rate_is_400_and_nothing_stored(self, client: TestClient) -> None:

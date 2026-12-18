@@ -63,7 +63,8 @@ def _retained_terra_events(terra_user_id: str) -> int:
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the bridge itself; the biometric choice has its own tests."""
     monkeypatch.setattr(
-        "fluctara.api.v1.wearablescompat._require_biometric_choice", lambda user_id: None
+        "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
+        lambda user_id: None,
     )
 
 
@@ -638,20 +639,20 @@ class TestNumericSampleValue:
 
     def test_valid_numeric_string(self) -> None:
         """A numeric string converts to float."""
-        from fluctara.devices.wearables_compat import _numeric_sample_value
+        from fluctara.devices.wearables_compat_bridges.apple_watch import _numeric_sample_value
 
         assert _numeric_sample_value("88", "hr_bpm") == 88.0
 
     def test_valid_number(self) -> None:
         """A number converts to float."""
-        from fluctara.devices.wearables_compat import _numeric_sample_value
+        from fluctara.devices.wearables_compat_bridges.apple_watch import _numeric_sample_value
 
         assert _numeric_sample_value(72, "hr_bpm") == 72.0
 
     @pytest.mark.parametrize("bad", ["abc", None, [1], {"x": 1}])
     def test_bad_value_raises_valueerror(self, bad: object) -> None:
         """A non-numeric value raises ValueError."""
-        from fluctara.devices.wearables_compat import _numeric_sample_value
+        from fluctara.devices.wearables_compat_bridges.apple_watch import _numeric_sample_value
 
         with pytest.raises(ValueError, match="must be numeric"):
             _numeric_sample_value(bad, "hr_bpm")

@@ -22,10 +22,11 @@ def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     # The seed plants stand-ins of the wrong types on purpose, carrying secrets the export
     # must never read; they go in through the instance dictionary, which is untyped.
     state = vars(service)
-    state["_apple_adapters"][subject] = SimpleNamespace(oauth_token="apple-secret")
-    state["_apple_devices"][subject] = [SimpleNamespace(device_id="private-device-id")]
-    state["_apple_sessions"][f"session-{subject}"] = SimpleNamespace(user_id=subject)
-    state["_apple_samples"][subject] = {"heart_rate": [{"value": 72.0}]}
+    apple_watch = vars(service.apple_watch)
+    apple_watch["_adapters"][subject] = SimpleNamespace(oauth_token="apple-secret")
+    apple_watch["_devices"][subject] = [SimpleNamespace(device_id="private-device-id")]
+    apple_watch["_sessions"][f"session-{subject}"] = SimpleNamespace(user_id=subject)
+    apple_watch["_samples"][subject] = {"heart_rate": [{"value": 72.0}]}
     vars(service.garmin_whoop)["_records"][subject] = {
         "GARMIN": SimpleNamespace(provider="GARMIN", access_token="garmin-secret")
     }

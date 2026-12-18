@@ -34,20 +34,21 @@ and retained Terra events
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import biometric_choice_given, require_biometric_choice
+from fluctara.api.v1.privacy import biometric_choice_given
 from fluctara.devices.wearables_compat import (
     WebhookConfigurationError,
     WebhookDeliveryInProgress,
     get_wearables_compat_service,
 )
 
+from .apple_watch import apple_watch_router
+from .common import _iso_date
 from .dexcom import dexcom_router
 from .emotibit import emotibit_router
 from .garmin_whoop import wearable_router
@@ -56,77 +57,7 @@ from .huawei import huawei_router
 router = APIRouter()
 
 
-def _require_biometric_choice(user_id: str) -> None:
-    """Refuse heart-rate and RR readings without the explicit biometric choice.
-
-    HealthKit samples and the watch sessions they feed are biometric (see
-    :func:`require_biometric_choice`).
-    """
-    require_biometric_choice(user_id)
-
-
-def _iso_date(value: str, field: str) -> date:
-    """Parse a query date, refusing a malformed one with a fixed sentence.
-
-    The parser's own message ("Invalid isoformat string: ...") is not returned; the
-    refusal names the query field and the expected form instead.
-
-    Parameters
-    ----------
-    value : str
-        The query value.
-    field : str
-        The query parameter name the caller used.
-
-    Returns
-    -------
-    datetime.date
-        The parsed calendar day.
-
-    Raises
-    ------
-    fastapi.HTTPException
-        400 when ``value`` is not an ISO calendar date.
-    """
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        raise HTTPException(
-            status_code=400, detail=f"{field} must be an ISO date (YYYY-MM-DD)"
-        ) from None
-
-
 terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
-apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
-
-
-class DeviceRegistrationRequest(BaseModel):
-    """Apple Watch identity reported by a companion app."""
-
-    device_id: str | None = None
-    name: str = "Apple Watch"
-    model: str = "Unknown"
-    os_version: str = "Unknown"
-
-
-class WatchSessionRequest(BaseModel):
-    """Start a watch recording session for one registered device."""
-
-    device_id: str
-    workout_type: str = "meditation"
-
-
-class HealthKitSyncRequest(BaseModel):
-    """Report retained HealthKit sample counts for a look-back window."""
-
-    days_back: int = Field(7, ge=1, le=90)
-
-
-class PushDataRequest(BaseModel):
-    """HealthKit samples pushed by a companion app for one data type."""
-
-    data_type: str
-    samples: list[dict[str, Any]]
 
 
 class TerraConnectRequest(BaseModel):
@@ -148,121 +79,6 @@ class TerraWebhookRequest(BaseModel):
 
     payload: str
     signature: str
-
-
-@apple_watch_router.get("/status")
-def get_apple_watch_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the Apple Watch bridge's registered-device and session counts."""
-    return get_wearables_compat_service().apple_status()
-
-
-@apple_watch_router.post("/register")
-def register_device(
-    request: DeviceRegistrationRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Register an Apple Watch reported by the caller's companion app."""
-    return get_wearables_compat_service().apple_register_device(
-        user_id,
-        {
-            "device_id": request.device_id,
-            "name": request.name,
-            "model": request.model,
-            "os_version": request.os_version,
-        },
-    )
-
-
-@apple_watch_router.post("/connect-simulated")
-def connect_simulated_watch(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Connect a simulated Apple Watch, labelled as simulated."""
-    return get_wearables_compat_service().apple_connect_simulated(user_id)
-
-
-@apple_watch_router.get("/devices")
-def get_devices(user_id: str = Depends(get_current_user_id)) -> list[dict[str, Any]]:
-    """List the caller's registered Apple Watches."""
-    return get_wearables_compat_service().apple_get_devices(user_id)
-
-
-@apple_watch_router.post("/session/start")
-def start_watch_session(
-    request: WatchSessionRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Start a watch session; an unknown device is 404."""
-    _require_biometric_choice(user_id)
-    try:
-        return get_wearables_compat_service().apple_start_session(
-            user_id,
-            request.device_id,
-            request.workout_type,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
-
-
-@apple_watch_router.post("/session/{session_id}/stop")
-def stop_watch_session(
-    session_id: str,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Stop one of the caller's watch sessions; another's is 404."""
-    try:
-        return get_wearables_compat_service().apple_stop_session(user_id, session_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
-
-
-@apple_watch_router.get("/session/{session_id}/state")
-def get_watch_session_state(
-    session_id: str,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return live metrics computed from samples pushed into the session."""
-    try:
-        return get_wearables_compat_service().apple_get_session_state(user_id, session_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
-
-
-@apple_watch_router.post("/healthkit/sync")
-def sync_healthkit(
-    request: HealthKitSyncRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Report the HealthKit sample counts retained for the caller."""
-    return get_wearables_compat_service().apple_sync_healthkit(user_id, request.days_back)
-
-
-@apple_watch_router.post("/healthkit/push")
-def push_healthkit_data(
-    request: PushDataRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Accept HealthKit samples from a companion app; non-numeric values are 400."""
-    _require_biometric_choice(user_id)
-    try:
-        return get_wearables_compat_service().apple_push_data(
-            user_id,
-            request.data_type,
-            request.samples,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@apple_watch_router.get("/daily-summary")
-def get_daily_summary(
-    user_id: str = Depends(get_current_user_id),
-    query_date: str | None = Query(None, alias="date"),
-) -> dict[str, Any]:
-    """Summarise one day of pushed HealthKit samples."""
-    try:
-        parsed = _iso_date(query_date, "date") if query_date else date.today()
-        return get_wearables_compat_service().apple_daily_summary(user_id, parsed)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
 @terra_router.get("/status")

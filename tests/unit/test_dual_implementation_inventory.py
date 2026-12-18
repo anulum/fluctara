@@ -57,7 +57,7 @@ PARITY: dict[str, tuple[str, ...]] = {
         "tests/unit/test_cymatics_generator_engine_parity.py::"
         "test_both_implementations_generate_the_same_pattern",
     ),
-    "fluctara.devices.wearables_compat": (
+    "fluctara.devices.wearables_compat_bridges.apple_watch": (
         "tests/unit/test_wearables_compat_service_helpers.py::TestModuleLevelHelpers::"
         "test_mean_python_fallback",
         "tests/unit/test_wearables_compat_service_helpers.py::TestModuleLevelHelpers::"

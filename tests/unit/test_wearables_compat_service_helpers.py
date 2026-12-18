@@ -23,16 +23,15 @@ from hashlib import sha256
 
 import pytest
 
-from fluctara.devices import wearables_compat as wc
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
 from fluctara.devices.wearables_compat import (
     TERRA_SIGNATURE_TOLERANCE_S,
     WearablesCompatibilityService,
     WebhookConfigurationError,
-    _mean,
-    _numeric_sample_value,
 )
+from fluctara.devices.wearables_compat_bridges import apple_watch
+from fluctara.devices.wearables_compat_bridges.apple_watch import _mean, _numeric_sample_value
 from fluctara.webhooks.replay_store import TERRA_PROCESSED_RETENTION_S
 
 
@@ -53,13 +52,13 @@ class TestModuleLevelHelpers:
         """The pure-Python mean matches the expected value."""
         # Force the non-accelerated path so the pure-Python branch is covered
         # even when the Rust engine is installed.
-        monkeypatch.setattr(wc, "_HAS_RUST", False)
+        monkeypatch.setattr(apple_watch, "_HAS_RUST", False)
         assert _mean([2.0, 4.0]) == 3.0
 
     def test_mean_compiled_engine(self) -> None:
         """An installed native engine computes the same non-empty aggregate."""
         pytest.importorskip("fluctara_engine")
-        assert wc._HAS_RUST
+        assert apple_watch._HAS_RUST
         assert _mean([2.0, 4.0]) == 3.0
 
     @pytest.mark.parametrize("good", ["88", 72, 99.5, "120.5"])
@@ -140,9 +139,9 @@ class TestProviderAndDateGuards:
 
     def test_canonical_apple_data_type(self, service: WearablesCompatibilityService) -> None:
         """Heart-rate and RR aliases map to canonical names."""
-        assert service._canonical_apple_data_type("hr") == "heart_rate"
-        assert service._canonical_apple_data_type("rr") == "hrv"
-        assert service._canonical_apple_data_type("steps") == "steps"
+        assert service.apple_watch._canonical_data_type("hr") == "heart_rate"
+        assert service.apple_watch._canonical_data_type("rr") == "hrv"
+        assert service.apple_watch._canonical_data_type("steps") == "steps"
 
     def test_new_wearable_client_supported(self, service: WearablesCompatibilityService) -> None:
         """Each supported provider selects its actual cloud-client implementation."""

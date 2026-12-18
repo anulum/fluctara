@@ -48,7 +48,8 @@ def _as(user_id: str) -> TestClient:
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise ownership; the biometric choice has its own tests."""
     monkeypatch.setattr(
-        "fluctara.api.v1.wearablescompat._require_biometric_choice", lambda user_id: None
+        "fluctara.api.v1.wearablescompat.apple_watch._require_biometric_choice",
+        lambda user_id: None,
     )
 
 
