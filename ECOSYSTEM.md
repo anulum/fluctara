@@ -270,7 +270,7 @@ none yet.
 | `api/` | — |
 | `ws/` | Live WebSocket routes for device, engine and session streams. |
 | `server.py` | Fluctara FastAPI application factory. |
-| `cli.py` | Fluctara CLI entry point. |
+| `cli/` | Fluctara CLI entry point. |
 | `config.py` | Centralized configuration loaded from environment variables. |
 | `logging.py` | Structured logging configuration via structlog. |
 | `middleware/` | Middleware: security headers, input validation, rate limiting, request ID, access logging. |

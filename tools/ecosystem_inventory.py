@@ -45,7 +45,7 @@ DOMAINS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "api",
             "ws",
             "server.py",
-            "cli.py",
+            "cli",
             "config.py",
             "logging.py",
             "middleware",
