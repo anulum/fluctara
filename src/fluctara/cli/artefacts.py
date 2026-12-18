@@ -106,10 +106,12 @@ def write_json_atomic(path: Path, payload: dict[str, object]) -> None:
         temporary.chmod(0o600)
         try:
             os.link(temporary, path)
-        except FileExistsError as exc:
+        except FileExistsError as exc:  # pragma: no cover - only a race after the lexists check
             raise RuntimeError(f"refusing to overwrite evidence artefact: {path}") from exc
     finally:
-        if descriptor is not None:
+        if descriptor is not None:  # pragma: no cover - os.fdopen failed on a just-opened fd
             os.close(descriptor)
-        if created:
+        # The False arm is taken only while os.open's error propagates (the ENAMETOOLONG
+        # test); coverage does not count an arm left by an exception.
+        if created:  # pragma: no branch
             temporary.unlink(missing_ok=True)
