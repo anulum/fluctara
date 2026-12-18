@@ -188,7 +188,7 @@
       "method": "POST",
       "path": "/api/v1/auth/email/change/confirm",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -202,28 +202,28 @@
       "method": "POST",
       "path": "/api/v1/auth/email/change/request",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/email/resend-verification",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/email/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/login",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -265,7 +265,7 @@
       "method": "GET",
       "path": "/api/v1/auth/me",
       "sources": [
-        "src/lib/api.ts",
+        "src/lib/api-client/auth.ts",
         "src/lib/evidence-findings/client.ts"
       ]
     },
@@ -273,42 +273,42 @@
       "method": "POST",
       "path": "/api/v1/auth/mfa/disable",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/mfa/enable",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/mfa/enroll",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/mfa/recovery-codes/regenerate",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/auth/mfa/status",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/mfa/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -322,21 +322,21 @@
       "method": "GET",
       "path": "/api/v1/auth/passkeys",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/authentication/options",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/authentication/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -350,28 +350,28 @@
       "method": "POST",
       "path": "/api/v1/auth/passkeys/reauthentication/options",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/recovery/options",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/recovery/request",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/recovery/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -385,28 +385,28 @@
       "method": "POST",
       "path": "/api/v1/auth/passkeys/registration/options",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/registration/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/signup/options",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/signup/verify",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -420,14 +420,14 @@
       "method": "DELETE",
       "path": "/api/v1/auth/passkeys/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/password-reset/confirm",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -441,14 +441,14 @@
       "method": "POST",
       "path": "/api/v1/auth/password-reset/request",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
       "method": "PATCH",
       "path": "/api/v1/auth/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -469,7 +469,7 @@
       "method": "POST",
       "path": "/api/v1/auth/register",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/auth.ts"
       ]
     },
     {
@@ -525,21 +525,21 @@
       "method": "POST",
       "path": "/api/v1/biometrics/demo/step",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/biometrics.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/biometrics/observation/replay",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/biometrics.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/body-profile/revisions",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
@@ -567,42 +567,42 @@
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/feedback",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/capabilities/consumer-output/feedback/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/feedback/{}/corrections",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/capabilities/consumer-output/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/capabilities/devices",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/capabilities.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/capabilities/visual-calibrations",
       "sources": [
-        "src/lib/api.ts",
+        "src/lib/api-client/capabilities.ts",
         "src/lib/calibration-displays.ts"
       ]
     },
@@ -673,7 +673,7 @@
       "method": "POST",
       "path": "/api/v1/context-profile/readiness-inputs",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
@@ -862,21 +862,21 @@
       "method": "POST",
       "path": "/api/v1/delivery/receipts",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/delivery/receipts/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/delivery/receipts/{}/events",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/delivery.ts"
       ]
     },
     {
@@ -1037,7 +1037,7 @@
       "method": "GET",
       "path": "/api/v1/evidence-graphs",
       "sources": [
-        "src/lib/api.ts",
+        "src/lib/api-client/evidence-graphs.ts",
         "src/lib/evidence-findings/client.ts"
       ]
     },
@@ -1045,7 +1045,7 @@
       "method": "GET",
       "path": "/api/v1/evidence-graphs/{}",
       "sources": [
-        "src/lib/api.ts",
+        "src/lib/api-client/evidence-graphs.ts",
         "src/lib/evidence-findings/client.ts"
       ]
     },
@@ -1053,21 +1053,21 @@
       "method": "GET",
       "path": "/api/v1/evidence-graphs/{}/comparison",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evidence-graphs.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/evidence-graphs/{}/comparison/export",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evidence-graphs.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/evidence-graphs/{}/inspection",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/evidence-graphs.ts"
       ]
     },
     {
@@ -1277,21 +1277,21 @@
       "method": "GET",
       "path": "/api/v1/i18n/languages",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/i18n/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/i18n/profiles",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/i18n.ts"
       ]
     },
     {
@@ -1375,28 +1375,28 @@
       "method": "GET",
       "path": "/api/v1/mail/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "PATCH",
       "path": "/api/v1/mail/preferences",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/mail/unsubscribe",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/mail/unsubscribe/confirm",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/mail.ts"
       ]
     },
     {
@@ -1452,28 +1452,28 @@
       "method": "GET",
       "path": "/api/v1/onboarding/contraindications",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/onboarding/experience-levels",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/onboarding/goals",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/onboarding/process",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/onboarding.ts"
       ]
     },
     {
@@ -1515,98 +1515,98 @@
       "method": "GET",
       "path": "/api/v1/personalization/constraint-candidates",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/personalization.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/personalization/constraint-compile/registered",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/personalization.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/presets/",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/presets/",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/presets/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/presets.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/consent",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/consent",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/consent/withdraw/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/privacy/data",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/processing/check",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/registry",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/sovereignty",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/privacy/sovereignty/export",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/privacy/sovereignty/field-deletions",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/privacy.ts"
       ]
     },
     {
@@ -1648,14 +1648,14 @@
       "method": "POST",
       "path": "/api/v1/protocolgen/blueprints",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocolgen.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/protocolgen/goals",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocolgen.ts"
       ]
     },
     {
@@ -1697,21 +1697,21 @@
       "method": "GET",
       "path": "/api/v1/protocols/templates",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/protocols/theta-gamma/demo/pac",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/protocols/theta-gamma/modes",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/protocols.ts"
       ]
     },
     {
@@ -1739,7 +1739,7 @@
       "method": "GET",
       "path": "/api/v1/qualification/claims/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/qualification.ts"
       ]
     },
     {
@@ -1774,56 +1774,56 @@
       "method": "GET",
       "path": "/api/v1/scpn/audio",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/compile",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/init",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/layers/frequency-band",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/sec",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/state",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/scpn/step",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/scpn/topology",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/scpn.ts"
       ]
     },
     {
@@ -1907,56 +1907,56 @@
       "method": "GET",
       "path": "/api/v1/session-history",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/session-history",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/session-history/compare",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "GET",
       "path": "/api/v1/session-history/export",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/session-history/sync",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "DELETE",
       "path": "/api/v1/session-history/{}",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/session-history/{}/annotations",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
       "method": "POST",
       "path": "/api/v1/session-history/{}/replay",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/session-history.ts"
       ]
     },
     {
@@ -2271,7 +2271,7 @@
       "method": "POST",
       "path": "/api/v1/stream/tokens",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/stream.ts"
       ]
     },
     {
@@ -2376,7 +2376,7 @@
       "method": "GET",
       "path": "/api/v1/visual/catalogue",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/visual.ts"
       ]
     },
     {
@@ -2404,7 +2404,7 @@
       "method": "GET",
       "path": "/api/v2/breath-pacer/patterns",
       "sources": [
-        "src/lib/api.ts"
+        "src/lib/api-client/breath.ts"
       ]
     },
     {
