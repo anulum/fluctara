@@ -875,6 +875,44 @@ async def _current_members(conn: _GroupConnection, action: Any) -> frozenset[str
     return room_members
 
 
+async def _release_presence(room_id: str, user_id: str) -> None:
+    """Drop one socket's presence in ``room_id`` and tell the others; the seat stays.
+
+    Nothing is said when a leave already removed this socket, and the room's entry goes
+    once no socket is left in it, which also unsubscribes its backplane channel.
+    """
+    if room_id not in _room_clients:
+        return
+    still_here = await _unregister_room_client(room_id, user_id)
+    if still_here and room_id in _room_clients:
+        asyncio.ensure_future(
+            _broadcast_room(room_id, {"type": "participant_left", "user_id": user_id})
+        )
+
+
+async def _leave_previous_room(conn: _GroupConnection, new_room_id: str) -> None:
+    """Release this socket's presence in the room it moves away from to ``new_room_id``.
+
+    Called only once a create or join has been accepted, so a refusal keeps the socket
+    where it was. Joining the same room releases nothing. Only this socket's own entry is
+    released, never another socket of the same account; a local eviction has already
+    removed that entry. A membership the database no longer holds clears its entry
+    without telling the room, because the room already saw that member go.
+    """
+    previous, user_id = conn.room_id, conn.user_id
+    if not (previous and user_id) or previous == new_room_id:
+        return
+    if _room_clients.get(previous, {}).get(user_id) is not conn.mailbox:
+        return
+    still_member, _members = await _run_mgr(_mgr_membership_state, previous, user_id)
+    if still_member:
+        # The moving socket is unregistered before the frame goes out, so it never
+        # receives its own departure after it has entered the new room.
+        await _release_presence(previous, user_id)
+    else:
+        await _unregister_room_client(previous, user_id, left=True)
+
+
 async def _action_create(
     conn: _GroupConnection, msg: dict[str, Any], _members: frozenset[str] | None
 ) -> None:
@@ -901,6 +939,7 @@ async def _action_create(
     room = await _run_mgr(
         _mgr_create_and_join, conn.user_id, protocol_id, max_p, visibility, host_name
     )
+    await _leave_previous_room(conn, room.room_id)
     conn.room_id = room.room_id
     await _register_room_client(conn.room_id, conn.user_id, conn.mailbox)
     conn.mailbox.send_direct(
@@ -949,6 +988,7 @@ async def _action_join(
     if snapshot is None:
         return
     conn.user_id = conn.auth_user_id
+    await _leave_previous_room(conn, snapshot.room_id)
     conn.room_id = snapshot.room_id
     await _register_room_client(conn.room_id, conn.user_id, conn.mailbox)
     conn.mailbox.send_direct(
@@ -1301,15 +1341,8 @@ async def _release_socket(conn: _GroupConnection) -> None:
     """Close the mailbox and drop this socket's presence; the seat stays in the room."""
     await conn.mailbox.close()
     room_id, user_id = conn.room_id, conn.user_id
-    if not (room_id and user_id and room_id in _room_clients):
-        return
-    # Presence only: the seat stays. Nothing to say when a leave already removed
-    # this socket, and the room's entry goes once no socket is left in it.
-    still_here = await _unregister_room_client(room_id, user_id)
-    if still_here and room_id in _room_clients:
-        asyncio.ensure_future(
-            _broadcast_room(room_id, {"type": "participant_left", "user_id": user_id})
-        )
+    if room_id and user_id:
+        await _release_presence(room_id, user_id)
 
 
 @router.websocket(GROUP_SESSION_PATH)
