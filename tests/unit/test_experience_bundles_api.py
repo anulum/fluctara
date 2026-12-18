@@ -87,6 +87,42 @@ async def test_actual_chunked_upload_limit_and_elapsed_upload_are_bounded(
         assert not list((tmp_path / "exports").iterdir())
 
 
+@pytest.mark.asyncio
+async def test_a_changed_account_is_refused_only_after_the_whole_upload_is_read(
+    export_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read every upload chunk before the expected-account 409, so no proxy sees a reset.
+
+    A refusal sent while upload bytes are still unread closes the connection under them,
+    and a proxy still writing those bytes reports a reset instead of the authored 409.
+    """
+    configured_identity(monkeypatch)
+    headers = {
+        **dict(export_client.headers),
+        "Content-Type": "application/zip",
+        "Idempotency-Key": "account-fence",
+        "X-Fluctara-Account-ID": "another-account",
+    }
+    chunks_read = 0
+
+    async def upload() -> AsyncIterator[bytes]:
+        """Stream eight genuine chunks and count how many the route consumed."""
+        nonlocal chunks_read
+        for _ in range(8):
+            chunks_read += 1
+            yield b"x" * 65_536
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=export_client.app), base_url="http://testserver"
+    ) as client:
+        response = await client.post(f"{BUNDLES}/import", content=upload(), headers=headers)
+    assert response.status_code == 409, response.text
+    assert response.json() == {
+        "detail": "Account changed; reopen the render in the current account"
+    }
+    assert chunks_read == 8
+
+
 @pytest.mark.parametrize("buffered", [False, True])
 def test_actual_private_file_quota_refusal_never_exposes_interpreter_errors(
     export_client: TestClient, monkeypatch: pytest.MonkeyPatch, buffered: bool

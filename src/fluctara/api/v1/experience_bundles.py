@@ -27,8 +27,9 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from fluctara.api.v1.audio_accounting import audio_owner
+from fluctara.api.v1.audio_accounting import assert_expected_account, audio_owner
 from fluctara.api.v1.audio_resources import private_response
+from fluctara.api.v1.deps import get_current_user_id
 from fluctara.billing.resource_ledger import ResourceConflict
 from fluctara.contracts.experience_bundle import (
     ExperienceCapabilities,
@@ -255,7 +256,7 @@ def export_experience(
 @router.post("/import", response_model=StudioRevision, status_code=201)
 async def import_experience(
     request: Request,
-    owner: Owner,
+    owner: Annotated[str, Depends(get_current_user_id)],
     db: Database,
     key: Annotated[RequestKey, Header(alias="Idempotency-Key")],
 ) -> StudioRevision:
@@ -265,6 +266,11 @@ async def import_experience(
     bundle conflicts even when its projected project is identical. Uploaded files
     are private anonymous temporary custody, closed on abort or any refusal. No
     archive path is extracted and references are revalidated online before commit.
+
+    The expected-account guard (``X-Fluctara-Account-ID``) is applied only after the
+    whole upload has been read. Refusing earlier would close the connection with upload
+    bytes unread, and a proxy still sending them would turn the authored 409 into a
+    connection reset.
     """
     if request.headers.get("content-type", "").split(";", 1)[0] != "application/zip":
         raise HTTPException(415, "Experience import requires an application/zip file")
@@ -296,6 +302,7 @@ async def import_experience(
                         digest.update(data)
                     if length is not None and size != length:
                         raise HTTPException(422, "Experience file differs from its declared length")
+                    assert_expected_account(request, owner)
                     await run_in_threadpool(_run, lambda: source.seek(0))
                     return await run_in_threadpool(
                         _run,

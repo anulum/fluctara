@@ -68,12 +68,17 @@ def resource_stores(request: Request) -> AudioResourceStores:
         raise HTTPException(503, "Audio render queue configuration is invalid") from exc
 
 
-def audio_owner(request: Request) -> str:
-    """Verify authentication and an optional expected-account consistency guard."""
-    owner = get_current_user_id(request)
+def assert_expected_account(request: Request, owner: str) -> None:
+    """Refuse with 409 when the caller's ``X-Fluctara-Account-ID`` names another account."""
     expected_owner = request.headers.get("X-Fluctara-Account-ID")
     if expected_owner is not None and expected_owner != owner:
         raise HTTPException(409, "Account changed; reopen the render in the current account")
+
+
+def audio_owner(request: Request) -> str:
+    """Verify authentication and an optional expected-account consistency guard."""
+    owner = get_current_user_id(request)
+    assert_expected_account(request, owner)
     return owner
 
 
