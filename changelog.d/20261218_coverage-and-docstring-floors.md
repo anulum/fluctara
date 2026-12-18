@@ -15,4 +15,5 @@ Fluctara — The coverage and docstring floors rise to the last green measuremen
 - The unit-lane floor rises from 99.73 % to 99.75 %, under the 99.76 % that the same run
   reported at two decimals. `make coverage` uses the same floor.
 - The interrogate docstring floor rises from 87.978618 % to 88.65754 % (15,414 of 17,386
-  items). The 95 % minimum is still ahead.
+  items). The target is 100 %: every green run that measures more raises a floor again,
+  and no floor is ever lowered.

@@ -240,7 +240,7 @@ markers = [
 [tool.interrogate]
 # Ratchet: the floor equals the documented share the last green CI measured, floored to
 # six decimals (15,414 of 17,386 items, 88.657540 %, at 39843cb8; run 50250787526 reports
-# 88.7 %). Raise it whenever a run measures more; never lower it. The minimum is 95 %.
+# 88.7 %). Raise it whenever a run measures more; never lower it. The target is 100 %.
 fail_under = 88.65754
 
 [tool.importlinter]

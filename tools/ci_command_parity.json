@@ -68,7 +68,7 @@
     },
     "pytest tests/ --tb=short -q --timeout=30 --cov=src/fluctara --cov-report=term-missing --cov-fail-under=99.75 --cov-precision=2 --ignore=tests/e2e/test_panel_smoke.py --ignore=tests/e2e/test_public_site_layout.py --ignore=tests/e2e/test_public_sensory_page.py --ignore=tests/e2e/test_public_share.py --ignore=tests/e2e/test_purchase_recovery.py --ignore=tests/e2e/test_public_journey_gate.py": {
       "ci": "pytest ${FILES[@]} --basetemp=/mnt/fluctara-test-custody/pytest --tb=short -q --timeout=90 --cov=src/fluctara --cov-report= --cov-fail-under=0 --junitxml=shard-report/$LANE/junit-$SHARD.xml",
-      "reason": "CI shards the suite by recorded module durations and ci-coverage-evidence.yml holds the union of the fourteen shards to the same 99.75 unit-lane floor at two decimals, then the union with the PostgreSQL, Studio and Rust runtime lanes to the 99.87 combined floor; each shard also writes a JUnit report for the next plan; locally one run applies the floor."
+      "reason": "CI shards the suite by recorded module durations and ci-coverage-evidence.yml holds the union of the fourteen shards to the same 99.75 unit-lane floor at two decimals, then the union with the PostgreSQL, Studio and Rust runtime lanes to the 99.94 combined floor; each shard also writes a JUnit report for the next plan; locally one run applies the floor."
     }
   }
 }
