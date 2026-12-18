@@ -68,6 +68,60 @@ impl SwsPlasState {
         self.burst_count = 0;
     }
 
+    /// Count one sample through the train guard and start a burst at an up-state crossing.
+    ///
+    /// A burst starts when admitted, idle, out of the guard, loud enough, and the phase error
+    /// crosses zero upwards by less than half a cycle since the previous admitted sample.
+    pub(super) fn observe_sample(
+        &mut self,
+        admitted: bool,
+        amplitude: f64,
+        phase_err: f64,
+        refractory_samples: usize,
+        pause_samples: usize,
+    ) {
+        if self.cooldown_remaining_samples > 0 {
+            self.cooldown_remaining_samples -= 1;
+        }
+
+        if admitted
+            && !self.burst_active
+            && self.cooldown_remaining_samples == 0
+            && amplitude >= self.min_amplitude_uv
+            && let Some(prev_err) = self.prev_phase_err
+            && prev_err < 0.0
+            && phase_err >= 0.0
+            && (phase_err - prev_err) < PI
+        {
+            self.start_burst(refractory_samples, pause_samples);
+        }
+        self.prev_phase_err = if admitted { Some(phase_err) } else { None };
+    }
+
+    /// Start a burst and arm the refractory guard, or the pause after the train's last pulse.
+    fn start_burst(&mut self, refractory_samples: usize, pause_samples: usize) {
+        self.burst_active = true;
+        self.burst_cursor = 0;
+        self.pulses_in_train += 1;
+        self.burst_count += 1;
+        if self.pulses_in_train >= self.max_pulses_per_train {
+            self.pulses_in_train = 0;
+            self.cooldown_remaining_samples = pause_samples;
+        } else {
+            self.cooldown_remaining_samples = refractory_samples;
+        }
+    }
+
+    /// Move the burst envelope on by one sample, ending the burst after its last sample.
+    pub(super) fn advance_burst(&mut self) {
+        if self.burst_active {
+            self.burst_cursor += 1;
+            if self.burst_cursor >= self.burst_total_samples {
+                self.burst_active = false;
+            }
+        }
+    }
+
     #[inline]
     pub(super) fn burst_window(&self) -> f64 {
         if !self.burst_active || self.burst_cursor >= self.burst_total_samples {

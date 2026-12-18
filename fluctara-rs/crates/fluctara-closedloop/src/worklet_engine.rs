@@ -1057,34 +1057,76 @@ impl ClosedLoopAudioEngine {
         let dt_sample = 1.0 / sr;
         let quantum_ms = (frames as f64) * 1_000.0 / sr;
 
-        let active_proj = self.active_projection_for_mode();
+        let view = self.quantum_sensor_view();
+        let trust = self.trust_gate.evaluate_quantum(host_now_ms);
+        let refusal = self.route_refusal(&view);
+        let admitted = trust == TrustAdmissionCode::Admit
+            && refusal == RouteRefusalCode::None
+            && sensor_tier_drives_mode(self.mode, view.tier);
+        self.record_actuation_latency(host_now_ms, quantum_ms);
 
-        let (
-            tier,
-            sensor_lat_s,
-            mut phase_rad,
-            mut omega_rad_s,
-            mut amplitude,
-            quality,
-            mut delta_phi_rad,
-        ) = match active_proj {
-            Some(p) => (
-                p.tier,
-                p.latency_s,
-                p.phase_rad,
-                p.omega_rad_s,
-                p.amplitude,
-                p.quality,
-                p.delta_phi_rad,
-            ),
-            None => (SensorRoutingTier::Inactive, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        let (last_ear_phase, last_env) = match self.mode {
+            ClosedLoopActuationMode::SwsPlas => self.render_sws_plas(frames, &view, admitted),
+            ClosedLoopActuationMode::ThetaGammaPac => {
+                self.render_theta_gamma_pac(frames, &view, admitted)
+            }
+            ClosedLoopActuationMode::RsaBaroreflex => {
+                self.render_rsa_baroreflex(frames, &view, admitted)
+            }
         };
 
-        let total_latency_ms = sensor_lat_s * 1_000.0 + self.route_profile.output_latency_ms;
-        let total_lat_s = (total_latency_ms * 1.0e-3).max(0.0);
+        let quantum_s = (frames as f64) * dt_sample;
+        self.advance_projected_phases(quantum_s);
+        self.coevolve_kuramoto(quantum_s, last_env);
+        self.apply_safety_scale(frames, host_now_ms);
 
-        // When a causal SSPE Kalman forecaster is configured on the active slot, use its
-        // forward-predicted phase and analytical posterior circular variance to gate admission.
+        self.rendered_frames = self.rendered_frames.saturating_add(frames as u64);
+        let eff_hz = self.effective_rhythm_hz(view.omega_rad_s);
+        self.refresh_telemetry(
+            trust,
+            view.tier,
+            refusal,
+            last_ear_phase,
+            view.total_latency_ms,
+            last_env,
+        );
+        self.telemetry[6] = view.quality;
+        self.telemetry[7] = view.delta_phi_rad;
+        self.telemetry[13] = eff_hz;
+        Ok(())
+    }
+
+    /// Read the active slot's projection for this quantum, or the SSPE forecast that replaces it.
+    ///
+    /// When a causal SSPE Kalman forecaster is configured on the active slot, its
+    /// forward-predicted phase and analytical posterior circular variance gate admission
+    /// through the trust gate; otherwise any earlier phase-uncertainty hold is cleared.
+    fn quantum_sensor_view(&mut self) -> QuantumSensorView {
+        let active_proj = self.active_projection_for_mode();
+        let mut view = match active_proj {
+            Some(p) => QuantumSensorView {
+                tier: p.tier,
+                has_projection: true,
+                phase_rad: p.phase_rad,
+                omega_rad_s: p.omega_rad_s,
+                amplitude: p.amplitude,
+                quality: p.quality,
+                delta_phi_rad: p.delta_phi_rad,
+                total_latency_ms: p.latency_s * 1_000.0 + self.route_profile.output_latency_ms,
+            },
+            None => QuantumSensorView {
+                tier: SensorRoutingTier::Inactive,
+                has_projection: false,
+                phase_rad: 0.0,
+                omega_rad_s: 0.0,
+                amplitude: 0.0,
+                quality: 0.0,
+                delta_phi_rad: 0.0,
+                total_latency_ms: self.route_profile.output_latency_ms,
+            },
+        };
+        let total_lat_s = (view.total_latency_ms * 1.0e-3).max(0.0);
+
         let primary_slot = self.mode.primary_slot();
         if let Some(ref sspe) = self.sspe_slots[primary_slot]
             && sspe.sample_count() > 0
@@ -1094,247 +1136,261 @@ impl ClosedLoopAudioEngine {
             self.sspe_last_variance_rad2[primary_slot] = forecast.phase_variance_rad2;
             self.trust_gate
                 .evaluate_phase_variance(forecast.phase_variance_rad2);
-            omega_rad_s = sspe.omega_rad_s();
-            phase_rad = wrap_tau(forecast.predicted_phase_rad - omega_rad_s * total_lat_s);
-            amplitude = forecast.predicted_amplitude;
-            delta_phi_rad = forecast.phase_std_rad;
+            view.omega_rad_s = sspe.omega_rad_s();
+            view.phase_rad =
+                wrap_tau(forecast.predicted_phase_rad - view.omega_rad_s * total_lat_s);
+            view.amplitude = forecast.predicted_amplitude;
+            view.delta_phi_rad = forecast.phase_std_rad;
         } else {
             self.trust_gate.clear_phase_uncertainty_hold();
         }
+        view
+    }
 
-        let trust = self.trust_gate.evaluate_quantum(host_now_ms);
-
+    /// Decide whether the route, the sensor tier or the sleep gate refuses this quantum.
+    fn route_refusal(&self, view: &QuantumSensorView) -> RouteRefusalCode {
         let missing_role = match self.mode {
             ClosedLoopActuationMode::SwsPlas => false,
             ClosedLoopActuationMode::ThetaGammaPac => self.theta_node_idx.is_none(),
             ClosedLoopActuationMode::RsaBaroreflex => self.rsa_node_idx.is_none(),
         };
-        let refusal = if missing_role {
+        if missing_role {
             RouteRefusalCode::MissingOscillatorRole
         } else if self.mode.requires_tier1_latency() {
-            if self.route_profile.is_bluetooth_a2dp {
-                RouteRefusalCode::BluetoothA2dpRefused
-            } else if !self.route_profile.latency_measured {
-                RouteRefusalCode::RouteLatencyUnmeasured
-            } else if total_latency_ms > TIER1_MAX_TOTAL_LATENCY_MS {
-                RouteRefusalCode::TotalLatencyExceeded40Ms
-            } else if active_proj.is_some() && tier != SensorRoutingTier::Tier1SubCyclePhaseLock {
-                RouteRefusalCode::Tier2InsufficientForSubCycle
-            } else if self.mode == ClosedLoopActuationMode::SwsPlas
-                && self
-                    .sleep_gate
-                    .as_ref()
-                    .is_some_and(|gate| !gate.cues_admitted())
-            {
-                RouteRefusalCode::SleepGateVetoed
-            } else {
-                RouteRefusalCode::None
-            }
+            self.tier1_route_refusal(view)
         } else {
             RouteRefusalCode::None
-        };
+        }
+    }
 
-        let sensor_active = match self.mode {
-            ClosedLoopActuationMode::SwsPlas | ClosedLoopActuationMode::ThetaGammaPac => {
-                tier == SensorRoutingTier::Tier1SubCyclePhaseLock
-            }
-            ClosedLoopActuationMode::RsaBaroreflex => {
-                matches!(
-                    tier,
-                    SensorRoutingTier::Tier1SubCyclePhaseLock
-                        | SensorRoutingTier::Tier2MacroControl
-                )
-            }
-        };
-        let admitted = trust == TrustAdmissionCode::Admit
-            && refusal == RouteRefusalCode::None
-            && sensor_active;
-        let target_gate = if admitted { 1.0 } else { 0.0 };
+    /// Apply the Tier-1 checks in order: A2DP, unmeasured route, total latency, sensor tier
+    /// and, for slow-wave sleep stimulation, the sleep gate's veto.
+    fn tier1_route_refusal(&self, view: &QuantumSensorView) -> RouteRefusalCode {
+        if self.route_profile.is_bluetooth_a2dp {
+            RouteRefusalCode::BluetoothA2dpRefused
+        } else if !self.route_profile.latency_measured {
+            RouteRefusalCode::RouteLatencyUnmeasured
+        } else if view.total_latency_ms > TIER1_MAX_TOTAL_LATENCY_MS {
+            RouteRefusalCode::TotalLatencyExceeded40Ms
+        } else if view.has_projection && view.tier != SensorRoutingTier::Tier1SubCyclePhaseLock {
+            RouteRefusalCode::Tier2InsufficientForSubCycle
+        } else if self.mode == ClosedLoopActuationMode::SwsPlas
+            && self
+                .sleep_gate
+                .as_ref()
+                .is_some_and(|gate| !gate.cues_admitted())
+        {
+            RouteRefusalCode::SleepGateVetoed
+        } else {
+            RouteRefusalCode::None
+        }
+    }
 
+    /// Record the latency from the last enqueued sensor packet to the end of this quantum.
+    fn record_actuation_latency(&mut self, host_now_ms: f64, quantum_ms: f64) {
         if host_now_ms.is_finite()
             && let Some(enq_ms) = self.last_packet_enqueue_ms.take()
         {
             self.last_actuation_latency_ms = (host_now_ms - enq_ms).max(0.0) + quantum_ms;
         }
+    }
 
-        let total_lat_s = total_latency_ms * 1.0e-3;
+    /// Render slow-wave sleep up-state bursts; return the last ear phase and envelope.
+    fn render_sws_plas(
+        &mut self,
+        frames: usize,
+        view: &QuantumSensorView,
+        admitted: bool,
+    ) -> (f64, f64) {
+        let sr = f64::from(self.sample_rate);
+        let dt_sample = 1.0 / sr;
+        let total_lat_s = view.total_latency_ms * 1.0e-3;
+        let target_gate = if admitted { 1.0 } else { 0.0 };
+        let omega_rad_s = view.omega_rad_s;
+        let mut phase_rad = view.phase_rad;
         let mut last_ear_phase = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
         let mut last_env = 0.0_f64;
 
-        match self.mode {
-            ClosedLoopActuationMode::SwsPlas => {
-                let _ = self.noise_stream.set_amplitude(0.45);
-                let _ = self
-                    .noise_stream
-                    .generate_into(&mut self.noise_buf[..frames]);
-                let refractory_samples = (self.plas.refractory_s * sr).round() as usize;
-                let pause_samples = (self.plas.pause_s * sr).round() as usize;
+        let _ = self.noise_stream.set_amplitude(0.45);
+        let _ = self
+            .noise_stream
+            .generate_into(&mut self.noise_buf[..frames]);
+        let refractory_samples = (self.plas.refractory_s * sr).round() as usize;
+        let pause_samples = (self.plas.pause_s * sr).round() as usize;
 
-                for idx in 0..frames {
-                    self.slew_gate(target_gate);
-                    let ear_phase = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
-                    last_ear_phase = ear_phase;
-                    let phase_err = wrap_signed_pi(ear_phase - self.plas.target_phase_rad);
+        for idx in 0..frames {
+            self.slew_gate(target_gate);
+            let ear_phase = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
+            last_ear_phase = ear_phase;
+            let phase_err = wrap_signed_pi(ear_phase - self.plas.target_phase_rad);
+            self.plas.observe_sample(
+                admitted,
+                view.amplitude,
+                phase_err,
+                refractory_samples,
+                pause_samples,
+            );
 
-                    if self.plas.cooldown_remaining_samples > 0 {
-                        self.plas.cooldown_remaining_samples -= 1;
-                    }
+            let win = self.plas.burst_window() * self.gate_gain;
+            last_env = win;
+            let sample = (f64::from(self.noise_buf[idx]) * win) as f32;
+            self.left_buf[idx] = sample;
+            self.right_buf[idx] = sample;
 
-                    if admitted
-                        && !self.plas.burst_active
-                        && self.plas.cooldown_remaining_samples == 0
-                        && amplitude >= self.plas.min_amplitude_uv
-                        && let Some(prev_err) = self.plas.prev_phase_err
-                        && prev_err < 0.0
-                        && phase_err >= 0.0
-                        && (phase_err - prev_err) < PI
-                    {
-                        self.plas.burst_active = true;
-                        self.plas.burst_cursor = 0;
-                        self.plas.pulses_in_train += 1;
-                        self.plas.burst_count += 1;
-                        if self.plas.pulses_in_train >= self.plas.max_pulses_per_train {
-                            self.plas.pulses_in_train = 0;
-                            self.plas.cooldown_remaining_samples = pause_samples;
-                        } else {
-                            self.plas.cooldown_remaining_samples = refractory_samples;
-                        }
-                    }
-                    self.plas.prev_phase_err = if admitted { Some(phase_err) } else { None };
-
-                    let win = self.plas.burst_window() * self.gate_gain;
-                    last_env = win;
-                    let sample = (f64::from(self.noise_buf[idx]) * win) as f32;
-                    self.left_buf[idx] = sample;
-                    self.right_buf[idx] = sample;
-
-                    if self.plas.burst_active {
-                        self.plas.burst_cursor += 1;
-                        if self.plas.burst_cursor >= self.plas.burst_total_samples {
-                            self.plas.burst_active = false;
-                        }
-                    }
-                    phase_rad = wrap_tau(phase_rad + omega_rad_s * dt_sample);
-                }
-            }
-            ClosedLoopActuationMode::ThetaGammaPac => {
-                let _ = self.tonal_stream.set_frequencies_and_amplitude(
-                    self.pac.carrier_hz,
-                    self.pac.carrier_hz + self.pac.gamma_beat_hz,
-                    self.pac.gamma_beat_hz,
-                    self.pac.base_amplitude,
-                );
-                let _ = self
-                    .tonal_stream
-                    .generate_into(&mut self.left_buf[..frames], &mut self.right_buf[..frames]);
-
-                // Blend forward-projected EEG theta phase with the CompiledKuramotoV1 oscillator
-                // declared as OscillatorRole::Theta, weighted by estimator quality for flywheel
-                // continuity across packet boundaries. When the role is absent, `refusal` already
-                // holds `target_gate = 0.0` (MissingOscillatorRole) and output slews to silence.
-                let kuramoto_theta = self
-                    .theta_node_idx
-                    .and_then(|idx| self.kuramoto.phases().get(idx).copied())
-                    .unwrap_or(0.0);
-
-                for idx in 0..frames {
-                    self.slew_gate(target_gate);
-                    let sensor_ear = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
-                    let (ss, cs) = libm::sincos(sensor_ear);
-                    let (sk, ck) =
-                        libm::sincos(kuramoto_theta + omega_rad_s * (idx as f64) * dt_sample);
-                    let w_s = quality.clamp(0.0, 1.0);
-                    let blended_theta = wrap_tau(libm::atan2(
-                        w_s * ss + (1.0 - w_s) * sk,
-                        w_s * cs + (1.0 - w_s) * ck,
-                    ));
-                    last_ear_phase = blended_theta;
-
-                    let half_cos =
-                        0.5 * (1.0 + libm::cos(blended_theta - self.pac.target_theta_phase_rad));
-                    let pac_bell = half_cos * half_cos;
-                    let mod_env = ((1.0 - self.pac.modulation_depth)
-                        + self.pac.modulation_depth * pac_bell)
-                        * self.gate_gain;
-                    last_env = mod_env;
-                    self.left_buf[idx] = (f64::from(self.left_buf[idx]) * mod_env) as f32;
-                    self.right_buf[idx] = (f64::from(self.right_buf[idx]) * mod_env) as f32;
-                    phase_rad = wrap_tau(phase_rad + omega_rad_s * dt_sample);
-                }
-            }
-            ClosedLoopActuationMode::RsaBaroreflex => {
-                // Convert cardiac beat rate (~1 Hz IBI) or direct 0.1 Hz respiratory wave into
-                // 0.1 Hz baroreflex pacing phase; when driven by cardiac RR intervals (~0.8-1.5 Hz),
-                // fold live deviation from the measured running mean RR baseline onto the 6-breaths/min
-                // (0.10 Hz) Vaschillo resonance coupled to the oscillator declared as
-                // OscillatorRole::Respiratory.
-                let kuramoto_rsa = self
-                    .rsa_node_idx
-                    .and_then(|idx| self.kuramoto.phases().get(idx).copied())
-                    .unwrap_or(0.0);
-                let breath_omega = if omega_rad_s > TAU * 0.35 {
-                    TAU * 0.10
-                } else if omega_rad_s > 0.0 {
-                    omega_rad_s
-                } else {
-                    TAU * 0.10
-                };
-                let start_phase = if omega_rad_s > TAU * 0.35 {
-                    // Couple live cardiac IBI variability (deviation from measured RR baseline
-                    // on the active RSA slot) into the Kuramoto respiratory oscillator phase.
-                    let active_rsa_slot = if self.slot_projections[2].is_some() {
-                        2
-                    } else {
-                        3
-                    };
-                    let baseline_ms = self.rr_baselines[active_rsa_slot]
-                        .baseline_ms()
-                        .unwrap_or(amplitude);
-                    let rr_dev_rad = ((amplitude - baseline_ms) / 250.0).clamp(-1.0, 1.0) * 0.5;
-                    wrap_tau(kuramoto_rsa + rr_dev_rad)
-                } else {
-                    wrap_tau(phase_rad + breath_omega * total_lat_s)
-                };
-
-                let mid_phase =
-                    wrap_tau(start_phase + 0.5 * (frames as f64) * breath_omega * dt_sample);
-                let carrier = self.rsa.base_carrier_hz
-                    + self.rsa.carrier_excursion_hz
-                        * libm::cos(mid_phase - self.rsa.target_baroreflex_phase_rad);
-                let _ = self.tonal_stream.set_frequencies_and_amplitude(
-                    carrier,
-                    carrier + self.rsa.binaural_beat_hz,
-                    self.rsa.binaural_beat_hz,
-                    self.rsa.tonal_amplitude,
-                );
-                let _ = self
-                    .tonal_stream
-                    .generate_into(&mut self.left_buf[..frames], &mut self.right_buf[..frames]);
-                let _ = self.noise_stream.set_amplitude(self.rsa.pink_bed_amplitude);
-                let _ = self
-                    .noise_stream
-                    .generate_into(&mut self.noise_buf[..frames]);
-
-                let mut rsa_phase = start_phase;
-                for idx in 0..frames {
-                    self.slew_gate(target_gate);
-                    last_ear_phase = rsa_phase;
-                    let breath_wave =
-                        0.55 + 0.45 * libm::cos(rsa_phase - self.rsa.target_baroreflex_phase_rad);
-                    let env = breath_wave * self.gate_gain;
-                    last_env = env;
-                    let bed = f64::from(self.noise_buf[idx]) * env;
-                    self.left_buf[idx] = (f64::from(self.left_buf[idx]) * env + bed) as f32;
-                    self.right_buf[idx] = (f64::from(self.right_buf[idx]) * env + bed) as f32;
-                    rsa_phase = wrap_tau(rsa_phase + breath_omega * dt_sample);
-                }
-            }
+            self.plas.advance_burst();
+            phase_rad = wrap_tau(phase_rad + omega_rad_s * dt_sample);
         }
+        (last_ear_phase, last_env)
+    }
 
-        // Advance projected phase state on every initialised SSPE slot and on the active slot
-        // projection across the rendered quantum so mode switches and inter-packet gaps remain
-        // time-consistent without stale variance forecasts.
-        let quantum_s = (frames as f64) * dt_sample;
+    /// Render the theta-locked gamma envelope; return the last blended theta phase and envelope.
+    fn render_theta_gamma_pac(
+        &mut self,
+        frames: usize,
+        view: &QuantumSensorView,
+        admitted: bool,
+    ) -> (f64, f64) {
+        let dt_sample = 1.0 / f64::from(self.sample_rate);
+        let total_lat_s = view.total_latency_ms * 1.0e-3;
+        let target_gate = if admitted { 1.0 } else { 0.0 };
+        let omega_rad_s = view.omega_rad_s;
+        let mut phase_rad = view.phase_rad;
+        let mut last_ear_phase = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
+        let mut last_env = 0.0_f64;
+
+        let _ = self.tonal_stream.set_frequencies_and_amplitude(
+            self.pac.carrier_hz,
+            self.pac.carrier_hz + self.pac.gamma_beat_hz,
+            self.pac.gamma_beat_hz,
+            self.pac.base_amplitude,
+        );
+        let _ = self
+            .tonal_stream
+            .generate_into(&mut self.left_buf[..frames], &mut self.right_buf[..frames]);
+
+        // Blend forward-projected EEG theta phase with the CompiledKuramotoV1 oscillator
+        // declared as OscillatorRole::Theta, weighted by estimator quality for flywheel
+        // continuity across packet boundaries. When the role is absent, the route refusal
+        // already holds the gate at 0.0 (MissingOscillatorRole) and output slews to silence.
+        let kuramoto_theta = self
+            .theta_node_idx
+            .and_then(|idx| self.kuramoto.phases().get(idx).copied())
+            .unwrap_or(0.0);
+
+        for idx in 0..frames {
+            self.slew_gate(target_gate);
+            let sensor_ear = wrap_tau(phase_rad + omega_rad_s * total_lat_s);
+            let (ss, cs) = libm::sincos(sensor_ear);
+            let (sk, ck) = libm::sincos(kuramoto_theta + omega_rad_s * (idx as f64) * dt_sample);
+            let w_s = view.quality.clamp(0.0, 1.0);
+            let blended_theta = wrap_tau(libm::atan2(
+                w_s * ss + (1.0 - w_s) * sk,
+                w_s * cs + (1.0 - w_s) * ck,
+            ));
+            last_ear_phase = blended_theta;
+
+            let half_cos = 0.5 * (1.0 + libm::cos(blended_theta - self.pac.target_theta_phase_rad));
+            let pac_bell = half_cos * half_cos;
+            let mod_env = ((1.0 - self.pac.modulation_depth)
+                + self.pac.modulation_depth * pac_bell)
+                * self.gate_gain;
+            last_env = mod_env;
+            self.left_buf[idx] = (f64::from(self.left_buf[idx]) * mod_env) as f32;
+            self.right_buf[idx] = (f64::from(self.right_buf[idx]) * mod_env) as f32;
+            phase_rad = wrap_tau(phase_rad + omega_rad_s * dt_sample);
+        }
+        (last_ear_phase, last_env)
+    }
+
+    /// Render the `0.1 Hz` baroreflex carrier and breath-shaped bed; return the last phase and envelope.
+    fn render_rsa_baroreflex(
+        &mut self,
+        frames: usize,
+        view: &QuantumSensorView,
+        admitted: bool,
+    ) -> (f64, f64) {
+        let dt_sample = 1.0 / f64::from(self.sample_rate);
+        let total_lat_s = view.total_latency_ms * 1.0e-3;
+        let target_gate = if admitted { 1.0 } else { 0.0 };
+        let mut last_ear_phase = wrap_tau(view.phase_rad + view.omega_rad_s * total_lat_s);
+        let mut last_env = 0.0_f64;
+
+        let breath_omega = rsa_breath_omega(view.omega_rad_s);
+        let start_phase = self.rsa_start_phase(view, breath_omega, total_lat_s);
+        let mid_phase = wrap_tau(start_phase + 0.5 * (frames as f64) * breath_omega * dt_sample);
+        let carrier = self.rsa.base_carrier_hz
+            + self.rsa.carrier_excursion_hz
+                * libm::cos(mid_phase - self.rsa.target_baroreflex_phase_rad);
+        let _ = self.tonal_stream.set_frequencies_and_amplitude(
+            carrier,
+            carrier + self.rsa.binaural_beat_hz,
+            self.rsa.binaural_beat_hz,
+            self.rsa.tonal_amplitude,
+        );
+        let _ = self
+            .tonal_stream
+            .generate_into(&mut self.left_buf[..frames], &mut self.right_buf[..frames]);
+        let _ = self.noise_stream.set_amplitude(self.rsa.pink_bed_amplitude);
+        let _ = self
+            .noise_stream
+            .generate_into(&mut self.noise_buf[..frames]);
+
+        let mut rsa_phase = start_phase;
+        for idx in 0..frames {
+            self.slew_gate(target_gate);
+            last_ear_phase = rsa_phase;
+            let breath_wave =
+                0.55 + 0.45 * libm::cos(rsa_phase - self.rsa.target_baroreflex_phase_rad);
+            let env = breath_wave * self.gate_gain;
+            last_env = env;
+            let bed = f64::from(self.noise_buf[idx]) * env;
+            self.left_buf[idx] = (f64::from(self.left_buf[idx]) * env + bed) as f32;
+            self.right_buf[idx] = (f64::from(self.right_buf[idx]) * env + bed) as f32;
+            rsa_phase = wrap_tau(rsa_phase + breath_omega * dt_sample);
+        }
+        (last_ear_phase, last_env)
+    }
+
+    /// Return the baroreflex pacing phase at the start of the quantum.
+    ///
+    /// Converts cardiac beat rate (~1 Hz IBI) or a direct 0.1 Hz respiratory wave into
+    /// 0.1 Hz baroreflex pacing phase. When driven by cardiac RR intervals (~0.8-1.5 Hz),
+    /// live deviation from the measured running mean RR baseline folds onto the
+    /// 6-breaths/min (0.10 Hz) Vaschillo resonance coupled to the oscillator declared as
+    /// OscillatorRole::Respiratory.
+    fn rsa_start_phase(
+        &self,
+        view: &QuantumSensorView,
+        breath_omega: f64,
+        total_lat_s: f64,
+    ) -> f64 {
+        let kuramoto_rsa = self
+            .rsa_node_idx
+            .and_then(|idx| self.kuramoto.phases().get(idx).copied())
+            .unwrap_or(0.0);
+        if view.omega_rad_s > TAU * 0.35 {
+            // Couple live cardiac IBI variability (deviation from measured RR baseline
+            // on the active RSA slot) into the Kuramoto respiratory oscillator phase.
+            let active_rsa_slot = if self.slot_projections[2].is_some() {
+                2
+            } else {
+                3
+            };
+            let baseline_ms = self.rr_baselines[active_rsa_slot]
+                .baseline_ms()
+                .unwrap_or(view.amplitude);
+            let rr_dev_rad = ((view.amplitude - baseline_ms) / 250.0).clamp(-1.0, 1.0) * 0.5;
+            wrap_tau(kuramoto_rsa + rr_dev_rad)
+        } else {
+            wrap_tau(view.phase_rad + breath_omega * total_lat_s)
+        }
+    }
+
+    /// Advance projected phase state across the rendered quantum.
+    ///
+    /// Every initialised SSPE slot and the active slot projection move on, so mode switches
+    /// and inter-packet gaps remain time-consistent without stale variance forecasts.
+    fn advance_projected_phases(&mut self, quantum_s: f64) {
         for slot in 0..MAX_REALTIME_SLOTS {
             if self.sspe_slots[slot].is_some() {
                 self.sspe_elapsed_s[slot] += quantum_s;
@@ -1348,8 +1404,10 @@ impl ClosedLoopAudioEngine {
         {
             p.phase_rad = wrap_tau(p.phase_rad + p.omega_rad_s * quantum_s);
         }
+    }
 
-        // Co-evolve the internal CompiledKuramotoV1 twin across the quantum duration.
+    /// Co-evolve the internal `CompiledKuramotoV1` twin across the quantum duration.
+    fn coevolve_kuramoto(&mut self, quantum_s: f64, last_env: f64) {
         if !self.kuramoto.program().stimulus_channels.is_empty() {
             let n_stim = self.kuramoto.program().stimulus_channels.len();
             self.stim_drive_scratch[0] = last_env.clamp(0.0, 1.0);
@@ -1381,8 +1439,12 @@ impl ClosedLoopAudioEngine {
                 }
             }
         }
+    }
 
-        // A refused clock is not ignored: this quantum plays at scale 0.
+    /// Scale the rendered quantum by the safety supervisor's audio scale.
+    ///
+    /// A refused clock is not ignored: this quantum plays at scale 0.
+    fn apply_safety_scale(&mut self, frames: usize, host_now_ms: f64) {
         let audio_scale = self
             .safety
             .advance(host_now_ms)
@@ -1396,27 +1458,18 @@ impl ClosedLoopAudioEngine {
                 *sample *= audio_scale;
             }
         }
+    }
 
-        self.rendered_frames = self.rendered_frames.saturating_add(frames as u64);
-        let eff_hz = if self.mode == ClosedLoopActuationMode::RsaBaroreflex
+    /// Return the rhythm frequency reported in telemetry: 0.10 Hz pacing for cardiac-driven
+    /// or silent baroreflex coupling, otherwise the sensor rhythm.
+    fn effective_rhythm_hz(&self, omega_rad_s: f64) -> f64 {
+        if self.mode == ClosedLoopActuationMode::RsaBaroreflex
             && (omega_rad_s == 0.0 || omega_rad_s > TAU * 0.35)
         {
             0.10
         } else {
             omega_rad_s / TAU
-        };
-        self.refresh_telemetry(
-            trust,
-            tier,
-            refusal,
-            last_ear_phase,
-            total_latency_ms,
-            last_env,
-        );
-        self.telemetry[6] = quality;
-        self.telemetry[7] = delta_phi_rad;
-        self.telemetry[13] = eff_hz;
-        Ok(())
+        }
     }
 
     /// Evaluate one sensor tick. `None` fields are missing. A present non-finite value trips.
@@ -1585,6 +1638,48 @@ impl ClosedLoopAudioEngine {
         self.telemetry[12] = envelope_gain;
         self.telemetry[14] = self.rendered_frames as f64;
         self.telemetry[15] = self.ingested_packets as f64;
+    }
+}
+
+/// Sensor readout for one render quantum: the active projection, or the SSPE forecast that
+/// overrides it, with the total sensor-to-ear latency.
+#[derive(Debug, Clone, Copy)]
+struct QuantumSensorView {
+    tier: SensorRoutingTier,
+    has_projection: bool,
+    phase_rad: f64,
+    omega_rad_s: f64,
+    amplitude: f64,
+    quality: f64,
+    delta_phi_rad: f64,
+    total_latency_ms: f64,
+}
+
+/// Return whether the sensor tier can drive `mode`: Tier-1 for the cortical modes, and
+/// Tier-1 or Tier-2 for baroreflex pacing.
+fn sensor_tier_drives_mode(mode: ClosedLoopActuationMode, tier: SensorRoutingTier) -> bool {
+    match mode {
+        ClosedLoopActuationMode::SwsPlas | ClosedLoopActuationMode::ThetaGammaPac => {
+            tier == SensorRoutingTier::Tier1SubCyclePhaseLock
+        }
+        ClosedLoopActuationMode::RsaBaroreflex => {
+            matches!(
+                tier,
+                SensorRoutingTier::Tier1SubCyclePhaseLock | SensorRoutingTier::Tier2MacroControl
+            )
+        }
+    }
+}
+
+/// Return the breathing rate to pace in rad/s: 0.10 Hz when the slot carries a cardiac rhythm
+/// (above 0.35 Hz) or none, otherwise the measured respiratory rhythm.
+fn rsa_breath_omega(omega_rad_s: f64) -> f64 {
+    if omega_rad_s > TAU * 0.35 {
+        TAU * 0.10
+    } else if omega_rad_s > 0.0 {
+        omega_rad_s
+    } else {
+        TAU * 0.10
     }
 }
 
