@@ -29,7 +29,7 @@ def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     state["_wearables"][subject] = {
         "GARMIN": SimpleNamespace(provider="GARMIN", access_token="garmin-secret")
     }
-    state["_huawei"][subject] = SimpleNamespace(access_token="huawei-secret")
+    vars(service.huawei)["_records"][subject] = SimpleNamespace(access_token="huawei-secret")
     vars(service.emotibit)["_records"][subject] = SimpleNamespace(device_secret="emotibit-secret")
     terra = service.terra_connect_simulated(subject, "OURA")["user"]
     state["_terra_webhooks"][terra["user_id"]] = [{"heart_rate": 70}]

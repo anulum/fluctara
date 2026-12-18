@@ -50,6 +50,7 @@ from fluctara.devices.wearables_compat import (
 
 from .dexcom import dexcom_router
 from .emotibit import emotibit_router
+from .huawei import huawei_router
 
 router = APIRouter()
 
@@ -97,7 +98,6 @@ def _iso_date(value: str, field: str) -> date:
 wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
 terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 apple_watch_router = APIRouter(prefix="/api/v2/apple-watch", tags=["Apple Watch HRV"])
-huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
 
 
 class DeviceRegistrationRequest(BaseModel):
@@ -139,20 +139,6 @@ class OAuthCallbackRequest(BaseModel):
     """Provider OAuth callback fields; the exchange is not integrated."""
 
     provider: str
-    code: str
-    redirect_uri: str
-    state: str
-
-
-class HuaweiConnectRequest(BaseModel):
-    """Select the Huawei device type for a simulated connection."""
-
-    device_type: str = "watch_gt4"
-
-
-class HuaweiOAuthCallbackRequest(BaseModel):
-    """Huawei OAuth callback fields; the exchange is not integrated."""
-
     code: str
     redirect_uri: str
     state: str
@@ -606,152 +592,6 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
             detail="webhook is already being processed",
             headers={"Retry-After": "2"},
         ) from None
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/status")
-def get_huawei_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Return the Huawei bridge's supported devices and features."""
-    return get_wearables_compat_service().huawei_status()
-
-
-@huawei_router.post("/connect-simulated")
-def connect_simulated_huawei(
-    request: HuaweiConnectRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Connect a simulated Huawei device; its data is labelled simulated."""
-    return get_wearables_compat_service().huawei_connect_simulated(
-        user_id,
-        request.device_type,
-    )
-
-
-@huawei_router.get("/connection-status")
-def get_huawei_connection_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Report the caller's Huawei connection, if any."""
-    return get_wearables_compat_service().huawei_connection_status(user_id)
-
-
-@huawei_router.post("/disconnect")
-def disconnect_huawei(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Remove the caller's Huawei connection."""
-    return get_wearables_compat_service().huawei_disconnect(user_id)
-
-
-@huawei_router.get("/auth-url")
-def get_huawei_auth_url(
-    redirect_uri: str = Query(...),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Refuse Huawei sign-in with 501."""
-    return get_wearables_compat_service().huawei_auth_url(user_id, redirect_uri)
-
-
-@huawei_router.post("/auth/callback")
-def huawei_oauth_callback(
-    request: HuaweiOAuthCallbackRequest,
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Refuse a Huawei OAuth callback with 501; no token is invented."""
-    return get_wearables_compat_service().huawei_complete_auth(
-        user_id,
-        request.code,
-        request.redirect_uri,
-        request.state,
-    )
-
-
-@huawei_router.get("/heart-rate")
-def get_huawei_heart_rate(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei heart rate for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_heart_rate(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/hrv")
-def get_huawei_hrv(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei HRV for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_hrv(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/stress")
-def get_huawei_stress(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei stress for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_stress(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/spo2")
-def get_huawei_spo2(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei SpO2 for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_spo2(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/sleep")
-def get_huawei_sleep(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei sleep for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_sleep(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/activity")
-def get_huawei_activity(
-    days_back: int = Query(7, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei activity for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_activity(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/workouts")
-def get_huawei_workouts(
-    days_back: int = Query(30, ge=1, le=90),
-    user_id: str = Depends(get_current_user_id),
-) -> dict[str, Any]:
-    """Return simulated Huawei workouts for a simulated connection."""
-    try:
-        return get_wearables_compat_service().huawei_workouts(user_id, days_back)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-
-
-@huawei_router.get("/daily-summary")
-def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
-    """Summarise today's simulated Huawei values."""
-    try:
-        return get_wearables_compat_service().huawei_daily_summary(user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 

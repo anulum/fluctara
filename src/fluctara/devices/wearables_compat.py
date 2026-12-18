@@ -23,20 +23,20 @@ from hashlib import sha256
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
-from fluctara.devices.oauth import OAuthCredentials
 from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
-from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
 from fluctara.devices.wearables_compat_bridges.common import (
     SubjectSummary,
     iso,
     now_utc,
     rights_value,
+    stable_seed,
     unavailable,
 )
 from fluctara.devices.wearables_compat_bridges.dexcom import DexcomBridge
 from fluctara.devices.wearables_compat_bridges.emotibit import EmotiBitBridge
+from fluctara.devices.wearables_compat_bridges.huawei import HuaweiBridge
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
@@ -112,11 +112,6 @@ def _retain_nothing(owner: str) -> bool:
     """Keep no webhook readings: the default when no caller decides for the account."""
     del owner
     return False
-
-
-def _seed(*parts: str) -> int:
-    digest = sha256("::".join(parts).encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big")
 
 
 def _mean(values: list[float]) -> float:
@@ -272,28 +267,6 @@ class AppleWatchSessionRecord:
 
 
 @dataclass
-class HuaweiConnectionRecord:
-    """A simulated Huawei connection and its device type."""
-
-    user_id: str
-    client: HuaweiHealthClient
-    device_type: str
-    simulated: bool
-    connected_at: datetime = field(default_factory=now_utc)
-    auth_state: str = "authenticated"
-
-    def device_payload(self) -> dict[str, Any]:
-        """Return the connection's public device description."""
-        return {
-            "device_type": self.device_type,
-            "display_name": self.device_type.replace("_", " ").title(),
-            "provider": "huawei",
-            "simulated": self.simulated,
-            "connected_at": iso(self.connected_at),
-        }
-
-
-@dataclass
 class WearableConnectionRecord:
     """A Garmin or WHOOP connection record; only simulated ones can be connected."""
 
@@ -358,13 +331,14 @@ class WearablesCompatibilityService:
         self._apple_sessions: dict[str, AppleWatchSessionRecord] = {}
         self._apple_samples: dict[str, dict[str, list[dict[str, Any]]]] = {}
         self._wearables: dict[str, dict[str, WearableConnectionRecord]] = {}
-        self._huawei: dict[str, HuaweiConnectionRecord] = {}
         self._terra_users: dict[str, TerraUserRecord] = {}
         self._terra_webhooks: dict[str, list[dict[str, Any]]] = {}
         self.dexcom = DexcomBridge()
         """The Dexcom Share bridge; it refuses every data access."""
         self.emotibit = EmotiBitBridge()
         """The EmotiBit bridge: one simulated device per account."""
+        self.huawei = HuaweiBridge()
+        """The Huawei Health bridge: one simulated connection per account."""
 
     def apple_status(self) -> dict[str, Any]:
         """Return registered-device and active-session counts."""
@@ -710,232 +684,6 @@ class WearablesCompatibilityService:
             "simulated": True,
         }
 
-    def huawei_status(self) -> dict[str, Any]:
-        """Return the Huawei bridge's supported devices and features."""
-        supported = [
-            "watch_gt4",
-            "watch_gt3",
-            "watch_fit3",
-            "band_8",
-            "watch_4_pro",
-        ]
-        return {
-            "service": "huawei_health",
-            "version": "1.0.0",
-            "supported_devices": supported,
-            "features": [
-                "heart_rate",
-                "hrv",
-                "stress",
-                "spo2",
-                "sleep",
-                "activity",
-                "workouts",
-            ],
-        }
-
-    def huawei_connect_simulated(self, user_id: str, device_type: str) -> dict[str, Any]:
-        """Connect a simulated Huawei device with placeholder credentials."""
-        client = HuaweiHealthClient()
-        client.credentials = OAuthCredentials(
-            access_token=f"simulated_{uuid.uuid4().hex[:8]}",
-            refresh_token=f"simulated_refresh_{uuid.uuid4().hex[:8]}",
-            expires_at=time.time() + 86400 * 365,
-            scopes=["heartrate", "activity", "sleep", "stress", "spo2"],
-        )
-        record = HuaweiConnectionRecord(
-            user_id=user_id,
-            client=client,
-            device_type=device_type,
-            simulated=True,
-            auth_state="simulated",
-        )
-        self._huawei[user_id] = record
-        return {
-            "status": "connected",
-            "provider": "huawei",
-            "simulated": True,
-            "device": record.device_payload(),
-        }
-
-    def huawei_connection_status(self, user_id: str) -> dict[str, Any]:
-        """Report the caller's Huawei connection."""
-        record = self._huawei.get(user_id)
-        return {
-            "connected": record is not None,
-            "provider": "huawei",
-            "user_id": user_id,
-            "device": record.device_payload() if record else None,
-            "auth_state": record.auth_state if record else "not_authenticated",
-        }
-
-    def huawei_disconnect(self, user_id: str) -> dict[str, Any]:
-        """Remove the caller's Huawei connection."""
-        self._huawei.pop(user_id, None)
-        return {"status": "disconnected", "user_id": user_id}
-
-    def huawei_auth_url(self, user_id: str, redirect_uri: str) -> dict[str, Any]:
-        """Refuse to start a Huawei sign-in that no token exchange could complete."""
-        del user_id, redirect_uri
-        raise unavailable("huawei", "Provider sign-in")
-
-    def huawei_complete_auth(
-        self, user_id: str, code: str, redirect_uri: str, state: str
-    ) -> dict[str, Any]:
-        """Refuse a Huawei callback; no code is exchanged and no token is invented."""
-        del user_id, code, redirect_uri, state
-        raise unavailable("huawei", "Provider sign-in")
-
-    def huawei_heart_rate(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated heart rate for the window."""
-        self._require_huawei(user_id)
-        data = []
-        for day_offset in range(days_back):
-            current_day = now_utc() - timedelta(days=day_offset)
-            for hour in (6, 9, 12, 18, 22):
-                value = self._huawei_value(user_id, day_offset, hour, 54, 94)
-                data.append(
-                    {
-                        "timestamp": iso(
-                            current_day.replace(
-                                hour=hour,
-                                minute=0,
-                                second=0,
-                                microsecond=0,
-                            )
-                        ),
-                        "heart_rate_bpm": value,
-                        "simulated": True,
-                    }
-                )
-        return {"heart_rate_data": data, "count": len(data)}
-
-    def huawei_hrv(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated HRV for the window."""
-        self._require_huawei(user_id)
-        data = [
-            {
-                "timestamp": iso(
-                    (now_utc() - timedelta(days=day_offset)).replace(hour=7, minute=0)
-                ),
-                "hrv_rmssd_ms": round(self._huawei_value(user_id, day_offset, 1, 24, 68), 3),
-                "readiness": round(self._huawei_value(user_id, day_offset, 2, 0.3, 0.95), 3),
-                "simulated": True,
-            }
-            for day_offset in range(days_back)
-        ]
-        return {"hrv_data": data, "count": len(data)}
-
-    def huawei_stress(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated stress for the window."""
-        self._require_huawei(user_id)
-        data = [
-            {
-                "timestamp": iso(
-                    (now_utc() - timedelta(days=day_offset)).replace(hour=14, minute=0)
-                ),
-                "stress_score": round(self._huawei_value(user_id, day_offset, 3, 18, 74), 3),
-                "simulated": True,
-            }
-            for day_offset in range(days_back)
-        ]
-        return {"stress_data": data, "count": len(data)}
-
-    def huawei_spo2(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated SpO2 for the window."""
-        self._require_huawei(user_id)
-        data = [
-            {
-                "timestamp": iso(
-                    (now_utc() - timedelta(days=day_offset)).replace(hour=6, minute=30)
-                ),
-                "spo2_pct": round(self._huawei_value(user_id, day_offset, 4, 95, 100), 3),
-                "simulated": True,
-            }
-            for day_offset in range(days_back)
-        ]
-        return {"spo2_data": data, "count": len(data)}
-
-    def huawei_sleep(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated sleep for the window."""
-        self._require_huawei(user_id)
-        data = [
-            {
-                "date": (now_utc() - timedelta(days=day_offset)).date().isoformat(),
-                "sleep_minutes": int(self._huawei_value(user_id, day_offset, 5, 360, 510)),
-                "deep_sleep_minutes": int(self._huawei_value(user_id, day_offset, 6, 70, 140)),
-                "rem_sleep_minutes": int(self._huawei_value(user_id, day_offset, 7, 60, 130)),
-                "sleep_score": round(self._huawei_value(user_id, day_offset, 8, 55, 92), 3),
-                "simulated": True,
-            }
-            for day_offset in range(days_back)
-        ]
-        return {"sleep_data": data, "count": len(data)}
-
-    def huawei_activity(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated activity for the window."""
-        self._require_huawei(user_id)
-        data = [
-            {
-                "date": (now_utc() - timedelta(days=day_offset)).date().isoformat(),
-                "steps": int(self._huawei_value(user_id, day_offset, 9, 3500, 16000)),
-                "active_calories": int(self._huawei_value(user_id, day_offset, 10, 180, 860)),
-                "distance_km": round(self._huawei_value(user_id, day_offset, 11, 2.0, 12.0), 3),
-                "simulated": True,
-            }
-            for day_offset in range(days_back)
-        ]
-        return {"activity_data": data, "count": len(data)}
-
-    def huawei_workouts(self, user_id: str, days_back: int) -> dict[str, Any]:
-        """Generate labelled simulated workouts for the window."""
-        self._require_huawei(user_id)
-        workouts = []
-        now = now_utc()
-        for day_offset in range(days_back):
-            seed = _seed(user_id, "workout", str(day_offset))
-            if seed % 5 > 2:
-                start = (now - timedelta(days=day_offset)).replace(
-                    hour=18,
-                    minute=0,
-                    second=0,
-                    microsecond=0,
-                )
-                duration_minutes = 25 + seed % 50
-                workouts.append(
-                    {
-                        "workout_id": f"hw_{seed % 10_000_000:07d}",
-                        "workout_type": ["running", "walking", "cycling", "strength"][seed % 4],
-                        "start_time": iso(start),
-                        "end_time": iso(start + timedelta(minutes=duration_minutes)),
-                        "duration_seconds": duration_minutes * 60,
-                        "calories": int(duration_minutes * (6 + seed % 5)),
-                        "simulated": True,
-                    }
-                )
-        return {"workout_data": workouts, "count": len(workouts)}
-
-    def huawei_daily_summary(self, user_id: str) -> dict[str, Any]:
-        """Summarise today's labelled simulated Huawei values."""
-        self._require_huawei(user_id)
-        heart_rate = self.huawei_heart_rate(user_id, 1)["heart_rate_data"]
-        hrv = self.huawei_hrv(user_id, 1)["hrv_data"]
-        stress = self.huawei_stress(user_id, 1)["stress_data"]
-        spo2 = self.huawei_spo2(user_id, 1)["spo2_data"]
-        sleep = self.huawei_sleep(user_id, 1)["sleep_data"]
-        activity = self.huawei_activity(user_id, 1)["activity_data"]
-        return {
-            "user_id": user_id,
-            "date": now_utc().date().isoformat(),
-            "heart_rate_resting": heart_rate[0]["heart_rate_bpm"] if heart_rate else None,
-            "hrv_rmssd_ms": hrv[0]["hrv_rmssd_ms"] if hrv else None,
-            "stress_score": stress[0]["stress_score"] if stress else None,
-            "spo2_pct": spo2[0]["spo2_pct"] if spo2 else None,
-            "sleep_score": sleep[0]["sleep_score"] if sleep else None,
-            "steps": activity[0]["steps"] if activity else None,
-            "simulated": True,
-        }
-
     def terra_status(self) -> dict[str, Any]:
         """Report the Terra bridge, which serves simulated users only."""
         return {
@@ -1076,7 +824,11 @@ class WearablesCompatibilityService:
             _RightsPart(
                 self._wearable_subject_summary, self._wearable_export, self._wearable_purge
             ),
-            _RightsPart(self._huawei_subject_summary, self._huawei_export, self._huawei_purge),
+            _RightsPart(
+                self.huawei.subject_summary,
+                self.huawei.export_subject,
+                self.huawei.purge_subject,
+            ),
             _RightsPart(
                 self.emotibit.subject_summary,
                 self.emotibit.export_subject,
@@ -1174,28 +926,6 @@ class WearablesCompatibilityService:
     def _wearable_purge(self, subject_id: str) -> None:
         """Drop the subject's Garmin and WHOOP connections."""
         self._wearables.pop(subject_id, None)
-
-    def _huawei_subject_summary(self, subject_id: str) -> SubjectSummary:
-        """Count the subject's Huawei connection; a real one needs reconciliation."""
-        record = self._huawei.get(subject_id)
-        return SubjectSummary(
-            providers=frozenset({"HUAWEI"}) if subject_id in self._huawei else frozenset(),
-            counts={"huawei_connections": int(subject_id in self._huawei)},
-            reconciliation_required=record is not None and not getattr(record, "simulated", False),
-        )
-
-    def _huawei_export(self, subject_id: str) -> dict[str, Any]:
-        """Export the subject's Huawei device payload without credentials."""
-        huawei = self._huawei.get(subject_id)
-        return {
-            "huawei": rights_value(huawei.device_payload())
-            if huawei is not None and hasattr(huawei, "device_payload")
-            else None
-        }
-
-    def _huawei_purge(self, subject_id: str) -> None:
-        """Drop the subject's Huawei connection."""
-        self._huawei.pop(subject_id, None)
 
     def _terra_ids_of(self, subject_id: str) -> set[str]:
         """Return the Terra user ids whose connection belongs to the subject."""
@@ -1550,7 +1280,7 @@ class WearablesCompatibilityService:
         else:
             base = 31
         variation = (
-            _seed(user_id, "garmin", "stress", current_day.isoformat(), str(hour)) % 21
+            stable_seed(user_id, "garmin", "stress", current_day.isoformat(), str(hour)) % 21
         ) - 10
         return max(0, min(100, int(base + variation)))
 
@@ -1564,7 +1294,7 @@ class WearablesCompatibilityService:
         if stress_level is None:
             stress_level = self._garmin_stress_level(user_id, current_day, hour)
         offset = (
-            _seed(user_id, "garmin", "body_battery", current_day.isoformat(), str(hour)) % 25
+            stable_seed(user_id, "garmin", "body_battery", current_day.isoformat(), str(hour)) % 25
         ) - 12
         return max(5, min(100, 100 - stress_level + offset))
 
@@ -1595,7 +1325,8 @@ class WearablesCompatibilityService:
         entries: list[dict[str, Any]] = []
         for current_day in self._date_range(days_back):
             raw_score = (
-                33.0 + (_seed(user_id, "whoop", "recovery", current_day.isoformat()) % 671) / 10.0
+                33.0
+                + (stable_seed(user_id, "whoop", "recovery", current_day.isoformat()) % 671) / 10.0
             )
             score = round(min(raw_score, 100.0), 1)
             entries.append(
@@ -1605,23 +1336,31 @@ class WearablesCompatibilityService:
                     "status": self._recovery_status(score),
                     "hrv_rmssd": round(
                         30.0
-                        + (_seed(user_id, "whoop", "hrv", current_day.isoformat()) % 701) / 10.0,
+                        + (stable_seed(user_id, "whoop", "hrv", current_day.isoformat()) % 701)
+                        / 10.0,
                         1,
                     ),
                     "resting_hr": round(
                         48.0
-                        + (_seed(user_id, "whoop", "resting_hr", current_day.isoformat()) % 171)
+                        + (
+                            stable_seed(user_id, "whoop", "resting_hr", current_day.isoformat())
+                            % 171
+                        )
                         / 10.0,
                         1,
                     ),
                     "respiratory_rate": round(
                         12.0
-                        + (_seed(user_id, "whoop", "respiratory", current_day.isoformat()) % 41)
+                        + (
+                            stable_seed(user_id, "whoop", "respiratory", current_day.isoformat())
+                            % 41
+                        )
                         / 10.0,
                         1,
                     ),
                     "skin_temp_deviation": round(
-                        (_seed(user_id, "whoop", "skin_temp", current_day.isoformat()) % 11) / 10.0
+                        (stable_seed(user_id, "whoop", "skin_temp", current_day.isoformat()) % 11)
+                        / 10.0
                         - 0.5,
                         2,
                     ),
@@ -1633,16 +1372,19 @@ class WearablesCompatibilityService:
 
     def _sleep_entry(self, provider: str, user_id: str, current_day: date) -> dict[str, Any]:
         total_sleep_seconds = 21600 + (
-            _seed(user_id, provider, "sleep_total", current_day.isoformat()) % 10801
+            stable_seed(user_id, provider, "sleep_total", current_day.isoformat()) % 10801
         )
         deep_pct = (
-            0.15 + (_seed(user_id, provider, "sleep_deep", current_day.isoformat()) % 101) / 1000.0
+            0.15
+            + (stable_seed(user_id, provider, "sleep_deep", current_day.isoformat()) % 101) / 1000.0
         )
         rem_pct = (
-            0.20 + (_seed(user_id, provider, "sleep_rem", current_day.isoformat()) % 61) / 1000.0
+            0.20
+            + (stable_seed(user_id, provider, "sleep_rem", current_day.isoformat()) % 61) / 1000.0
         )
         awake_pct = (
-            0.02 + (_seed(user_id, provider, "sleep_awake", current_day.isoformat()) % 61) / 1000.0
+            0.02
+            + (stable_seed(user_id, provider, "sleep_awake", current_day.isoformat()) % 61) / 1000.0
         )
         deep_sleep_seconds = int(total_sleep_seconds * deep_pct)
         rem_sleep_seconds = int(total_sleep_seconds * rem_pct)
@@ -1660,20 +1402,26 @@ class WearablesCompatibilityService:
             "rem_sleep_seconds": rem_sleep_seconds,
             "awake_seconds": awake_seconds,
             "sleep_score": 60
-            + (_seed(user_id, provider, "sleep_score", current_day.isoformat()) % 36),
+            + (stable_seed(user_id, provider, "sleep_score", current_day.isoformat()) % 36),
             "sleep_efficiency": round(
                 0.85
-                + (_seed(user_id, provider, "sleep_efficiency", current_day.isoformat()) % 131)
+                + (
+                    stable_seed(user_id, provider, "sleep_efficiency", current_day.isoformat())
+                    % 131
+                )
                 / 1000.0,
                 3,
             ),
             "avg_hrv": round(
                 30.0
-                + (_seed(user_id, provider, "sleep_hrv", current_day.isoformat()) % 701) / 10.0,
+                + (stable_seed(user_id, provider, "sleep_hrv", current_day.isoformat()) % 701)
+                / 10.0,
                 1,
             ),
             "avg_hr": round(
-                48.0 + (_seed(user_id, provider, "sleep_hr", current_day.isoformat()) % 171) / 10.0,
+                48.0
+                + (stable_seed(user_id, provider, "sleep_hr", current_day.isoformat()) % 171)
+                / 10.0,
                 1,
             ),
             "source": provider,
@@ -1685,7 +1433,7 @@ class WearablesCompatibilityService:
         base_steps = 8000 if is_weekend else 6000
         steps = (
             base_steps
-            + (_seed(user_id, "garmin", "activity_steps", current_day.isoformat()) % 6001)
+            + (stable_seed(user_id, "garmin", "activity_steps", current_day.isoformat()) % 6001)
             - 2000
         )
         steps = max(2500, steps)
@@ -1696,12 +1444,12 @@ class WearablesCompatibilityService:
             "total_calories": 1800 + int(steps * 0.05),
             "active_minutes": max(20, int(steps / 110)),
             "sedentary_minutes": 600
-            + (_seed(user_id, "garmin", "activity_sedentary", current_day.isoformat()) % 301)
+            + (stable_seed(user_id, "garmin", "activity_sedentary", current_day.isoformat()) % 301)
             - 100,
             "distance_meters": round(steps * 0.75, 1),
             "distance_km": round(steps * 0.00075, 2),
             "floors_climbed": 5
-            + (_seed(user_id, "garmin", "activity_floors", current_day.isoformat()) % 21),
+            + (stable_seed(user_id, "garmin", "activity_floors", current_day.isoformat()) % 21),
             "source": "garmin",
             "simulated": True,
         }
@@ -1714,22 +1462,28 @@ class WearablesCompatibilityService:
                     "date": current_day.isoformat(),
                     "strain_score": round(
                         4.0
-                        + (_seed(user_id, "whoop", "strain", current_day.isoformat()) % 141) / 10.0,
+                        + (stable_seed(user_id, "whoop", "strain", current_day.isoformat()) % 141)
+                        / 10.0,
                         1,
                     ),
                     "average_hr": round(
                         60.0
-                        + (_seed(user_id, "whoop", "avg_hr", current_day.isoformat()) % 251) / 10.0,
+                        + (stable_seed(user_id, "whoop", "avg_hr", current_day.isoformat()) % 251)
+                        / 10.0,
                         1,
                     ),
                     "max_hr": round(
                         120.0
-                        + (_seed(user_id, "whoop", "max_hr", current_day.isoformat()) % 651) / 10.0,
+                        + (stable_seed(user_id, "whoop", "max_hr", current_day.isoformat()) % 651)
+                        / 10.0,
                         1,
                     ),
                     "kilojoules": round(
                         5000.0
-                        + (_seed(user_id, "whoop", "kilojoules", current_day.isoformat()) % 100001)
+                        + (
+                            stable_seed(user_id, "whoop", "kilojoules", current_day.isoformat())
+                            % 100001
+                        )
                         / 10.0,
                         1,
                     ),
@@ -1756,19 +1510,6 @@ class WearablesCompatibilityService:
         if session is None or session.user_id != user_id:
             raise ValueError(f"Session not found: {session_id}")
         return session
-
-    def _require_huawei(self, user_id: str) -> HuaweiConnectionRecord:
-        record = self._huawei.get(user_id)
-        if record is None:
-            raise ValueError("Huawei not connected for user")
-        return record
-
-    def _huawei_value(
-        self, user_id: str, day_offset: int, slot: int, low: float, high: float
-    ) -> float:
-        seed = _seed(user_id, str(day_offset), str(slot))
-        fraction = (seed % 10_000) / 10_000.0
-        return low + (high - low) * fraction
 
     def _terra_validate_provider(self, provider: str) -> str:
         normalized = provider.strip().replace(" ", "_").upper()
@@ -1811,7 +1552,8 @@ class WearablesCompatibilityService:
     ) -> float:
         identity = self._terra_identity(terra_user)
         fraction = (
-            _seed(identity, "terra", terra_user.provider, current_day.isoformat(), metric) % 10_000
+            stable_seed(identity, "terra", terra_user.provider, current_day.isoformat(), metric)
+            % 10_000
         ) / 10_000.0
         return low + (high - low) * fraction
 
@@ -1964,7 +1706,7 @@ class WearablesCompatibilityService:
             ("strength_training", "Strength"),
             ("yoga", "Yoga"),
         )
-        index = _seed(
+        index = stable_seed(
             self._terra_identity(terra_user),
             "terra",
             terra_user.provider,

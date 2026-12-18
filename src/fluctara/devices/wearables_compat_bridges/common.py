@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import sha256
 from typing import Any
 
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
@@ -65,6 +66,12 @@ def parse_timestamp(value: str) -> datetime:
     """Parse an ISO 8601 timestamp, reading one without an offset as UTC."""
     parsed = datetime.fromisoformat(value)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def stable_seed(*parts: str) -> int:
+    """Return a stable 64-bit number for ``parts``, so simulated values repeat per input."""
+    digest = sha256("::".join(parts).encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big")
 
 
 def rights_value(value: Any) -> Any:
