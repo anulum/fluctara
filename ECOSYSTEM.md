@@ -60,7 +60,7 @@ change with the architecture in the same unit of work (see
 | REST routers / REST operations | <!-- metric:rest_routers -->200+<!-- /metric --> / <!-- metric:rest_operations -->2,300+<!-- /metric --> |
 | WebSocket routers / WebSocket endpoints | <!-- metric:ws_routers -->14<!-- /metric --> / <!-- metric:ws_endpoints -->24<!-- /metric --> |
 | Database models / persistent stores | <!-- metric:db_models -->76<!-- /metric --> / <!-- metric:persistent_stores -->67<!-- /metric --> |
-| Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->200+<!-- /metric --> |
+| Rust crates / Rust modules | <!-- metric:rust_crates -->20<!-- /metric --> / <!-- metric:rust_modules -->210+<!-- /metric --> |
 | Tests (Python + Rust) | <!-- metric:total_tests -->18,000+<!-- /metric --> |
 | Sphinx reference pages | <!-- metric:sphinx_pages -->130+<!-- /metric --> |
 

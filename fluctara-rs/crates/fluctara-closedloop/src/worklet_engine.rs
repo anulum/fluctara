@@ -53,18 +53,26 @@ use fluctara_dsp_core::{
     MAX_STUDIO_BLOCK_FRAMES, NoiseColor, StudioNoiseCore as StudioNoiseStream, StudioTonalConfig,
     StudioTonalCore as StudioTonalStream, studio_parameter_ramp_frames,
 };
-use fluctara_physics::{
-    COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
-    CompiledDirectedEdge, CompiledKuramotoProgramV1, CompiledKuramotoV1, CompiledObjectiveKind,
-    ObservationProjectionLink, OscillatorRole, PrcKind, RuntimeSensorObservation,
-    StimulusChannelSpec, StimulusCouplingLink,
-};
+use fluctara_physics::{CompiledKuramotoV1, OscillatorRole, RuntimeSensorObservation};
 use fluctara_signal::{
-    ChannelProjectionConfig, DEFAULT_MAX_PHASE_VARIANCE_RAD2, MAX_REALTIME_SLOTS,
-    PhaseEstimatorMode, PhaseForecasterError, RealtimeChannelProjection, RealtimeQualityFlag,
-    RealtimeSensorBank, SensorProjectorError, SensorRoutingTier, SspeConfig, SspePhaseForecast,
-    SspePhaseForecaster,
+    ChannelProjectionConfig, MAX_REALTIME_SLOTS, PhaseEstimatorMode, PhaseForecasterError,
+    RealtimeChannelProjection, RealtimeQualityFlag, RealtimeSensorBank, SensorProjectorError,
+    SensorRoutingTier, SspeConfig, SspePhaseForecast, SspePhaseForecaster,
 };
+
+mod default_program;
+mod rr_baseline;
+mod sws_plas;
+mod trust_gate;
+
+use default_program::default_worklet_kuramoto_program;
+use rr_baseline::RrBaselineTracker;
+pub use rr_baseline::{
+    RR_ARTEFACT_MAX_RELATIVE_DEVIATION, RR_BASELINE_WARMUP_BEATS, RR_BASELINE_WINDOW_BEATS,
+};
+use sws_plas::SwsPlasState;
+pub use sws_plas::{SWS_PLAS_BURST_SECONDS, SWS_PLAS_EDGE_SECONDS};
+pub use trust_gate::{ClosedLoopTrustGate, TrustAdmissionCode};
 
 /// Maximum frames rendered in a single real-time worklet quantum call (`<= 4096`).
 pub const MAX_WORKLET_QUANTUM_FRAMES: usize = 4_096;
@@ -80,180 +88,6 @@ pub const GATE_SLEW_SECONDS: f64 = 0.012;
 
 /// Number of `f64` elements in the exported worklet telemetry slice.
 pub const CLOSEDLOOP_TELEMETRY_LEN: usize = 16;
-
-/// Default `50 ms` pink-noise burst duration in seconds for Slow-Wave Sleep `PLAS`.
-pub const SWS_PLAS_BURST_SECONDS: f64 = 0.050;
-
-/// Default `5 ms` raised-cosine onset/offset edge in seconds for Slow-Wave Sleep `PLAS`.
-pub const SWS_PLAS_EDGE_SECONDS: f64 = 0.005;
-
-/// Running-mean window length (in valid cardiac beats) for adaptive RR baseline tracking.
-///
-/// After the 5-beat median warm-up ([`RR_BASELINE_WARMUP_BEATS`]), valid `[200, 3000] ms`
-/// normal-to-normal beats update the exact arithmetic mean across the first `60` beats
-/// (~1 minute) and thereafter a `1/60`-per-beat moving mean (~6× slower than the `0.10 Hz`
-/// respiratory sinus arrhythmia cycle) so steady heart-rate drift is tracked without
-/// cancelling respiratory modulation.
-pub const RR_BASELINE_WINDOW_BEATS: u64 = 60;
-
-/// Number of initial valid cardiac beats aggregated via median warm-up before switching to
-/// the running-mean baseline tracker, shielding warm-up from single missed-peak artefacts.
-pub const RR_BASELINE_WARMUP_BEATS: usize = 5;
-
-/// Maximum relative beat-to-beat deviation (`±25%`) from the preceding normal RR interval
-/// admitted into normal-to-normal RR baseline updates.
-///
-/// Follows standard HRV ectopic/missed-peak editing rules (Malik et al., Task Force of
-/// ESC/NASPE, *Circulation* 93(5):1043–1065, 1996; Clifford GD, *Signal Processing Methods
-/// for Heart Rate Variability*, Ch. 3, 2002; Lipponen & Tarvainen, *J. Med. Eng. Technol.*
-/// 43(3):173–181, 2019). Gating against the preceding accepted normal RR interval rather
-/// than the slow 60-beat mean admits large-amplitude `0.10 Hz` respiratory sinus arrhythmia
-/// (up to `±35%` RR swings, where successive beats differ by `< 20%`) while rejecting single
-/// or interleaved missed R-peaks and ectopic intervals. Five consecutive mutually consistent
-/// beats outside the gate re-seed the tracker so genuine sustained heart-rate shifts never
-/// lock out updates, and any in-gate normal beat resets the outlier run.
-pub const RR_ARTEFACT_MAX_RELATIVE_DEVIATION: f64 = 0.25;
-
-#[derive(Debug, Clone, Copy)]
-struct RrBaselineTracker {
-    warmup: [f64; RR_BASELINE_WARMUP_BEATS],
-    warmup_len: usize,
-    mean_ms: f64,
-    last_normal_ms: f64,
-    count: u64,
-    outliers: [f64; RR_BASELINE_WARMUP_BEATS],
-    outlier_len: usize,
-}
-
-impl RrBaselineTracker {
-    const fn new() -> Self {
-        Self {
-            warmup: [0.0; RR_BASELINE_WARMUP_BEATS],
-            warmup_len: 0,
-            mean_ms: 0.0,
-            last_normal_ms: 0.0,
-            count: 0,
-            outliers: [0.0; RR_BASELINE_WARMUP_BEATS],
-            outlier_len: 0,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.warmup = [0.0; RR_BASELINE_WARMUP_BEATS];
-        self.warmup_len = 0;
-        self.mean_ms = 0.0;
-        self.last_normal_ms = 0.0;
-        self.count = 0;
-        self.outliers = [0.0; RR_BASELINE_WARMUP_BEATS];
-        self.outlier_len = 0;
-    }
-
-    const fn baseline_ms(&self) -> Option<f64> {
-        if self.count > 0 {
-            Some(self.mean_ms)
-        } else {
-            None
-        }
-    }
-
-    fn median_small(values: &[f64]) -> f64 {
-        let n = values.len();
-        debug_assert!((1..=RR_BASELINE_WARMUP_BEATS).contains(&n));
-        if n == 1 {
-            return values[0];
-        }
-        let mut sorted = [0.0_f64; RR_BASELINE_WARMUP_BEATS];
-        sorted[..n].copy_from_slice(values);
-        for i in 1..n {
-            let key = sorted[i];
-            let mut j = i;
-            while j > 0 && sorted[j - 1] > key {
-                sorted[j] = sorted[j - 1];
-                j -= 1;
-            }
-            sorted[j] = key;
-        }
-        if n == 2 {
-            // Hold beat 1 when beat 2 jumps >25% so a single beat-2 missed R-peak
-            // does not drag the baseline before beat 3 breaks the tie.
-            if (sorted[1] - sorted[0]) / sorted[0].max(1.0) > RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
-                return values[0];
-            }
-            return 0.5 * (sorted[0] + sorted[1]);
-        }
-        if n % 2 == 1 {
-            sorted[n / 2]
-        } else {
-            0.5 * (sorted[n / 2 - 1] + sorted[n / 2])
-        }
-    }
-
-    /// Extract the most recent normal beat from a 5-beat warm-up or re-seed window.
-    ///
-    /// Anchors on the sample closest to the window median (shielding against late-window
-    /// artefacts) and walks forward accepting successive beats within ±25% so warm-up
-    /// ending on a steep large-amplitude RSA slope hands off the latest normal RR rather
-    /// than a 3-beat-stale median.
-    fn latest_normal_from_window(values: &[f64; RR_BASELINE_WARMUP_BEATS], median: f64) -> f64 {
-        let mut anchor_idx = 0_usize;
-        let mut best_dist = (values[0] - median).abs();
-        for (idx, &v) in values.iter().enumerate().skip(1) {
-            let dist = (v - median).abs();
-            if dist < best_dist {
-                best_dist = dist;
-                anchor_idx = idx;
-            }
-        }
-        let mut last = values[anchor_idx];
-        for &v in &values[anchor_idx + 1..] {
-            if (v - last).abs() / last.max(1.0) <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
-                last = v;
-            }
-        }
-        last
-    }
-
-    fn observe(&mut self, ibi_ms: f64) {
-        if !ibi_ms.is_finite() || !(200.0..=3_000.0).contains(&ibi_ms) {
-            return;
-        }
-        if self.warmup_len < RR_BASELINE_WARMUP_BEATS {
-            self.warmup[self.warmup_len] = ibi_ms;
-            self.warmup_len += 1;
-            self.mean_ms = Self::median_small(&self.warmup[..self.warmup_len]);
-            self.count = self.warmup_len as u64;
-            if self.warmup_len == RR_BASELINE_WARMUP_BEATS {
-                self.last_normal_ms = Self::latest_normal_from_window(&self.warmup, self.mean_ms);
-            }
-            return;
-        }
-        let rel_dev = (ibi_ms - self.last_normal_ms).abs() / self.last_normal_ms.max(1.0);
-        if rel_dev <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION {
-            self.outlier_len = 0;
-            self.last_normal_ms = ibi_ms;
-            self.count = self.count.saturating_add(1);
-            let denom = self.count.min(RR_BASELINE_WINDOW_BEATS) as f64;
-            self.mean_ms += (ibi_ms - self.mean_ms) / denom;
-            return;
-        }
-        self.outliers[self.outlier_len] = ibi_ms;
-        self.outlier_len += 1;
-        if self.outlier_len == RR_BASELINE_WARMUP_BEATS {
-            let med = Self::median_small(&self.outliers);
-            let consistent = self
-                .outliers
-                .iter()
-                .filter(|&&v| (v - med).abs() / med.max(1.0) <= RR_ARTEFACT_MAX_RELATIVE_DEVIATION)
-                .count();
-            if consistent >= 3 {
-                self.mean_ms = med;
-                self.last_normal_ms = Self::latest_normal_from_window(&self.outliers, med);
-                self.count = RR_BASELINE_WARMUP_BEATS as u64;
-            }
-            self.outlier_len = 0;
-        }
-    }
-}
 
 #[inline]
 fn wrap_tau(angle: f64) -> f64 {
@@ -321,18 +155,6 @@ impl ClosedLoopActuationMode {
             Self::RsaBaroreflex => Some(OscillatorRole::Respiratory),
         }
     }
-}
-
-/// Numeric wire encoding of [`ClosedLoopTrustGate`] admission decisions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u32)]
-pub enum TrustAdmissionCode {
-    /// Contiguous fresh sensor data admits closed-loop actuation.
-    Admit = 0,
-    /// Recoverable pause; output slews smoothly to silence until a contiguous packet arrives.
-    Hold = 1,
-    /// Latched refusal after sustained untrusted packets or staleness; requires explicit [`ClosedLoopTrustGate::reset`].
-    Off = 2,
 }
 
 /// Reason why the audio output route or sensor tier refused sub-cycle actuation.
@@ -412,198 +234,6 @@ impl Default for AudioRouteLatencyProfile {
     }
 }
 
-/// Real-time Rust twin of `fluctara.closedloop.trust.ControlTrustGate`.
-#[derive(Debug, Clone)]
-pub struct ClosedLoopTrustGate {
-    max_consecutive_untrusted: u32,
-    max_stale_ms: f64,
-    max_phase_variance_rad2: f64,
-    consecutive_untrusted: u32,
-    last_admitted_ms: Option<f64>,
-    latched_off: bool,
-    phase_uncertainty_held: bool,
-    ring_overflow_slots: u64,
-}
-
-impl Default for ClosedLoopTrustGate {
-    fn default() -> Self {
-        Self::new(3, 2_000.0)
-    }
-}
-
-impl ClosedLoopTrustGate {
-    /// Construct a trust gate with explicit consecutive-untrusted and staleness bounds.
-    #[must_use]
-    pub fn new(max_consecutive_untrusted: u32, max_stale_ms: f64) -> Self {
-        Self {
-            max_consecutive_untrusted: max_consecutive_untrusted.max(1),
-            max_stale_ms: if max_stale_ms.is_finite() && max_stale_ms > 0.0 {
-                max_stale_ms
-            } else {
-                2_000.0
-            },
-            max_phase_variance_rad2: DEFAULT_MAX_PHASE_VARIANCE_RAD2,
-            consecutive_untrusted: 0,
-            last_admitted_ms: None,
-            latched_off: false,
-            phase_uncertainty_held: false,
-            ring_overflow_slots: 0,
-        }
-    }
-
-    /// Return the configured posterior circular phase-variance ceiling ($\text{rad}^2$).
-    #[must_use]
-    pub const fn max_phase_variance_rad2(&self) -> f64 {
-        self.max_phase_variance_rad2
-    }
-
-    /// Update the posterior circular phase-variance ceiling ($\text{rad}^2$).
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if `limit_rad2` is non-finite or non-positive.
-    pub fn set_max_phase_variance_rad2(&mut self, limit_rad2: f64) -> Result<(), &'static str> {
-        if !limit_rad2.is_finite() || limit_rad2 <= 0.0 {
-            return Err("max_phase_variance_rad2 must be finite and strictly positive");
-        }
-        self.max_phase_variance_rad2 = limit_rad2;
-        Ok(())
-    }
-
-    /// Return whether the gate is currently holding actuation due to elevated predicted phase variance.
-    #[must_use]
-    pub const fn is_phase_uncertainty_held(&self) -> bool {
-        self.phase_uncertainty_held
-    }
-
-    /// Return whether the gate has latched [`TrustAdmissionCode::Off`].
-    #[must_use]
-    pub const fn is_off(&self) -> bool {
-        self.latched_off
-    }
-
-    /// Return the cumulative count of dropped sensor ring slots observed since the last reset.
-    #[must_use]
-    pub const fn ring_overflow_slots(&self) -> u64 {
-        self.ring_overflow_slots
-    }
-
-    /// Clear all trust counters and unlatch [`TrustAdmissionCode::Off`].
-    pub fn reset(&mut self) {
-        self.consecutive_untrusted = 0;
-        self.last_admitted_ms = None;
-        self.latched_off = false;
-        self.phase_uncertainty_held = false;
-        self.ring_overflow_slots = 0;
-    }
-
-    /// Clear any active phase-uncertainty hold without unlatching [`TrustAdmissionCode::Off`].
-    pub fn clear_phase_uncertainty_hold(&mut self) {
-        self.phase_uncertainty_held = false;
-    }
-
-    /// Evaluate predicted posterior circular phase variance $\sigma_\phi^2$ against the configured ceiling.
-    ///
-    /// When `phase_variance_rad2` is non-finite, negative, or exceeds [`Self::max_phase_variance_rad2`],
-    /// the gate transitions to [`TrustAdmissionCode::Hold`] rather than admitting an inaccurate pulse.
-    /// A latched [`TrustAdmissionCode::Off`] always dominates and is never cleared here.
-    pub fn evaluate_phase_variance(&mut self, phase_variance_rad2: f64) -> TrustAdmissionCode {
-        if self.latched_off {
-            return TrustAdmissionCode::Off;
-        }
-        if !phase_variance_rad2.is_finite()
-            || phase_variance_rad2 < 0.0
-            || phase_variance_rad2 > self.max_phase_variance_rad2
-        {
-            self.phase_uncertainty_held = true;
-            return TrustAdmissionCode::Hold;
-        }
-        self.phase_uncertainty_held = false;
-        TrustAdmissionCode::Admit
-    }
-
-    /// Latch [`TrustAdmissionCode::Off`] when the lock-free sensor ring drops one or more slots.
-    ///
-    /// Any positive `dropped_slots` delta indicates a real-time stream discontinuity before the
-    /// estimator saw those samples, so the gate latches `Off` until [`Self::reset`] is invoked.
-    /// A zero delta carries no frame and delegates to [`Self::evaluate_silence`] at `now_ms`,
-    /// latching `Off` once the stream exceeds `max_stale_ms` and never admitting on its own.
-    pub fn report_ring_overflow(&mut self, dropped_slots: u32, now_ms: f64) -> TrustAdmissionCode {
-        if dropped_slots > 0 {
-            self.ring_overflow_slots = self
-                .ring_overflow_slots
-                .saturating_add(u64::from(dropped_slots));
-            self.latched_off = true;
-            return TrustAdmissionCode::Off;
-        }
-        self.evaluate_silence(now_ms)
-    }
-
-    /// Evaluate admission when no sensor frame has arrived at `now_ms`.
-    ///
-    /// Matches `fluctara.closedloop.trust.ControlTrustGate.evaluate_silence`: returns
-    /// [`TrustAdmissionCode::Off`] when latched or stale beyond `max_stale_ms`, otherwise
-    /// [`TrustAdmissionCode::Hold`]. Silence never admits on its own.
-    pub fn evaluate_silence(&mut self, now_ms: f64) -> TrustAdmissionCode {
-        if self.latched_off {
-            return TrustAdmissionCode::Off;
-        }
-        if self.is_stale(now_ms) {
-            self.latched_off = true;
-            return TrustAdmissionCode::Off;
-        }
-        TrustAdmissionCode::Hold
-    }
-
-    /// Update trust state on an incoming sensor packet at `now_ms`.
-    pub fn evaluate_packet(
-        &mut self,
-        quality_flag: RealtimeQualityFlag,
-        now_ms: f64,
-    ) -> TrustAdmissionCode {
-        if self.latched_off {
-            return TrustAdmissionCode::Off;
-        }
-        let safe_now = if now_ms.is_finite() { now_ms } else { 0.0 };
-        if quality_flag == RealtimeQualityFlag::Normal {
-            self.consecutive_untrusted = 0;
-            self.last_admitted_ms = Some(safe_now);
-            return TrustAdmissionCode::Admit;
-        }
-        self.consecutive_untrusted = self.consecutive_untrusted.saturating_add(1);
-        if self.consecutive_untrusted > self.max_consecutive_untrusted || self.is_stale(safe_now) {
-            self.latched_off = true;
-            return TrustAdmissionCode::Off;
-        }
-        TrustAdmissionCode::Hold
-    }
-
-    /// Evaluate admission at the start of an audio render quantum at `now_ms`.
-    pub fn evaluate_quantum(&mut self, now_ms: f64) -> TrustAdmissionCode {
-        if self.latched_off {
-            return TrustAdmissionCode::Off;
-        }
-        let Some(_last) = self.last_admitted_ms else {
-            return TrustAdmissionCode::Hold;
-        };
-        if self.is_stale(now_ms) {
-            self.latched_off = true;
-            return TrustAdmissionCode::Off;
-        }
-        if self.consecutive_untrusted > 0 || self.phase_uncertainty_held {
-            return TrustAdmissionCode::Hold;
-        }
-        TrustAdmissionCode::Admit
-    }
-
-    fn is_stale(&self, now_ms: f64) -> bool {
-        let Some(last) = self.last_admitted_ms else {
-            return false;
-        };
-        !now_ms.is_finite() || (now_ms - last) > self.max_stale_ms
-    }
-}
-
 /// Refusal reasons returned when constructing or configuring [`ClosedLoopAudioEngine`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum ClosedLoopEngineError {
@@ -662,75 +292,6 @@ impl From<SensorProjectorError> for ClosedLoopEngineError {
 impl From<PhaseForecasterError> for ClosedLoopEngineError {
     fn from(value: PhaseForecasterError) -> Self {
         Self::Forecaster(value)
-    }
-}
-
-#[derive(Debug, Clone)]
-struct SwsPlasState {
-    target_phase_rad: f64,
-    min_amplitude_uv: f64,
-    refractory_s: f64,
-    pause_s: f64,
-    max_pulses_per_train: u32,
-    pulses_in_train: u32,
-    cooldown_remaining_samples: usize,
-    burst_total_samples: usize,
-    burst_edge_samples: usize,
-    burst_cursor: usize,
-    burst_active: bool,
-    prev_phase_err: Option<f64>,
-    burst_count: u64,
-}
-
-impl SwsPlasState {
-    fn new(sample_rate: u32) -> Self {
-        let sr = f64::from(sample_rate);
-        let burst_total_samples = ((SWS_PLAS_BURST_SECONDS * sr).round() as usize).max(4);
-        let burst_edge_samples = ((SWS_PLAS_EDGE_SECONDS * sr).round() as usize)
-            .max(1)
-            .min(burst_total_samples / 2);
-        Self {
-            target_phase_rad: wrap_tau(TAU - 0.35),
-            min_amplitude_uv: 15.0,
-            refractory_s: 0.80,
-            pause_s: 2.35,
-            max_pulses_per_train: 2,
-            pulses_in_train: 0,
-            cooldown_remaining_samples: 0,
-            burst_total_samples,
-            burst_edge_samples,
-            burst_cursor: 0,
-            burst_active: false,
-            prev_phase_err: None,
-            burst_count: 0,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.pulses_in_train = 0;
-        self.cooldown_remaining_samples = 0;
-        self.burst_cursor = 0;
-        self.burst_active = false;
-        self.prev_phase_err = None;
-        self.burst_count = 0;
-    }
-
-    #[inline]
-    fn burst_window(&self) -> f64 {
-        if !self.burst_active || self.burst_cursor >= self.burst_total_samples {
-            return 0.0;
-        }
-        let n = self.burst_cursor;
-        let total = self.burst_total_samples;
-        let edge = self.burst_edge_samples;
-        if n < edge {
-            0.5 * (1.0 - libm::cos(PI * (n as f64) / (edge as f64)))
-        } else if n >= total - edge {
-            let rem = total - 1 - n;
-            0.5 * (1.0 - libm::cos(PI * (rem as f64) / (edge as f64)))
-        } else {
-            1.0
-        }
     }
 }
 
@@ -2032,145 +1593,13 @@ fn target_theta_rad_ok(val: f64) -> bool {
     val.is_finite()
 }
 
-fn default_worklet_kuramoto_program() -> CompiledKuramotoProgramV1 {
-    CompiledKuramotoProgramV1 {
-        schema: COMPILED_KURAMOTO_SCHEMA_V1.to_owned(),
-        model_name: COMPILED_KURAMOTO_MODEL_NAME.to_owned(),
-        model_version: COMPILED_KURAMOTO_MODEL_VERSION.to_owned(),
-        program_sha256: "7f4a2e91c80b3d5619a4f08e2c7b6d1350a9e4f281c7d30b6e95a214c8f0d371"
-            .to_owned(),
-        calibrated: false,
-        passport_sha256: None,
-        iaf_source_record_id: None,
-        breath_resonance_source_record_id: None,
-        illustrative: true,
-        frequency_recipe: "closedloop_worklet_4node_default_v1".to_owned(),
-        seed: 0xC105_ED10_09F4_01A7,
-        dt_s: 0.001,
-        objective: CompiledObjectiveKind::PhaseSynchronisation,
-        node_names: vec![
-            "frontal_slow_oscillation".to_owned(),
-            "hippocampal_cortical_theta".to_owned(),
-            "auditory_cortical_gamma".to_owned(),
-            "cardiorespiratory_baroreflex".to_owned(),
-        ],
-        node_roles: vec![
-            Some(OscillatorRole::SlowOscillation),
-            Some(OscillatorRole::Theta),
-            Some(OscillatorRole::Gamma),
-            Some(OscillatorRole::Respiratory),
-        ],
-        omega_rad_s: vec![TAU * 0.85, TAU * 6.0, TAU * 40.0, TAU * 0.10],
-        sigma: vec![0.02, 0.03, 0.04, 0.01],
-        prc_kinds: vec![
-            PrcKind::TypeI,
-            PrcKind::TypeIi,
-            PrcKind::TypeIi,
-            PrcKind::TypeI,
-        ],
-        initial_phases_rad: vec![0.0, 0.5, 1.0, 0.0],
-        edges: vec![
-            CompiledDirectedEdge {
-                src: 0,
-                dst: 1,
-                coupling_rad_s: 1.2,
-                delay_s: 0.012,
-                phase_offset_rad: 0.0,
-                plastic: false,
-            },
-            CompiledDirectedEdge {
-                src: 1,
-                dst: 2,
-                coupling_rad_s: 2.0,
-                delay_s: 0.006,
-                phase_offset_rad: 0.0,
-                plastic: false,
-            },
-            CompiledDirectedEdge {
-                src: 3,
-                dst: 1,
-                coupling_rad_s: 0.8,
-                delay_s: 0.025,
-                phase_offset_rad: 0.0,
-                plastic: false,
-            },
-            CompiledDirectedEdge {
-                src: 1,
-                dst: 0,
-                coupling_rad_s: 0.9,
-                delay_s: 0.012,
-                phase_offset_rad: 0.0,
-                plastic: false,
-            },
-        ],
-        stimulus_channels: vec![StimulusChannelSpec {
-            channel_id: "acoustic_worklet_drive".to_owned(),
-            initial_phase_rad: 0.0,
-            omega_rad_s: TAU * 6.0,
-            drive: 0.0,
-        }],
-        stimulus_links: vec![
-            StimulusCouplingLink {
-                osc_idx: 0,
-                stim_idx: 0,
-                gain_rad_s: 1.5,
-                phase_offset_rad: 0.0,
-            },
-            StimulusCouplingLink {
-                osc_idx: 1,
-                stim_idx: 0,
-                gain_rad_s: 2.2,
-                phase_offset_rad: 0.0,
-            },
-            StimulusCouplingLink {
-                osc_idx: 2,
-                stim_idx: 0,
-                gain_rad_s: 2.5,
-                phase_offset_rad: 0.0,
-            },
-            StimulusCouplingLink {
-                osc_idx: 3,
-                stim_idx: 0,
-                gain_rad_s: 1.1,
-                phase_offset_rad: 0.0,
-            },
-        ],
-        observation_channel_count: 4,
-        observation_links: vec![
-            ObservationProjectionLink {
-                osc_idx: 0,
-                obs_idx: 0,
-                weight_rad_s: 3.5,
-            },
-            ObservationProjectionLink {
-                osc_idx: 1,
-                obs_idx: 1,
-                weight_rad_s: 4.0,
-            },
-            ObservationProjectionLink {
-                osc_idx: 3,
-                obs_idx: 2,
-                weight_rad_s: 3.0,
-            },
-            ObservationProjectionLink {
-                osc_idx: 2,
-                obs_idx: 3,
-                weight_rad_s: 2.5,
-            },
-        ],
-        target_indices: vec![0, 1, 2, 3],
-        cluster_indices: vec![],
-        metastability_window: 64,
-        plasticity_enabled: false,
-        plasticity_eta: 0.0,
-        plasticity_decay: 0.0,
-        plasticity_beta_rad: 0.0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fluctara_physics::{
+        COMPILED_KURAMOTO_MODEL_NAME, COMPILED_KURAMOTO_MODEL_VERSION, COMPILED_KURAMOTO_SCHEMA_V1,
+        CompiledKuramotoProgramV1, CompiledObjectiveKind, PrcKind,
+    };
 
     #[test]
     fn sws_plas_fires_two_pulse_upstate_bursts_and_enforces_refractory_pause() {
@@ -2556,78 +1985,6 @@ mod tests {
             TrustAdmissionCode::Admit as u32
         );
         assert!(engine.left_output(128).iter().any(|&s| s.abs() > 0.001));
-    }
-
-    #[test]
-    fn trust_gate_matches_shared_python_rust_parity_vectors() {
-        let raw = include_str!("../../../../tests/fixtures/closedloop_trust_vectors.json");
-        let doc: serde_json::Value = serde_json::from_str(raw).expect("valid parity vectors JSON");
-        assert_eq!(
-            doc["schema"].as_str(),
-            Some("fluctara.closedloop-trust-parity-vectors.v1")
-        );
-        let scenarios = doc["scenarios"].as_array().expect("scenarios array");
-        assert!(!scenarios.is_empty());
-
-        for scenario in scenarios {
-            let name = scenario["name"].as_str().expect("scenario name");
-            let max_untrusted = scenario["max_consecutive_untrusted"]
-                .as_u64()
-                .expect("max_consecutive_untrusted") as u32;
-            let max_stale_ms = scenario["max_stale_ms"].as_f64().expect("max_stale_ms");
-            let mut gate = ClosedLoopTrustGate::new(max_untrusted, max_stale_ms);
-
-            for (idx, ev) in scenario["events"]
-                .as_array()
-                .expect("events")
-                .iter()
-                .enumerate()
-            {
-                let op = ev["op"].as_str().expect("op");
-                let actual = match op {
-                    "packet" => {
-                        let flag = match ev["quality"].as_str().expect("quality") {
-                            "normal" => RealtimeQualityFlag::Normal,
-                            "warning" => RealtimeQualityFlag::Warning,
-                            "invalid" => RealtimeQualityFlag::Invalid,
-                            other => panic!("unknown quality {other} in {name}[{idx}]"),
-                        };
-                        Some(gate.evaluate_packet(flag, ev["now_ms"].as_f64().expect("now_ms")))
-                    }
-                    "silence" => {
-                        Some(gate.evaluate_silence(ev["now_ms"].as_f64().expect("now_ms")))
-                    }
-                    "ring_overflow" => Some(gate.report_ring_overflow(
-                        ev["dropped_slots"].as_u64().expect("dropped_slots") as u32,
-                        ev["now_ms"].as_f64().expect("now_ms"),
-                    )),
-                    "reset" => {
-                        gate.reset();
-                        None
-                    }
-                    other => panic!("unknown op {other} in {name}[{idx}]"),
-                };
-                if let Some(code) = actual {
-                    let expected = match ev["expect"].as_str().expect("expect") {
-                        "admit" => TrustAdmissionCode::Admit,
-                        "hold" => TrustAdmissionCode::Hold,
-                        "off" => TrustAdmissionCode::Off,
-                        other => panic!("unknown expect {other} in {name}[{idx}]"),
-                    };
-                    assert_eq!(code, expected, "admission mismatch in {name}[{idx}]");
-                }
-                assert_eq!(
-                    gate.is_off(),
-                    ev["is_off"].as_bool().expect("is_off"),
-                    "is_off mismatch in {name}[{idx}]"
-                );
-                assert_eq!(
-                    gate.ring_overflow_slots(),
-                    ev["overflow_slots"].as_u64().expect("overflow_slots"),
-                    "overflow_slots mismatch in {name}[{idx}]"
-                );
-            }
-        }
     }
 
     fn build_16_node_connectome_json(
