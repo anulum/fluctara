@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Any
+from typing import Any, Protocol
 
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
@@ -106,3 +106,19 @@ class SubjectSummary:
     providers: frozenset[str]
     counts: dict[str, int]
     reconciliation_required: bool
+
+
+class SubjectStateHolder(Protocol):
+    """A provider bridge that holds state about a subject and answers rights requests for it."""
+
+    def subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Say what the bridge holds for ``subject_id``."""
+        ...
+
+    def export_subject(self, subject_id: str) -> dict[str, Any]:
+        """Return the subject's state without credentials, keyed by export field."""
+        ...
+
+    def purge_subject(self, subject_id: str) -> None:
+        """Drop everything the bridge holds for ``subject_id``."""
+        ...

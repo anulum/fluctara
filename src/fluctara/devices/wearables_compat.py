@@ -5,15 +5,20 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Wearables Compatibility
-"""Standalone-compatible wearable bridge services backed by FLUCTARA adapters."""
+"""The wearables compatibility service: one bridge per provider and answers across them.
+
+Each provider's records, state and operations live in its own module under
+:mod:`fluctara.devices.wearables_compat_bridges`. :class:`WearablesCompatibilityService`
+holds one bridge of each and answers what spans them: privacy rights requests and the
+withdrawal of the biometric choice. The process-wide instance is created on first use.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from fluctara.devices.wearables_compat_bridges.apple_watch import AppleWatchBridge
-from fluctara.devices.wearables_compat_bridges.common import SubjectSummary
+from fluctara.devices.wearables_compat_bridges.common import SubjectStateHolder
 from fluctara.devices.wearables_compat_bridges.dexcom import DexcomBridge
 from fluctara.devices.wearables_compat_bridges.emotibit import EmotiBitBridge
 from fluctara.devices.wearables_compat_bridges.garmin_whoop import GarminWhoopBridge
@@ -24,16 +29,8 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 
-class _RightsPart(NamedTuple):
-    """One provider's answers to a privacy rights request about one subject."""
-
-    summary: Callable[[str], SubjectSummary]
-    export: Callable[[str], dict[str, Any]]
-    purge: Callable[[str], None]
-
-
 class WearablesCompatibilityService:
-    """In-process state behind the retained wearable compatibility routes."""
+    """The retained wearable compatibility routes' service: one bridge per provider."""
 
     def __init__(self) -> None:
         """Start with no devices, connections, sessions or retained webhooks."""
@@ -65,8 +62,8 @@ class WearablesCompatibilityService:
         """
 
         del job_id
-        parts = self._rights_parts()
-        summaries = [part.summary(subject_id) for part in parts]
+        holders = self._rights_holders()
+        summaries = [holder.subject_summary(subject_id) for holder in holders]
         counts = {name: count for summary in summaries for name, count in summary.counts.items()}
         record_count = sum(counts.values())
 
@@ -75,8 +72,8 @@ class WearablesCompatibilityService:
             for summary in summaries:
                 providers.update(summary.providers)
             artifact: dict[str, Any] = {"providers": sorted(providers), "counts": counts}
-            for part in parts:
-                artifact.update(part.export(subject_id))
+            for holder in holders:
+                artifact.update(holder.export_subject(subject_id))
             return {
                 "status": "completed",
                 "action_code": "device.data_exported",
@@ -88,8 +85,8 @@ class WearablesCompatibilityService:
             provider_reconciliation_required = any(
                 summary.reconciliation_required for summary in summaries
             )
-            for part in parts:
-                part.purge(subject_id)
+            for holder in holders:
+                holder.purge_subject(subject_id)
             return {
                 "status": "delayed"
                 if provider_reconciliation_required
@@ -111,35 +108,9 @@ class WearablesCompatibilityService:
             "record_count": record_count,
         }
 
-    def _rights_parts(self) -> tuple[_RightsPart, ...]:
-        """Return each provider's rights answers in the order their fields appear."""
-        return (
-            _RightsPart(
-                self.apple_watch.subject_summary,
-                self.apple_watch.export_subject,
-                self.apple_watch.purge_subject,
-            ),
-            _RightsPart(
-                self.garmin_whoop.subject_summary,
-                self.garmin_whoop.export_subject,
-                self.garmin_whoop.purge_subject,
-            ),
-            _RightsPart(
-                self.huawei.subject_summary,
-                self.huawei.export_subject,
-                self.huawei.purge_subject,
-            ),
-            _RightsPart(
-                self.emotibit.subject_summary,
-                self.emotibit.export_subject,
-                self.emotibit.purge_subject,
-            ),
-            _RightsPart(
-                self.terra.subject_summary,
-                self.terra.export_subject,
-                self.terra.purge_subject,
-            ),
-        )
+    def _rights_holders(self) -> tuple[SubjectStateHolder, ...]:
+        """Return the bridges that hold subject state, in the order their fields appear."""
+        return (self.apple_watch, self.garmin_whoop, self.huawei, self.emotibit, self.terra)
 
     def forget_biometric(self, user_id: str) -> int:
         """Drop ``user_id``'s readings; returns how many samples, sessions and events went.
