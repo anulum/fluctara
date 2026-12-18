@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from hashlib import sha256
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from fluctara.devices.biofeedback.emotibit import EmotiBitAdapter
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -29,7 +29,7 @@ from fluctara.devices.wearables.apple_watch import AppleWatchAdapter
 from fluctara.devices.wearables.garmin import GarminClient
 from fluctara.devices.wearables.huawei import HuaweiHealthClient
 from fluctara.devices.wearables.whoop import WhoopCloudClient
-from fluctara.devices.wearables_compat_bridges.common import unavailable
+from fluctara.devices.wearables_compat_bridges.common import SubjectSummary, unavailable
 from fluctara.devices.wearables_compat_bridges.dexcom import DexcomBridge
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
@@ -405,6 +405,14 @@ class TerraUserRecord:
             "created_at": _iso(self.created_at),
             "simulated": self.simulated,
         }
+
+
+class _RightsPart(NamedTuple):
+    """One provider's answers to a privacy rights request about one subject."""
+
+    summary: Callable[[str], SubjectSummary]
+    export: Callable[[str], dict[str, Any]]
+    purge: Callable[[str], None]
 
 
 class WearablesCompatibilityService:
@@ -1202,128 +1210,23 @@ class WearablesCompatibilityService:
 
         Known measurements and connection metadata are included for access and
         portability, while clients, adapters, tokens, secrets and callback URLs
-        never cross this boundary.
+        never cross this boundary. Each provider answers for its own state; this
+        method only combines their answers, in a fixed provider order.
         """
 
         del job_id
-        terra_ids = {
-            terra_id
-            for terra_id, record in self._terra_users.items()
-            if record.reference_id == subject_id
-        }
-        apple_session_ids = {
-            session_id
-            for session_id, record in self._apple_sessions.items()
-            if record.user_id == subject_id
-        }
-        provider_names = {
-            record.provider for record in self._wearables.get(subject_id, {}).values()
-        }
-        provider_names.update(self._terra_users[terra_id].provider for terra_id in terra_ids)
-        if subject_id in self._huawei:
-            provider_names.add("HUAWEI")
-        if subject_id in self._emotibit:
-            provider_names.add("EMOTIBIT")
-        if subject_id in self._apple_adapters or subject_id in self._apple_devices:
-            provider_names.add("APPLE")
-
-        counts = {
-            "apple_adapters": int(subject_id in self._apple_adapters),
-            "apple_devices": len(self._apple_devices.get(subject_id, [])),
-            "apple_sessions": len(apple_session_ids),
-            "apple_sample_groups": sum(
-                len(samples) for samples in self._apple_samples.get(subject_id, {}).values()
-            ),
-            "wearable_connections": len(self._wearables.get(subject_id, {})),
-            "huawei_connections": int(subject_id in self._huawei),
-            "emotibit_connections": int(subject_id in self._emotibit),
-            "terra_connections": len(terra_ids),
-            "terra_webhook_events": sum(
-                len(self._terra_webhooks.get(terra_id, [])) for terra_id in terra_ids
-            ),
-        }
+        parts = self._rights_parts()
+        summaries = [part.summary(subject_id) for part in parts]
+        counts = {name: count for summary in summaries for name, count in summary.counts.items()}
         record_count = sum(counts.values())
-        provider_reconciliation_required = (
-            subject_id in self._apple_adapters
-            or any(
-                not getattr(record, "simulated", False)
-                for record in self._wearables.get(subject_id, {}).values()
-            )
-            or any(
-                not getattr(record, "simulated", False)
-                for record in self._apple_devices.get(subject_id, [])
-            )
-        )
-        huawei_record = self._huawei.get(subject_id)
-        provider_reconciliation_required = provider_reconciliation_required or (
-            huawei_record is not None and not getattr(huawei_record, "simulated", False)
-        )
-        provider_reconciliation_required = provider_reconciliation_required or any(
-            not self._terra_users[terra_id].simulated for terra_id in terra_ids
-        )
 
         if operation in {"access", "portability"}:
-            apple_devices = [
-                _rights_value(record.to_dict())
-                for record in self._apple_devices.get(subject_id, [])
-                if hasattr(record, "to_dict")
-            ]
-            apple_sessions = [
-                _rights_value(self._apple_sessions[session_id].to_dict())
-                for session_id in sorted(apple_session_ids)
-                if hasattr(self._apple_sessions[session_id], "to_dict")
-            ]
-            wearable_connections = [
-                {
-                    "provider": record.provider,
-                    "simulated": record.simulated,
-                    "auth_state": record.auth_state,
-                    "connected_at": _iso(record.connected_at),
-                }
-                for record in self._wearables.get(subject_id, {}).values()
-                if all(
-                    hasattr(record, field_name)
-                    for field_name in ("provider", "simulated", "auth_state", "connected_at")
-                )
-            ]
-            huawei = self._huawei.get(subject_id)
-            emotibit = self._emotibit.get(subject_id)
-            artifact = {
-                "providers": sorted(provider_names),
-                "counts": counts,
-                "apple_devices": apple_devices,
-                "apple_sessions": apple_sessions,
-                "apple_samples": _rights_value(self._apple_samples.get(subject_id, {})),
-                "wearable_connections": wearable_connections,
-                "huawei": _rights_value(huawei.device_payload())
-                if huawei is not None and hasattr(huawei, "device_payload")
-                else None,
-                "emotibit": _rights_value(
-                    {
-                        "simulated": getattr(emotibit, "simulated", None),
-                        "connected": getattr(emotibit, "connected", None),
-                        "streaming": getattr(emotibit, "streaming", None),
-                        "snapshots": getattr(emotibit, "snapshots", []),
-                        "ppg": getattr(emotibit, "ppg", []),
-                        "eda": getattr(emotibit, "eda", []),
-                        "heart_rate": getattr(emotibit, "heart_rate", []),
-                        "stress": getattr(emotibit, "stress", []),
-                        "current_values": getattr(emotibit, "current_values", {}),
-                    }
-                )
-                if emotibit is not None
-                else None,
-                "terra_users": [
-                    _rights_value(self._terra_users[terra_id].to_dict())
-                    for terra_id in sorted(terra_ids)
-                ],
-                "terra_webhooks": _rights_value(
-                    {
-                        terra_id: self._terra_webhooks.get(terra_id, [])
-                        for terra_id in sorted(terra_ids)
-                    }
-                ),
-            }
+            providers: set[str] = set()
+            for summary in summaries:
+                providers.update(summary.providers)
+            artifact: dict[str, Any] = {"providers": sorted(providers), "counts": counts}
+            for part in parts:
+                artifact.update(part.export(subject_id))
             return {
                 "status": "completed",
                 "action_code": "device.data_exported",
@@ -1332,17 +1235,11 @@ class WearablesCompatibilityService:
             }
 
         if operation in {"erasure", "withdrawal", "restriction", "objection"}:
-            self._apple_adapters.pop(subject_id, None)
-            self._apple_devices.pop(subject_id, None)
-            self._apple_samples.pop(subject_id, None)
-            self._wearables.pop(subject_id, None)
-            self._huawei.pop(subject_id, None)
-            self._emotibit.pop(subject_id, None)
-            for session_id in apple_session_ids:
-                self._apple_sessions.pop(session_id, None)
-            for terra_id in terra_ids:
-                self._terra_users.pop(terra_id, None)
-                self._terra_webhooks.pop(terra_id, None)
+            provider_reconciliation_required = any(
+                summary.reconciliation_required for summary in summaries
+            )
+            for part in parts:
+                part.purge(subject_id)
             return {
                 "status": "delayed"
                 if provider_reconciliation_required
@@ -1363,6 +1260,207 @@ class WearablesCompatibilityService:
             "action_code": "device.operation_not_supported",
             "record_count": record_count,
         }
+
+    def _rights_parts(self) -> tuple[_RightsPart, ...]:
+        """Return each provider's rights answers in the order their fields appear."""
+        return (
+            _RightsPart(self._apple_subject_summary, self._apple_export, self._apple_purge),
+            _RightsPart(
+                self._wearable_subject_summary, self._wearable_export, self._wearable_purge
+            ),
+            _RightsPart(self._huawei_subject_summary, self._huawei_export, self._huawei_purge),
+            _RightsPart(
+                self._emotibit_subject_summary, self._emotibit_export, self._emotibit_purge
+            ),
+            _RightsPart(self._terra_subject_summary, self._terra_export, self._terra_purge),
+        )
+
+    def _apple_session_ids(self, subject_id: str) -> set[str]:
+        """Return the ids of the subject's watch sessions."""
+        return {
+            session_id
+            for session_id, record in self._apple_sessions.items()
+            if record.user_id == subject_id
+        }
+
+    def _apple_subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Count the subject's watch adapter, watches, sessions and HealthKit sample groups.
+
+        A real watch or an open adapter means a provider-side link the purge cannot reach.
+        """
+        return SubjectSummary(
+            providers=frozenset({"APPLE"})
+            if subject_id in self._apple_adapters or subject_id in self._apple_devices
+            else frozenset(),
+            counts={
+                "apple_adapters": int(subject_id in self._apple_adapters),
+                "apple_devices": len(self._apple_devices.get(subject_id, [])),
+                "apple_sessions": len(self._apple_session_ids(subject_id)),
+                "apple_sample_groups": sum(
+                    len(samples) for samples in self._apple_samples.get(subject_id, {}).values()
+                ),
+            },
+            reconciliation_required=subject_id in self._apple_adapters
+            or any(
+                not getattr(record, "simulated", False)
+                for record in self._apple_devices.get(subject_id, [])
+            ),
+        )
+
+    def _apple_export(self, subject_id: str) -> dict[str, Any]:
+        """Export the subject's watches, sessions and pushed samples without credentials."""
+        return {
+            "apple_devices": [
+                _rights_value(record.to_dict())
+                for record in self._apple_devices.get(subject_id, [])
+                if hasattr(record, "to_dict")
+            ],
+            "apple_sessions": [
+                _rights_value(self._apple_sessions[session_id].to_dict())
+                for session_id in sorted(self._apple_session_ids(subject_id))
+                if hasattr(self._apple_sessions[session_id], "to_dict")
+            ],
+            "apple_samples": _rights_value(self._apple_samples.get(subject_id, {})),
+        }
+
+    def _apple_purge(self, subject_id: str) -> None:
+        """Drop the subject's watch adapter, watches, samples and sessions."""
+        session_ids = self._apple_session_ids(subject_id)
+        self._apple_adapters.pop(subject_id, None)
+        self._apple_devices.pop(subject_id, None)
+        self._apple_samples.pop(subject_id, None)
+        for session_id in session_ids:
+            self._apple_sessions.pop(session_id, None)
+
+    def _wearable_subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Count the subject's Garmin and WHOOP connections; a real one needs reconciliation."""
+        records = self._wearables.get(subject_id, {}).values()
+        return SubjectSummary(
+            providers=frozenset(record.provider for record in records),
+            counts={"wearable_connections": len(self._wearables.get(subject_id, {}))},
+            reconciliation_required=any(
+                not getattr(record, "simulated", False) for record in records
+            ),
+        )
+
+    def _wearable_export(self, subject_id: str) -> dict[str, Any]:
+        """Export the subject's Garmin and WHOOP connection metadata, never a client or token."""
+        return {
+            "wearable_connections": [
+                {
+                    "provider": record.provider,
+                    "simulated": record.simulated,
+                    "auth_state": record.auth_state,
+                    "connected_at": _iso(record.connected_at),
+                }
+                for record in self._wearables.get(subject_id, {}).values()
+                if all(
+                    hasattr(record, field_name)
+                    for field_name in ("provider", "simulated", "auth_state", "connected_at")
+                )
+            ]
+        }
+
+    def _wearable_purge(self, subject_id: str) -> None:
+        """Drop the subject's Garmin and WHOOP connections."""
+        self._wearables.pop(subject_id, None)
+
+    def _huawei_subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Count the subject's Huawei connection; a real one needs reconciliation."""
+        record = self._huawei.get(subject_id)
+        return SubjectSummary(
+            providers=frozenset({"HUAWEI"}) if subject_id in self._huawei else frozenset(),
+            counts={"huawei_connections": int(subject_id in self._huawei)},
+            reconciliation_required=record is not None and not getattr(record, "simulated", False),
+        )
+
+    def _huawei_export(self, subject_id: str) -> dict[str, Any]:
+        """Export the subject's Huawei device payload without credentials."""
+        huawei = self._huawei.get(subject_id)
+        return {
+            "huawei": _rights_value(huawei.device_payload())
+            if huawei is not None and hasattr(huawei, "device_payload")
+            else None
+        }
+
+    def _huawei_purge(self, subject_id: str) -> None:
+        """Drop the subject's Huawei connection."""
+        self._huawei.pop(subject_id, None)
+
+    def _emotibit_subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Count the subject's simulated EmotiBit, which never needs reconciliation."""
+        return SubjectSummary(
+            providers=frozenset({"EMOTIBIT"}) if subject_id in self._emotibit else frozenset(),
+            counts={"emotibit_connections": int(subject_id in self._emotibit)},
+            reconciliation_required=False,
+        )
+
+    def _emotibit_export(self, subject_id: str) -> dict[str, Any]:
+        """Export the subject's EmotiBit state and generated buffers."""
+        emotibit = self._emotibit.get(subject_id)
+        return {
+            "emotibit": _rights_value(
+                {
+                    "simulated": getattr(emotibit, "simulated", None),
+                    "connected": getattr(emotibit, "connected", None),
+                    "streaming": getattr(emotibit, "streaming", None),
+                    "snapshots": getattr(emotibit, "snapshots", []),
+                    "ppg": getattr(emotibit, "ppg", []),
+                    "eda": getattr(emotibit, "eda", []),
+                    "heart_rate": getattr(emotibit, "heart_rate", []),
+                    "stress": getattr(emotibit, "stress", []),
+                    "current_values": getattr(emotibit, "current_values", {}),
+                }
+            )
+            if emotibit is not None
+            else None
+        }
+
+    def _emotibit_purge(self, subject_id: str) -> None:
+        """Drop the subject's EmotiBit connection and its buffers."""
+        self._emotibit.pop(subject_id, None)
+
+    def _terra_ids_of(self, subject_id: str) -> set[str]:
+        """Return the Terra user ids whose connection belongs to the subject."""
+        return {
+            terra_id
+            for terra_id, record in self._terra_users.items()
+            if record.reference_id == subject_id
+        }
+
+    def _terra_subject_summary(self, subject_id: str) -> SubjectSummary:
+        """Count the subject's Terra connections and retained webhook events."""
+        terra_ids = self._terra_ids_of(subject_id)
+        return SubjectSummary(
+            providers=frozenset(self._terra_users[terra_id].provider for terra_id in terra_ids),
+            counts={
+                "terra_connections": len(terra_ids),
+                "terra_webhook_events": sum(
+                    len(self._terra_webhooks.get(terra_id, [])) for terra_id in terra_ids
+                ),
+            },
+            reconciliation_required=any(
+                not self._terra_users[terra_id].simulated for terra_id in terra_ids
+            ),
+        )
+
+    def _terra_export(self, subject_id: str) -> dict[str, Any]:
+        """Export the subject's Terra connections and retained webhook events."""
+        terra_ids = sorted(self._terra_ids_of(subject_id))
+        return {
+            "terra_users": [
+                _rights_value(self._terra_users[terra_id].to_dict()) for terra_id in terra_ids
+            ],
+            "terra_webhooks": _rights_value(
+                {terra_id: self._terra_webhooks.get(terra_id, []) for terra_id in terra_ids}
+            ),
+        }
+
+    def _terra_purge(self, subject_id: str) -> None:
+        """Drop the subject's Terra connections and their retained webhook events."""
+        for terra_id in self._terra_ids_of(subject_id):
+            self._terra_users.pop(terra_id, None)
+            self._terra_webhooks.pop(terra_id, None)
 
     def terra_sleep(
         self, caller_id: str, user_id: str, start_date: date, end_date: date | None = None
@@ -1553,11 +1651,19 @@ class WearablesCompatibilityService:
         they are connected-device records, not readings. Simulated providers generate their
         values from a seed and hold none of a person's.
         """
+        return self._apple_forget_readings(user_id) + self._terra_forget_readings(user_id)
+
+    def _apple_forget_readings(self, user_id: str) -> int:
+        """Drop the subject's pushed HealthKit samples and watch sessions; return how many went."""
         forgotten = sum(len(group) for group in self._apple_samples.pop(user_id, {}).values())
         sessions = [sid for sid, item in self._apple_sessions.items() if item.user_id == user_id]
         for sid in sessions:
             del self._apple_sessions[sid]
-        forgotten += len(sessions)
+        return forgotten + len(sessions)
+
+    def _terra_forget_readings(self, user_id: str) -> int:
+        """Drop the retained webhook events of the subject's Terra connections; return how many."""
+        forgotten = 0
         for terra_id, record in self._terra_users.items():
             if record.reference_id == user_id:
                 forgotten += len(self._terra_webhooks.pop(terra_id, []))

@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
 
 PROVIDER_REQUIREMENTS = {
@@ -27,3 +29,17 @@ PROVIDER_REQUIREMENTS = {
 def unavailable(provider: str, operation: str) -> ProviderIntegrationUnavailable:
     """Build the refusal for a provider operation that has no real integration."""
     return ProviderIntegrationUnavailable(provider, operation, PROVIDER_REQUIREMENTS[provider])
+
+
+@dataclass(frozen=True)
+class SubjectSummary:
+    """What one provider holds for one subject, as a privacy rights request needs it.
+
+    ``counts`` names each kind of record the provider holds and how many there are.
+    ``reconciliation_required`` is true when a purge here cannot reach a link the
+    provider itself still holds, such as a real watch or a real cloud connection.
+    """
+
+    providers: frozenset[str]
+    counts: dict[str, int]
+    reconciliation_required: bool
