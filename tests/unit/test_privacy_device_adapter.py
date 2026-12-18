@@ -26,7 +26,7 @@ def _seed(service: WearablesCompatibilityService, subject: str) -> None:
     state["_apple_devices"][subject] = [SimpleNamespace(device_id="private-device-id")]
     state["_apple_sessions"][f"session-{subject}"] = SimpleNamespace(user_id=subject)
     state["_apple_samples"][subject] = {"heart_rate": [{"value": 72.0}]}
-    state["_wearables"][subject] = {
+    vars(service.garmin_whoop)["_records"][subject] = {
         "GARMIN": SimpleNamespace(provider="GARMIN", access_token="garmin-secret")
     }
     vars(service.huawei)["_records"][subject] = SimpleNamespace(access_token="huawei-secret")

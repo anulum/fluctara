@@ -102,7 +102,7 @@ class TestClassifierBoundaries:
         self, service: WearablesCompatibilityService, level: int, expected: str
     ) -> None:
         """Stress levels map to their category at each boundary."""
-        assert service._stress_category(level) == expected
+        assert service.garmin_whoop._stress_category(level) == expected
 
     @pytest.mark.parametrize(
         ("score", "expected"),
@@ -119,20 +119,20 @@ class TestClassifierBoundaries:
         self, service: WearablesCompatibilityService, score: float, expected: str
     ) -> None:
         """Recovery scores map to their status at each boundary."""
-        assert service._recovery_status(score) == expected
+        assert service.garmin_whoop._recovery_status(score) == expected
 
     @pytest.mark.parametrize("score", [90.0, 67.0, 50.0, 34.0, 10.0, 0.0])
     def test_readiness_recommendation_never_empty(
         self, service: WearablesCompatibilityService, score: float
     ) -> None:
         """Every score has a recommendation."""
-        assert service._readiness_recommendation(score)
+        assert service.garmin_whoop._readiness_recommendation(score)
 
     def test_readiness_recommendation_low_branch(
         self, service: WearablesCompatibilityService
     ) -> None:
         """A low score recommends rest."""
-        assert "rest" in service._readiness_recommendation(10.0).lower()
+        assert "rest" in service.garmin_whoop._readiness_recommendation(10.0).lower()
 
 
 class TestProviderAndDateGuards:
@@ -146,27 +146,27 @@ class TestProviderAndDateGuards:
 
     def test_new_wearable_client_supported(self, service: WearablesCompatibilityService) -> None:
         """Each supported provider selects its actual cloud-client implementation."""
-        assert isinstance(service._new_wearable_client("garmin"), GarminClient)
-        assert isinstance(service._new_wearable_client("whoop"), WhoopCloudClient)
+        assert isinstance(service.garmin_whoop._new_client("garmin"), GarminClient)
+        assert isinstance(service.garmin_whoop._new_client("whoop"), WhoopCloudClient)
 
     def test_new_wearable_client_unsupported_raises(
         self, service: WearablesCompatibilityService
     ) -> None:
         """An unknown provider client raises."""
         with pytest.raises(ValueError, match="Unsupported wearable provider"):
-            service._new_wearable_client("bogus")
+            service.garmin_whoop._new_client("bogus")
 
     def test_wearable_scope_string_and_list(self, service: WearablesCompatibilityService) -> None:
         """Provider scopes are available as a string and a list."""
-        assert "sleep_data" in service._wearable_scope_string("garmin")
-        assert "read:recovery" in service._wearable_scope_list("whoop")
+        assert "sleep_data" in service.garmin_whoop._scope_string("garmin")
+        assert "read:recovery" in service.garmin_whoop._scope_list("whoop")
 
     def test_wearable_scope_string_unsupported_raises(
         self, service: WearablesCompatibilityService
     ) -> None:
         """Scopes for an unknown provider raise."""
         with pytest.raises(ValueError, match="Unsupported wearable provider"):
-            service._wearable_scope_string("bogus")
+            service.garmin_whoop._scope_string("bogus")
 
     def test_terra_dates_single_day(self, service: WearablesCompatibilityService) -> None:
         """No end date gives the start day alone."""
