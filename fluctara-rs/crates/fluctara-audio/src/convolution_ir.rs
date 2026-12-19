@@ -18,6 +18,15 @@
 //! (`field_recording = false`); archival third-party impulse responses are never
 //! fabricated or misattributed.
 
+mod mirrored;
+
+pub(crate) use mirrored::convolve_mirrored;
+#[cfg(test)]
+pub(crate) use mirrored::{
+    FFT_CONVOLUTION_MIN_LEN, FFT_CONVOLUTION_MIN_TAPS, convolve_direct_mirrored,
+    convolve_overlap_save_mirrored,
+};
+
 use std::f64::consts::{PI, TAU};
 use std::mem::size_of;
 use std::sync::Arc;
