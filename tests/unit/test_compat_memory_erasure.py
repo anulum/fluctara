@@ -148,6 +148,18 @@ def _detect_stateful_globals(path: Path) -> list[str]:
             names = [t.id for t in node.targets if isinstance(t, ast.Name)]
             val = ast.unparse(node.value)
         for name in names:
+            # Export names such as "ThetaGammaCouplingService" are metadata.
+            # Keep checking expressions, containers and every other binding.
+            if (
+                name == "__all__"
+                and isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Tuple)
+                and all(
+                    isinstance(item, ast.Constant) and isinstance(item.value, str)
+                    for item in node.value.elts
+                )
+            ):
+                continue
             if not name.startswith("_") or name.isupper() or name in skip_names:
                 continue
             combo = f"{ann} {val}"
@@ -156,6 +168,19 @@ def _detect_stateful_globals(path: Path) -> list[str]:
             if any(m in combo for m in state_markers):
                 found.append(name)
     return found
+
+
+def test_export_names_do_not_hide_runtime_state(tmp_path: Path) -> None:
+    """Separate literal export metadata from a service or a mutable export list."""
+    source = tmp_path / "routes.py"
+    source.write_text(
+        '__all__ = ("ExampleService", "ExampleStore")\n_service = ExampleService()\n',
+        encoding="utf-8",
+    )
+    assert _detect_stateful_globals(source) == ["_service"]
+    for expression in ('["ExampleService"]', "(ExampleService(),)", '("ExampleStore", [])'):
+        source.write_text(f"__all__ = {expression}\n", encoding="utf-8")
+        assert _detect_stateful_globals(source) == ["__all__"]
 
 
 def test_every_declared_compat_eraser_resolves_and_is_unique() -> None:

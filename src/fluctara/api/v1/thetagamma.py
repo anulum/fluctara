@@ -49,7 +49,7 @@ from fluctara.protocols.theta_gamma_sessions import (
     get_coupling_info,
 )
 
-__all__ = [
+__all__ = (
     "ATTENTION_PROTOCOL",
     "CREATIVITY_PROTOCOL",
     "CognitiveProtocol",
@@ -88,7 +88,7 @@ __all__ = [
     "start_theta_gamma_session",
     "theta_gamma_router",
     "theta_gamma_service",
-]
+)
 
 
 theta_gamma_service = ThetaGammaCouplingService()
