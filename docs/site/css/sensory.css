@@ -3511,3 +3511,169 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Keep pathway controls adjacent to the anatomy at every viewport width. */
+.atlas-trace {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--sensory-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.atlas-trace :is(select, button) {
+  font: 600 12px/1.25 var(--sensory-mono);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  padding: 7px 9px;
+  min-height: 36px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.atlas-trace select { margin-right: auto; }
+.trace-caption { font: 500 12px var(--sensory-mono); color: var(--text-secondary); }
+.atlas-trace:has(+ .svg-stage [data-blocked="yes"]) .trace-caption { color: var(--state-refused); }
+.trace-phase[data-phase="0"] { --phase: var(--dir-measure); }
+.trace-phase[data-phase="1"] { --phase: var(--dir-loop); }
+.trace-phase[data-phase="2"] { --phase: var(--dir-act); }
+.trace-phase::before { content: '→ '; color: var(--phase); }
+.trace-phase[data-phase="0"]::before { content: '● '; }
+.trace-phase[data-phase="2"]::before { content: '◆ '; }
+.atlas-trace .trace-phase[aria-pressed="true"] {
+  color: var(--phase);
+  border-color: var(--phase);
+  background: color-mix(in srgb, var(--phase) 12%, var(--bg-card));
+}
+.atlas-trace :is(select, button):hover { border-color: var(--text-primary); }
+
+.svg-stage {
+  background-image:
+    radial-gradient(ellipse at 50% 30%, var(--dir-measure-soft), transparent 54%),
+    linear-gradient(to right, var(--anatomy-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--anatomy-grid) 1px, transparent 1px);
+  background-size: auto, 40px 40px, 40px 40px;
+}
+
+.surface-relief { pointer-events: none; opacity: .82; }
+.body-svg.loop-on .surface-relief { opacity: .54; }
+.body-svg .anatomy-relief { stroke: #a9f5ff; opacity: .42; }
+.body-svg .cv-lungs { fill: #21d4d480; stroke: #87fff0; }
+.body-svg .cv-heart { fill: #ed4c69; stroke: #ffacaa; }
+.body-svg .nerv-cns { fill: #a090ff88; stroke: #d3c6ff; }
+.body-svg .nerv-vagus { stroke: #ffce77; }
+.body-svg .cv-arteries { stroke: #ff7684; }
+.body-svg .site-marker.in-loop .callout-line { stroke-width: 1.6; }
+.body-svg .lt { opacity: .72; stroke-width: 2.4; }
+.body-svg .lt.is-active { opacity: 1; stroke-width: 3.1; }
+.body-svg .pk-0 { stroke: var(--bg-primary); stroke-width: 1; }
+.body-svg .ln-title { font-size: 11px; }
+.body-svg .ln-sub { font-size: 9.5px; }
+.body-svg[data-phase="1"] .ln-box { stroke-width: 3; }
+.body-svg[data-blocked="yes"] .lt[data-stage="2"] {
+  stroke: var(--state-refused);
+  stroke-dasharray: 2 9;
+  opacity: .42;
+  marker-end: none;
+}
+
+@media (max-width: 640px) {
+  .sensory-main .stage-card { display: flex; flex-direction: column; }
+  .stage-card > :is(.figure-bar, .figure-readout, .stage-head) { order: 1; }
+  .stage-card > .stage-legend { order: 2; }
+  .sensory-main .sensory-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: start;
+    scroll-snap-type: x proximity;
+  }
+  .sensory-toolbar .tool-group { flex: none; flex-wrap: nowrap; scroll-snap-align: start; }
+  .sensory-main .sensory-lede { font-size: 13px; line-height: 1.4; }
+  .sensory-main .honesty-strip { gap: 3px 10px; font-size: 12px; line-height: 1.4; }
+  .atlas-trace { padding: 7px; gap: 5px; }
+  .atlas-trace :is(select, button) { min-height: 40px; flex: auto; font-size: 11px; padding: 5px; }
+  .atlas-trace .trace-play { order: -1; }
+  .atlas-trace select { order: -2; flex-basis: 55%; }
+  .trace-caption { font-size: 11px; }
+}
+
+.atlas-trace .atlas-framing { margin-right: 0; }
+.body-svg:is([data-frame="head"], [data-frame="chest"]) :is(.callout-line, .callout-label, .callout-status) {
+  display: none;
+}
+.body-svg:is([data-frame="head"], [data-frame="chest"]) {
+  max-height: 72vh;
+  overflow: hidden;
+}
+.atlas-trace [hidden] { display: none; }
+.step-tab:disabled, #loop-play-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+/* Local volumetric view. Keep the atlas available through context loss. */
+.sensory-volume {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  color: #e5f6fa;
+  border: 1px solid #2b4c58;
+  background: #091720;
+  font: 500 13px/1.45 system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.sensory-volume > div:not(.volume-scene) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px;
+}
+
+.sensory-volume :is(select, button) {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  font: inherit;
+  color: #b5f4ff;
+  border: 1px solid #376472;
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: #10252e;
+  cursor: pointer;
+}
+
+.sensory-volume label {
+  display: flex;
+  align-items: center;
+  flex: 1 1 175px;
+  gap: 10px;
+  padding-inline: 4px;
+}
+
+.sensory-volume input { min-width: 0; flex: 1; accent-color: #67dce7; }
+.sensory-volume :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
+.sensory-volume > p { color: #aac7cf; margin: 0; padding: 0 14px 12px; font-size: 12px; }
+.volume-scene {
+  position: relative;
+  height: clamp(410px, 64vh, 710px);
+  background:
+    radial-gradient(ellipse at 50% 35%, #18415b70, transparent 66%),
+    linear-gradient(#5398ba10 1px, transparent 1px),
+    linear-gradient(90deg, #5398ba10 1px, transparent 1px),
+    #040e17;
+  background-size: auto, 30px 30px, 30px 30px, auto;
+}
+.volume-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.volume-scene canvas:last-child { touch-action: none; cursor: grab; }
+.volume-scene canvas:last-child:active { cursor: grabbing; }
+.atlas-trace .volume-toggle { color: var(--dir-measure); border-color: var(--dir-measure); }
+.svg-stage:has(.sensory-volume) .body-svg,
+.stage-card:has(.sensory-volume) :is(.atlas-framing, .figure-bar, .figure-readout, .anatomy-layer-bar, #overlay-toggle-btn) {
+  display: none;
+}
+.volume-error { color: var(--state-refused); }

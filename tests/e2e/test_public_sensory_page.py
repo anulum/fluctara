@@ -1765,3 +1765,106 @@ def test_eeg_montage_narrow_negative_control_without_420px_rule(
             )
         finally:
             ctx.close()
+
+
+def test_on_figure_pathway_controls_and_refusal(public_page: Page, public_site_url: str) -> None:
+    """Trace the shipped mobile diagram with manual stepping and blocked preview output."""
+
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, width=390, height=844
+    )
+    try:
+        stage = page.locator("#body-svg")
+        assert stage.locator(".surface-relief").count() == 2
+        assert stage.evaluate("svg => svg.getBoundingClientRect().top") < 680
+        framing = page.get_by_label("Anatomical detail")
+        for crop, expected in (("head", "130 25 200 155"), ("chest", "100 126 260 234")):
+            framing.select_option(crop)
+            assert stage.get_attribute("viewBox") == expected
+        selector = page.get_by_label("Trace a feedback loop")
+        for loop in LOOP_SPECS:
+            selector.select_option(loop.id)
+            assert framing.is_hidden()
+            assert stage.get_attribute("viewBox") == "0 14 460 730"
+            assert stage.locator(".ln-box").evaluate(
+                "node => { const r = node.getBoundingClientRect(); "
+                "return r.left >= 0 && r.right <= innerWidth; }"
+            )
+            assert stage.get_attribute("data-frame") == "body"
+            assert page.locator(f"#loop-{loop.id}").get_attribute("aria-pressed") == "true"
+            for index, description in enumerate(loop.steps):
+                step = page.locator(f'.trace-phase[data-phase="{index}"]')
+                step.click()
+                assert step.get_attribute("aria-pressed") == "true"
+                assert page.locator("#stepper-text").text_content() == description
+                assert stage.get_attribute("data-phase") == str(index)
+                assert page.locator(".pk-dot").count() == 0
+        selector.select_option("")
+        assert page.locator("#loop-layer").inner_html() == ""
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        assert stage.get_attribute("data-blocked") == "yes"
+        assert page.locator(".trace-caption").inner_text() == "Output blocked"
+        assert page.locator(".trace-play").is_hidden()
+        assert page.locator("#loop-play-btn").is_disabled()
+        assert page.locator(".pk-dot").count() == 0
+        for route in ("theta-gamma", "server-macro", "rsa-01hz"):
+            selector.select_option(route)
+            assert stage.get_attribute("data-blocked") == "yes"
+            assert stage.get_attribute("data-phase") == "1"
+            assert page.locator("#loop-play-btn").is_disabled()
+            assert page.locator(".trace-phase:visible, .pk-dot").count() == 0
+        assert " + " in (page.locator('.trace-phase[data-phase="2"]').text_content() or "")
+        selector.select_option("breath-pacer")
+        assert stage.get_attribute("data-blocked") == "no"
+        assert page.locator("#loop-play-btn").is_enabled()
+        assert " + " in page.locator('.trace-phase[data-phase="0"]').inner_text()
+        selector.select_option("sws-plas")
+        assert stage.get_attribute("data-blocked") == "yes"
+        page.locator("#mode-site-btn").click()
+        assert stage.get_attribute("data-blocked") == "no"
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()
+
+
+def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site_url: str) -> None:
+    """Render the volume, rotate projected sites and retain selection after GPU loss."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        scene = page.locator(".volume-scene")
+        assert scene.count() == 0
+        page.locator(".volume-toggle").click()
+        scene.wait_for()
+        sites = page.get_by_label("Inspect sensory site")
+        assert sites.locator("option").count() == 19
+        sites.select_option("chest-ecg")
+        page.get_by_label("Volume layers").select_option("neural")
+        page.get_by_label("Volume framing").select_option("torso")
+        overlay = scene.locator("canvas").last
+        overlay.scroll_into_view_if_needed()
+        page.wait_for_function("document.querySelector('.volume-scene canvas').width !== 300")
+        original = overlay.evaluate("node => node.toDataURL()")
+        overlay.press("ArrowRight")
+        page.wait_for_function(
+            "src => document.querySelector('.volume-scene canvas:last-child').toDataURL() !== src",
+            arg=original,
+        )
+        assert scene.evaluate("e => e.getBoundingClientRect().right <= innerWidth")
+        scene.locator("canvas").first.evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
+        )
+        page.locator(".volume-error").wait_for()
+        assert page.locator("#body-svg").is_visible()
+        assert page.locator('.site-marker[data-site-id="chest-ecg"]').first.evaluate(
+            "e => e.classList.contains('is-selected')"
+        )
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()

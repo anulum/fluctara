@@ -423,6 +423,9 @@
       window.cancelAnimationFrame(loopRuntime.rafId);
     }
     loopRuntime.rafId = null;
+    if (loopRuntime.nodeBox) {
+      loopRuntime.nodeBox.classList.remove('flash');
+    }
     loopRuntime.timeouts.forEach(function (tid) {
       window.clearTimeout(tid);
     });
@@ -449,6 +452,30 @@
     return parts.join(' ');
   }
 
+  var narrowStage = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
+  if (narrowStage && narrowStage.addEventListener) {
+    narrowStage.addEventListener('change', renderLoopOverlay);
+  }
+
+  // Dock the controller beside the knee on narrow screens. Only the ports move,
+  // so the sensor and actuator anchors still follow the selected figure.
+  function dockController(route) {
+    var left = route.node[0] < 0;
+    var x = left ? 10 : 300;
+    var y = route.node[1] + 22;
+    var segments = route.segments.map(function (segment) {
+      if (segment.branch_from) {
+        return segment;
+      }
+      var points = segment.pts.slice();
+      var inbound = segment.stage === 0;
+      var outer = inbound === left;
+      points[inbound ? points.length - 1 : 0] = [x + (outer ? 57 : 93), y - 4];
+      return Object.assign({}, segment, { pts: points });
+    });
+    return { node: [x, y, route.node[2], route.node[3]], segments: segments };
+  }
+
   function resolveRouteState(loopId) {
     var chor = snapshot.loop_choreography;
     if (!chor || !chor.loops || !chor.loops[loopId]) {
@@ -466,7 +493,8 @@
     if (!propMap) {
       return null;
     }
-    return propMap[state.view] || propMap.front || null;
+    var route = propMap[state.view] || propMap.front || null;
+    return route && narrowStage && narrowStage.matches ? dockController(route) : route;
   }
 
   function resolveRhythm(loopId) {
@@ -497,8 +525,175 @@
     return p;
   }
 
+  // Keep the trace on the figure when the inspector is below the mobile viewport.
+  var volume = null;
+
+  function syncVolume() {
+    if (!volume) return;
+    var loop = loopById[state.activeLoopId];
+    var members = loop ? [loop.from, loop.to, loop.secondary_from, loop.secondary_to] : [];
+    var blocked = Boolean(loop && resolveSimRefusal());
+    volume.update({
+      selected: state.selectedId,
+      sites: snapshot.interfaces.filter(function (item) {
+        return matchesFilters(item) || members.indexOf(item.id) >= 0;
+      }).map(function (item) {
+        return {
+          id: item.id,
+          label: item.short_label,
+          output: item.direction === 'acts',
+          route: members.indexOf(item.id) >= 0,
+          refused: liveStatusFor(item.id) === 'refused',
+        };
+      }),
+      controller: loop && loop.decision_title,
+      phase: blocked ? 1 : state.loopStep,
+      blocked: blocked,
+      playing: state.loopPlaying && !blocked,
+      reduced: state.reducedMotion,
+      back: state.view === 'back',
+      scale: state.scaleX,
+      bpm: state.labSim ? state.labSim.breathBpm : 6,
+    });
+  }
+
+  function mountVolumeSwitch(bar) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'volume-toggle';
+    button.textContent = '3D volume';
+    button.setAttribute('aria-pressed', 'false');
+    var status = document.createElement('span');
+    status.className = 'volume-error';
+    status.setAttribute('role', 'status');
+    status.hidden = true;
+    function close(unavailable) {
+      if (volume) volume.dispose();
+      volume = null;
+      button.textContent = '3D volume';
+      button.setAttribute('aria-pressed', 'false');
+      status.textContent = unavailable ? '3D unavailable. The 2D atlas is active.' : '';
+      status.hidden = !unavailable;
+    }
+    button.addEventListener('click', async function () {
+      if (volume) {
+        close(false);
+        return;
+      }
+      button.disabled = true;
+      status.hidden = true;
+      try {
+        var module = await import('./sensory-volume.js');
+        volume = module.mountVolume(bodySvg.parentNode, function (id) {
+          selectSite(id, false);
+        }, function () { close(true); });
+        button.textContent = '2D atlas';
+        button.setAttribute('aria-pressed', 'true');
+        syncVolume();
+      } catch {
+        close(true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    bar.appendChild(button);
+    bar.appendChild(status);
+  }
+
+  var trace = null;
+  function mountTrace() {
+    if (!bodySvg || !bodySvg.parentNode) {
+      return;
+    }
+    var bar = document.createElement('div');
+    bar.className = 'atlas-trace';
+    mountVolumeSwitch(bar);
+    var selector = document.createElement('select');
+    selector.setAttribute('aria-label', 'Trace a feedback loop');
+    selector.id = 'atlas-pathway';
+    var empty = document.createElement('option');
+    empty.value = '';
+    empty.textContent = 'Explore pathways';
+    selector.appendChild(empty);
+    snapshot.loops.forEach(function (loop) {
+      var option = document.createElement('option');
+      option.value = loop.id;
+      option.textContent = loop.name;
+      selector.appendChild(option);
+    });
+    selector.addEventListener('change', function () {
+      if (selector.value) {
+        activateLoop(selector.value, 0, true);
+      } else {
+        clearActiveLoop();
+      }
+    });
+    bar.appendChild(selector);
+    var caption = document.createElement('span');
+    caption.className = 'trace-caption';
+    bar.appendChild(caption);
+    var steps = ['Measure', 'Decide', 'Act'].map(function (label, index) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'trace-phase';
+      button.setAttribute('data-phase', index);
+      button.addEventListener('click', function () {
+        activateLoop(state.activeLoopId, index, false);
+      });
+      bar.appendChild(button);
+      return { button: button, label: label };
+    });
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'trace-play';
+    play.addEventListener('click', function () {
+      loopPlayBtn.click();
+    });
+    bar.appendChild(play);
+    bodySvg.parentNode.parentNode.insertBefore(bar, bodySvg.parentNode);
+    trace = { selector: selector, steps: steps, caption: caption, play: play };
+    syncTrace();
+  }
+
+  function syncTrace() {
+    syncVolume();
+    if (!trace) {
+      return;
+    }
+    var loop = loopById[state.activeLoopId];
+    var blocked = Boolean(loop && resolveSimRefusal());
+    var phase = blocked ? 1 : state.loopStep;
+    bodySvg.setAttribute('data-phase', loop ? String(phase) : 'none');
+    bodySvg.setAttribute('data-blocked', blocked ? 'yes' : 'no');
+    trace.selector.value = state.activeLoopId || '';
+    trace.caption.hidden = Boolean(loop && !blocked);
+    trace.caption.textContent = blocked ? 'Output blocked' : 'Illustrative signal flow';
+    trace.play.hidden = !loop || blocked || state.reducedMotion;
+    trace.play.textContent = state.loopPlaying ? 'Pause' : 'Play';
+    trace.play.setAttribute('aria-label', state.loopPlaying ? 'Pause pathway' : 'Play pathway');
+    if (!loop) {
+      trace.steps.forEach(function (step) { step.button.hidden = true; });
+      return;
+    }
+    function endpoints(first, companion) {
+      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
+    }
+    var labels = [
+      endpoints(loop.from, loop.secondary_from),
+      loop.decision_title,
+      endpoints(loop.to, loop.secondary_to),
+    ];
+    trace.steps.forEach(function (step, index) {
+      step.button.hidden = blocked;
+      step.button.textContent = labels[index];
+      step.button.setAttribute('aria-label', step.label + ' · ' + labels[index]);
+      step.button.setAttribute('aria-pressed', phase === index ? 'true' : 'false');
+    });
+  }
+
   function applyStageHighlight(stageIdx) {
     state.loopStep = stageIdx;
+    syncTrace();
     loopRuntime.segDoms.forEach(function (entry) {
       var active =
         (entry.seg.stage === 0 && (stageIdx === 0 || stageIdx === 1)) ||
@@ -562,7 +757,7 @@
     var kindCls =
       kind === 'secondary' ? 'pk-sec' : kind === 'act' ? 'pk-act' : 'pk-meas';
     var g = svgEl('g', { class: 'pk ' + kindCls });
-    var radii = [4.2, 3.2, 2.3, 1.5];
+    var radii = [5, 3.6, 2.6, 1.7];
     var dots = [];
     for (var i = 0; i < radii.length; i += 1) {
       var dot = svgEl('circle', {
@@ -669,12 +864,21 @@
   }
 
   function resolveSimRefusal() {
-    var sim = state.labSim;
-    if (!sim || !sim.enabled || !state.activeLoopId) {
-      return null;
-    }
+    var scenario = state.surface === 'app' && snapshot.live_scenarios[state.scenario];
     var loop = loopById[state.activeLoopId];
     if (!loop) {
+      return null;
+    }
+    if (scenario && scenario.refused) {
+      var refused = [loop.from, loop.to, loop.secondary_from, loop.secondary_to].find(function (id) {
+        return id && Object.prototype.hasOwnProperty.call(scenario.refused, id);
+      });
+      if (refused) {
+        return scenario.refused[refused];
+      }
+    }
+    var sim = state.labSim;
+    if (!sim || !sim.enabled) {
       return null;
     }
     var simCfg = snapshot.lab && snapshot.lab.loop_simulator ? snapshot.lab.loop_simulator : null;
@@ -829,6 +1033,7 @@
     loopRuntime.measSeg = null;
     loopRuntime.actSegs = [];
 
+    syncTrace();
     var isLoopActive = Boolean(state.activeLoopId);
     if (bodySvg) {
       if (bodySvg.classList) {
@@ -852,6 +1057,11 @@
       return;
     }
 
+    var simRefusal = resolveSimRefusal();
+    if (simRefusal) {
+      state.loopStep = 1;
+      stopAutoStep();
+    }
     var step = state.loopStep;
     routeState.segments.forEach(function (seg) {
       var d = pointsToPathD(seg.pts);
@@ -884,7 +1094,6 @@
     var boxW = node[2];
     var boxH = node[3];
     var nodeGroup = svgEl('g', { class: 'loop-node', 'data-loop-id': state.activeLoopId });
-    var simRefusal = resolveSimRefusal();
     var boxEl = svgEl('rect', {
       class: 'ln-box' + (simRefusal ? ' is-refused' : step === 1 ? ' is-active' : ''),
       x: bx,
@@ -1259,17 +1468,18 @@
       clearLoopBtn.hidden = !active;
     }
     if (active) {
+      var simRefusalText = resolveSimRefusal();
       document.querySelectorAll('.step-tab').forEach(function (tb) {
+        tb.disabled = Boolean(simRefusalText);
         tb.setAttribute(
           'aria-pressed',
           Number(tb.getAttribute('data-step')) === state.loopStep ? 'true' : 'false'
         );
       });
       if (stepperTextEl) {
-        stepperTextEl.textContent = active.steps[state.loopStep];
+        stepperTextEl.textContent = simRefusalText ? 'Decision gate closed. Output stopped.' : active.steps[state.loopStep];
       }
       if (stepperGateEl) {
-        var simRefusalText = resolveSimRefusal();
         stepperGateEl.textContent = simRefusalText || active.gate;
       }
       var rhythmEl = ensureStepperRhythmEl();
@@ -1278,7 +1488,8 @@
         rhythmEl.textContent = rhythm && rhythm.caption ? rhythm.caption : '';
       }
       if (loopPlayBtn) {
-        var playing = Boolean(state.loopPlaying && !state.reducedMotion);
+        loopPlayBtn.disabled = Boolean(simRefusalText);
+        var playing = Boolean(state.loopPlaying && !state.reducedMotion && !simRefusalText);
         loopPlayBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
         loopPlayBtn.textContent = playing ? 'Pause' : 'Play';
       }
@@ -1649,7 +1860,7 @@
 
   document.querySelectorAll('.step-tab').forEach(function (tab) {
     tab.addEventListener('click', function () {
-      if (!state.activeLoopId) {
+      if (!state.activeLoopId || resolveSimRefusal()) {
         return;
       }
       activateLoop(state.activeLoopId, Number(tab.getAttribute('data-step')), false);
@@ -1677,6 +1888,7 @@
       loopPlayBtn.setAttribute('aria-pressed', 'true');
       loopPlayBtn.textContent = 'Pause';
       startLoopAnimation(state.activeLoopId);
+      syncTrace();
     });
   }
 
@@ -1814,6 +2026,7 @@
     },
   });
 
+  mountTrace();
   syncMotionUI();
   syncAll();
 })();

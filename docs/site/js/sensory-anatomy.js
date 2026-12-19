@@ -437,13 +437,59 @@
 
   var mobileMedia = window.matchMedia ? window.matchMedia('(max-width: 640px)') : null;
 
+  var framing = null;
+  var crops = { head: '130 25 200 155', chest: '100 126 260 234' };
+
+  function mountFraming() {
+    var bar = document.querySelector('.atlas-trace');
+    if (!bar) {
+      return;
+    }
+    framing = el('select', 'atlas-framing');
+    framing.setAttribute('aria-label', 'Anatomical detail');
+    ['Full body', 'Head', 'Chest'].forEach(function (label, index) {
+      var option = el('option', '', label);
+      option.value = ['body', 'head', 'chest'][index];
+      framing.appendChild(option);
+    });
+    bar.appendChild(framing);
+    framing.addEventListener('change', syncResponsiveViewBox);
+    // If keyboard focus leaves the crop, restore the full map before drawing its focus ring.
+    bodySvg.addEventListener('focusin', function (event) {
+      if (!crops[framing.value] || !event.target.querySelector) {
+        return;
+      }
+      var hit = event.target.querySelector('.marker-hit');
+      if (hit) {
+        var frame = bodySvg.viewBox.baseVal;
+        var y = Number(hit.getAttribute('cy'));
+        var x = Number(hit.getAttribute('cx'));
+        if (y < frame.y || y > frame.y + frame.height || x < frame.x || x > frame.x + frame.width) {
+          framing.value = 'body';
+          syncResponsiveViewBox();
+        }
+      }
+    });
+  }
+
   function syncResponsiveViewBox() {
     if (!bodySvg) {
       return;
     }
     var loopOn = bodySvg.getAttribute('data-loop-active') === '1';
-    var isCompact = Boolean(mobileMedia && mobileMedia.matches) && !loopOn;
-    bodySvg.setAttribute('viewBox', isCompact ? '24 22 412 714' : '-166 0 792 760');
+    if (framing) {
+      framing.hidden = loopOn;
+      if (loopOn) {
+        framing.value = 'body';
+      }
+      bodySvg.setAttribute('data-frame', framing.value);
+      if (crops[framing.value]) {
+        bodySvg.setAttribute('viewBox', crops[framing.value]);
+        return;
+      }
+    }
+    var compactFrame = loopOn ? '0 14 460 730' : '24 22 412 714';
+    bodySvg.setAttribute('viewBox', mobileMedia && mobileMedia.matches ? compactFrame : '-166 0 792 760');
   }
 
   document.querySelectorAll('.fig-btn').forEach(function (btn) {
@@ -535,6 +581,29 @@
     },
   });
 
+  // The same outline and frame transform clip the relief for all eighteen poses.
+  function mountRelief() {
+    if (!bodySvg || !bodySil || !viewFrontEl || !viewBackEl) {
+      return;
+    }
+    var clip = svgEl('clipPath', { id: 'surface-outline' });
+    clip.appendChild(svgEl('use', { href: '#body-sil' }));
+    bodySil.parentNode.appendChild(clip);
+    [viewFrontEl, viewBackEl].forEach(function (view) {
+      var relief = svgEl('image', {
+        href: '../assets/sensory-relief.svg',
+        width: 460,
+        height: 760,
+        'clip-path': 'url(#surface-outline)',
+        'aria-hidden': 'true',
+        class: 'surface-relief',
+      });
+      view.insertBefore(relief, view.querySelector('[data-internal="1"]'));
+    });
+  }
+
+  mountRelief();
+  mountFraming();
   loadStoredPreference();
   applyFigure();
   renderPhysiologyAndAlts();
