@@ -234,6 +234,7 @@ def test_conformance_and_edge_sync_stdout_mode_non_suite_rejection_and_module_ma
 
     with monkeypatch.context() as isolated:
         isolated.delitem(sys.modules, "fluctara.cli", raising=False)
+        isolated.delitem(sys.modules, "fluctara.cli.__main__", raising=False)
         isolated.setattr(sys, "argv", ["fluctara"])
         with pytest.raises(SystemExit) as exc_info:
             runpy.run_module("fluctara.cli", run_name="__main__")
