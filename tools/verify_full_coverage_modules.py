@@ -235,7 +235,7 @@ FULL_COVERAGE_GROUPS: Final[tuple[tuple[str, ...], ...]] = (
     ("src/fluctara/audio/routing_measurement.py",),
     ("src/fluctara/ops/audio_routing_probe.py",),
     ("src/fluctara/mail/bootstrap.py",),
-    ("src/fluctara/privacy/rights.py",),
+    ("src/fluctara/privacy/rights.py", "src/fluctara/privacy/_rights_*.py"),
     ("src/fluctara/privacy/adapters.py", "src/fluctara/billing/resource_queue.py"),
     ("src/fluctara/devices/catalog.py", "src/fluctara/devices/orchestrator.py"),
     (
