@@ -278,6 +278,12 @@ fluctara ops mail-intake-once \
   --readiness-report /var/backups/fluctara/evidence/mail-readiness.json
 ```
 
+Regenerate older reports with `ops mail-readiness` before polling. The report must record
+the same IMAP host and port as the polling process. The defaults are `mail.webhouse.sk`
+and `993`. For another endpoint, set `FLUCTARA_IMAP_HOST` and `FLUCTARA_IMAP_PORT`
+in the polling environment and pass the matching `--imap-host` and `--imap-port`
+to the readiness probe. A report alone cannot redirect mailbox credentials.
+
 Inbound mail creates review events, bounce suppressions, and hash-only metadata. It never auto-executes support, billing, privacy, or security actions.
 
 ### ops audio-routing-inventory

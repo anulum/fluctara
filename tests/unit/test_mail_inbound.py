@@ -76,6 +76,8 @@ def _write_readiness_report(path: Path, *, deployment_safe: bool = True) -> None
                 "deployment_safe": deployment_safe,
                 "dns_tls_ready": True,
                 "real_send_ready": False,
+                "imap_host": "mail.webhouse.sk",
+                "imap_port": 993,
                 "checks": [],
             }
         ),

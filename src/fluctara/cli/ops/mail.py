@@ -164,6 +164,8 @@ def handle_mail_intake_once(args: argparse.Namespace) -> int:
     intake = build_imap_intake(
         IMAPIntakeConfig(
             enabled=True,
+            host=os.environ.get("FLUCTARA_IMAP_HOST", "mail.webhouse.sk"),
+            port=int(os.environ.get("FLUCTARA_IMAP_PORT", "993")),
             mailbox_role=args.role,
             username_env=f"FLUCTARA_IMAP_{role_env}_USERNAME",
             password_env=f"FLUCTARA_IMAP_{role_env}_PASSWORD",

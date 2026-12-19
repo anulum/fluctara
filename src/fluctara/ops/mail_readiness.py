@@ -117,6 +117,8 @@ class MailReadinessReport:
     checks: tuple[MailReadinessCheck, ...]
     dns_tls_ready: bool
     real_send_ready: bool
+    imap_host: str | None = None
+    imap_port: int | None = None
 
     @property
     def deployment_safe(self) -> bool:
@@ -130,6 +132,8 @@ class MailReadinessReport:
             "deployment_safe": self.deployment_safe,
             "dns_tls_ready": self.dns_tls_ready,
             "real_send_ready": self.real_send_ready,
+            "imap_host": self.imap_host,
+            "imap_port": self.imap_port,
             "checks": [
                 {
                     "name": check.name,
@@ -267,6 +271,8 @@ def run_webhouse_mail_readiness(
         checks=checks,
         dns_tls_ready=dns_tls_ready,
         real_send_ready=real_send_ready,
+        imap_host=config.imap_host,
+        imap_port=config.imap_port,
     )
 
 

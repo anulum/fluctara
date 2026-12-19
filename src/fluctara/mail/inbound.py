@@ -451,8 +451,23 @@ def _require_readiness_report(config: IMAPIntakeConfig) -> None:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RuntimeError("mail readiness report is unreadable") from exc
-    if not bool(payload.get("deployment_safe")) or not bool(payload.get("dns_tls_ready")):
+    if (
+        not isinstance(payload, dict)
+        or payload.get("deployment_safe") is not True
+        or payload.get("dns_tls_ready") is not True
+    ):
         raise RuntimeError("mail readiness report does not permit IMAP polling")
+    _require_imap_endpoint(payload, config)
+
+
+def _require_imap_endpoint(payload: dict[str, object], config: IMAPIntakeConfig) -> None:
+    """Require the probed endpoint to match the operator's credential destination."""
+    host = payload.get("imap_host")
+    port = payload.get("imap_port")
+    if not isinstance(host, str) or not host.strip() or host != config.host:
+        raise RuntimeError("mail readiness report must verify the configured IMAP host")
+    if type(port) is not int or not 1 <= port <= 65535 or port != config.port:
+        raise RuntimeError("mail readiness report must verify the configured IMAP port")
 
 
 def _uidvalidity(mailbox: imaplib.IMAP4) -> str:
