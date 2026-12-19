@@ -225,15 +225,19 @@ jobs:
         # The release binary, verified against the SHA-256 that the v2.16.1 release's
         # checksums.sha256 lists for hadolint-linux-x86_64.
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hadolint" \
+          mkdir -p "$RUNNER_TEMP/hadolint-bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hadolint-bin/hadolint" \
             https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
-          echo "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  $RUNNER_TEMP/hadolint" \
+          echo "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  $RUNNER_TEMP/hadolint-bin/hadolint" \
             | sha256sum -c -
-          chmod 0755 "$RUNNER_TEMP/hadolint"
-      - name: Lint the Dockerfile
-        # Every finding fails, down to the informational level; the Dockerfile fixes
-        # findings instead of ignoring rules.
-        run: '"$RUNNER_TEMP/hadolint" --failure-threshold info Dockerfile'
+          chmod 0755 "$RUNNER_TEMP/hadolint-bin/hadolint"
+          echo "$RUNNER_TEMP/hadolint-bin" >> "$GITHUB_PATH"
+
+      - name: Lint every tracked Dockerfile
+        run: bash tools/lint_dockerfiles.sh
+
+      - name: Check Dockerfile discovery and failure threshold
+        run: bash tools/test_dockerfile_lint.sh
 
   spelling:
     runs-on: ubuntu-26.04

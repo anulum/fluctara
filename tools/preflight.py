@@ -84,6 +84,8 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ("CI command parity", [_PY, "tools/audit_ci_command_parity.py"], ROOT),
     ("CI environment contract", [_PY, "tools/ci_environment_gate.py"], ROOT),
     ("actionlint", ["actionlint"], ROOT),
+    ("Dockerfile lint", ["bash", "tools/lint_dockerfiles.sh"], ROOT),
+    ("Dockerfile lint controls", ["bash", "tools/test_dockerfile_lint.sh"], ROOT),
     ("environment alignment", [_PY, "tools/check_environment_alignment.py"], ROOT),
     ("evidence contract", [_PY, "tools/check_evidence_contract.py"], ROOT),
     ("ruff check", [_PY, "-m", "ruff", "check", *LINT_PATHS], ROOT),

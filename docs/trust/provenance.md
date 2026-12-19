@@ -32,7 +32,7 @@
 | Toolchain pins: `maturin==1.12.6`, `mypy==1.20.1`, `bandit==1.9.4`, ruff lockstep | `pyproject.toml`, `.pre-commit-config.yaml` |
 | Dependency auditing in CI: `pip-audit`, `cargo audit`, `bandit` medium+ gate | `ci.yml` |
 | Secret scan on every push: gitleaks v8.30.1 (pinned revision, Go checksum database) over the whole history, a planted-secret negative control; staged changes scanned by the tracked pre-commit hook | `ci-security.yml`, `.gitleaks.toml`, `.pre-commit-config.yaml` |
-| Release-pinned linters verified at their published digest: hadolint 2.16.1 (Dockerfile) and typos 1.53.0 (spelling, with the same release frozen in the pre-commit hook) | `ci-static-analysis.yml`, `.pre-commit-config.yaml`, `.typos.toml` |
+| Release-pinned linters verified at their published digest: hadolint 2.16.1 (all tracked Dockerfiles, including the development container) and typos 1.53.0 (spelling, with the same release frozen in the pre-commit hook) | `ci-static-analysis.yml`, `.pre-commit-config.yaml`, `.typos.toml` |
 | Fleet Tier-0 rule: any digest/CVE/version pin is verified at source before landing, with a `Verified:` commit trailer | commit discipline + local hook |
 
 ## Policy for the first release (activates then, not before)
