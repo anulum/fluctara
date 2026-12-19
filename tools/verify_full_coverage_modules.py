@@ -316,6 +316,7 @@ FULL_COVERAGE_GROUPS: Final[tuple[tuple[str, ...], ...]] = (
         "src/fluctara/cosmic/ephemeris_data.py",
         "src/fluctara/cosmic/astrology.py",
         "src/fluctara/cosmic/realtime.py",
+        "src/fluctara/cosmic/_realtime_weather.py",
         "src/fluctara/cosmic/transits.py",
         "src/fluctara/api/v1/cgp.py",
         "src/fluctara/api/v1/cosmic.py",
