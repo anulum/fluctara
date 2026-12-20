@@ -2806,8 +2806,17 @@ def test_directory_to_atlas_round_trip(public_page: Page, public_site_url: str) 
         assert routes.locator("option", has_text="This site").count() == 2
         assert routes.input_value() == ""
         routes.select_option("sws-plas")
+        page.get_by_label("Reference anatomy").select_option("male")
+        region = page.get_by_label("Atlas region")
+        region.select_option("chest")
         preview.locator('[data-preview-site="head-imu"]').click()
         assert picker.input_value() == "head-imu"
+        assert region.input_value() == "selected"
+        page.locator('[aria-label="Left camera view"][aria-pressed="true"]').wait_for()
+        assert (
+            page.get_by_label("Cut depth from the front").get_attribute("aria-valuetext")
+            == "Full view"
+        )
         assert routes.input_value() == "sws-plas"
         assert routes.locator("option", has_text="This site").count() == 0
         preview.get_by_role("button", name="Back to device").click()

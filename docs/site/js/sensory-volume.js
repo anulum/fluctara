@@ -972,9 +972,29 @@ export function mountVolume(root, select, fallback) {
 	reset.onclick = home;
 	layer.onchange = framing.onchange = refresh;
 	section.oninput = interact;
-	siteList.onchange = () => {
+	// Only an explicit catalogue jump can change the angle. Preserve a clear
+	// sightline and keep the original pose if none of the four presets works.
+	function revealMarker(id) {
+		focusSite(id);
+		if (!atlas) return;
+		const point = atlas.anchor(id);
+		const cut = sectionPlane(Number(section.value));
+		if (!atlas.behindSkin(orientation(), cut, false)?.(point)) return;
+		for (const yaw of [0, Math.PI / 2, 3 * Math.PI / 2, Math.PI]) {
+			const camera = [Math.cos(yaw), Math.sin(yaw), 0, 1];
+			if (!atlas.behindSkin(camera, cut, false)?.(point)) {
+				angle = yaw;
+				tilt = 0;
+				return;
+			}
+		}
+	}
+	function focusSite(id) {
 		framing.value = 'full';
-		if (atlas && !atlas.select(siteList.value)) closeAtlas();
+		if (atlas && !atlas.select(id)) closeAtlas();
+	}
+	siteList.onchange = () => {
+		focusSite(siteList.value);
 		select(siteList.value);
 		refresh();
 	};
@@ -1090,8 +1110,11 @@ export function mountVolume(root, select, fallback) {
 			);
 			// Every supported route reaches the head. Avoid cropping an active endpoint.
 			framing.options[3].disabled = Boolean(next.controller);
+			const request = next.focusRequest;
+			const focus = request && request !== model?.focusRequest && request.siteId === next.selected;
 			model = next;
 			if (resetPose) home();
+			if (focus) revealMarker(request.siteId);
 			refresh();
 		},
 		dispose() {

@@ -540,6 +540,7 @@
     var blocked = Boolean(loop && resolveSimRefusal());
     volume.update({
       selected: state.selectedId,
+      focusRequest: preview && preview.focusRequest,
       sites: snapshot.interfaces.filter(function (item) {
         return matchesFilters(item) || members.indexOf(item.id) >= 0;
       }).map(function (item) {
@@ -1752,6 +1753,7 @@
     var direction = matchesDirection(byId[id]) ? state.dirFilter : 'all';
     var status = state.statusFilter === preview.publicStatus ? state.statusFilter : 'all';
     setMapFilters(direction, status);
+    preview.focusRequest = { siteId: id };
     selectSite(id, false);
   }
 
