@@ -58,10 +58,15 @@ def coach_v3_record(
     }
     with score_write(user_id, True), _LOCK:
         total = _append_bounded(_v3_sessions_by_user, user_id, entry)
-        has_fingerprint = (
-            sum("evs_score" in s for s in _v3_sessions_by_user[user_id])
-            >= _MIN_SESSIONS_FOR_FINGERPRINT
-        )
+        # Withdrawal keeps session settings but strips scores. Newest first
+        # normally finds enough scored sessions without scanning all history.
+        scored = 0
+        for session in reversed(_v3_sessions_by_user[user_id]):
+            if "evs_score" in session:
+                scored += 1
+                if scored >= _MIN_SESSIONS_FOR_FINGERPRINT:
+                    break
+        has_fingerprint = scored >= _MIN_SESSIONS_FOR_FINGERPRINT
     return {
         "status": "recorded",
         "total_sessions": total,

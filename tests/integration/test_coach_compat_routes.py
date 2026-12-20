@@ -24,6 +24,13 @@ from fastapi.testclient import TestClient
 
 import fluctara.api.v1.coachcompat as coach_module
 import fluctara.api.v1.coachcompat.state as coach_state
+from fluctara.api.v1.coachcompat.models import (
+    EffectivenessRating,
+    SessionRecordRequest,
+    V3RecordSessionRequest,
+)
+from fluctara.api.v1.coachcompat.v2_routes import coach_v2_rate_session, coach_v2_record_session
+from fluctara.api.v1.coachcompat.v3_routes import coach_v3_record
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -975,45 +982,86 @@ class TestStoreBounds:
         """The per-account limit is 10 000 records."""
         assert coach_state.MAX_RECORDS_PER_ACCOUNT == 10_000
 
-    def test_v2_sessions_keep_the_most_recent(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Past the limit the oldest v2 sessions are dropped."""
-        monkeypatch.setattr(coach_state, "MAX_RECORDS_PER_ACCOUNT", 3)
-        totals = [
-            client.post(
-                "/api/v2/coach/session/record", json=_v2_session(frequency_hz=float(hz))
-            ).json()["total_sessions"]
-            for hz in range(1, 6)
-        ]
-        assert totals == [1, 2, 3, 3, 3]
-        kept = [s["frequency_hz"] for s in coach_module._sessions_by_user[USER]]
-        assert kept == [3.0, 4.0, 5.0]
-
-    def test_ratings_keep_the_most_recent(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Past the limit the oldest ratings are dropped."""
-        monkeypatch.setattr(coach_state, "MAX_RECORDS_PER_ACCOUNT", 2)
-        for rating in (1, 2, 3, 4):
-            client.post(
-                "/api/v2/coach/session/rate",
-                json={"goal_or_protocol": "focus", "rating": rating},
+    def test_v2_sessions_keep_the_most_recent(self, client: TestClient) -> None:
+        """The full v2 store drops the two oldest sessions in insertion order."""
+        limit = coach_state.MAX_RECORDS_PER_ACCOUNT
+        for hz in (1.0, 2.0):
+            coach_v2_record_session(
+                SessionRecordRequest.model_validate(_v2_session(frequency_hz=hz)), caller=USER
             )
-        assert [r["rating"] for r in coach_module._ratings_by_user[USER]] == [3, 4]
-
-    def test_v3_sessions_keep_the_most_recent(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Past the limit the oldest v3 sessions are dropped."""
-        monkeypatch.setattr(coach_state, "MAX_RECORDS_PER_ACCOUNT", 3)
-        for evs in (10.0, 20.0, 30.0, 40.0):
-            total = client.post("/api/v3/coach/record", json=_v3_session(evs_score=evs)).json()[
+        sample = SessionRecordRequest.model_validate(_v2_session(frequency_hz=3.0))
+        for _ in range(limit - 3):
+            coach_v2_record_session(sample, caller=USER)
+        totals = [
+            client.post("/api/v2/coach/session/record", json=_v2_session(frequency_hz=hz)).json()[
                 "total_sessions"
             ]
-        assert total == 3
+            for hz in (4.0, 5.0, 6.0)
+        ]
+        assert totals == [limit, limit, limit]
+        kept = [s["frequency_hz"] for s in coach_module._sessions_by_user[USER]]
+        assert kept == [3.0] * (limit - 3) + [4.0, 5.0, 6.0]
+
+    def test_ratings_keep_the_most_recent(self, client: TestClient) -> None:
+        """An account keeps the newest ratings even when every rating has the same goal."""
+        limit = coach_state.MAX_RECORDS_PER_ACCOUNT
+        ratings = [
+            EffectivenessRating.model_validate({"goal_or_protocol": "focus", "rating": value})
+            for value in range(1, 6)
+        ]
+        for rating in ratings[:2]:
+            coach_v2_rate_session(rating, caller=USER)
+        for _ in range(limit - 2):
+            coach_v2_rate_session(ratings[2], caller=USER)
+        for value in (4, 5):
+            response = client.post(
+                "/api/v2/coach/session/rate",
+                json={"goal_or_protocol": "focus", "rating": value},
+            )
+            assert response.status_code == 200, response.text
+        kept = [r["rating"] for r in coach_module._ratings_by_user[USER]]
+        assert kept == [3] * (limit - 2) + [4, 5]
+
+    def test_v3_sessions_keep_the_most_recent(self, client: TestClient) -> None:
+        """The v3 limit evicts the oldest scores and preserves the fingerprint."""
+        limit = coach_state.MAX_RECORDS_PER_ACCOUNT
+        first = V3RecordSessionRequest.model_validate(_v3_session(evs_score=10.0))
+        coach_v3_record(first, user_id=USER)
+        sample = V3RecordSessionRequest.model_validate(_v3_session(evs_score=20.0))
+        for _ in range(limit - 2):
+            coach_v3_record(sample, user_id=USER)
+        for evs in (30.0, 40.0):
+            response = client.post("/api/v3/coach/record", json=_v3_session(evs_score=evs))
+            assert response.status_code == 200, response.text
+            assert response.json()["total_sessions"] == limit
+            assert response.json()["has_fingerprint"] is True
         kept = [s["evs_score"] for s in coach_module._v3_sessions_by_user[USER]]
-        assert kept == [20.0, 30.0, 40.0]
+        assert kept == [20.0] * (limit - 2) + [30.0, 40.0]
+
+    def test_fingerprint_needs_five_new_scores_after_withdrawal(
+        self, client: TestClient, grant_biometrics: Callable[[str], None]
+    ) -> None:
+        """Retained session settings do not count towards fingerprint readiness."""
+        record = "/api/v3/coach/record"
+        for _ in range(5):
+            response = client.post(record, json=_v3_session())
+            assert response.status_code == 200, response.text
+        assert response.json()["has_fingerprint"] is True
+        withdrawn = client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC")
+        assert withdrawn.json()["withdrawn"] is True
+        assert client.post(record, json=_v3_session()).status_code == 403
+        grant_biometrics(USER)
+        state = client.get("/api/v3/coach/state").json()
+        assert state["total_sessions"] == 5
+        assert state["has_fingerprint"] is False
+        assert "evs_score" not in state["last_session"]
+        for count in range(1, 6):
+            response = client.post(record, json=_v3_session(evs_score=0.0))
+            assert response.status_code == 200, response.text
+            body = response.json()
+            assert body["total_sessions"] == 5 + count
+            assert body["has_fingerprint"] is (count == 5)
+            assert client.get("/api/v3/coach/state").json()["has_fingerprint"] is (count == 5)
 
 
 class TestStoredFieldBounds:
