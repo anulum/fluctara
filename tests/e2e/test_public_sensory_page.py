@@ -1852,13 +1852,21 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         page.get_by_label("Volume framing").select_option("torso")
         overlay = scene.locator("canvas").last
         overlay.scroll_into_view_if_needed()
-        page.wait_for_function("document.querySelector('.volume-scene canvas').width !== 300")
-        original = overlay.evaluate("node => node.toDataURL()")
+
+        # Read the rendered overlay directly. String polling can require unsafe-eval.
+        def rendered_sites() -> str:
+            return overlay.evaluate("""async canvas => {
+                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                const pixels = canvas.getContext('2d').getImageData(
+                    0, 0, canvas.width, canvas.height
+                ).data;
+                if (!pixels.some((v, i) => i % 4 === 3 && v)) throw Error('Empty site overlay');
+                return canvas.toDataURL();
+            }""")
+
+        original = rendered_sites()
         overlay.press("ArrowRight")
-        page.wait_for_function(
-            "src => document.querySelector('.volume-scene canvas:last-child').toDataURL() !== src",
-            arg=original,
-        )
+        assert rendered_sites() != original
         assert scene.evaluate("e => e.getBoundingClientRect().right <= innerWidth")
         scene.locator("canvas").first.evaluate(
             "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
