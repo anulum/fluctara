@@ -8,6 +8,8 @@
 """Protect the web and offline editions against divergent content."""
 
 import re
+import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -35,3 +37,24 @@ def test_public_edition(name: str) -> None:
     if " download=" in source:
         assert f'href="./offline/{name}.txt" download=' in html
         assert assets[Path(ROUTE) / "offline" / f"{name}.txt"] == source
+
+
+def test_public_build_and_drift(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise the publishing CLI on a new tree, a clean build and a stale script."""
+    from tools import public_atlas_site
+
+    argv = ["public_atlas_site", "--site", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    runpy.run_path(public_atlas_site.__file__, run_name="__main__")
+    argv.append("--check")
+    public_atlas_site.main()
+    script = tmp_path / "js/atlas-body.js"
+    assert script.read_bytes() == (PUBLIC / "js/atlas-body.js").read_bytes()
+    script.write_text("// stale", encoding="utf-8")
+    with pytest.raises(SystemExit) as status:
+        public_atlas_site.main()
+    assert status.value.code == 2
+    assert script.read_text(encoding="utf-8") == "// stale"
+    argv.pop()
+    public_atlas_site.main()
+    assert script.read_bytes() == (PUBLIC / "js/atlas-body.js").read_bytes()

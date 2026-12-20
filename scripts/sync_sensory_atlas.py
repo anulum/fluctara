@@ -17,12 +17,12 @@ import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING or not __package__:
+if TYPE_CHECKING or __package__:
+    from scripts.build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
+    from scripts.build_sensory_review import MARKER, ROUTE, shared_theme, viewer
+else:
     from build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
     from build_sensory_review import MARKER, ROUTE, shared_theme, viewer
-else:
-    from .build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
-    from .build_sensory_review import MARKER, ROUTE, shared_theme, viewer
 
 
 def apply_theme(page: str, theme: str) -> str:

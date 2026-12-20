@@ -8,6 +8,7 @@
 """Exercise the offline release builder with the real web atlas and a second export."""
 
 import hashlib
+import runpy
 import shutil
 import sys
 import zipfile
@@ -53,6 +54,7 @@ def test_atlas_release(
     [
         ('href="./validation.html"', 'href="./missing.html"', "Unknown offline link"),
         ('href="./validation.html"', 'href="./cohort.html"', "Disconnected navigation"),
+        ("<script>", "<script defer>", "Expected one inline script"),
         ("<script>", "<script> ", "Stale script policy"),
         ("<style>", "<style> ", "Stale style policy"),
         ("<body>", '<body><img src="/missing.png">', "Unexpected resource"),
@@ -72,3 +74,27 @@ def test_damaged_atlas(
     with pytest.raises(ValueError, match=message):
         main()
     assert not output.exists()
+
+
+def test_release_from_synchronised_devices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The CLI can compare a complete Devices export and reject ambiguous offline entry points."""
+    from scripts import build_sensory_atlas, sync_sensory_atlas
+
+    peer = tmp_path / "public/human-holonomic-atlas"
+    peer.mkdir(parents=True)
+    shutil.copytree(SITE, tmp_path / "standalone")
+    monkeypatch.setattr(sync_sensory_atlas, "SITE", tmp_path / "standalone")
+    monkeypatch.setattr(sys, "argv", ["sync_sensory_atlas", "--app", str(tmp_path)])
+    sync_sensory_atlas.main()
+    output = tmp_path / "paired.zip"
+    monkeypatch.setattr(sys, "argv", ["build_sensory_atlas", str(output), "--app-atlas", str(peer)])
+    runpy.run_path(build_sensory_atlas.__file__, run_name="__main__")
+    with zipfile.ZipFile(output) as archive:
+        assert archive.read("body.html") == (peer / "body.html").read_bytes()
+    source = tmp_path / "source"
+    shutil.copytree(SITE, source)
+    index = source / "index.html"
+    a = '<a href="./body.html">'
+    index.write_text(index.read_text(encoding="utf-8").replace(a, a + a), encoding="utf-8")
+    with pytest.raises(ValueError, match="Expected one atlas marker"):
+        build_sensory_atlas.build(source)

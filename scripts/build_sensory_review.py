@@ -49,15 +49,20 @@ def viewer() -> str:
 
 
 def main() -> None:
-    """Refresh the public site and optionally a companion app checkout."""
+    """Refresh the standalone review page and optionally a companion app checkout."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, help="Path to the fluctara-app checkout")
+    parser.add_argument("--check", action="store_true", help="Report stale viewers without writing")
     args = parser.parse_args()
     targets = [HERE / "atlas" / ROUTE.name]
     if args.app:
         targets.append(args.app / "public" / ROUTE)
     html = viewer()
     for target in targets:
+        if args.check:
+            if not target.is_file() or target.read_bytes() != html.encode("utf-8"):
+                parser.error(f"Stale review page {target}")
+            continue
         target.write_text(html, encoding="utf-8", newline="\n")
 
 

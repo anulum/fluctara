@@ -9,7 +9,9 @@
 
 import base64
 import gzip
+import hashlib
 import json
+import runpy
 import struct
 import sys
 from pathlib import Path
@@ -67,4 +69,61 @@ def test_unknown_mesh_is_rejected(tmp_path: Path) -> None:
     """Do not parse an unrecognised geometry payload."""
     (tmp_path / "sensory-female-data.js").write_bytes(b"unexpected")
     with pytest.raises(ValueError, match="Unrecognised reference mesh"):
+        rebuild((SITE / "body.html").read_text(encoding="utf-8"), tmp_path)
+
+
+def test_section_check_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use the deployed CLI and refuse a rehashed viewer with incompatible spacing."""
+    from scripts import build_sensory_sections as sections
+
+    monkeypatch.syspath_prepend(str(Path(sections.__file__).parent))
+    monkeypatch.setattr(sys, "argv", ["build_sensory_sections"])
+    runpy.run_path(sections.__file__, run_name="__main__")
+    current = (SITE / "body.html").read_text(encoding="utf-8")
+    script = current.split("<script>")[1].split("</script>")[0]
+    invalid = script.replace('"pix":0.45', '"pix":4.5')
+    source = tmp_path / "body.html"
+    source.write_text(
+        current.replace(script, invalid).replace(digest(script), digest(invalid)), encoding="utf-8"
+    )
+    monkeypatch.setattr(sections, "SITE", tmp_path)
+    with pytest.raises(SystemExit) as error:
+        sections.main()
+    assert error.value.code == 2
+    assert invalid in source.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="Missing section payload"):
+        rebuild(current.replace("const pack=", "const other="))
+
+
+@pytest.mark.parametrize("defect", ["trailing", "bounds", "empty"])
+def test_section_geometry_checks_after_source_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str
+) -> None:
+    """A revised mesh digest cannot mask invalid geometry in an otherwise real source."""
+    from scripts import build_sensory_sections as sections
+
+    mesh = "sensory-female-data.js"
+    source = (sections.MESHES / mesh).read_text(encoding="utf-8")
+    packed = source.split("export const packed = '")[1].split("'")[0]
+    raw = bytearray(gzip.decompress(base64.b64decode(packed)))
+    layers = json.loads(source.split("export const layers = ")[1].split(";")[0])
+    if defect == "trailing":
+        raw.extend(b"\0\0")
+        message = "Invalid reference layout"
+    else:
+        # Move the original heart either outside the transverse grid, or onto
+        # a single plane with no triangles crossing a section.
+        for i in range(layers[0]["vertices"]):
+            struct.pack_into(
+                "<h",
+                raw,
+                6 * i + (2 if defect == "empty" else 0),
+                0 if defect == "empty" else 16000,
+            )
+        message = "No sections for heart" if defect == "empty" else "Contour outside"
+    modified = base64.b64encode(gzip.compress(raw, mtime=0)).decode("ascii")
+    candidate = source.replace(packed, modified).encode("utf-8")
+    (tmp_path / mesh).write_bytes(candidate)
+    monkeypatch.setitem(sections.PINS, "female", hashlib.sha256(candidate).hexdigest())
+    with pytest.raises(ValueError, match=message):
         rebuild((SITE / "body.html").read_text(encoding="utf-8"), tmp_path)
