@@ -3202,3 +3202,50 @@ def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_feedback_columns_follow_rotation(public_page: Page, public_site_url: str) -> None:
+    """Check the actual controller and endpoint text bands on the canvas."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=1280,
+        height=800,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.locator("#atlas-pathway").select_option("rsa-01hz")
+        page.get_by_role("button", name="Expand 3D").click()
+        stage = page.get_by_role("dialog", name="Expanded anatomy")
+        for view in ("Left", "Back", "Right", "Front"):
+            stage.get_by_role("button", name=f"{view} camera view").click()
+            page.wait_for_function(
+                """() => {
+                    const canvas = document.querySelector(
+                        '.volume-stage .volume-scene canvas[tabindex]'
+                    );
+                    const {width, height} = canvas;
+                    if (width < 640) return false;
+                    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+                    // The pale names are distinct from the cyan and orange role headings.
+                    function rows(start, end) {
+                        let last = -20, count = 0;
+                        for (let y = 0; y < height; y++) {
+                            for (let x = Math.floor(start * width); x < end * width; x++) {
+                                const k = 4 * (y * width + x);
+                                if (pixels[k] < 220 || pixels[k+1] < 235 ||
+                                    pixels[k+2] < 240 || pixels[k+3] < 180) continue;
+                                if (y - last > 8) count++;
+                                last = y;
+                                break;
+                            }
+                        }
+                        return count;
+                    }
+                    return rows(.04, .39) === 1 && rows(.61, .99) === 3;
+                }"""
+            )
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

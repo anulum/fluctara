@@ -324,7 +324,7 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) 
 		ctx.fillRect(x - cell / 2 + 2, 4, cell - 4, 27);
 		ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
 		ctx.fillText(site.label, x, 18, cell - 10);
-		points.push({ x, y: 39, depth: 0, site });
+		points.push({ x, y: 39, depth: 0, site, outside: true });
 	});
 	ctx.restore();
 	return points;
@@ -399,9 +399,47 @@ function selectedLabel(ctx, points, id, width, height) {
 	ctx.restore();
 }
 
-function drawPaths(ctx, points, state, seconds, width, height) {
-	const ax = state.yawSide ? width - 48 : 48;
-	const ay = height * 0.68;
+// Label only on-screen landmarks with room for a separate annotation column.
+// Keep the height order of the sensors and reserve space for the off-screen strip.
+function routeLabels(ctx, route, points, width, height, blocked) {
+	if (width < 640) return;
+	const visible = route.filter(p => !p.outside);
+	const top = visible.length === route.length ? 30 : 78;
+	const gap = 50;
+	if (!visible.length || height < top + gap * (visible.length - 1) + 26) return;
+	ctx.save();
+	ctx.textAlign = 'left';
+	ctx.font = '600 14px system-ui';
+	const span = Math.max(150, ...visible.map(p => ctx.measureText(p.site.label).width));
+	const left = Math.min(width - span - 22, width / 2 + Math.max(135, height * 0.39));
+	let next = top;
+	visible.forEach(({ site, x, y, covered }, i) => {
+		const last = height - 26 - gap * (visible.length - i - 1);
+		const row = Math.min(last, Math.max(next, y));
+		next = row + gap;
+		if (left - x < 58 || points.some(p => p.x > left - 24 && Math.abs(p.y - row) < 31)) return;
+		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
+		ctx.strokeStyle = colour;
+		ctx.lineWidth = 1;
+		ctx.globalAlpha = 0.6;
+		ctx.beginPath();
+		ctx.moveTo(x + 11, y);
+		ctx.lineTo(left - 30, row);
+		ctx.lineTo(left - 10, row);
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		ctx.fillStyle = colour;
+		ctx.font = 'bold 11px monospace';
+		const role = site.output ? (blocked ? 'OUTPUT BLOCKED' : 'OUTPUT') : 'INPUT';
+		ctx.fillText(role + (covered ? ' · BEHIND SKIN' : ''), left, row - 9, span);
+		ctx.fillStyle = '#e4f3fa';
+		ctx.font = '600 14px system-ui';
+		ctx.fillText(site.label, left, row + 9);
+	});
+	ctx.restore();
+}
+
+function drawPaths(ctx, points, state, seconds, width, height, probing) {
 	const gate = state.blocked;
 	const input = '#63ebff',
 		output = '#ffb15d',
@@ -412,13 +450,32 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
 	if (state.controller) {
-		for (const { x, y, site } of points) {
-			if (!site.route) continue;
+		const route = points.filter(p => p.site.route).sort((a, b) => a.y - b.y);
+		const wide = width >= 560;
+		const half = wide ? 66 : 46;
+		const box = wide ? 30 : 19;
+		const cx = Math.max(half + 10, width / 2 - Math.max(220, height * 0.49));
+		// Stay on the same side through rotation. Search nearby rows if a
+		// projected marker would disappear under the controller.
+		const base = Math.round(height * (wide ? 0.54 : 0.69));
+		let cy = base;
+		for (let i = 0; i < 24; i++) {
+			const row = base + Math.ceil(i / 2) * (i % 2 ? 18 : -18);
+			if (row < box + 54 || row > height - box - 8) continue;
+			if (points.some(p => Math.abs(p.x - cx) < half + 12 && Math.abs(p.y - row) < box + 12)) continue;
+			cy = row;
+			break;
+		}
+		if (!probing) routeLabels(ctx, route, points, width, height, gate);
+		const arrows = [];
+		for (const [index, { x, y, site }] of route.entries()) {
 			const measure = !site.output;
 			const active = !gate && state.phase === (measure ? 0 : 2);
 			const colour = gate ? stop : measure ? input : output;
-			const bend = ax + (measure ? 0 : ax < width / 2 ? 25 : -25);
-			const port = ay + (measure ? -14 : 14);
+			const lane = index - (route.length - 1) / 2;
+			const ax = wide ? cx + half : cx + lane * 22;
+			const port = wide ? cy + lane * 15 : cy - box;
+			const bend = wide ? (x + ax) / 2 : ax;
 			ctx.beginPath();
 			ctx.moveTo(x, y);
 			ctx.bezierCurveTo(bend, y, bend, port, ax, port);
@@ -430,17 +487,25 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 			ctx.lineWidth = active ? 2.5 : 1.3;
 			ctx.stroke();
 			ctx.setLineDash([]);
-			// Orient the static arrow along the cubic tangent, even in reduced motion.
-			if (!gate) {
-				const a = 0.38,
-					b = 1 - a;
+			// Use the same cubic for drawing, motion and arrow placement.
+			const position = a => {
+				const b = 1 - a;
+				return [
+					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
+					y + (port - y) * a * a * (3 - 2 * a),
+				];
+			};
+			if (!gate) for (const a of [0.38, 0.55, 0.24, 0.7]) {
+				const [px, py] = position(a);
+				if (Math.abs(px - cx) < half + 10 && Math.abs(py - cy) < box + 10) continue;
+				if (points.some(p => Math.hypot(p.x - px, p.y - py) < 18)) continue;
+				if (arrows.some(p => Math.hypot(p.x - px, p.y - py) < 18)) continue;
+				arrows.push({ x: px, y: py });
+				const b = 1 - a;
 				const dx = (bend - x) * b * b + (ax - bend) * a * a;
 				const dy = 2 * (port - y) * a * b;
 				ctx.save();
-				ctx.translate(
-					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
-					y + (port - y) * a * a * (3 - 2 * a),
-				);
+				ctx.translate(px, py);
 				ctx.rotate(Math.atan2(dy, dx) + (measure ? 0 : Math.PI));
 				ctx.beginPath();
 				ctx.moveTo(7, 0);
@@ -454,30 +519,28 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 				ctx.stroke();
 				ctx.fill();
 				ctx.restore();
+				break;
 			}
 			if (active && state.playing && !state.reduced) {
 				const progress = seconds % 1;
-				const a = measure ? progress : 1 - progress,
-					b = 1 - a;
+				const [px, py] = position(measure ? progress : 1 - progress);
 				ctx.beginPath();
-				ctx.arc(
-					x * b * b * b + 3 * b * a * bend + ax * a * a * a,
-					y + (port - y) * a * a * (3 - 2 * a),
-					4,
-					0,
-					2 * Math.PI,
-				);
+				ctx.arc(px, py, 4, 0, Math.PI * 2);
 				ctx.fillStyle = '#fff';
 				ctx.fill();
 			}
 		}
+		const accent = gate ? stop : '#afccff';
 		ctx.fillStyle = '#0a1923';
-		ctx.fillRect(ax - 44, ay - 14, 88, 28);
-		ctx.strokeStyle = gate ? stop : '#beee89';
+		ctx.fillRect(cx - half, cy - box, half * 2, box * 2);
+		ctx.strokeStyle = state.phase === 1 || gate ? accent : '#507385';
 		ctx.lineWidth = state.phase === 1 ? 2 : 1;
-		ctx.strokeRect(ax - 44, ay - 14, 88, 28);
-		ctx.fillStyle = ctx.strokeStyle;
-		ctx.fillText(gate ? 'GATED' : state.controller, ax, ay, 82);
+		ctx.strokeRect(cx - half, cy - box, half * 2, box * 2);
+		ctx.fillStyle = accent;
+		if (wide) ctx.fillText(gate ? 'OUTPUT BLOCKED' : 'CONTROLLER', cx, cy - 10);
+		ctx.font = wide ? '600 14px system-ui' : 'bold 11px monospace';
+		ctx.fillStyle = gate ? stop : '#e4f3fa';
+		ctx.fillText(gate && !wide ? 'GATED' : state.controller, cx, cy + (wide ? 10 : 0), half * 2 - 8);
 	}
 	for (const { x, y, site, depth, covered } of points) {
 		const colour = site.refused ? stop : site.output ? output : input;
@@ -949,7 +1012,7 @@ export function mountVolume(root, select, fallback) {
 		);
 		separateMarkers(ctx, points, model.selected, width, height);
 		if (!atlas?.regional)
-			drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
+			drawPaths(ctx, points, model, time, width, height, atlas?.probing());
 		if (!model.controller && !atlas?.probing())
 			selectedLabel(ctx, points, model.selected, width, height);
 		atlas?.inspect(ctx, width, height);
