@@ -7,9 +7,8 @@
 # Fluctara — Streamed ZIP archive tests
 """Archives streamed by :mod:`fluctara.audio.zip_stream` are exact, deterministic ZIP files.
 
-Real ZIP64 archives need more than 4 GiB of data; the ZIP64 tests lower the module's
-thresholds so small entries take the same code paths, while the field markers readers
-look for stay at their real values.
+ZIP64 tests stream real zero-filled entries to sparse files so the standard reader
+checks every byte without materializing several GiB on disk.
 """
 
 from __future__ import annotations
@@ -17,11 +16,11 @@ from __future__ import annotations
 import io
 import struct
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 
-from fluctara.audio import zip_stream
 from fluctara.audio.zip_stream import ArchiveEntry, ArchiveEntryError, StoredZipStream
 
 _PAYLOADS = [b"", b"x", bytes(range(256)) * 4, b"\x00\xff" * 35_000]
@@ -84,31 +83,78 @@ def test_empty_archive_is_valid() -> None:
     assert _read(_archive([])) == {}
 
 
-def test_large_sizes_offsets_and_counts_use_zip64_records(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Sizes, offsets and entry counts beyond the thresholds move to ZIP64 records."""
-    monkeypatch.setattr(zip_stream, "_LIMIT_32", 500)
-    monkeypatch.setattr(zip_stream, "_LIMIT_16", 3)
-    data = _archive(_entries())
-    assert struct.pack("<I", 0x06064B50) in data
-    assert struct.pack("<I", 0x07064B50) in data
-    members = _read(data)
-    assert [members[f"stem_{index}.wav"] for index in range(4)] == _PAYLOADS
-    assert members["manifest.json"] == b"{}"
-
-
-def test_a_directory_beyond_the_threshold_alone_switches_the_end_records(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Entries that fit stay plain while a central directory offset beyond the limit is ZIP64."""
-    entries = [ArchiveEntry("a", 1, lambda: (b"a",)), ArchiveEntry("b", 300, lambda: (b"b" * 300,))]
-    # Entry "b" starts at byte 48 and the directory at byte 395.
-    monkeypatch.setattr(zip_stream, "_LIMIT_32", 301)
+def test_zip64_count_with_small_entries() -> None:
+    """More than 65535 entries require ZIP64 even in a small archive."""
+    count = 1 << 16
+    entries = [ArchiveEntry(str(i), 0, tuple) for i in range(count)]
     data = _archive(entries)
-    locals_ = [index for index in range(len(data) - 3) if data[index : index + 4] == b"PK\x03\x04"]
-    assert locals_ == [0, 48]
-    assert all(struct.unpack("<H", data[index + 4 : index + 6])[0] == 20 for index in locals_)
-    assert struct.pack("<I", 0x06064B50) in data
-    assert _read(data) == {"a": b"a", "b": b"b" * 300}
+    assert data[-98:-94] == b"PK\x06\x06"
+    assert data[-42:-38] == b"PK\x06\x07"
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        assert archive.namelist() == [entry.name for entry in entries]
+        assert archive.testzip() is None
+
+
+def _sparse_archive(path: Path, size: int, *, manifest: bool) -> None:
+    """Stream actual zero bytes through CRC calculation, storing full blocks as holes."""
+    block = bytes(1024 * 1024)
+
+    def chunks() -> Iterator[bytes]:
+        """Produce the requested length in bounded memory."""
+        full, tail = divmod(size, len(block))
+        for _ in range(full):
+            yield block
+        if tail:
+            yield block[:tail]
+
+    entries = [ArchiveEntry("a", 1, lambda: (b"a",)), ArchiveEntry("b", size, chunks)]
+    if manifest:
+        entries.append(ArchiveEntry("manifest.json", 2, lambda: (b"{}",)))
+    stream = StoredZipStream(entries)
+    with path.open("wb") as output:
+        for chunk in stream.iter_bytes():
+            if chunk is block:
+                output.seek(len(chunk), io.SEEK_CUR)
+            else:
+                output.write(chunk)
+    assert path.stat().st_size == stream.content_length
+    with path.open("rb") as source:
+        source.seek(-98, io.SEEK_END)
+        end = source.read()
+    assert end[:4] == b"PK\x06\x06"
+    assert end[-42:-38] == b"PK\x06\x07"
+
+
+def test_zip64_entry_size_and_following_offset(tmp_path: Path) -> None:
+    """A four GiB entry and the following small manifest need different ZIP64 fields."""
+    path = tmp_path / "large.zip"
+    size = 1 << 32
+    _sparse_archive(path, size, manifest=True)
+    with zipfile.ZipFile(path) as archive:
+        assert archive.namelist() == ["a", "b", "manifest.json"]
+        assert archive.getinfo("b").file_size == size
+        assert archive.getinfo("manifest.json").header_offset > size
+        assert archive.read("manifest.json") == b"{}"
+        assert archive.testzip() is None
+
+
+def test_a_directory_beyond_the_threshold_alone_switches_the_end_records(tmp_path: Path) -> None:
+    """Both local headers fit, but the directory starts exactly at the ZIP64 marker."""
+    path = tmp_path / "directory.zip"
+    # One-byte names give each plain entry 31 header bytes and a 16-byte descriptor.
+    marker = (1 << 32) - 1
+    size = marker - 48 - 47
+    _sparse_archive(path, size, manifest=False)
+    with path.open("rb") as source:
+        for offset in (0, 48):
+            source.seek(offset)
+            assert source.read(6) == b"PK\x03\x04\x14\x00"
+        source.seek(marker)
+        assert source.read(4) == b"PK\x01\x02"
+    with zipfile.ZipFile(path) as archive:
+        assert archive.read("a") == b"a"
+        assert archive.getinfo("b").file_size == size
+        assert archive.testzip() is None
 
 
 @pytest.mark.parametrize(
