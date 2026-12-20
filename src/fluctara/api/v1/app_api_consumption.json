@@ -144,9 +144,23 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/audio/operations",
+      "sources": [
+        "src/lib/audio-resources.ts"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/audio/operations/{}",
       "sources": [
         "src/lib/audio-render-queue.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/audio/operations/{}/reconcile",
+      "sources": [
+        "src/lib/audio-resources.ts"
       ]
     },
     {
@@ -171,8 +185,8 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/audio/{}",
+      "method": "GET",
+      "path": "/api/v1/audio/usage",
       "sources": [
         "src/lib/audio-resources.ts"
       ]
@@ -189,13 +203,6 @@
       "path": "/api/v1/auth/email/change/confirm",
       "sources": [
         "src/lib/api-client/auth.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/email/change/confirm{}",
-      "sources": [
-        "src/lib/session-transition.ts"
       ]
     },
     {
@@ -227,13 +234,6 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/auth/login{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
       "method": "POST",
       "path": "/api/v1/auth/logout",
       "sources": [
@@ -245,20 +245,6 @@
       "path": "/api/v1/auth/logout-all",
       "sources": [
         "src/lib/api-client/transport.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/logout-all{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/logout{}",
-      "sources": [
-        "src/lib/session-transition.ts"
       ]
     },
     {
@@ -312,13 +298,6 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/auth/mfa/verify{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
       "method": "GET",
       "path": "/api/v1/auth/passkeys",
       "sources": [
@@ -337,13 +316,6 @@
       "path": "/api/v1/auth/passkeys/authentication/verify",
       "sources": [
         "src/lib/api-client/auth.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/passkeys/authentication/verify{}",
-      "sources": [
-        "src/lib/session-transition.ts"
       ]
     },
     {
@@ -375,13 +347,6 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/auth/passkeys/recovery/verify{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
       "method": "POST",
       "path": "/api/v1/auth/passkeys/registration/options",
       "sources": [
@@ -410,13 +375,6 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/auth/passkeys/signup/verify{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
       "method": "DELETE",
       "path": "/api/v1/auth/passkeys/{}",
       "sources": [
@@ -428,13 +386,6 @@
       "path": "/api/v1/auth/password-reset/confirm",
       "sources": [
         "src/lib/api-client/auth.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/password-reset/confirm{}",
-      "sources": [
-        "src/lib/session-transition.ts"
       ]
     },
     {
@@ -459,24 +410,10 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/auth/refresh{}",
-      "sources": [
-        "src/lib/session-transition.ts"
-      ]
-    },
-    {
       "method": "POST",
       "path": "/api/v1/auth/register",
       "sources": [
         "src/lib/api-client/auth.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/auth/register{}",
-      "sources": [
-        "src/lib/session-transition.ts"
       ]
     },
     {
@@ -1659,15 +1596,15 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/protocols/gamma/generate{}",
+      "method": "POST",
+      "path": "/api/v1/protocols/gamma/generate",
       "sources": [
         "src/lib/protocol-audio.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/protocols/hrv/generate{}",
+      "method": "POST",
+      "path": "/api/v1/protocols/hrv/generate",
       "sources": [
         "src/lib/protocol-audio.ts"
       ]
@@ -1715,15 +1652,15 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/protocols/tinnitus/generate{}",
+      "method": "POST",
+      "path": "/api/v1/protocols/tinnitus/generate",
       "sources": [
         "src/lib/protocol-audio.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/protocols/vagus/generate{}",
+      "method": "POST",
+      "path": "/api/v1/protocols/vagus/generate",
       "sources": [
         "src/components/VagalPlayer.tsx"
       ]
@@ -2275,50 +2212,128 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/experience-bundles/capabilities{}",
+      "method": "GET",
+      "path": "/api/v1/studio/experience-bundles/capabilities",
       "sources": [
         "src/lib/experience-bundle-client.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/experience-bundles/export{}",
+      "method": "POST",
+      "path": "/api/v1/studio/experience-bundles/export",
       "sources": [
         "src/lib/experience-bundle-client.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/experience-bundles/import{}",
+      "method": "POST",
+      "path": "/api/v1/studio/experience-bundles/import",
       "sources": [
         "src/lib/experience-bundle-client.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/experience-bundles/references{}",
+      "method": "GET",
+      "path": "/api/v1/studio/experience-bundles/references",
       "sources": [
         "src/lib/experience-bundle-client.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/exports/{}/download-access{}",
-      "sources": [
-        "src/lib/experience-bundle-client.ts"
-      ]
-    },
-    {
-      "method": "ANY",
-      "path": "/api/v1/studio/exports{}",
+      "method": "GET",
+      "path": "/api/v1/studio/exports",
       "sources": [
         "src/lib/studio-export-client.ts"
       ]
     },
     {
-      "method": "ANY",
-      "path": "/api/v1/studio/projects{}",
+      "method": "POST",
+      "path": "/api/v1/studio/exports",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/exports/capabilities",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/exports/{}",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studio/exports/{}/cancel",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/exports/{}/download",
+      "sources": [
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studio/exports/{}/download-access",
+      "sources": [
+        "src/lib/experience-bundle-client.ts",
+        "src/lib/studio-export-client.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/projects",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studio/projects",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/studio/projects/import",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/studio/projects/{}",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/projects/{}",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/studio/projects/{}",
+      "sources": [
+        "src/lib/studio-projects.ts"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/studio/projects/{}/export",
       "sources": [
         "src/lib/studio-projects.ts"
       ]
@@ -2457,8 +2472,8 @@
       ]
     },
     {
-      "method": "ANY",
-      "path": "/ws/ssgf{}",
+      "method": "WS",
+      "path": "/ws/ssgf",
       "sources": [
         "src/lib/ssgf/stream.ts"
       ]

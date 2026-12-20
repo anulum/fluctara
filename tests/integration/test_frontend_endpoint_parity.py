@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fluctara.api.v1.surface_ledger import (
+    ANY_METHOD,
     APP_CONSUMPTION_PATH,
     load_app_consumption,
     reached_operations,
@@ -36,7 +37,11 @@ def test_current_frontend_paths_have_backend_coverage() -> None:
     assert len(frontend_calls) >= 250, "unexpectedly few maintained app operations"
     app = create_app()
     materialise_included_routers(app.routes)
-    missing = unreached_consumption(
-        reached_operations(frontend_calls, router_operations(app.router))
-    )
+    # A catch-all mount cannot establish that the requested HTTP method or
+    # WebSocket upgrade is supported. Keep broad matching in the retirement
+    # ledger but require a concrete operation here.
+    routes = [route for route in router_operations(app.router) if route.method != ANY_METHOD]
+    unknown = [call for call in frontend_calls if call.method == ANY_METHOD]
+    assert not unknown, "Review client transport methods before release: " + repr(unknown)
+    missing = unreached_consumption(reached_operations(frontend_calls, routes))
     assert not missing, "Missing backend coverage for maintained app calls: " + repr(missing)
