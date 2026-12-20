@@ -175,11 +175,12 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
         assert page.inner_text("#moDetail").endswith(f"error {worst} mm")
     page.get_by_text("Compare a local series").click()
     points = [[i, i % 3, i % 5] for i in range(20)]
+    translated = [[x + 3, y + 4, z] for x, y, z in points]
     series = {
         "unit": "mm",
         "frame": "common-xyz",
         "reference": "00",
-        "phases": {"00": points, "10": [[x + 3, y + 4, z] for x, y, z in points]},
+        "phases": {"00": points, "10": translated},
     }
 
     def upload() -> None:
@@ -200,7 +201,7 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     assert not page.locator("#moExample").is_visible()
     assert "nearest training point 5.385 mm" in page.inner_text("#moDetail")
     # Change only the held-out observation. It must not influence its own prediction.
-    series["phases"]["10"][0][2] += 7
+    translated[0][2] += 7
     upload()
     page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
     assert combined.last.inner_text() == "7.000"
@@ -258,7 +259,7 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
         interior=dict(method="voxel_center_forward_jacobian", layers=dict(Heart=layer)),
     )
 
-    def upload():
+    def upload() -> None:
         page.set_input_files(
             "#file",
             {
@@ -306,7 +307,7 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
     page.get_by_role("link", name="Compare phase masks").click()
     page.set_viewport_size({"width": 360, "height": 800})
 
-    def model(value: float):
+    def model(value: float) -> dict[str, float | dict[str, float]]:
         return dict(
             forward=dict(mean_mm=value, p95_mm=value + 1),
             reverse=dict(mean_mm=value + 2, p95_mm=value + 3),
@@ -331,7 +332,7 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
         },
     )
 
-    def upload():
+    def upload() -> None:
         page.set_input_files(
             "#file",
             {
@@ -374,8 +375,10 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
         dict(points=60, status="bound", rigid=metric, local=None),
     ]
 
-    def upload(**metadata):
-        data = dict(schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases)
+    def upload(**metadata: object) -> None:
+        data: dict[str, object] = dict(
+            schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases
+        )
         data.update(metadata)
         page.set_input_files(
             "#file",
@@ -556,3 +559,50 @@ def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) 
         page.locator("#wi").filter(has_text="/ 112").wait_for()
         assert page.locator("#worigin").is_hidden()
         assert page.locator("#wo").input_value() == "heart"
+
+
+def test_atlas_camera_laterality(public_page: Page, public_site_url: str) -> None:
+    """Check the rendered anterior eye contours, independently of the camera labels."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    views = page.get_by_role("group", name="Anatomical camera")
+    angle = page.locator("#wr")
+    for model in ("female", "male"):
+        page.locator("#ws").select_option(model)
+        page.locator("#wo").select_option("eyes")
+        assert page.locator("#wscale").inner_text() == "Scale bar · 100 mm"
+        page.locator("#wfit").click()
+        assert page.locator("#wscale").inner_text() == "Scale bar · 20 mm"
+        page.locator("#wfit").click()
+        assert page.locator("#wscale").inner_text() == "Scale bar · 100 mm"
+        fixed = page.locator("#wx").evaluate("c => c.toDataURL()")
+        for _ in range(2):
+            for side, yaw in (("Right", 90), ("Left", -90), ("Back", 180), ("Front", 0)):
+                button = views.get_by_role("button", name=side, exact=True)
+                button.click()
+                assert button.get_attribute("aria-pressed") == "true"
+                assert angle.input_value() == str(yaw)
+                assert angle.get_attribute("aria-valuetext") == f"{side} · {yaw}°"
+                # In a right profile the anterior eye samples project to screen
+                # right. From the front or back they straddle the midline.
+                left, right = page.locator("#wb").evaluate(
+                    """canvas => {
+                      const {width} = canvas;
+                      const pixels = canvas.getContext('2d').getImageData(0, 0, width, 80).data;
+                      const counts = [0, 0];
+                      for (let i = 0; i < pixels.length; i += 4) {
+                        if (pixels[i+1] > 210 && pixels[i+2] > 220 && pixels[i+3] > 150)
+                          counts[Number(i/4 % width >= width/2)]++;
+                      }
+                      return counts;
+                    }"""
+                )
+                assert (left > 0, right > 0) == (side != "Right", side != "Left")
+                assert page.locator("#wx").evaluate("c => c.toDataURL()") == fixed
+            page.locator("#wdepth").click()
+        angle.fill("-180")
+        assert views.get_by_role("button", name="Back").get_attribute("aria-pressed") == "true"
+        angle.fill("45")
+        assert angle.get_attribute("aria-valuetext") == "Front right · 45°"
+        assert views.locator('[aria-pressed="true"]').count() == 0

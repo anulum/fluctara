@@ -44,6 +44,11 @@ section { padding:0; }
 #whole #wlist span{display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:#061015}
 #whole #wlist button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
 #whole .wprojection{display:grid;align-content:start;gap:12px}
+#wviews{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+#whole #wviews button{padding:4px 1px;min-height:44px;font-size:14px}
+@media(min-width:1050px){#wviews{grid-template-columns:repeat(4,1fr)}}
+#whole #wdepth{width:100%;min-height:44px}
+#waxes,#wbase{display:flex;justify-content:space-between;gap:4px;margin-top:10px;font:12px/1.5 ui-monospace,monospace}
 @media(min-width:340px) and (max-width:720px){
  #whole .wprojection{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center}
  #whole #wb{grid-row:1/3;grid-column:1}

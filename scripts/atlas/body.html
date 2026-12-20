@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-CkId8g8TMDnk7Nn5QX3Y8N+G8lIbAvsZaQxII8Uqb2Y='; script-src 'sha256-QsE8HizXEQBayZjKbh5abm7EFqE5Werm9i0MFbHzc+I='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-KoQCPC+DEyY4m+ZwnAezVcxy9rMvJYbLe4gtZIRHvmc='; script-src 'sha256-wYlZFpPgjVHvTg734b8N2EYKGqqA6Ddk6o/RdLexYCU='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{max-width:1100px;margin:auto;color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole h2{font-size:clamp(26px,4vw,42px);line-height:1.15;font-weight:500;margin:12px 0}
 #whole p{color:#bdd2dc;margin:12px 0}
@@ -45,6 +45,11 @@ body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(1
 #whole #wlist span{display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:#061015}
 #whole #wlist button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
 #whole .wprojection{display:grid;align-content:start;gap:12px}
+#wviews{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+#whole #wviews button{padding:4px 1px;min-height:44px;font-size:14px}
+@media(min-width:1050px){#wviews{grid-template-columns:repeat(4,1fr)}}
+#whole #wdepth{width:100%;min-height:44px}
+#waxes,#wbase{display:flex;justify-content:space-between;gap:4px;margin-top:10px;font:12px/1.5 ui-monospace,monospace}
 @media(min-width:340px) and (max-width:720px){
  #whole .wprojection{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center}
  #whole #wb{grid-row:1/3;grid-column:1}
@@ -162,7 +167,12 @@ body :is(#wb,#wx,#muscleMap) {
 <div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
 <button type="button" id="wdepth" aria-pressed="true">Depth shading</button>
-<button type="button" id="wreset">Front view</button></div>
+<div id="wviews" role="group" aria-label="Anatomical camera">
+<button type="button" id="wreset" data-yaw="0">Front</button>
+<button type="button" data-yaw="90">Right</button>
+<button type="button" data-yaw="180">Back</button>
+<button type="button" data-yaw="-90">Left</button>
+</div></div>
 <canvas id="wb" width="420" height="700" role="img" aria-label="Rotating projection of reference contours. Use the section slider to move the horizontal guide."></canvas>
 <label>Rotate projection <output id="wa"></output><input id="wr" type="range" min="-180" max="180" step="5" value="0"></label>
 </div>
@@ -178,13 +188,15 @@ body :is(#wb,#wx,#muscleMap) {
 </div></div>
 <canvas id="wtrack" width="1400" height="96" tabindex="0" role="slider" aria-label="Structure sections by physical position" aria-describedby="wlegend" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></canvas>
 <div id="wends"><span>Head</span><span>Feet</span></div>
-<canvas id="wx" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, independent of projection rotation"></canvas>
-<small>Anterior up · select a coloured contour to identify it</small>
+<small id="waxes"><span>← Right</span><span>Anterior ↑</span><span>Left →</span></small>
+<canvas id="wx" aria-describedby="wscale" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, anatomical right on screen left, independent of projection rotation"></canvas>
+<small id="wbase"><span id="wscale"></span><span>Posterior ↓</span></small>
+<small>Select a coloured contour to identify it.</small>
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
 <p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
-<p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
+<p>Positive angles turn the camera toward anatomical right, as in Sensory. The transverse section stays fixed. Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>FLUCTARA selected, simplified and reoriented reference meshes, then intersected them with planes approximately 15 mm apart. Extra planes capture small structures. Contours use a 4.5 mm grid. The projection combines sampled outlines. Empty areas can contain unrepresented tissues. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>
@@ -220,11 +232,12 @@ body :is(#wb,#wx,#muscleMap) {
   // Cache the projection separately from the movable section guide.
   const buffer=document.createElement('canvas'),image=buffer.getContext('2d');
   buffer.width=body.width;buffer.height=body.height;
-  const depth=el('depth');
+  const depth=el('depth'),views=el('views').querySelectorAll('button');
   let lastView='';
   function renderContours(a,shaded){
     image.clearRect(0,0,420,700);
-    const dx=3.59*pack.pix*Math.cos(a),dz=3.59*pack.pix*Math.sin(a);
+    // Rows increase posteriorly. Sensory uses positive anterior Z.
+    const dx=3.59*pack.pix*Math.cos(a),dz=-3.59*pack.pix*Math.sin(a);
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
     const nearest=new Float32Array(420);
     for(const g of [...order,chosen()]){
@@ -271,7 +284,18 @@ body :is(#wb,#wx,#muscleMap) {
       renderContours(rotation.value*Math.PI/180,shaded);
       lastView=key;
     }
-    el('a').textContent=rotation.value+'°';
+    const yaw=+rotation.value;
+    const end=Math.abs(yaw)<90?'Front':'Back';
+    let side=end+(yaw<0?' left':' right');
+    for(const button of views){
+      const active=+button.dataset.yaw===(yaw===-180?180:yaw);
+      if(button.getAttribute('aria-pressed')!==String(active))
+        button.setAttribute('aria-pressed',String(active));
+      if(active)side=button.textContent;
+    }
+    const pose=side+' · '+yaw+'°';
+    if(el('a').textContent!==pose)el('a').textContent=pose;
+    rotation.setAttribute('aria-valuetext',pose);
     ctx.clearRect(0,0,420,700);
     ctx.drawImage(buffer,0,0);
     ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
@@ -341,6 +365,7 @@ body :is(#wb,#wx,#muscleMap) {
       }
     }
     const mm=scale>6?20:100;
+    el('scale').textContent='Scale bar · '+mm+' mm';
     slice.fillStyle='#d2e3ee';slice.fillRect(18,367,scale*mm/(pack.pix*10),3);
     slice.font='18px system-ui';slice.fillText(mm+' mm',18,359);
     el('list').replaceChildren();
@@ -373,7 +398,7 @@ body :is(#wb,#wx,#muscleMap) {
   }
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
-    el('reset').onclick=()=>{rotation.value=0;projection()};
+    for(const b of views)b.onclick=()=>{rotation.value=b.dataset.yaw;projection()};
     sex.onchange=()=>change();organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};

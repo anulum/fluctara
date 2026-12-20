@@ -103,7 +103,12 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
 <button type="button" id="wdepth" aria-pressed="true">Depth shading</button>
-<button type="button" id="wreset">Front view</button></div>
+<div id="wviews" role="group" aria-label="Anatomical camera">
+<button type="button" id="wreset" data-yaw="0">Front</button>
+<button type="button" data-yaw="90">Right</button>
+<button type="button" data-yaw="180">Back</button>
+<button type="button" data-yaw="-90">Left</button>
+</div></div>
 <canvas id="wb" width="420" height="700" role="img" aria-label="Rotating projection of reference contours. Use the section slider to move the horizontal guide."></canvas>
 <label>Rotate projection <output id="wa"></output><input id="wr" type="range" min="-180" max="180" step="5" value="0"></label>
 </div>
@@ -119,13 +124,15 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 </div></div>
 <canvas id="wtrack" width="1400" height="96" tabindex="0" role="slider" aria-label="Structure sections by physical position" aria-describedby="wlegend" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></canvas>
 <div id="wends"><span>Head</span><span>Feet</span></div>
-<canvas id="wx" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, independent of projection rotation"></canvas>
-<small>Anterior up · select a coloured contour to identify it</small>
+<small id="waxes"><span>← Right</span><span>Anterior ↑</span><span>Left →</span></small>
+<canvas id="wx" aria-describedby="wscale" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, anatomical right on screen left, independent of projection rotation"></canvas>
+<small id="wbase"><span id="wscale"></span><span>Posterior ↓</span></small>
+<small>Select a coloured contour to identify it.</small>
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
 <p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
-<p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
+<p>Positive angles turn the camera toward anatomical right, as in Sensory. The transverse section stays fixed. Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>FLUCTARA selected, simplified and reoriented reference meshes, then intersected them with planes approximately 15 mm apart. Extra planes capture small structures. Contours use a 4.5 mm grid. The projection combines sampled outlines. Empty areas can contain unrepresented tissues. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>

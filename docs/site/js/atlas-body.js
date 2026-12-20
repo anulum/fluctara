@@ -37,11 +37,12 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   // Cache the projection separately from the movable section guide.
   const buffer=document.createElement('canvas'),image=buffer.getContext('2d');
   buffer.width=body.width;buffer.height=body.height;
-  const depth=el('depth');
+  const depth=el('depth'),views=el('views').querySelectorAll('button');
   let lastView='';
   function renderContours(a,shaded){
     image.clearRect(0,0,420,700);
-    const dx=3.59*pack.pix*Math.cos(a),dz=3.59*pack.pix*Math.sin(a);
+    // Rows increase posteriorly. Sensory uses positive anterior Z.
+    const dx=3.59*pack.pix*Math.cos(a),dz=-3.59*pack.pix*Math.sin(a);
     const order=[...ref.groups].reverse().filter(g=>g!==chosen());
     const nearest=new Float32Array(420);
     for(const g of [...order,chosen()]){
@@ -88,7 +89,18 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       renderContours(rotation.value*Math.PI/180,shaded);
       lastView=key;
     }
-    el('a').textContent=rotation.value+'°';
+    const yaw=+rotation.value;
+    const end=Math.abs(yaw)<90?'Front':'Back';
+    let side=end+(yaw<0?' left':' right');
+    for(const button of views){
+      const active=+button.dataset.yaw===(yaw===-180?180:yaw);
+      if(button.getAttribute('aria-pressed')!==String(active))
+        button.setAttribute('aria-pressed',String(active));
+      if(active)side=button.textContent;
+    }
+    const pose=side+' · '+yaw+'°';
+    if(el('a').textContent!==pose)el('a').textContent=pose;
+    rotation.setAttribute('aria-valuetext',pose);
     ctx.clearRect(0,0,420,700);
     ctx.drawImage(buffer,0,0);
     ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
@@ -158,6 +170,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       }
     }
     const mm=scale>6?20:100;
+    el('scale').textContent='Scale bar · '+mm+' mm';
     slice.fillStyle='#d2e3ee';slice.fillRect(18,367,scale*mm/(pack.pix*10),3);
     slice.font='18px system-ui';slice.fillText(mm+' mm',18,359);
     el('list').replaceChildren();
@@ -190,7 +203,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   }
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
-    el('reset').onclick=()=>{rotation.value=0;projection()};
+    for(const b of views)b.onclick=()=>{rotation.value=b.dataset.yaw;projection()};
     sex.onchange=()=>change();organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
