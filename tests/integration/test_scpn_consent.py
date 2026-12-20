@@ -272,3 +272,204 @@ def test_withdrawal_cancels_a_pending_default_programme(
 
     monkeypatch.setattr(KuramotoProtocolCompiler, "compile", staticmethod(withdraw))
     assert client.post(_COMPILE, json={}).status_code == 409
+
+
+def _replace_decision(path: str, purpose: str = "PUR-BIOMETRIC", renew: bool = True) -> None:
+    """Commit through a separate journal connection without calling this worker's cleanup."""
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    writer = RightsJobStore(path)
+    try:
+        for granted in (False, True) if renew else (False,):
+            writer.record_grant(
+                "solver",
+                purpose,
+                notice_version_for(purpose),
+                granted=granted,
+                decision_code="test.remote",
+            )
+    finally:
+        writer.close()
+
+
+def test_another_process_replaces_the_grant_of_running_programmes(client: TestClient) -> None:
+    """The next socket and HTTP reads must not expose the previous grant's solver."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    from fluctara.api.v1.privacy import get_rights_store
+
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    layers = "/api/v1/scpn/layers/frequency-band?mode=compiled"
+    assert client.post(_COMPILE, json={"iaf_hz": 8.25}).status_code == 200
+    assert client.get(layers).json()["layers"][0]["name"] == "auditory_a1_left"
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile", "iaf_hz": 8.25})
+        assert ws.receive_json()["type"] == "compiled"
+        with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+            pool.submit(_replace_decision, str(get_rights_store().path)).result(timeout=90)
+        ws.send_json({"action": "audio"})
+        frame = ws.receive_json()
+        assert client.get(layers).json()["layers"][0]["name"] != "auditory_a1_left"
+        assert frame == {"type": "error", **_DENIED, "reason": "choice_changed"}
+        ws.send_json({"action": "step"})
+        assert ws.receive_json() == {"type": "error", "msg": "not initialized"}
+        ws.send_json({"action": "compile", "iaf_hz": 8.25})
+        assert ws.receive_json()["type"] == "compiled"
+
+
+def test_late_sensor_grant_is_bound_until_the_programme_is_replaced(client: TestClient) -> None:
+    """Removing the sensor cannot erase its contribution to the running solver."""
+    from fluctara.api.v1.privacy import get_rights_store
+
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile"})
+        assert ws.receive_json()["type"] == "compiled"
+        assert client.post(_CONSENT, json=_GRANT).status_code == 200
+        observation = {
+            "obs_idx": 0,
+            "phase_rad": 0.5,
+            "omega_rad_s": 62.831853,
+            "quality": 0.9,
+            "latency_s": 0.010,
+        }
+        ws.send_json({"action": "observe", "observations": [observation]})
+        assert ws.receive_json()["active_observations"] == 1
+        ws.send_json({"action": "step"})
+        assert ws.receive_json()["type"] == "compiled_snapshot"
+        assert ws.receive_json()["type"] == "audio_mapping"
+        ws.send_json({"action": "observe", "observations": [{**observation, "quality": 0.0}]})
+        assert ws.receive_json()["active_observations"] == 0
+        _replace_decision(str(get_rights_store().path), renew=False)
+        ws.send_json({"action": "step"})
+        assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
+
+
+@pytest.mark.parametrize("transport", ["http", "socket", "socket-local"])
+def test_withdrawal_during_a_solver_step_suppresses_output(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, transport: str
+) -> None:
+    """A completed numerical step cannot escape after a competing withdrawal."""
+    from typing import Any
+
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.scpn.bridge import CompiledKuramotoBridge
+
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    step = CompiledKuramotoBridge.step
+    path = str(get_rights_store().path)
+
+    def interleave(bridge: CompiledKuramotoBridge, count: int) -> dict[str, Any]:
+        """Run the real solver and change the grant immediately before returning."""
+        result = step(bridge, count)
+        if transport == "socket-local":
+            assert client.post(_WITHDRAW).status_code == 200
+        else:
+            _replace_decision(path, renew=False)
+        return result
+
+    monkeypatch.setattr(CompiledKuramotoBridge, "step", interleave)
+    if transport != "http":
+        with client.websocket_connect(_url()) as ws:
+            ws.send_json({"action": "compile", "iaf_hz": 9.5})
+            assert ws.receive_json()["type"] == "compiled"
+            ws.send_json({"action": "run", "n_steps": 4, "emit_every": 2})
+            assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
+            ws.send_json({"action": "audio"})
+            assert ws.receive_json()["msg"] == "not initialized"
+    else:
+        assert client.post(_COMPILE, json={"iaf_hz": 9.5}).status_code == 200
+        assert client.post("/api/v1/scpn/step").status_code == 409
+        layers = client.get("/api/v1/scpn/layers/frequency-band?mode=compiled").json()
+        assert layers["layers"][0]["name"] != "auditory_a1_left"
+
+
+def test_invalidated_http_step_preserves_a_new_programme(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Late rejection of an old step cannot delete the replacement in the same slot."""
+    from typing import Any
+
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.scpn.bridge import CompiledKuramotoBridge
+
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    assert client.post(_COMPILE, json={"iaf_hz": 8.5}).status_code == 200
+    step = CompiledKuramotoBridge.step
+
+    def replace(bridge: CompiledKuramotoBridge, count: int) -> dict[str, Any]:
+        """Replace the programme before returning its predecessor's pending output."""
+        result = step(bridge, count)
+        _replace_decision(str(get_rights_store().path))
+        assert client.post(_COMPILE, json={"iaf_hz": 12.5}).status_code == 200
+        return result
+
+    monkeypatch.setattr(CompiledKuramotoBridge, "step", replace)
+    assert client.post("/api/v1/scpn/step").status_code == 409
+    layers = client.get("/api/v1/scpn/layers/frequency-band?mode=compiled").json()
+    assert layers["layers"][0]["name"] == "auditory_a1_left"
+    assert layers["layers"][0]["frequency_hz"] == pytest.approx(12.5, abs=0.5)
+
+
+def test_local_cleanup_during_socket_recheck(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A local cleanup can finish while a socket is consulting the journal."""
+    from fluctara.scpn.calibration_access import CompileChoices
+
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    verify = CompileChoices.verify
+
+    def withdraw(choices: CompileChoices) -> None:
+        """Deliver real cleanup to the socket before finishing its current check."""
+        assert client.post(_WITHDRAW).status_code == 200
+        verify(choices)
+
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile", "iaf_hz": 8.5})
+        assert ws.receive_json()["type"] == "compiled"
+        with monkeypatch.context() as local:
+            local.setattr(CompileChoices, "verify", withdraw)
+            ws.send_json({"action": "audio"})
+            assert ws.receive_json() == {"type": "error", **_DENIED, "reason": "withdrawn"}
+        ws.send_json({"action": "step"})
+        assert ws.receive_json() == {"type": "error", "msg": "not initialized"}
+
+
+def test_personalisation_withdrawal_invalidates_both_installed_passport_programmes(
+    client: TestClient,
+) -> None:
+    """Removing permission to use a passport invalidates its solver even with biometrics on."""
+    from fluctara.api.v1.privacy import get_rights_store
+
+    for purpose in ("PUR-PERSONALISE", "PUR-BIOMETRIC"):
+        assert client.post(_CONSENT, json={"purpose": purpose, "granted": True}).status_code == 200
+    profile = {
+        "expected_revision": 0,
+        "idempotency_key": "runtime-passport",
+        "components": {
+            "iaf": {
+                "iaf_hz": 8.5,
+                "provenance": "user_entered",
+                "measured_at": "2026-01-01T00:00:00Z",
+            }
+        },
+    }
+    assert client.post("/api/v1/calibration/passport", json=profile).status_code == 200
+    compiled = client.post(_COMPILE, json={})
+    assert compiled.status_code == 200
+    with client.websocket_connect(_url()) as ws:
+        ws.send_json({"action": "compile"})
+        assert ws.receive_json()["program_sha256"] == compiled.json()["program_sha256"]
+        _replace_decision(str(get_rights_store().path), "PUR-PERSONALISE", renew=False)
+        assert client.get("/api/v1/scpn/state").status_code == 409
+        ws.send_json({"action": "step"})
+        assert ws.receive_json() == {
+            "type": "error",
+            "code": "privacy_choice_required",
+            "purpose": "PUR-PERSONALISE",
+            "reason": "withdrawn",
+        }
+        ws.send_json({"action": "compile"})
+        assert ws.receive_json()["program_sha256"] != compiled.json()["program_sha256"]

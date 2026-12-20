@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from fluctara.scpn.bridge import CompiledKuramotoBridge, SCPNBridge
+    from fluctara.scpn.calibration_access import CompileChoices
 
 _ANCHORS = (
     "iaf_hz",
@@ -62,6 +63,23 @@ class ProgrammeState:
 
     bridge: CompiledKuramotoBridge | SCPNBridge | None = None
     revision: int = 0
+    choices: CompileChoices | None = None
+
+    def verify(self, revision: int) -> None:
+        """Drop a stale programme without removing any replacement installed in the meantime."""
+        choices = self.choices
+        if choices is not None:
+            try:
+                choices.verify()
+            except ProgrammeWithdrawn:
+                with _lock:
+                    if self.choices is choices:
+                        self.revision += 1
+                        self.bridge = None
+                        self.choices = None
+                raise
+        if self.revision != revision:
+            raise ProgrammeWithdrawn
 
     @contextmanager
     def publishing(self, revision: int) -> Iterator[None]:
@@ -139,5 +157,6 @@ def forget_programmes(user_id: str) -> int:
             state.revision += 1
             if isinstance(state.bridge, CompiledKuramotoBridge):
                 state.bridge = None
+                state.choices = None
                 removed += 1
     return removed

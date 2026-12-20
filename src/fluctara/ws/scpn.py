@@ -159,6 +159,7 @@ def _compile_from_ws_message(
     bridge = CompiledKuramotoBridge(artifact)
     with choices.publishing(), state.publishing(revision):
         state.bridge = bridge
+        state.choices = choices
     return bridge
 
 
@@ -230,11 +231,12 @@ async def _handle_message(ws: WebSocket, user_id: str, state: ProgrammeState, ms
 
     async def send(frame: dict[str, Any]) -> None:
         """Stop output from a discarded solver, including a multi-chunk run."""
-        if state.revision != revision and (
-            action == "compile" or isinstance(bridge, CompiledKuramotoBridge)
-        ):
-            raise ProgrammeWithdrawn
+        if action == "compile" or isinstance(bridge, CompiledKuramotoBridge):
+            await run_in_threadpool(state.verify, revision)
         await ws.send_json(frame)
+
+    if isinstance(bridge, CompiledKuramotoBridge) and action not in ("init", "compile"):
+        await run_in_threadpool(state.verify, revision)
 
     if action == "init":
         try:
@@ -249,12 +251,13 @@ async def _handle_message(ws: WebSocket, user_id: str, state: ProgrammeState, ms
             await send({"type": "error", "msg": str(exc)})
             return
         state.bridge = bridge
+        state.choices = None
         await send({"type": "initialized"})
 
     elif action == "compile":
         await _compile(ws, user_id, state, revision, msg, send)
     elif action == "observe":
-        await _observe(user_id, bridge, msg, send)
+        await _observe(bridge, msg, send, state, revision)
     else:
         await _control(action, bridge, msg, send)
 
@@ -313,18 +316,27 @@ async def _compile(
     )
 
 
-async def _observe(user_id: str, bridge: _Bridge | None, msg: dict[str, Any], send: _Send) -> None:
+async def _observe(
+    bridge: _Bridge | None,
+    msg: dict[str, Any],
+    send: _Send,
+    state: ProgrammeState,
+    revision: int,
+) -> None:
     """Require the same choice for incoming sensor observations as for typed readings."""
-    if not isinstance(bridge, CompiledKuramotoBridge):
+    choices = state.choices
+    if not isinstance(bridge, CompiledKuramotoBridge) or choices is None:
         await send({"type": "error", "msg": "compiled solver required for observations"})
         return
     if msg.get("observations"):
-        reason = await run_in_threadpool(biometric_choice_refusal_reason, user_id)
+        reason = await run_in_threadpool(choices.observation_refusal)
         if reason is not None:
             await send(biometric_choice_required_frame(reason))
             return
     try:
         obs_entries = _parse_ws_observations(msg)
+        if obs_entries:
+            await run_in_threadpool(state.verify, revision)
         bridge.set_observations(obs_entries)
     except CompiledKuramotoRefusalError as exc:
         await send({"type": "error", "msg": str(exc)})

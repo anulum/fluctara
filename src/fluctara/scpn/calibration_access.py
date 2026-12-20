@@ -99,10 +99,10 @@ def snapshot_from_calibration_passport(
 
 
 class CompileChoices:
-    """Track permissions used by one compilation, never holding a lock during solver work."""
+    """Track permissions through compilation and use without locking during solver work."""
 
     def __init__(self, user_id: str, store: RightsJobStore | None = None) -> None:
-        """Use the authenticated account and its decision journal for this compile only."""
+        """Bind the programme to the authenticated account and its decision journal."""
         from fluctara.api.v1.privacy import get_rights_store
 
         self.user_id = user_id
@@ -114,7 +114,11 @@ class CompileChoices:
         from fluctara.privacy.registry import ProcessingAction, notice_version_for
         from fluctara.privacy.rights import ProcessingGate
 
-        sequence = self.store.latest_grant_sequence(self.user_id, purpose)
+        sequence = (
+            self._used[purpose]
+            if purpose in self._used
+            else self.store.latest_grant_sequence(self.user_id, purpose)
+        )
         decision = ProcessingGate(self.store).check(
             self.user_id,
             purpose,
@@ -122,8 +126,13 @@ class CompileChoices:
             ProcessingAction.USE,
             requested_subject_id=self.user_id,
         )
-        if purpose in self._used and (self._used[purpose] != sequence or not decision.allowed):
-            raise ProgrammeWithdrawn(purpose)
+        if purpose in self._used and (
+            not decision.allowed
+            or self.store.latest_grant_sequence(self.user_id, purpose) != sequence
+        ):
+            raise ProgrammeWithdrawn(
+                purpose, "choice_changed" if decision.allowed else decision.reason
+            )
         if decision.allowed:
             self._used[purpose] = sequence
         return decision.allowed
@@ -133,6 +142,17 @@ class CompileChoices:
         self._used["PUR-BIOMETRIC"] = self.store.latest_grant_sequence(
             self.user_id, "PUR-BIOMETRIC"
         )
+
+    def observation_refusal(self) -> str | None:
+        """Bind a late sensor to its collection decision without replacing an earlier grant."""
+        from fluctara.api.v1.privacy import biometric_choice_refusal_reason
+
+        purpose = "PUR-BIOMETRIC"
+        sequence = self.store.latest_grant_sequence(self.user_id, purpose)
+        reason = biometric_choice_refusal_reason(self.user_id)
+        if reason is None:
+            self._used.setdefault(purpose, sequence)
+        return reason
 
     def require_biometrics(self) -> None:
         """Refuse explicit readings if their permission lapsed after the transport check."""
@@ -151,7 +171,7 @@ class CompileChoices:
         else:
             passport = CalibrationPassportService(db).current(self.user_id)
             snap = snapshot_from_calibration_passport(passport) if passport else None
-        self._verify()
+        self.verify()
         if snap is None or biometrics:
             return snap
         manual = snap.breath_resonance_provenance == "user_entered"
@@ -163,7 +183,7 @@ class CompileChoices:
             right_ear_sl_gain=snap.right_ear_sl_gain,
         )
 
-    def _verify(self) -> None:
+    def verify(self) -> None:
         """Recheck permission, expiry, objections and grant identity for each purpose."""
         for purpose in self._used:
             self._allowed(purpose)
@@ -175,7 +195,7 @@ class CompileChoices:
             yield
             return
         with self.store.hold_choices_for_write():
-            self._verify()
+            self.verify()
             yield
 
 

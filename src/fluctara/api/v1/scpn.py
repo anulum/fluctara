@@ -19,7 +19,8 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Final, Literal, TypeGuard
 
@@ -112,6 +113,7 @@ class _AccountBridgeSlot:
     bridge: _AnyBridge
     source: str
     last_used_s: float
+    choices: CompileChoices | None = None
     lock: threading.RLock = field(default_factory=threading.RLock)
 
 
@@ -181,12 +183,16 @@ class _ScpnBridgeRegistry:
             self._prune_locked(now)
             return slot
 
-    def set(self, user_id: str, bridge: _AnyBridge, source: str) -> _AccountBridgeSlot:
+    def set(
+        self, user_id: str, bridge: _AnyBridge, source: str, choices: CompileChoices | None = None
+    ) -> _AccountBridgeSlot:
         """Install or replace ``user_id``'s solver instance atomically."""
         with self._lock:
             now = self._clock()
             self._prune_locked(now)
-            slot = _AccountBridgeSlot(bridge=bridge, source=source, last_used_s=now)
+            slot = _AccountBridgeSlot(
+                bridge=bridge, source=source, last_used_s=now, choices=choices
+            )
             self._slots[user_id] = slot
             self._slots.move_to_end(user_id)
             self._prune_locked(now)
@@ -201,7 +207,36 @@ class _ScpnBridgeRegistry:
             if slot is not None:
                 slot.last_used_s = now
                 self._slots.move_to_end(user_id)
-            return slot
+        # Publication takes the journal before the registry. Never query the
+        # journal under the registry lock or the two paths could deadlock.
+        if slot is not None and slot.choices is not None:
+            try:
+                slot.choices.verify()
+            except ProgrammeWithdrawn:
+                self._discard(user_id, slot)
+                return None
+        return slot
+
+    def _discard(self, user_id: str, slot: _AccountBridgeSlot) -> None:
+        """Remove only the invalidated instance, preserving any racing replacement."""
+        with self._lock:
+            if self._slots.get(user_id) is slot:
+                del self._slots[user_id]
+
+    @contextmanager
+    def using(self, user_id: str, slot: _AccountBridgeSlot) -> Iterator[None]:
+        """Check permission after taking the solver lock and again before returning data."""
+        with slot.lock:
+            if slot.choices is None:
+                yield
+                return
+            try:
+                slot.choices.verify()
+                yield
+                slot.choices.verify()
+            except ProgrammeWithdrawn:
+                self._discard(user_id, slot)
+                raise HTTPException(409, "Calibration consent changed during solver use") from None
 
     def erase_user(self, user_id: str) -> bool:
         """Delete ``user_id``'s in-memory solver state; return ``True`` when present."""
@@ -487,10 +522,8 @@ def _compile_programme(
         logger.warning("Compiled Kuramoto engine unavailable: %s", exc)
         raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
 
-    with choices.publishing(), state.publishing(revision):
-        _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name)
     prog = artifact.payload
-    return {
+    response = {
         "status": "compiled",
         "has_rust": compiled_bridge.has_rust,
         "backend": compiled_bridge.backend_name,
@@ -510,6 +543,9 @@ def _compile_programme(
         "snapshot": compiled_bridge.snapshot(),
         "audio_mapping": compiled_bridge.audio_mapping(),
     }
+    with choices.publishing(), state.publishing(revision):
+        _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name, choices)
+    return response
 
 
 @router.post("/step")
@@ -519,7 +555,7 @@ def scpn_step(
 ) -> Any:
     """Advance the caller's active SCPN or compiled Kuramoto bridge by ``n_steps``."""
     slot = _registry.get_or_create(user_id)
-    with slot.lock:
+    with _registry.using(user_id, slot):
         b = slot.bridge
         if _is_python_live_engine(b):
             try:
@@ -561,7 +597,7 @@ def scpn_step(
 def scpn_state(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's current phase vector and order parameter(s) without stepping."""
     slot = _registry.get_or_create(user_id)
-    with slot.lock:
+    with _registry.using(user_id, slot):
         b = slot.bridge
         if _is_python_live_engine(b):
             state = b.get_state()
@@ -585,7 +621,7 @@ def scpn_state(user_id: str = Depends(get_current_user_id)) -> Any:
 def scpn_audio(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return entrainment audio parameters derived from the caller's active bridge state."""
     slot = _registry.get_or_create(user_id)
-    with slot.lock:
+    with _registry.using(user_id, slot):
         b = slot.bridge
         if _is_python_live_engine(b):
             return b.get_state()["audio_params"]
@@ -601,7 +637,7 @@ def scpn_sec(
 ) -> Any:
     """Evaluate the SEC Lyapunov functional on the caller's active 16-layer state."""
     slot = _registry.get_or_create(user_id)
-    with slot.lock:
+    with _registry.using(user_id, slot):
         b = slot.bridge
         if _is_python_live_engine(b):
             raise HTTPException(
@@ -640,7 +676,7 @@ def scpn_topology(
 ) -> Any:
     """Compute a time-budgeted Vietoris-Rips H0/H1 barcode and ``phi_e`` summary."""
     slot = _registry.get_or_create(user_id)
-    with slot.lock:
+    with _registry.using(user_id, slot):
         b = slot.bridge
         if not isinstance(b, SCPNBridge | CompiledKuramotoBridge):
             raise HTTPException(
@@ -661,7 +697,7 @@ def scpn_reset(user_id: str = Depends(get_current_user_id)) -> Any:
     """Reset the caller's active SCPN or compiled Kuramoto bridge to `t = 0`."""
     slot = _registry.peek(user_id)
     if slot is not None:
-        with slot.lock:
+        with _registry.using(user_id, slot):
             b = slot.bridge
             if _is_python_live_engine(b):
                 b.initialise(
@@ -738,22 +774,23 @@ def scpn_layers_frequency_band(
     if mode == "compiled":
         slot = _registry.peek(user_id)
         if slot is not None and isinstance(slot.bridge, CompiledKuramotoBridge):
-            prog = slot.bridge.artifact.payload
-            layers_compiled: list[dict[str, Any]] = []
-            for index, (name, omega) in enumerate(
-                zip(prog["node_names"], prog["omega_rad_s"], strict=True), start=1
-            ):
-                hz = float(omega) / math.tau
-                layers_compiled.append(
-                    {
-                        "layer": index,
-                        "name": str(name),
-                        "omega_rad_s": round(float(omega), 3),
-                        "frequency_hz": round(hz, 3),
-                        "band": classify_brainwave_band(abs(hz)),
-                    }
-                )
-            return {"layers": layers_compiled, "count": len(layers_compiled)}
+            with _registry.using(user_id, slot):
+                prog = slot.bridge.artifact.payload
+                layers_compiled: list[dict[str, Any]] = []
+                for index, (name, omega) in enumerate(
+                    zip(prog["node_names"], prog["omega_rad_s"], strict=True), start=1
+                ):
+                    hz = float(omega) / math.tau
+                    layers_compiled.append(
+                        {
+                            "layer": index,
+                            "name": str(name),
+                            "omega_rad_s": round(float(omega), 3),
+                            "frequency_hz": round(hz, 3),
+                            "band": classify_brainwave_band(abs(hz)),
+                        }
+                    )
+                return {"layers": layers_compiled, "count": len(layers_compiled)}
 
     from fluctara.scpn.parameters import LAYER_NAMES, OMEGA_N
 

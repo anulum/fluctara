@@ -40,11 +40,19 @@ Withdrawal and a subsequent grant during compilation invalidate the earlier
 request. Retry with a fresh request after HTTP 409 or a socket error with
 `reason=choice_changed` naming the affected purpose.
 
-Withdrawing biometric consent drops compiled programmes for the account in
-the solver process, including those on open sockets. An interrupted HTTP
-compilation returns 409. A running socket stops sending new model results
-once it detects withdrawal. Compile again after granting consent or leave
-the personal inputs blank.
+Workers sharing a consent journal recheck the programme's permissions
+before using a compiled solver and before returning its results. Withdrawal
+on another worker discards the stale solver on the next check. A subsequent
+grant cannot restore it. A solver operation interrupted by a decision
+change returns HTTP 409. The compiled layer catalogue falls back to the
+standard layers when the programme is gone. UPDE simulations remain available.
+
+An open socket stops a running stream at the next check and sends
+`privacy_choice_required` with the affected purpose and reason. The
+connection stays open. Compile again to start a fresh programme. Adding
+sensor observations after compilation binds the programme to the biometric
+grant too. Setting a slot's quality to zero stops that input but does not
+undo earlier steps. An empty observation list leaves existing slots alone.
 
 For the underlying physics, coupling matrix construction, and layer definitions, see [SCPN — Self-Consistent Phenomenological Network](../theory/scpn.md).
 

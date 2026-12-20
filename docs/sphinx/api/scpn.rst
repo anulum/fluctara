@@ -36,6 +36,20 @@ The server rechecks consent before installation. A withdrawal followed by
 a new grant during compilation invalidates the earlier request. Retry after
 HTTP 409 or a socket error naming the purpose with ``reason=choice_changed``.
 
+Workers sharing a consent journal recheck the programme's permissions
+before using a compiled solver and before returning its results. Withdrawal
+on another worker discards the stale solver on the next check. A subsequent
+grant cannot restore it. A solver operation interrupted by a decision
+change returns HTTP 409. The compiled layer catalogue falls back to the
+standard layers when the programme is gone. UPDE simulations remain available.
+
+An open socket stops a running stream at the next check and sends
+``privacy_choice_required`` with the affected purpose and reason. The
+connection stays open. Compile again to start a fresh programme. Adding
+sensor observations after compilation binds the programme to the biometric
+grant too. Setting a slot's quality to zero stops that input but does not
+undo earlier steps. An empty observation list leaves existing slots alone.
+
 REST Endpoints
 --------------
 
