@@ -606,3 +606,36 @@ def test_atlas_camera_laterality(public_page: Page, public_site_url: str) -> Non
         angle.fill("45")
         assert angle.get_attribute("aria-valuetext") == "Front right · 45°"
         assert views.locator('[aria-pressed="true"]').count() == 0
+
+
+def test_reference_history(public_page: Page, public_site_url: str) -> None:
+    """Follow links in an open atlas and compare heights only within one reference."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html#hra1/female/4252")
+    readout = page.locator("#wd")
+    readout.filter(has_text="3.8 mm above site").wait_for()
+    page.locator("#wnext").click()
+    assert readout.inner_text() == "436.4 mm · 11.2 mm below site"
+    page.locator("#ws").select_option("male")
+    assert "Different reference" in readout.inner_text()
+    page.locator("#wreturn").click()
+    assert page.locator("#ws").input_value() == "female"
+    assert (
+        page.locator("#wl").get_attribute("aria-valuetext")
+        == "Section 30 / 112 · " + readout.inner_text()
+    )
+    page.evaluate("location.hash='hra1/male/4451'")
+    readout.filter(has_text="6.3 mm below site").wait_for()
+    assert page.locator("#wi").inner_text() == "Section 32 / 123"
+    page.go_back()
+    readout.filter(has_text="3.8 mm above site").wait_for()
+    page.go_forward()
+    readout.filter(has_text="6.3 mm below site").wait_for()
+    page.evaluate("location.hash='hra1/male/4514'")
+    readout.filter(has_text="At site height").wait_for()
+    page.evaluate("location.hash='hra1/male/99999'")
+    page.locator("#worigin").wait_for(state="hidden")
+    assert page.locator("#woriginText").text_content() == ""
+    assert page.locator("#wo").input_value() == "heart"
+    assert page.locator("#ws").input_value() == "female"
+    assert "site" not in readout.inner_text()

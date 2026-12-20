@@ -12,7 +12,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   const el=k=>document.getElementById('w'+k);
   const sex=el('s'),organ=el('o'),level=el('l'),rotation=el('r'),zoom=el('fit');
   const body=el('b'),cut=el('x'),ctx=body.getContext('2d'),slice=cut.getContext('2d');
-  let ref,present=[],transform;
+  let ref,present=[],transform,site;
   async function unpack(r){
     const data=Uint8Array.from(atob(r.packed),c=>c.charCodeAt(0));
     const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -143,7 +143,15 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   function draw(){
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
-    el('d').textContent=(ref.levels[i]*10).toFixed(1)+' mm';
+    const height=ref.levels[i]*10;
+    let text=height.toFixed(1)+' mm';
+    if(site){
+      const delta=height-site.z*10;
+      text+=site.model!==sex.value?' · Different reference':
+        Math.abs(delta)<0.05?' · At site height':
+        ' · '+Math.abs(delta).toFixed(1)+' mm '+(delta<0?'above':'below')+' site';
+    }
+    el('d').textContent=text;
     level.setAttribute('aria-valuetext',el('i').textContent+' · '+el('d').textContent);
     el('prev').disabled=i===0;el('next').disabled=i===ref.levels.length-1;
     coverage(i,focus);
@@ -239,24 +247,36 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       }
       if(target){organ.value=target.key;draw()}
     };
-    // A Sensory link carries the public reference and its stock skin height
-    // in tenths of a millimetre. Distances in the pack are centimetres.
-    const match=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash);
-    if(!match){change();return}
-    const [,model,value]=match,z=Number(value)/100;
-    const levels=pack[model].levels;
-    if(z>levels.at(-1)+1.5){change();return}
-    const nearest=levels.reduce((a,b,i)=>Math.abs(b-z)<Math.abs(levels[a]-z)?i:a,0);
-    const restore=()=>{
-      sex.value=model;
-      change('skin',nearest);
-    };
-    restore();
-    el('origin').hidden=false;
-    el('originText').textContent='Sensory · '+sex.selectedOptions[0].textContent+
-      ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
-      (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
-      (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded.';
-    el('return').onclick=restore;
+    function follow(){
+      // Stock site height in tenths of a millimetre. Pack levels use cm.
+      if(ref&&location.hash==='#main-content')return;
+      const [,model,value]=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash)||[];
+      const z=Number(value)/100,levels=pack[model]?.levels;
+      const panel=el('origin'),back=el('return');
+      if(!levels||z>levels.at(-1)+1.5){
+        if(ref&&!site)return;
+        site=back.onclick=null;
+        panel.hidden=true;
+        el('originText').textContent='';
+        sex.value='female';
+        change('heart');
+        return;
+      }
+      site={model,z};
+      const nearest=levels.reduce((a,b,i)=>Math.abs(b-z)<Math.abs(levels[a]-z)?i:a,0);
+      const restore=()=>{
+        sex.value=model;
+        change('skin',nearest);
+      };
+      back.onclick=restore;
+      restore();
+      panel.hidden=false;
+      el('originText').textContent='Sensory · '+sex.selectedOptions[0].textContent+
+        ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
+        (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
+        (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded.';
+    }
+    addEventListener('hashchange',follow);
+    follow();
   }).catch(()=>{el('status').textContent='Sections unavailable. Use a browser with gzip decompression support.'});
 })();
