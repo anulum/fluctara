@@ -33,7 +33,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +66,7 @@ LINT_PATHS: tuple[str, ...] = (
     "src/",
     "tests/",
     "tools/",
+    "scripts/",
     "benchmarks/",
     "examples/",
     "validation/",
@@ -75,6 +78,7 @@ _GIT_HOOK_FILES: tuple[str, ...] = (
     "tools/tests/test_git_hook_installation.py",
 )
 
+_ATLAS_ARCHIVE = "${RUNNER_TEMP}/research-atlas.zip"
 STATIC_GATES: list[tuple[str, list[str], Path]] = [
     (
         "CI workflow modularity",
@@ -237,6 +241,9 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         [_PY, "-m", "tools.public_search_operations", "self-test"],
         ROOT,
     ),
+    ("Atlas sections", [_PY, "scripts/build_sensory_sections.py"], ROOT),
+    ("Atlas pages", [_PY, "-m", "tools.public_atlas_site", "--check", "--site", "docs/site"], ROOT),
+    ("Atlas archive", [_PY, "scripts/build_sensory_atlas.py", _ATLAS_ARCHIVE], ROOT),
     ("public site", [_PY, "tools/public_site_gate.py", "--site", "docs/site"], ROOT),
 ]
 
@@ -244,6 +251,9 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
 BROWSER_TEST_FILES: tuple[str, ...] = (
     "tests/e2e/test_panel_smoke.py",
     "tests/e2e/test_public_site_layout.py",
+    "tests/e2e/test_holonomic_atlas.py",
+    "tests/e2e/test_sensory_atlas_bundle_offline.py",
+    "tests/e2e/test_sensory_surface_map.py",
     "tests/e2e/test_public_sensory_page.py",
     "tests/e2e/test_public_share.py",
     "tests/e2e/test_purchase_recovery.py",
@@ -386,14 +396,20 @@ def run_gate(name: str, cmd: list[str], cwd: Path, *, forbid_skips: bool = False
         env.pop(var, None)
 
     t0 = time.monotonic()
-    result = subprocess.run(
-        cmd,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
+    with ExitStack() as stack:
+        # Match the Pages command without interpreting shell syntax or reusing
+        # the caller's output directory. The builder requires a new path.
+        if cmd[-1:] == [_ATLAS_ARCHIVE]:
+            scratch = stack.enter_context(tempfile.TemporaryDirectory(prefix="fluctara-atlas-"))
+            cmd = [*cmd[:-1], str(Path(scratch) / "research-atlas.zip")]
+        result = subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
     elapsed = time.monotonic() - t0
     skipped = forbid_skips and _skipped(result.stdout)
     if result.returncode == 0 and not skipped:

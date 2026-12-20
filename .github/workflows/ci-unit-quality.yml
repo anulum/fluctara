@@ -324,17 +324,17 @@ jobs:
           coverage report \
             --include='tools/public_sensory_site.py,tools/public_sensory_content.py' \
             --show-missing --precision=2 --fail-under=100
-      - name: Enforce exact Atlas builder coverage
+      - name: Enforce exact Atlas builder and cohort validation coverage
         env:
           COVERAGE_FILE: ${{ runner.temp }}/.coverage-atlas-builders
         run: |
           coverage run --branch --source=scripts,tools \
             -m pytest tests/unit/test_build_sensory_review.py tests/unit/test_build_sensory_sections.py \
             tests/unit/test_public_atlas_site.py tests/unit/test_sensory_atlas_bundle.py \
-            tests/unit/test_sync_sensory_atlas.py -q --timeout=90
+            tests/unit/test_sync_sensory_atlas.py tests/unit/test_sensory_cohort.py -q --timeout=90
           coverage report --show-missing --precision=2 --fail-under=100 \
             scripts/build_sensory_atlas.py scripts/build_sensory_sections.py scripts/build_sensory_review.py \
-            scripts/sync_sensory_atlas.py tools/public_atlas_site.py
+            scripts/sync_sensory_atlas.py scripts/validate_sensory_cohort.py tools/public_atlas_site.py
       - name: Enforce exact non-compliant files list coverage
         env:
           COVERAGE_FILE: /tmp/fluctara-non-compliant-files-coverage/.coverage

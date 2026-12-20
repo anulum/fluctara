@@ -74,6 +74,23 @@ def _fake_run(record: list[dict[str, Any]], returncodes: dict[str, int] | None =
     return run
 
 
+def test_atlas_builds_in_a_fresh_private_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run the real Pages gates twice without clobbering an existing ZIP."""
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(preflight.tempfile, "tempdir", str(tmp_path))
+    existing = tmp_path / "research-atlas.zip"
+    existing.write_bytes(b"existing archive")
+    gates = [gate for gate in preflight.STATIC_GATES if gate[0].startswith("Atlas ")]
+    assert [name for name, _, _ in gates] == ["Atlas sections", "Atlas pages", "Atlas archive"]
+    for gate in [*gates, gates[-1]]:
+        assert preflight.run_gate(*gate)
+    assert gates[-1][1][-1] == "${RUNNER_TEMP}/research-atlas.zip"
+    assert list(tmp_path.iterdir()) == [existing]
+    assert existing.read_bytes() == b"existing archive"
+
+
 class TestGateRoster:
     """The static gate list must mirror the ci.yml gate chain."""
 
