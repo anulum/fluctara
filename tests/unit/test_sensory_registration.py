@@ -785,3 +785,46 @@ def test_stability_export(
     with pytest.raises(SystemExit):
         main()
     assert not out.exists()
+
+
+def test_motion_overlapping_segments(seg_case, capsys: pytest.CaptureFixture[str]) -> None:
+    """Count overlapping MR segments separately even when one leaves the source grid."""
+    from itertools import product
+
+    ds, _, path, out = seg_case
+    ds.save_as(path, enforce_file_format=True)
+    ref = list(product([-60, 60], repeat=3)) + [(0, 0, 0), (0, 1, 2)]
+    # Source k runs along anatomical left, with 4 mm spacing.
+    target = [[x + 12, y, z] for x, y, z in ref]
+    series = out.with_name("motion.json")
+    series.write_text(
+        json.dumps(
+            dict(unit="mm", frame="common-xyz", reference="10", phases={"10": ref, "50": target})
+        )
+    )
+    sys.argv.extend(
+        [
+            "--motion-series",
+            str(series),
+            "--phase",
+            "50",
+            "--hold-out",
+            "9",
+            "10",
+            "--motion-tolerance-mm",
+            "0.01",
+            "--motion-interior",
+        ]
+    )
+    main()
+    text = capsys.readouterr().out
+    assert "fixture-do-not-export" not in text
+    layers = json.loads(text)["interior"]["layers"]
+    for name, first, escaped in [("Heart", 1, 0), ("Liver", 2, 9)]:
+        organ = layers[name]
+        assert organ["voxels"] == 18
+        assert organ["outside_source_grid"] == escaped
+        assert organ["outside_fit_hull"] == 0
+        assert organ["mean_shift_mm"] == pytest.approx(12)
+        assert organ["predicted_mm3"] == pytest.approx(216)
+        assert [row["k"] for row in organ["slices"]] == [first, first + 1]

@@ -35,6 +35,13 @@ The Gaussian residual uses width 60 mm and regularisation 0.05. Output is
 always regional with sensor estimates off. JSON on stdout compares fit and
 held-out residuals and counts vertices outside the fit convex hull. These
 vertices extrapolate. Interior vertices are also model predictions.
+Add --motion-interior with --labels or --seg to evaluate the same forward
+field at every selected voxel centre. The JSON interior report groups results by
+organ and zero-based slice k on the label grid. Predicted volume sums positive
+Jacobian determinants times voxel volume, including centres that move outside
+the original grid (voxel edges at -0.5 and size-0.5, upper edge excluded).
+Overlapping segments are reported independently. Do not sum organ volumes.
+This estimates a geometric change. No intensities or labels are resampled.
 Pre-existing zero-area faces are omitted and counted. A newly collapsed
 face stops export. Keep reports local. Neither landmark agreement nor a smooth field validates
 internal anatomy or rules out intersections of the exported mesh.
@@ -799,12 +806,114 @@ def triangle_areas(triangles: np.ndarray) -> np.ndarray:
     return np.asarray(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1))
 
 
+MOTION_WIDTH_MM = 60.0
+
+
+def motion_kernel(points: np.ndarray, src: np.ndarray) -> np.ndarray:
+    """Gaussian basis shared by the surface and interior predictions."""
+    delta = points[:, None, :] - src
+    return np.asarray(np.exp(-np.sum(delta * delta, axis=2) / (2 * MOTION_WIDTH_MM**2)))
+
+
+@dataclass
+class MotionGrid:
+    """Voxel indices to registered skin coordinates, with one mask in memory at a time."""
+
+    linear: np.ndarray
+    origin: np.ndarray
+    labels: dict[str, int]
+    mask: Callable[[int], np.ndarray]
+
+
+def interior_motion(
+    grid: MotionGrid,
+    src: np.ndarray,
+    weights: np.ndarray,
+    rotation: np.ndarray,
+    translation: np.ndarray,
+    planes: np.ndarray,
+) -> dict[str, Any]:
+    """Integrate volume by midpoint quadrature without resampling or merging masks."""
+    inverse = np.linalg.inv(grid.linear)
+    voxel_mm3 = abs(float(np.linalg.det(grid.linear)))
+    layers = {}
+    for name, label in grid.labels.items():
+        mask = grid.mask(label)
+        limit = np.array(mask.shape) - 0.5
+        slices = []
+        for k in range(mask.shape[2]):
+            i, j = np.nonzero(mask[:, :, k])
+            if not len(i):
+                continue
+            total = distance_sum = peak = 0.0
+            minimum, maximum = float("inf"), 0.0
+            extrapolated = escaped = 0
+            for start in range(0, len(i), 4096):
+                p = slice(start, start + 4096)
+                ijk = np.column_stack((i[p], j[p], np.full_like(i[p], k)))
+                points = ijk @ grid.linear + grid.origin
+                basis = motion_kernel(points, src)
+                shift = points @ (rotation - np.eye(3)) + translation + basis @ weights
+                # Row-vector convention: J[a,b] = d output_b / d input_a.
+                jacobian = np.broadcast_to(rotation, (len(ijk), 3, 3)).copy()
+                for axis in range(3):
+                    delta = src[:, axis] - points[:, axis, None]
+                    jacobian[:, axis, :] += ((basis * delta) @ weights) / MOTION_WIDTH_MM**2
+                ratio = np.linalg.det(jacobian)
+                if not np.isfinite(ratio).all() or np.any(ratio <= 0):
+                    raise ValueError("Invalid interior volume change")
+                total += float(ratio.sum())
+                minimum = min(minimum, float(ratio.min()))
+                maximum = max(maximum, float(ratio.max()))
+                distances = np.linalg.norm(shift, axis=1)
+                distance_sum += float(distances.sum())
+                peak = max(peak, float(distances.max()))
+                moved = ijk + shift @ inverse
+                escaped += int(np.count_nonzero(np.any((moved < -0.5) | (moved >= limit), axis=1)))
+                extrapolated += int(
+                    np.count_nonzero((points @ planes[:, :3].T + planes[:, 3]).max(1) > 1e-7)
+                )
+            slices.append(
+                dict(
+                    k=k,
+                    voxels=len(i),
+                    outside_fit_hull=extrapolated,
+                    outside_source_grid=escaped,
+                    mean_shift_mm=distance_sum / len(i),
+                    max_shift_mm=peak,
+                    min_jacobian=minimum,
+                    max_jacobian=maximum,
+                    mean_jacobian=total / len(i),
+                )
+            )
+        count = sum(row["voxels"] for row in slices)
+        if not count:
+            raise ValueError("Empty motion mask")
+        layers[name] = {
+            "label": label,
+            "voxels": count,
+            "outside_fit_hull": sum(row["outside_fit_hull"] for row in slices),
+            "outside_source_grid": sum(row["outside_source_grid"] for row in slices),
+            "reference_mm3": voxel_mm3 * count,
+            "predicted_mm3": voxel_mm3
+            * sum(row["mean_jacobian"] * row["voxels"] for row in slices),
+            "mean_shift_mm": sum(row["mean_shift_mm"] * row["voxels"] for row in slices) / count,
+            "max_shift_mm": max(row["max_shift_mm"] for row in slices),
+            "min_jacobian": min(row["min_jacobian"] for row in slices),
+            "max_jacobian": max(row["max_jacobian"] for row in slices),
+            "slices": slices,
+        }
+        del mask
+    return {"method": "voxel_center_forward_jacobian", "layers": layers}
+
+
 def deform_surfaces(
     parts: dict[str, tuple[np.ndarray, np.ndarray]],
     series: Path,
     phase: str,
     held: list[int],
     tolerance: float,
+    grid: MotionGrid | None = None,
 ) -> dict[str, Any]:
     """Apply the atlas rigid + local field to all layers in one reference frame."""
     from importlib import import_module
@@ -817,11 +926,7 @@ def deform_surfaces(
         raise ValueError("Motion fit bounds do not overlap the reference surface")
     residual = fit[:, 1] - (src @ rotation + translation)
 
-    def kernel(points: np.ndarray) -> np.ndarray:
-        delta = points[:, None, :] - src
-        return np.asarray(np.exp(-np.sum(delta * delta, axis=2) / (2 * 60**2)))
-
-    gram = kernel(src)
+    gram = motion_kernel(src, src)
     weights = np.linalg.solve(gram + 0.05 * np.eye(len(src)), residual)
     # For feature map phi of this Gaussian, ||phi(x)-phi(y)||² =
     # 2(1-K(x,y)) <= ||x-y||² / width². The linear map from features
@@ -829,7 +934,7 @@ def deform_surfaces(
     # A bound below one prevents cancellation of the rigid displacement
     # between distinct points. It cannot certify a rounded triangle mesh.
     gram_weights = weights.T @ gram @ weights
-    bound = float(np.sqrt(np.linalg.eigvalsh(gram_weights)[-1]) / 60)
+    bound = float(np.sqrt(np.linalg.eigvalsh(gram_weights)[-1]) / MOTION_WIDTH_MM)
     if not bound < 1:
         raise ValueError("Cannot exclude folding of the motion field")
     details: dict[str, Any] = {
@@ -844,7 +949,7 @@ def deform_surfaces(
     }
     for name, pairs in (("fit", fit), ("check", check)):
         base = pairs[:, 0] @ rotation + translation
-        predicted = base + kernel(pairs[:, 0]) @ weights
+        predicted = base + motion_kernel(pairs[:, 0], src) @ weights
         errors = np.linalg.norm(predicted - pairs[:, 1], axis=1)
         if not errors.max() <= tolerance:
             raise ValueError(f"Motion {name} exceeds tolerance")
@@ -864,7 +969,7 @@ def deform_surfaces(
         peak = 0.0
         for start in range(0, len(points), 4096):
             batch = points[start : start + 4096]
-            local = kernel(batch) @ weights
+            local = motion_kernel(batch, src) @ weights
             peak = max(peak, float(np.linalg.norm(local, axis=1).max()))
             moved[start : start + len(batch)] = batch @ rotation + translation + local
             outside += int(np.count_nonzero((batch @ planes[:, :3].T + planes[:, 3]).max(1) > 1e-7))
@@ -896,6 +1001,8 @@ def deform_surfaces(
             "max_local_shift_mm": peak,
             "max_total_shift_mm": float(np.linalg.norm(moved - points, axis=1).max()),
         }
+    if grid is not None:
+        details["interior"] = interior_motion(grid, src, weights, rotation, translation, planes)
     details["layers"] = layers
     return details
 
@@ -951,7 +1058,14 @@ def main() -> None:
     parser.add_argument("--phase", help="Two-digit target phase")
     parser.add_argument("--hold-out", type=int, nargs="+", help="One-based motion check indices")
     parser.add_argument("--motion-tolerance-mm", type=float)
+    parser.add_argument(
+        "--motion-interior",
+        action="store_true",
+        help="Include voxel-centre displacement and Jacobian statistics for segmented volumes",
+    )
     args = parser.parse_args()
+    if args.motion_interior and not (args.motion_series and args.volume):
+        parser.error("--motion-interior requires --motion-series and a segmented volume")
     motion_args = (args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm)
     if any(v is not None for v in motion_args):
         if any(v is None for v in motion_args) or not 0 < args.motion_tolerance_mm < float("inf"):
@@ -967,7 +1081,7 @@ def main() -> None:
         parser.error("Provide --volume with --labels or --seg. --assume-mm requires NIfTI input")
     segments = None
     label_grid = None
-    used_labels: set[int] = set()
+    used_labels: dict[str, int] = {}
     if args.seg:
         if not args.volume.is_dir():
             parser.error("--seg requires a DICOM series directory")
@@ -1023,9 +1137,9 @@ def main() -> None:
             points, faces = mesh(Path(path))
         else:
             minimum = 0 if isinstance(segments, LabelSegments) else 1
-            if not path.isdecimal() or int(path) < minimum or int(path) in used_labels:
+            if not path.isdecimal() or int(path) < minimum or int(path) in used_labels.values():
                 parser.error(f"Expected distinct label IDs >= {minimum}")
-            used_labels.add(int(path))
+            used_labels[name] = int(path)
             if segments is not None:
                 points, faces = label_surface(segments.mask(int(path), shape), transform, 1)
             elif label_grid is not None:
@@ -1053,8 +1167,22 @@ def main() -> None:
     if sum(len(f) for _, f in parts.values()) > 500000:
         parser.error("Too many triangles")
     if args.motion_series:
+        grid = None
+        if args.motion_interior:
+
+            def organ_mask(label: int) -> np.ndarray:
+                if segments is not None:
+                    return segments.mask(label, shape)
+                if label_grid is None:
+                    raise ValueError("Missing segmentation data")
+                return np.asarray(label_grid == label)
+
+            # Match label_surface: grid to RAS, then left/superior/anterior,
+            # then the independently fitted reference pose.
+            frame = transform[:3, :].T[:, [0, 2, 1]] * [-1, 1, 1] @ rotation
+            grid = MotionGrid(frame[:3], frame[3] + translation, used_labels, organ_mask)
         motion = deform_surfaces(
-            parts, args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm
+            parts, args.motion_series, args.phase, args.hold_out, args.motion_tolerance_mm, grid
         )
         if report is not None:
             motion["reference_registration"] = report

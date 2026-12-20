@@ -187,3 +187,78 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     assert not page.inner_text("#moError")
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_motion_interior(public_page: Page, public_site_url: str) -> None:
+    """Review disjoint occupied slices without retaining a rejected local report."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
+    page.get_by_role("link", name="Organ motion by slice").click()
+    page.set_viewport_size({"width": 360, "height": 800})
+    shared = dict(
+        voxels=4,
+        outside_fit_hull=0,
+        outside_source_grid=0,
+        mean_shift_mm=2,
+        max_shift_mm=3,
+        min_jacobian=0.8,
+        max_jacobian=1.2,
+    )
+    slices = [
+        dict(shared, k=1, mean_jacobian=0.8),
+        dict(shared, k=17, mean_jacobian=1.1, mean_shift_mm=3, outside_fit_hull=1),
+    ]
+    layer = dict(
+        shared,
+        slices=slices,
+        voxels=8,
+        outside_fit_hull=1,
+        mean_shift_mm=2.5,
+        reference_mm3=80,
+        predicted_mm3=76,
+    )
+    data = dict(
+        schema="fluctara.motion.surface.v1",
+        phase="50",
+        reference="10",
+        model="rigid_plus_local",
+        scope="regional_visualization_only",
+        interior=dict(method="voxel_center_forward_jacobian", layers=dict(Heart=layer)),
+    )
+
+    def upload():
+        page.set_input_files(
+            "#file",
+            {
+                "name": "local.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("Slice 17 ·", exact=False).wait_for()
+    assert "0.076 mL" in page.inner_text("#stats")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.select_option("#metric", "mean_jacobian")
+    assert "Slice 1 ·" in page.inner_text("#readout")
+    page.locator("#slice").press("ArrowRight")
+    assert "Slice 17 ·" in page.inner_text("#readout")
+    page.click("#peak")
+    assert "-20.000%" in page.inner_text("#readout")
+    for key, value in [("k", 1), ("mean_jacobian", 0), ("outside_fit_hull", 5), ("voxels", 5)]:
+        original = slices[1][key]
+        slices[1][key] = value
+        upload()
+        page.get_by_text("Invalid report", exact=False).wait_for()
+        assert not page.inner_text("#readout")
+        assert page.is_hidden("#review")
+        slices[1][key] = original
+        upload()
+        page.get_by_text("Slice 17 ·", exact=False).wait_for()
+    page.click("#clear")
+    assert page.is_hidden("#review")
+    assert not page.inner_text("#source")
+    assert page.locator("#organ option").count() == 0

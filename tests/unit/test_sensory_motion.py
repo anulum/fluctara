@@ -154,3 +154,51 @@ def test_unrelated_frame_and_rounded_triangle(motion) -> None:
     with pytest.raises(ValueError, match="Collapsed triangle"):
         main()
     assert not out.exists()
+
+
+def test_interior_motion(motion, capsys: pytest.CaptureFixture[str]) -> None:
+    """Check an analytic local volume derivative on a reflected anisotropic NIfTI grid."""
+    import numpy as np
+
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("skimage.measure")
+    _, _, out, argv = motion
+    argv.append("--motion-interior")
+    with pytest.raises(SystemExit):
+        main()
+    assert not out.exists()
+    # Voxel (2,2,2) maps to RAS (-60,60,60), hence OBJ (60,60,60).
+    path = out.with_name("volume.nii")
+    affine = np.diag([-2.0, 3.0, 4.0, 1.0])
+    affine[:3, 3] = [-56, 54, 52]
+    data = np.zeros((5, 5, 5), dtype=np.uint8)
+    data[2, 2, 2] = 7
+    image = nib.Nifti1Image(data, affine)
+    image.header.set_xyzt_units("mm")
+    nib.save(image, path)
+    argv[argv.index("--organ") + 1] = "Heart=7"
+    argv.extend(["--volume", str(path), "--labels", str(path)])
+    main()
+    original = out.read_bytes()
+    result = json.loads(capsys.readouterr().out)
+    layer = result["interior"]["layers"]["Heart"]
+    rho = math.exp(-2)
+    coefficient = 2 / ((1 - rho) ** 2 * (1 + rho) + 0.05)
+    # The 90-degree rotation preserves the z axis. Only the z component
+    # has a residual, so det(J) = 1 + d residual_z / dz.
+    jacobian = 1 - coefficient * (1 - rho) ** 2 * rho / 30
+    assert layer["label"] == 7 and layer["voxels"] == 1
+    assert layer["outside_fit_hull"] == 0 and layer["outside_source_grid"] == 1
+    assert layer["reference_mm3"] == pytest.approx(24)
+    assert layer["predicted_mm3"] == pytest.approx(24 * jacobian)
+    assert layer["slices"][0]["k"] == 2
+    assert layer["min_jacobian"] == pytest.approx(jacobian)
+    assert layer["max_jacobian"] == pytest.approx(jacobian)
+    assert layer["max_shift_mm"] == pytest.approx(
+        math.hypot(119, 2, 3 + coefficient * (1 - rho) ** 2 * (1 + rho))
+    )
+    out.unlink()
+    argv.remove("--motion-interior")
+    main()
+    assert original == out.read_bytes()
+    assert "interior" not in json.loads(capsys.readouterr().out)
