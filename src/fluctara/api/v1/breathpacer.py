@@ -158,6 +158,9 @@ def update_session_hrv(
     session_id: str, hrv_data: HRVUpdate, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
     """Score the caller's beats in a pacer session; they need the biometric choice."""
+    # Reject unconsented input before acquiring the shared service. The locked
+    # window also checks for decisions made while waiting or scoring.
+    require_biometric_choice(caller_id)
     service = get_breath_pacer_compat_service()
     with pacer_choice(
         caller_id, partial(service.align_session_choice, session_id, caller_id), scoring=True
