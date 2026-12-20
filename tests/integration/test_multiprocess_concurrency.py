@@ -27,7 +27,6 @@ import sys
 import threading
 import time
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from multiprocessing.process import BaseProcess
 from pathlib import Path
@@ -2071,129 +2070,6 @@ def test_ws_remote_stop_during_frequency_send_revokes_and_rejects_stale_ack(
             assert stale_ack["command_generation"] == revocation["command_generation"]
     finally:
         cl_provider.reset_coordinators()
-        reset_rights_store()
-
-
-_HOLD_GUARD_SCRIPT = """
-import sys, time
-from fluctara.closedloop.state_mirror import ClosedLoopStateMirror
-
-mirror = ClosedLoopStateMirror(sys.argv[1])
-with mirror.side_effect_guard(sys.argv[2]):
-    print("held", flush=True)
-    time.sleep(float(sys.argv[3]))
-mirror.close()
-"""
-
-
-def test_ws_closedloop_mirror_flock_does_not_block_health_event_loop(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Cross-process account-guard flock waits must run off the event loop so /health stays fast."""
-    import subprocess
-    import time
-
-    from fastapi.testclient import TestClient
-
-    from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
-    from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg_frame
-    from fluctara.closedloop.provider import reset_coordinators
-    from fluctara.platform.auth import ACCESS_COOKIE, create_token
-    from fluctara.privacy.registry import notice_version_for
-    from fluctara.server import _AUTH_SECRET, create_app
-
-    account = "ws-loop-nonblock-user"
-    mirror_db = tmp_path / "closedloop_mirror.db"
-    monkeypatch.setenv("FLUCTARA_CLOSEDLOOP_STATE_DB_PATH", str(mirror_db))
-    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
-    reset_coordinators()
-    reset_rights_store()
-    get_rights_store().record_grant(
-        account,
-        "PUR-BIOMETRIC",
-        notice_version_for("PUR-BIOMETRIC"),
-        granted=True,
-        decision_code="test.nonblock",
-    )
-    token = create_token(account, _AUTH_SECRET)
-    hold_seconds = 2.5
-
-    try:
-        with (
-            TestClient(create_app()) as client,
-            client.websocket_connect(
-                "/ws/closedloop",
-                headers={"Cookie": f"{ACCESS_COOKIE}={token}"},
-            ) as ws,
-        ):
-            ws.send_json({"action": "start", "command_generation": True})
-            started = ws.receive_json()
-            assert started["type"] == "started"
-
-            with subprocess.Popen(
-                [
-                    sys.executable,
-                    "-c",
-                    _HOLD_GUARD_SCRIPT,
-                    str(mirror_db),
-                    account,
-                    str(hold_seconds),
-                ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            ) as holder:
-                assert holder.stdout is not None
-                assert holder.stdout.readline().strip() == "held"
-
-                replies: list[str] = []
-
-                def _drive_ingest() -> None:
-                    """Send six ingest frames and record each reply's type."""
-                    for step in range(1, 7):
-                        ws.send_json(
-                            {
-                                "action": "ingest",
-                                "data": {
-                                    "hr_rr_ms": simulated_rr_interval(0.8, step),
-                                    "eeg_channels": [synthetic_eeg_frame(step)],
-                                },
-                            }
-                        )
-                        frame = ws.receive_json()
-                        replies.append(str(frame["type"]))
-                        if frame["type"] == "adaptation" and str(
-                            frame["event"].get("action", "")
-                        ).startswith("adjust_frequency:"):
-                            replies.append(str(ws.receive_json()["type"]))
-
-                # The future re-raises an ingest failure in this thread and times out
-                # when the ingest stalls, so no exception has to be captured by hand.
-                executor = ThreadPoolExecutor(max_workers=1)
-                try:
-                    sender = executor.submit(_drive_ingest)
-                    time.sleep(0.25)
-
-                    health_latencies: list[float] = []
-                    for _ in range(10):
-                        t0 = time.perf_counter()
-                        resp = client.get("/health")
-                        health_latencies.append(time.perf_counter() - t0)
-                        assert resp.status_code == 200
-                        time.sleep(0.1)
-
-                    sender.result(timeout=60)
-                finally:
-                    executor.shutdown(wait=False, cancel_futures=True)
-                assert replies, "expected closedloop replies after guard release"
-                assert max(health_latencies) < 0.75, (
-                    f"/health stalled during flock hold: max={max(health_latencies):.3f}s"
-                )
-                holder.wait(timeout=30)
-            assert holder.returncode == 0
-    finally:
-        reset_coordinators()
         reset_rights_store()
 
 

@@ -119,7 +119,12 @@ def test_health_and_routes_stay_responsive_when_db_pool_is_exhausted(
 
     async def _exercise() -> tuple[httpx.Response, httpx.Response, float]:
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # ASGITransport omits startup. Run the server's route warm-up before
+        # exhausting the pool so the timed pair sees the same app as production.
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
+        ):
             # Warm up Starlette's one-time middleware stack build before timing pool contention.
             warmup = await client.get("/health")
             assert warmup.status_code == 200
@@ -167,7 +172,12 @@ def test_health_and_waiting_pool_request_never_deadlock_event_loop(
 
     async def _exercise() -> tuple[httpx.Response, httpx.Response, float]:
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        # ASGITransport omits startup. Run the server's route warm-up before
+        # exhausting the pool so the timed pair sees the same app as production.
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=transport, base_url="http://testserver") as client,
+        ):
             warmup = await client.get("/health")
             assert warmup.status_code == 200
             conn = engine.connect()

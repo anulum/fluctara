@@ -565,12 +565,13 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
         app.add_middleware(TracingMiddleware, tracer=get_tracer())
 
-    for lazy in ROUTERS + WS_ROUTERS:
-        app.include_router(lazy.load())
-
     from fluctara.ops.service_health import probe_router
 
+    # Dispatch probes before scanning or building unrelated application routers.
     app.include_router(probe_router(redis_configured=bool(cfg.redis_url)))
+
+    for lazy in ROUTERS + WS_ROUTERS:
+        app.include_router(lazy.load())
 
     if metrics is not None:
         from fluctara.telemetry import refresh_runtime_metrics

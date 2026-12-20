@@ -83,6 +83,6 @@ Each domain package typically contains:
 
 1. Instantiates `FastAPI` with project metadata
 2. Assembles the [HTTP middleware stack](middleware.md), with authentication before account quota enforcement.
-3. Loads all routers from the lazy registry (see [Lazy Router Registry](lazy-registry.md))
-4. Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report
+3. Registers `GET /live` for process liveness, `GET /ready` for dependency readiness, and the legacy `GET /health` report. Probes match before the application routers.
+4. Loads all routers from the [lazy registry](lazy-registry.md). The server lifespan prepares their route tables before serving requests.
 5. Mounts static files at `/static` if available

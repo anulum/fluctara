@@ -143,3 +143,27 @@ class TestComposedLifespan:
             if hasattr(route, "effective_candidates"):
                 assert isinstance(route, _IncludedRouter)
                 assert route._effective_candidates_version is not None
+
+
+def test_cold_probes_do_not_build_the_application_route_tables() -> None:
+    """Serve every probe without compiling unrelated routers on the request path."""
+    from fastapi.testclient import TestClient
+
+    from fluctara.server import create_app
+
+    app = create_app()
+    # Deliberately omit lifespan here. The startup tests above cover the eager walk.
+    client = TestClient(app)
+    try:
+        assert client.get("/health").json()["api"] == "ok"
+        assert client.get("/live").json() == {"status": "ok"}
+        assert client.get("/ready").json()["workers"] == "unavailable"
+        built = [
+            route
+            for route in app.routes
+            if isinstance(route, _IncludedRouter)
+            and route._effective_candidates_version is not None
+        ]
+        assert len(built) == 1, "only the shared probe router should need materialisation"
+    finally:
+        client.close()
