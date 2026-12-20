@@ -92,6 +92,7 @@ def render(name: str) -> dict[Path, str]:
         extra_stylesheet=f"atlas-{key}.css",
         extra_scripts=(f"atlas-{key}.js",),
     )
+    head = head.replace("</head>", '<link rel="stylesheet" href="../css/atlas-theme.css">\n</head>')
     if key == "review":
         head = head.replace("index,follow,max-image-preview:large", "noindex,follow")
         head = re.sub(r'<link rel="(?:canonical|alternate" hreflang=)[^>]*>', "", head)

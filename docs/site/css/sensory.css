@@ -3791,3 +3791,33 @@
   .sensory-toolbar { display: grid; grid-template-columns: auto auto; }
   .sensory-toolbar .tool-group:nth-child(even) { justify-self: end; }
 }
+
+/* Match the site controls without tinting the reference anatomy or sensor markers. */
+:root[data-theme="light"] .sensory-volume {
+  color-scheme: light;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border-color: var(--border-strong);
+
+  & :is(.camera-bar, .scan-tools) {
+    background: var(--bg-secondary);
+    border-color: var(--border-subtle);
+  }
+  & :is(select, button) {
+    color: var(--text-primary);
+    border-color: #71898c;
+    background: var(--bg-card);
+  }
+  & :is(select, button):hover { border-color: var(--accent-cyan); }
+  & button[aria-pressed="true"] {
+    background: var(--accent-cyan);
+    color: var(--on-accent);
+    border-color: var(--accent-cyan);
+  }
+  & input { accent-color: var(--accent-cyan); }
+  & :focus-visible { outline-color: var(--accent-cyan); outline-offset: 2px; }
+  & .volume-scene canvas:focus-visible { outline-color: #70ecff; outline-offset: -3px; }
+  & :is(.camera-angles, p), & .scan-tools::before { color: var(--text-secondary); }
+  & :is(summary, a) { color: var(--accent-cyan); }
+  & .atlas-depth { color: #804000; }
+}

@@ -2573,3 +2573,28 @@ def test_volume_camera_presets(public_page: Page, public_site_url: str) -> None:
         _assert_clean_audit(page, console_errors, page_errors, off_origin)
     finally:
         page.context.close()
+
+
+def test_camera_theme_keeps_anatomical_view(public_page: Page, public_site_url: str) -> None:
+    """Change the control palette without changing the anatomy, angle or sensor."""
+    from playwright.sync_api import expect
+
+    page = public_page
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(public_site_url + "/sensory/")
+    page.locator(".volume-toggle").click()
+    page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+    side = page.get_by_role("button", name="Right camera view")
+    side.click()
+    scene = page.locator(".volume-scene")
+    background = "e => getComputedStyle(e).background"
+    original = scene.evaluate(background)
+    expect(side).to_have_css("background-color", "rgb(16, 40, 47)")
+    toggle = page.locator(".theme-toggle")
+    toggle.click()
+    expect(side).to_have_css("background-color", "rgb(0, 108, 123)")
+    assert scene.evaluate(background) == original
+    assert side.get_attribute("aria-pressed") == "true"
+    assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+    toggle.click()
+    expect(side).to_have_css("background-color", "rgb(16, 40, 47)")

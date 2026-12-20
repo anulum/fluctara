@@ -388,3 +388,40 @@ def test_atlas_section_overview_and_depth(public_page: Page, public_site_url: st
         page.locator("#wreset").click()
         assert canvas.evaluate("c=>c.toDataURL()") == front
         assert page.locator("#wx").evaluate("c=>c.toDataURL()") == section
+
+
+def test_atlas_theme_preserves_section_and_contrast(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Follow the shared theme without recolouring or resetting the user's reference."""
+    page = public_page
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
+    page.locator("#wr").fill("90")
+    page.locator("#wnext").click()
+    section = page.locator("#wi").inner_text()
+    pixels = page.locator("#wx").evaluate("canvas => canvas.toDataURL()")
+    toggle = page.locator(".theme-toggle")
+    toggle.click()
+    assert page.locator("main").evaluate("e => getComputedStyle(e).colorScheme") == "light"
+    assert page.locator("#wx").evaluate("canvas => canvas.toDataURL()") == pixels
+    assert page.locator("#wi").inner_text() == section
+    assert page.locator("#wr").input_value() == "90"
+    for name in (
+        "index",
+        "body",
+        "motion",
+        "cohort",
+        "interior",
+        "conditions",
+        "validation",
+        "review",
+    ):
+        page.goto(f"{public_site_url}/human-holonomic-atlas/{name}.html")
+        assert page.locator("main").evaluate(
+            "e => getComputedStyle(e).backgroundColor === "
+            "getComputedStyle(document.body).backgroundColor"
+        ), name
+    toggle.click()
+    assert page.locator("main").evaluate("e => getComputedStyle(e).colorScheme") == "dark"
