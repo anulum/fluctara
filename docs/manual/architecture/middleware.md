@@ -16,7 +16,7 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
 | `RateLimiterMiddleware` | One pure-ASGI limiter holds every configured route-family budget. It applies sliding-window client limits and optional shared limits, returns 429 when a limit is reached, and does not read the request body. |
 | `AuthMiddleware` | Authenticates protected requests and attaches the verified account and starting tier before quota enforcement. |
 | `QuotaManagerMiddleware` | Applies daily request and resource budgets per authenticated account or anonymous network. |
-| `InputValidatorMiddleware` | Enforces body-size limits and validates inspected request bodies. |
+| `InputValidatorMiddleware` | Enforces body-size limits and validates inspected request bodies. If the client disconnects during the read, the server records status 499 and discards the partial body before routing. The Studio ZIP importer handles its own streamed reads with the same status. |
 | `SecurityHeadersMiddleware` | Adds the configured security headers to downstream responses and preserves an explicit route referrer policy. |
 | `FrontendCompatMiddleware` | Rewrites recognised legacy HTTP paths before capability policy and routing. |
 | `CapabilityPolicyMiddleware` | Checks the configured capability policy before calling the application. |

@@ -73,6 +73,7 @@ remain separate from subscription and reference access windows.
 | 404 / 409 | Missing/foreign export or reference; mismatched account, changed project, reference or replay identity. |
 | 410 | Expired purchase access or withdrawn/revoked source. |
 | 413 / 415 / 422 | Excessive upload, incorrect media type, invalid file/project/issuer/signature. |
+| 499 | Internal status when the client disconnects during upload. The server releases temporary storage without creating a project. |
 | 503 / 504 | Disabled admission or unavailable private custody/verification; finite execution deadline. |
 
 A failed streaming delivery is incomplete and must not be opened or imported.

@@ -83,6 +83,7 @@ jobs:
             tests/unit/test_experience_*.py \
             tests/integration/test_experience_projection.py \
             tests/integration/test_experience_bundles_api.py \
+            tests/integration/test_interrupted_uploads.py \
             tests/unit/test_input_validator.py \
             tests/integration/test_studio_export_encoder.py \
             tests/unit/test_studio_export_audiovisual_process.py \
