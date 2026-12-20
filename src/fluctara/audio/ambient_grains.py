@@ -488,7 +488,8 @@ def write_library(
             raise GrainLibraryError("clip carries a non-finite sample")
         if abs(_clip_rms(samples) - TARGET_CLIP_RMS) > 1e-6:
             raise GrainLibraryError("clip is not at the library level")
-        if _clip_peak(samples) > MAX_CLIP_PEAK:
+        peak = _clip_peak(samples)
+        if peak > MAX_CLIP_PEAK:
             raise GrainLibraryError("clip peaks too high once level-matched")
         table.append(
             GrainClip(
@@ -496,7 +497,7 @@ def write_library(
                 source_name=source_name,
                 start_frame=start_frame,
                 frame_count=int(samples.shape[0]),
-                peak=_clip_peak(samples),
+                peak=peak,
             )
         )
         payload.append(samples)
@@ -504,8 +505,10 @@ def write_library(
     if start_frame > maximum_frames:
         raise GrainLibraryError("library holds more material than the maximum")
 
-    material = np.concatenate(payload).astype(np.float32)
-    payload_bytes = material.tobytes()
+    # All inputs are mono float32. Hash and write the same contiguous
+    # storage returned to the caller without copying the entire library.
+    material = np.concatenate(payload)
+    payload_bytes = memoryview(material).cast("B")
     digest = hashlib.sha256(payload_bytes).hexdigest()
     document = {
         "schema_version": GRAIN_LIBRARY_SCHEMA,

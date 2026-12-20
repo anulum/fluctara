@@ -166,18 +166,25 @@ def test_a_span_shorter_than_the_minimum_is_refused(tmp_path: Path) -> None:
         )
 
 
-def test_a_recording_longer_than_the_maximum_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """What one entry can make the decoder allocate is bounded before the span."""
+def test_source_duration_is_bounded_before_decoding_the_span(tmp_path: Path) -> None:
+    """A one-hour WAV can supply a short clip. One additional frame rejects it."""
     source = recording(tmp_path / "long.wav", 2.0, channels=1)
-    monkeypatch.setattr(ambient_grain_build, "MAX_SOURCE_SECONDS", 1.0)
+    limit = int(ambient_grain_build.MAX_SOURCE_SECONDS * SOURCE_RATE)
+    clip = ambient_grain_build.CuratedClip(path=source, start_seconds=0.0, end_seconds=2.0)
+    expected = read_clip(clip, LIBRARY_RATE)
+    # Extend the WAV with a sparse silent tail, retaining the first two seconds.
+    with soundfile.SoundFile(str(source), "r+") as handle:
+        handle.seek(limit - 1)
+        handle.write(np.zeros(1, dtype=np.float32))
+    assert soundfile.info(str(source)).frames == limit
+    np.testing.assert_array_equal(read_clip(clip, LIBRARY_RATE), expected)
 
+    with soundfile.SoundFile(str(source), "r+") as handle:
+        handle.seek(limit)
+        handle.write(np.zeros(1, dtype=np.float32))
+    assert soundfile.info(str(source)).frames == limit + 1
     with pytest.raises(GrainBuildError, match="longer than the maximum"):
-        read_clip(
-            ambient_grain_build.CuratedClip(path=source, start_seconds=0.0, end_seconds=None),
-            LIBRARY_RATE,
-        )
+        read_clip(clip, LIBRARY_RATE)
 
 
 def test_a_file_that_is_not_audio_is_refused(tmp_path: Path) -> None:

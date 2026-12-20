@@ -103,6 +103,26 @@ def rewrite_manifest(directory: Path, **changes: object) -> None:
     (directory / MANIFEST_NAME).write_text(json.dumps(document))
 
 
+def test_noncontiguous_input_keeps_sample_order_and_ownership(tmp_path: Path) -> None:
+    """Persist a reversed view in playback order and keep it independent of its source."""
+    directory = tmp_path / "reverse"
+    samples = material(RATE, 4)[::-1]
+    expected = samples.tobytes()
+    library = write_library(
+        directory,
+        library_id="reverse",
+        library_version="1",
+        sample_rate_hz=RATE,
+        clips=[("rain", samples)],
+    )
+    samples.fill(0.0)
+    assert library.samples.flags.c_contiguous
+    assert library.samples.tobytes() == expected
+    assert (directory / SAMPLES_NAME).read_bytes() == expected
+    assert library.samples_sha256 == hashlib.sha256(expected).hexdigest()
+    assert load_library(directory).samples.tobytes() == expected
+
+
 def test_a_written_library_loads_back_identically(tmp_path: Path) -> None:
     """The material, the clip table and the digest survive the round trip."""
     written = write_library(
@@ -240,14 +260,17 @@ def test_material_that_skipped_level_matching_is_refused(tmp_path: Path) -> None
         )
 
 
-def test_more_material_than_the_maximum_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The payload the loader will hold in memory is bounded at write time too."""
-    monkeypatch.setattr(ambient_grains, "MAX_LIBRARY_SECONDS", 1.5)
-
+def test_more_material_than_the_maximum_is_refused(tmp_path: Path) -> None:
+    """Reject one frame over the cumulative limit before creating a payload."""
+    unit = material(RATE, 1)
+    clips = [("rain", unit)] * (int(ambient_grains.MAX_LIBRARY_SECONDS) - 1)
+    clips.append(("tail", material(RATE + 1, 2)))
+    directory = tmp_path / "rain"
     with pytest.raises(GrainLibraryError, match="more material than the maximum"):
-        build(tmp_path / "rain", clips=2, frames=RATE)
+        write_library(
+            directory, library_id="rain", library_version="1", sample_rate_hz=RATE, clips=clips
+        )
+    assert not directory.exists()
 
 
 def test_a_substituted_payload_is_caught_by_the_digest(tmp_path: Path) -> None:
@@ -478,13 +501,27 @@ def test_a_clip_table_that_stops_short_is_refused(tmp_path: Path) -> None:
         load_library(library)
 
 
-def test_a_library_larger_than_the_maximum_is_refused_on_load(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The loader bounds what it will allocate even for a library it once wrote."""
-    library = build(tmp_path / "rain", clips=2, frames=RATE)
-    monkeypatch.setattr(ambient_grains, "MAX_LIBRARY_SECONDS", 1.5)
+def test_library_loads_at_the_limit_and_refuses_one_extra_frame(tmp_path: Path) -> None:
+    """Round-trip a full library, then reject excess frames before opening the payload."""
+    library = tmp_path / "rain"
+    unit = material(RATE, 1)
+    count = int(ambient_grains.MAX_LIBRARY_SECONDS)
+    digest = write_library(
+        library,
+        library_id="rain",
+        library_version="1",
+        sample_rate_hz=RATE,
+        clips=[("rain", unit)] * count,
+    ).samples_sha256
+    loaded = load_library(library)
+    assert loaded.samples_sha256 == digest
+    assert loaded.samples.size == count * RATE
+    np.testing.assert_array_equal(loaded.samples[-RATE:], unit)
 
+    document = json.loads((library / MANIFEST_NAME).read_bytes())
+    document["clips"][-1]["frame_count"] += 1
+    rewrite_manifest(library, clips=document["clips"], total_frames=count * RATE + 1)
+    (library / SAMPLES_NAME).unlink()
     with pytest.raises(GrainLibraryError, match="more material than the maximum"):
         load_library(library)
 
