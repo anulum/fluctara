@@ -473,3 +473,21 @@ def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         page.close()
+
+
+def test_reference_fragment_is_bounded(public_page: Page, public_site_url: str) -> None:
+    """Unknown versions, scans and out-of-range coordinates must not select a plane."""
+    page = public_page
+    url = public_site_url + "/human-holonomic-atlas/body.html"
+    for suffix in (
+        "hra2/male/4000",
+        "hra1/scan/1",
+        "hra1/male/99999",
+        "hra1/male/-1",
+        "hra1/male/2/extra",
+    ):
+        page.goto("about:blank")
+        page.goto(url + "#" + suffix)
+        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        assert page.locator("#worigin").is_hidden()
+        assert page.locator("#wo").input_value() == "heart"

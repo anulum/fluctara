@@ -51,7 +51,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
         if(!row.length)return;
         const top=y(i);
         if(!shaded){
-          image.globalAlpha=selected?.93:skin?.055:.36;
+          image.globalAlpha=skin?(selected?.11:.055):selected?.93:.36;
           for(const [u,v] of row)image.fillRect(210+(u-pack.width/2)*dx+(v-pack.height/2)*dz,top-3,2.1,6.1);
           return;
         }
@@ -75,7 +75,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
           const slope=Number.isFinite(left)&&Number.isFinite(right)?(right-left)/4:0;
           const light=Math.max(0,(1+.55*slope)/Math.sqrt(1+slope*slope));
           const shade=.38+.43*light+.18*Math.tanh(d/60);
-          image.globalAlpha=selected?Math.min(1,.34+.78*shade):shade*(skin?.4:.64);
+          image.globalAlpha=skin?shade*(selected?.54:.4):selected?Math.min(1,.34+.78*shade):shade*.64;
           image.fillRect(j,Math.round(top-low),1,Math.round(top+high)-Math.round(top-low));
         }
       });
@@ -176,13 +176,13 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     level.value=rows.reduce((best,r,i)=>r.length>rows[best].length?i:best,0);
     draw();
   }
-  function change(){
-    const key=organ.value;
+  function change(key=organ.value,index){
     ref=pack[sex.value];
     organ.replaceChildren(...ref.groups.map(g=>new Option(g.title,g.key)));
     organ.value=ref.groups.some(g=>g.key===key)?key:'heart';
     level.max=ref.levels.length-1;
-    find();
+    if(index===undefined)find();
+    else{level.value=index;draw()}
   }
   function pick(e){
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
@@ -191,7 +191,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
     el('reset').onclick=()=>{rotation.value=0;projection()};
-    sex.onchange=change;organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
+    sex.onchange=()=>change();organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
     el('next').onclick=()=>{level.stepUp();draw()};
@@ -226,6 +226,24 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
       }
       if(target){organ.value=target.key;draw()}
     };
-    change();
+    // A Sensory link carries the public reference and its stock skin height
+    // in tenths of a millimetre. Distances in the pack are centimetres.
+    const match=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash);
+    if(!match){change();return}
+    const [,model,value]=match,z=Number(value)/100;
+    const levels=pack[model].levels;
+    if(z>levels.at(-1)+1.5){change();return}
+    const nearest=levels.reduce((a,b,i)=>Math.abs(b-z)<Math.abs(levels[a]-z)?i:a,0);
+    const restore=()=>{
+      sex.value=model;
+      change('skin',nearest);
+    };
+    restore();
+    el('origin').hidden=false;
+    el('originText').textContent='Sensory · '+sex.selectedOptions[0].textContent+
+      ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
+      (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
+      (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded.';
+    el('return').onclick=restore;
   }).catch(()=>{el('status').textContent='Sections unavailable. Use a browser with gzip decompression support.'});
 })();

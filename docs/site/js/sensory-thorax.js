@@ -1083,6 +1083,19 @@ export function mountAtlas(
 		whole,
 		region,
 		anchor,
+		// Only the original HRA skin can supply a public section height. Never
+		// serialise a personal scan, a user placement or a device identifier.
+		sectionHeight(id) {
+			if (!hra || !skin || !whole) return;
+			const seed = referenceSites[reference]?.[aliases[id] || id];
+			if (!seed) return;
+			const point = surfaceSite(skin, seed);
+			let top = Infinity;
+			for (let j = 1; j < skin.positions.length; j += 3) {
+				top = Math.min(top, skin.positions[j]);
+			}
+			return Math.round((point[1] - top) * 100);
+		},
 		behindSkin,
 		bounds(width, height, selected) {
 			const [, x, y, z, h, w] = regions[whole ? region.value : 'chest'];

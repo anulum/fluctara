@@ -269,3 +269,21 @@ python -m pytest -q tests/unit/test_sensory_registration.py \
   -k 'bilateral or swapped_pair or nifti_registration'
 python -m pytest -q tests/e2e/test_public_sensory_page.py::test_registered_organ_surface
 ```
+
+## Open a reference section from Sensory
+
+The web and Devices viewers open `body.html#hra1/<reference>/<height>` in
+a separate tab with opener access and referrer transmission disabled.
+Only the HuBMAP female and male references support this action. The height
+is an unsigned decimal integer in tenths of a millimetre from the top of
+the selected reference skin. It comes from the original illustrative
+landmark projected onto that reference mesh. Never substitute a personal
+placement or an imported scan. Treat the fragment as visible to anyone
+with access to the URL or browser history.
+
+The Atlas chooses the closest sampled plane by physical distance. In a tie
+the earlier plane wins. The readout gives both heights and their separation.
+Invalid links fall back to the ordinary starting view. Changing the organ
+or model in the Atlas does not change the originating tab. Return to
+reference section restores the linked plane. This is a spatial reference
+only and establishes no relationship between a sensor and an internal organ.

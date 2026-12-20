@@ -2598,3 +2598,57 @@ def test_camera_theme_keeps_anatomical_view(public_page: Page, public_site_url: 
     assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
     toggle.click()
     expect(side).to_have_css("background-color", "rgb(16, 40, 47)")
+
+
+def test_open_matching_reference_section(public_page: Page, public_site_url: str) -> None:
+    """Open only the original HRA plane, retaining the site and camera in Sensory."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        launch = page.get_by_role("button", name="Open reference section")
+        assert launch.count() == 0
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        ref = page.get_by_label("Reference anatomy")
+        for model, height, expected in (
+            ("female", 4252, "Section 30 / 112"),
+            ("male", 4451, "Section 32 / 123"),
+        ):
+            ref.select_option(model)
+            page.locator(".thorax-credit").get_by_text(
+                f"Human Reference Atlas · {model.title()}", exact=False
+            ).wait_for()
+            side = page.get_by_role("button", name="Right camera view")
+            side.click()
+            with page.context.expect_page() as opened:
+                launch.click()
+            viewer = opened.value
+            viewer.locator("#wi").filter(has_text=expected).wait_for()
+            assert (
+                viewer.url
+                == f"{public_site_url}/human-holonomic-atlas/body.html#hra1/{model}/{height}"
+            )
+            assert viewer.evaluate("window.opener === null && document.referrer === ''")
+            assert viewer.locator("#ws").input_value() == model
+            assert viewer.locator("#wo").input_value() == "skin"
+            assert "Local calibration is excluded" in viewer.locator("#woriginText").inner_text()
+            viewer.locator("#ws").select_option("male" if model == "female" else "female")
+            viewer.locator("#wo").select_option("heart")
+            viewer.locator("#wreturn").click()
+            assert viewer.locator("#wi").inner_text() == expected
+            assert viewer.locator("#ws").input_value() == model
+            viewer.close()
+            assert sites.input_value() == "chest-ecg"
+            assert side.get_attribute("aria-pressed") == "true"
+        page.get_by_role("button", name="Thorax atlas").click()
+        page.locator(".thorax-credit").get_by_text("BodyParts3D", exact=False).first.wait_for()
+        assert launch.count() == 0
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

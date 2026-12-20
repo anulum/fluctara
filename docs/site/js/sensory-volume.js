@@ -528,10 +528,22 @@ export function mountVolume(root, select, fallback) {
 	const placements = new Map();
 	const compare = control(toolbar, 'button', 'Compare reference');
 	compare.hidden = true;
+	const sections = control(toolbar, 'button', 'Open reference section');
+	sections.hidden = true;
+	sections.title = 'Nearest slice to the original reference site · local adjustments excluded';
+	sections.onclick = () => {
+		const height = atlas?.sectionHeight(siteList.value);
+		if (!Number.isInteger(height) || height < 0) return;
+		window.open(
+			'/human-holonomic-atlas/body.html#hra1/' + atlas.reference + '/' + height,
+			'_blank',
+			'noopener,noreferrer',
+		);
+	};
 	function releasePair() {
 		for (const resource of pair.values()) resource.dispose();
 		pair.clear();
-		compare.hidden = true;
+		sections.hidden = compare.hidden = true;
 	}
 	const status = document.createElement('p');
 	status.setAttribute('role', 'status');
@@ -846,6 +858,7 @@ export function mountVolume(root, select, fallback) {
 		}
 		pose.disabled =
 			scanButton.disabled =
+			sections.disabled =
 			compare.disabled =
 			reference.disabled =
 			switchAtlas.disabled =
@@ -886,6 +899,7 @@ export function mountVolume(root, select, fallback) {
 			atlas = next;
 			siteList.disabled = next.regional || !model.sites.length;
 			if (hra) {
+				sections.hidden = !siteList.value;
 				compare.hidden = false;
 				compare.textContent = variant === 'female' ? 'Compare male' : 'Compare female';
 				compare.setAttribute('aria-label', compare.textContent);
@@ -938,6 +952,7 @@ export function mountVolume(root, select, fallback) {
 		} finally {
 			pose.disabled =
 				scanButton.disabled =
+				sections.disabled =
 				compare.disabled =
 				reference.disabled =
 				switchAtlas.disabled =
@@ -1068,6 +1083,7 @@ export function mountVolume(root, select, fallback) {
 				siteList.disabled = atlas?.regional || !next.sites.length;
 			}
 			siteList.value = next.selected || '';
+			sections.hidden = compare.hidden || !siteList.value;
 			if (!model || model.controller !== next.controller) framing.value = 'full';
 			framing.options[2].disabled = Boolean(
 				next.controller && next.sites.some((site) => site.route && landmark(site.id)?.[1] > 52),

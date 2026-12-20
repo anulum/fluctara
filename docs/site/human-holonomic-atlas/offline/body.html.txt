@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-emoV6i27UVF7LuIJV3yGeUAKgc86VqBo7+dIH88kiHQ='; script-src 'sha256-tRWmMwPGeuJCxuKxjKtTrKG4Oqetkh/YJEX2Bv3195I='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-CkId8g8TMDnk7Nn5QX3Y8N+G8lIbAvsZaQxII8Uqb2Y='; script-src 'sha256-QsE8HizXEQBayZjKbh5abm7EFqE5Werm9i0MFbHzc+I='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{max-width:1100px;margin:auto;color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole h2{font-size:clamp(26px,4vw,42px);line-height:1.15;font-weight:500;margin:12px 0}
 #whole p{color:#bdd2dc;margin:12px 0}
@@ -34,6 +34,8 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 #whole .wc strong{margin-right:auto}
 @media(max-width:720px){.wg{grid-template-columns:1fr}#wb{max-width:168px}.wp{padding:12px}#whole select{display:block}}
 body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(12px,3vw,40px)}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1100px;margin:0 auto 30px}a{color:#86e4d3}
+#worigin:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px;padding:12px 16px;margin-top:16px;background:var(--atlas-card);border-left:3px solid var(--atlas-link)}
+#whole #woriginText{flex:1 1 360px;font-size:14px;margin:0}
 #wtrack{width:100%;height:48px;touch-action:pan-y;background:#061015;border-radius:4px}
 #wcoverage{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:12px 0 6px}
 #wcoverage strong{flex:1 1 10rem;font-size:.9rem}
@@ -152,6 +154,10 @@ body :is(#wb,#wx,#muscleMap) {
 <label>Reference <select id="ws"><option value="female">Female</option><option value="male">Male</option></select></label>
 <label>Find a structure <select id="wo"></select></label>
 </div>
+<div hidden id="worigin">
+<p id="woriginText"></p>
+<button type="button" id="wreturn">Return to reference section</button>
+</div>
 <div class="wg">
 <div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
@@ -178,7 +184,7 @@ body :is(#wb,#wx,#muscleMap) {
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
 <p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
-<p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
+<p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Skin stays translucent when selected. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
 <p>FLUCTARA selected, simplified and reoriented reference meshes, then intersected them with planes approximately 15 mm apart. Extra planes capture small structures. Contours use a 4.5 mm grid. The projection combines sampled outlines. Empty areas can contain unrepresented tissues. Changing reference selects a representative level for the same structure when available. These are different bodies, without individual registration or material measurements.</p>
@@ -228,7 +234,7 @@ body :is(#wb,#wx,#muscleMap) {
         if(!row.length)return;
         const top=y(i);
         if(!shaded){
-          image.globalAlpha=selected?.93:skin?.055:.36;
+          image.globalAlpha=skin?(selected?.11:.055):selected?.93:.36;
           for(const [u,v] of row)image.fillRect(210+(u-pack.width/2)*dx+(v-pack.height/2)*dz,top-3,2.1,6.1);
           return;
         }
@@ -252,7 +258,7 @@ body :is(#wb,#wx,#muscleMap) {
           const slope=Number.isFinite(left)&&Number.isFinite(right)?(right-left)/4:0;
           const light=Math.max(0,(1+.55*slope)/Math.sqrt(1+slope*slope));
           const shade=.38+.43*light+.18*Math.tanh(d/60);
-          image.globalAlpha=selected?Math.min(1,.34+.78*shade):shade*(skin?.4:.64);
+          image.globalAlpha=skin?shade*(selected?.54:.4):selected?Math.min(1,.34+.78*shade):shade*.64;
           image.fillRect(j,Math.round(top-low),1,Math.round(top+high)-Math.round(top-low));
         }
       });
@@ -353,13 +359,13 @@ body :is(#wb,#wx,#muscleMap) {
     level.value=rows.reduce((best,r,i)=>r.length>rows[best].length?i:best,0);
     draw();
   }
-  function change(){
-    const key=organ.value;
+  function change(key=organ.value,index){
     ref=pack[sex.value];
     organ.replaceChildren(...ref.groups.map(g=>new Option(g.title,g.key)));
     organ.value=ref.groups.some(g=>g.key===key)?key:'heart';
     level.max=ref.levels.length-1;
-    find();
+    if(index===undefined)find();
+    else{level.value=index;draw()}
   }
   function pick(e){
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
@@ -368,7 +374,7 @@ body :is(#wb,#wx,#muscleMap) {
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
     el('reset').onclick=()=>{rotation.value=0;projection()};
-    sex.onchange=change;organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
+    sex.onchange=()=>change();organ.onchange=find;level.oninput=draw;rotation.oninput=projection;
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
     el('next').onclick=()=>{level.stepUp();draw()};
@@ -403,7 +409,25 @@ body :is(#wb,#wx,#muscleMap) {
       }
       if(target){organ.value=target.key;draw()}
     };
-    change();
+    // A Sensory link carries the public reference and its stock skin height
+    // in tenths of a millimetre. Distances in the pack are centimetres.
+    const match=/^#hra1\/(female|male)\/(0|[1-9]\d{0,4})$/.exec(location.hash);
+    if(!match){change();return}
+    const [,model,value]=match,z=Number(value)/100;
+    const levels=pack[model].levels;
+    if(z>levels.at(-1)+1.5){change();return}
+    const nearest=levels.reduce((a,b,i)=>Math.abs(b-z)<Math.abs(levels[a]-z)?i:a,0);
+    const restore=()=>{
+      sex.value=model;
+      change('skin',nearest);
+    };
+    restore();
+    el('origin').hidden=false;
+    el('originText').textContent='Sensory · '+sex.selectedOptions[0].textContent+
+      ' reference · Original site height '+(z*10).toFixed(1)+' mm from the top. Nearest section '+
+      (nearest+1)+' at '+(levels[nearest]*10).toFixed(1)+' mm ('+
+      (Math.abs(levels[nearest]-z)*10).toFixed(1)+' mm apart). Local calibration is excluded.';
+    el('return').onclick=restore;
   }).catch(()=>{el('status').textContent='Sections unavailable. Use a browser with gzip decompression support.'});
 })();
 </script></body></html>
