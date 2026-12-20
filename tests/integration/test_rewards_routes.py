@@ -17,7 +17,7 @@ account identifier; friendship needs both accounts to ask.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -337,9 +337,7 @@ class TestChallenges:
         response = alice.post(f"{_BASE}/challenges/{challenge_id}/progress", json=body)
         assert response.status_code == 422
 
-    def test_missing_and_closed(
-        self, alice: TestClient, ops: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_missing_and_closed(self, alice: TestClient, ops: TestClient) -> None:
         """A missing challenge is 404 everywhere; a closed one refuses joining with 409."""
         assert alice.get(f"{_BASE}/challenges/missing").status_code == 404
         assert alice.post(f"{_BASE}/challenges/missing/join").status_code == 404
@@ -348,8 +346,14 @@ class TestChallenges:
         challenge_id = ops.post(
             f"{_BASE}/challenges/create", json={**_CHALLENGE, "duration_days": 1}
         ).json()["challenge_id"]
-        later = datetime.now(UTC) + timedelta(days=2)
-        monkeypatch.setattr(RewardsStore, "_now", staticmethod(lambda: later))
+        with _TestSession() as db:
+            store = RewardsStore(db=db)
+            record = store._load("challenge", challenge_id)
+            assert record is not None
+            for key in ("starts_at", "ends_at"):
+                record[key] = (datetime.fromisoformat(record[key]) - timedelta(days=2)).isoformat()
+            store._store("challenge", challenge_id, record)
+            db.commit()
         closed = alice.post(f"{_BASE}/challenges/{challenge_id}/join")
         assert closed.status_code == 409
         assert closed.json()["detail"] == "Challenge is not open"
