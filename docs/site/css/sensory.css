@@ -4244,16 +4244,17 @@ html[data-theme="light"] .sensory-volume .volume-stage {
 }
 .volume-stage .volume-heading .camera-bar button {
   min-height: 44px;
-  padding-inline: clamp(4px, 2vw, 26px);
+  padding-inline: clamp(4px, 3vw - 10px, 26px);
 }
 .volume-stage .volume-heading > button { order: 1; justify-self: end; }
-@media (min-width: 740px) {
+@media (min-width: 544px) {
+  .volume-stage .volume-controls label { flex-basis: 150px; }
   .volume-stage .volume-heading {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
   }
 }
-@media (max-width: 739px) {
+@media (width < 544px) {
   .volume-stage .volume-heading { flex-wrap: wrap; }
   .volume-stage .volume-heading > button { order: 0; }
   .volume-stage .volume-identity { flex: 1; }

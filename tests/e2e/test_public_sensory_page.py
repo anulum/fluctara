@@ -2949,7 +2949,7 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
         dialog.wait_for()
         assert canvas.evaluate("c => c === document.activeElement")
         assert dialog.get_by_text("Female · Human Reference Atlas").is_visible()
-        for width, height in [(390, 844), (844, 390), (320, 568)]:
+        for width, height in [(390, 844), (844, 390), (568, 320), (544, 320), (320, 568)]:
             page.set_viewport_size({"width": width, "height": height})
             assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
             rect = canvas.bounding_box()
@@ -2959,6 +2959,8 @@ def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> No
                 button = dialog.get_by_role("button", name=f"{side} camera view")
                 bounds = button.bounding_box()
                 assert bounds and bounds["height"] >= 44 and bounds["y"] < rect["y"]
+            zoom = dialog.get_by_label("Atlas zoom").bounding_box()
+            assert zoom and rect["y"] + rect["height"] <= zoom["y"] <= height - zoom["height"]
         dialog.get_by_label("Inspect sensory site").select_option("chest-ecg")
         dialog.get_by_role("button", name="Right camera view").click()
         dialog.get_by_text("Yaw 90° · Tilt 0°").wait_for()
