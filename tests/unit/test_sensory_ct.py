@@ -106,3 +106,58 @@ def test_compare_geometry(
     with pytest.raises(SystemExit):
         review()
     assert not capsys.readouterr().out
+
+
+def test_surface_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Recover both directed distances from an oblique grid without exporting its origin."""
+    import base64
+    import json
+
+    from scripts.compare_sensory_masks import main as review
+
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("scipy.spatial")
+    paths = [tmp_path / f"private-scan-{n}.nii.gz" for n in range(2)]
+    affine = np.array([[0, -2, 1, 42137], [1, 0, 0, -20], [0, 0, 3, 5], [0, 0, 0, 1]])
+    for n, path in enumerate(paths):
+        data = np.zeros((9, 9, 9), dtype=np.uint8)
+        data[2, 3, 4] = 5
+        if n:
+            data[2, 4, 5] = 5
+        image = nib.Nifti1Image(data, affine)
+        image.header["descrip"] = b"private-description"
+        nib.save(image, path)
+    out = tmp_path / "review.html"
+    args = ["review", *map(str, paths), "--organ", "Liver", "--assume-mm"]
+    monkeypatch.setattr(sys, "argv", args)
+    review()
+    original = capsys.readouterr().out
+    assert not out.exists()
+    args.extend(["--surface-map", str(out)])
+    review()
+    assert capsys.readouterr().out == original
+    assert out.stat().st_mode & 0o077 == 0
+    text = out.read_text(encoding="utf-8")
+    assert all(s not in text for s in ["private-scan", "private-description", "42137"])
+    payload = json.loads(text.split('id="data" type="application/json">')[1].split("</script>")[0])
+    basis = np.asarray(payload["basis"])
+    np.testing.assert_array_equal(basis, affine[:3, :3])
+    organ = payload["organs"]["Liver"]
+    assert organ["metrics"] == json.loads(original)["Liver"]
+    dtype = np.dtype([("ijk", "<u2", 3), ("nearest", "<u4")])
+    ref, pred = [
+        np.frombuffer(base64.b64decode(organ[k]), dtype=dtype) for k in ("reference", "candidate")
+    ]
+    for a, b, expected in [(ref, pred, 0), (pred, ref, np.sqrt(10))]:
+        shift = a["ijk"].astype(float) - b["ijk"][a["nearest"]]
+        assert np.linalg.norm(shift @ basis.T, axis=1).max() == pytest.approx(expected)
+    with pytest.raises(SystemExit):
+        review()
+    assert out.read_text(encoding="utf-8") == text
+    args[-1] = str(tmp_path / "invalid.html")
+    args.extend(["--organ", "Heart"])
+    with pytest.raises(ValueError, match="absent"):
+        review()
+    assert not Path(args[-3]).exists()

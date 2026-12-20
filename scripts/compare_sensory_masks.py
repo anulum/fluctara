@@ -15,10 +15,13 @@ the two directional 95th percentiles. No metric establishes clinical acceptabili
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
+import tempfile
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -30,14 +33,42 @@ else:
     from .segment_sensory_ct import ORGANS
 
 
+def pack_surface(indices: np.ndarray, nearest: np.ndarray) -> str:
+    """Encode voxel indices and links, without image intensities or world origin."""
+    if indices.max() > 65535:
+        raise ValueError("Voxel index exceeds map format")
+    packed = np.empty(len(indices), dtype=[("ijk", "<u2", 3), ("nearest", "<u4")])
+    packed["ijk"] = indices
+    packed["nearest"] = nearest
+    return base64.b64encode(packed.tobytes()).decode("ascii")
+
+
+def write_map(path: Path, data: dict[str, Any]) -> None:
+    """Atomically create a private self-contained review with no patient metadata."""
+    template = Path(__file__).with_name("sensory_surface_map.html").read_text(encoding="utf-8")
+    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    marker = "<!--SURFACE_DATA-->"
+    if template.count(marker) != 1:
+        raise ValueError("Invalid surface map template")
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        temporary = Path(folder) / "map.html"
+        temporary.write_text(template.replace(marker, payload), encoding="utf-8")
+        temporary.chmod(0o600)
+        os.link(temporary, path)
+
+
 def compare(
-    reference: np.ndarray, candidate: np.ndarray, affine: np.ndarray
+    reference: np.ndarray,
+    candidate: np.ndarray,
+    affine: np.ndarray,
+    *,
+    surfaces: dict[str, str] | None = None,
 ) -> dict[str, float | int]:
     """Measure overlap, displacement and surface discrepancies without resampling."""
     nd = import_module("scipy.ndimage")
     tree = import_module("scipy.spatial").cKDTree
 
-    def geometry(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    def geometry(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, np.ndarray]:
         spans = [np.flatnonzero(mask.any(axis=axes)) for axes in ((1, 2), (0, 2), (0, 1))]
         if any(not len(axis) for axis in spans):
             raise ValueError("Selected organ absent in one or both maps")
@@ -46,14 +77,18 @@ def compare(
         boundary = crop & ~nd.binary_erosion(crop)
         if np.count_nonzero(boundary) > 1_000_000:
             raise ValueError("Surface exceeds review limit")
-        points = (np.argwhere(boundary) + start) @ affine[:3, :3].T
+        indices = np.argwhere(boundary) + start
+        points = indices @ affine[:3, :3].T
         center = affine[:3, :3] @ (start + nd.center_of_mass(crop))
-        return points, center, int(nd.label(crop)[1])
+        return points, center, int(nd.label(crop)[1]), indices
 
-    a, ca, na = geometry(reference)
-    b, cb, nb = geometry(candidate)
-    ab = tree(a).query(b)[0]
-    ba = tree(b).query(a)[0]
+    a, ca, na, ia = geometry(reference)
+    b, cb, nb, ib = geometry(candidate)
+    ab, nearest_a = tree(a).query(b)
+    ba, nearest_b = tree(b).query(a)
+    if surfaces is not None:
+        surfaces["reference"] = pack_surface(ia, nearest_b)
+        surfaces["candidate"] = pack_surface(ib, nearest_a)
     return {
         "dice": 2
         * np.count_nonzero(reference & candidate)
@@ -75,15 +110,34 @@ def main() -> None:
     parser.add_argument(
         "--assume-mm", action="store_true", help="Confirm missing units independently"
     )
+    parser.add_argument(
+        "--surface-map",
+        type=Path,
+        metavar="NEW.html",
+        help="Private offline 3D map with both surfaces and grid indices. Keep local.",
+    )
     args = parser.parse_args()
+    path = args.surface_map
+    if path and (path.suffix.lower() != ".html" or path.exists() or path.is_symlink()):
+        parser.error("Expected a new .html output")
     ref, affine = nifti_grid(args.reference, assume_mm=args.assume_mm, labels=True)
     pred, grid = nifti_grid(args.candidate, assume_mm=args.assume_mm, labels=True)
     if ref.shape != pred.shape or not np.allclose(affine, grid, rtol=0, atol=1e-5):
         parser.error("Mask grids differ")
-    report = {
-        name: compare(ref == ORGANS[name], pred == ORGANS[name], affine)
-        for name in dict.fromkeys(args.organ)
-    }
+    report = {}
+    organs = {}
+    for name in dict.fromkeys(args.organ):
+        surfaces: dict[str, str] = {}
+        report[name] = compare(
+            ref == ORGANS[name],
+            pred == ORGANS[name],
+            affine,
+            surfaces=surfaces if path else None,
+        )
+        if path:
+            organs[name] = {"metrics": report[name], **surfaces}
+    if path:
+        write_map(path, {"basis": affine[:3, :3].tolist(), "organs": organs})
     print(json.dumps(report, allow_nan=False, indent=2))
 
 
