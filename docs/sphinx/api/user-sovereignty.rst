@@ -154,6 +154,11 @@ Kuramoto program of ``/api/v1/scpn`` — a running
 orchestrated session ends without being recorded, and a socket opened before
 the withdrawal continues from a new, stopped loop or idle orchestrator
 (``RET-BIOMETRIC``, owner decision 2026-11-19: delete without undue delay).
+If another worker holds a breathing session, it discards earlier beats and
+scores on the next session read, score, summary or socket update. Renewing
+consent cannot restore those readings. You can continue the breathing rhythm
+without sharing new beats.
+
 Declining or withdrawing ``PUR-BIOMETRIC`` deletes your therapy mood entries,
 including notes and activities, and your questionnaire answers, scores and
 associated flags in both therapy APIs. Your preferences and conversations

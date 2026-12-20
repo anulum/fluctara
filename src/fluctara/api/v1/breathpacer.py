@@ -9,11 +9,13 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.api.v1._breath_choice import pacer_choice
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import (
     get_rights_store,
@@ -143,7 +145,9 @@ def get_session_state(
     session_id: str, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
     """Return live phase and coherence state for an owned pacer session, else 404."""
-    state = get_breath_pacer_compat_service().get_session_state(session_id, caller_id)
+    service = get_breath_pacer_compat_service()
+    with pacer_choice(caller_id, partial(service.align_session_choice, session_id, caller_id)):
+        state = service.get_session_state(session_id, caller_id)
     if state is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
     return state
@@ -154,10 +158,11 @@ def update_session_hrv(
     session_id: str, hrv_data: HRVUpdate, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
     """Score the caller's beats in a pacer session; they need the biometric choice."""
-    require_biometric_choice(caller_id)
-    result = get_breath_pacer_compat_service().update_hrv(
-        session_id, hrv_data.rr_intervals, caller_id
-    )
+    service = get_breath_pacer_compat_service()
+    with pacer_choice(
+        caller_id, partial(service.align_session_choice, session_id, caller_id), scoring=True
+    ):
+        result = service.update_hrv(session_id, hrv_data.rr_intervals, caller_id)
     if "error" in result:
         raise HTTPException(status_code=400, detail=result["error"])
     return result
@@ -184,7 +189,9 @@ def resume_session(
 @router.post("/session/{session_id}/stop")
 def stop_session(session_id: str, caller_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Stop an owned pacer session and return its summary, or 404 when absent."""
-    summary = get_breath_pacer_compat_service().stop_session(session_id, caller_id)
+    service = get_breath_pacer_compat_service()
+    with pacer_choice(caller_id, partial(service.align_session_choice, session_id, caller_id)):
+        summary = service.stop_session(session_id, caller_id)
     if summary is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
     return summary

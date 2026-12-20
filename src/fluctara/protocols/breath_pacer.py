@@ -227,6 +227,7 @@ class BreathSession:
     cycle_count: int = 0
     coherence_scores: list[float] = field(default_factory=list)
     is_active: bool = True
+    choice_sequence: int | None = None
 
 
 @dataclass
@@ -239,6 +240,7 @@ class ResonanceTest:
     coherence_by_freq: dict[float, list[float]] = field(default_factory=dict)
     optimal_frequency: float | None = None
     is_complete: bool = False
+    choice_sequence: int | None = None
 
 
 class BreathPacer:
@@ -432,11 +434,11 @@ class BreathPacer:
         extend_rr_window(window, chunk)
         coherence = window_coherence(window)
         if coherence is not None:
-            test.coherence_by_freq[freq].append(round(coherence, 3))
+            test.coherence_by_freq.setdefault(freq, []).append(round(coherence, 3))
         return {
             "frequency": freq,
             "coherence": round(coherence or 0.0, 3),
-            "samples": len(test.coherence_by_freq[freq]),
+            "samples": len(test.coherence_by_freq.get(freq, [])),
         }
 
     def advance_resonance_test(self, test_id: str, owner: str | None = None) -> dict[str, Any]:
@@ -448,7 +450,10 @@ class BreathPacer:
         self._test_rr.pop(test_id, None)
         if test.current_idx >= len(test.frequencies):
             test.is_complete = True
-            averages = {f: sum(c) / max(len(c), 1) for f, c in test.coherence_by_freq.items()}
+            averages = {
+                f: sum(values) / len(values) if (values := test.coherence_by_freq.get(f)) else 0.0
+                for f in test.frequencies
+            }
             # Only a frequency that measured some coherence can be optimal; a sweep that
             # measured none reports no optimum rather than the first frequency tried.
             measured = {f: v for f, v in averages.items() if v > 0.0}
@@ -475,6 +480,27 @@ class BreathPacer:
                 removed += int(self._tests.pop(test_id, None) is not None)
         return removed
 
+    def align_session_choice(self, session_id: str, owner: str, sequence: int | None) -> None:
+        """Discard native session samples when the authenticated owner changes choice."""
+        session = self._sessions.get(session_id)
+        if (
+            session
+            and self._session_visible_to(session_id, owner)
+            and session.choice_sequence != sequence
+        ):
+            session.coherence_scores.clear()
+            self._session_rr.pop(session_id, None)
+            session.choice_sequence = sequence
+
+    def align_test_choice(self, test_id: str, owner: str, sequence: int | None) -> None:
+        """Drop old frequency scores and the current beat window, retaining the step."""
+        test = self._tests.get(test_id)
+        if test and self._test_visible_to(test_id, owner) and test.choice_sequence != sequence:
+            test.coherence_by_freq.clear()
+            test.optimal_frequency = None
+            self._test_rr.pop(test_id, None)
+            test.choice_sequence = sequence
+
     def forget_readings(self, owner: str) -> int:
         """Drop ``owner``'s heart-beat windows, coherence and resonance results; returns how many.
 
@@ -482,7 +508,7 @@ class BreathPacer:
         (coherence scores, per-frequency coherence, an optimum, a stored resonance) goes.
         """
         forgotten = 0
-        for session_id, session_owner in self._session_owner.items():
+        for session_id, session_owner in self._session_owner.copy().items():
             session = self._sessions.get(session_id)
             if session_owner != owner or session is None:
                 continue
@@ -490,7 +516,7 @@ class BreathPacer:
             session.coherence_scores.clear()
             self._session_rr.pop(session_id, None)
             forgotten += int(had)
-        for test_id, test_owner in self._test_owner.items():
+        for test_id, test_owner in self._test_owner.copy().items():
             test = self._tests.get(test_id)
             if test_owner != owner or test is None:
                 continue

@@ -530,6 +530,14 @@ current phase's window and returns ``phase``, ``current_coherence``,
   Withdrawing ``PUR-BIOMETRIC`` clears beat windows and coherence
   for the caller's sessions and tests. A finished session then
   reports the same summary as a session without heart data.
+- **Session continuity.** Each REST session and native socket sweep uses a
+  fresh beat window after a new biometric decision, including withdrawal
+  followed by renewed consent on another worker. The next state read,
+  compatibility socket update, stop summary or sweep advance excludes earlier
+  scores. Breathing patterns, clocks and the current step continue. If the
+  decision changes during scoring, the server discards the result and returns
+  HTTP 403 or a socket ``privacy_choice_required`` error. Send new beats only
+  after consent is active.
 - **REST sweep progress.** Withdrawal preserves the phase, timing and frequency
   labels even for a test started without ``user_id``. Each score in
   ``results_so_far`` returns to zero and ``optimal_frequency`` becomes

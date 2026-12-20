@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from fluctara.protocols._breath_session import BreathSession as BreathSession
 from fluctara.protocols.breath_pacer import (
     INVALID_RR_ERROR,
     RESONANCE_TEST_FREQS,
@@ -165,26 +166,6 @@ BREATH_PATTERNS["resonance_test"] = {
     "recommended_for": ["initial_assessment", "optimisation"],
     "is_adaptive": True,
 }
-
-
-@dataclass
-class BreathSession:
-    """A paced-breathing session: its pattern, clocks, pause state, beat window and scores."""
-
-    session_id: str
-    pattern: dict[str, Any]
-    start_monotonic: float
-    started_at_epoch: float
-    duration_seconds: float
-    cycle_count: int = 0
-    hrv_sample_count: int = 0
-    rr_window: deque[float] = field(default_factory=deque)
-    coherence_scores: list[float] = field(default_factory=list)
-    is_active: bool = True
-    is_paused: bool = False
-    paused_at_monotonic: float | None = None
-    paused_total_seconds: float = 0.0
-    summary: dict[str, Any] | None = None
 
 
 @dataclass
@@ -718,20 +699,19 @@ class BreathPacerCompatibilityService:
             session = self._sessions.get(session_id)
             if owner != user_id or session is None:
                 continue
-            if not (session.rr_window or session.coherence_scores or session.hrv_sample_count):
-                continue
-            session.rr_window.clear()
-            session.coherence_scores.clear()
-            session.hrv_sample_count = 0
-            if session.summary is not None:
-                session.summary.update(
-                    coherence_average=0.0,
-                    coherence_max=0.0,
-                    coherence_level=self._get_coherence_level(0.0),
-                    hrv_samples_collected=0,
-                )
-            changed += 1
+            changed += int(session.forget_readings(self._get_coherence_level(0.0)))
         return changed
+
+    def align_session_choice(self, session_id: str, owner: str, sequence: int | None) -> None:
+        """Keep timing and pattern while dropping readings from a different grant."""
+        session = self._sessions.get(session_id)
+        if (
+            session
+            and self._session_owned_by(session_id, owner)
+            and session.choice_sequence != sequence
+        ):
+            session.forget_readings(self._get_coherence_level(0.0))
+            session.choice_sequence = sequence
 
     def forget_measured_resonance(self, user_id: str, store: BreathResonanceStore) -> bool:
         """Drop a sweep-derived resonance frequency from the store and the process cache.

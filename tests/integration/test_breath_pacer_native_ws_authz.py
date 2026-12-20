@@ -20,6 +20,7 @@ rejected before any action is processed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
@@ -58,11 +59,10 @@ def _start_resonance(token: str) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the pacer; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.ws.breath_pacer.biometric_choice_refusal_reason", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise ownership with real grants for both accounts."""
+    grant_biometrics("alice")
+    grant_biometrics("mallory")
 
 
 class TestNativeSessionOwnership:

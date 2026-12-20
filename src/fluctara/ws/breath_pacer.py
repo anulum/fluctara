@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
 
-from fluctara.api.v1.privacy import biometric_choice_refusal_reason
+from fluctara.api.v1._breath_choice import PacerChoiceRequired, pacer_choice
+from fluctara.privacy.score_retention import score_write
 from fluctara.protocols.breath_pacer import BreathPacer
 from fluctara.protocols.breath_pacer_compat import get_breath_pacer_compat_service
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED as BIOMETRIC_CHOICE_REQUIRED
@@ -38,7 +41,8 @@ def forget_socket_readings(user_id: str, db: Session) -> int:
     del db
     if _engine is None:
         return 0
-    return _engine.forget_readings(user_id)
+    with score_write(user_id, False):
+        return _engine.forget_readings(user_id)
 
 
 def erase_user_data(user_id: str) -> int:
@@ -52,6 +56,37 @@ def _get_engine() -> BreathPacer:
     if _engine is None:
         _engine = BreathPacer()
     return _engine
+
+
+def _measurement(
+    engine: BreathPacer, user: str, session_id: str, action: str, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Check and mutate a native window off the event loop, before sending its frame."""
+    test_id = msg.get("test_id", "")
+    align = (
+        partial(engine.align_test_choice, test_id, user)
+        if action.startswith("resonance_")
+        else partial(engine.align_session_choice, session_id, user)
+    )
+    try:
+        with pacer_choice(user, align, scoring=action in ("hrv", "resonance_hrv")):
+            beats = msg.get("rr_intervals_ms", [])
+            if action == "hrv":
+                return {"type": "coherence", "value": engine.add_hrv(session_id, beats, owner=user)}
+            if action == "stop":
+                return {"type": "stopped", **engine.stop_session(session_id, owner=user)}
+            if action == "resonance_hrv":
+                return {"type": action, **engine.add_resonance_hrv(test_id, beats, owner=user)}
+            return {"type": action, **engine.advance_resonance_test(test_id, owner=user)}
+    except PacerChoiceRequired as exc:
+        return biometric_choice_required_frame(exc.reason)
+
+
+def _phase_state(session_id: str, owner: str) -> dict[str, Any] | None:
+    """Refresh consent before every phase or completion frame on a long-lived stream."""
+    service = get_breath_pacer_compat_service()
+    with pacer_choice(owner, partial(service.align_session_choice, session_id, owner)):
+        return service.get_session_state(session_id, owner)
 
 
 @router.websocket("/ws/breath-pacer/{session_id}")
@@ -91,18 +126,11 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                 phase = engine.get_phase(session_id, owner=user_id)
                 await ws.send_json({"type": "phase", **phase})
 
-            elif action == "hrv":
-                refusal = biometric_choice_refusal_reason(user_id)
-                if refusal is not None:
-                    await ws.send_json(biometric_choice_required_frame(refusal))
-                    continue
-                rr_intervals = msg.get("rr_intervals_ms", [])
-                coherence = engine.add_hrv(session_id, rr_intervals, owner=user_id)
-                await ws.send_json({"type": "coherence", "value": coherence})
-
-            elif action == "stop":
-                summary = engine.stop_session(session_id, owner=user_id)
-                await ws.send_json({"type": "stopped", **summary})
+            elif action in ("hrv", "stop", "resonance_hrv", "resonance_advance"):
+                frame = await run_in_threadpool(
+                    _measurement, engine, user_id, session_id, action, msg
+                )
+                await ws.send_json(frame)
 
             elif action == "patterns":
                 patterns = engine.get_patterns()
@@ -126,21 +154,6 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
                     }
                 )
 
-            elif action == "resonance_hrv":
-                refusal = biometric_choice_refusal_reason(user_id)
-                if refusal is not None:
-                    await ws.send_json(biometric_choice_required_frame(refusal))
-                    continue
-                test_id = msg.get("test_id", "")
-                rr_intervals = msg.get("rr_intervals_ms", [])
-                result = engine.add_resonance_hrv(test_id, rr_intervals, owner=user_id)
-                await ws.send_json({"type": "resonance_hrv", **result})
-
-            elif action == "resonance_advance":
-                test_id = msg.get("test_id", "")
-                result = engine.advance_resonance_test(test_id, owner=user_id)
-                await ws.send_json({"type": "resonance_advance", **result})
-
             else:
                 await ws.send_json({"type": "error", "msg": f"unknown action: {action}"})
 
@@ -155,14 +168,12 @@ async def breath_pacer_compat_stream(ws: WebSocket, session_id: str) -> None:
     if user_id is None:
         return
 
-    service = get_breath_pacer_compat_service()
-
     try:
         while True:
             # A session is streamable only by the account that created it; a foreign
             # or unknown id folds into the same "not found" (get_session_state is
             # owner-scoped), so one caller cannot tap another's live HRV coherence.
-            state = service.get_session_state(session_id, user_id)
+            state = await run_in_threadpool(_phase_state, session_id, user_id)
             if state is None:
                 await ws.send_json({"error": "Session not found"})
                 break
