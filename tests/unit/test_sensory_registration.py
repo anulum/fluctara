@@ -666,3 +666,58 @@ def test_labelmap_registration(seg_case, bits: int, first: int, second: int, pad
     with pytest.raises(ValueError, match="LABELMAP"):
         main()
     assert not out.exists()
+
+
+@pytest.mark.parametrize(("allocated", "stored", "signed"), [(8, 8, 0), (16, 12, 0), (16, 16, 1)])
+def test_rle_source_registration(seg_case, allocated: int, stored: int, signed: int) -> None:
+    """Preserve source references across mixed transfer syntaxes and reject broken slices."""
+    import numpy as np
+    import pydicom as pd
+
+    seg, _, path, out = seg_case
+    seg.save_as(path, enforce_file_format=True)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+    folder = path.parent / "series"
+    for i, source in enumerate(sorted(folder.glob("*.dcm"))):
+        ds = pd.dcmread(source)
+        ds.BitsAllocated = allocated
+        ds.BitsStored = stored
+        ds.HighBit = stored - 1
+        ds.PixelRepresentation = signed
+        dtype = np.int16 if signed else np.uint16 if allocated == 16 else np.uint8
+        samples = np.arange(80).reshape(8, 10) + i
+        if signed:
+            samples -= 40
+        ds.PixelData = samples.astype(dtype).tobytes()
+        ds["PixelData"].VR = "OB" if allocated == 8 else "OW"
+        if i:
+            ds.compress(
+                pd.uid.RLELossless,
+                encoding_plugin="pydicom",
+                generate_instance_uid=False,
+                encapsulate_ext=i % 2 == 0,
+            )
+        ds.save_as(source, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+
+    # Corruption on a slice outside both masks must still invalidate the series.
+    target = folder / "5.dcm"
+    original = pd.dcmread(target)
+    for tag, value in [
+        ("HighBit", stored),
+        ("BitsStored", 0),
+        ("PixelRepresentation", 2),
+        ("PixelData", original.PixelData + original.PixelData),
+        ("SOPInstanceUID", "2.25.555"),
+    ]:
+        ds = pd.dcmread(target)
+        setattr(ds, tag, value)
+        ds.save_as(target, enforce_file_format=True)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+        original.save_as(target, enforce_file_format=True)

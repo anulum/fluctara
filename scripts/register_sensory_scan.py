@@ -20,8 +20,10 @@ The rigid transform cannot compensate for changes in posture or breathing.
 For a segmented CT or MRI, use uv run --script scripts/register_sensory_scan.py
 skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 --organ Heart=51 (example label only). Confirm label IDs against your source.
-Alternatively pass --volume DIRECTORY with only one uncompressed classic
-CT or MR series (at least three parallel single-frame slices). Provide the
+Alternatively pass --volume DIRECTORY with one classic CT or MR series (at least
+three parallel single-frame slices, native or RLE Lossless). Each slice
+is validated and discarded after reading its geometry. Source intensities
+are not used to identify organs. Provide the
 segmentation as a NIfTI label map or replace --labels with --seg mask.dcm
 and use --organ Name=SegmentNumber. Use BINARY, FRACTIONAL or LABELMAP SEG
 (uncompressed or RLE Lossless, one fragment per frame)
@@ -229,6 +231,13 @@ def rle_plane(data: memoryview, rows: int, columns: int) -> np.ndarray:
 
 def rle_pixels(ds: Any, frames: int, bits: int) -> np.ndarray:
     """Validate encapsulation and decode one monochrome or indexed frame per fragment."""
+    planes = 2 if bits == 16 else 1
+    if (
+        frames * ds.Rows * ds.Columns * planes > 128 * 1024**2
+        or "PixelData" not in ds
+        or not ds["PixelData"].is_undefined_length
+    ):
+        raise ValueError("Invalid or oversized DICOM RLE payload")
     data = memoryview(ds.PixelData)
     item = b"\xfe\xff\x00\xe0"
 
@@ -256,7 +265,6 @@ def rle_pixels(ds: Any, frames: int, bits: int) -> np.ndarray:
             raise ValueError("Invalid DICOM RLE basic offsets")
         offsets = np.frombuffer(table, dtype="<u4")
 
-    planes = 2 if bits == 16 else 1
     pixels = np.empty((frames, ds.Rows, ds.Columns), dtype=np.uint16 if planes == 2 else np.uint8)
     for index in range(frames):
         frame = fragment(pos)
@@ -412,16 +420,10 @@ def read_seg(
             if not np.allclose(actual * [-1, -1, 1], expected, rtol=0, atol=1e-3):
                 raise ValueError("DICOM SEG frame geometry differs from its source slice")
             planes[z] = index
-        byte_count = (bits * frames * ds.Rows * ds.Columns + 7) // 8
         if rle:
-            if (
-                byte_count > 128 * 1024**2
-                or "PixelData" not in ds
-                or not ds["PixelData"].is_undefined_length
-            ):
-                raise ValueError("Invalid or oversized DICOM RLE payload")
             pixels = rle_pixels(ds, frames, bits)
         else:
+            byte_count = (bits * frames * ds.Rows * ds.Columns + 7) // 8
             if len(ds.PixelData) != byte_count + byte_count % 2:
                 raise ValueError("Invalid DICOM SEG pixel length")
             pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
@@ -451,7 +453,7 @@ def read_series(folder: Path) -> SourceSeries:
     """Validate one classic single-frame series, indexing slices by physical position."""
     from pydicom import dcmread
     from pydicom.errors import InvalidDicomError
-    from pydicom.uid import CTImageStorage, MRImageStorage
+    from pydicom.uid import CTImageStorage, MRImageStorage, RLELossless
 
     files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")]
     if not 3 <= len(files) <= 4096:
@@ -464,16 +466,20 @@ def read_series(folder: Path) -> SourceSeries:
             raise ValueError("Unsupported DICOM file")
         try:
             ds = dcmread(path)
+            syntax = ds.file_meta.TransferSyntaxUID
             sop = ds.SOPInstanceUID
             if (
                 ds.SOPClassUID != {"MR": MRImageStorage, "CT": CTImageStorage}.get(ds.Modality)
                 or ds.file_meta.MediaStorageSOPClassUID != ds.SOPClassUID
                 or ds.file_meta.MediaStorageSOPInstanceUID != sop
-                or ds.file_meta.TransferSyntaxUID.is_compressed
+                or (syntax.is_compressed and syntax != RLELossless)
                 or int(ds.get("NumberOfFrames", 1)) != 1
                 or ds.SamplesPerPixel != 1
                 or ds.PhotometricInterpretation not in ("MONOCHROME1", "MONOCHROME2")
                 or ds.BitsAllocated not in (8, 16)
+                or not 1 <= ds.BitsStored <= ds.BitsAllocated
+                or ds.HighBit != ds.BitsStored - 1
+                or ds.PixelRepresentation not in (0, 1)
                 or ds.get("AnatomicalOrientationType", "BIPED") != "BIPED"
                 or {"LOCALIZER", "MOSAIC", "SCOUT"}.intersection(ds.get("ImageType", []))
             ):
@@ -518,9 +524,17 @@ def read_series(folder: Path) -> SourceSeries:
             ):
                 raise ValueError("Mixed DICOM series or inconsistent slice geometry")
             positions[sop] = origin
-            expected = size[0] * size[1] * (ds.BitsAllocated // 8)
-            if len(ds.PixelData) != expected + expected % 2 or ds.pixel_array.shape != size[1::-1]:
-                raise ValueError("Invalid DICOM pixel data")
+            if syntax == RLELossless:
+                # Check the entire encoded slice. The registration only consumes geometry,
+                # so no sign extension, rescaling or intensity window is applied here.
+                rle_pixels(ds, 1, ds.BitsAllocated)
+            else:
+                expected = size[0] * size[1] * (ds.BitsAllocated // 8)
+                if (
+                    len(ds.PixelData) != expected + expected % 2
+                    or ds.pixel_array.shape != size[1::-1]
+                ):
+                    raise ValueError("Invalid DICOM pixel data")
         except (AttributeError, InvalidDicomError, TypeError, OverflowError) as exc:
             raise ValueError("Missing or invalid DICOM fields") from exc
 
@@ -670,7 +684,11 @@ def main() -> None:
     mode.add_argument("--aligned", action="store_true")
     mode.add_argument("--pairs", type=Path)
     parser.add_argument("--tolerance-mm", type=float, default=0)
-    parser.add_argument("--volume", type=Path, help="NIfTI file or single-series DICOM directory")
+    parser.add_argument(
+        "--volume",
+        type=Path,
+        help="NIfTI file or one classic CT/MR series (native or RLE Lossless)",
+    )
     masks = parser.add_mutually_exclusive_group()
     masks.add_argument(
         "--seg", type=Path, help="Native or RLE DICOM SEG paired with --volume DIRECTORY"
