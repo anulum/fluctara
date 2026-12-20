@@ -23,10 +23,15 @@ skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 Alternatively pass --volume DIRECTORY with only one uncompressed classic
 CT or MR series (at least three parallel single-frame slices). Provide the
 segmentation as a NIfTI label map or replace --labels with --seg mask.dcm
-and use --organ Name=SegmentNumber. Only uncompressed BINARY DICOM SEG
+and use --organ Name=SegmentNumber. Use uncompressed BINARY or FRACTIONAL DICOM SEG
 with one explicit source instance per frame and unchanged pixel geometry
-is supported. Verify segment numbers independently. Omitted slices are
-treated as empty. The image validates the grid, not the segmentation.
+only. For FRACTIONAL, specify --seg-threshold TYPE RATIO with the file's
+PROBABILITY (presence likelihood) or OCCUPANCY (volume fraction) type.
+The binary surface includes samples whose stored value divided by Maximum
+Fractional Value meets or exceeds RATIO (0 < RATIO <= 1). This applies to
+all selected segments. OBJ cannot preserve fractional values. Retain
+the original and record the threshold. Verify segment numbers independently.
+Omitted slices are treated as empty. The image validates the grid, not the segmentation.
 Only NIfTI masks may reorder or reverse axes while preserving physical
 voxel positions. No automatic segmentation is performed.
 NIfTI RAS millimetres are converted to the OBJ axes above before
@@ -152,8 +157,29 @@ class BinarySegments:
         return mask
 
 
-def read_seg(path: Path, source: SourceSeries) -> BinarySegments:
-    """Require native binary frames with explicit, congruent source references."""
+def segment_cutoff(ds: Any, threshold: Sequence[str] | None) -> tuple[int, int]:
+    """Return sample width and inclusive stored cutoff for a native SEG."""
+    if ds.SegmentationType == "BINARY":
+        if threshold is not None:
+            raise ValueError("Do not threshold a binary DICOM SEG")
+        return 1, 1
+    if ds.SegmentationType != "FRACTIONAL" or threshold is None:
+        raise ValueError("Expected BINARY or FRACTIONAL SEG with --seg-threshold TYPE RATIO")
+    kind, raw = threshold
+    if kind not in ("PROBABILITY", "OCCUPANCY") or kind != ds.SegmentationFractionalType:
+        raise ValueError("Threshold type must match PROBABILITY or OCCUPANCY in DICOM SEG")
+    ratio = float(raw)
+    maximum = ds.MaximumFractionalValue
+    if not 0 < ratio <= 1 or not 1 <= maximum <= 255:
+        raise ValueError("Invalid DICOM SEG ratio or maximum")
+    # Compare normalized levels directly to avoid rounding up e.g. 0.07 * 100.
+    return 8, next(i for i in range(1, maximum + 1) if i / maximum >= ratio)
+
+
+def read_seg(
+    path: Path, source: SourceSeries, threshold: Sequence[str] | None = None
+) -> BinarySegments:
+    """Require native segmentation frames with explicit, congruent source references."""
     from pydicom import dcmread
     from pydicom.errors import InvalidDicomError
     from pydicom.uid import SegmentationStorage
@@ -167,6 +193,7 @@ def read_seg(path: Path, source: SourceSeries) -> BinarySegments:
         raise ValueError("DICOM SEG file too large")
     try:
         ds = dcmread(path)
+        bits, cutoff = segment_cutoff(ds, threshold)
         frames = int(ds.NumberOfFrames)
         if (
             ds.Modality != "SEG"
@@ -174,16 +201,16 @@ def read_seg(path: Path, source: SourceSeries) -> BinarySegments:
             or ds.file_meta.MediaStorageSOPClassUID != SegmentationStorage
             or ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
             or ds.file_meta.TransferSyntaxUID.is_compressed
-            or ds.SegmentationType != "BINARY"
             or ds.SamplesPerPixel != 1
             or ds.PhotometricInterpretation != "MONOCHROME2"
-            or (ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation) != (1, 1, 0, 0)
+            or (ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation)
+            != (bits, bits, bits - 1, 0)
             or not 1 <= frames <= 65536
             or frames * ds.Rows * ds.Columns > 134_217_728
             or (ds.Columns, ds.Rows) != source.shape[:2]
             or frames != len(ds.PerFrameFunctionalGroupsSequence)
         ):
-            raise ValueError("Expected an uncompressed binary DICOM SEG on the source grid")
+            raise ValueError("Expected an uncompressed DICOM SEG on the source grid")
         series = one(ds.ReferencedSeriesSequence)
         if (
             ds.StudyInstanceUID != source.study
@@ -245,10 +272,14 @@ def read_seg(path: Path, source: SourceSeries) -> BinarySegments:
             if not np.allclose(actual * [-1, -1, 1], expected, rtol=0, atol=1e-3):
                 raise ValueError("DICOM SEG frame geometry differs from its source slice")
             indices[n][z] = index
-        byte_count = (frames * ds.Rows * ds.Columns + 7) // 8
+        byte_count = (bits * frames * ds.Rows * ds.Columns + 7) // 8
         if len(ds.PixelData) != byte_count + byte_count % 2:
             raise ValueError("Invalid DICOM SEG pixel length")
         pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
+        if bits == 8:
+            if pixels.max() > ds.MaximumFractionalValue:
+                raise ValueError("DICOM SEG sample exceeds Maximum Fractional Value")
+            pixels = pixels >= cutoff
         return BinarySegments(pixels, indices)
     except (AttributeError, InvalidDicomError, TypeError, OverflowError) as exc:
         raise ValueError("Missing or invalid DICOM SEG fields") from exc
@@ -474,7 +505,13 @@ def main() -> None:
     parser.add_argument("--tolerance-mm", type=float, default=0)
     parser.add_argument("--volume", type=Path, help="NIfTI file or single-series DICOM directory")
     masks = parser.add_mutually_exclusive_group()
-    masks.add_argument("--seg", type=Path, help="Binary DICOM SEG paired with --volume DIRECTORY")
+    masks.add_argument("--seg", type=Path, help="Native DICOM SEG paired with --volume DIRECTORY")
+    parser.add_argument(
+        "--seg-threshold",
+        nargs=2,
+        metavar=("TYPE", "RATIO"),
+        help="FRACTIONAL SEG only. PROBABILITY or OCCUPANCY and inclusive ratio in (0, 1].",
+    )
     masks.add_argument(
         "--labels", type=Path, help="Matching NIfTI segmentation. Use --organ Name=integer"
     )
@@ -484,6 +521,8 @@ def main() -> None:
         help="Confirm independently verified mm for missing units only",
     )
     args = parser.parse_args()
+    if args.seg_threshold and not args.seg:
+        parser.error("--seg-threshold requires --seg")
     if bool(args.volume) != bool(args.labels or args.seg) or (args.assume_mm and not args.labels):
         parser.error("Provide --volume with --labels or --seg. --assume-mm requires NIfTI input")
     segments = None
@@ -493,7 +532,7 @@ def main() -> None:
         if not args.volume.is_dir():
             parser.error("--seg requires a DICOM series directory")
         series = read_series(args.volume)
-        segments = read_seg(args.seg, series)
+        segments = read_seg(args.seg, series, args.seg_threshold)
         shape, transform = series.shape, series.affine
     elif args.volume:
         dicom = args.volume.is_dir()

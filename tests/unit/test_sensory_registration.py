@@ -307,7 +307,8 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert not out.exists()
 
 
-def test_binary_seg_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def seg_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Link sparse, unordered, overlapping frames to the original MR slices."""
     import numpy as np
 
@@ -398,6 +399,16 @@ def test_binary_seg_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         pixels[i, 2:5, segment : segment + 3] = 1
     ds.PerFrameFunctionalGroupsSequence = groups
     ds.PixelData = np.packbits(pixels, bitorder="little").tobytes()
+    return ds, pixels, path, out
+
+
+def test_binary_seg_registration(seg_case) -> None:
+    """Link sparse, unordered, overlapping frames to the original MR slices."""
+    import numpy as np
+
+    ds, _, path, out = seg_case
+    groups = ds.PerFrameFunctionalGroupsSequence
+    refs = ds.ReferencedSeriesSequence[0].ReferencedInstanceSequence
     ds.save_as(path, enforce_file_format=True)
     main()
     text = out.read_text()
@@ -427,5 +438,52 @@ def test_binary_seg_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     groups[0].DerivationImageSequence[0].SourceImageSequence = [refs[4]]
     ds.save_as(path, enforce_file_format=True)
     with pytest.raises(ValueError, match="geometry"):
+        main()
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("kind", ["PROBABILITY", "OCCUPANCY"])
+def test_fractional_seg_registration(seg_case, kind: str) -> None:
+    """Reproduce the binary surface at an inclusive cutoff on a non-255 scale."""
+    ds, pixels, path, out = seg_case
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+    sys.argv.extend(["--seg-threshold", kind, "0.07"])
+    with pytest.raises(ValueError, match="binary"):
+        main()
+    ds.SegmentationType = "FRACTIONAL"
+    ds.SegmentationFractionalType = kind
+    ds.MaximumFractionalValue = 100
+    ds.BitsAllocated = ds.BitsStored = 8
+    ds.HighBit = 7
+    ds.PixelData = (pixels + 6).tobytes()
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+    sys.argv[-1] = "0.071"
+    with pytest.raises(ValueError, match="Missing organ"):
+        main()
+    assert not out.exists()
+    for bad in ["nan", "inf", "-1", "0", "1.01"]:
+        sys.argv[-1] = bad
+        with pytest.raises(ValueError, match="ratio"):
+            main()
+    sys.argv[-1] = "0.07"
+    sys.argv[-2] = "PROBABILITY" if kind == "OCCUPANCY" else "OCCUPANCY"
+    with pytest.raises(ValueError, match="type"):
+        main()
+    sys.argv[-2] = kind
+    for maximum in (0, 256, 6):
+        ds.MaximumFractionalValue = maximum
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError, match="maximum|exceeds"):
+            main()
+    ds.MaximumFractionalValue = 100
+    ds.save_as(path, enforce_file_format=True)
+    del sys.argv[-3:]
+    with pytest.raises(ValueError, match="seg-threshold"):
         main()
     assert not out.exists()
