@@ -441,17 +441,26 @@ class TestFriends:
         store.remove_friend("bob", "alice")
         assert (store.are_friends("alice", "bob"), store.friends("alice")["friends"]) == (False, [])
 
-    def test_request_limit(
-        self, store: RewardsStore, clock: _Clock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A new request beyond the limit is refused; repeating an existing one is not."""
-        monkeypatch.setattr(store_module, "MAX_PENDING_FRIEND_REQUESTS", 2)
-        store.request_friend("alice", "b1")
-        store.request_friend("alice", "b2")
-        with pytest.raises(FriendRequestLimitError):
-            store.request_friend("alice", "b3")
-        assert store.request_friend("alice", "b1")["status"] == "requested"
+    def test_request_limit(self, store: RewardsStore) -> None:
+        """The production pending limit is per sender and permits retries and withdrawals."""
         assert MAX_PENDING_FRIEND_REQUESTS == 200
+        recipients = [f"friend-{index:03d}" for index in range(MAX_PENDING_FRIEND_REQUESTS)]
+        for recipient in recipients:
+            assert store.request_friend("alice", recipient)["status"] == "requested"
+
+        with pytest.raises(FriendRequestLimitError):
+            store.request_friend("alice", "bob")
+        assert store.friends("bob")["incoming"] == []
+        assert store.request_friend("alice", recipients[0])["status"] == "requested"
+        assert store.friends("alice")["requested"] == recipients
+        assert store.request_friend("carol", "bob")["status"] == "requested"
+
+        store.remove_friend("alice", recipients[0])
+        assert store.friends(recipients[0])["incoming"] == []
+        assert store.request_friend("alice", "bob")["status"] == "requested"
+        assert store.friends("bob")["incoming"] == ["alice", "carol"]
+        with pytest.raises(FriendRequestLimitError):
+            store.request_friend("alice", recipients[0])
 
     def test_friends_board_includes_only_opted_in_friends_and_caller(
         self, store: RewardsStore, clock: _Clock

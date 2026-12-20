@@ -30,8 +30,7 @@ from fluctara.db.deps import get_db
 from fluctara.db.models import Base
 from fluctara.platform.auth import create_token
 from fluctara.platform.roles import OPERATOR_ENV
-from fluctara.rewards import store as store_module
-from fluctara.rewards.store import RewardsStore
+from fluctara.rewards.store import MAX_PENDING_FRIEND_REQUESTS, RewardsStore
 from fluctara.server import _AUTH_SECRET, create_app
 
 _BASE = "/api/v1/gamification"
@@ -443,11 +442,23 @@ class TestFriends:
         assert removed.json() == {"friends": [], "requested": [], "incoming": []}
         assert bob.get(f"{_BASE}/friends").json()["friends"] == []
 
-    def test_self_and_limit(self, alice: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Befriending oneself is 422; a request beyond the limit is 409."""
-        assert alice.post(f"{_BASE}/friends", json={"friend_id": "alice"}).status_code == 422
-        monkeypatch.setattr(store_module, "MAX_PENDING_FRIEND_REQUESTS", 1)
-        assert alice.post(f"{_BASE}/friends", json={"friend_id": "b1"}).status_code == 200
-        limited = alice.post(f"{_BASE}/friends", json={"friend_id": "b2"})
+    def test_self_and_limit(self, alice: TestClient, bob: TestClient) -> None:
+        """The real HTTP boundary rejects self and overflow, then accepts a freed slot."""
+        path = f"{_BASE}/friends"
+        assert alice.post(path, json={"friend_id": "alice"}).status_code == 422
+        with _TestSession() as db:
+            store = RewardsStore(db=db)
+            for index in range(MAX_PENDING_FRIEND_REQUESTS - 1):
+                store.request_friend("alice", f"friend-{index:03d}")
+
+        for _ in range(2):
+            accepted = alice.post(path, json={"friend_id": "last"})
+            assert accepted.status_code == 200
+            assert accepted.json() == {"friend_id": "last", "status": "requested"}
+        limited = alice.post(path, json={"friend_id": "bob"})
         assert limited.status_code == 409
         assert limited.json()["detail"] == "Friend request limit reached"
+        assert bob.get(path).json()["incoming"] == []
+        assert alice.delete(f"{path}/last").status_code == 200
+        assert alice.post(path, json={"friend_id": "bob"}).status_code == 200
+        assert bob.get(path).json()["incoming"] == ["alice"]
