@@ -120,17 +120,24 @@ def test_independent_http_workers_contend_for_last_unit(
 
 
 @pytest.fixture
-def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def initial_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     """Serve the real application with isolated billing storage and actual signed auth."""
     monkeypatch.setenv("FLUCTARA_BILLING_DB_PATH", str(tmp_path / "billing.db"))
     monkeypatch.setenv("FLUCTARA_PHI_ENCRYPTION_KEY", "synthetic-audio-accounting-key")
     monkeypatch.delenv("STRIPE_SECRET_KEY", raising=False)
     monkeypatch.delenv("POLAR_ACCESS_TOKEN", raising=False)
     monkeypatch.setattr(billing, "_engine", SubscriptionBilling())
-    with TestClient(create_app(cors_origins=["https://app.fluctara.com"])) as value:
-        value.headers["Authorization"] = f"Bearer {create_token('audio-owner', _AUTH_SECRET)}"
-        value.headers["Idempotency-Key"] = "audio-request-one"
-        yield value
+    value = TestClient(create_app(cors_origins=["https://app.fluctara.com"]))
+    value.headers["Authorization"] = f"Bearer {create_token('audio-owner', _AUTH_SECRET)}"
+    value.headers["Idempotency-Key"] = "audio-request-one"
+    return value
+
+
+@pytest.fixture
+def client(initial_client: TestClient) -> Iterator[TestClient]:
+    """Keep one app running unless the test owns the restart boundary explicitly."""
+    with initial_client as active:
+        yield active
 
 
 def test_real_audio_replays_and_rejects_changed_intent(client: TestClient, tmp_path: Path) -> None:
@@ -182,12 +189,13 @@ def test_validation_identity_and_catalogue_do_not_consume_units(
 
 
 def test_restart_and_foreign_account_keep_separate_results(
-    client: TestClient, tmp_path: Path
+    initial_client: TestClient, tmp_path: Path
 ) -> None:
     """A second app lifetime replays durable output; another owner cannot reuse its receipt."""
     body = {"duration_s": 0.1, "sample_rate": 8000}
-    first = client.post("/api/v1/audio/noise", json=body)
-    assert first.status_code == 200, first.text
+    with initial_client as client:
+        first = client.post("/api/v1/audio/noise", json=body)
+        assert first.status_code == 200, first.text
     with TestClient(create_app()) as restarted:
         restarted.headers.update(client.headers)
         replay = restarted.post("/api/v1/audio/noise", json=body)
@@ -405,12 +413,13 @@ def test_result_storage_overflow_releases_without_audio(
 
 
 def test_lowered_storage_budget_preserves_http_replay_and_refuses_new_work(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    initial_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A restarted worker can recover completed output above the new operator limit."""
     body = {"duration_s": 0.1, "sample_rate": 8000}
-    rendered = client.post("/api/v1/audio/noise", json=body)
-    assert rendered.status_code == 200, rendered.text
+    with initial_client as client:
+        rendered = client.post("/api/v1/audio/noise", json=body)
+        assert rendered.status_code == 200, rendered.text
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
     monkeypatch.delenv("FLUCTARA_GENERATIVE_MODEL_PATH", raising=False)
     with TestClient(create_app()) as restarted:
@@ -432,7 +441,7 @@ def test_lowered_storage_budget_preserves_http_replay_and_refuses_new_work(
 
 
 def test_impossible_pcm_storage_is_refused_before_native_computation(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    initial_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Skip impossible native work but preserve deliberate retry after operator capacity changes."""
 
@@ -451,11 +460,14 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
     monkeypatch.setattr(generator_streams, "noise_stream", observed_noise)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1000")
     body = {"duration_s": 0.1, "sample_rate": 8000}
-    failed = client.post("/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"})
-    assert failed.status_code == 503
-    assert failed.headers["x-fluctara-operation-state"] == "released"
-    assert calls == 0
-    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    with initial_client as client:
+        failed = client.post(
+            "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "too-large"}
+        )
+        assert failed.status_code == 503
+        assert failed.headers["x-fluctara-operation-state"] == "released"
+        assert calls == 0
+        assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000")
     with TestClient(create_app()) as restarted:
         restarted.headers.update(client.headers)
@@ -493,7 +505,7 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
     ],
 )
 def test_zip_pcm_cannot_exceed_storage_before_dispatch(
-    client: TestClient,
+    initial_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     endpoint: str,
     body: dict[str, object],
@@ -523,20 +535,27 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
     monkeypatch.setattr(AudioSynthesizer, "__init__", observed_init)
     monkeypatch.setattr(generator_streams, "multichannel_archive", observed_archive)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
-    response = client.post(
-        "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-too-large"}
-    )
-    assert response.status_code == 503
-    assert response.headers["x-fluctara-operation-state"] == "released"
-    assert response.json()["detail"] == "Audio result storage capacity is exhausted"
-    assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
+    with initial_client as client:
+        response = client.post(
+            "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-too-large"}
+        )
+        assert response.status_code == 503
+        assert response.headers["x-fluctara-operation-state"] == "released"
+        assert response.json()["detail"] == "Audio result storage capacity is exhausted"
+        assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
-    assert calls == 0
+        assert calls == 0
     if endpoint != "multichannel" and not _HAS_RUST:
         pytest.skip("the refusal ran; rendering this package needs fluctara_engine")
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000000")
     with TestClient(create_app()) as restarted:
         restarted.headers.update(client.headers)
+        previous = restarted.post(
+            "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-too-large"}
+        )
+        assert previous.status_code == 409
+        assert previous.json() == response.json()
+        assert restarted.get("/api/v1/audio/usage").json()["remaining"] == 100
         generated = restarted.post(
             "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-explicit-new"}
         )
@@ -546,4 +565,5 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
             wavs = [entry for entry in archive.infolist() if entry.filename.endswith(".wav")]
             assert len(wavs) == (2 if endpoint == "multichannel" else 3)
             assert all(entry.compress_type == zipfile.ZIP_STORED for entry in wavs)
-        assert restarted.get("/api/v1/audio/usage").json()["remaining"] == 99
+        usage = restarted.get("/api/v1/audio/usage").json()
+        assert (usage["completed"], usage["running"], usage["remaining"]) == (1, 0, 99)

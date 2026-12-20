@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, MetaData, create_engine, event
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool, SingletonThreadPool
@@ -174,6 +174,26 @@ def _classify_sqlite_memory_url(parsed: URL) -> tuple[bool, bool]:
     return (False, False)
 
 
+def _create_schema(engine: Engine, metadata: MetaData) -> None:
+    """Create missing SQLite tables and indexes together without locking a ready database.
+
+    SQLite's legacy driver does not begin a transaction for DDL. An explicit
+    writer reservation batches the durable work and lets create_all recheck
+    table names after another process finishes initializing the same file.
+    """
+    if engine.dialect.name != "sqlite":
+        metadata.create_all(bind=engine)
+        return
+    with engine.begin() as connection:
+        tables = connection.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
+        if metadata.tables.keys() <= set(tables.scalars()):
+            return
+        driver = connection.connection.dbapi_connection
+        if not getattr(driver, "in_transaction", False):
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        metadata.create_all(bind=connection)
+
+
 def init_db(db_url: str | None = None) -> None:
     """Initialise the process-wide SQLAlchemy engine and session factory.
 
@@ -212,7 +232,7 @@ def init_db(db_url: str | None = None) -> None:
             "FLUCTARA_DB_POOL_TIMEOUT_S", DEFAULT_DB_POOL_TIMEOUT_S
         )
 
-    _engine = create_engine(db_url, **engine_kwargs)
+    candidate = create_engine(db_url, **engine_kwargs)
     if is_sqlite:
         # WAL keeps readers from blocking the single writer; busy_timeout makes a
         # writer wait rather than fail with SQLITE_BUSY when another connection
@@ -221,7 +241,7 @@ def init_db(db_url: str | None = None) -> None:
         # a no-op for an in-memory database, so it is only requested for files.
         use_wal = not is_memory_sqlite
 
-        @event.listens_for(_engine, "connect")
+        @event.listens_for(candidate, "connect")
         def _sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
             cursor = dbapi_conn.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
@@ -230,14 +250,18 @@ def init_db(db_url: str | None = None) -> None:
                 cursor.execute("PRAGMA journal_mode=WAL")
             cursor.close()
 
-    _SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
-
     from fluctara.db.models import Base
 
-    Base.metadata.create_all(bind=_engine)
-    if "generic_store" in Base.metadata.tables:
-        with _schema_lock:
-            _schema_ready.add(_engine)
+    try:
+        _create_schema(candidate, Base.metadata)
+    except BaseException:
+        candidate.dispose()
+        raise
+    with _schema_lock:
+        _SessionLocal = sessionmaker(bind=candidate, autoflush=False, expire_on_commit=False)
+        _engine = candidate
+        if "generic_store" in Base.metadata.tables:
+            _schema_ready.add(candidate)
 
 
 def ensure_schema() -> None:
@@ -264,7 +288,7 @@ def ensure_schema() -> None:
 
         if "generic_store" not in Base.metadata.tables:
             return
-        Base.metadata.create_all(bind=engine)
+        _create_schema(engine, Base.metadata)
         _schema_ready.add(engine)
 
 

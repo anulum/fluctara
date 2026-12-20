@@ -20,7 +20,9 @@ def test_enterprise_operation_refuses_unavailable_native_import(tmp_path: Path) 
     or synthesis function is replaced. This qualifies failure handling only.
     """
     script = """
+import io
 import sys
+import wave
 sys.modules["fluctara_engine"] = None
 from fastapi.testclient import TestClient
 from fluctara.server import create_app, _AUTH_SECRET
@@ -38,6 +40,9 @@ with TestClient(create_app()) as client:
     assert fallback.status_code == 200
     assert fallback.headers["x-capability-id"] == "studio.generator.render"
     assert fallback.content.startswith(b"RIFF")
+    with wave.open(io.BytesIO(fallback.content), "rb") as audio:
+        assert audio.getnframes() > 0
+        assert audio.readframes(1)
     response = client.post(
         "/api/v1/audio/generative",
         json={"duration_s": 0.1},
@@ -45,6 +50,10 @@ with TestClient(create_app()) as client:
     )
     assert response.status_code == 503, response.status_code
     assert response.headers["content-type"].startswith("application/json")
+    assert response.headers["x-fluctara-operation-state"] == "released"
+    assert response.json() == {
+        "detail": "The audio engine cannot render this request right now. Please try again later."
+    }
     assert not response.content.startswith(b"RIFF")
 """
     environment = {

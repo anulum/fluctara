@@ -112,7 +112,7 @@ def _generated_wav_bytes(req: _GenerateRequest) -> int:
     return 44 + frame_count(req.duration_s, GENERATOR_SAMPLE_RATE) * 4
 
 
-def _generated_wav(
+def rendered_wav_response(
     stream: PcmWavStream, name: str, duration_s: float, *, carrier_hz: float | None = None
 ) -> RenderedStreamResponse:
     """Return a measured protocol render that a queue worker seals block by block.
@@ -149,7 +149,7 @@ def generate_gamma(req: GammaRequest) -> RenderedStreamResponse:
         include_binaural=req.include_binaural,
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _generated_wav(stream, "gamma", req.duration_s, carrier_hz=req.carrier_frequency)
+    return rendered_wav_response(stream, "gamma", req.duration_s, carrier_hz=req.carrier_frequency)
 
 
 @estimated_output_bytes(_generated_wav_bytes)
@@ -166,7 +166,7 @@ def generate_vagus(req: VagusRequest) -> RenderedStreamResponse:
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
     name = f"vagus_{req.mode}_{req.carrier_hz}hz_{req.delivery}"
-    return _generated_wav(stream, name, req.duration_s, carrier_hz=req.carrier_hz)
+    return rendered_wav_response(stream, name, req.duration_s, carrier_hz=req.carrier_hz)
 
 
 @estimated_output_bytes(_generated_wav_bytes)
@@ -179,7 +179,7 @@ def generate_hrv(req: HRVRequest) -> RenderedStreamResponse:
         breathing_rate=req.breathing_rate,
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _generated_wav(stream, "hrv", req.duration_s)
+    return rendered_wav_response(stream, "hrv", req.duration_s)
 
 
 @estimated_output_bytes(_generated_wav_bytes)
@@ -194,7 +194,7 @@ def generate_tinnitus(req: TinnitusRequest) -> RenderedStreamResponse:
         notch_width=req.notch_width,
         sample_rate=GENERATOR_SAMPLE_RATE,
     )
-    return _generated_wav(stream, f"tinnitus_{req.protocol}", req.duration_s)
+    return rendered_wav_response(stream, f"tinnitus_{req.protocol}", req.duration_s)
 
 
 for _path, _endpoint, _summary in (

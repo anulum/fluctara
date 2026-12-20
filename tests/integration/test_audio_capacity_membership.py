@@ -139,17 +139,28 @@ def _render(client: TestClient, intent: str) -> tuple[int, dict[str, str]]:
 def test_window_rollover_admits_again_and_keeps_earlier_receipts(account: Account) -> None:
     """An exhausted window refuses with Retry-After until its real end, then admits afresh.
 
-    The window is anchored after application startup so that only a few real seconds
-    remain; the test then waits for the actual boundary instead of moving any clock.
+    Give the 100 durable reservations a preparation interval before probing the
+    final eight seconds. The server decides against its own real clock.
     """
     with _client(account) as client:
-        start, end = _consume(account, "FREE", 100, 100, now=int(time.time()) - 86_400 + 8)
+        anchor = int(time.time()) - 86_400 + 20
+        start, end = _consume(account, "FREE", 100, 100, now=anchor)
+        assert (start, end) == (anchor, anchor + 86_400)
+        seeded_at = time.time()
+        deadline = time.monotonic() + 20
+        while time.time() < end - 8:
+            assert time.monotonic() < deadline, "pre-boundary interval was not reached"
+            time.sleep(0.2)
+        requested_at = int(time.time())
+        assert requested_at < end, (seeded_at, requested_at, end)
         status, headers = _render(client, "at-limit")
-        assert status == 429
-        assert 1 <= int(headers["retry-after"]) <= 8
+        responded_at = int(time.time())
+        assert status == 429, (seeded_at, requested_at, responded_at, end)
+        retry_after = int(headers["retry-after"])
+        assert 1 <= retry_after <= 8
+        assert requested_at <= end - retry_after <= responded_at
         usage = client.get("/api/v1/audio/usage").json()
         assert (usage["window_start"], usage["resets_at"], usage["remaining"]) == (start, end, 0)
-        deadline = time.monotonic() + 20
         while time.time() < end:
             assert time.monotonic() < deadline, "window end was not reached"
             time.sleep(0.2)
