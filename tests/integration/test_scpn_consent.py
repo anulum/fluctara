@@ -143,6 +143,10 @@ def test_negative_choice_also_forgets_the_program(client: TestClient) -> None:
 def test_withdrawal_during_compile_cancels_pending_installations(client: TestClient) -> None:
     """Hold passport lookup until a real withdrawal and re-grant have both completed."""
     assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    assert (
+        client.post(_CONSENT, json={"purpose": "PUR-PERSONALISE", "granted": True}).status_code
+        == 200
+    )
     started = Event()
     resume = Event()
 
@@ -186,3 +190,85 @@ def test_withdrawal_interrupts_a_running_stream(client: TestClient) -> None:
         assert socket.receive_json() == {"type": "error", "msg": "not initialized"}
         socket.send_json({"action": "compile"})
         assert socket.receive_json()["type"] == "compiled"
+
+
+@pytest.mark.parametrize("purpose", ["PUR-BIOMETRIC", "PUR-PERSONALISE"])
+def test_remote_regrant_between_compile_and_install(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, purpose: str
+) -> None:
+    """A real replacement grant cannot retroactively authorise a finished solver."""
+    from typing import Any
+
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+    from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
+
+    for choice in ("PUR-BIOMETRIC", "PUR-PERSONALISE"):
+        assert client.post(_CONSENT, json={"purpose": choice, "granted": True}).status_code == 200
+    body = {
+        "expected_revision": 0,
+        "idempotency_key": "solver-anchor",
+        "components": {
+            "iaf": {
+                "iaf_hz": 8.5,
+                "provenance": "user_entered",
+                "measured_at": "2026-01-01T00:00:00Z",
+            }
+        },
+    }
+    assert client.post("/api/v1/calibration/passport", json=body).status_code == 200
+    compile_programme = KuramotoProtocolCompiler.compile
+    writer = RightsJobStore(get_rights_store().path)
+
+    def replace_choice(*args: Any, **kwargs: Any) -> Any:
+        """Return a real programme after another connection replaces a decision."""
+        assert kwargs["calibration"].iaf_hz == 8.5
+        result = compile_programme(*args, **kwargs)
+        for granted in (False, True):
+            writer.record_grant(
+                "solver",
+                purpose,
+                notice_version_for(purpose),
+                granted=granted,
+                decision_code="test.regrant",
+            )
+        return result
+
+    try:
+        with client.websocket_connect(_url()) as ws:
+            with monkeypatch.context() as local:
+                local.setattr(KuramotoProtocolCompiler, "compile", staticmethod(replace_choice))
+                assert client.post(_COMPILE, json={}).status_code == 409
+                ws.send_json({"action": "compile"})
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "code": "privacy_choice_required",
+                    "purpose": purpose,
+                    "reason": "choice_changed",
+                }
+            ws.send_json({"action": "compile"})
+            assert ws.receive_json()["type"] == "compiled"
+    finally:
+        writer.close()
+
+
+def test_withdrawal_cancels_a_pending_default_programme(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even a compile with no passport cannot replace the bridge after local invalidation."""
+    from typing import Any
+
+    from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
+
+    assert client.post(_CONSENT, json=_GRANT).status_code == 200
+    compile_programme = KuramotoProtocolCompiler.compile
+
+    def withdraw(*args: Any, **kwargs: Any) -> Any:
+        """Trigger real withdrawal between constructing a default programme and installing it."""
+        result = compile_programme(*args, **kwargs)
+        assert client.post(_WITHDRAW).status_code == 200
+        return result
+
+    monkeypatch.setattr(KuramotoProtocolCompiler, "compile", staticmethod(withdraw))
+    assert client.post(_COMPILE, json={}).status_code == 409

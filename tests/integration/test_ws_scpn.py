@@ -444,7 +444,7 @@ def test_scpn_websocket_compile_matches_installed_native_capability(client: Test
 def test_scpn_websocket_passport_calibration_consent_and_custody_errors(
     tmp_path: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify server-stored CalibrationPassport + PUR-PERSONALISE USE gate over /ws/scpn."""
+    """Verify both passport choices over REST and WebSocket, including sealed storage errors."""
     from datetime import UTC, datetime
     from typing import Any
 
@@ -514,11 +514,30 @@ def test_scpn_websocket_passport_calibration_consent_and_custody_errors(
                 assert unconsented["calibrated"] is False
                 assert unconsented["passport_sha256"] is None
 
-            # Grant PUR-PERSONALISE -> calibrated is True with attested IDs.
+            # Personalisation alone must not use the recorded anchors or expose their IDs.
             assert (
                 local_client.post(
                     "/api/v1/privacy/consent",
                     json={"purpose": "PUR-PERSONALISE", "granted": True},
+                ).status_code
+                == 200
+            )
+            rest = local_client.post("/api/v1/scpn/compile", json={})
+            assert rest.status_code == 200
+            with local_client.websocket_connect(f"/ws/scpn?token={tok}") as ws:
+                ws.send_json({"action": "compile"})
+                personal_only = ws.receive_json()
+                assert personal_only["type"] == "compiled"
+            for result in (personal_only, rest.json()):
+                assert result["calibrated"] is False
+                assert result["passport_sha256"] is None
+                assert result["iaf_source_record_id"] is None
+                assert result["breath_resonance_source_record_id"] is None
+                assert result["program_sha256"] == unconsented["program_sha256"]
+
+            assert (
+                local_client.post(
+                    "/api/v1/privacy/consent", json={"purpose": "PUR-BIOMETRIC", "granted": True}
                 ).status_code
                 == 200
             )

@@ -25,15 +25,28 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from fluctara.scpn.calibration_access import (
+    AccountCalibrationSnapshot as AccountCalibrationSnapshot,
+)
+from fluctara.scpn.calibration_access import CompileChoices
+from fluctara.scpn.calibration_access import (
+    load_authorized_calibration_snapshot as load_authorized_calibration_snapshot,
+)
+from fluctara.scpn.calibration_access import (
+    register_calibration_passport_loader as register_calibration_passport_loader,
+)
+from fluctara.scpn.calibration_access import (
+    snapshot_from_calibration_passport as snapshot_from_calibration_passport,
+)
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
-    from fluctara.contracts.calibration_passport import CalibrationPassport
     from fluctara.privacy.rights import RightsJobStore
 
 COMPILED_KURAMOTO_MODEL_NAME: Final = "fluctara.compiled-kuramoto-sakaguchi-prc"
@@ -225,22 +238,6 @@ class ServerCalibrationAttestation:
 
 
 @dataclass(frozen=True)
-class AccountCalibrationSnapshot:
-    """Server-owned per-account calibration snapshot resolved at compile time."""
-
-    passport_sha256: str
-    iaf_hz: float | None = None
-    iaf_provenance: str | None = None
-    iaf_source_record_id: str | None = None
-    breath_resonance_hz: float | None = None
-    breath_resonance_provenance: str | None = None
-    breath_resonance_source_record_id: str | None = None
-    left_ear_sl_gain: float | None = None
-    right_ear_sl_gain: float | None = None
-    cluster_focus_hz: float | None = None
-
-
-@dataclass(frozen=True)
 class CalibrationInput:
     """Personal frequency and gain anchors for :class:`KuramotoProtocolCompiler`.
 
@@ -279,117 +276,12 @@ class CalibrationInput:
     attestation: ServerCalibrationAttestation | None = None
 
 
-_PassportLoader = Callable[[str], AccountCalibrationSnapshot | None]
-_passport_loader: _PassportLoader | None = None
-
-
-def register_calibration_passport_loader(loader: _PassportLoader | None) -> None:
-    """Register or clear an isolated test override for passport snapshot lookup."""
-    global _passport_loader
-    _passport_loader = loader
-
-
-def snapshot_from_calibration_passport(
-    passport: CalibrationPassport,
-) -> AccountCalibrationSnapshot:
-    """Project a stored :class:`CalibrationPassport` into compiler anchor fields.
-
-    Parameters
-    ----------
-    passport : CalibrationPassport
-        Server-stored owner-scoped calibration passport revision.
-
-    Returns
-    -------
-    AccountCalibrationSnapshot
-        Compiler-ready snapshot preserving exact measurement provenance and
-        symmetric relative per-ear linear gains when bilateral hearing thresholds
-        are present.
-    """
-    comp = passport.components
-    left_gain: float | None = None
-    right_gain: float | None = None
-    if comp.hearing is not None:
-        left_vals = [t.threshold_dbfs for t in comp.hearing.thresholds if t.ear == "left"]
-        right_vals = [t.threshold_dbfs for t in comp.hearing.thresholds if t.ear == "right"]
-        if left_vals and right_vals:
-            mean_left = sum(left_vals) / len(left_vals)
-            mean_right = sum(right_vals) / len(right_vals)
-            half_diff_db = 0.5 * (mean_left - mean_right)
-            left_gain = min(2.0, max(0.1, 10.0 ** (half_diff_db / 20.0)))
-            right_gain = min(2.0, max(0.1, 10.0 ** (-half_diff_db / 20.0)))
-
-    return AccountCalibrationSnapshot(
-        passport_sha256=passport.passport_sha256,
-        iaf_hz=comp.iaf.iaf_hz if comp.iaf is not None else None,
-        iaf_provenance=comp.iaf.provenance.value if comp.iaf is not None else None,
-        iaf_source_record_id=comp.iaf.source_record_id if comp.iaf is not None else None,
-        breath_resonance_hz=(
-            comp.breath_resonance.frequency_hz if comp.breath_resonance is not None else None
-        ),
-        breath_resonance_provenance=(
-            comp.breath_resonance.provenance.value if comp.breath_resonance is not None else None
-        ),
-        breath_resonance_source_record_id=(
-            comp.breath_resonance.source_record_id if comp.breath_resonance is not None else None
-        ),
-        left_ear_sl_gain=left_gain,
-        right_ear_sl_gain=right_gain,
-    )
-
-
-def load_authorized_calibration_snapshot(
-    user_id: str,
-    *,
-    db: Session | None = None,
-    rights_store: RightsJobStore | None = None,
-) -> AccountCalibrationSnapshot | None:
-    """Load ``user_id``'s passport snapshot only when ``PUR-PERSONALISE`` ``USE`` is allowed.
-
-    Parameters
-    ----------
-    user_id : str
-        Authenticated account identifier.
-    db : Session | None
-        Optional SQLAlchemy session passed to :class:`CalibrationPassportService`.
-    rights_store : RightsJobStore | None
-        Optional privacy-rights store (`get_rights_store()` when omitted).
-
-    Returns
-    -------
-    AccountCalibrationSnapshot | None
-        Snapshot when ``PUR-PERSONALISE`` ``USE`` is permitted and a passport
-        revision exists; ``None`` otherwise.
-    """
-    if _passport_loader is not None:
-        return _passport_loader(user_id)
-
-    from fluctara.api.v1.privacy import get_rights_store
-    from fluctara.personalization.calibration_passport import CalibrationPassportService
-    from fluctara.privacy.registry import ProcessingAction, notice_version_for
-    from fluctara.privacy.rights import ProcessingGate
-
-    store = get_rights_store() if rights_store is None else rights_store
-    decision = ProcessingGate(store).check(
-        user_id,
-        "PUR-PERSONALISE",
-        notice_version_for("PUR-PERSONALISE"),
-        ProcessingAction.USE,
-        requested_subject_id=user_id,
-    )
-    if not decision.allowed:
-        return None
-    passport = CalibrationPassportService(db).current(user_id)
-    if passport is None:
-        return None
-    return snapshot_from_calibration_passport(passport)
-
-
 def resolve_account_calibration(
     user_id: str,
     *,
     db: Session | None = None,
     rights_store: RightsJobStore | None = None,
+    choices: CompileChoices | None = None,
     iaf_hz: float | None = None,
     smr_hz: float | None = None,
     gamma_hz: float | None = None,
@@ -402,12 +294,17 @@ def resolve_account_calibration(
     """Merge caller-entered anchors with ``PUR-PERSONALISE``-gated passport records.
 
     Typed ``iaf_hz`` or ``respiratory_resonance_hz`` values act strictly as
-    user-entered anchors. ``attestation`` is attached only when ``PUR-PERSONALISE``
-    ``USE`` is permitted, the server holds both ``measured_eeg`` IAF and
+    user-entered anchors. ``attestation`` is attached only when both ``PUR-PERSONALISE``
+    and ``PUR-BIOMETRIC`` permit use, the server holds both ``measured_eeg`` IAF and
     ``measured_hrv_sweep`` breathing resonance with non-empty ``source_record_id``s
     for ``user_id``, and neither value was overridden with a differing typed number.
     """
-    snap = load_authorized_calibration_snapshot(user_id, db=db, rights_store=rights_store)
+    if choices is not None and (choices.user_id != user_id or rights_store is not None):
+        raise ValueError("compilation choices must bind the same account and a single journal")
+    consent = choices or CompileChoices(user_id, rights_store)
+    if iaf_hz is not None:
+        consent.require_biometrics()
+    snap = consent.load(db)
     eff_iaf = iaf_hz if iaf_hz is not None else (snap.iaf_hz if snap is not None else None)
     eff_resp = (
         respiratory_resonance_hz
@@ -439,6 +336,7 @@ def resolve_account_calibration(
     attestation: ServerCalibrationAttestation | None = None
     if (
         snap is not None
+        and snap.passport_sha256 is not None
         and snap.iaf_hz is not None
         and snap.iaf_provenance == "measured_eeg"
         and snap.iaf_source_record_id

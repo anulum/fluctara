@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -239,7 +240,7 @@ def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> Non
             assert unconsented.attestation is None
             assert unconsented.iaf_hz is None
 
-            # Grant PUR-PERSONALISE -> passport is read, attested, and bilateral ear gains derived.
+            # Personalisation alone permits hearing gains but neither measured frequency.
             rights.record_grant(
                 "alice",
                 "PUR-PERSONALISE",
@@ -249,6 +250,18 @@ def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> Non
                 policy_region="ch",
                 decision_source="user.explicit_choice",
                 expires_at="2027-11-19T00:00:00+00:00",
+            )
+            hearing_only = resolve_account_calibration("alice", db=db, rights_store=rights)
+            assert hearing_only.iaf_hz is None
+            assert hearing_only.respiratory_resonance_hz is None
+            assert hearing_only.attestation is None
+            assert hearing_only.left_ear_sl_gain > 1.0 > hearing_only.right_ear_sl_gain
+            rights.record_grant(
+                "alice",
+                "PUR-BIOMETRIC",
+                notice_version_for("PUR-BIOMETRIC"),
+                granted=True,
+                decision_code="user.choice",
             )
             consented = resolve_account_calibration("alice", db=db, rights_store=rights)
             assert consented.attestation is not None
@@ -319,7 +332,16 @@ def test_calibration_flags_and_klimesch_frequency_anchors(tmp_path: Path) -> Non
         )
     )
     try:
-        hook_cal = resolve_account_calibration("hook-user")
+        with closing(RightsJobStore(str(tmp_path / "hook.db"))) as hook_rights:
+            for purpose in ("PUR-PERSONALISE", "PUR-BIOMETRIC"):
+                hook_rights.record_grant(
+                    "hook-user",
+                    purpose,
+                    notice_version_for(purpose),
+                    granted=True,
+                    decision_code="user.choice",
+                )
+            hook_cal = resolve_account_calibration("hook-user", rights_store=hook_rights)
         assert hook_cal.attestation is not None
         assert hook_cal.attestation.iaf_source_record_id == "hook-user.iaf"
     finally:
@@ -749,3 +771,54 @@ def test_compiled_program_emits_and_validates_named_oscillator_roles() -> None:
                 node_roles=("theta", "theta"),
             )
         )
+
+
+def test_calibration_choice_scope_and_manual_breathing(tmp_path: Path) -> None:
+    """Filter a legacy manual IAF without discarding an independent breathing preference."""
+    from fluctara.scpn.calibration_access import CompileChoices
+    from fluctara.scpn.consent import ProgrammeWithdrawn
+    from fluctara.scpn.kuramoto_compiler import load_authorized_calibration_snapshot
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with (
+        closing(RightsJobStore(str(tmp_path / "manual.db"))) as rights,
+        sessionmaker(bind=engine)() as db,
+    ):
+        choices = CompileChoices("alice", rights)
+        with pytest.raises(ValueError, match="same account"):
+            resolve_account_calibration("bob", choices=choices)
+        with pytest.raises(ProgrammeWithdrawn):
+            resolve_account_calibration("alice", rights_store=rights, iaf_hz=10.6)
+        rights.record_grant(
+            "alice",
+            "PUR-PERSONALISE",
+            notice_version_for("PUR-PERSONALISE"),
+            granted=True,
+            decision_code="user.choice",
+        )
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        CalibrationPassportService(db).record(
+            "alice",
+            CalibrationPassportInput(
+                idempotency_key="manual.legacy",
+                expected_revision=0,
+                components=CalibrationComponents(
+                    iaf=IafComponent(
+                        iaf_hz=9.5, provenance=IafProvenance.USER_ENTERED, measured_at=now
+                    ),
+                    breath_resonance=BreathResonanceComponent(
+                        frequency_hz=0.08,
+                        provenance=BreathResonanceProvenance.USER_ENTERED,
+                        measured_at=now,
+                    ),
+                ),
+            ),
+            display_profile_exists=lambda _: False,
+            now=now,
+        )
+        snap = load_authorized_calibration_snapshot("alice", db=db, rights_store=rights)
+        assert snap is not None and snap.passport_sha256 is None
+        assert snap.iaf_hz is None and snap.iaf_provenance is None
+        assert snap.breath_resonance_hz == 0.08
+        assert snap.breath_resonance_provenance == "user_entered"

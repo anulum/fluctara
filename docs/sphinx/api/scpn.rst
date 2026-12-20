@@ -17,6 +17,25 @@ reading and stays.
 For the underlying physics, coupling matrix construction, and layer
 definitions, see :doc:`../theory/scpn`.
 
+Calibration and consent
+-----------------------
+
+Supplying frequency anchors, ear gains, HTTP empirical weights or non-empty
+socket observations requires ``PUR-BIOMETRIC``. Refusal produces HTTP 403 or
+a ``privacy_choice_required`` socket error. Leave optional anchors absent or
+null to use defaults or eligible passport components.
+
+Both transports require ``PUR-PERSONALISE`` to read the passport and
+``PUR-BIOMETRIC`` to use any stored IAF or measured breathing rate.
+Personalisation alone permits bilateral hearing gains and a manually
+entered breathing rate. The remaining anchors use defaults and the server
+omits their values from the calculation. The passport digest and source
+identifiers are null.
+
+The server rechecks consent before installation. A withdrawal followed by
+a new grant during compilation invalidates the earlier request. Retry after
+HTTP 409 or a socket error naming the purpose with ``reason=choice_changed``.
+
 REST Endpoints
 --------------
 

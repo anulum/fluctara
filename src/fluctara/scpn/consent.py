@@ -49,6 +49,12 @@ def carries_calibration(values: Mapping[str, object]) -> bool:
 class ProgrammeWithdrawn(Exception):
     """Withdrawal invalidated an in-flight compile or solver operation."""
 
+    def __init__(self, changed_purpose: str | None = None, reason: str = "choice_changed") -> None:
+        """Distinguish a journal revision from a local removal of the running bridge."""
+        super().__init__()
+        self.changed_purpose = changed_purpose
+        self.reason = reason
+
 
 @dataclass(eq=False)
 class ProgrammeState:

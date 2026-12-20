@@ -26,6 +26,7 @@ from fluctara.scpn.bridge import (
     CompiledKuramotoBridge,
     SCPNBridge,
 )
+from fluctara.scpn.calibration_access import CompileChoices
 from fluctara.scpn.consent import (
     ProgrammeState,
     ProgrammeWithdrawn,
@@ -102,9 +103,16 @@ def _optional_float(message: dict[str, object], name: str) -> float | None:
 
 
 def _compile_from_ws_message(
-    ws: WebSocket, user_id: str, msg: dict[str, object]
+    ws: WebSocket, user_id: str, msg: dict[str, object], state: ProgrammeState, revision: int
 ) -> CompiledKuramotoBridge:
     """Compile the requested program using calibration resolved for the authenticated user."""
+    choices = CompileChoices(user_id)
+    if carries_calibration(msg):
+        choices.bind_collection()
+        reason = biometric_choice_refusal_reason(user_id)
+        if reason is not None:
+            raise ProgrammeWithdrawn("PUR-BIOMETRIC", reason)
+        choices.require_biometrics()
     if "calibrated_from_measurement" in msg:
         raise CompiledKuramotoRefusalError(
             "calibrated_from_measurement is server-derived and not accepted from clients"
@@ -124,6 +132,7 @@ def _compile_from_ws_message(
     with _ws_db_session(ws) as db:
         calibration = resolve_account_calibration(
             user_id,
+            choices=choices,
             db=db,
             iaf_hz=_optional_float(msg, "iaf_hz"),
             smr_hz=_optional_float(msg, "smr_hz"),
@@ -147,7 +156,10 @@ def _compile_from_ws_message(
         stimulus_drive=0.65 if drive_val is None else drive_val,
         calibration=calibration,
     )
-    return CompiledKuramotoBridge(artifact)
+    bridge = CompiledKuramotoBridge(artifact)
+    with choices.publishing(), state.publishing(revision):
+        state.bridge = bridge
+    return bridge
 
 
 def _parse_ws_observations(
@@ -194,8 +206,11 @@ async def scpn_stream(ws: WebSocket) -> None:
             while True:
                 try:
                     await _handle_message(ws, user_id, state, await ws.receive_json())
-                except ProgrammeWithdrawn:
-                    await ws.send_json(biometric_choice_required_frame("withdrawn"))
+                except ProgrammeWithdrawn as exc:
+                    frame = biometric_choice_required_frame("withdrawn")
+                    if exc.changed_purpose is not None:
+                        frame.update(purpose=exc.changed_purpose, reason=exc.reason)
+                    await ws.send_json(frame)
         except WebSocketDisconnect:
             pass
 
@@ -258,13 +273,10 @@ async def _compile(
         CalibrationPassportConflictError,
     )
 
-    if carries_calibration(msg):
-        reason = await run_in_threadpool(biometric_choice_refusal_reason, user_id)
-        if reason is not None:
-            await send(biometric_choice_required_frame(reason))
-            return
     try:
-        bridge = await run_in_threadpool(_compile_from_ws_message, ws, user_id, msg)
+        bridge = await run_in_threadpool(
+            _compile_from_ws_message, ws, user_id, msg, state, revision
+        )
     except CompiledKuramotoRefusalError as exc:
         await send({"type": "error", "msg": str(exc)})
         return
@@ -282,8 +294,6 @@ async def _compile(
     except RuntimeError:
         await send({"type": "error", "msg": "Compiled SCPN engine is currently unavailable"})
         return
-    with state.publishing(revision):
-        state.bridge = bridge
     snap = bridge.snapshot()
     prog = bridge.artifact.payload
     await send(

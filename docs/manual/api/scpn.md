@@ -27,8 +27,18 @@ account's explicit `PUR-BIOMETRIC` choice on both HTTP and WebSocket requests.
 The same choice is required for HTTP `empirical_weights` and for non-empty
 WebSocket `observe` lists. A refusal returns HTTP 403 or a socket error frame
 with `code=privacy_choice_required`, `purpose=PUR-BIOMETRIC` and a reason.
-The socket stays open. Access to stored calibration still requires the separate
-`PUR-PERSONALISE` choice. Typed values alone cannot attest a measurement.
+The socket stays open. Typed values alone cannot attest a measurement.
+
+Reading the account's calibration passport requires `PUR-PERSONALISE`. Using
+any stored IAF or a measured breathing rate also requires `PUR-BIOMETRIC`.
+With personalisation alone, the compiler keeps bilateral hearing gains and
+a manually entered breathing rate. It falls back to defaults for the excluded
+anchors and returns no passport digest or measurement identifiers.
+
+The server checks those decisions again before installing the program.
+Withdrawal and a subsequent grant during compilation invalidate the earlier
+request. Retry with a fresh request after HTTP 409 or a socket error with
+`reason=choice_changed` naming the affected purpose.
 
 Withdrawing biometric consent drops compiled programmes for the account in
 the solver process, including those on open sockets. An interrupted HTTP

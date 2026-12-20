@@ -41,6 +41,7 @@ from fluctara.scpn.bridge import (
     StochasticSCPNBridge,
     classify_brainwave_band,
 )
+from fluctara.scpn.calibration_access import CompileChoices
 from fluctara.scpn.consent import (
     ProgrammeState,
     ProgrammeWithdrawn,
@@ -394,16 +395,24 @@ def scpn_compile(
     """Compile and activate an account-scoped SHA-256-attested Kuramoto-Sakaguchi-PRC program."""
     with track_programme(user_id) as state:
         revision = state.revision
-        if carries_calibration(vars(payload)) or payload.empirical_weights is not None:
-            require_biometric_choice(user_id)
+        choices = CompileChoices(user_id)
         try:
-            return _compile_programme(payload, user_id, db, state, revision)
+            if carries_calibration(vars(payload)) or payload.empirical_weights is not None:
+                choices.bind_collection()
+                require_biometric_choice(user_id)
+                choices.require_biometrics()
+            return _compile_programme(payload, user_id, db, state, revision, choices)
         except ProgrammeWithdrawn:
             raise HTTPException(409, "Calibration was withdrawn during compilation") from None
 
 
 def _compile_programme(
-    payload: CompileKuramotoRequest, user_id: str, db: Session, state: ProgrammeState, revision: int
+    payload: CompileKuramotoRequest,
+    user_id: str,
+    db: Session,
+    state: ProgrammeState,
+    revision: int,
+    choices: CompileChoices,
 ) -> dict[str, Any]:
     """Resolve authorised inputs and publish only if withdrawal has not intervened."""
     from fluctara.db.field_seal import EncryptionKeyUnavailable, PHISealError
@@ -430,6 +439,7 @@ def _compile_programme(
         )
         calibration = resolve_account_calibration(
             user_id,
+            choices=choices,
             db=db,
             iaf_hz=payload.iaf_hz,
             smr_hz=payload.smr_hz,
@@ -477,7 +487,7 @@ def _compile_programme(
         logger.warning("Compiled Kuramoto engine unavailable: %s", exc)
         raise HTTPException(status_code=503, detail=SCPN_ENGINE_UNAVAILABLE) from exc
 
-    with state.publishing(revision):
+    with choices.publishing(), state.publishing(revision):
         _registry.set(user_id, compiled_bridge, compiled_bridge.backend_name)
     prog = artifact.payload
     return {

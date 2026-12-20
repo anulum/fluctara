@@ -338,6 +338,7 @@ oscillator solver (``fluctara-rs/crates/fluctara-physics/src/compiled_kuramoto.r
   anchors (``calibrated: false``); ``calibrated: true`` requires a server-owned
   ``CalibrationPassport`` (``passport_sha256``) carrying both ``measured_eeg``
   IAF and ``measured_hrv_sweep`` breathing resonance record identifiers.
+  Both ``PUR-PERSONALISE`` and ``PUR-BIOMETRIC`` must permit their use.
 
 Source Files
 ------------
