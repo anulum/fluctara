@@ -639,16 +639,9 @@ class PersistentEngineMixin:
             raise ValueError("max_retries must be at least 1")
         with self._key_lock(entity_type, entity_id):
             if self._db is None:
-                current = self._load(entity_type, entity_id)
-                if current is None:
-                    if create_default is None:
-                        return None
-                    current = create_default()
-                updated = mutate(current)
-                if updated is None:
-                    return None
-                self._store(entity_type, entity_id, updated, user_id=user_id)
-                return updated
+                return self._mutate_in_memory(
+                    entity_type, entity_id, mutate, user_id=user_id, create_default=create_default
+                )
 
             retried_busy = False
             for attempt in range(max_retries):
@@ -702,17 +695,81 @@ class PersistentEngineMixin:
                     self._commit()
                     return updated
                 self._db.rollback()
-                delay = _conflict_backoff_seconds(attempt)
-                if started is not None and self._db.get_bind().dialect.name == "sqlite":
-                    # A fixed millisecond delay can repeatedly chase the next writer.
-                    # Give competing transactions time to finish without holding SQLite.
-                    elapsed = time.monotonic() - started
-                    delay += min(0.05, 2 * elapsed)
-                time.sleep(delay)
+                time.sleep(self._version_conflict_delay(attempt, started))
 
             raise ConcurrentMutationError(
                 f"concurrent mutation conflict after {max_retries} attempts"
             )
+
+    def _mutate_in_memory(
+        self,
+        entity_type: str,
+        entity_id: str,
+        mutate: Callable[[dict[str, Any]], dict[str, Any] | None],
+        *,
+        user_id: str | None,
+        create_default: Callable[[], dict[str, Any]] | None,
+    ) -> dict[str, Any] | None:
+        """Read, mutate and store one entity of the in-memory backend.
+
+        The caller holds the entity's stripe lock, which already serialises every
+        writer of this process; the in-memory store has no other process to race.
+
+        Parameters
+        ----------
+        entity_type : str
+            Identify the entity within this engine.
+        entity_id : str
+            Identify the entity within this engine.
+        mutate : Callable[[dict[str, Any]], dict[str, Any] | None]
+            Callback returning the mapping to persist, or ``None`` to abort.
+        user_id : str | None
+            Owner forwarded on persistence; ``None`` preserves the stored owner.
+        create_default : Callable[[], dict[str, Any]] | None
+            Builds the initial entity when none exists.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            The stored entity, or ``None`` when it was absent with no default or
+            ``mutate`` aborted.
+        """
+        current = self._load(entity_type, entity_id)
+        if current is None:
+            if create_default is None:
+                return None
+            current = create_default()
+        updated = mutate(current)
+        if updated is None:
+            return None
+        self._store(entity_type, entity_id, updated, user_id=user_id)
+        return updated
+
+    def _version_conflict_delay(self, attempt: int, started: float | None) -> float:
+        """Return the pause before retrying after a lost compare-and-set.
+
+        A fixed millisecond delay can repeatedly chase the next writer. From the
+        backoff step on, SQLite adds up to 50 ms in proportion to the observed
+        attempt time, so competing transactions can finish without holding SQLite.
+
+        Parameters
+        ----------
+        attempt : int
+            Zero-based attempt that just lost its version check.
+        started : float | None
+            ``time.monotonic()`` at the start of the attempt, or ``None`` before
+            the backoff step.
+
+        Returns
+        -------
+        float
+            Seconds to sleep before the next attempt.
+        """
+        delay = _conflict_backoff_seconds(attempt)
+        assert self._db is not None
+        if started is not None and self._db.get_bind().dialect.name == "sqlite":
+            delay += min(0.05, 2 * (time.monotonic() - started))
+        return delay
 
     def _load(self, entity_type: str, entity_id: str) -> dict[str, Any] | None:
         """Load an entity by type and ID."""
