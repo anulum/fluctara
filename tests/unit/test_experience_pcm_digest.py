@@ -324,7 +324,7 @@ def test_verify_flac_pcm_sha256_roundtrip_and_refusals(
 
 
 def test_verify_flac_pcm_sha256_edge_errors() -> None:
-    """Exercise 32-bit refusal, unreadable stream, mid-stream decode error and short read."""
+    """Reject 32-bit masters and unreadable FLAC streams."""
     with pytest.raises(ExperiencePcmDigestError, match="16-bit or 24-bit"):
         verify_flac_pcm_sha256(
             BytesIO(b"fLaC"),
@@ -345,36 +345,51 @@ def test_verify_flac_pcm_sha256_edge_errors() -> None:
             expected_pcm_sha256="0" * 64,
         )
 
-    class FailingFlac:
+
+@pytest.mark.parametrize("bit_depth", [16, 24])
+def test_verify_flac_pcm_sha256_damaged_final_frame(bit_depth: Literal[16, 24]) -> None:
+    """Accept intact audio and report a decoder failure after a successful block."""
+    frames = 50_000
+    encoded, pcm_sha = _make_flac_from_pcm(bit_depth, frames=frames)
+    checkpoints: list[int] = []
+
+    def verify(payload: bytes) -> str:
+        return verify_flac_pcm_sha256(
+            BytesIO(payload),
+            sample_rate_hz=44_100,
+            frame_count=frames,
+            channels=2,
+            master_bit_depth=bit_depth,
+            expected_pcm_sha256=pcm_sha,
+            checkpoint=lambda: checkpoints.append(1),
+        )
+
+    assert verify(encoded) == pcm_sha
+    checkpoints.clear()
+    # Change only the final frame CRC. STREAMINFO and all earlier frames stay intact.
+    damaged = encoded[:-1] + bytes([encoded[-1] ^ 1])
+    with pytest.raises(ExperiencePcmDigestError, match="frame decoding failed") as refusal:
+        verify(damaged)
+    assert len(checkpoints) >= 2
+    assert isinstance(refusal.value.__cause__, RuntimeError)
+
+
+def test_verify_flac_pcm_sha256_empty_decoder_block() -> None:
+    """Reject a decoder that returns no samples before the declared end."""
+
+    class ShortFlac:
         format = "FLAC"
         subtype = "PCM_16"
         samplerate = 44_100
         channels = 2
         frames = 64
 
-        def __enter__(self) -> FailingFlac:
+        def __enter__(self) -> ShortFlac:
             return self
 
         def __exit__(self, *args: object) -> None:
             return None
 
-        def read(self, **kwargs: object) -> np.ndarray:
-            raise RuntimeError("corrupt frame")
-
-    with (
-        patch("fluctara.studio.experience_pcm_digest.sf.SoundFile", return_value=FailingFlac()),
-        pytest.raises(ExperiencePcmDigestError, match="frame decoding failed"),
-    ):
-        verify_flac_pcm_sha256(
-            BytesIO(b"fLaC"),
-            sample_rate_hz=44_100,
-            frame_count=64,
-            channels=2,
-            master_bit_depth=16,
-            expected_pcm_sha256="0" * 64,
-        )
-
-    class ShortFlac(FailingFlac):
         def read(self, **kwargs: object) -> np.ndarray:
             return np.zeros((0, 2), dtype=np.int16)
 
