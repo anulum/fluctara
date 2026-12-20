@@ -139,6 +139,14 @@ def rigid_pairs(rows: Any) -> np.ndarray:
         raise ValueError("Coordinate exceeds floating-point range") from exc
 
 
+class AmbiguousPoseError(ValueError):
+    """Landmarks cannot determine a unique proper rotation."""
+
+
+class MotionBoundError(ValueError):
+    """The continuous field lacks a sufficient bound against folding."""
+
+
 def solve_pose(fit: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Recover a proper rotation and translation from distinct correspondences."""
     src, dst = fit[:, 0], fit[:, 1]
@@ -146,7 +154,7 @@ def solve_pose(fit: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     u, s, vh = np.linalg.svd((src - a).T @ (dst - b))
     rotation = u @ vh
     if s[-1] <= s[0] * 1e-6 or np.linalg.det(rotation) < 0:
-        raise ValueError("Ambiguous or mirrored registration")
+        raise AmbiguousPoseError("Ambiguous or mirrored registration")
     translation = b - a @ rotation
     return rotation, translation
 
@@ -1062,7 +1070,7 @@ def fit_motion_field(fit: np.ndarray) -> MotionField:
     if bound >= 1:
         bound = spatial_motion_bound(src, weights, bound)
     if not bound < 1:
-        raise ValueError("Cannot exclude folding of the motion field")
+        raise MotionBoundError("Cannot exclude folding of the motion field")
     return MotionField(src, rotation, translation, weights, bound)
 
 

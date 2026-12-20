@@ -137,3 +137,141 @@ def test_unresolved_large_domain(run_cohort):
     case = run_cohort([dict(reference=x.tolist(), target=y.tolist())])["cases"][0]
     assert case["status"] == "bound"
     assert case["rigid"] and case["local"] is None
+
+
+@pytest.fixture
+def declared_batch():
+    """Two independent synthetic point sets with one distant check each."""
+    rng = np.random.default_rng(31)
+    cases = []
+    for subject, acquisition in [(1, 1), (100, 199)]:
+        x = rng.uniform(-100, 100, (33, 3))
+        x[0] = [0, 0, 500]
+        y = x + [5, -3, 8]
+        cases.append(
+            dict(
+                reference=dict(subject=subject, acquisition=acquisition, points=x.tolist()),
+                target=dict(subject=subject, acquisition=acquisition + 1, points=y.tolist()),
+                fit_indices=list(range(1, 33)),
+            )
+        )
+    return dict(
+        schema="fluctara.motion.pairs.v2",
+        unit="mm",
+        reference_modality="optical",
+        target_modality="mri",
+        cases=cases,
+    )
+
+
+def test_declared_holdout(tmp_path, declared_batch, monkeypatch, capsys):
+    """Run the script at its public entry point and validate both contracts."""
+    import runpy
+
+    from jsonschema import Draft202012Validator
+
+    root = Path(__file__).resolve().parents[2]
+
+    def validate(kind, value):
+        path = root / "schemas" / f"fluctara.motion.{kind}.v2.schema.json"
+        schema = json.loads(path.read_bytes())
+        Draft202012Validator.check_schema(schema)
+        Draft202012Validator(schema).validate(value)
+
+    path = tmp_path / "batch.json"
+    for error in (0, 5):
+        if error:
+            declared_batch["cases"][1]["target"]["points"][0] = [8, 1, 508]
+        validate("pairs", declared_batch)
+        path.write_text(json.dumps(declared_batch))
+        script = root / "scripts/validate_sensory_cohort.py"
+        monkeypatch.syspath_prepend(str(script.parent))
+        monkeypatch.setattr(sys, "argv", [str(script), str(path)])
+        runpy.run_path(str(script), run_name="__main__")
+        streams = capsys.readouterr()
+        assert not streams.err
+        report = json.loads(streams.out)
+        validate("cohort", report)
+        assert report["schema"] == "fluctara.motion.cohort.v2"
+        assert report["reference_modality"] == "optical"
+        assert report["target_modality"] == "mri"
+        assert len(report["cases"]) == 2
+        for case, expected in zip(report["cases"], (0, error), strict=True):
+            assert case["status"] == "ok"
+            for method in ("rigid", "local"):
+                assert list(case[method].values()) == pytest.approx([expected] * 4, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("schema", "unknown", "format"),
+        ("target_modality", "private-name", "ct, mri"),
+        ("cases.1.extra", 1, "fit_indices"),
+        ("cases.1.reference.extra", 1, "subject, acquisition"),
+        ("cases.1.reference.subject", True, "subject code"),
+        ("cases.1.reference.subject", 101, "subject code"),
+        ("cases.1.reference.subject", 2, "Mismatched"),
+        ("cases.1.target.acquisition", 0, "acquisition code"),
+        ("cases.1.target.acquisition", "200", "acquisition code"),
+        ("cases.1.target.acquisition", 199, "Repeated acquisition"),
+        ("cases.1.reference.acquisition", 2, "Repeated acquisition"),
+        ("cases.1.fit_indices", None, "fit indices"),
+        ("cases.1.fit_indices", [0] * 32, "fit indices"),
+        ("cases.1.fit_indices", list(range(31)), "fit indices"),
+        ("cases.1.fit_indices.0", 33, "fit indices"),
+        ("cases.1.fit_indices.0", True, "fit indices"),
+        ("cases.1.fit_indices.0", -1, "fit indices"),
+        ("cases.1.target.points", np.arange(102).reshape(34, 3).tolist(), "Unequal"),
+    ],
+)
+def test_invalid_declaration(tmp_path, monkeypatch, capsys, declared_batch, key, value, message):
+    """Malformed declarations must not produce even a partial result."""
+    node = declared_batch
+    *parents, last = [int(k) if k.isdigit() else k for k in key.split(".")]
+    for k in parents:
+        node = node[k]
+    node[last] = value
+    assert_rejected(tmp_path, monkeypatch, capsys, declared_batch, message)
+
+
+def assert_rejected(tmp_path, monkeypatch, capsys, batch, message):
+    path = tmp_path / "batch.json"
+    path.write_text(json.dumps(batch))
+    monkeypatch.setattr(sys, "argv", ["validate_sensory_cohort.py", str(path)])
+    with pytest.raises(SystemExit, match="2"):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out and message in streams.err and "private-name" not in streams.err
+
+
+@pytest.mark.parametrize("repeat", ["participant", "cross", "within"])
+def test_declared_separation(tmp_path, monkeypatch, capsys, declared_batch, repeat):
+    """Fresh codes cannot disguise an identical set of landmarks."""
+    a, b = declared_batch["cases"]
+    if repeat == "participant":
+        b["reference"]["subject"] = b["target"]["subject"] = 1
+        message = "Repeated subject"
+    else:
+        source = a if repeat == "cross" else b
+        b["target"]["points"] = list(reversed(source["reference"]["points"]))
+        b["target"]["points"][-1] = [-0.0, 0, 500]
+        message = "Repeated landmark cloud"
+    assert_rejected(tmp_path, monkeypatch, capsys, declared_batch, message)
+
+
+def test_empty_or_incomplete_legacy_input(tmp_path, monkeypatch, capsys):
+    for cases, message in [([], "1–100 pairs"), ([{}], "reference and target")]:
+        assert_rejected(tmp_path, monkeypatch, capsys, dict(unit="mm", cases=cases), message)
+
+
+def test_oversize_input(tmp_path, monkeypatch, capsys):
+    """Refuse oversized files before attempting JSON decoding."""
+    path = tmp_path / "oversize.json"
+    with path.open("wb") as stream:
+        stream.truncate((64 << 20) + 1)
+    monkeypatch.setattr(sys, "argv", ["validate_sensory_cohort.py", str(path)])
+    with pytest.raises(SystemExit, match="2"):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out and "64 MiB" in streams.err

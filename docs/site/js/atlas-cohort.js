@@ -13,24 +13,39 @@ let cases=[],version=0;
 function reset(){
  version++;
  cases=[];
- for(const id of ["rows","chart","source","blocked","result","message"]) el(id).replaceChildren();
+ for(const id of ["rows","chart","protocol","source","blocked","result","message"]) el(id).replaceChildren();
  el("clear").hidden=el("review").hidden=true;
  el("metric").value="mean";
  el("file").value="";
 }
+function fields(value,names){
+ return value&&typeof value==="object"&&!Array.isArray(value)&&
+ Object.keys(value).length===names.length&&names.every(name=>Object.hasOwn(value,name));
+}
 function valid(m){
- return m && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
+ return fields(m,["mean","rms","p95","max"]) && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
  && m.mean<=m.rms+1e-9 && m.rms<=m.max+1e-9 && m.p95<=m.max;
 }
 function check(c){
- return c && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
+ return fields(c,["points","status","rigid","local"]) && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
  (c.status==="pose" ? c.rigid===null&&c.local===null :
  valid(c.rigid)&&(c.status==="bound" ? c.local===null : c.status==="ok"&&valid(c.local)));
 }
 function show(report){
- if(report.schema!=="fluctara.motion.cohort.v1"||report.fit_count!==32||report.unit!=="mm"||
+ const declared=report.schema==="fluctara.motion.cohort.v2";
+ const keys=["schema","fit_count","unit","cases"];
+ const modalities=new Map([["ct","CT"],["mri","MRI"],["optical","Optical"]]);
+ if(declared){
+  keys.push("reference_modality","target_modality");
+  if(!modalities.has(report.reference_modality)||!modalities.has(report.target_modality))throw Error();
+ }else if(report.schema!=="fluctara.motion.cohort.v1")throw Error();
+ if(!fields(report,keys)||report.fit_count!==32||report.unit!=="mm"||
  !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
  cases=report.cases;
+ el("protocol").textContent=declared?
+  modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
+  " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
+  "Reference-based selection · Modalities and participant grouping unknown.";
  el("clear").hidden=el("review").hidden=false;
  render();
 }

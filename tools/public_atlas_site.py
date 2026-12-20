@@ -41,7 +41,7 @@ DESCRIPTIONS = {
         "a common three-dimensional frame."
     ),
     "cohort": (
-        "Compare rigid and local predictions on held-out landmarks across CT pairs and "
+        "Compare rigid and local predictions on held-out landmarks across scan pairs and "
         "inspect cases excluded from the paired comparison."
     ),
     "interior": (
@@ -74,6 +74,13 @@ def render(name: str) -> dict[Path, str]:
         article = source.split("<header>" if key == "review" else "<body>")[1].split("<script>")[0]
         if key == "review":
             article = "<header>" + article
+    if key == "conditions":
+        # A deferred script sets the sample and available methods on startup.
+        # Only accept a sample selection once that initialisation is complete.
+        article = article.replace(
+            '<select id="specimenKind">', '<select id="specimenKind" disabled>'
+        )
+        js += '\ndocument.getElementById("specimenKind").disabled = false;'
     result = {}
     if " download=" in article:
         target = f"offline/{name}.txt"

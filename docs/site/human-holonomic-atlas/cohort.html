@@ -7,13 +7,13 @@
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
   <script src="../js/boot.js"></script>
-  <title>Landmark error by CT pair — Human Holonomic Atlas</title>
-  <meta name="description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <title>Landmark error by scan pair — Human Holonomic Atlas</title>
+  <meta name="description" content="Compare rigid and local predictions on held-out landmarks across scan pairs and inspect cases excluded from the paired comparison.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <meta name="tdm-reservation" content="1">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Landmark error by CT pair — Human Holonomic Atlas">
-  <meta property="og:description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <meta property="og:title" content="Landmark error by scan pair — Human Holonomic Atlas">
+  <meta property="og:description" content="Compare rigid and local predictions on held-out landmarks across scan pairs and inspect cases excluded from the paired comparison.">
   <meta property="og:url" content="https://fluctara.com/human-holonomic-atlas/cohort.html">
   <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
   <meta property="og:image:width" content="1200">
@@ -22,8 +22,8 @@
   <meta property="og:locale" content="en_GB">
   <meta property="og:site_name" content="Fluctara">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Landmark error by CT pair — Human Holonomic Atlas">
-  <meta name="twitter:description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <meta name="twitter:title" content="Landmark error by scan pair — Human Holonomic Atlas">
+  <meta name="twitter:description" content="Compare rigid and local predictions on held-out landmarks across scan pairs and inspect cases excluded from the paired comparison.">
   <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
   <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
   <link rel="canonical" href="https://fluctara.com/human-holonomic-atlas/cohort.html">
@@ -43,8 +43,8 @@
         "@type": "WebPage",
         "@id": "https://fluctara.com/human-holonomic-atlas/cohort.html#webpage",
         "url": "https://fluctara.com/human-holonomic-atlas/cohort.html",
-        "name": "Landmark error by CT pair — Human Holonomic Atlas",
-        "description": "Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.",
+        "name": "Landmark error by scan pair — Human Holonomic Atlas",
+        "description": "Compare rigid and local predictions on held-out landmarks across scan pairs and inspect cases excluded from the paired comparison.",
         "inLanguage": "en-GB",
         "isPartOf": {
           "@id": "https://fluctara.com/#website"
@@ -87,21 +87,21 @@ Local landmark cohort validation. -->
 <main id="main-content" class="atlas-workspace">
 
 <nav><a href="./validation.html">← Phase mask comparison</a><a href="./offline/cohort.html.txt" download="cohort.html">Save viewer offline</a></nav>
-<h1>Landmark error by CT pair</h1>
-<p>How closely do predictions match the observed internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
+<h1>Landmark error by scan pair</h1>
+<p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
 <div class="tools"><button type="button" id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button type="button" hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
 <p id="message" role="alert"></p>
 <div id="review" hidden>
 <section><div class="tools"><h2>Paired comparison</h2>
 <label>Error <select id="metric"><option value="mean">Mean</option><option value="p95">95th percentile</option><option value="rms">RMS</option><option value="max">Maximum</option></select></label></div>
-<p id="source"></p>
+<p id="protocol"></p><p id="source"></p>
 <div id="chart"></div><p id="result" aria-live="polite"></p>
 <p>Each bar averages the selected statistic over the same pairs, with equal weight per pair. A mean of percentiles differs from a pooled percentile.</p></section>
-<section><h2>All CT pairs</h2><p class="warn" id="blocked"></p>
+<section><h2>All scan pairs</h2><p class="warn" id="blocked"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Errors in millimetres">
 <table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Negative change means lower error with the local field. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
-<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. The fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
+<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
 
 </main>
 <footer id="support" class="footer">

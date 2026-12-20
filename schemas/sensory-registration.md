@@ -23,7 +23,8 @@ Neither the scripts nor the viewers upload scans or fetch schema definitions.
 | [Rigid pairs](fluctara.registration.pairs.v1.schema.json) | `register_sensory_scan.py --pairs … --stability-json` | [Omission sensitivity](fluctara.registration.stability.v1.schema.json) | Review the aggregate alongside the exported OBJ |
 | [Motion series](fluctara.motion.series.v1.schema.json) | `register_sensory_scan.py --motion-series …` | [Surface and optional volume](fluctara.motion.surface.v1.schema.json) | Atlas motion viewer for the series, interior viewer for reports with `interior` |
 | [Motion series](fluctara.motion.series.v1.schema.json) and independent masks | `validate_sensory_motion.py` | [Mask comparison](fluctara.motion.validation.v1.schema.json) | Atlas phase mask comparison |
-| [Cohort pairs](fluctara.motion.pairs.v1.schema.json) | `validate_sensory_cohort.py` | [Cohort report](fluctara.motion.cohort.v1.schema.json) | Atlas CT pair comparison |
+| [Cohort pairs](fluctara.motion.pairs.v1.schema.json) | `validate_sensory_cohort.py` | [Cohort report](fluctara.motion.cohort.v1.schema.json) | Atlas scan comparison with reference-based selection |
+| [Declared pairs](fluctara.motion.pairs.v2.schema.json) | `validate_sensory_cohort.py` | [Declared report](fluctara.motion.cohort.v2.schema.json) | Atlas scan comparison with preselected fit landmarks |
 
 The website and the Devices atlas use the same viewer filenames under
 `human-holonomic-atlas/`. Open `motion.html`, `interior.html`,
@@ -91,6 +92,41 @@ the weights or the acceptance threshold. The surface report gives the
 accepted bound. Comparisons should record the software revision because
 newly resolved cases can change the set of paired scores.
 
+## Participant separation and held-out landmarks
+
+Use v2 for a study with one acquisition pair per declared participant.
+Use one reference and target modality combination per report. Both fields
+accept `optical`, `ct` or `mri`. An optical to MRI comparison requires
+corresponding landmarks visible in both acquisitions. This command reads
+paired XYZ measurements in millimetres. It cannot locate landmarks in raw
+images or establish internal alignment from surface agreement.
+
+1. Verify consent, identity, laterality, physical frames and correspondence
+   locally. Record posture, respiratory phase and landmark uncertainty.
+   Use separate batches when these conditions or modalities differ.
+2. Set `schema` to `fluctara.motion.pairs.v2`, `unit` to `mm` and supply
+   `reference_modality`, `target_modality` and 1–100 entries in `cases`.
+   Each entry has `reference`, `target` and `fit_indices`. Each scan has
+   an integer `subject` (1–100), an integer `acquisition` (1–200) and
+   `points` (33–10000 distinct XYZ triples in corresponding row order).
+   Use temporary batch codes. Keep the identity mapping outside the file.
+3. Before inspecting target errors, freeze exactly 32 distinct zero-based
+   row indices per pair. Fit both methods on those rows. Score all remaining
+   rows, including extrapolations. Keep an independent record of the split.
+4. Validate the input schema, then run the command. The command additionally
+   checks matching subjects within pairs, uniqueness across pairs, unique
+   acquisitions in either role, equal row counts and in-range indices.
+   It rejects even a single repeated cloud, including identical stationary
+   observations. Inspect these separately. A changed coordinate or a fresh
+   code can evade duplicate detection. These checks cannot verify identity,
+   selection timing, independence across files or independence from training.
+
+The report includes modality direction, ordered counts, fit status and
+error summaries. It omits codes, coordinates and indices. Keep reports
+private because row order can still link them to source records.
+For a v2 report use `fluctara.motion.cohort.v2.schema.json` in the
+reproduction command below. The viewer accepts both versions.
+
 ## Repeated observations
 
 The cohort reader rejects a repeated pair of landmark clouds anywhere in
@@ -100,7 +136,7 @@ duplicate cases. The command also checks both sets of coordinates after
 numeric conversion in millimetres, without changing row order during fitting.
 For a direction sensitivity check, run two separate reports and keep the
 same case order. Do not pool those reports as independent participants.
-Cases sharing only one cloud remain possible, for example when comparing
+In v1, cases sharing only one cloud remain possible, for example when comparing
 several follow-up scans with one reference.
 
 For phase comparisons, the command checks the selected label on the shared

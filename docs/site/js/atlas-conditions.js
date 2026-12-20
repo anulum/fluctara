@@ -149,3 +149,5 @@ Data under CC BY 4.0. Morin et al. doi:10.1038/s41598-020-73684-y, Ley et al. do
  document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',clear));
  defaults();panel(0);clear();
 })();
+
+document.getElementById("specimenKind").disabled = false;

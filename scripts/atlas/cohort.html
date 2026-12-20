@@ -9,8 +9,8 @@ Fluctara — Human Holonomic Atlas research viewer
 Local landmark cohort validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-T+gSR/Tjgdlgm4+vZnw3Cek/LKUllbi89uhgMFExbcg='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
-<title>Landmark error by CT pair — Human Holonomic Atlas</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w71fOKGp/6ZH5F7WOP/fCWAjoi5fK5euTv4KwxlO8Vo='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<title>Landmark error by scan pair — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
 body{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
@@ -140,21 +140,21 @@ body :is(#wb,#wx,#muscleMap) {
 </style></head>
 <body>
 <nav><a href="./validation.html">← Phase mask comparison</a><a href="./cohort.html" download="cohort.html">Save viewer offline</a></nav>
-<h1>Landmark error by CT pair</h1>
-<p>How closely do predictions match the observed internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
+<h1>Landmark error by scan pair</h1>
+<p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
 <div class="tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
 <p id="message" role="alert"></p>
 <div id="review" hidden>
 <section><div class="tools"><h2>Paired comparison</h2>
 <label>Error <select id="metric"><option value="mean">Mean</option><option value="p95">95th percentile</option><option value="rms">RMS</option><option value="max">Maximum</option></select></label></div>
-<p id="source"></p>
+<p id="protocol"></p><p id="source"></p>
 <div id="chart"></div><p id="result" aria-live="polite"></p>
 <p>Each bar averages the selected statistic over the same pairs, with equal weight per pair. A mean of percentiles differs from a pooled percentile.</p></section>
-<section><h2>All CT pairs</h2><p class="warn" id="blocked"></p>
+<section><h2>All scan pairs</h2><p class="warn" id="blocked"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Errors in millimetres">
 <table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Negative change means lower error with the local field. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
-<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. The fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
+<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
 <script>
 "use strict";
 const el=id=>document.getElementById(id);
@@ -162,24 +162,39 @@ let cases=[],version=0;
 function reset(){
  version++;
  cases=[];
- for(const id of ["rows","chart","source","blocked","result","message"]) el(id).replaceChildren();
+ for(const id of ["rows","chart","protocol","source","blocked","result","message"]) el(id).replaceChildren();
  el("clear").hidden=el("review").hidden=true;
  el("metric").value="mean";
  el("file").value="";
 }
+function fields(value,names){
+ return value&&typeof value==="object"&&!Array.isArray(value)&&
+ Object.keys(value).length===names.length&&names.every(name=>Object.hasOwn(value,name));
+}
 function valid(m){
- return m && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
+ return fields(m,["mean","rms","p95","max"]) && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
  && m.mean<=m.rms+1e-9 && m.rms<=m.max+1e-9 && m.p95<=m.max;
 }
 function check(c){
- return c && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
+ return fields(c,["points","status","rigid","local"]) && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
  (c.status==="pose" ? c.rigid===null&&c.local===null :
  valid(c.rigid)&&(c.status==="bound" ? c.local===null : c.status==="ok"&&valid(c.local)));
 }
 function show(report){
- if(report.schema!=="fluctara.motion.cohort.v1"||report.fit_count!==32||report.unit!=="mm"||
+ const declared=report.schema==="fluctara.motion.cohort.v2";
+ const keys=["schema","fit_count","unit","cases"];
+ const modalities=new Map([["ct","CT"],["mri","MRI"],["optical","Optical"]]);
+ if(declared){
+  keys.push("reference_modality","target_modality");
+  if(!modalities.has(report.reference_modality)||!modalities.has(report.target_modality))throw Error();
+ }else if(report.schema!=="fluctara.motion.cohort.v1")throw Error();
+ if(!fields(report,keys)||report.fit_count!==32||report.unit!=="mm"||
  !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
  cases=report.cases;
+ el("protocol").textContent=declared?
+  modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
+  " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
+  "Reference-based selection · Modalities and participant grouping unknown.";
  el("clear").hidden=el("review").hidden=false;
  render();
 }

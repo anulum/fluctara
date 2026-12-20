@@ -94,6 +94,17 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.locator("#hzHuman").is_visible()
 
 
+def test_sample_requires_study_script(public_page: Page, public_site_url: str) -> None:
+    """A failed study script must leave the sample picker disabled."""
+    page = public_page
+    page.route("**/atlas-conditions.js", lambda route: route.abort())
+    page.goto(public_site_url + "/human-holonomic-atlas/conditions.html")
+    assert page.locator("#specimenKind").is_disabled()
+    page.unroute("**/atlas-conditions.js")
+    page.reload()
+    assert page.locator("#specimenKind").is_enabled()
+
+
 def test_atlas_context(public_page: Page, public_site_url: str) -> None:
     """Keep unavailable combinations empty and isolate local comparisons by site."""
     page = public_page
@@ -331,15 +342,16 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
 
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
-    page.get_by_role("link", name="Compare CT pairs").click()
+    page.get_by_role("link", name="Compare scan pairs").click()
     metric = dict(mean=1, rms=2, p95=3, max=5)
     cases = [
         dict(points=50, status="pose", rigid=None, local=None),
         dict(points=60, status="bound", rigid=metric, local=None),
     ]
 
-    def upload():
+    def upload(**metadata):
         data = dict(schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases)
+        data.update(metadata)
         page.set_input_files(
             "#file",
             dict(name="cohort.json", mimeType="application/json", buffer=json.dumps(data).encode()),
@@ -354,6 +366,19 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
     assert "1 of 3 pairs · 68" in page.inner_text("#source")
     page.select_option("#metric", "p95")
     assert page.locator("#chart strong").all_text_contents() == ["3.000 mm", "3.000 mm"]
+    declared = dict(
+        schema="fluctara.motion.cohort.v2", reference_modality="optical", target_modality="mri"
+    )
+    upload(**declared)
+    page.get_by_text("Optical → MRI", exact=False).wait_for()
+    assert "1 of 3 pairs · 68" in page.inner_text("#source")
+    for extra in ({"subject": 1}, {"target_modality": "toString"}):
+        upload(**(declared | extra))
+        page.get_by_text("Invalid cohort", exact=False).wait_for()
+        assert page.is_hidden("#review")
+        assert not page.inner_text("#protocol")
+    upload()
+    page.get_by_text("grouping unknown", exact=False).wait_for()
     cases[-1]["status"] = "bound"
     upload()
     page.get_by_text("Invalid cohort", exact=False).wait_for()

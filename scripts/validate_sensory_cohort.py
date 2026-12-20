@@ -18,7 +18,11 @@ millimetres with consistent handedness. Verify frames, correspondence and
 subject identity separately. Run reversed pairs in a separate cohort.
 Keep both input and aggregate output private.
 
-Select 32 fit points using only reference geometry. Start farthest from the
+The v2 protocol in schemas/fluctara.motion.pairs.v2.schema.json requires
+one declared subject per pair, distinct scans and 32 preselected row indices.
+Verify provenance outside this tool. Identifiers are local integer codes.
+
+Legacy inputs select 32 fit points using only reference geometry. Start farthest from the
 centroid, then maximise minimum distance to the selected points. Input order
 breaks ties. Score all remaining points, including extrapolations. A rejected
 fit remains in input order. No coordinates or patient identifiers are exported.
@@ -36,9 +40,21 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING or not __package__:
-    from register_sensory_scan import fit_motion_field, landmark_document, solve_pose
+    from register_sensory_scan import (
+        AmbiguousPoseError,
+        MotionBoundError,
+        fit_motion_field,
+        landmark_document,
+        solve_pose,
+    )
 else:
-    from .register_sensory_scan import fit_motion_field, landmark_document, solve_pose
+    from .register_sensory_scan import (
+        AmbiguousPoseError,
+        MotionBoundError,
+        fit_motion_field,
+        landmark_document,
+        solve_pose,
+    )
 
 FIT_COUNT = 32
 
@@ -77,17 +93,8 @@ def scores(errors: np.ndarray) -> dict[str, float]:
     )
 
 
-def evaluate(case: Any, seen: dict[frozenset[bytes], int], case_number: int) -> dict[str, Any]:
-    """Retain model refusals without substituting rigid predictions for local ones."""
-    if not isinstance(case, dict) or set(case) != {"reference", "target"}:
-        raise ValueError("Expected reference and target")
-    (x, source), (y, destination) = points(case["reference"]), points(case["target"])
-    if len(x) != len(y):
-        raise ValueError("Unequal point counts")
-    key = frozenset((source, destination))
-    if key in seen:
-        raise ValueError(f"Repeated landmark clouds in cases {seen[key]} and {case_number}")
-    seen[key] = case_number
+def reference_selection(x: np.ndarray) -> np.ndarray:
+    """Reproduce the original geometry-only selection for v1 input."""
     selected = np.zeros(len(x), dtype=bool)
     distance = np.sum((x - x.mean(0)) ** 2, axis=1)
     for i in range(FIT_COUNT):
@@ -96,22 +103,92 @@ def evaluate(case: Any, seen: dict[frozenset[bytes], int], case_number: int) -> 
         d = np.sum((x - x[index]) ** 2, axis=1)
         distance = d if i == 0 else np.minimum(distance, d)
         distance[selected] = -1
+    return selected
+
+
+def declared_scan(scan: Any) -> tuple[int, int, np.ndarray, bytes]:
+    """Read anonymous, batch-local participant and acquisition codes."""
+    if not isinstance(scan, dict) or set(scan) != {"subject", "acquisition", "points"}:
+        raise ValueError("Expected subject, acquisition and points")
+    subject, acquisition = scan["subject"], scan["acquisition"]
+    if type(subject) is not int or not 1 <= subject <= 100:
+        raise ValueError("Expected a subject code from 1 to 100")
+    if type(acquisition) is not int or not 1 <= acquisition <= 200:
+        raise ValueError("Expected an acquisition code from 1 to 200")
+    cloud, digest = points(scan["points"])
+    return subject, acquisition, cloud, digest
+
+
+def declared_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Check the entire v2 batch before fitting. Each acquisition may occur once."""
+    subjects: set[int] = set()
+    scans: set[int] = set()
+    clouds: set[bytes] = set()
+    prepared = []
+    for case in cases:
+        if not isinstance(case, dict) or set(case) != {"reference", "target", "fit_indices"}:
+            raise ValueError("Expected reference, target and fit_indices")
+        subject, first, x, source = declared_scan(case["reference"])
+        other, second, y, destination = declared_scan(case["target"])
+        if subject != other:
+            raise ValueError("Mismatched subjects within a pair")
+        if subject in subjects:
+            raise ValueError("Repeated subject across pairs")
+        if first == second or scans.intersection((first, second)):
+            raise ValueError("Repeated acquisition")
+        if source == destination or clouds.intersection((source, destination)):
+            raise ValueError("Repeated landmark cloud")
+        if len(x) != len(y):
+            raise ValueError("Unequal point counts")
+        indices = case["fit_indices"]
+        if (
+            not isinstance(indices, list)
+            or len(indices) != FIT_COUNT
+            or any(type(i) is not int or not 0 <= i < len(x) for i in indices)
+            or len(set(indices)) != FIT_COUNT
+        ):
+            raise ValueError("Expected 32 distinct zero-based fit indices within the pair")
+        selected = np.zeros(len(x), dtype=bool)
+        selected[indices] = True
+        prepared.append((x, y, selected))
+        subjects.add(subject)
+        scans.update((first, second))
+        clouds.update((source, destination))
+    return prepared
+
+
+def legacy_cases(cases: list[Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Keep repeated follow-up observations possible for legacy pair comparisons."""
+    seen: dict[frozenset[bytes], int] = {}
+    prepared = []
+    for case_number, case in enumerate(cases, 1):
+        if not isinstance(case, dict) or set(case) != {"reference", "target"}:
+            raise ValueError("Expected reference and target")
+        (x, source), (y, destination) = points(case["reference"]), points(case["target"])
+        if len(x) != len(y):
+            raise ValueError("Unequal point counts")
+        key = frozenset((source, destination))
+        if key in seen:
+            raise ValueError(f"Repeated landmark clouds in cases {seen[key]} and {case_number}")
+        seen[key] = case_number
+        prepared.append((x, y, reference_selection(x)))
+    return prepared
+
+
+def evaluate(x: np.ndarray, y: np.ndarray, selected: np.ndarray) -> dict[str, Any]:
+    """Retain model refusals without substituting rigid predictions for local ones."""
     fit = np.stack([x[selected], y[selected]], axis=1)
     result: dict[str, Any] = dict(points=len(x), status="pose", rigid=None, local=None)
     try:
         rotation, translation = solve_pose(fit)
-    except ValueError as exc:
-        if str(exc) != "Ambiguous or mirrored registration":
-            raise
+    except AmbiguousPoseError:
         return result
     check = x[~selected]
     target = y[~selected]
     result["rigid"] = scores(check @ rotation + translation - target)
     try:
         field = fit_motion_field(fit)
-    except ValueError as exc:
-        if str(exc) != "Cannot exclude folding of the motion field":
-            raise
+    except MotionBoundError:
         result["status"] = "bound"
         return result
     result.update(status="ok", local=scores(field.predict(check)[1] - target))
@@ -129,18 +206,29 @@ def main() -> None:
         if len(data) > 64 << 20:
             raise ValueError("Input exceeds 64 MiB")
         document = landmark_document(data)
-        if set(document) != {"unit", "cases"} or document["unit"] != "mm":
+        if document.get("unit") != "mm" or "cases" not in document:
             raise ValueError("Expected cohort in mm")
         cases = document["cases"]
         if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
             raise ValueError("Expected 1–100 pairs")
-        seen: dict[frozenset[bytes], int] = {}
-        report = dict(
-            schema="fluctara.motion.cohort.v1",
-            unit="mm",
-            fit_count=FIT_COUNT,
-            cases=[evaluate(case, seen, i) for i, case in enumerate(cases, 1)],
+        report: dict[str, Any] = dict(
+            schema="fluctara.motion.cohort.v1", unit="mm", fit_count=FIT_COUNT
         )
+        if set(document) == {"unit", "cases"}:
+            batch = legacy_cases(cases)
+        elif (
+            set(document) == {"schema", "unit", "cases", "reference_modality", "target_modality"}
+            and document["schema"] == "fluctara.motion.pairs.v2"
+        ):
+            report["schema"] = "fluctara.motion.cohort.v2"
+            for key in ("reference_modality", "target_modality"):
+                if document[key] not in ("ct", "mri", "optical"):
+                    raise ValueError("Expected ct, mri or optical")
+                report[key] = document[key]
+            batch = declared_cases(cases)
+        else:
+            raise ValueError("Unknown landmark cohort format")
+        report["cases"] = [evaluate(*pair) for pair in batch]
         print(json.dumps(report, allow_nan=False))
     except (OSError, ValueError, RecursionError, np.linalg.LinAlgError) as exc:
         parser.error(str(exc))
