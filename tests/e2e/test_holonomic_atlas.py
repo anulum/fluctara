@@ -68,7 +68,7 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     page = public_page
     page.goto(public_site_url + "/human-holonomic-atlas/")
     page.get_by_role("link", name="Whole-body sections").click()
-    page.wait_for_function("document.querySelector('#wi').textContent.includes('/ 112')")
+    page.locator("#wi").filter(has_text="/ 112").wait_for()
     page.locator("#wo").select_option("ovaries")
     assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
     section = page.locator("#wx")
@@ -137,6 +137,17 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     page.select_option("#moPhase", "30")
     rigid = page.locator("#moStats tr").nth(2).locator("td")
     assert rigid.all_text_contents() == ["0.000"] * 4
+    combined = page.locator("#moStats tr").last.locator("td")
+    assert combined.all_text_contents() == ["0.000"] * 4
+    page.select_option("#moPoint", index=8)
+    assert "Point 9 · held-out group" in page.inner_text("#moDetail")
+    page.select_option("#moPhase", "60")
+    assert page.input_value("#moPoint") == "8"
+    for model in ("2", "3", "4"):
+        page.select_option("#moModel", model)
+        page.click("#moPeak")
+        worst = page.locator("#moStats tr").nth(int(model)).locator("td").last.inner_text()
+        assert page.inner_text("#moDetail").endswith(f"error {worst} mm")
     page.get_by_text("Compare a local series").click()
     points = [[i, i % 3, i % 5] for i in range(20)]
     series = {
@@ -160,6 +171,14 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     page.get_by_text("Local series", exact=False).filter(has_text="20 points").wait_for()
     assert page.locator("#moStats tr").first.locator("td").all_text_contents() == ["5.000"] * 4
     assert rigid.all_text_contents() == ["0.000"] * 4
+    assert page.locator("#moPoint option").count() == 20
+    assert not page.locator("#moExample").is_visible()
+    assert "nearest training point 5.385 mm" in page.inner_text("#moDetail")
+    # Change only the held-out observation. It must not influence its own prediction.
+    series["phases"]["10"][0][2] += 7
+    upload()
+    page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
+    assert combined.last.inner_text() == "7.000"
     series["unit"] = "cm"
     upload()
     page.get_by_text("Invalid series", exact=False).wait_for()

@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Synthetic motion demonstration. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vjxGkhnQ+CQYdNFdcYHXo841gVBiA7/P6N3PwC257mM='; style-src 'sha256-ToPmEdYzJ7oIlJsByJ7A15oNTfvoLgtYvOeYDszOoto='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9U62cMNnpJKdUQgl7kMyYpjJNhukT+9jc1unJXcPLy0='; style-src 'sha256-DxVAYsmG1Swt1O5dKWLywJc0Qc9PE0kjcjmL/QiIljY='; form-action 'none'; base-uri 'none'">
 <title>Motion across phases — Human Holonomic Atlas</title><style>.moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
@@ -21,6 +21,8 @@ Synthetic motion demonstration. -->
 #motion code{overflow-wrap:anywhere}
 #motion input{max-width:100%}
 .moScroll{overflow:auto}
+#moPlot g{cursor:pointer}
+#moDetail{border-left:3px solid var(--a);padding:8px 12px;background:#0c242b;font-variant-numeric:tabular-nums}
 #moError{color:#ffbc72}
 @media(max-width:950px){.moGrid{grid-template-columns:100%}}
 
@@ -39,20 +41,24 @@ p{color:#bcd2d6}#moSource{color:var(--a)}#moError{overflow-wrap:anywhere}
 <main id="motion">
 <h1>Motion across phases</h1>
 <p id="moSource"></p>
-<p>Compare measured and predicted positions of corresponding landmarks. The example uses invented coordinates. Phase 30 moves the whole cloud, while phase 60 moves the two sides differently. These are illustrative transforms without physiological calibration.</p>
+<p>Compare measured and predicted positions of corresponding landmarks. <span id="moExample">The example uses invented coordinates. Phase 30 moves the whole cloud, while phase 60 moves the two sides differently. These are illustrative transforms without physiological calibration.</span></p>
 <div class="moGrid"><div>
 <div class="controls"><label>Phase <select id="moPhase"></select></label>
 <label>View angle around Z <input type="range" min="-180" max="180" value="0" step="5" id="moAngle"></label>
 <label><input id="moZoom" type="checkbox"> Magnify displacement 5×</label></div>
+<div class="controls"><label>Prediction <select id="moModel"><option value="4">Rigid + local</option><option value="3">Nonlinear</option><option value="2">Rigid</option></select></label>
+<label>Point <select id="moPoint"></select></label><button id="moPeak">Largest error</button></div>
 <svg id="moPlot" viewBox="0 0 500 380" role="img" aria-label="Landmarks projected with Z up. Lines join reference positions to observations and predictions."></svg>
-<div class="line"><span>○ Reference</span><span class="observed">● Observed</span><span class="estimated">◇ Nonlinear prediction</span></div>
+<div class="line"><span>○ Reference</span><span class="observed">● Observed</span><span class="estimated">◇ Prediction</span></div>
+<p id="moDetail" aria-live="polite"></p>
 <p>The plot fits the current projection. Rotating or magnifying the view leaves the 3D distances unchanged.</p>
 </div><div><h2>Held-out error in mm</h2>
 <p id="moResult" aria-live="polite"></p>
 <div class="moScroll"><table><thead><tr><th>Model</th><th>Mean</th><th>RMS</th><th>P95</th><th>Max</th></tr></thead><tbody id="moStats"></tbody></table></div>
 <p id="moWorst"></p>
-<details><summary>Mean error by phase</summary><div class="moScroll"><table><thead><tr><th>Phase</th><th>Unchanged</th><th>Translation</th><th>Rigid</th><th>Nonlinear</th></tr></thead><tbody id="moAll"></tbody></table></div></details>
-<details><summary>How to interpret these values</summary><p>We sort the reference points by X and hold out one of five consecutive groups at a time. Each point is predicted once from the other groups. Translation uses mean displacement. Rigid alignment adds rotation. The nonlinear model fits residuals around the mean displacement with a Gaussian kernel (60 mm width, 0.05 regularisation). P95 uses nearest rank.</p>
+<details><summary>Mean error by phase</summary><div class="moScroll"><table><thead><tr><th>Phase</th><th>Unchanged</th><th>Translation</th><th>Rigid</th><th>Nonlinear</th><th>Rigid + local</th></tr></thead><tbody id="moAll"></tbody></table></div></details>
+<details><summary>How to interpret these values</summary><p>We sort the reference points by X and hold out one of five consecutive groups at a time. Each point is predicted once from the other groups. Translation uses mean displacement. Rigid alignment adds rotation. The nonlinear model fits residuals around the mean displacement with a Gaussian kernel (60 mm width, 0.05 regularisation). Rigid + local applies the same kernel to the displacement remaining after rotation and translation. Each model uses only the four training groups. P95 uses nearest rank.</p>
+<p>Select a point to follow it across phases. The ring marks its reference position. The nearest training distance uses the 3D reference coordinates. It describes how densely the region was sampled. It cannot bound prediction error.</p>
 <p>This measures interpolation of paired points within one series. It cannot validate anatomy between points, locate nerves or guide sensor placement or stimulation.</p></details>
 <details><summary>Compare a local series</summary>
 <p>Use anonymous JSON only (up to 256 KiB). Supply 2–12 two-digit phase keys with 10–100 distinct XYZ triples each. Check the same point order, origin and orientation in every phase before import. The viewer cannot verify correspondence. It processes the series in memory.</p>
@@ -87,15 +93,15 @@ function validate(data){
  }
  return names.sort().filter(k=>k!==reference);
 }
-// Solve three displacement components together. Gaussian Gram matrix + positive diagonal.
+// Solve both sets of displacement components together. Gaussian Gram matrix + positive diagonal.
 function solve(A,n){
  for(let k=0;k<n;k++){
   const pivot=A[k][k];
   assert(pivot>0);
-  for(let j=k;j<n+3;j++)A[k][j]/=pivot;
+  for(let j=k;j<A[k].length;j++)A[k][j]/=pivot;
   for(let i=0;i<n;i++)if(i!==k){
    const scale=A[i][k];
-   for(let j=k;j<n+3;j++)A[i][j]-=scale*A[k][j];
+   for(let j=k;j<A[k].length;j++)A[i][j]-=scale*A[k][j];
   }
  }
  return A.map(row=>row.slice(n));
@@ -157,24 +163,37 @@ function evaluate(ref,target){
   const transform=rigid(ref,target,fit);
   const delta=fit.map(i=>sub(target[i],ref[i]));
   const shift=[0,1,2].map(d=>mean(delta.map(v=>v[d])));
-  const weights=solve(fit.map((i,r)=>fit.map(j=>kernel(ref[i],ref[j])+(i===j ? 0.05 : 0)).concat(sub(delta[r],shift))),fit.length);
+  const weights=solve(fit.map((i,r)=>fit.map(j=>kernel(ref[i],ref[j])+(i===j ? 0.05 : 0))
+   .concat(sub(delta[r],shift),sub(target[i],transform(ref[i])))),fit.length);
   for(const i of test){
-   const p=ref[i],q=target[i],t=p.map((x,d)=>x+shift[d]);
-   const estimate=t.map((x,d)=>x+fit.reduce((s,j,r)=>s+kernel(p,ref[j])*weights[r][d],0));
-   rows[i]={p,q,estimate,errors:[p,t,transform(p),estimate].map(v=>distance(v,q))};
+   const p=ref[i],q=target[i],t=p.map((x,d)=>x+shift[d]),rotated=transform(p);
+   const basis=fit.map(j=>kernel(p,ref[j]));
+   const local=(base,offset)=>base.map((x,d)=>x+fit.reduce((s,j,r)=>s+basis[r]*weights[r][d+offset],0));
+   const predictions=[p,t,rotated,local(t,0),local(rotated,3)];
+   rows[i]={p,q,predictions,errors:predictions.map(v=>distance(v,q)),fold:f+1,
+    nearest:Math.min(...fit.map(j=>distance(p,ref[j])))};
   }
  }
- const stats=[0,1,2,3].map(d=>{
+ const stats=models.map((_,d)=>{
   const a=rows.map(r=>r.errors[d]).sort((x,y)=>x-y);
   return [mean(a),Math.sqrt(mean(a.map(x=>x*x))),a[Math.ceil(.95*a.length)-1],a.at(-1)];
  });
  return {rows,stats};
 }
+const models=['Unchanged','Translation','Rigid','Nonlinear','Rigid + local'];
 let results,version=0;
+function inspect(i){
+ el('Point').value=String(i);
+ draw();
+}
 function draw(){
  const rows=results[el('Phase').value].rows,angle=+el('Angle').value*Math.PI/180;
+ const model=+el('Model').value,index=+el('Point').value,selected=rows[index];
+ const mm=value=>value.toFixed(3)+' mm';
+ el('Detail').textContent='Point '+(index+1)+' · held-out group '+selected.fold+'/5 · nearest training point '+mm(selected.nearest)
+  +' · observed motion '+mm(selected.errors[0])+' · '+models[model]+' error '+mm(selected.errors[model]);
  const project=([x,y,z])=>[x*Math.cos(angle)-y*Math.sin(angle),-z];
- const points=rows.map(({p,q,estimate})=>[p,q,estimate].map(v=>project(v.map((x,i)=>p[i]+(x-p[i])*(el('Zoom').checked?5:1)))));
+ const points=rows.map(({p,q,predictions})=>[p,q,predictions[model]].map(v=>project(v.map((x,i)=>p[i]+(x-p[i])*(el('Zoom').checked?5:1)))));
  const axes=[0,1].map(d=>points.flat().map(v=>v[d]));
  const center=axes.map(a=>(Math.min(...a)+Math.max(...a))/2);
  const scale=Math.min(...axes.map((a,i)=>(i?340:460)/Math.max(1,Math.max(...a)-Math.min(...a))));
@@ -186,12 +205,15 @@ function draw(){
  el('Plot').replaceChildren(...points.map((set,i)=>{
   const [[x,y],[u,v],[a,b]]=set.map(pair=>pair.map((val,j)=>(val-center[j])*scale+(j?190:250)));
   const group=svg('g'),title=svg('title');
-  title.textContent=`Point ${i+1} · error ${rows[i].errors[3].toFixed(2)} mm`;
+  title.textContent=`Point ${i+1} · error ${rows[i].errors[model].toFixed(2)} mm`;
   group.append(title,
    svg('path',{d:`M${u} ${v} L${x} ${y} ${a} ${b}`,stroke:'#a7c7ce',fill:'none'}),
    svg('circle',{cx:x,cy:y,r:5,fill:'none',stroke:'white'}),
    svg('circle',{cx:u,cy:v,r:3.5,fill:'#73efda'}),
    svg('path',{d:`M${a} ${b-4}l4 4 -4 4 -4 -4z`,stroke:'#ffbc72',fill:'none'}));
+  group.append(svg('circle',{cx:x,cy:y,r:10,fill:'transparent'}));
+  if(index===i)group.append(svg('circle',{cx:x,cy:y,r:12,fill:'none',stroke:'#ffdc85','stroke-width':2}));
+  group.onclick=()=>inspect(i);
   return group;
  }));
 }
@@ -205,24 +227,30 @@ function tr(name,nums){
 }
 function render(){
  const {stats,rows}=results[el('Phase').value];
- el('Stats').replaceChildren(...stats.map((s,i)=>tr(['Unchanged','Translation','Rigid','Nonlinear'][i],s)));
- const worst=rows.findIndex(r=>r.errors[3]===stats[3][3]);
- el('Worst').textContent='Largest nonlinear error · point '+(worst+1)+' · '+stats[3][3].toFixed(3)+' mm';
- const diff=stats[3][0]-stats[2][0];
- el('Result').textContent=Math.abs(diff)<.0005?'Mean rigid and nonlinear errors differ by less than 0.0005 mm.':'Compared with rigid alignment, the nonlinear estimate has a '+Math.abs(diff).toFixed(3)+' mm '+(diff>0?'higher':'lower')+' mean error.';
+ el('Stats').replaceChildren(...stats.map((s,i)=>tr(models[i],s)));
+ const model=+el('Model').value;
+ const worst=rows.findIndex(r=>r.errors[model]===stats[model][3]);
+ el('Peak').onclick=()=>inspect(worst);
+ el('Worst').textContent=models[model]+' · largest error at point '+(worst+1)+' · '+stats[model][3].toFixed(3)+' mm';
+ const baseline=model===2?1:2,diff=stats[model][0]-stats[baseline][0];
+ el('Result').textContent=models[model]+' vs '+models[baseline]+' · '+(Math.abs(diff)<.0005?'Mean errors differ by less than 0.0005 mm.':Math.abs(diff).toFixed(3)+' mm '+(diff>0?'higher':'lower')+' mean error.');
  draw();
 }
 function load(data){
  const keys=validate(data),ref=data.phases[data.reference];
  results=Object.fromEntries(keys.map(k=>[k,evaluate(ref,data.phases[k])]));
+ el('Point').replaceChildren(...ref.map((_,i)=>new Option(String(i+1),String(i))));
+ el('Model').value='4';
  el('Phase').replaceChildren(...keys.map(k=>new Option(data===sample?(k==='30'?'30 · Rotation and translation':'60 · Asymmetric motion'):k,k)));
  el('Phase').value=data===sample?'60':keys[0];
  el('All').replaceChildren(...keys.map(k=>tr(k,results[k].stats.map(s=>s[0]))));
+ el('Example').hidden=data!==sample;
  el('Source').textContent=(data===sample?'Synthetic example':'Local series')+' · reference '+data.reference+' · '+ref.length+' points · '+keys.length+' comparisons';
  el('Error').textContent='';
  render();
 }
-el('Phase').onchange=render;
+el('Phase').onchange=el('Model').onchange=render;
+el('Point').onchange=draw;
 el('Zoom').onchange=el('Angle').oninput=draw;
 el('File').onchange=async e=>{
  const file=e.target.files[0]; e.target.value='';
