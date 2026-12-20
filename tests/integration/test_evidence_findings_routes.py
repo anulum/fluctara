@@ -25,6 +25,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from fluctara.api.v1.evidence_graph import reset_evidence_graph_store
+from fluctara.contracts.evidence_findings import EvidenceFindingCreate
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, EvidenceFindingHeadRecord
 from fluctara.evidence_findings.store import EvidenceFindingStore
@@ -204,7 +205,7 @@ def test_authenticated_complete_finding_lifecycle_and_reports(
 
 
 def test_auth_owner_validation_and_mapped_failures(
-    app_context: tuple[FastAPI, Engine, Path], monkeypatch: pytest.MonkeyPatch
+    app_context: tuple[FastAPI, Engine, Path],
 ) -> None:
     """Authentication, isolation, conflict, size and relational integrity fail closed."""
     app, engine, _graph_path = app_context
@@ -243,13 +244,24 @@ def test_auth_owner_validation_and_mapped_failures(
         {"detail": "evidence finding revision compare-and-set failed"},
     )
 
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_QUERY_SCAN", 0)
+    # Add a thousand more valid, graph-backed findings to this owner's first one.
+    with sessionmaker(bind=engine, expire_on_commit=False)() as db:
+        store = EvidenceFindingStore(db)
+        for index in range(1000):
+            request = EvidenceFindingCreate.model_validate(
+                {
+                    **payload,
+                    "finding_id": f"finding.route.{index}",
+                    "idempotency_key": f"request.route.{index}",
+                }
+            )
+            store.create("owner", "owner", request)
     too_many = owner.get("/api/v1/evidence-findings")
     assert (too_many.status_code, too_many.json()) == (
         413,
         {"detail": "owner finding set exceeds bounded query limit"},
     )
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_QUERY_SCAN", 10_000)
+    assert other.get("/api/v1/evidence-findings").status_code == 200
     with sessionmaker(bind=engine)() as db:
         db.execute(
             update(EvidenceFindingHeadRecord)

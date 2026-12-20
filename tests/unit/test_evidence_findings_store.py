@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, event, insert, update
+from sqlalchemy import create_engine, delete, event, insert, update
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -39,6 +39,7 @@ from fluctara.db.models import (
 )
 from fluctara.evidence_findings.integrity import canonical_revision_json
 from fluctara.evidence_findings.persistence import finding_content
+from fluctara.evidence_findings.repository import current_findings
 from fluctara.evidence_findings.store import (
     EvidenceFindingStore,
     FindingConflictError,
@@ -293,30 +294,111 @@ def test_tampered_revision_and_head_fail_closed_across_public_reads(db: Session)
         store.history("owner.one", first.finding_id)
 
 
-def test_history_and_owner_scan_limits_fail_closed(
-    db: Session, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """History and owner scan bounds refuse incomplete exports and projections."""
-    store = EvidenceFindingStore(db, integrity_key=KEY, now=lambda: NOW)
-    first = store.create("owner.one", "operator.one", _request())
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_HISTORY", 1)
+def test_history_limit_refuses_an_extra_revision_and_oversized_export(db: Session) -> None:
+    """Fill the real history and reject excess stored rows before exporting anything."""
+    store = EvidenceFindingStore(db, integrity_key=KEY)
+    owner = "owner.one"
+    operator = "operator.one"
+    current = store.create(owner, operator, _request())
+    for revision in range(2, 257):
+        change = _revision_request(current, reason_code=f"reviewed_{revision}")
+        current = store.revise(owner, operator, current.finding_id, change)
+    assert current.revision == 256
     with pytest.raises(FindingLimitError, match="history limit reached"):
-        store.revise(
-            "owner.one",
-            "operator.one",
-            first.finding_id,
-            _revision_request(first),
+        store.revise(owner, operator, current.finding_id, _revision_request(current))
+    assert len(store.history(owner, current.finding_id)) == 256
+    # Two individually valid histories exceed the combined row budget.
+    second = store.create(
+        owner, operator, _request(finding_id="finding.second", idempotency_key="request.second")
+    )
+    assert store.all_current(owner) == (second, current)
+
+    # The writer cannot add row 257. Reproduce an oversized imported history
+    # in SQLite by appending a duplicate payload with the next row number.
+    row = db.query(EvidenceFindingRevisionRecord).filter_by(revision=256).one()
+    db.add(
+        EvidenceFindingRevisionRecord(
+            owner_id=owner,
+            finding_id=current.finding_id,
+            revision=257,
+            revision_json=row.revision_json,
+            revision_digest=row.revision_digest,
+            previous_digest=row.previous_digest,
+            previous_mac=row.previous_mac,
+            revision_mac=row.revision_mac,
+            integrity_key_id=row.integrity_key_id,
+            recorded_at=row.recorded_at,
         )
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_HISTORY", 0)
+    )
+    db.commit()
     with pytest.raises(FindingLimitError, match="history exceeds export limit"):
-        store.history("owner.one", first.finding_id)
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_HISTORY", 256)
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_QUERY_SCAN", 0)
+        store.history(owner, current.finding_id)
+    with pytest.raises(FindingLimitError, match="history exceeds export limit"):
+        store.all_current(owner)
+
+
+def test_batch_matches_individual_reads_and_rejects_missing_history(db: Session) -> None:
+    """Select only this owner, in head order, even for overlapping finding IDs."""
+    store = EvidenceFindingStore(db, integrity_key=KEY, now=lambda: NOW)
+    first = store.create("a", "operator.one", _request())
+    store.create("b", "operator.two", _request())
+    corrected = store.revise("a", "operator.one", first.finding_id, _revision_request(first))
+    second = store.create(
+        "a", "operator.one", _request(finding_id="finding.aaa", idempotency_key="request.aaa")
+    )
+    assert store.all_current("a") == current_findings(db, "a", 2, store.get) == (second, corrected)
+    db.execute(
+        delete(EvidenceFindingRevisionRecord).where(
+            EvidenceFindingRevisionRecord.owner_id == "a",
+            EvidenceFindingRevisionRecord.finding_id == first.finding_id,
+        )
+    )
+    db.commit()
+    with pytest.raises(FindingIntegrityError, match="no immutable revisions"):
+        store.list_current("a", limit=1)
+    assert len(store.all_current("b")) == 1
+
+
+def test_owner_scans_refuse_partial_results_at_their_respective_limits(db: Session) -> None:
+    """Both scans accept the last complete result and refuse the next, scoped to owner."""
+    store = EvidenceFindingStore(db, integrity_key=KEY)
+    owner = "owner.one"
+    template = _request()
+    store.create("owner.other", "operator.one", template)
+
+    def add(index: int) -> None:
+        request = template.model_copy(
+            update={
+                "finding_id": f"finding.scan.{index}",
+                "idempotency_key": f"request.scan.{index}",
+            }
+        )
+        store.create(owner, "operator.one", request)
+
+    for index in range(1000):
+        add(index)
+    assert len(store.list_current(owner, limit=1000)) == 1000
+    add(1000)
     with pytest.raises(FindingLimitError, match="bounded query limit"):
-        store.list_current("owner.one")
-    monkeypatch.setattr(EvidenceFindingStore, "_MAX_AGGREGATE_SCAN", 0)
+        store.list_current(owner)
+    for index in range(1001, 5000):
+        add(index)
+    statements: list[str] = []
+
+    def count_sql(_connection: object, _cursor: object, statement: str, *_args: object) -> None:
+        statements.append(statement)
+
+    connection = db.connection()
+    event.listen(connection, "before_cursor_execute", count_sql)
+    try:
+        assert len(store.all_current(owner)) == 5000
+    finally:
+        event.remove(connection, "before_cursor_execute", count_sql)
+    assert len(statements) <= 41
+    add(5000)
     with pytest.raises(FindingLimitError, match="bounded query limit"):
-        store.all_current("owner.one")
+        store.all_current(owner)
+    assert len(store.all_current("owner.other")) == 1
 
 
 def test_real_sqlite_threads_return_one_revision_winner(tmp_path: Path) -> None:
@@ -355,6 +437,42 @@ def test_real_sqlite_threads_return_one_revision_winner(tmp_path: Path) -> None:
         )
     engine.dispose()
     assert len(history) == 2
+
+
+def test_committed_finding_between_key_and_id_reads_is_replayed(tmp_path: Path) -> None:
+    """A second connection commits after the key miss but before the ID lookup."""
+    engine = create_engine(sqlite_url_for_path(tmp_path / "finding-between-reads.db"))
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    request = _request()
+    winners: list[EvidenceFindingRevision] = []
+    reads = 0
+
+    def commit_before_second_read(
+        _connection: object, _cursor: object, statement: str, *_args: object
+    ) -> None:
+        nonlocal reads
+        if not statement.lstrip().upper().startswith("SELECT"):
+            return
+        reads += 1
+        if reads == 2:
+            with factory() as other:
+                winners.append(
+                    EvidenceFindingStore(other, integrity_key=KEY).create(
+                        "owner.race", "operator.winner", request
+                    )
+                )
+
+    try:
+        with factory() as session:
+            event.listen(session.connection(), "before_cursor_execute", commit_before_second_read)
+            store = EvidenceFindingStore(session, integrity_key=KEY)
+            replay = store.create("owner.race", "operator.later", request)
+            assert winners == [replay]
+            assert replay.operator_id == "operator.winner"
+            assert store.history("owner.race", replay.finding_id) == (replay,)
+    finally:
+        engine.dispose()
 
 
 def test_real_sqlite_external_create_writer_returns_authenticated_replay(tmp_path: Path) -> None:

@@ -28,7 +28,7 @@ from fluctara.contracts.evidence_findings import (
     FindingLifecycle,
     FindingLifecycleChange,
 )
-from fluctara.db.models import EvidenceFindingHeadRecord
+from fluctara.db.models import EvidenceFindingHeadRecord, EvidenceFindingRevisionRecord
 from fluctara.evidence_findings.integrity import (
     build_revision,
     create_request_digest,
@@ -232,6 +232,12 @@ class EvidenceFindingStore:
         if head is None:
             raise FindingNotFoundError("evidence finding not found")
         rows = revision_rows(self._db, owner_id, finding_id, self._MAX_HISTORY)
+        return self._verified_history(head, rows)
+
+    def _verified_history(
+        self, head: EvidenceFindingHeadRecord, rows: tuple[EvidenceFindingRevisionRecord, ...]
+    ) -> tuple[EvidenceFindingRevision, ...]:
+        """Apply identical size and integrity checks to single and bulk reads."""
         if len(rows) > self._MAX_HISTORY:
             raise FindingLimitError("evidence finding history exceeds export limit")
         try:
@@ -299,7 +305,26 @@ class EvidenceFindingStore:
                 raise FindingLimitError(str(exc)) from exc
 
     def _current_scan(self, owner_id: str, maximum: int) -> tuple[EvidenceFindingRevision, ...]:
+        def load_batch(
+            heads: tuple[EvidenceFindingHeadRecord, ...],
+        ) -> tuple[EvidenceFindingRevision, ...] | None:
+            # Keep the single-history allocation bound. Never trust head metadata
+            # to truncate stored rows, even if every head claims a single revision.
+            ids = tuple(head.finding_id for head in heads)
+            rows = revision_rows(self._db, owner_id, ids, self._MAX_HISTORY)
+            if len(rows) > self._MAX_HISTORY:
+                return None
+            histories: dict[str, list[EvidenceFindingRevisionRecord]] = {
+                identity: [] for identity in ids
+            }
+            for row in rows:
+                histories[row.finding_id].append(row)
+            return tuple(
+                self._verified_history(head, tuple(histories[head.finding_id]))[-1]
+                for head in heads
+            )
+
         try:
-            return current_findings(self._db, owner_id, maximum, self.get)
+            return current_findings(self._db, owner_id, maximum, self.get, batch_loader=load_batch)
         except FindingRepositoryLimit as exc:
             raise FindingLimitError(str(exc)) from exc
