@@ -34,6 +34,7 @@ from sqlalchemy.orm import DeclarativeBase, Session
 
 from fluctara.db import engine as engine_mod
 from tests.conftest import _sqlite_database_url
+from tests.sqlite_connection_observer import assert_failed_engine_disposed
 
 #: The process engine and session factory when this module's first test starts.
 #: Captured by ``_module_start_engine``, not at import: pytest imports every module
@@ -80,7 +81,10 @@ def test_schema_failure_is_atomic_and_does_not_replace_the_active_engine(tmp_pat
         with observer.begin() as conn:
             conn.exec_driver_sql("CREATE TABLE unrelated (id INTEGER)")
             conn.exec_driver_sql("CREATE INDEX ix_gs_user ON unrelated(id)")
-        with pytest.raises(sqlalchemy.exc.OperationalError, match="ix_gs_user"):
+        with (
+            assert_failed_engine_disposed(observer),
+            pytest.raises(sqlalchemy.exc.OperationalError, match="ix_gs_user"),
+        ):
             engine_mod.init_db(url)
         with observer.begin() as conn:
             tables = conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
