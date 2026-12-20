@@ -1678,9 +1678,14 @@
         selectSite(item.id);
       });
       tr.addEventListener('keydown', function (event) {
+        // A manufacturer link owns its own keyboard activation.
+        if (event.target !== tr) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           selectSite(item.id);
+          // Selection rebuilds the table. Keep the keyboard on the replacement row.
+          var selected = tbodyEl.querySelector('tr.is-selected');
+          if (selected) selected.focus({ preventScroll: true });
         }
       });
       tbodyEl.appendChild(tr);

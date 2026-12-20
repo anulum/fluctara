@@ -1856,7 +1856,7 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         # IntersectionObserver may deliver visibility after the first two frames.
         # Require painted pixels, then a distinct non-empty image after rotation.
         def rendered_sites(previous: str = "") -> str:
-            return overlay.evaluate(
+            image = overlay.evaluate(
                 """async (canvas, previous) => {
                     const deadline = performance.now() + 6000;
                     const context = canvas.getContext('2d');
@@ -1872,6 +1872,9 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
                 }""",
                 previous,
             )
+
+            assert isinstance(image, str) and image.startswith("data:image/png")
+            return image
 
         original = rendered_sites()
         overlay.press("ArrowRight")
@@ -2649,6 +2652,117 @@ def test_open_matching_reference_section(public_page: Page, public_site_url: str
         page.get_by_role("button", name="Thorax atlas").click()
         page.locator(".thorax-credit").get_by_text("BodyParts3D", exact=False).first.wait_for()
         assert launch.count() == 0
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize("width", [320, 1360])
+def test_device_pair_across_filters(public_page: Page, public_site_url: str, width: int) -> None:
+    """Compare two catalogue records without losing filters, keyboard focus or technical detail."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=width,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        if width == 320:
+            fold = page.locator("#device-directory summary.mobile-fold-summary")
+            assert f"all {len(DEVICE_CATALOG)} catalogued devices" in fold.inner_text()
+            fold.click()
+        shown = 6 if width == 320 else 24
+        assert (
+            f"showing {shown} of {len(DEVICE_CATALOG)}"
+            in page.locator("#dir-count").inner_text().lower()
+        )
+        search = page.locator("#guide-search")
+        cyton = page.get_by_role("button", name="Compare OpenBCI Cyton", exact=True)
+        cyton.press("Space")
+        tray = page.locator(".compare-tray")
+        compare = tray.get_by_role("button", name="Compare")
+        assert compare.is_disabled()
+        search.fill("polar")
+        polar = page.get_by_role("button", name="Compare Polar H10", exact=True)
+        polar.click()
+        assert compare.is_enabled()
+        search.fill("no matching adapter")
+        assert page.locator(".dir-empty").is_visible()
+        compare.press("Enter")
+        panel = page.get_by_role("dialog", name="Device comparison")
+        assert panel.locator("thead th").all_text_contents() == ["OpenBCI Cyton", "Polar H10"]
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        cells = panel.locator("tbody td").all_text_contents()
+        for column, title in enumerate(["OpenBCI Cyton", "Polar H10"]):
+            record = page.evaluate(
+                "name => window.FLUCTARA_BODY_MAP.guide.device_directory"
+                ".find(d => d.display_name === name)",
+                title,
+            )
+            values = cells[column::2]
+            assert record["qualification"]["label"] == values[1]
+            assert record["price_label"] == values[4]
+            assert ", ".join(record["platforms"]) == values[6]
+            assert all(item["requirement"] in values[7] for item in record["loops"])
+            assert values[8] == record["detail"]
+        page.keyboard.press("Escape")
+        assert compare.evaluate("el => document.activeElement === el")
+        page.locator("#facet-reset").click()
+        assert cyton.get_attribute("aria-pressed") == "true"
+        assert page.locator(".compare-toggle").first.is_disabled()
+        cyton.click()
+        assert compare.is_disabled()
+        cyton.click()
+        compare.click()
+        panel.get_by_role("button", name="Close").click()
+        tray.get_by_role("button", name="Clear").click()
+        assert tray.is_hidden()
+        assert search.evaluate("el => document.activeElement === el")
+        assert page.locator(".compare-toggle:disabled").count() == 0
+        first = page.locator("#device-cards .dev-card").first
+        first.get_by_text("Integration details", exact=True).click()
+        assert first.locator(".dev-card-detail").is_visible()
+        assert first.locator("details.qual-dossier").count() == 1
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_mobile_inventory_routes_and_keyboard(public_page: Page, public_site_url: str) -> None:
+    """Keep all five fields on screen and distinguish linked products from row activation."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        fold = page.locator(".table-section summary.mobile-fold-summary")
+        assert f"{len(INTERFACE_SPECS)}-site" in fold.inner_text()
+        fold.click()
+        wrap = page.locator(".table-section .table-wrap")
+        assert wrap.evaluate("el => el.scrollWidth <= el.clientWidth")
+        rows = page.locator("#inventory-tbody tr:not([hidden])")
+        assert rows.count() == len(INTERFACE_SPECS)
+        assert rows.evaluate_all(
+            """rows => rows.every(row => row.cells.length === 5 &&
+                [...row.cells].every(cell => cell.getBoundingClientRect().right <= innerWidth &&
+                    cell.scrollWidth <= cell.clientWidth + 1))"""
+        )
+        target = rows.nth(1)
+        name = target.locator("th").inner_text()
+        target.press("Enter")
+        assert page.locator("#inventory-tbody tr.is-selected:focus th").inner_text() == name
+        link = rows.first.locator("a").first
+        # Inspect the untrusted key's default action without navigating to a vendor.
+        assert link.evaluate(
+            """link => link.dispatchEvent(new KeyboardEvent('keydown',
+                {key:'Enter', bubbles:true, cancelable:true}))"""
+        )
+        assert page.locator("#inventory-tbody tr.is-selected th").inner_text() == name
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
