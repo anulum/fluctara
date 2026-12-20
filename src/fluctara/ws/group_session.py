@@ -232,6 +232,7 @@ class _ClientMailbox:
         self._task = asyncio.create_task(self._writer_loop())
 
     def _wake_writer(self) -> None:
+        """Resume a waiting writer once, leaving an active writer to drain its queues."""
         waiter = self._waiter
         if waiter is not None and not waiter.done():
             self._waiter = None
@@ -259,6 +260,7 @@ class _ClientMailbox:
         self._wake_writer()
 
     async def _send_raw(self, encoded: str) -> None:
+        """Send the encoded frame as text or decode it for a JSON-only socket."""
         if self._send_text is not None:
             await self._send_text(encoded)
         elif self._send_json is not None:
@@ -397,6 +399,7 @@ async def _run_mgr[**P, T](
     """Execute one ``GroupRoomManager`` operation off the asyncio event loop."""
 
     def _work() -> T:
+        """Run the room operation in a worker and close its database session even on error."""
         db = _session_factory()
         try:
             return fn(GroupRoomManager(db=db), *args, **kwargs)
@@ -807,6 +810,7 @@ def _metrics_drop_observer(ws: WebSocket) -> Callable[[], None] | None:
         return None
 
     def _record_drop() -> None:
+        """Count a discarded broadcast against the group session socket path."""
         registry.inc_ws_dropped_messages(GROUP_SESSION_PATH)
 
     return _record_drop
@@ -1328,6 +1332,7 @@ def _evict_dead_socket(conn: _GroupConnection) -> None:
     _room_clients.pop(room_id, None)
 
     async def _unsubscribe_if_still_empty(dropped: str = room_id) -> None:
+        """Release the room subscription unless a local client rejoined before this task ran."""
         # A join in this turn re-registers before the task runs. Its subscribe
         # is a no-op while this channel is still held, so unsubscribing now
         # would drop a live room.
@@ -1366,6 +1371,7 @@ async def group_session_stream(ws: WebSocket) -> None:
     conn: _GroupConnection
 
     def _evict_dead() -> None:
+        """Remove this connection from local delivery when its mailbox writer fails."""
         _evict_dead_socket(conn)
 
     mailbox = _ClientMailbox(ws, on_dead=_evict_dead, on_drop=_metrics_drop_observer(ws))

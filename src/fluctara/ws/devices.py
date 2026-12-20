@@ -44,6 +44,7 @@ _manager: DeviceOrchestrator | None = None
 
 
 def _lazy_manager() -> DeviceOrchestrator:
+    """Create the shared device manager on first use with biometric consent checks enabled."""
     global _manager
     if _manager is None:
         from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -83,6 +84,7 @@ def forget_ws_device_biometrics(user_id: str, db: Session) -> int:
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
+    """Convert a non-boolean number to a finite float or raise the supplied refusal type."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise refusal_cls(f"{name} must be a finite number")
     try:
@@ -99,6 +101,7 @@ def _handle_sensor_bus_action(
     action: object,
     msg: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], bool] | None:
+    """Return sensor replies without starting a device drain, or None for unrelated actions."""
     if action not in {
         "ingest_frame",
         "configure_sensor_bus",
@@ -407,9 +410,7 @@ async def devices_stream(ws: WebSocket) -> None:
     owned_device_ids: set[str] = set()
 
     async def _drain_queue() -> None:
-        # The manager broadcasts every device's samples to all listeners; a
-        # socket may only receive data from devices its own account owns, so
-        # one user's live EEG/HR stream is never pushed to another.
+        """Forward shared queue samples only while the account owns the device."""
         while True:
             try:
                 data = await asyncio.wait_for(

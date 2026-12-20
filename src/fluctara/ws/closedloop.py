@@ -74,6 +74,7 @@ def _adjusted_frequency(action: str) -> float | None:
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
+    """Convert a non-boolean number to a finite float or raise the supplied refusal type."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise refusal_cls(f"{name} must be a finite number")
     try:
@@ -89,6 +90,7 @@ def _attach_kuramoto_from_msg(
     coord: ClosedLoopCoordinator,
     msg: dict[str, Any],
 ) -> dict[str, Any]:
+    """Attach the compiled bridge, apply channel bindings in order and report the program digest."""
     from fluctara.devices.sensor_projector import (
         ChannelProjectionConfig,
         SensorProjectorRefusalError,

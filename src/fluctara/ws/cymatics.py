@@ -40,6 +40,7 @@ _ACTIONS = frozenset({"configure", "chladni", "faraday", "lissajous", "oscillosc
 def _generate(
     action: str, payload: dict[str, Any], engine: CymaticsGenerator, resolution: int
 ) -> dict[str, Any]:
+    """Validate the requested study and supply missing grid or trace defaults in the payload."""
     if action == "chladni":
         payload.setdefault("resolution", resolution)
         req = ChladniRequest.model_validate(payload)
