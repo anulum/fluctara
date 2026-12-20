@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,7 +23,7 @@ from fluctara.api.v1.evidence_graph import (
     get_evidence_graph_store,
     reset_evidence_graph_store,
 )
-from fluctara.evidence.graph import EvidenceGraphStore, EvidenceIntegrityError
+from fluctara.evidence.graph import EvidenceGraphStore
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
@@ -181,35 +180,54 @@ def test_evidence_routes_reject_causal_and_fail_closed_on_tamper(
 
 def test_evidence_routes_translate_every_integrity_failure(
     evidence_app: Any,
+    tmp_path: Path,
 ) -> None:
-    """Every route that reads authenticated history maps corruption to 503."""
-    failing = Mock(spec=EvidenceGraphStore)
-    failing.create_graph.side_effect = EvidenceIntegrityError("tampered")
-    failing.correct_graph.side_effect = EvidenceIntegrityError("tampered")
-    failing.query_graphs.side_effect = EvidenceIntegrityError("tampered")
-    failing.list_history.side_effect = EvidenceIntegrityError("tampered")
-    failing.export_graph.side_effect = EvidenceIntegrityError("tampered")
-    evidence_app.dependency_overrides[get_evidence_graph_store] = lambda: failing
+    """A missing revision denies replay, correction, query, history and export until restored."""
     client = _client(evidence_app, "owner")
-    try:
-        assert client.post("/api/v1/evidence-graphs", json=_create_request()).status_code == 503
-        assert (
-            client.post(
-                "/api/v1/evidence-graphs/graph-absent/revisions",
-                json={
-                    "expected_revision": 1,
-                    "correction_reason": "correction",
-                    "objects": _create_request()["objects"],
-                    "relations": _create_request()["relations"],
-                },
-            ).status_code
-            == 503
-        )
-        assert client.get("/api/v1/evidence-graphs").status_code == 503
-        assert client.get("/api/v1/evidence-graphs/graph/history").status_code == 503
-        assert client.get("/api/v1/evidence-graphs/graph/export").status_code == 503
-    finally:
-        evidence_app.dependency_overrides.clear()
+    collection = "/api/v1/evidence-graphs"
+    request = _create_request()
+    created = client.post(collection, json=request)
+    assert created.status_code == 201
+    graph_id = created.json()["graph"]["graph_id"]
+    resource = f"{collection}/{graph_id}"
+    correction = _correction(created.json())
+
+    with closing(sqlite3.connect(tmp_path / "evidence.db")) as conn:
+        # Simulate an incomplete restore in which the head survived but its revision did not.
+        with conn:
+            conn.execute(
+                "CREATE TEMP TABLE saved_revision AS SELECT * FROM evidence_graph_revisions "
+                "WHERE graph_id=? AND revision=1",
+                (graph_id,),
+            )
+            removed = conn.execute(
+                "DELETE FROM evidence_graph_revisions WHERE graph_id=? AND revision=1", (graph_id,)
+            )
+            assert removed.rowcount == 1
+
+        for response in (
+            client.post(collection, json=request),
+            client.post(f"{resource}/revisions", json=correction),
+            client.get(collection),
+            client.get(f"{resource}/history"),
+            client.get(f"{resource}/export"),
+        ):
+            assert (response.status_code, response.json()) == (
+                503,
+                {"detail": "Evidence graph integrity unavailable"},
+            )
+
+        with conn:
+            conn.execute("INSERT INTO evidence_graph_revisions SELECT * FROM saved_revision")
+
+    # No failed operation should have advanced the head or consumed the retry.
+    replay = client.post(collection, json=request)
+    assert replay.status_code == 201
+    assert replay.json() == created.json()
+    corrected = client.post(f"{resource}/revisions", json=correction)
+    assert corrected.status_code == 201
+    assert corrected.json()["graph"]["revision"] == 2
+    assert client.get(f"{resource}/export").status_code == 200
 
 
 def test_evidence_routes_return_not_found_for_absent_correction(
