@@ -11,6 +11,7 @@ Fluctara — Calibration passport consent
 # Fixed (2026-12-20 — Calibration passport consent)
 
 - A change to biometric or personalisation consent during EEG analysis now
-  prevents the result from entering the calibration passport. Saving a revision
-  that retains a measured breathing rate also requires active biometric consent,
-  even when the passport contains no alpha frequency.
+  prevents the result from entering the calibration passport.
+- Saving a revision that retains a measured breathing rate also requires
+  active biometric consent, even when the passport contains no alpha
+  frequency.
