@@ -15,13 +15,20 @@ generator settings, in a buffer of its own, so it takes no reading and needs no 
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    biometric_choice_given,
+    get_rights_store,
+    require_biometric_choice,
+)
 from fluctara.biometrics.demo_signals import simulated_rr_interval, synthetic_eeg
 from fluctara.biometrics.observation_replay import ObservationReplay, replay_observation_fixture
 from fluctara.biometrics.processing import (
@@ -30,6 +37,8 @@ from fluctara.biometrics.processing import (
     ClosedLoopController,
 )
 from fluctara.platform.account_state import AccountState
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, notice_version_for
+from fluctara.privacy.score_retention import score_write
 from fluctara.refusals import refusal_detail
 
 if TYPE_CHECKING:
@@ -39,10 +48,19 @@ router = APIRouter(prefix="/api/v1/biometrics", tags=["biometrics"])
 
 MAX_SIGNAL_SAMPLES = 65536
 
-analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
-loops: AccountState[ClosedLoopController] = AccountState(ClosedLoopController)
+
+@dataclass
+class _Window:
+    """Lazy per-account engines bound to a single eligible grant, or empty controls."""
+
+    sequence: int | None = None
+    analyzer: BiometricsAnalyzer | None = None
+    loop: ClosedLoopController | None = None
+
+
+_windows = AccountState(_Window)
 demo_analyzers: AccountState[BiometricsAnalyzer] = AccountState(BiometricsAnalyzer)
-"""Each account's demonstration buffer: synthetic intervals only, apart from :data:`analyzers`."""
+"""Each account's demonstration buffer: synthetic intervals only, separate from live readings."""
 
 DEMO_SAMPLE_RATE = 256.0
 """Sample rate of the demonstration lab's synthetic EEG, in Hz."""
@@ -59,8 +77,53 @@ def forget_biometric_buffers(user_id: str, db: Session) -> int:
     many of the two the account held.
     """
     del db
-    held = (analyzers.pop(user_id), loops.pop(user_id))
-    return sum(instance is not None for instance in held)
+    with score_write(user_id, False):
+        window = _windows.pop(user_id)
+        if window is None:
+            return 0
+        return int(window.analyzer is not None) + int(window.loop is not None)
+
+
+def _decision(user_id: str, authorize: Callable[[str], None] | None) -> int | None:
+    """Identify an eligible decision and reject new readings when the gate is closed."""
+    sequence = get_rights_store().latest_grant_sequence(user_id, "PUR-BIOMETRIC")
+    if authorize is None:
+        return sequence if biometric_choice_given(user_id) else None
+    try:
+        authorize(user_id)
+    except HTTPException:
+        _windows.discard(user_id)
+        raise
+    return sequence
+
+
+@contextmanager
+def _live_window(user_id: str, authorize: Callable[[str], None] | None = None) -> Iterator[_Window]:
+    """Serialize with local cleanup and reject a remote change during computation.
+
+    Read-only queries and loop controls still work without a grant, but cannot
+    reuse the previous grant's analyzer or controller. A regrant has its own
+    sequence even when both journal writes share a timestamp.
+    """
+    with score_write(user_id, False):
+        sequence = _decision(user_id, authorize)
+        window = _windows.get(user_id)
+        if window.sequence != sequence:
+            window = _Window(sequence)
+            _windows.set(user_id, window)
+        yield window
+        if _decision(user_id, authorize) != sequence:
+            _windows.discard(user_id)
+            raise HTTPException(
+                403,
+                detail={
+                    "code": "privacy_choice_required",
+                    "reason": "choice_changed",
+                    "purpose": "PUR-BIOMETRIC",
+                    "notice_version": notice_version_for("PUR-BIOMETRIC"),
+                    "registry_version": PURPOSE_REGISTRY_VERSION,
+                },
+            )
 
 
 @router.get("/observation/replay", response_model=ObservationReplay)
@@ -77,22 +140,26 @@ def observation_replay(user_id: str = Depends(get_current_user_id)) -> Observati
         raise HTTPException(503, "Observation replay unavailable") from exc
 
 
-def _analyzer(user_id: str) -> BiometricsAnalyzer:
+def _analyzer(window: _Window) -> BiometricsAnalyzer:
     """Return the caller's analyzer; 503 when the engine is not installed.
 
     Called inside each route, after request validation, so an invalid request is a 422 and
     creates no state.
     """
     try:
-        return analyzers.get(user_id)
+        if window.analyzer is None:
+            window.analyzer = BiometricsAnalyzer()
+        return window.analyzer
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
 
 
-def _loop(user_id: str) -> ClosedLoopController:
+def _loop(window: _Window) -> ClosedLoopController:
     """Return the caller's closed-loop controller; 503 when the engine is not installed."""
     try:
-        return loops.get(user_id)
+        if window.loop is None:
+            window.loop = ClosedLoopController()
+        return window.loop
     except RuntimeError:
         raise HTTPException(503, "Rust engine not available") from None
 
@@ -150,20 +217,21 @@ class AdaptationRequest(BaseModel):
 @router.post("/hrv/add", summary="Add an RR interval")
 def add_rr_interval(req: RRIntervalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Append one R-R interval (ms) to the caller's HRV buffer; it needs the biometric choice."""
-    require_biometric_choice(user_id)
-    analyzer = _analyzer(user_id)
-    analyzer.add_rr_interval(req.rr_ms)
-    return {"buffer_len": analyzer.hrv_buffer_len()}
+    with _live_window(user_id, require_biometric_choice) as window:
+        analyzer = _analyzer(window)
+        analyzer.add_rr_interval(req.rr_ms)
+        return {"buffer_len": analyzer.hrv_buffer_len()}
 
 
 @router.get("/hrv/analyze", summary="Analyse HRV")
 def analyze_hrv(user_id: str = Depends(get_current_user_id)) -> Any:
     """Compute HRV metrics (RMSSD, SDNN, coherence) from the caller's buffered intervals."""
-    analyzer = _analyzer(user_id)
-    result = analyzer.analyze_hrv()
-    if result is None:
-        return {"status": "insufficient_data", "buffer_len": analyzer.hrv_buffer_len()}
-    return result
+    with _live_window(user_id) as window:
+        analyzer = _analyzer(window)
+        result = analyzer.analyze_hrv()
+        if result is None:
+            return {"status": "insufficient_data", "buffer_len": analyzer.hrv_buffer_len()}
+        return result
 
 
 @router.post("/demo/step", summary="One step of the synthetic demonstration lab")
@@ -206,12 +274,14 @@ def eeg_band_powers(req: EEGSpectralRequest, user_id: str = Depends(get_current_
     omitted, the analyser's configured 256 Hz applies. Signals shorter than the required
     spectral window are refused with HTTP 422.
     """
-    require_biometric_choice(user_id)
-    analyzer = _analyzer(user_id)
-    try:
-        return analyzer.eeg_band_powers(req.signal, sample_rate=req.sample_rate)
-    except ValueError as exc:
-        raise HTTPException(422, refusal_detail(exc, "Invalid EEG signal or sample rate")) from None
+    with _live_window(user_id, require_biometric_choice) as window:
+        analyzer = _analyzer(window)
+        try:
+            return analyzer.eeg_band_powers(req.signal, sample_rate=req.sample_rate)
+        except ValueError as exc:
+            raise HTTPException(
+                422, refusal_detail(exc, "Invalid EEG signal or sample rate")
+            ) from None
 
 
 @router.post("/eeg/peak_frequency", summary="EEG peak frequency")
@@ -221,51 +291,56 @@ def eeg_peak_frequency(req: EEGSpectralRequest, user_id: str = Depends(get_curre
     When ``sample_rate`` is omitted, the analyser's configured 256 Hz applies. Signals shorter
     than the required spectral window are refused with HTTP 422.
     """
-    require_biometric_choice(user_id)
-    analyzer = _analyzer(user_id)
-    try:
-        return {"peak_hz": analyzer.eeg_peak_frequency(req.signal, sample_rate=req.sample_rate)}
-    except ValueError as exc:
-        raise HTTPException(422, refusal_detail(exc, "Invalid EEG signal or sample rate")) from None
+    with _live_window(user_id, require_biometric_choice) as window:
+        analyzer = _analyzer(window)
+        try:
+            return {"peak_hz": analyzer.eeg_peak_frequency(req.signal, sample_rate=req.sample_rate)}
+        except ValueError as exc:
+            raise HTTPException(
+                422, refusal_detail(exc, "Invalid EEG signal or sample rate")
+            ) from None
 
 
 @router.post("/eeg/artifact_check", summary="Check EEG for artifacts")
 def eeg_artifact_check(req: EEGSignalRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Flag whether an EEG segment is contaminated by artifacts; it needs the biometric choice."""
-    require_biometric_choice(user_id)
-    analyzer = _analyzer(user_id)
-    return {"has_artifact": analyzer.eeg_has_artifact(req.signal)}
+    with _live_window(user_id, require_biometric_choice) as window:
+        analyzer = _analyzer(window)
+        return {"has_artifact": analyzer.eeg_has_artifact(req.signal)}
 
 
 @router.post("/coherence", summary="Heart-brain coherence")
 def coherence_index(req: CoherenceRequest, user_id: str = Depends(get_current_user_id)) -> Any:
     """Compute a coherence index between two biometric signals; it needs the biometric choice."""
-    require_biometric_choice(user_id)
-    analyzer = _analyzer(user_id)
-    return {"coherence_index": analyzer.coherence_index(req.hrv_signal, req.eeg_signal)}
+    with _live_window(user_id, require_biometric_choice) as window:
+        analyzer = _analyzer(window)
+        return {"coherence_index": analyzer.coherence_index(req.hrv_signal, req.eeg_signal)}
 
 
 @router.get("/loop/state", summary="Closed-loop state")
 def loop_state(user_id: str = Depends(get_current_user_id)) -> Any:
     """Return the caller's closed-loop adaptation state."""
-    loop = _loop(user_id)
-    return {"state": loop.session_state}
+    with _live_window(user_id) as window:
+        loop = _loop(window)
+        return {"state": loop.session_state}
 
 
 @router.post("/loop/start", summary="Start the closed loop")
 def loop_start(user_id: str = Depends(get_current_user_id)) -> Any:
     """Begin the caller's closed-loop biometric-driven frequency adaptation."""
-    loop = _loop(user_id)
-    loop.start()
-    return {"state": loop.session_state}
+    with _live_window(user_id) as window:
+        loop = _loop(window)
+        loop.start()
+        return {"state": loop.session_state}
 
 
 @router.post("/loop/stop", summary="Stop the closed loop")
 def loop_stop(user_id: str = Depends(get_current_user_id)) -> Any:
     """Halt the caller's closed-loop adaptation."""
-    loop = _loop(user_id)
-    loop.stop()
-    return {"state": loop.session_state}
+    with _live_window(user_id) as window:
+        loop = _loop(window)
+        loop.stop()
+        return {"state": loop.session_state}
 
 
 @router.post("/loop/adapt", summary="Feed the closed loop")
@@ -275,6 +350,6 @@ def loop_adapt(req: AdaptationRequest, user_id: str = Depends(get_current_user_i
     The metrics are biometric, so the call needs the explicit ``PUR-BIOMETRIC`` choice
     (:func:`require_biometric_choice`).
     """
-    require_biometric_choice(user_id)
-    loop = _loop(user_id)
-    return {"outcomes": loop.evaluate_rules(req.metrics, req.time_s)}
+    with _live_window(user_id, require_biometric_choice) as window:
+        loop = _loop(window)
+        return {"outcomes": loop.evaluate_rules(req.metrics, req.time_s)}

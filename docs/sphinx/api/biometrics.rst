@@ -25,6 +25,16 @@ next request starts from an empty buffer and a loop in its first state.
 ``privacy_choice_required`` (since 2026-11-22 for the first five).
 ``/demo/step`` makes its own synthetic signal and needs no choice.
 
+**Decisions across workers.** Each worker checks the current biometric
+decision before using live data and again before returning a result. After
+withdrawal, the next request on another worker discards its old R-R buffer
+and controller. Renewing consent starts a new window. An empty
+``/hrv/analyze`` response reports ``insufficient_data`` and a buffer
+length of zero. The loop returns to its initial state. If the decision
+changes during processing the API discards the result and returns HTTP 403
+with the denial reason or ``choice_changed`` after renewal. The synthetic
+demonstration buffer is independent.
+
 **HRV metrics.** LF (``[0.04, 0.15)`` Hz) and HF (``[0.15, 0.40]`` Hz) power
 come from a 4 Hz tachogram of the buffered intervals that is centred,
 Hann-windowed over the recording, zero-padded, and normalised with one-sided

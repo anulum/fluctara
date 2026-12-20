@@ -116,6 +116,124 @@ if processing._HAS_RUST:
         """Return a 10 Hz sine sampled at 256 Hz, enough for the scorer to score windows."""
         return [50.0 * math.sin(2 * math.pi * 10.0 * k / 256.0) for k in range(count)]
 
+    def _change_elsewhere(subject: str, renew: bool) -> None:
+        """Use another worker's journal connection without running a local forgetter."""
+        from fluctara.privacy.rights import RightsJobStore
+
+        other = RightsJobStore(get_rights_store().path)
+        try:
+            for granted in (False, True) if renew else (False,):
+                other.record_grant(
+                    subject,
+                    "PUR-BIOMETRIC",
+                    notice_version_for("PUR-BIOMETRIC"),
+                    granted=granted,
+                    decision_code="test.remote",
+                )
+        finally:
+            other.close()
+
+    @pytest.mark.parametrize("first", ["analyze", "state", "add", "renewed"])
+    def test_remote_biometrics_change_discards_old_engines(first: str) -> None:
+        """The first read or write after a remote decision must see a fresh window."""
+        owner = f"window-{first}"
+        client = _granted(owner)
+        base = "/api/v1/biometrics"
+        idle = client.get(f"{base}/loop/state").json()
+        assert client.post(f"{base}/loop/start").json() != idle
+        for i in range(12):
+            response = client.post(f"{base}/hrv/add", json={"rr_ms": 800 + (i % 7) * 20})
+            assert response.json()["buffer_len"] == i + 1
+        assert client.get(f"{base}/hrv/analyze").json()["mean_rr_ms"] > 0
+        _change_elsewhere(owner, first in {"add", "renewed"})
+        if first == "state":
+            assert client.get(f"{base}/loop/state").json() == idle
+        if first == "add":
+            assert client.post(f"{base}/hrv/add", json={"rr_ms": 850}).json() == {"buffer_len": 1}
+        assert client.get(f"{base}/hrv/analyze").json() == {
+            "status": "insufficient_data",
+            "buffer_len": int(first == "add"),
+        }
+        assert client.get(f"{base}/loop/state").json() == idle
+
+    @pytest.mark.parametrize("renew", [False, True])
+    def test_remote_biometrics_change_during_signal_processing(
+        monkeypatch: pytest.MonkeyPatch, renew: bool
+    ) -> None:
+        """An intervening decision prevents a computed EEG value from being returned."""
+        owner = f"late-signal-{renew}"
+        client = _granted(owner)
+        base = "/api/v1/biometrics"
+        assert client.post(f"{base}/hrv/add", json={"rr_ms": 800}).json()["buffer_len"] == 1
+        actual = processing.BiometricsAnalyzer.eeg_has_artifact
+
+        def inspect(analyzer: processing.BiometricsAnalyzer, signal: list[float]) -> bool:
+            """Finish real feature extraction before committing the competing decision."""
+            result = actual(analyzer, signal)
+            _change_elsewhere(owner, renew)
+            return result
+
+        monkeypatch.setattr(processing.BiometricsAnalyzer, "eeg_has_artifact", inspect)
+        response = client.post(f"{base}/eeg/artifact_check", json={"signal": _alpha_voltages(256)})
+        assert response.status_code == 403
+        assert response.json()["detail"]["reason"] == ("choice_changed" if renew else "withdrawn")
+        assert client.get(f"{base}/hrv/analyze").json()["buffer_len"] == 0
+
+    @pytest.mark.parametrize("first", ["read", "write"])
+    def test_biometric_restriction_without_a_new_grant(first: str) -> None:
+        """An active restriction must retire old data even when the grant ID is unchanged."""
+        from fluctara.privacy.rights import RightsJobStore
+
+        owner = f"restricted-{first}"
+        client = _granted(owner)
+        base = "/api/v1/biometrics"
+        assert client.post(f"{base}/hrv/add", json={"rr_ms": 820}).json()["buffer_len"] == 1
+        other = RightsJobStore(get_rights_store().path)
+        try:
+            other.set_restriction(
+                owner, "PUR-BIOMETRIC", "restriction", active=True, decision_code="test.pause"
+            )
+            if first == "read":
+                assert client.get(f"{base}/hrv/analyze").json()["buffer_len"] == 0
+            else:
+                denied = client.post(f"{base}/hrv/add", json={"rr_ms": 810})
+                assert denied.status_code == 403
+                assert denied.json()["detail"]["reason"] == "restricted"
+            other.set_restriction(
+                owner, "PUR-BIOMETRIC", "restriction", active=False, decision_code="test.resume"
+            )
+        finally:
+            other.close()
+        assert client.post(f"{base}/hrv/add", json={"rr_ms": 830}).json()["buffer_len"] == 1
+
+    def test_decision_during_hrv_analysis_discards_the_result(
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An analysis already running must not return metrics after a grant is replaced."""
+        owner = "reading-hrv"
+        client = _granted(owner)
+        base = "/api/v1/biometrics"
+        for i in range(12):
+            assert (
+                client.post(f"{base}/hrv/add", json={"rr_ms": 790 + (i % 7) * 10}).status_code
+                == 200
+            )
+        analyze = processing.BiometricsAnalyzer.analyze_hrv
+
+        def change_after_analysis(engine: processing.BiometricsAnalyzer) -> object:
+            """Let the Rust calculation finish before the other worker commits."""
+            metrics = analyze(engine)
+            assert metrics is not None and metrics["mean_rr_ms"] > 0
+            _change_elsewhere(owner, renew=True)
+            return metrics
+
+        with monkeypatch.context() as patch:
+            patch.setattr(processing.BiometricsAnalyzer, "analyze_hrv", change_after_analysis)
+            response = client.get(f"{base}/hrv/analyze")
+        assert response.status_code == 403
+        assert response.json()["detail"]["reason"] == "choice_changed"
+        assert client.get(f"{base}/hrv/analyze").json()["buffer_len"] == 0
+
     def test_withdrawal_empties_the_hrv_buffer_and_the_closed_loop() -> None:
         """Buffered intervals are gone and the loop is back in its first state."""
         alice = _granted("stream-hrv")

@@ -161,6 +161,11 @@ At capacity the oldest interval is evicted. Use positive capacity, at least
 ten for analysis; capacity zero is stored but panics on an accepted insertion.
 ``analyze`` returns None below ten accepted intervals and does not clear state.
 
+The ``/api/v1/biometrics`` service scopes this buffer to the account and
+its current biometric decision. Changing the decision discards that service
+window on the next access, even if the same account has already opted in again.
+The low-level analyzer has no access to the consent journal.
+
 Mean HR is 60000/mean RR in bpm, not average instantaneous HR.
 SDNN uses sample variance (N−1 denominator); RMSSD is the root mean square
 successive difference, both in ms. pNN50 is a percentage, with strict >50 ms

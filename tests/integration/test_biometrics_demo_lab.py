@@ -37,7 +37,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     """A private rights store (no choices given) and fresh account states."""
     monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
     reset_rights_store()
-    monkeypatch.setattr(biometrics_module, "analyzers", AccountState(BiometricsAnalyzer))
+    monkeypatch.setattr(biometrics_module, "_windows", AccountState(biometrics_module._Window))
     monkeypatch.setattr(biometrics_module, "demo_analyzers", AccountState(BiometricsAnalyzer))
     yield
     reset_rights_store()
@@ -90,7 +90,7 @@ def test_the_lab_leaves_the_own_buffer_and_other_accounts_alone() -> None:
         bob.post(DEMO, json={"coherence": 0.2, "step": 1, "brain_hz": 6.0}).json()["buffer_len"]
         == 1
     )
-    assert biometrics_module.analyzers.pop("demo-lab-alice") is None  # no own buffer was made
+    assert biometrics_module._windows.pop("demo-lab-alice") is None  # no own buffer was made
 
 
 @pytest.mark.parametrize(

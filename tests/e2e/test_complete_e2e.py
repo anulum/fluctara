@@ -29,7 +29,6 @@ from fluctara.server import _AUTH_SECRET, create_app
 def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests exercise the calculations; the biometric choice has its own tests."""
     monkeypatch.setattr("fluctara.api.v1.cgmreports.require_biometric_choice", lambda user_id: None)
-    monkeypatch.setattr("fluctara.api.v1.biometrics.require_biometric_choice", lambda user_id: None)
 
 
 try:
@@ -479,6 +478,11 @@ class TestSSGF:
 
 class TestBiometrics:
     """HRV buffer and EEG band powers."""
+
+    @pytest.fixture(autouse=True)
+    def _grant_readings(self, grant_biometrics: Callable[[str], None]) -> None:
+        """Grant the account permission to submit live signals."""
+        grant_biometrics("e2e_user")
 
     @pytest.mark.skipif(not _HAS_RUST, reason="Rust engine required")
     def test_hrv_returns_buffer_len(self, client: TestClient) -> None:

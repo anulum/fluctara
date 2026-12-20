@@ -14,6 +14,7 @@ It used to poll ``/api/v1/biometrics/snapshot``, which does not exist, so the pa
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -29,9 +30,9 @@ _PAGE = (_ROOT / "biofeedback.html").read_text(encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the panel's calls; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.biometrics.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Grant the signed-in panel account access through the privacy API."""
+    grant_biometrics("biofeedback_page")
 
 
 @pytest.fixture

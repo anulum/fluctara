@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 import pytest
@@ -18,16 +18,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import fluctara.api.v1.biometrics as biometrics_module
-from fluctara.biometrics.processing import BiometricsAnalyzer, ClosedLoopController
 from fluctara.platform.account_state import AccountState
 from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the calculations; the biometric choice has its own tests."""
-    monkeypatch.setattr("fluctara.api.v1.biometrics.require_biometric_choice", lambda user_id: None)
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise signal processing with a real account grant."""
+    grant_biometrics("test")
 
 
 @pytest.fixture
@@ -216,8 +215,7 @@ def test_all_routes_503_without_rust(client: TestClient, monkeypatch: pytest.Mon
     hits the engine's own ``RuntimeError`` — exactly a no-Rust deployment.
     """
     monkeypatch.setattr("fluctara.biometrics.processing._HAS_RUST", False)
-    monkeypatch.setattr(biometrics_module, "analyzers", AccountState(BiometricsAnalyzer))
-    monkeypatch.setattr(biometrics_module, "loops", AccountState(ClosedLoopController))
+    monkeypatch.setattr(biometrics_module, "_windows", AccountState(biometrics_module._Window))
 
     sig = [0.0] * 64
     pair = [0.0] * 4
@@ -274,19 +272,14 @@ class _RecordingLoop:
 
 
 def test_accounts_do_not_share_hrv_buffer_or_loop(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, grant_biometrics: Callable[[str], None]
 ) -> None:
     """One account's R-R intervals and loop start leave another account's state untouched."""
-    monkeypatch.setattr(
-        biometrics_module,
-        "analyzers",
-        AccountState(lambda: cast(BiometricsAnalyzer, _RecordingAnalyzer())),
-    )
-    monkeypatch.setattr(
-        biometrics_module,
-        "loops",
-        AccountState(lambda: cast(ClosedLoopController, _RecordingLoop())),
-    )
+    grant_biometrics("alice")
+    grant_biometrics("bob")
+    monkeypatch.setattr(biometrics_module, "_windows", AccountState(biometrics_module._Window))
+    monkeypatch.setattr(biometrics_module, "BiometricsAnalyzer", _RecordingAnalyzer)
+    monkeypatch.setattr(biometrics_module, "ClosedLoopController", _RecordingLoop)
     alice = {"Authorization": f"Bearer {create_token('alice', _AUTH_SECRET)}"}
     bob = {"Authorization": f"Bearer {create_token('bob', _AUTH_SECRET)}"}
     for rr in (800.0, 820.0, 840.0):
