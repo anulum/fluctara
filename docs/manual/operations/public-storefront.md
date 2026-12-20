@@ -45,7 +45,7 @@ Deterministic preview and mathematical-illustration timelines live in `src/fluct
 
 1. Complete the product definition, proprietary media licence, tax, refund, withdrawal, support, privacy, and customer-communication review. Do not state an absolute no-refund rule: record the immediate-delivery request and notice, preserve mandatory statutory rights, and have the final customer wording reviewed for every offered territory.
 
-2. Build or verify the fifteen audiovisual files with `tools/build_offer_videos.py`. The video manifest binds every MP4 to its exact source audio, programme plan, renderer sources, codec contract, safety report, byte length, and SHA-256. Verify every final audio and video format outside the provider: regular-file status, byte length, media contract, and SHA-256 must match its catalogue asset passport. Run `python tools/verify_offer_video_release.py` as the final identity gate; it recomputes every build identity from the current plan, WAV digest, safety report, and renderer-source digests after the media checks pass.
+2. Build or verify the fifteen audiovisual files with `tools/build_offer_videos.py`. The video manifest binds every MP4 to its exact source audio, programme plan, renderer sources, codec contract, safety report, byte length, and SHA-256. Verify every final audio and video format outside the provider: regular-file status, byte length, media contract, and SHA-256 must match its catalogue asset passport. Run `python -m tools.verify_offer_video_release` as the final identity gate; it recomputes every build identity from the current plan, WAV digest, safety report, and renderer-source digests after the media checks pass.
 
 3. Stage the complete set with `tools/stage_release_custody.py` into a service-readable, non-public filesystem root under the content-addressed path `<root>/<sha256[0:2]>/<sha256>`. Verify the staged set with `--check` and back it up independently from the application database. A complete shelf contains sixty assets: forty-five audio files and fifteen MP4 files.
 
@@ -67,7 +67,7 @@ Deterministic preview and mathematical-illustration timelines live in `src/fluct
 
    The command reads `FLUCTARA_DB_URL` and `FLUCTARA_COMMERCE_OWNER_ID`. It is replay-safe and refuses orphaned assets, incomplete SKU pairs, inactive versions, or any database drift from the reviewed source projections.
 
-6. Add the complete v3 approval block to the public manifest and rebuild with `python tools/public_catalogue_site.py build` using the exact projection and review time.
+6. Add the complete v3 approval block to the public manifest and rebuild with `python -m tools.public_catalogue_site build` using the exact projection and review time.
 
 7. Run the catalogue validator, public-site gate, and a browser journey through guest checkout, signed paid webhook, one-use email link, vault session, digest-verified full and range download, recovery, and optional account claim. Confirm that no app login is required and that raw email does not enter the provider event journal.
 

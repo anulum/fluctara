@@ -29,11 +29,15 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING or __package__:
+    from tools._process import run_command
+else:
+    from _process import run_command
 
 #: Repository root, one level above `tools/`.
 ROOT: Final = Path(__file__).resolve().parents[1]
@@ -88,9 +92,7 @@ def _output(argv: list[str]) -> str | None:
         Stripped standard output, or ``None`` when the command is absent or fails.
     """
     try:
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell
-            argv, capture_output=True, text=True, check=False
-        )
+        result = run_command(argv)
     except OSError:
         return None
     return result.stdout if result.returncode == 0 else None

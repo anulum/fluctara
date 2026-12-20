@@ -182,7 +182,8 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         "public catalogue",
         [
             _PY,
-            "tools/public_catalogue_site.py",
+            "-m",
+            "tools.public_catalogue_site",
             "validate",
             "--publication",
             "docs/site/data/public_catalogue.json",
@@ -203,7 +204,8 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         "public evidence",
         [
             _PY,
-            "tools/public_evidence_site.py",
+            "-m",
+            "tools.public_evidence_site",
             "validate",
             "--publication",
             "docs/site/data/public_evidence.json",
@@ -216,7 +218,8 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         "public reliability ledger",
         [
             _PY,
-            "tools/public_reliability_site.py",
+            "-m",
+            "tools.public_reliability_site",
             "validate",
             "--publication",
             "docs/site/data/public_reliability.json",
@@ -225,10 +228,14 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
         ],
         ROOT,
     ),
-    ("technical SEO", [_PY, "tools/public_seo_site.py", "validate", "--site", "docs/site"], ROOT),
+    (
+        "technical SEO",
+        [_PY, "-m", "tools.public_seo_site", "validate", "--site", "docs/site"],
+        ROOT,
+    ),
     (
         "technical SEO self-test",
-        [_PY, "tools/public_seo_site.py", "self-test", "--site", "docs/site"],
+        [_PY, "-m", "tools.public_seo_site", "self-test", "--site", "docs/site"],
         ROOT,
     ),
     ("search operations", [_PY, "-m", "tools.public_search_operations", "validate"], ROOT),

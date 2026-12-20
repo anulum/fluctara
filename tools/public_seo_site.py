@@ -25,9 +25,6 @@ from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 from xml.sax.saxutils import quoteattr as xml_quoteattr
 
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from tools.public_structured_data import page_graph
 
 BASE_URL = "https://fluctara.com"

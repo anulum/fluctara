@@ -17,9 +17,9 @@ Revision one has no predecessor. Every later revision supplies the previous revi
 Build and validate the exact static output with:
 
 ```bash
-python tools/public_reliability_site.py build \
+python -m tools.public_reliability_site build \
   --publication docs/site/data/public_reliability.json --site docs/site
-python tools/public_reliability_site.py validate \
+python -m tools.public_reliability_site validate \
   --publication docs/site/data/public_reliability.json --site docs/site
 python tools/public_site_gate.py --site docs/site
 ```

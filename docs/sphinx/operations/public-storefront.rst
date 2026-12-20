@@ -109,7 +109,7 @@ Activation sequence
    report, byte length, and SHA-256. Verify every final audio and video format
    outside the provider: regular-file status, byte length, media contract, and
    SHA-256 must match its catalogue asset passport. Run
-   ``python tools/verify_offer_video_release.py`` as the final identity gate;
+   ``python -m tools.verify_offer_video_release`` as the final identity gate;
    it recomputes every build identity from the current plan, WAV digest, safety
    report, and renderer-source digests after the media checks pass.
 3. Stage the complete set with ``tools/stage_release_custody.py`` into a
@@ -141,7 +141,7 @@ Activation sequence
    It is replay-safe and refuses orphaned assets, incomplete SKU pairs, inactive
    versions, or any database drift from the reviewed source projections.
 6. Add the complete v3 approval block to the public manifest and rebuild with
-   ``python tools/public_catalogue_site.py build`` using the exact projection
+   ``python -m tools.public_catalogue_site build`` using the exact projection
    and review time.
 7. Run the catalogue validator, public-site gate, and a browser journey through
    guest checkout, signed paid webhook, one-use email link, vault session,

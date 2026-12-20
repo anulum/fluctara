@@ -33,7 +33,7 @@ MANIFEST="${REPO}/operations/catalogue/offer_previews.json"
 
 SSH=(ssh -i "${SSH_KEY}" -o BatchMode=yes -o ConnectTimeout=15)
 
-[[ -d "${SOURCE}" ]] || { echo "no staged media at ${SOURCE} — run tools/build_offer_previews.py" >&2; exit 1; }
+[[ -d "${SOURCE}" ]] || { echo "no staged media at ${SOURCE} — run python -m tools.build_offer_previews" >&2; exit 1; }
 [[ -f "${MANIFEST}" ]] || { echo "no manifest at ${MANIFEST}" >&2; exit 1; }
 
 echo "==> Verify the staged bytes against the manifest before anything is sent"

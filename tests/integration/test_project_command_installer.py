@@ -24,6 +24,7 @@ def fixture_repository(tmp_path: Path) -> Path:
     """Copy the installer into a path containing literal shell substitution syntax."""
     root = tmp_path / "checkout $(touch INJECTED) 'quoted'"
     (root / "tools").mkdir(parents=True)
+    shutil.copy2(ROOT / "tools/_process.py", root / "tools/_process.py")
     shutil.copyfile(
         ROOT / "tools/install_project_commands.py", root / "tools/install_project_commands.py"
     )

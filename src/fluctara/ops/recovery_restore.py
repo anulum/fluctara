@@ -30,6 +30,7 @@ from fluctara.contracts.recovery import (
     recovery_digest,
 )
 from fluctara.db.engine import sqlite_url_for_path
+from fluctara.ops._process import run_command
 from fluctara.ops.recovery_bundle import (
     BUNDLE_MARKER,
     RecoveryBundleError,
@@ -234,16 +235,12 @@ def _restore_postgres(source: PostgreSQLDatabaseSource, archive: Path) -> str:
     target_url = os.environ.get(source.restore_url_env)
     if not target_url:
         raise RecoveryDrillError("PostgreSQL restore URL environment reference is unset")
-    listed = subprocess.run(  # noqa: S603 - argv-only configured operator tool
-        (source.restore_executable, "--list", str(archive)),
-        check=False,
-        capture_output=True,
-        env={"PATH": os.defpath},
-        timeout=300,
+    listed = run_command(
+        (source.restore_executable, "--list", str(archive)), env={"PATH": os.defpath}, timeout=300
     )
     if listed.returncode != 0 or not listed.stdout.strip():
         raise RecoveryDrillError("PostgreSQL archive verification failed")
-    restored = subprocess.run(  # noqa: S603 - argv-only configured operator tool
+    restored = run_command(
         (
             source.restore_executable,
             "--exit-on-error",
@@ -251,8 +248,6 @@ def _restore_postgres(source: PostgreSQLDatabaseSource, archive: Path) -> str:
             "--no-privileges",
             str(archive),
         ),
-        check=False,
-        capture_output=True,
         env={"PATH": os.defpath, "PGDATABASE": target_url},
         timeout=3600,
     )

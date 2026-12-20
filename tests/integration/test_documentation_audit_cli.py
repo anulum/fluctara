@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def checkout(tmp_path: Path) -> Path:
     """Copy the actual audit and one production source into an isolated checkout."""
     (tmp_path / "tools").mkdir()
+    shutil.copy2(ROOT / "tools/_process.py", tmp_path / "tools/_process.py")
     (tmp_path / "src").mkdir()
     shutil.copy2(ROOT / "tools/documentation_audit.py", tmp_path / "tools/documentation_audit.py")
     shutil.copy2(ROOT / "src/fluctara/canonical.py", tmp_path / "src/canonical.py")

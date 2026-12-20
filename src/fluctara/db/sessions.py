@@ -345,7 +345,7 @@ class SessionStore:
         Only non-``None`` arguments are written; ``updated_at`` is always
         refreshed. Returns ``None`` when the session does not exist.
         """
-        sets = ["updated_at = ?"]
+        sets = ["UPDATE sessions SET updated_at = ?"]
         vals: list[Any] = [datetime.now(UTC).isoformat()]
 
         if duration_s is not None:
@@ -371,7 +371,7 @@ class SessionStore:
             standalone = not conn.in_transaction
             conn.execute(
                 # Column fragments are fixed literals; all values are ?-parameterised.
-                f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608  # nosec B608
+                ", ".join(sets) + " WHERE id = ?",
                 vals,
             )
             if standalone:

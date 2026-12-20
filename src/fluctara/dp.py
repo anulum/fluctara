@@ -36,6 +36,8 @@ import random
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from fluctara.stats import normal_cdf as _normal_cdf
+
 if TYPE_CHECKING:
     from fluctara_engine import (
         py_analytic_gaussian_sigma as _rust_analytic_gaussian_sigma,
@@ -202,12 +204,11 @@ def analytic_gaussian_sigma(epsilon: float, delta: float, sensitivity: float) ->
         raise ValueError("analytic_gaussian_sigma: delta out of domain")
     if not (math.isfinite(sensitivity) and sensitivity > 0.0):
         raise ValueError("analytic_gaussian_sigma: sensitivity out of domain")
-    from fluctara.stats import normal_cdf  # noqa: PLC0415 — floor import only when Rust absent
 
     def profile(sigma: float) -> float:
         a = sensitivity / (2.0 * sigma) - epsilon * sigma / sensitivity
         b = -sensitivity / (2.0 * sigma) - epsilon * sigma / sensitivity
-        return normal_cdf(a) - math.exp(epsilon) * normal_cdf(b)
+        return _normal_cdf(a) - math.exp(epsilon) * _normal_cdf(b)
 
     hi = max(sensitivity, sensitivity / epsilon)
     iters = 0

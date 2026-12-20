@@ -50,18 +50,17 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
-
-from fluctara.audio.quality import observe_codec_survival  # noqa: E402
-from fluctara.audio.synthesizer import (  # noqa: E402
+from fluctara.audio.quality import observe_codec_survival
+from fluctara.audio.synthesizer import (
     AudioSynthesizer,
     BinauralParams,
     stereo_to_wav_bytes,
 )
-from fluctara.audio.tagging import SessionTags, ffmpeg_metadata_arguments  # noqa: E402
-from fluctara.canonical import canonical_digest  # noqa: E402
-from fluctara.protocols.templates import PROTOCOL_TEMPLATES  # noqa: E402
+from fluctara.audio.tagging import SessionTags, ffmpeg_metadata_arguments
+from fluctara.canonical import canonical_digest
+from fluctara.protocols.templates import PROTOCOL_TEMPLATES
+
+REPO = Path(__file__).resolve().parents[1]
 
 #: Authored with this tool, never taken from the clock. Delivered and preview
 #: files alike are addressed by digest, so a build time would give the same

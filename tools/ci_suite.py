@@ -29,10 +29,14 @@ than leaving a reader to infer a stronger claim from a passing exit code.
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING or __package__:
+    from tools._process import run_command
+else:
+    from _process import run_command
 
 #: Repository root, one level above `tools/`.
 ROOT: Final = Path(__file__).resolve().parents[1]
@@ -110,7 +114,7 @@ def build_replica(version: str) -> None:
     ]
     for step in steps:
         print(f"  {Path(step[0]).name} {' '.join(step[1:])}", flush=True)
-        result = subprocess.run(step, cwd=ROOT, check=False)  # noqa: S603 — fixed argv, no shell
+        result = run_command(step, cwd=ROOT, capture_output=False)
         if result.returncode != 0:
             raise SystemExit(f"building the {version} replica failed at: {' '.join(step)}")
 
@@ -139,9 +143,7 @@ def confirm_replica(version: str) -> None:
         "engine = importlib.util.find_spec('fluctara_engine') is not None;"
         "print(f'{sys.version_info.major}.{sys.version_info.minor}', engine)"
     )
-    result = subprocess.run(  # noqa: S603 — fixed argv, no shell
-        [str(interpreter), "-c", probe], capture_output=True, text=True, cwd=ROOT, check=False
-    )
+    result = run_command([str(interpreter), "-c", probe], cwd=ROOT)
     if result.returncode != 0:
         raise SystemExit(f"the {version} replica does not run: {result.stderr.strip()}")
     reported, engine = result.stdout.split()
@@ -191,8 +193,8 @@ def main() -> int:
         "browser smoke needs the end-to-end extra, and neither is in these lockfiles.\n",
         flush=True,
     )
-    result = subprocess.run(  # noqa: S603 — fixed argv, no shell
-        [str(destination / "bin" / "python"), *SUITE], cwd=ROOT, check=False
+    result = run_command(
+        [str(destination / "bin" / "python"), *SUITE], cwd=ROOT, capture_output=False
     )
     return result.returncode
 

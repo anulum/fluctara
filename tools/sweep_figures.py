@@ -40,16 +40,12 @@ import argparse
 import contextlib
 import json
 import math
-import sys
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
-
-import fluctara.cymatics.fields as fields  # noqa: E402
-from fluctara.cymatics.parameter_space import (  # noqa: E402
+import fluctara.cymatics.fields as fields
+from fluctara.cymatics.parameter_space import (
     FIGURE_PARAMETER_SPACES,
     FigureParameterSpace,
     ParameterBinding,
@@ -57,7 +53,9 @@ from fluctara.cymatics.parameter_space import (  # noqa: E402
     ParameterValue,
     parameter_points,
 )
-from fluctara.visualization.photosensitivity import screen_cycle  # noqa: E402
+from fluctara.visualization.photosensitivity import screen_cycle
+
+REPO = Path(__file__).resolve().parents[1]
 
 REPORT_PATH = REPO / "operations/catalogue/figure_safe_regions.json"
 

@@ -41,12 +41,16 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING or __package__:
+    from tools._process import run_command
+else:
+    from _process import run_command
 
 #: Repository root, one level above `tools/`.
 ROOT: Final = Path(__file__).resolve().parents[1]
@@ -130,12 +134,9 @@ def measure_python() -> Measurement:
         directory = ROOT / bucket
         if not directory.is_dir():
             continue
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell
+        result = run_command(
             [*tool, "check", "--select", PYTHON_RULE_SELECTOR, "--statistics", str(directory)],
-            capture_output=True,
-            text=True,
             cwd=ROOT,
-            check=False,
         )
         if result.returncode not in (0, 1):
             raise SystemExit(
@@ -178,25 +179,15 @@ def measure_rust() -> Measurement:
     # whatever its documentation looks like. Discarding just the workspace's own
     # artefacts forces them to compile again while their dependencies stay cached.
     for member in members:
-        cleaned = subprocess.run(  # noqa: S603 — fixed argv, no shell
-            ["cargo", "clean", "-p", member],
-            capture_output=True,
-            text=True,
-            cwd=RUST_WORKSPACE,
-            env=environment,
-            check=False,
-        )
+        cleaned = run_command(["cargo", "clean", "-p", member], cwd=RUST_WORKSPACE, env=environment)
         if cleaned.returncode != 0:
             raise SystemExit(
                 f"rust documentation measurement could not clean {member}: {cleaned.stderr.strip()}"
             )
-    result = subprocess.run(  # noqa: S603 — fixed argv, no shell
+    result = run_command(
         ["cargo", "build", "--workspace", "--message-format", "short"],
-        capture_output=True,
-        text=True,
         cwd=RUST_WORKSPACE,
         env=environment,
-        check=False,
     )
     if result.returncode != 0:
         raise SystemExit(
@@ -265,9 +256,7 @@ def provenance(
     """
 
     def first_line(argv: list[str]) -> str:
-        result = subprocess.run(  # noqa: S603 — fixed argv, no shell
-            argv, capture_output=True, text=True, cwd=ROOT, check=False
-        )
+        result = run_command(argv, cwd=ROOT)
         return (
             (result.stdout or result.stderr).strip().splitlines()[0]
             if result.stdout or result.stderr

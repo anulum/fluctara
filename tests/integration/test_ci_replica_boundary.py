@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_default_invocation_cannot_create_or_run_a_replica(tmp_path: Path) -> None:
     """The real command refuses before installing dependencies or running tests."""
     (tmp_path / "tools").mkdir()
+    shutil.copy2(ROOT / "tools/_process.py", tmp_path / "tools/_process.py")
+    shutil.copy2(ROOT / "tools/__init__.py", tmp_path / "tools/__init__.py")
     script = tmp_path / "tools/ci_suite.py"
     shutil.copyfile(ROOT / "tools/ci_suite.py", script)
     result = subprocess.run(
@@ -38,6 +40,8 @@ def test_default_invocation_cannot_create_or_run_a_replica(tmp_path: Path) -> No
 def test_broken_native_extension_cannot_masquerade_as_python_only(tmp_path: Path) -> None:
     """The real subprocess probe detects a module even when importing it fails."""
     (tmp_path / "tools").mkdir()
+    shutil.copy2(ROOT / "tools/_process.py", tmp_path / "tools/_process.py")
+    shutil.copy2(ROOT / "tools/__init__.py", tmp_path / "tools/__init__.py")
     shutil.copyfile(ROOT / "tools/ci_suite.py", tmp_path / "tools/ci_suite.py")
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
     binary = tmp_path / f".venv-ci-py{version}/bin"

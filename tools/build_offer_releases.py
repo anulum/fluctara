@@ -53,21 +53,19 @@ from typing import Any, Literal
 import numpy as np
 import numpy.typing as npt
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
-sys.path.insert(0, str(REPO))
-
-from fluctara.audio.tagging import (  # noqa: E402
+from fluctara.audio.tagging import (
     SessionTags,
     ffmpeg_metadata_arguments,
     riff_info_chunk,
 )
-from fluctara.canonical import canonical_digest  # noqa: E402
-from fluctara.protocols.templates import (  # noqa: E402
+from fluctara.canonical import canonical_digest
+from fluctara.protocols.templates import (
     PROTOCOL_TEMPLATES,
     render_protocol_template_wav,
 )
-from tools.build_offer_previews import measure_beat  # noqa: E402
+from tools.build_offer_previews import measure_beat
+
+REPO = Path(__file__).resolve().parents[1]
 
 #: Authored with the release, never taken from the clock.
 RELEASE_DATE = "2026-08-30"

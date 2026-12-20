@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Public topic page generator
-# ruff: noqa: E501
 """Render the authored topic pages into deterministic static HTML.
 
 The generator owns structure, not words. It refuses to emit a page that omits
@@ -23,9 +22,6 @@ import sys
 from dataclasses import replace
 from html import escape
 from pathlib import Path
-
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 from tools.public_topic_content import (

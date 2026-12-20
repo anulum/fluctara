@@ -31,10 +31,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
+from fluctara.protocols.templates import PROTOCOL_TEMPLATES
 
-from fluctara.protocols.templates import PROTOCOL_TEMPLATES  # noqa: E402
+REPO = Path(__file__).resolve().parents[1]
 
 PHASE_PLAN_SCHEMA = "fluctara.public-offer-phase-plans.v1"
 OFFERS_PATH = REPO / "operations/catalogue/build_offers.json"

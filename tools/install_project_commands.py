@@ -37,7 +37,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING or __package__:
+    from tools._process import run_command
+else:
+    from _process import run_command
 
 #: Repository root, one level above `tools/`.
 ROOT: Final = Path(__file__).resolve().parents[1]
@@ -152,9 +157,7 @@ def install(destination: Path) -> int:
             stream.write(launcher_text(relative))
         try:
             candidate.chmod(0o755)
-            probe = subprocess.run(  # noqa: S603 — fixed argv, no shell
-                [str(candidate), "--help"], capture_output=True, text=True, check=False, timeout=10
-            )
+            probe = run_command([str(candidate), "--help"], timeout=10)
             if probe.returncode != 0 or "usage:" not in probe.stdout:
                 detail = (probe.stderr or probe.stdout).strip()[:120] or "no usage line"
                 print(f"  BROKEN    {name}: previous command preserved: {detail}")

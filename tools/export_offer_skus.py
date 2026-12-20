@@ -44,10 +44,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))
+from tools.public_topic_content import LENGTH_BANDS, band_for
 
-from tools.public_topic_content import LENGTH_BANDS, band_for  # noqa: E402
+REPO = Path(__file__).resolve().parents[1]
 
 SKU_SCHEMA = "fluctara.public-offer-skus.v2"
 

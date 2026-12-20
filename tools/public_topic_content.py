@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Authored copy for the public topic pages
-# ruff: noqa: E501  -- authored SVG markup cannot be wrapped without altering it
 """Hold the authored copy for every public topic page as reviewable data.
 
 Rendering lives in `public_topic_site`. Keeping the words here means a copy
@@ -448,7 +447,18 @@ VISUAL = TopicPage(
                         "field at different phases, which is the relationship binaural "
                         "construction depends on."
                     ),
-                    svg='<svg viewBox="0 0 640 360" role="img" aria-labelledby="phase-desc" focusable="false"><desc id="phase-desc">Layered sinusoidal phase geometry. Four static sinusoidal lines cross a dark field at different phases.</desc><path class="wave wave-one" d="M0 184 C52 72 108 72 160 184 S268 296 320 184 S428 72 480 184 S588 296 640 184"/><path class="wave wave-two" d="M0 218 C62 120 98 120 160 218 S258 316 320 218 S418 120 480 218 S578 316 640 218"/><path class="wave wave-three" d="M0 142 C44 246 116 246 160 142 S276 38 320 142 S436 246 480 142 S596 38 640 142"/><path class="axis" d="M28 180 H612"/></svg>',
+                    svg=(
+                        '<svg viewBox="0 0 640 360" role="img" aria-labelledby="phase-desc" '
+                        'focusable="false"><desc id="phase-desc">Layered sinusoidal phase '
+                        "geometry. Four static sinusoidal lines cross a dark field at "
+                        'different phases.</desc><path class="wave wave-one" d="M0 184 C52 '
+                        "72 108 72 160 184 S268 296 320 184 S428 72 480 184 S588 296 640 "
+                        '184"/><path class="wave wave-two" d="M0 218 C62 120 98 120 160 218 '
+                        'S258 316 320 218 S418 120 480 218 S578 316 640 218"/><path '
+                        'class="wave wave-three" d="M0 142 C44 246 116 246 160 142 S276 38 '
+                        '320 142 S436 246 480 142 S596 38 640 142"/><path class="axis" '
+                        'd="M28 180 H612"/></svg>'
+                    ),
                 ),
                 Figure(
                     label="02 / Simulation",
@@ -458,7 +468,18 @@ VISUAL = TopicPage(
                         "footage of a material experiment and does not claim a biological "
                         "effect."
                     ),
-                    svg='<svg viewBox="0 0 640 360" role="img" aria-labelledby="cymatics-desc" focusable="false"><desc id="cymatics-desc">Simulated radial cymatics study. A static radial line pattern labelled as a simulation, not a physical experiment.</desc><g class="cymatics-rings"><circle cx="320" cy="180" r="46"/><circle cx="320" cy="180" r="88"/><circle cx="320" cy="180" r="132"/><path d="M320 32 V328 M172 180 H468 M215 75 L425 285 M425 75 L215 285"/><path d="M320 48 C370 94 406 130 452 180 C406 230 370 266 320 312 C270 266 234 230 188 180 C234 130 270 94 320 48Z"/></g></svg>',
+                    svg=(
+                        '<svg viewBox="0 0 640 360" role="img" '
+                        'aria-labelledby="cymatics-desc" focusable="false"><desc '
+                        'id="cymatics-desc">Simulated radial cymatics study. A static radial '
+                        "line pattern labelled as a simulation, not a physical "
+                        'experiment.</desc><g class="cymatics-rings"><circle cx="320" '
+                        'cy="180" r="46"/><circle cx="320" cy="180" r="88"/><circle cx="320" '
+                        'cy="180" r="132"/><path d="M320 32 V328 M172 180 H468 M215 75 L425 '
+                        '285 M425 75 L215 285"/><path d="M320 48 C370 94 406 130 452 180 '
+                        "C406 230 370 266 320 312 C270 266 234 230 188 180 C234 130 270 94 "
+                        '320 48Z"/></g></svg>'
+                    ),
                     stamp="Simulated",
                 ),
                 Figure(
@@ -469,7 +490,17 @@ VISUAL = TopicPage(
                         "and a static alternative; this is what the static alternative looks "
                         "like, and it is illustrative rather than a calibrated dose."
                     ),
-                    svg='<svg viewBox="0 0 640 360" role="img" aria-labelledby="stimulus-desc" focusable="false"><desc id="stimulus-desc">Static visual-stimulus protocol frame. A low-density static field of concentric arcs and vertical markers, shown without flashing or animation.</desc><g class="stimulus-field"><circle cx="320" cy="180" r="44"/><circle cx="320" cy="180" r="92"/><circle cx="320" cy="180" r="146"/><path d="M90 180 H550 M320 38 V322"/><path d="M132 102 C218 140 422 140 508 102 M132 258 C218 220 422 220 508 258"/></g></svg>',
+                    svg=(
+                        '<svg viewBox="0 0 640 360" role="img" '
+                        'aria-labelledby="stimulus-desc" focusable="false"><desc '
+                        'id="stimulus-desc">Static visual-stimulus protocol frame. A '
+                        "low-density static field of concentric arcs and vertical markers, "
+                        "shown without flashing or animation.</desc><g "
+                        'class="stimulus-field"><circle cx="320" cy="180" r="44"/><circle '
+                        'cx="320" cy="180" r="92"/><circle cx="320" cy="180" r="146"/><path '
+                        'd="M90 180 H550 M320 38 V322"/><path d="M132 102 C218 140 422 140 '
+                        '508 102 M132 258 C218 220 422 220 508 258"/></g></svg>'
+                    ),
                 ),
             ),
         ),
@@ -1871,7 +1902,10 @@ STATUTORY_RIGHTS = TopicPage(
                 ),
                 Row(
                     "Who to ask",
-                    "Write to us. The payment sits with Polar as seller of record, and we deal with them so you do not have to",
+                    (
+                        "Write to us. The payment sits with Polar as seller of record, and "
+                        "we deal with them so you do not have to"
+                    ),
                 ),
             ),
         ),

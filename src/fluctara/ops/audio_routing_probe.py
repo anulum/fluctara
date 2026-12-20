@@ -35,6 +35,7 @@ from fluctara.contracts.audio_routing import (
     RoutingMode,
     audio_routing_digest,
 )
+from fluctara.ops._process import run_text, start_recorder
 
 
 class AudioRoutingProbeError(RuntimeError):
@@ -355,13 +356,7 @@ def _require_inventory_matches_plan(
 
 def _start_recorder(plan: AudioRoutingPlan, capture_path: Path) -> subprocess.Popen[bytes]:
     try:
-        return subprocess.Popen(  # noqa: S603 - argv-only fixed PipeWire tool
-            _record_command(plan, capture_path),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=_process_environment(),
-        )
+        return start_recorder(_record_command(plan, capture_path), env=_process_environment())
     except OSError as exc:
         raise AudioRoutingProbeError("PipeWire capture probe could not start") from exc
 
@@ -436,14 +431,7 @@ def _channel_map(channels: int) -> str:
 
 def _run_process(command: tuple[str, ...], *, timeout: float) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(  # noqa: S603 - argv-only fixed local tool
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            env=_process_environment(),
-            timeout=timeout,
-        )
+        return run_text(command, env=_process_environment(), timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         raise AudioRoutingProbeError("audio routing subprocess failed") from exc
 

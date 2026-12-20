@@ -25,6 +25,9 @@ Rust path: ``py_student_t_two_tailed_p``, ``py_student_t_sf``, ``py_f_sf``,
 from __future__ import annotations
 
 import math
+from functools import cache
+from importlib import import_module
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -86,6 +89,12 @@ __all__ = [
 ]
 
 
+@cache
+def _scipy() -> ModuleType:
+    """Load the distribution kernels only when an operation needs SciPy."""
+    return import_module("fluctara._scipy_stats")
+
+
 def reg_inc_beta(a: float, b: float, x: float) -> float:
     """Regularised incomplete beta ``I_x(a, b)``.
 
@@ -105,11 +114,10 @@ def reg_inc_beta(a: float, b: float, x: float) -> float:
     """
     if _HAS_RUST:
         return float(_rust_reg_inc_beta(a, b, x))
-    from scipy.special import betainc  # noqa: PLC0415 — floor import only when Rust absent
 
     if a <= 0.0 or b <= 0.0 or not (0.0 <= x <= 1.0):
         return math.nan
-    return float(betainc(a, b, x))
+    return float(_scipy().beta(a, b, x))
 
 
 def student_t_two_tailed_p(t: float, df: float) -> float:
@@ -136,9 +144,8 @@ def student_t_two_tailed_p(t: float, df: float) -> float:
         return math.nan
     if math.isinf(t):
         return 0.0
-    from scipy import stats  # noqa: PLC0415 — floor import only when Rust absent
 
-    return float(2.0 * stats.t.sf(abs(t), df))
+    return float(2.0 * _scipy().student_tail(abs(t), df))
 
 
 def student_t_sf(t: float, df: float) -> float:
@@ -160,9 +167,8 @@ def student_t_sf(t: float, df: float) -> float:
         return float(_rust_student_t_sf(t, df))
     if df <= 0.0:
         return math.nan
-    from scipy import stats  # noqa: PLC0415 — floor import only when Rust absent
 
-    return float(stats.t.sf(t, df))
+    return float(_scipy().student_tail(t, df))
 
 
 def f_sf(f: float, d1: float, d2: float) -> float:
@@ -193,9 +199,8 @@ def f_sf(f: float, d1: float, d2: float) -> float:
         return 1.0
     if math.isinf(f):
         return 0.0
-    from scipy import stats  # noqa: PLC0415 — floor import only when Rust absent
 
-    return float(stats.f.sf(f, d1, d2))
+    return float(_scipy().f_tail(f, d1, d2))
 
 
 def normal_cdf(z: float) -> float:
@@ -238,6 +243,5 @@ def normal_ppf(p: float) -> float:
         return -math.inf
     if p == 1.0:
         return math.inf
-    from scipy import stats  # noqa: PLC0415 — floor import only when Rust absent
 
-    return float(stats.norm.ppf(p))
+    return float(_scipy().normal_quantile(p))

@@ -26,11 +26,15 @@ both languages needs one command rather than two.
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING or __package__:
+    from tools._process import run_command
+else:
+    from _process import run_command
 
 #: Repository root, one level above `tools/`.
 ROOT: Final = Path(__file__).resolve().parents[1]
@@ -98,9 +102,7 @@ def run(name: str, argv: list[str], cwd: Path) -> Outcome:
     Outcome
         What happened.
     """
-    result = subprocess.run(  # noqa: S603 — fixed argv, no shell
-        argv, capture_output=True, text=True, cwd=cwd, check=False
-    )
+    result = run_command(argv, cwd=cwd)
     return Outcome(name, result.returncode == 0, result.stdout + result.stderr)
 
 

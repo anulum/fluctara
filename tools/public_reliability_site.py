@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — governed public reliability and correction ledger
-# ruff: noqa: E501
 """Build a public reliability ledger from an exact, reviewed projection."""
 
 from __future__ import annotations
@@ -23,9 +22,6 @@ from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Any
-
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 
@@ -357,25 +353,49 @@ def render_record(record: dict[str, Any], policy: dict[str, Any], at: datetime) 
     )
     history = (
         "".join(
-            f'<li><strong>Revision {item["revision"]}</strong> · <time datetime="{escape(item["corrected_at"], quote=True)}">{escape(item["corrected_at"])}</time><p>{escape(item["summary"])}</p><code>{escape(item["supersedes_digest"])}</code></li>'
+            (
+                f'''<li><strong>Revision {item["revision"]}</strong> · <time datetime="'''
+                f"""{escape(item["corrected_at"], quote=True)}">{escape(item["corrected_at"])}"""
+                f"</time><p>{escape(item['summary'])}</p><code>"
+                f"{escape(item['supersedes_digest'])}</code></li>"
+            )
             for item in record["correction_history"]
         )
         or "<li>No earlier revision exists.</li>"
     )
     evidence = (
-        f'<a class="text-link" href="{escape(record["related_evidence_url"], quote=True)}">Inspect related evidence <span aria-hidden="true">&rarr;</span></a>'
+        (
+            f'''<a class="text-link" href="{escape(record["related_evidence_url"], quote=True)}'''
+            '">Inspect related evidence <span aria-hidden="true">&rarr;</span></a>'
+        )
         if record["related_evidence_url"]
         else "<p>No public evidence record is linked.</p>"
     )
-    return f"""<article class="evidence-card reliability-card">
-  <div class="evidence-card-labels">{status_label(record["status"])}<span class="status-pill status-research">{escape(record["record_type"].replace("_", " ").title())}</span></div>
-  <p class="section-label">{escape(record["record_id"])} · revision {record["revision"]}</p>
-  <h2>{escape(record["title"])}</h2><p>{escape(record["summary"])}</p>{stale_warning}
-  <dl class="evidence-facts"><div><dt>Severity</dt><dd>{escape(record["severity"].title())}</dd></div><div><dt>Scope</dt><dd>{escape(record["scope"])}</dd></div><div><dt>Compatibility</dt><dd>{escape(record["compatibility"])}</dd></div><div><dt>Public impact</dt><dd>{escape(record["public_impact"])}</dd></div><div><dt>Current guidance</dt><dd>{escape(record["current_guidance"])}</dd></div><div><dt>Status checked</dt><dd>{escape(record["status_checked_at"])}</dd></div></dl>
-  <details><summary>Immutable correction history</summary><ol class="correction-list">{history}</ol></details>
-  <details><summary>Publication custody</summary><p>Owner and security approved. Public detail class: aggregate, redacted, non-exploit.</p><p>Source digest: <code>{escape(record["source_digest"])}</code></p><p>Review expires: {escape(record["expires_at"])}</p></details>
-  {evidence}
-</article>"""
+    return (
+        '<article class="evidence-card reliability-card">\n'
+        f"""  <div class="evidence-card-labels">{status_label(record["status"])}<span """
+        'class="status-pill status-research">'
+        f"{escape(record['record_type'].replace('_', ' ').title())}</span></div>\n"
+        f"""  <p class="section-label">{escape(record["record_id"])} · revision """
+        f"{record['revision']}</p>\n"
+        f"  <h2>{escape(record['title'])}</h2><p>{escape(record['summary'])}</p>"
+        f"{stale_warning}\n"
+        '  <dl class="evidence-facts"><div><dt>Severity</dt><dd>'
+        f"{escape(record['severity'].title())}</dd></div><div><dt>Scope</dt><dd>"
+        f"{escape(record['scope'])}</dd></div><div><dt>Compatibility</dt><dd>"
+        f"{escape(record['compatibility'])}</dd></div><div><dt>Public impact</dt><dd>"
+        f"{escape(record['public_impact'])}</dd></div><div><dt>Current guidance</dt><dd>"
+        f"{escape(record['current_guidance'])}</dd></div><div><dt>Status checked</dt><dd>"
+        f"{escape(record['status_checked_at'])}</dd></div></dl>\n"
+        "  <details><summary>Immutable correction history</summary><ol "
+        f'class="correction-list">{history}</ol></details>\n'
+        "  <details><summary>Publication custody</summary><p>Owner and security approved. "
+        "Public detail class: aggregate, redacted, non-exploit.</p><p>Source digest: <code>"
+        f"{escape(record['source_digest'])}</code></p><p>Review expires: "
+        f"{escape(record['expires_at'])}</p></details>\n"
+        f"  {evidence}\n"
+        "</article>"
+    )
 
 
 def render_index(inputs: ReliabilityInputs) -> str:
@@ -388,21 +408,58 @@ def render_index(inputs: ReliabilityInputs) -> str:
         ledger = (
             f'<div class="evidence-grid" aria-label="Reviewed reliability records">{content}</div>'
         )
-        policy_copy = f"Public updates wait at least {policy['public_delay_hours']} hours after the source record. Status checks become visibly stale after {policy['status_max_age_hours']} hours."
+        policy_copy = (
+            f"Public updates wait at least {policy['public_delay_hours']} hours after the "
+            "source record. Status checks become visibly stale after "
+            f"{policy['status_max_age_hours']} hours."
+        )
     else:
-        ledger = """<div class="catalogue-empty evidence-empty"><span class="status-pill status-unavailable">Publication disabled</span><h2>No reliability records are currently approved for public display</h2><p>This route is ready, but private incidents, draft reviews, operational identifiers, exploit detail, and unreviewed claims are never used as public content.</p></div>"""
-        policy_copy = "Publication remains disabled until both owner and security approve the exact redacted projection."
+        ledger = (
+            '<div class="catalogue-empty evidence-empty"><span class="status-pill '
+            'status-unavailable">Publication disabled</span><h2>No reliability records are '
+            "currently approved for public display</h2><p>This route is ready, but private "
+            "incidents, draft reviews, operational identifiers, exploit detail, and "
+            "unreviewed claims are never used as public content.</p></div>"
+        )
+        policy_copy = (
+            "Publication remains disabled until both owner and security approve the exact "
+            "redacted projection."
+        )
     title = "Reliability and corrections — Fluctara"
-    description = "Review Fluctara release quality, known issues, corrections, withdrawals, compatibility, recovery status, and evidence changes."
+    description = (
+        "Review Fluctara release quality, known issues, corrections, withdrawals, "
+        "compatibility, recovery status, and evidence changes."
+    )
     return (
         page_head(title, description, "https://fluctara.com/reliability/", 1, marker=MARKER)
         + navigation("/reliability/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Reliability and corrections", None)])
-        + f"""<section class="route-hero evidence-hero"><div class="container"><span class="status-pill status-research">Reliability ledger</span><p class="section-label">Public trust surface</p><h1>Reliability includes what changed</h1><p>{escape(description)}</p></div></section>
-<section class="container evidence-guide" aria-labelledby="ledger-policy"><div><p class="section-label">Disclosure policy</p><h2 id="ledger-policy">Reviewed, delayed, and redacted</h2><p>{escape(policy_copy)}</p></div><ol><li><strong>Quality</strong><span>Aggregate release status and compatibility.</span></li><li><strong>Issues</strong><span>Known public impact without exploit detail.</span></li><li><strong>Corrections</strong><span>Every prior public revision remains visible.</span></li><li><strong>Freshness</strong><span>Overdue status checks display an explicit warning.</span></li></ol></section>
-<section class="container evidence-explorer" aria-labelledby="ledger-records"><div class="evidence-explorer-heading"><div><p class="section-label">Reviewed records</p><h2 id="ledger-records">Release, correction, and recovery history</h2></div></div>{ledger}</section>
-<aside class="container catalogue-boundary evidence-boundary"><h2>Disclosure boundary</h2><p>Public records contain aggregate, redacted, non-exploit information only. Silence or delay is not proof that no issue exists. Security-sensitive detail and private user data remain outside this projection.</p></aside>"""
+        + (
+            '<section class="route-hero evidence-hero"><div class="container"><span '
+            'class="status-pill status-research">Reliability ledger</span><p '
+            'class="section-label">Public trust surface</p><h1>Reliability includes what '
+            f"changed</h1><p>{escape(description)}</p></div></section>\n"
+            '<section class="container evidence-guide" '
+            'aria-labelledby="ledger-policy"><div><p class="section-label">Disclosure '
+            'policy</p><h2 id="ledger-policy">Reviewed, delayed, and redacted</h2><p>'
+            f"{escape(policy_copy)}</p></div><ol><li><strong>Quality</strong><span>Aggregate "
+            "release status and "
+            "compatibility.</span></li><li><strong>Issues</strong><span>Known public impact "
+            "without exploit detail.</span></li><li><strong>Corrections</strong><span>Every "
+            "prior public revision remains "
+            "visible.</span></li><li><strong>Freshness</strong><span>Overdue status checks "
+            "display an explicit warning.</span></li></ol></section>\n"
+            '<section class="container evidence-explorer" '
+            'aria-labelledby="ledger-records"><div class="evidence-explorer-heading"><div><p '
+            'class="section-label">Reviewed records</p><h2 id="ledger-records">Release, '
+            f"correction, and recovery history</h2></div></div>{ledger}</section>\n"
+            '<aside class="container catalogue-boundary evidence-boundary"><h2>Disclosure '
+            "boundary</h2><p>Public records contain aggregate, redacted, non-exploit "
+            "information only. Silence or delay is not proof that no issue exists. "
+            "Security-sensitive detail and private user data remain outside this "
+            "projection.</p></aside>"
+        )
         + footer(1, "https://fluctara.com/reliability/")
     )
 
@@ -484,7 +541,8 @@ def main() -> int:
         else:
             validate_output(inputs, args.site)
         print(
-            f"public-reliability-{args.command}: PASS ({len(inputs.publication['records'])} records)"
+            f"public-reliability-{args.command}: PASS ("
+            f"{len(inputs.publication['records'])} records)"
         )
         return 0
     except (OSError, json.JSONDecodeError, ReliabilityError) as error:

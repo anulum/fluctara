@@ -36,9 +36,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 SOURCE_SCHEMA = "fluctara.evidence-source-record.v1"
 PUBLICATION_SCHEMA = "fluctara.public-evidence-publication.v1"
 DEFAULT_SOURCE_DIR = Path("operations/evidence/claims")

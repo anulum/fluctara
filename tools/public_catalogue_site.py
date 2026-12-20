@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Fail-closed public catalogue page generator
-# ruff: noqa: E501
 """Build and validate public programme pages from exact approved catalogue truth."""
 
 from __future__ import annotations
@@ -26,9 +25,6 @@ from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_offer_content import (
     BAND_NOTES,
@@ -614,30 +610,42 @@ def render_landing_catalogue(inputs: CatalogueInputs) -> str:
                 else '<p class="catalogue-feature-price">Public price not approved</p>'
             )
             cards.append(
-                f"""<article class="catalogue-feature-card">
-  <div class="catalogue-card-head">{status_label(approval["publication_status"])}<span class="catalogue-version">v{escape(product["version"])}</span></div>
-  <h3>{escape(product["name"])}</h3>
-  <p>{escape(product["description"])}</p>
-  {price_line}
-  <a class="text-link" href="/programmes/{escape(approval["slug"], quote=True)}/">View files and purchase details <span aria-hidden="true">&rarr;</span></a>
-</article>"""
+                '<article class="catalogue-feature-card">\n'
+                '  <div class="catalogue-card-head">'
+                f"{status_label(approval['publication_status'])}<span "
+                f"""class="catalogue-version">v{escape(product["version"])}</span></div>\n"""
+                f"  <h3>{escape(product['name'])}</h3>\n"
+                f"  <p>{escape(product['description'])}</p>\n"
+                f"  {price_line}\n"
+                '  <a class="text-link" href="/programmes/'
+                f"""{escape(approval["slug"], quote=True)}/">View files and purchase """
+                'details <span aria-hidden="true">&rarr;</span></a>\n'
+                "</article>"
             )
     if not cards:
         cards.append(
-            """<article class="catalogue-feature-card catalogue-feature-empty">
-  <div class="release-preview-copy">
-    <span class="status-pill status-unavailable">First release in preparation</span>
-    <h3>The direct-download shelf opens only with an exact approved file</h3>
-    <p>Only reviewed programmes with a current price, tested guest checkout, verified private-object delivery, and matching file digest appear here. No draft product or invented price is substituted.</p>
-    <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" data-conversion="programme-updates">Join the first-release list <span aria-hidden="true">&rarr;</span></a>
-  </div>
-  <dl class="release-preview" aria-label="Fields published for every approved release">
-    <div><dt>Version</dt><dd>Published at release</dd></div>
-    <div><dt>Format</dt><dd>Exact codec + container</dd></div>
-    <div><dt>File identity</dt><dd>Full SHA-256 digest</dd></div>
-    <div><dt>Delivery</dt><dd>Passwordless private download</dd></div>
-  </dl>
-</article>"""
+            '<article class="catalogue-feature-card catalogue-feature-empty">\n'
+            '  <div class="release-preview-copy">\n'
+            '    <span class="status-pill status-unavailable">First release in '
+            "preparation</span>\n"
+            "    <h3>The direct-download shelf opens only with an exact approved "
+            "file</h3>\n"
+            "    <p>Only reviewed programmes with a current price, tested guest "
+            "checkout, verified private-object delivery, and matching file digest appear "
+            "here. No draft product or invented price is substituted.</p>\n"
+            '    <a class="text-link" '
+            'href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" '
+            'data-conversion="programme-updates">Join the first-release list <span '
+            'aria-hidden="true">&rarr;</span></a>\n'
+            "  </div>\n"
+            '  <dl class="release-preview" aria-label="Fields published for every '
+            'approved release">\n'
+            "    <div><dt>Version</dt><dd>Published at release</dd></div>\n"
+            "    <div><dt>Format</dt><dd>Exact codec + container</dd></div>\n"
+            "    <div><dt>File identity</dt><dd>Full SHA-256 digest</dd></div>\n"
+            "    <div><dt>Delivery</dt><dd>Passwordless private download</dd></div>\n"
+            "  </dl>\n"
+            "</article>"
         )
     return f"{LANDING_START}\n{''.join(cards)}\n{LANDING_END}"
 
@@ -667,13 +675,16 @@ def render_landing_cta(inputs: CatalogueInputs) -> str:
             'data-conversion="explore-programmes">Review published programmes</a>'
         )
         secondary = (
-            '<a href="mailto:protoscience@anulum.li?subject=Fluctara%20purchase%20availability" '
-            'class="btn btn-outline" data-conversion="programme-updates">Ask when purchase opens</a>'
+            "<a "
+            'href="mailto:protoscience@anulum.li?subject=Fluctara%20purchase%20availability" '
+            'class="btn btn-outline" data-conversion="programme-updates">Ask when '
+            "purchase opens</a>"
         )
     else:
         primary = (
             '<a href="mailto:protoscience@anulum.li?subject=Fluctara%20first%20release" '
-            'class="btn btn-primary" data-conversion="programme-updates">Join the first-release list</a>'
+            'class="btn btn-primary" data-conversion="programme-updates">Join the '
+            "first-release list</a>"
         )
         secondary = (
             '<a href="#release-standard" class="btn btn-outline">Preview the release standard</a>'
@@ -765,20 +776,13 @@ def render_build_offers(
             else ""
         )
         cards.append(
-            f'<article class="offer-card" data-minutes="{int(offer["minutes"])}">'
-            '<div class="offer-card-head">'
-            f'<h3><a href="{href}">{escape(str(offer["name"]))}</a></h3>'
-            f'<span class="offer-band">{escape(str(offer["band"]).title())}</span>'
-            "</div>"
-            f"{context}"
-            f'<p class="offer-meta">{meta}</p>'
-            f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier</p>'
-            f"{price_line}"
-            '<div class="offer-card-actions">'
-            f"{preview_btn}"
-            f'<a class="offer-more" href="{href}">{more_label} <span aria-hidden="true">&rarr;</span></a>'
-            "</div>"
-            "</article>"
+            f'''<article class="offer-card" data-minutes="{int(offer["minutes"])}"><div '''
+            f'''class="offer-card-head"><h3><a href="{href}">{escape(str(offer["name"]))}'''
+            f"""</a></h3><span class="offer-band">{escape(str(offer["band"]).title())}"""
+            f'</span></div>{context}<p class="offer-meta">{meta}</p><p class="offer-freq">'
+            f"{beat} Hz beat &middot; {carrier} Hz carrier</p>{price_line}<div "
+            f'class="offer-card-actions">{preview_btn}<a class="offer-more" href="{href}">'
+            f'{more_label} <span aria-hidden="true">&rarr;</span></a></div></article>'
         )
     cultural = sorted(
         {
@@ -789,22 +793,36 @@ def render_build_offers(
         key=lambda item: float(item.split(" ")[0]),
     )
     cultural_text = ", ".join(cultural)
-    return f"""<section class="container" aria-labelledby="offer-title">
-<header class="section-intro">
-<p class="eyebrow"><span>02</span> Starting points</p>
-<h2 id="offer-title">Fifteen ways in.</h2>
-<p>Programme names draw on listening occasions, contemplative imagery and modern tuning traditions. Each card explains what you will hear. Explore the phase plans and try their 30-second previews here. A preview is not an offer for sale: each programme page shows whether an exact prepared edition is available to buy. The band and beat describe the audio construction; the duration and phase plan distinguish the programmes. Custom duration and beat choices belong to the application, not to these fixed downloads. Nothing here claims an outcome, and none of it is a medical device.</p>
-</header>
-<script src="/js/catalogue-duration.js" defer></script>
-<div id="duration-filter" hidden>
-<label for="session-length">Session length</label>
-<select id="session-length"><option value="all">All durations</option><option value="short">Up to 15 minutes</option><option value="medium">16–30 minutes</option><option value="long">Over 30 minutes</option></select>
-<output for="session-length" aria-live="polite"></output>
-</div>
-<div class="intro-grid offer-grid">{"".join(cards)}</div>
-<p>The carrier is the pitch you hear. The binaural difference lives between the ears and is set by the beat, so the carrier is a tonal choice rather than a functional one. Several of these carriers come from tuning traditions rather than from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here as cultural context because that is what they are.</p>
-</section>
-"""
+    return (
+        '<section class="container" aria-labelledby="offer-title">\n'
+        '<header class="section-intro">\n'
+        '<p class="eyebrow"><span>02</span> Starting points</p>\n'
+        '<h2 id="offer-title">Fifteen ways in.</h2>\n'
+        "<p>Programme names draw on listening occasions, contemplative imagery and modern "
+        "tuning traditions. Each card explains what you will hear. Explore the phase plans "
+        "and try their 30-second previews here. A preview is not an offer for sale: each "
+        "programme page shows whether an exact prepared edition is available to buy. The "
+        "band and beat describe the audio construction; the duration and phase plan "
+        "distinguish the programmes. Custom duration and beat choices belong to the "
+        "application, not to these fixed downloads. Nothing here claims an outcome, and none "
+        "of it is a medical device.</p>\n"
+        "</header>\n"
+        '<script src="/js/catalogue-duration.js" defer></script>\n'
+        '<div id="duration-filter" hidden>\n'
+        '<label for="session-length">Session length</label>\n'
+        '<select id="session-length"><option value="all">All durations</option><option '
+        'value="short">Up to 15 minutes</option><option value="medium">16–30 '
+        'minutes</option><option value="long">Over 30 minutes</option></select>\n'
+        '<output for="session-length" aria-live="polite"></output>\n'
+        "</div>\n"
+        f"""<div class="intro-grid offer-grid">{"".join(cards)}</div>\n"""
+        "<p>The carrier is the pitch you hear. The binaural difference lives between the "
+        "ears and is set by the beat, so the carrier is a tonal choice rather than a "
+        "functional one. Several of these carriers come from tuning traditions rather than "
+        f"from measurement &mdash; {escape(cultural_text)} &mdash; and they are recorded here "
+        "as cultural context because that is what they are.</p>\n"
+        "</section>\n"
+    )
 
 
 def render_index(inputs: CatalogueInputs, kind: str) -> str:
@@ -833,7 +851,10 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
     )
     noun = "programme" if is_programmes else "collection"
     description = (
-        "Review approved Fluctara programmes with exact versions, formats, direct-download availability, evidence, safety, and accessibility."
+        (
+            "Review approved Fluctara programmes with exact versions, formats, "
+            "direct-download availability, evidence, safety, and accessibility."
+        )
         if is_programmes
         else "Review approved Fluctara collections and the exact programme versions they contain."
     )
@@ -856,12 +877,15 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
                 )
             )
             cards.append(
-                f"""<article class="catalogue-card">
-  {status_label(approval["publication_status"])}
-  <h2><a href="/{kind}/{escape(approval["slug"], quote=True)}/">{escape(item_title)}</a></h2>
-  <p>{escape(summary)}</p>
-  <a class="text-link" href="/{kind}/{escape(approval["slug"], quote=True)}/">Review exact {noun} details <span aria-hidden="true">&rarr;</span></a>
-</article>"""
+                '<article class="catalogue-card">\n'
+                f"  {status_label(approval['publication_status'])}\n"
+                f"""  <h2><a href="/{kind}/{escape(approval["slug"], quote=True)}/">"""
+                f"{escape(item_title)}</a></h2>\n"
+                f"  <p>{escape(summary)}</p>\n"
+                f'  <a class="text-link" href="/{kind}/'
+                f"""{escape(approval["slug"], quote=True)}/">Review exact {noun} details """
+                '<span aria-hidden="true">&rarr;</span></a>\n'
+                "</article>"
             )
     # Rendered before the grid: this page answers what a session can be built
     # from, and the shelf of approved files is the smaller half of it.
@@ -885,23 +909,43 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
             "bought on its own, as Audio or Audio + video, after a 30-second preview."
         )
         cards.append(
-            f"""<section class="catalogue-empty" aria-labelledby="empty-title">
-  <div><span class="status-pill status-unavailable">Collections in preparation</span>
-  <h2 id="empty-title">Start with an individual programme</h2>
-  <p>Programme bundles are not available yet. You can buy {len(inputs.offers)} individual programmes now, each as Audio or Audio + video. Choose a programme to hear a preview, review its full plan, and see the download options and price.</p>
-  <a class="text-link" href="/programmes/">Browse all programmes <span aria-hidden="true">&rarr;</span></a></div>
-  <aside class="catalogue-empty-next" aria-label="About programme downloads"><strong>No subscription required</strong><p>Purchase a programme and receive a one-use download link by email. Already bought a download?</p><a href="https://api.fluctara.com/api/v1/public-purchases/recover">Access my purchases</a></aside>
-</section>"""
+            '<section class="catalogue-empty" aria-labelledby="empty-title">\n'
+            '  <div><span class="status-pill status-unavailable">Collections in '
+            "preparation</span>\n"
+            '  <h2 id="empty-title">Start with an individual programme</h2>\n'
+            "  <p>Programme bundles are not available yet. You can buy "
+            f"{len(inputs.offers)} individual programmes now, each as Audio or Audio + "
+            "video. Choose a programme to hear a preview, review its full plan, and see "
+            "the download options and price.</p>\n"
+            '  <a class="text-link" href="/programmes/">Browse all programmes <span '
+            'aria-hidden="true">&rarr;</span></a></div>\n'
+            '  <aside class="catalogue-empty-next" aria-label="About programme '
+            'downloads"><strong>No subscription required</strong><p>Purchase a programme '
+            "and receive a one-use download link by email. Already bought a "
+            "download?</p><a "
+            'href="https://api.fluctara.com/api/v1/public-purchases/recover">Access my '
+            "purchases</a></aside>\n"
+            "</section>"
         )
     elif not cards and not offers_section:
         cards.append(
-            f"""<section class="catalogue-empty" aria-labelledby="empty-title">
-  <div><span class="status-pill status-unavailable">First release in preparation</span>
-  <h2 id="empty-title">No public {noun}s are currently approved</h2>
-  <p>We publish only exact, reviewed catalogue objects. No draft, experiment, private record, future plan, price, or purchase action is presented as available.</p>
-  <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20{noun}%20availability" data-conversion="programme-updates">Join the availability list <span aria-hidden="true">&rarr;</span></a></div>
-  <aside class="catalogue-empty-next" aria-label="Explore while publication is pending"><strong>While the shelf is preparing</strong><p>Review the release standard and the visual signal studies behind Fluctara.</p><a href="/#release-standard">Release standard</a><a href="/#signal-showcase">Signal showcase</a></aside>
-</section>"""
+            '<section class="catalogue-empty" aria-labelledby="empty-title">\n'
+            '  <div><span class="status-pill status-unavailable">First release in '
+            "preparation</span>\n"
+            f'  <h2 id="empty-title">No public {noun}s are currently approved</h2>\n'
+            "  <p>We publish only exact, reviewed catalogue objects. No draft, "
+            "experiment, private record, future plan, price, or purchase action is "
+            "presented as available.</p>\n"
+            '  <a class="text-link" '
+            f'href="mailto:protoscience@anulum.li?subject=Fluctara%20{noun}'
+            '%20availability" data-conversion="programme-updates">Join the availability '
+            'list <span aria-hidden="true">&rarr;</span></a></div>\n'
+            '  <aside class="catalogue-empty-next" aria-label="Explore while publication '
+            'is pending"><strong>While the shelf is preparing</strong><p>Review the '
+            "release standard and the visual signal studies behind Fluctara.</p><a "
+            'href="/#release-standard">Release standard</a><a '
+            'href="/#signal-showcase">Signal showcase</a></aside>\n'
+            "</section>"
         )
     canonical = f"https://fluctara.com/{kind}/"
     preview = inputs.previews.get("instant-calm") if is_programmes else None
@@ -936,11 +980,20 @@ def render_index(inputs: CatalogueInputs, kind: str) -> str:
             preview_player=has_preview_player,
         )
         + navigation(f"/{kind}/")
-        + f"""<main id="main-content" class="route-main catalogue-index-main">
-<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}</span><meta itemprop="position" content="2"></li></ol></nav>
-<section class="route-hero"><div class="container"><p class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>{escape(description)}</p>{demo}</div></section>
-{offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>
-"""
+        + (
+            '<main id="main-content" class="route-main catalogue-index-main">\n'
+            '<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope '
+            'itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" '
+            'itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/"><span itemprop="name">Home</span></a><meta itemprop="position" '
+            'content="1"></li><li itemprop="itemListElement" itemscope '
+            f'itemtype="https://schema.org/ListItem"><span itemprop="name">{kind.title()}'
+            '</span><meta itemprop="position" content="2"></li></ol></nav>\n'
+            '<section class="route-hero"><div class="container"><p '
+            f'class="eyebrow"><span>01</span> Public catalogue</p><h1>{kind.title()}</h1><p>'
+            f"{escape(description)}</p>{demo}</div></section>\n"
+            f"""{offers_section}<div class="container catalogue-grid">{"".join(cards)}</div>\n"""
+        )
         + (preview_dialog() + "\n" if has_preview_player else "")
         + footer(1, canonical)
     )
@@ -962,35 +1015,70 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
     )
     price = approval["price"]
     if status == "published" and price is not None:
-        purchase = f"""<div class="purchase-panel" itemprop="offers" itemscope itemtype="https://schema.org/Offer">
-  <meta itemprop="priceCurrency" content="{price["currency"]}">
-  <meta itemprop="price" content="{Decimal(price["unit_amount_minor"]) / Decimal(100):.2f}">
-  <link itemprop="availability" href="https://schema.org/InStock">
-  <link itemprop="url" href="{escape(canonical, quote=True)}">
-  <span class="status-pill status-implemented">Passwordless download</span>
-  <p class="programme-price">{escape(format_price(price))}</p>
-  <p>{"Tax included" if price["tax_included"] else "Tax treatment shown at purchase"} &middot; Territory {escape(price["territory"])} &middot; valid until {escape(price["valid_until"])}</p>
-  <h2>Buy the file directly</h2>
-  <p>Polar handles the secure payment. Fluctara sends a one-use access link to the purchase email and authorises only the complete purchased format set from protected storage. No app account is required; an account can be linked later.</p>
-  <form class="purchase-form" action="{escape(price["purchase_endpoint"], quote=True)}" method="post">
-    <input type="hidden" name="sku_id" value="{escape(price["sku_id"], quote=True)}">
-    <input type="hidden" name="locale" value="en-GB">
-    <input type="hidden" name="terms_version" value="{escape(price["terms_version"], quote=True)}">
-    <input type="hidden" name="media_licence_version" value="{escape(price["media_licence_version"], quote=True)}">
-    <input type="hidden" name="statutory_rights_notice_version" value="{escape(price["statutory_rights_notice_version"], quote=True)}">
-    <label>Purchase email<input type="email" name="email" autocomplete="email" maxlength="320" required></label>
-    <label><input type="checkbox" name="immediate_digital_delivery_requested" value="true" required> I request immediate delivery of the digital file after payment.</label>
-    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" value="true" required> I acknowledge the digital-delivery and statutory-rights notice.</label>
-    <p>The file is licensed under the reviewed Fluctara proprietary media licence. Statutory consumer rights remain unaffected. <a href="../../terms.html">Review the purchase terms</a>.</p>
-    <button class="btn btn-primary" type="submit" data-conversion="purchase-programme">Continue to secure Polar checkout</button>
-  </form>
-  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Passwordless private download</dd></div><div><dt>Files</dt><dd>{len(price["downloadable_artifact_sha256s"])} verified formats</dd></div><div><dt>File SHA-256 set</dt><dd>{"<br>".join(escape(digest) for digest in price["downloadable_artifact_sha256s"])}</dd></div></dl>
-</div>"""
+        purchase = (
+            '<div class="purchase-panel" itemprop="offers" itemscope '
+            'itemtype="https://schema.org/Offer">\n'
+            f'''  <meta itemprop="priceCurrency" content="{price["currency"]}">\n'''
+            '  <meta itemprop="price" content="'
+            f"""{Decimal(price["unit_amount_minor"]) / Decimal(100):.2f}">\n"""
+            '  <link itemprop="availability" href="https://schema.org/InStock">\n'
+            f'  <link itemprop="url" href="{escape(canonical, quote=True)}">\n'
+            '  <span class="status-pill status-implemented">Passwordless download</span>\n'
+            f'  <p class="programme-price">{escape(format_price(price))}</p>\n'
+            "  <p>"
+            f"{('Tax included' if price['tax_included'] else 'Tax treatment shown at purchase')}"
+            f" &middot; Territory {escape(price['territory'])} &middot; valid until "
+            f"{escape(price['valid_until'])}</p>\n"
+            "  <h2>Buy the file directly</h2>\n"
+            "  <p>Polar handles the secure payment. Fluctara sends a one-use access link to "
+            "the purchase email and authorises only the complete purchased format set from "
+            "protected storage. No app account is required; an account can be linked "
+            "later.</p>\n"
+            '  <form class="purchase-form" action="'
+            f"""{escape(price["purchase_endpoint"], quote=True)}" method="post">\n"""
+            '    <input type="hidden" name="sku_id" value="'
+            f"""{escape(price["sku_id"], quote=True)}">\n"""
+            '    <input type="hidden" name="locale" value="en-GB">\n'
+            '    <input type="hidden" name="terms_version" value="'
+            f"""{escape(price["terms_version"], quote=True)}">\n"""
+            '    <input type="hidden" name="media_licence_version" value="'
+            f"""{escape(price["media_licence_version"], quote=True)}">\n"""
+            '    <input type="hidden" name="statutory_rights_notice_version" value="'
+            f"""{escape(price["statutory_rights_notice_version"], quote=True)}">\n"""
+            '    <label>Purchase email<input type="email" name="email" autocomplete="email" '
+            'maxlength="320" required></label>\n'
+            '    <label><input type="checkbox" name="immediate_digital_delivery_requested" '
+            'value="true" required> I request immediate delivery of the digital file after '
+            "payment.</label>\n"
+            '    <label><input type="checkbox" name="statutory_rights_notice_acknowledged" '
+            'value="true" required> I acknowledge the digital-delivery and statutory-rights '
+            "notice.</label>\n"
+            "    <p>The file is licensed under the reviewed Fluctara proprietary media "
+            "licence. Statutory consumer rights remain unaffected. <a "
+            'href="../../terms.html">Review the purchase terms</a>.</p>\n'
+            '    <button class="btn btn-primary" type="submit" '
+            'data-conversion="purchase-programme">Continue to secure Polar checkout</button>\n'
+            "  </form>\n"
+            '  <dl class="delivery-proof"><div><dt>Delivery</dt><dd>Passwordless private '
+            "download</dd></div><div><dt>Files</dt><dd>"
+            f"{len(price['downloadable_artifact_sha256s'])} verified "
+            "formats</dd></div><div><dt>File SHA-256 set</dt><dd>"
+            f"{'<br>'.join(escape(digest) for digest in price['downloadable_artifact_sha256s'])}"
+            "</dd></div></dl>\n"
+            "</div>"
+        )
     else:
-        purchase = """<div class="purchase-panel purchase-disabled"><span class="status-pill status-unavailable">Purchase unavailable</span><p>No approved public price or purchase action exists for this programme state.</p></div>"""
+        purchase = (
+            '<div class="purchase-panel purchase-disabled"><span class="status-pill '
+            'status-unavailable">Purchase unavailable</span><p>No approved public price or '
+            "purchase action exists for this programme state.</p></div>"
+        )
     faq = (
         "".join(
-            f"<details><summary>{escape(item['question'])}</summary><p>{escape(item['answer'])}</p></details>"
+            (
+                f"<details><summary>{escape(item['question'])}</summary><p>"
+                f"{escape(item['answer'])}</p></details>"
+            )
             for item in approval["faq"]
         )
         or "<p>No programme-specific FAQ is published.</p>"
@@ -1006,23 +1094,56 @@ def render_programme(product: dict[str, Any], approval: dict[str, Any]) -> str:
             extra_stylesheet="storefront.css",
         )
         + navigation("/programmes/")
-        + f"""<main id="main-content" class="route-main">
-<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(product["name"])}</span><meta itemprop="position" content="3"></li></ol></nav>
-<article class="programme-page" itemscope itemtype="https://schema.org/Product">
-  <meta itemprop="sku" content="{escape(product_key(product), quote=True)}">
-  <section class="route-hero"><div class="container">{status_label(status)}<p class="section-label">Programme &middot; version {escape(product["version"])}</p><h1 itemprop="name">{escape(product["name"])}</h1><p itemprop="description">{escape(product["description"])}</p></div></section>
-  <div class="container programme-layout">
-    <div class="programme-content">
-      <section><h2>Exact programme details</h2><dl class="programme-facts"><div><dt>Version</dt><dd>{escape(product["version"])}</dd></div><div><dt>Duration</dt><dd>{approval["duration_minutes"]} minutes</dd></div><div><dt>Evidence status</dt><dd>{escape(product["evidence_state"].replace("_", " "))}</dd></div><div><dt>Optional app status</dt><dd>{escape(product["app_unlock_state"].replace("_", " "))}</dd></div></dl></section>
-      <section><h2>Published formats</h2><ul class="format-list">{format_list}</ul><p>Purchase delivers the approved pre-generated file. The Fluctara app is optional and provides a separate adaptive playback layer where supported.</p></section>
-      <section><h2>Safety</h2><p>{escape(approval["safety_summary"])}</p></section>
-      <section><h2>Accessibility</h2><p>{escape(approval["accessibility_summary"])}</p></section>
-      <section><h2>Questions</h2><div class="programme-faq">{faq}</div><p><a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20support">Contact support <span aria-hidden="true">&rarr;</span></a></p></section>
-    </div>
-    <aside>{purchase}<div class="review-panel"><h2>Publication record</h2><p>Claim owner: {escape(approval["claim_owner"])}</p><p>Reviewed: {escape(approval["reviewed_at"])}</p><p>Expires: {escape(approval["expires_at"])}</p></div></aside>
-  </div>
-</article>
-"""
+        + (
+            '<main id="main-content" class="route-main">\n'
+            '<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope '
+            'itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" '
+            'itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/"><span itemprop="name">Home</span></a><meta itemprop="position" '
+            'content="1"></li><li itemprop="itemListElement" itemscope '
+            'itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/programmes/"><span itemprop="name">Programmes</span></a><meta '
+            'itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope '
+            'itemtype="https://schema.org/ListItem"><span itemprop="name">'
+            f"""{escape(product["name"])}</span><meta itemprop="position" """
+            'content="3"></li></ol></nav>\n'
+            '<article class="programme-page" itemscope itemtype="https://schema.org/Product">'
+            "\n"
+            f'  <meta itemprop="sku" content="{escape(product_key(product), quote=True)}">\n'
+            f'  <section class="route-hero"><div class="container">{status_label(status)}<p '
+            f"""class="section-label">Programme &middot; version {escape(product["version"])}"""
+            f"""</p><h1 itemprop="name">{escape(product["name"])}</h1><p itemprop="description">"""
+            f"{escape(product['description'])}</p></div></section>\n"
+            '  <div class="container programme-layout">\n'
+            '    <div class="programme-content">\n'
+            "      <section><h2>Exact programme details</h2><dl "
+            f"""class="programme-facts"><div><dt>Version</dt><dd>{escape(product["version"])}"""
+            f"</dd></div><div><dt>Duration</dt><dd>{approval['duration_minutes']} "
+            "minutes</dd></div><div><dt>Evidence status</dt><dd>"
+            f"{escape(product['evidence_state'].replace('_', ' '))}"
+            "</dd></div><div><dt>Optional app status</dt><dd>"
+            f"{escape(product['app_unlock_state'].replace('_', ' '))}"
+            "</dd></div></dl></section>\n"
+            f'      <section><h2>Published formats</h2><ul class="format-list">{format_list}'
+            "</ul><p>Purchase delivers the approved pre-generated file. The Fluctara app is "
+            "optional and provides a separate adaptive playback layer where "
+            "supported.</p></section>\n"
+            f"      <section><h2>Safety</h2><p>{escape(approval['safety_summary'])}"
+            "</p></section>\n"
+            "      <section><h2>Accessibility</h2><p>"
+            f"{escape(approval['accessibility_summary'])}</p></section>\n"
+            f'      <section><h2>Questions</h2><div class="programme-faq">{faq}</div><p><a '
+            'class="text-link" '
+            'href="mailto:protoscience@anulum.li?subject=Fluctara%20programme%20support">Contact '
+            'support <span aria-hidden="true">&rarr;</span></a></p></section>\n'
+            "    </div>\n"
+            f'    <aside>{purchase}<div class="review-panel"><h2>Publication '
+            f"record</h2><p>Claim owner: {escape(approval['claim_owner'])}</p><p>Reviewed: "
+            f"{escape(approval['reviewed_at'])}</p><p>Expires: "
+            f"{escape(approval['expires_at'])}</p></div></aside>\n"
+            "  </div>\n"
+            "</article>\n"
+        )
         + footer(2, canonical)
     )
 
@@ -1032,7 +1153,10 @@ def render_collection(
 ) -> str:
     canonical = f"https://fluctara.com/collections/{approval['slug']}/"
     members = "".join(
-        f'<li><a href="/programmes/{escape(product_slugs[key], quote=True)}/">{escape(key)}</a></li>'
+        (
+            f'<li><a href="/programmes/{escape(product_slugs[key], quote=True)}/">'
+            f"{escape(key)}</a></li>"
+        )
         for key in collection["member_product_keys"]
     )
     return (
@@ -1045,12 +1169,30 @@ def render_collection(
             catalogue_forms=True,
         )
         + navigation("/collections/")
-        + f"""<main id="main-content" class="route-main">
-<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/collections/"><span itemprop="name">Collections</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(collection["title"])}</span><meta itemprop="position" content="3"></li></ol></nav>
-<section class="route-hero"><div class="container">{status_label(approval["publication_status"])}<p class="section-label">Collection &middot; revision {collection["revision"]}</p><h1>{escape(collection["title"])}</h1><p>This collection contains the exact programme versions listed below.</p></div></section>
-<section class="container collection-members"><h2>Included programme versions</h2><ol>{members}</ol></section>
-<aside class="container catalogue-boundary"><h2>Collection boundary</h2><p>A collection does not broaden the evidence, safety, accessibility, availability, or purchase status of any member programme.</p></aside>
-"""
+        + (
+            '<main id="main-content" class="route-main">\n'
+            '<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope '
+            'itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" '
+            'itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/"><span itemprop="name">Home</span></a><meta itemprop="position" '
+            'content="1"></li><li itemprop="itemListElement" itemscope '
+            'itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/collections/"><span itemprop="name">Collections</span></a><meta '
+            'itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope '
+            'itemtype="https://schema.org/ListItem"><span itemprop="name">'
+            f"""{escape(collection["title"])}</span><meta itemprop="position" """
+            'content="3"></li></ol></nav>\n'
+            '<section class="route-hero"><div class="container">'
+            f"{status_label(approval['publication_status'])}<p "
+            f"""class="section-label">Collection &middot; revision {collection["revision"]}"""
+            f"</p><h1>{escape(collection['title'])}</h1><p>This collection contains the exact "
+            "programme versions listed below.</p></div></section>\n"
+            '<section class="container collection-members"><h2>Included programme '
+            f"versions</h2><ol>{members}</ol></section>\n"
+            '<aside class="container catalogue-boundary"><h2>Collection boundary</h2><p>A '
+            "collection does not broaden the evidence, safety, accessibility, availability, "
+            "or purchase status of any member programme.</p></aside>\n"
+        )
         + footer(2, canonical)
     )
 
@@ -1259,24 +1401,49 @@ def render_offer_page(
         + OFFER_PAGE_MARKER
         + OFFER_STATE_MARKER.format(state=state)
         + navigation("/programmes/")
-        + f"""<main id="main-content" class="route-main offer-main">
-<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/"><span itemprop="name">Home</span></a><meta itemprop="position" content="1"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" href="/programmes/"><span itemprop="name">Programmes</span></a><meta itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(name)}</span><meta itemprop="position" content="3"></li></ol></nav>
-<section class="route-hero"><div class="container">
-<p class="eyebrow"><span>{escape(str(offer["category"]))}</span> {escape(band.title())} band</p>
-<h1>{escape(name)}</h1>
-<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier &middot; {phases} phases &middot; {offer["minutes"]} min &middot; {escape(str(offer["difficulty"]))}</p>
-<p>{escape(copy.lede)}</p>
-<p class="offer-headline-note">{escape(PHASE_SHAPE_PRINCIPLE)}</p>
-</div></section>
-<section class="container offer-preview"><h2>Hear it</h2><p>{escape(preview_note)}</p>{trigger}</section>
-<section class="container"><h2>What this actually is</h2><p>{escape(copy.signal)}</p><p>{escape(BAND_NOTES[band])}</p></section>
-<section class="container offer-plan"><h2>The full phase plan</h2><p>{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>
-<section class="container"><h2>Where the {carrier} Hz carrier comes from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> {escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>{escape(CARRIER_PRINCIPLE)}</p></section>
-<section class="container offer-refusal"><h2>What this is</h2><p>{_render_inline_emphasis(copy.not_claimed)}</p></section>
-<section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}</p><p>{escape(OFFER_STATE_NOTICES[state])}</p></section>
-{technical_record(offer, preview, release)}
-{purchase}<section class="container offer-onward"><h2>Continue</h2><ul><li><a href="/pricing/">What a ready-made programme costs</a></li><li><a href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What you may do with a file you buy</a></li><li><a href="/evidence/">The evidence records behind these claims</a></li></ul></section>
-"""
+        + (
+            '<main id="main-content" class="route-main offer-main">\n'
+            '<nav class="breadcrumbs" aria-label="Breadcrumb"><ol itemscope '
+            'itemtype="https://schema.org/BreadcrumbList"><li itemprop="itemListElement" '
+            'itemscope itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/"><span itemprop="name">Home</span></a><meta itemprop="position" '
+            'content="1"></li><li itemprop="itemListElement" itemscope '
+            'itemtype="https://schema.org/ListItem"><a itemprop="item" '
+            'href="/programmes/"><span itemprop="name">Programmes</span></a><meta '
+            'itemprop="position" content="2"></li><li itemprop="itemListElement" itemscope '
+            f'itemtype="https://schema.org/ListItem"><span itemprop="name">{escape(name)}'
+            '</span><meta itemprop="position" content="3"></li></ol></nav>\n'
+            '<section class="route-hero"><div class="container">\n'
+            f"""<p class="eyebrow"><span>{escape(str(offer["category"]))}</span> """
+            f"{escape(band.title())} band</p>\n"
+            f"<h1>{escape(name)}</h1>\n"
+            f'<p class="offer-freq">{beat} Hz beat &middot; {carrier} Hz carrier &middot; '
+            f"{phases} phases &middot; {offer['minutes']} min &middot; "
+            f"{escape(str(offer['difficulty']))}</p>\n"
+            f"<p>{escape(copy.lede)}</p>\n"
+            f'<p class="offer-headline-note">{escape(PHASE_SHAPE_PRINCIPLE)}</p>\n'
+            "</div></section>\n"
+            '<section class="container offer-preview"><h2>Hear it</h2><p>'
+            f"{escape(preview_note)}</p>{trigger}</section>\n"
+            '<section class="container"><h2>What this actually is</h2><p>'
+            f"{escape(copy.signal)}</p><p>{escape(BAND_NOTES[band])}</p></section>\n"
+            '<section class="container offer-plan"><h2>The full phase plan</h2><p>'
+            f"{escape(copy.phase_plan)}</p>{render_phase_table(plan)}</section>\n"
+            f'<section class="container"><h2>Where the {carrier} Hz carrier comes '
+            f"from</h2><p><strong>{escape(carrier_note.tradition)}.</strong> "
+            f"{escape(carrier_note.account)}</p><p>{escape(carrier_note.standing)}</p><p>"
+            f"{escape(CARRIER_PRINCIPLE)}</p></section>\n"
+            '<section class="container offer-refusal"><h2>What this is</h2><p>'
+            f"{_render_inline_emphasis(copy.not_claimed)}</p></section>\n"
+            f'<section class="container"><h2>Who it is for</h2><p>{escape(copy.suited_to)}'
+            f"</p><p>{escape(OFFER_STATE_NOTICES[state])}</p></section>\n"
+            f"{technical_record(offer, preview, release)}\n"
+            f'{purchase}<section class="container offer-onward"><h2>Continue</h2><ul><li><a '
+            'href="/pricing/">What a ready-made programme costs</a></li><li><a '
+            'href="/safety/">Listening safety in full</a></li><li><a href="/licence/">What '
+            'you may do with a file you buy</a></li><li><a href="/evidence/">The evidence '
+            "records behind these claims</a></li></ul></section>\n"
+        )
         # The panel the button opens. Without it the player's script returns on
         # load and the control is inert, which is how all fifteen of these pages
         # shipped a "Hear the main phase" button that did nothing.

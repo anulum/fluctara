@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Fail-closed public evidence page generator
-# ruff: noqa: E501
 """Build and validate public Evidence Lens pages from exact owner-reviewed truth."""
 
 from __future__ import annotations
@@ -23,9 +22,6 @@ from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
 from typing import Any
-
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_site_shell import breadcrumb, footer, navigation, page_head
 
@@ -376,15 +372,21 @@ def filter_group(claim: dict[str, Any]) -> str:
 def lens_guide() -> str:
     """Render the fixed comprehension framework used by every Evidence page."""
 
-    return """<section class="container evidence-guide" aria-labelledby="read-lens-title">
-  <div><p class="section-label">How to read the lens</p><h2 id="read-lens-title">A record answers a bounded question</h2><p>Claim state and evidence level are separate. Software can exist without evidence of a human outcome, and a study can exist without proving this exact product or setup.</p></div>
-  <ol>
-    <li><strong>State</strong><span>What kind of statement is this?</span></li>
-    <li><strong>Setup</strong><span>Where and for whom was it examined?</span></li>
-    <li><strong>Result</strong><span>What was observed or implemented?</span></li>
-    <li><strong>Limits</strong><span>What remains uncertain, missing, or corrected?</span></li>
-  </ol>
-</section>"""
+    return (
+        '<section class="container evidence-guide" aria-labelledby="read-lens-title">\n'
+        '  <div><p class="section-label">How to read the lens</p><h2 id="read-lens-title">A '
+        "record answers a bounded question</h2><p>Claim state and evidence level are "
+        "separate. Software can exist without evidence of a human outcome, and a study can "
+        "exist without proving this exact product or setup.</p></div>\n"
+        "  <ol>\n"
+        "    <li><strong>State</strong><span>What kind of statement is this?</span></li>\n"
+        "    <li><strong>Setup</strong><span>Where and for whom was it examined?</span></li>\n"
+        "    <li><strong>Result</strong><span>What was observed or implemented?</span></li>\n"
+        "    <li><strong>Limits</strong><span>What remains uncertain, missing, or "
+        "corrected?</span></li>\n"
+        "  </ol>\n"
+        "</section>"
+    )
 
 
 def _render_date(iso_value: str) -> str:
@@ -404,13 +406,21 @@ def render_index(inputs: EvidenceInputs) -> str:
         group = filter_group(claim)
         groups.add(group)
         cards.append(
-            f"""<article class="evidence-card" data-evidence-card data-evidence-group="{group}">
-  <div class="evidence-card-labels">{publication_label(claim["publication_status"])}{claim_label(claim["claim_state"])}</div>
-  <h2><a href="/evidence/{escape(claim["slug"], quote=True)}/">{escape(claim["title"])}</a></h2>
-  <p>{escape(claim["summary"])}</p>
-  <dl><div><dt>Evidence level</dt><dd>{escape(claim["evidence_level"].replace("_", " "))}</dd></div><div><dt>Review expires</dt><dd>{_render_date(claim["expires_at"])}</dd></div></dl>
-  <a class="text-link" href="/evidence/{escape(claim["slug"], quote=True)}/">Inspect exact evidence record <span aria-hidden="true">&rarr;</span></a>
-</article>"""
+            '<article class="evidence-card" data-evidence-card data-evidence-group="'
+            f'{group}">\n'
+            '  <div class="evidence-card-labels">'
+            f"{publication_label(claim['publication_status'])}"
+            f"{claim_label(claim['claim_state'])}</div>\n"
+            f"""  <h2><a href="/evidence/{escape(claim["slug"], quote=True)}/">"""
+            f"{escape(claim['title'])}</a></h2>\n"
+            f"  <p>{escape(claim['summary'])}</p>\n"
+            "  <dl><div><dt>Evidence level</dt><dd>"
+            f"{escape(claim['evidence_level'].replace('_', ' '))}"
+            "</dd></div><div><dt>Review expires</dt><dd>"
+            f"{_render_date(claim['expires_at'])}</dd></div></dl>\n"
+            f"""  <a class="text-link" href="/evidence/{escape(claim["slug"], quote=True)}"""
+            '/">Inspect exact evidence record <span aria-hidden="true">&rarr;</span></a>\n'
+            "</article>"
         )
     if cards:
         labels = {
@@ -422,45 +432,84 @@ def render_index(inputs: EvidenceInputs) -> str:
             "unavailable": "Missing or conflicting",
         }
         buttons = [
-            '<button type="button" class="evidence-filter active" data-evidence-filter="all" aria-pressed="true">All</button>'
+            (
+                '<button type="button" class="evidence-filter active" '
+                'data-evidence-filter="all" aria-pressed="true">All</button>'
+            )
         ]
         buttons.extend(
-            f'<button type="button" class="evidence-filter" data-evidence-filter="{group}" aria-pressed="false">{labels[group]}</button>'
+            (
+                f'<button type="button" class="evidence-filter" data-evidence-filter="{group}'
+                f'" aria-pressed="false">{labels[group]}</button>'
+            )
             for group in labels
             if group in groups
         )
-        explorer = f"""<section class="container evidence-explorer" aria-labelledby="public-records-title">
-  <div class="evidence-explorer-heading"><div><p class="section-label">Reviewed records</p><h2 id="public-records-title">Public claim and evidence records</h2></div><p id="evidence-filter-status" class="evidence-filter-status" aria-live="polite">Showing all {len(cards)} records</p></div>
-  <div class="evidence-filters" role="group" aria-label="Filter evidence records">{"".join(buttons)}</div>
-  <noscript><p class="noscript-note">JavaScript is off. All approved records remain visible in source order.</p></noscript>
-  <div class="evidence-grid" id="evidence-records">{"".join(cards)}</div>
-</section>"""
+        explorer = (
+            '<section class="container evidence-explorer" '
+            'aria-labelledby="public-records-title">\n'
+            '  <div class="evidence-explorer-heading"><div><p class="section-label">Reviewed '
+            'records</p><h2 id="public-records-title">Public claim and evidence '
+            'records</h2></div><p id="evidence-filter-status" class="evidence-filter-status" '
+            f'aria-live="polite">Showing all {len(cards)} records</p></div>\n'
+            '  <div class="evidence-filters" role="group" aria-label="Filter evidence '
+            f"""records">{"".join(buttons)}</div>\n"""
+            '  <noscript><p class="noscript-note">JavaScript is off. All approved records '
+            "remain visible in source order.</p></noscript>\n"
+            f"""  <div class="evidence-grid" id="evidence-records">{"".join(cards)}</div>\n"""
+            "</section>"
+        )
     else:
-        explorer = """<section class="container evidence-explorer" aria-labelledby="public-records-title">
-  <div class="catalogue-empty evidence-empty">
-    <span class="status-pill status-unavailable">Publication disabled</span>
-    <h2 id="public-records-title">No public evidence records are currently approved</h2>
-    <p>This empty state is intentional. Private inventories, internal graphs, draft reviews, and backend fixtures are not public evidence. Absence of a public record is not evidence for or against an outcome.</p>
-    <a class="text-link" href="mailto:protoscience@anulum.li?subject=Fluctara%20evidence%20question">Ask about evidence status <span aria-hidden="true">&rarr;</span></a>
-  </div>
-</section>"""
+        explorer = (
+            '<section class="container evidence-explorer" '
+            'aria-labelledby="public-records-title">\n'
+            '  <div class="catalogue-empty evidence-empty">\n'
+            '    <span class="status-pill status-unavailable">Publication disabled</span>\n'
+            '    <h2 id="public-records-title">No public evidence records are currently '
+            "approved</h2>\n"
+            "    <p>This empty state is intentional. Private inventories, internal graphs, "
+            "draft reviews, and backend fixtures are not public evidence. Absence of a "
+            "public record is not evidence for or against an outcome.</p>\n"
+            '    <a class="text-link" '
+            'href="mailto:protoscience@anulum.li?subject=Fluctara%20evidence%20question">Ask '
+            'about evidence status <span aria-hidden="true">&rarr;</span></a>\n'
+            "  </div>\n"
+            "</section>"
+        )
     title = "Evidence Lens — Claim States, Results, and Limitations — Fluctara"
-    description = "Inspect reviewed Fluctara claim states, evidence levels, setups, results, uncertainty, limitations, expiry, and corrections."
+    description = (
+        "Inspect reviewed Fluctara claim states, evidence levels, setups, results, "
+        "uncertainty, limitations, expiry, and corrections."
+    )
     canonical = "https://fluctara.com/evidence/"
     return (
         page_head(title, description, canonical, 1, marker=MARKER)
         + navigation("/evidence/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Evidence", None)])
-        + f"""<section class="route-hero evidence-hero"><div class="container"><span class="status-pill status-research">Evidence Lens</span><p class="section-label">Public trust surface</p><h1>Inspect the evidence, including its limits</h1><p>{escape(description)}</p></div></section>"""
-        + '<div class="container"><nav class="evidence-surface-switch" aria-label="Evidence surfaces">'
+        + (
+            '<section class="route-hero evidence-hero"><div class="container"><span '
+            'class="status-pill status-research">Evidence Lens</span><p '
+            'class="section-label">Public trust surface</p><h1>Inspect the evidence, '
+            f"including its limits</h1><p>{escape(description)}</p></div></section>"
+        )
+        + (
+            '<div class="container"><nav class="evidence-surface-switch" '
+            'aria-label="Evidence surfaces">'
+        )
         + "<span>Evidence views:</span>"
         + '<a href="/evidence-architecture/">Methodology &amp; three layers</a>'
         + '<a href="/evidence/" aria-current="page">Evidence Lens — reviewed records</a>'
         + "</nav></div>"
         + lens_guide()
         + explorer
-        + """<aside class="container catalogue-boundary evidence-boundary"><h2>No causal inference</h2><p><strong>Not inferred.</strong> These records preserve provenance, missing evidence, withdrawals, contradictions, and corrections. They do not convert association, implementation, measurement, or study context into proof that Fluctara caused a personal outcome.</p></aside>"""
+        + (
+            '<aside class="container catalogue-boundary evidence-boundary"><h2>No causal '
+            "inference</h2><p><strong>Not inferred.</strong> These records preserve "
+            "provenance, missing evidence, withdrawals, contradictions, and corrections. "
+            "They do not convert association, implementation, measurement, or study context "
+            "into proof that Fluctara caused a personal outcome.</p></aside>"
+        )
         + footer(1, canonical)
     )
 
@@ -487,7 +536,11 @@ def render_claim(claim: dict[str, Any]) -> str:
     references = "".join(render_reference(value) for value in claim["evidence_references"])
     corrections = (
         "".join(
-            f'<li><time datetime="{escape(item["corrected_at"], quote=True)}">{escape(item["corrected_at"])}</time><p>{escape(item["summary"])}</p><code>{escape(item["supersedes_digest"])}</code></li>'
+            (
+                f'''<li><time datetime="{escape(item["corrected_at"], quote=True)}">'''
+                f"{escape(item['corrected_at'])}</time><p>{escape(item['summary'])}</p><code>"
+                f"{escape(item['supersedes_digest'])}</code></li>"
+            )
             for item in claim["corrections"]
         )
         or "<li>No correction is published for this revision.</li>"
@@ -502,7 +555,11 @@ def render_claim(claim: dict[str, Any]) -> str:
         )
     )
     programme = (
-        f'<p><a class="text-link" href="{escape(claim["related_programme_url"], quote=True)}">Review related programme <span aria-hidden="true">&rarr;</span></a></p>'
+        (
+            '<p><a class="text-link" href="'
+            f"""{escape(claim["related_programme_url"], quote=True)}">Review related programme """
+            '<span aria-hidden="true">&rarr;</span></a></p>'
+        )
         if claim["related_programme_url"]
         else "<p>No public programme relationship is approved for this record.</p>"
     )
@@ -517,23 +574,47 @@ def render_claim(claim: dict[str, Any]) -> str:
         + navigation("/evidence/")
         + '<main id="main-content" class="route-main evidence-main">'
         + breadcrumb([("Home", "/"), ("Evidence", "/evidence/"), (claim["title"], None)])
-        + f"""<article class="evidence-record">
-  <section class="route-hero evidence-hero"><div class="container"><div class="evidence-card-labels">{publication_label(claim["publication_status"])}{claim_label(claim["claim_state"])}</div><p class="section-label">Evidence record &middot; {escape(claim["claim_id"])}</p><h1>{escape(claim["title"])}</h1><p>{escape(claim["summary"])}</p></div></section>
-  <div class="container evidence-record-layout">
-    <div class="evidence-record-content">
-      <section><h2>Evidence context</h2><dl class="evidence-facts"><div><dt>Evidence type</dt><dd>{escape(claim["evidence_type"])}</dd></div><div><dt>Evidence level</dt><dd>{escape(claim["evidence_level"].replace("_", " "))}</dd></div><div><dt>Population or setup</dt><dd>{escape(claim["population_or_setup"])}</dd></div><div><dt>Result</dt><dd>{escape(claim["result"])}</dd></div><div><dt>Uncertainty</dt><dd>{escape(claim["uncertainty"])}</dd></div></dl></section>
-      <section><h2>Limitations</h2><ul class="evidence-list">{limitations}</ul></section>
-      <section><h2>Evidence references</h2><ul class="evidence-list">{references}</ul></section>
-      <section><h2>Correction history</h2><ol class="correction-list">{corrections}</ol></section>
-      <section><h2>Related programme</h2>{programme}</section>
-    </div>
-    <aside class="evidence-record-aside">
-      <div class="source-state-panel"><h2>Source state</h2><ul>{source_items}</ul></div>
-      <div class="review-panel"><h2>Publication custody</h2><p>Claim owner: {escape(claim["claim_owner"])}</p><p>Reviewed: {_render_date(claim["reviewed_at"])}</p><p>Expires: {_render_date(claim["expires_at"])}</p><p>Graph revision: {escape(claim["source_graph_revision_digest"])}</p><p>Claim state: {escape(claim["source_claim_state_digest"])}</p></div>
-      <div class="catalogue-boundary evidence-causal-panel"><h2>Causal conclusion</h2><p><strong>Not inferred.</strong> This record does not prove that Fluctara caused an outcome.</p></div>
-    </aside>
-  </div>
-</article>"""
+        + (
+            '<article class="evidence-record">\n'
+            '  <section class="route-hero evidence-hero"><div class="container"><div '
+            f"""class="evidence-card-labels">{publication_label(claim["publication_status"])}"""
+            f"""{claim_label(claim["claim_state"])}</div><p class="section-label">Evidence """
+            f"record &middot; {escape(claim['claim_id'])}</p><h1>{escape(claim['title'])}"
+            f"</h1><p>{escape(claim['summary'])}</p></div></section>\n"
+            '  <div class="container evidence-record-layout">\n'
+            '    <div class="evidence-record-content">\n'
+            "      <section><h2>Evidence context</h2><dl "
+            'class="evidence-facts"><div><dt>Evidence type</dt><dd>'
+            f"{escape(claim['evidence_type'])}</dd></div><div><dt>Evidence level</dt><dd>"
+            f"{escape(claim['evidence_level'].replace('_', ' '))}"
+            "</dd></div><div><dt>Population or setup</dt><dd>"
+            f"{escape(claim['population_or_setup'])}</dd></div><div><dt>Result</dt><dd>"
+            f"{escape(claim['result'])}</dd></div><div><dt>Uncertainty</dt><dd>"
+            f"{escape(claim['uncertainty'])}</dd></div></dl></section>\n"
+            f'      <section><h2>Limitations</h2><ul class="evidence-list">{limitations}'
+            "</ul></section>\n"
+            '      <section><h2>Evidence references</h2><ul class="evidence-list">'
+            f"{references}</ul></section>\n"
+            '      <section><h2>Correction history</h2><ol class="correction-list">'
+            f"{corrections}</ol></section>\n"
+            f"      <section><h2>Related programme</h2>{programme}</section>\n"
+            "    </div>\n"
+            '    <aside class="evidence-record-aside">\n'
+            f'      <div class="source-state-panel"><h2>Source state</h2><ul>{source_items}'
+            "</ul></div>\n"
+            '      <div class="review-panel"><h2>Publication custody</h2><p>Claim owner: '
+            f"{escape(claim['claim_owner'])}</p><p>Reviewed: "
+            f"{_render_date(claim['reviewed_at'])}</p><p>Expires: "
+            f"{_render_date(claim['expires_at'])}</p><p>Graph revision: "
+            f"{escape(claim['source_graph_revision_digest'])}</p><p>Claim state: "
+            f"{escape(claim['source_claim_state_digest'])}</p></div>\n"
+            '      <div class="catalogue-boundary evidence-causal-panel"><h2>Causal '
+            "conclusion</h2><p><strong>Not inferred.</strong> This record does not prove "
+            "that Fluctara caused an outcome.</p></div>\n"
+            "    </aside>\n"
+            "  </div>\n"
+            "</article>"
+        )
         + footer(2, canonical)
     )
 

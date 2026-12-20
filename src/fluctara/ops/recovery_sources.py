@@ -26,6 +26,7 @@ from fluctara.contracts.recovery import (
     S3ResourceSource,
     SQLiteDatabaseSource,
 )
+from fluctara.ops._process import run_command
 from fluctara.ops.sqlite_backup import DatabaseSpec, create_sqlite_backups, sha256_file
 
 _CHUNK_SIZE = 1024 * 1024
@@ -91,12 +92,8 @@ def _export_postgres(source: PostgreSQLDatabaseSource, scratch: Path) -> Exporte
         f"--file={archive}",
     )
     try:
-        result = subprocess.run(  # noqa: S603 - argv-only configured operator tool
-            command,
-            check=False,
-            capture_output=True,
-            env={"PATH": os.defpath, "PGDATABASE": database_url},
-            timeout=3600,
+        result = run_command(
+            command, env={"PATH": os.defpath, "PGDATABASE": database_url}, timeout=3600
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise RecoverySourceError("PostgreSQL portable export could not start") from exc

@@ -16,23 +16,21 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import cast
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
-sys.path.insert(0, str(REPO))
-
-from fluctara.audiovisual.film_manifest import sha256_file  # noqa: E402
-from fluctara.audiovisual.film_media import FilmRenderError  # noqa: E402
-from fluctara.audiovisual.programme_video_manifest import (  # noqa: E402
+from fluctara.audiovisual.film_manifest import sha256_file
+from fluctara.audiovisual.film_media import FilmRenderError
+from fluctara.audiovisual.programme_video_manifest import (
     ProgrammeVideoManifestError,
     programme_video_identity,
     verify_video_manifest,
 )
-from fluctara.audiovisual.programme_video_plan import (  # noqa: E402
+from fluctara.audiovisual.programme_video_plan import (
     ProgrammeVideoPlan,
     ProgrammeVideoPlanError,
 )
-from tools import build_offer_videos as videos  # noqa: E402
-from tools import offer_video_catalogue as catalogue  # noqa: E402
+from tools import build_offer_videos as videos
+from tools import offer_video_catalogue as catalogue
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 class OfferVideoReleaseError(RuntimeError):

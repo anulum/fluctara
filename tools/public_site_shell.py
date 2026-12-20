@@ -5,7 +5,6 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Shared public page shell
-# ruff: noqa: E501
 """Own the one head, navigation, and footer every public page is built from.
 
 Each generator used to carry its own copy of this markup. The copies drifted:
@@ -18,13 +17,8 @@ detected, so a navigation change is one edit instead of a reconciliation.
 
 from __future__ import annotations
 
-import sys
 from html import escape
-from pathlib import Path
 from urllib.parse import quote
-
-if __package__ in {None, ""}:  # pragma: no cover - direct script execution
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tools.public_structured_data import render_block
 
@@ -150,43 +144,50 @@ def page_head(
         f'\n  <script src="{prefix}js/{escape(script, quote=True)}" defer></script>'
         for script in extra_scripts
     )
-    return f"""<!DOCTYPE html>
-{marker}
-<html lang="en-GB" class="no-js">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; {connect_src}; object-src 'none'; base-uri 'self'; {form_action}; upgrade-insecure-requests">
-  <script src="{prefix}js/boot.js"></script>
-  <title>{escape(title)}</title>
-  <meta name="description" content="{escape(description, quote=True)}">
-  <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta name="tdm-reservation" content="1">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="{escape(title, quote=True)}">
-  <meta property="og:description" content="{escape(description, quote=True)}">
-  <meta property="og:url" content="{escape(canonical, quote=True)}">
-  <meta property="og:image" content="{SOCIAL_IMAGE}">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="{SOCIAL_IMAGE_ALT}">
-  <meta property="og:locale" content="en_GB">
-  <meta property="og:site_name" content="Fluctara">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{escape(title, quote=True)}">
-  <meta name="twitter:description" content="{escape(description, quote=True)}">
-  <meta name="twitter:image" content="{SOCIAL_IMAGE}">
-  <meta name="twitter:image:alt" content="{SOCIAL_IMAGE_ALT}">
-  <link rel="canonical" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">
-  <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="{ATOM_FEED_URL}">
-  <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="{prefix}css/main.css">{extra}
-  <script src="{prefix}js/main.js" defer></script>{player_script}{deferred_scripts}
-{render_block(canonical, title, description, home=canonical == f"{BASE_URL}/")}
-</head>"""
+    return (
+        "<!DOCTYPE html>\n"
+        f"{marker}\n"
+        '<html lang="en-GB" class="no-js">\n'
+        "<head>\n"
+        '  <meta charset="UTF-8">\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        '  <meta name="color-scheme" content="dark light">\n'
+        '  <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; '
+        "script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' "
+        f"https://app.fluctara.com; font-src 'self'; {connect_src}; object-src 'none'; "
+        f"""base-uri 'self'; {form_action}; upgrade-insecure-requests">\n"""
+        f'  <script src="{prefix}js/boot.js"></script>\n'
+        f"  <title>{escape(title)}</title>\n"
+        f'  <meta name="description" content="{escape(description, quote=True)}">\n'
+        '  <meta name="robots" content="index,follow,max-image-preview:large">\n'
+        '  <meta name="tdm-reservation" content="1">\n'
+        '  <meta property="og:type" content="website">\n'
+        f'  <meta property="og:title" content="{escape(title, quote=True)}">\n'
+        f'  <meta property="og:description" content="{escape(description, quote=True)}">\n'
+        f'  <meta property="og:url" content="{escape(canonical, quote=True)}">\n'
+        f'  <meta property="og:image" content="{SOCIAL_IMAGE}">\n'
+        '  <meta property="og:image:width" content="1200">\n'
+        '  <meta property="og:image:height" content="630">\n'
+        f'  <meta property="og:image:alt" content="{SOCIAL_IMAGE_ALT}">\n'
+        '  <meta property="og:locale" content="en_GB">\n'
+        '  <meta property="og:site_name" content="Fluctara">\n'
+        '  <meta name="twitter:card" content="summary_large_image">\n'
+        f'  <meta name="twitter:title" content="{escape(title, quote=True)}">\n'
+        f'  <meta name="twitter:description" content="{escape(description, quote=True)}">\n'
+        f'  <meta name="twitter:image" content="{SOCIAL_IMAGE}">\n'
+        f'  <meta name="twitter:image:alt" content="{SOCIAL_IMAGE_ALT}">\n'
+        f'  <link rel="canonical" href="{escape(canonical, quote=True)}">\n'
+        f'  <link rel="alternate" hreflang="en-GB" href="{escape(canonical, quote=True)}">\n'
+        f'  <link rel="alternate" hreflang="x-default" href="{escape(canonical, quote=True)}">'
+        "\n"
+        '  <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="'
+        f'{ATOM_FEED_URL}">\n'
+        f'  <link rel="icon" href="{prefix}assets/favicon.svg" type="image/svg+xml">\n'
+        f'  <link rel="stylesheet" href="{prefix}css/main.css">{extra}\n'
+        f'  <script src="{prefix}js/main.js" defer></script>{player_script}{deferred_scripts}\n'
+        f"{render_block(canonical, title, description, home=canonical == f'{BASE_URL}/')}\n"
+        "</head>"
+    )
 
 
 #: The preview player's panel, authored once and used by every page that offers
@@ -200,63 +201,98 @@ def page_head(
 #:
 #: ``tests/unit/test_public_offer_content.py`` binds this to the copy in
 #: ``index.html``, which is hand-authored and must not drift from it.
-PREVIEW_DIALOG = """<dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">
-  <div class="preview-head">
-    <div>
-      <h2 id="preview-title">Preview</h2>
-      <p id="preview-meta"></p>
-    </div>
-    <button type="button" id="preview-close" class="preview-close" aria-label="Close preview">&times;</button>
-  </div>
-  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>
-  <div id="preview-stage" class="preview-stage">
-    <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio channels"></canvas>
-    <button type="button" id="preview-fullscreen" class="preview-full" aria-pressed="false" aria-label="Full screen"><span aria-hidden="true">&#9974;</span></button>
-  </div>
-  <div class="preview-modes" role="group" aria-label="View">
-    <button type="button" data-preview-mode="lissajous" aria-pressed="true">Lissajous</button>
-    <button type="button" data-preview-mode="oscilloscope" aria-pressed="false">Oscilloscope</button>
-    <button type="button" data-preview-mode="spectrum" aria-pressed="false">Spectrum</button>
-    <button type="button" data-preview-mode="chladni" aria-pressed="false">Chladni</button>
-    <button type="button" data-preview-mode="faraday" aria-pressed="false">Faraday</button>
-    <button type="button" data-preview-mode="membrane" aria-pressed="false">Membrane</button>
-    <button type="button" data-preview-mode="concentric" aria-pressed="false">Concentric</button>
-    <button type="button" data-preview-mode="spiral-right" aria-pressed="false">Spiral R</button>
-    <button type="button" data-preview-mode="spiral-left" aria-pressed="false">Spiral L</button>
-    <button type="button" data-preview-mode="double-spiral" aria-pressed="false">Double spiral</button>
-    <button type="button" data-preview-mode="tunnel" aria-pressed="false">Tunnel</button>
-    <button type="button" data-preview-mode="entrainment" aria-pressed="false">Entrainment</button>
-  </div>
-  <div id="preview-arm" class="preview-arm" hidden>
-    <p id="preview-arm-warning"></p>
-    <label class="preview-consent" for="preview-consent">
-      <input type="checkbox" id="preview-consent">
-      <span>I have read the warning above. I do not have photosensitive epilepsy, or I accept the risk of continuing.</span>
-    </label>
-    <div class="preview-profiles">
-      <button type="button" data-preview-profile="delta_sleep">Delta &middot; 2 Hz preview</button>
-      <button type="button" data-preview-profile="theta_meditation">Theta (6 Hz) &middot; 1.5 Hz preview</button>
-      <button type="button" data-preview-profile="safe_mode">Reduced (6 Hz) &middot; 1.5 Hz preview</button>
-      <button type="button" data-preview-profile="color_therapy">Colour (8 Hz) &middot; 2 Hz preview</button>
-      <button type="button" data-preview-profile="alpha_relaxation">Alpha (10 Hz) &middot; 2.5 Hz preview</button>
-      <button type="button" data-preview-profile="bilateral_hemisync">Bilateral (10 Hz) &middot; 2.5 Hz preview</button>
-      <button type="button" data-preview-profile="beta_focus">Beta (14 Hz) &middot; 1.75 Hz preview</button>
-      <button type="button" data-preview-profile="gamma_genus_40hz">Gamma (40 Hz) &middot; 2.5 Hz preview</button>
-    </div>
-  </div>
-  <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the flashing</button>
-  <div class="preview-schemes" role="group" aria-label="Colour">
-    <button type="button" data-preview-scheme="brand" aria-pressed="true">Cyan</button>
-    <button type="button" data-preview-scheme="red" aria-pressed="false">Red</button>
-    <button type="button" data-preview-scheme="warm" aria-pressed="false">Amber</button>
-    <button type="button" data-preview-scheme="green" aria-pressed="false">Green</button>
-    <button type="button" data-preview-scheme="purple" aria-pressed="false">Purple</button>
-    <button type="button" data-preview-scheme="white" aria-pressed="false">White</button>
-    <button type="button" data-preview-scheme="spectrum" aria-pressed="false">Spectrum</button>
-  </div>
-  <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>
-  <p class="preview-note">Explore the sound with audio-driven figures and simulated plate patterns. These visualisations are not measurements of your hearing. This player loads only a short preview, never the full paid programme. Start at a low volume.</p>
-</dialog>"""
+PREVIEW_DIALOG = (
+    '<dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title">\n'
+    '  <div class="preview-head">\n'
+    "    <div>\n"
+    '      <h2 id="preview-title">Preview</h2>\n'
+    '      <p id="preview-meta"></p>\n'
+    "    </div>\n"
+    '    <button type="button" id="preview-close" class="preview-close" aria-label="Close '
+    'preview">&times;</button>\n'
+    "  </div>\n"
+    '  <audio id="preview-audio" controls preload="none" crossorigin="anonymous"></audio>\n'
+    '  <div id="preview-stage" class="preview-stage">\n'
+    '    <canvas id="preview-canvas" role="img" aria-label="Live view of the two audio '
+    'channels"></canvas>\n'
+    '    <button type="button" id="preview-fullscreen" class="preview-full" '
+    'aria-pressed="false" aria-label="Full screen"><span '
+    'aria-hidden="true">&#9974;</span></button>\n'
+    "  </div>\n"
+    '  <div class="preview-modes" role="group" aria-label="View">\n'
+    '    <button type="button" data-preview-mode="lissajous" '
+    'aria-pressed="true">Lissajous</button>\n'
+    '    <button type="button" data-preview-mode="oscilloscope" '
+    'aria-pressed="false">Oscilloscope</button>\n'
+    '    <button type="button" data-preview-mode="spectrum" '
+    'aria-pressed="false">Spectrum</button>\n'
+    '    <button type="button" data-preview-mode="chladni" '
+    'aria-pressed="false">Chladni</button>\n'
+    '    <button type="button" data-preview-mode="faraday" '
+    'aria-pressed="false">Faraday</button>\n'
+    '    <button type="button" data-preview-mode="membrane" '
+    'aria-pressed="false">Membrane</button>\n'
+    '    <button type="button" data-preview-mode="concentric" '
+    'aria-pressed="false">Concentric</button>\n'
+    '    <button type="button" data-preview-mode="spiral-right" aria-pressed="false">Spiral '
+    "R</button>\n"
+    '    <button type="button" data-preview-mode="spiral-left" aria-pressed="false">Spiral '
+    "L</button>\n"
+    '    <button type="button" data-preview-mode="double-spiral" aria-pressed="false">Double '
+    "spiral</button>\n"
+    '    <button type="button" data-preview-mode="tunnel" '
+    'aria-pressed="false">Tunnel</button>\n'
+    '    <button type="button" data-preview-mode="entrainment" '
+    'aria-pressed="false">Entrainment</button>\n'
+    "  </div>\n"
+    '  <div id="preview-arm" class="preview-arm" hidden>\n'
+    '    <p id="preview-arm-warning"></p>\n'
+    '    <label class="preview-consent" for="preview-consent">\n'
+    '      <input type="checkbox" id="preview-consent">\n'
+    "      <span>I have read the warning above. I do not have photosensitive epilepsy, or I "
+    "accept the risk of continuing.</span>\n"
+    "    </label>\n"
+    '    <div class="preview-profiles">\n'
+    '      <button type="button" data-preview-profile="delta_sleep">Delta &middot; 2 Hz '
+    "preview</button>\n"
+    '      <button type="button" data-preview-profile="theta_meditation">Theta (6 Hz) '
+    "&middot; 1.5 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="safe_mode">Reduced (6 Hz) &middot; '
+    "1.5 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="color_therapy">Colour (8 Hz) &middot; '
+    "2 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="alpha_relaxation">Alpha (10 Hz) '
+    "&middot; 2.5 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="bilateral_hemisync">Bilateral (10 Hz) '
+    "&middot; 2.5 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="beta_focus">Beta (14 Hz) &middot; '
+    "1.75 Hz preview</button>\n"
+    '      <button type="button" data-preview-profile="gamma_genus_40hz">Gamma (40 Hz) '
+    "&middot; 2.5 Hz preview</button>\n"
+    "    </div>\n"
+    "  </div>\n"
+    '  <button type="button" id="preview-stop" class="preview-stop" hidden>Stop the '
+    "flashing</button>\n"
+    '  <div class="preview-schemes" role="group" aria-label="Colour">\n'
+    '    <button type="button" data-preview-scheme="brand" aria-pressed="true">Cyan</button>\n'
+    '    <button type="button" data-preview-scheme="red" aria-pressed="false">Red</button>\n'
+    '    <button type="button" data-preview-scheme="warm" aria-pressed="false">Amber</button>'
+    "\n"
+    '    <button type="button" data-preview-scheme="green" '
+    'aria-pressed="false">Green</button>\n'
+    '    <button type="button" data-preview-scheme="purple" '
+    'aria-pressed="false">Purple</button>\n'
+    '    <button type="button" data-preview-scheme="white" '
+    'aria-pressed="false">White</button>\n'
+    '    <button type="button" data-preview-scheme="spectrum" '
+    'aria-pressed="false">Spectrum</button>\n'
+    "  </div>\n"
+    '  <p id="preview-kind" class="preview-kind">Drawn from the playing audio.</p>\n'
+    '  <p class="preview-note">Explore the sound with audio-driven figures and simulated '
+    "plate patterns. These visualisations are not measurements of your hearing. This player "
+    "loads only a short preview, never the full paid programme. Start at a low volume.</p>\n"
+    "</dialog>"
+)
 
 
 def preview_dialog() -> str:
@@ -291,18 +327,26 @@ def navigation(current: str = "", *, body_class: str = "") -> str:
         '\n<div class="site-field" aria-hidden="true"></div>'
         '\n<canvas id="site-canvas" aria-hidden="true"></canvas>'
     )
-    return f"""<body{attribute}>{field}
-<a href="#main-content" class="skip-link">Skip to content</a>
-<nav class="nav nav-scrolled" aria-label="Main navigation">
-  <div class="container">
-    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
-    <ul class="nav-links" id="primary-navigation">{items}
-      <li><a href="{APP_SESSION_URL}" class="nav-app-link" data-conversion="open-app">Open App</a></li>
-      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
-    </ul>
-    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
-  </div>
-</nav>"""
+    return (
+        f"<body{attribute}>{field}\n"
+        '<a href="#main-content" class="skip-link">Skip to content</a>\n'
+        '<nav class="nav nav-scrolled" aria-label="Main navigation">\n'
+        '  <div class="container">\n'
+        '    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>\n'
+        f'    <ul class="nav-links" id="primary-navigation">{items}\n'
+        f'      <li><a href="{APP_SESSION_URL}" class="nav-app-link" '
+        'data-conversion="open-app">Open App</a></li>\n'
+        '      <li><button class="theme-toggle" type="button" aria-label="Switch to light '
+        'theme" title="Switch colour theme"><span class="icon-sun" '
+        'aria-hidden="true">&#9728;</span><span class="icon-moon" '
+        'aria-hidden="true">&#9790;</span></button></li>\n'
+        "    </ul>\n"
+        '    <button class="hamburger" type="button" aria-label="Open navigation" '
+        'aria-expanded="false" '
+        'aria-controls="primary-navigation"><span></span><span></span><span></span></button>\n'
+        "  </div>\n"
+        "</nav>"
+    )
 
 
 def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
@@ -329,29 +373,42 @@ def footer(depth: int, canonical: str = "https://fluctara.com/") -> str:
         + "</div>"
         for heading, links in FOOTER_MAP
     )
-    return f"""</main>
-<footer id="support" class="footer">
-  <div class="container">
-    <div class="footer-grid footer-grid-expanded">
-      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>{columns}
-      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/statistics/">Statistics</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>
-    </div>
-    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
-    <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
-    <div class="footer-share" data-share-url="{escape(canonical, quote=True)}">
-      <span>Recommend Fluctara</span>
-      <button type="button" data-share-native hidden>Share</button>
-      <button type="button" data-share-copy hidden>Copy link</button>
-      <a href="{escape(email_share, quote=True)}">Email a link</a>
-      <input type="text" aria-label="Link to share" value="{escape(canonical, quote=True)}" readonly hidden>
-      <span role="status" aria-live="polite"></span>
-    </div>
-  </div>
-</footer>
-<script src="{prefix}js/share.js" defer></script>
-</body>
-</html>
-"""
+    return (
+        "</main>\n"
+        '<footer id="support" class="footer">\n'
+        '  <div class="container">\n'
+        '    <div class="footer-grid footer-grid-expanded">\n'
+        '      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software '
+        f"with explicit evidence, safety, and experimental boundaries.</p></div>{columns}\n"
+        '      <div><h3>Help and legal</h3><a href="/about/">About</a><a '
+        'href="/statistics/">Statistics</a><a href="/faq/">FAQ</a><a '
+        f'href="mailto:protoscience@anulum.li">Contact support</a><a href="{prefix}'
+        f'accessibility.html">Accessibility</a><a href="{prefix}privacy-policy.html">Privacy '
+        f'Policy</a><a href="{prefix}terms.html">Terms of Service</a></div>\n'
+        "    </div>\n"
+        '    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; '
+        "2026</span><span>English source &middot; German publication pending reviewed "
+        "translation</span></div>\n"
+        '    <p class="footer-signature"><span>Swiss technology</span> <svg '
+        'class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" '
+        'viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 '
+        '0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> '
+        "<span>Engineered in Switzerland</span></p>\n"
+        f'    <div class="footer-share" data-share-url="{escape(canonical, quote=True)}">\n'
+        "      <span>Recommend Fluctara</span>\n"
+        '      <button type="button" data-share-native hidden>Share</button>\n'
+        '      <button type="button" data-share-copy hidden>Copy link</button>\n'
+        f'      <a href="{escape(email_share, quote=True)}">Email a link</a>\n'
+        '      <input type="text" aria-label="Link to share" value="'
+        f'{escape(canonical, quote=True)}" readonly hidden>\n'
+        '      <span role="status" aria-live="polite"></span>\n'
+        "    </div>\n"
+        "  </div>\n"
+        "</footer>\n"
+        f'<script src="{prefix}js/share.js" defer></script>\n'
+        "</body>\n"
+        "</html>\n"
+    )
 
 
 def breadcrumb(items: list[tuple[str, str | None]]) -> str:

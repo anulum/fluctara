@@ -49,7 +49,7 @@ Run these commands from the repository root:
 python -m tools.public_search_operations validate
 python -m tools.public_search_operations dashboard --as-of "$(date -u +%F)" --output /tmp/fluctara-search-dashboard.json
 python -m tools.public_search_operations self-test
-python tools/public_seo_site.py validate --site docs/site
+python -m tools.public_seo_site validate --site docs/site
 python tools/public_site_gate.py --site docs/site
 ```
 

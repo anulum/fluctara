@@ -17,34 +17,30 @@ from typing import cast
 
 import numpy as np
 
-REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / "src"))
-sys.path.insert(0, str(REPO))
-
-from fluctara.audio.tagging import SessionTags  # noqa: E402
-from fluctara.audiovisual.film_manifest import sha256_file  # noqa: E402
-from fluctara.audiovisual.film_media import FilmRenderError  # noqa: E402
-from fluctara.audiovisual.programme_video_audio import (  # noqa: E402
+from fluctara.audio.tagging import SessionTags
+from fluctara.audiovisual.film_manifest import sha256_file
+from fluctara.audiovisual.film_media import FilmRenderError
+from fluctara.audiovisual.programme_video_audio import (
     ProgrammeVideoAudioError,
     measure_interchannel_beat,
 )
-from fluctara.audiovisual.programme_video_manifest import (  # noqa: E402
+from fluctara.audiovisual.programme_video_manifest import (
     programme_video_identity,
     render_video_manifest,
     verify_video_manifest,
     video_entry,
 )
-from fluctara.audiovisual.programme_video_media import render_programme_video  # noqa: E402
-from fluctara.audiovisual.programme_video_plan import (  # noqa: E402
+from fluctara.audiovisual.programme_video_media import render_programme_video
+from fluctara.audiovisual.programme_video_plan import (
     VIDEO_FORMAT_ID,
     ProgrammeVideoPlan,
     ProgrammeVideoPlanError,
 )
-from fluctara.audiovisual.programme_video_probe import (  # noqa: E402
+from fluctara.audiovisual.programme_video_probe import (
     decode_audio_window,
     probe_programme_video,
 )
-from tools.offer_video_catalogue import (  # noqa: E402
+from tools.offer_video_catalogue import (
     AUDIO_MANIFEST_PATH,
     AUDIO_RELEASE_DIR,
     SAFETY_REPORT_PATH,
@@ -56,6 +52,8 @@ from tools.offer_video_catalogue import (  # noqa: E402
     plans,
     source_sha256s,
 )
+
+REPO = Path(__file__).resolve().parents[1]
 
 MEASURE_SECONDS = 12.0
 BEAT_TOLERANCE_HZ = 0.01
