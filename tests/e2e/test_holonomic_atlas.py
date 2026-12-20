@@ -124,3 +124,47 @@ def test_atlas_context(public_page: Page, public_site_url: str) -> None:
     for panel in ("kinetics", "dielectric", "personal"):
         page.locator("#" + panel).click()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Motion across phases").click()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    assert page.locator("#moPlot g").count() == 40
+    page.select_option("#moPhase", "30")
+    rigid = page.locator("#moStats tr").nth(2).locator("td")
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    page.get_by_text("Compare a local series").click()
+    points = [[i, i % 3, i % 5] for i in range(20)]
+    series = {
+        "unit": "mm",
+        "frame": "common-xyz",
+        "reference": "00",
+        "phases": {"00": points, "10": [[x + 3, y + 4, z] for x, y, z in points]},
+    }
+
+    def upload() -> None:
+        page.set_input_files(
+            "#moFile",
+            {
+                "name": "test.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(series).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("Local series", exact=False).filter(has_text="20 points").wait_for()
+    assert page.locator("#moStats tr").first.locator("td").all_text_contents() == ["5.000"] * 4
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    series["unit"] = "cm"
+    upload()
+    page.get_by_text("Invalid series", exact=False).wait_for()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    page.click("#moClear")
+    assert not page.inner_text("#moError")
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
