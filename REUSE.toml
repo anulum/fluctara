@@ -138,6 +138,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = [
+    "docs/site/js/sensory-peripheral-data.js",
     "docs/site/js/sensory-head-data.js",
     "docs/site/js/sensory-body-data.js",
     "docs/site/js/sensory-thorax-data.js",

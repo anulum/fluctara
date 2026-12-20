@@ -1962,10 +1962,13 @@ def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str)
         atlas.click()
         structures = page.get_by_label("Body structures")
         structures.wait_for()
-        for pack in ("thorax", "head", "body"):
+        for pack in ("thorax", "head", "peripheral", "body"):
             assert sum(f"sensory-{pack}-data.js" in url for url in requests) == 1
-        assert page.locator(".thorax-layers input[type=checkbox]").count() == 19
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 27
         region = page.get_by_label("Atlas region")
+        structures.select_option("peripheral")
+        assert region.input_value() == "arm"
+        assert page.locator(".thorax-layers input:checked").count() == 8
         structures.select_option("neural")
         assert region.input_value() == "head"
         cut = page.get_by_label("Cut depth from the front")
@@ -2250,6 +2253,7 @@ def test_depth_isolation_and_drag(public_page: Page, public_site_url: str) -> No
         page.mouse.up()
         report.get_by_text("No enabled structure", exact=False).wait_for()
         assert isolate.input_value() == ""
+        assert page.get_by_role("button", name="Place on skin").is_disabled()
         assert sites.input_value() == before
         assert page.locator("#body-svg").get_attribute("data-blocked") == "yes"
         canvas.press("Escape")
@@ -2337,6 +2341,36 @@ def test_skin_occlusion_follows_camera_and_layers(public_page: Page, public_site
             assert sites.input_value() == "chest-ecg"
             assert page.get_by_label("Atlas region").input_value() == "selected"
             page.locator(".thorax-layers summary").click()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_calibrate_skin_site(public_page: Page, public_site_url: str) -> None:
+    """The placement follows only this sensor on this specimen."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_role("button", name="Body atlas").click()
+        page.get_by_label("Body structures").wait_for()
+        sites = page.get_by_label("Inspect sensory site")
+        sites.select_option("chest-ecg")
+        page.get_by_role("button", name="Inspect depth").click()
+        canvas = page.locator(".volume-scene canvas").last
+        canvas.press("Shift+ArrowRight")
+        page.get_by_role("button", name="Place on skin").click(timeout=6000)
+        info = page.locator(".atlas-calibration")
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        sites.select_option("chest-hr")
+        canvas.scroll_into_view_if_needed()
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        sites.select_option("chest-ecg")
+        canvas.scroll_into_view_if_needed()
+        info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
+        page.get_by_role("button", name="Reset site").click()
+        info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()

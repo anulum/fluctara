@@ -15,14 +15,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-Pack = Literal["thorax", "head", "body", "female", "male"]
+Pack = Literal["thorax", "head", "peripheral", "body", "female", "male"]
 _ROOT = Path(__file__).resolve().parent
 _ASSETS = _ROOT / "atlas_data"
 if not _ASSETS.is_dir():
     _ASSETS = _ROOT.parents[1] / "docs/site/js"
 
 
-@lru_cache(maxsize=5)
+@lru_cache(maxsize=6)
 def reference_pack(name: Pack) -> bytes:
     """Encode the public attribution and layer manifest as one JSON line before raw gzip."""
     content = (_ASSETS / f"sensory-{name}-data.js").read_text(encoding="utf-8")

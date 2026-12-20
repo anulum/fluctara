@@ -102,7 +102,11 @@ export async function unpackAtlas(whole, reference, cache) {
 				? [import('./sensory-male-data.js')]
 				: [import('./sensory-thorax-data.js')];
 	if (whole && reference === 'bp3d')
-		packs.push(import('./sensory-head-data.js'), import('./sensory-body-data.js'));
+		packs.push(
+			import('./sensory-head-data.js'),
+			import('./sensory-peripheral-data.js'),
+			import('./sensory-body-data.js'),
+		);
 	return (
 		await Promise.all(
 			packs.map(async (request) => {
@@ -533,6 +537,8 @@ export function mountAtlas(
 	invalidateOverlay,
 	pair,
 	previous,
+	placements,
+	siteList,
 ) {
 	const hra = reference !== 'bp3d';
 	const female = reference === 'female';
@@ -561,7 +567,7 @@ export function mountAtlas(
 	const seeds = whole ? referenceSites[reference] || anchors : chest;
 	function anchor(id) {
 		const seed = seeds[aliases[id] || id];
-		return seed && skin ? surfaceSite(skin, seed) : seed;
+		return seed && skin ? (placements.get(seed) ?? surfaceSite(skin, seed)) : seed;
 	}
 	const region = document.createElement('select');
 	region.setAttribute('aria-label', 'Atlas region');
@@ -582,6 +588,7 @@ export function mountAtlas(
 		regions.right = ['Right wrist', female ? -35 : -38, 33, 2, 34, 25];
 		regions.pelvis = ['Pelvis', 0, 45, 0, 42, 43];
 	}
+	if (!hra) regions.arm = ['Left arm & neck', 15, 18, 0, 91, 41];
 	if (whole) for (const [id, [name]] of Object.entries(regions)) region.add(new Option(name, id));
 	region.onchange = reframe;
 
@@ -621,6 +628,8 @@ export function mountAtlas(
 			pelvic: female ? 'Uterus, tubes & ovaries' : 'Prostate & seminal ducts',
 			urinary: 'Kidneys & bladder',
 		});
+	const peripheral = layers.filter((layer) => layer.group === 'peripheral').map(keyOf);
+	if (peripheral.length) presets.peripheral = 'Peripheral nerves · left';
 	for (const [id, title] of Object.entries(presets)) preset.add(new Option(title, id));
 	preset.querySelector('[value="custom"]').disabled = true;
 	const opacity = document.createElement('input');
@@ -648,7 +657,13 @@ export function mountAtlas(
 		update();
 	};
 	opacity.oninput = invalidate;
-	const focusRegions = { neural: 'head', ocular: 'head', heart: 'chest', air: 'chest' };
+	const focusRegions = {
+		peripheral: 'arm',
+		neural: 'head',
+		ocular: 'head',
+		heart: 'chest',
+		air: 'chest',
+	};
 	if (hra)
 		Object.assign(focusRegions, {
 			neural: 'upper',
@@ -677,6 +692,7 @@ export function mountAtlas(
 	}
 	preset.onchange = () => {
 		const sets = {
+			peripheral,
 			heart: ['FMA7088'],
 			air: ['FMA7393'],
 			flow: ['FMA7088', 'FMA3736', 'FMA49911', 'FMA50720', 'FMA50723'],
@@ -737,7 +753,7 @@ export function mountAtlas(
 			link('CC Attribution 4.0 International', 'https://creativecommons.org/licenses/by/4.0/'),
 			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Dashed rings mark sites behind skin. Top labels mark endpoints outside the view or cut.' +
 				(whole
-					? ' Neural detail is limited to brain regions, cranial nerves and ciliary structures.'
+					? ' BodyParts3D 4.3 adds selected left cervical, thoracic and upper limb nerves. Signal paths are separate from nerve anatomy.'
 					: ''),
 		);
 	// Only the two HRA specimens share a comparison session. Other views own their GPU resources.
@@ -763,12 +779,88 @@ export function mountAtlas(
 	const heartIndex = layers.findIndex((layer) => keyOf(layer) === (hra ? 'heart' : 'FMA7088'));
 	const cursor = [0.5, 0.5];
 	let query = '';
+	const calibration = document.createElement('div');
+	calibration.className = 'atlas-calibration';
+	const message = document.createElement('span');
+	message.setAttribute('role', 'status');
+	const place = document.createElement('button'),
+		reset = document.createElement('button');
+	place.type = reset.type = 'button';
+	place.textContent = 'Place on skin';
+	reset.textContent = 'Reset site';
+	calibration.append(message, place, reset);
+	calibration.hidden = true;
+	let candidate;
+	function cancelPick() {
+		candidate = null;
+		place.disabled = true;
+		query = '';
+	}
+	function apply(clear) {
+		const seed = seeds[aliases[siteList.value] || siteList.value];
+		if (!seed || calibration.hidden) return;
+		if (clear) placements.delete(seed);
+		else if (candidate?.seed === seed) placements.set(seed, candidate.point);
+		else return;
+		// In site focus the camera moves with the sensor. Keep the probe on it.
+		if (region.value === 'selected') cursor.fill(0.5);
+		blockedSites.clear();
+		cancelPick();
+		invalidate();
+	}
+	place.onclick = () => apply(false);
+	reset.onclick = () => apply(true);
+	function preview(camera, bounds, cut) {
+		cancelPick();
+		const id = siteList.value;
+		const seed = seeds[aliases[id] || id];
+		reset.disabled = !placements.has(seed);
+		if (!seed) {
+			message.textContent = 'Select a site to calibrate';
+			return;
+		}
+		const base = surfaceSite(skin, seed);
+		const distance = (point) => Math.hypot(...point.map((v, i) => v - base[i])) * 10;
+		const label = siteList.selectedOptions[0].textContent;
+		const current = reset.disabled
+			? 'Reference'
+			: distance(placements.get(seed)).toFixed(1) + ' mm offset';
+		let hint = 'Enable skin and restore full cut';
+		if (
+			section.value === section.max &&
+			toggles[skinIndex].checked &&
+			(isolated < 0 || isolated === skinIndex)
+		) {
+			const [c, s, t, u] = camera,
+				[ox, oy, oz] = bounds[4];
+			const x = (cursor[0] - 0.5) * bounds[0],
+				y = (cursor[1] - 0.5) * bounds[1];
+			const z = rayDepth(skin, camera, bounds[4], cut, x, y);
+			hint = 'Move onto skin';
+			if (Number.isFinite(z)) {
+				const d = u * z - t * y;
+				const point = [ox + c * x - s * d, oy + u * y + t * z, oz + s * x + c * d];
+				const mm = distance(point);
+				hint = 'Stay within 50 mm of the reference site';
+				if (mm <= 50) {
+					candidate = { seed, point };
+					place.disabled = false;
+					hint = 'Preview ' + mm.toFixed(1) + ' mm';
+				}
+			}
+		}
+		message.textContent = label + ' · ' + current + ' · ' + hint + ' · This 3D session only';
+	}
+
 	function move(x, y) {
+		cancelPick();
 		cursor[0] = Math.max(0, Math.min(1, x));
 		cursor[1] = Math.max(0, Math.min(1, y));
 		invalidateOverlay();
 	}
 	function setProbe(enabled) {
+		cancelPick();
+		calibration.hidden = !enabled || !whole || !skin;
 		isolate.hidden = report.hidden = !enabled;
 		if (!enabled) {
 			isolated = -1;
@@ -812,7 +904,7 @@ export function mountAtlas(
 		isolated = layers.findIndex((layer) => keyOf(layer) === previous.isolated);
 		move(...previous.cursor);
 	}
-	scene.before(box, report, isolate);
+	scene.before(box, report, isolate, calibration);
 	scene.parentNode.append(credit);
 	update();
 	return {
@@ -840,6 +932,7 @@ export function mountAtlas(
 		onCursor(x, y, width, height) {
 			return !report.hidden && Math.hypot(x - width * cursor[0], y - height * cursor[1]) <= 22;
 		},
+		cancelPick,
 		trace(camera, bounds, cut, busy) {
 			if (report.hidden) return;
 			const key = [
@@ -847,10 +940,14 @@ export function mountAtlas(
 				...bounds,
 				cut,
 				...cursor,
+				siteList.value,
+				isolated,
 				...toggles.map((input) => input.checked),
 			].join('/');
 			if (isolate.disabled !== busy) isolate.disabled = busy;
 			if (busy) {
+				place.disabled = true;
+				candidate = null;
 				if (query) report.textContent = 'Release to inspect layers';
 			} else if (query !== key) {
 				const names = depthLayers(geometry, toggles, camera, bounds, cut, cursor);
@@ -873,6 +970,7 @@ export function mountAtlas(
 					if (isolated >= 0) isolate.value = keyOf(layers[isolated]);
 				}
 			}
+			if (!busy && query !== key && !calibration.hidden) preview(camera, bounds, cut);
 			query = busy ? '' : key;
 			return isolated;
 		},
@@ -931,6 +1029,7 @@ export function mountAtlas(
 			box.remove();
 			probe.remove();
 			report.remove();
+			calibration.remove();
 			isolate.remove();
 			credit.remove();
 			preset.remove();
