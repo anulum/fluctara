@@ -64,15 +64,20 @@ def record_erasure(
 
     Parameters
     ----------
-    conn:
+    conn : sqlite3.Connection
         Connection to the auth database, inside the erasure's transaction.
-    user_id:
+    user_id : str
         Opaque id of the erased account.
-    prior_epoch:
+    prior_epoch : int
         The account's security epoch just before its row was deleted (0 when it had
         no row).
-    now:
+    now : float | None
         Erasure time in Unix seconds; the current time when omitted.
+
+    Raises
+    ------
+    ValueError
+        The prior account epoch is negative.
     """
     if prior_epoch < 0:
         raise ValueError("an erased account's prior epoch must be non-negative")

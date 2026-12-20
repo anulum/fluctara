@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 
 def sibling_db_path(filename: str) -> str:
-    """A SQLite file beside the ORM database, or ``:memory:`` in dev/test.
+    """Return a SQLite file beside the ORM database, or ``:memory:`` in dev/test.
 
     Auxiliary stores (auth credentials, outcome history, …) live next to the
     main ORM database identified by ``FLUCTARA_DB_PATH``. With no path set —
@@ -97,7 +97,6 @@ def rights_db_path() -> str:
     cannot silently create a process-local or relative journal that loses
     restart/reconciliation evidence.
     """
-
     explicit = os.environ.get("FLUCTARA_RIGHTS_DB_PATH")
     if _production_mode() and not explicit:
         raise RuntimeError("FLUCTARA_RIGHTS_DB_PATH must be explicit when FLUCTARA_PRODUCTION=true")
@@ -214,7 +213,7 @@ def auth_secret() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         The configured secret, or ``None`` when unset (dev/test, where the auth
         layer substitutes a per-process ephemeral secret).
     """
@@ -232,7 +231,7 @@ def previous_auth_secrets() -> tuple[str, ...]:
 
     Returns
     -------
-    tuple of str
+    tuple[str, ...]
         The non-empty entries in order; empty when unset.
     """
     raw = os.environ.get("FLUCTARA_AUTH_SECRET_PREVIOUS", "")
@@ -248,10 +247,9 @@ def commerce_token_secret() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Configured key material, or ``None`` when commerce mutation is disabled.
     """
-
     return os.environ.get("FLUCTARA_COMMERCE_TOKEN_SECRET")
 
 
@@ -264,7 +262,6 @@ def commerce_checkout_environment() -> str:
     than falling back, because a typo silently resolving to sandbox while the
     operator believes it is live is the worst of the three outcomes.
     """
-
     value = os.environ.get("FLUCTARA_COMMERCE_CHECKOUT_ENVIRONMENT", "sandbox").strip().lower()
     if value not in {"sandbox", "production"}:
         raise RuntimeError(
@@ -275,13 +272,11 @@ def commerce_checkout_environment() -> str:
 
 def commerce_polar_access_token() -> str | None:
     """Return the server-only Polar sandbox organization access token."""
-
     return os.environ.get("FLUCTARA_COMMERCE_POLAR_ACCESS_TOKEN")
 
 
 def commerce_polar_webhook_secret() -> str | None:
     """Return the Polar sandbox standard-webhooks signing secret."""
-
     return os.environ.get("FLUCTARA_COMMERCE_POLAR_WEBHOOK_SECRET")
 
 
@@ -336,7 +331,6 @@ def commerce_polar_product_map() -> dict[str, str]:
 
 def commerce_delivery_assets_map() -> dict[str, tuple[str, ...]]:
     """Return each local SKU's complete immutable private-delivery asset set."""
-
     raw = os.environ.get("FLUCTARA_COMMERCE_DELIVERY_ASSETS_JSON", "")
     if not raw.strip():
         return {}
@@ -373,7 +367,6 @@ def app_base_url() -> str:
     ``FLUCTARA_APP_BASE_URL`` defaults to ``https://app.fluctara.com``; a trailing slash is
     removed.
     """
-
     return os.environ.get("FLUCTARA_APP_BASE_URL", "https://app.fluctara.com").rstrip("/")
 
 
@@ -383,7 +376,6 @@ def commerce_purchase_download_url() -> str:
     The default is on the app origin, which serves the API on the same host, so a customer
     follows one host from purchase to download.
     """
-
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_DOWNLOAD_URL",
         f"{app_base_url()}/api/v1/public-purchases/downloads/",
@@ -395,7 +387,6 @@ def commerce_purchase_access_url() -> str:
 
     The default is on the app origin, which serves this route on the same host.
     """
-
     return os.environ.get(
         "FLUCTARA_COMMERCE_PURCHASE_ACCESS_URL",
         f"{app_base_url()}/api/v1/public-purchases/access-link/",
@@ -404,7 +395,6 @@ def commerce_purchase_access_url() -> str:
 
 def commerce_object_storage_config() -> dict[str, str | int] | None:
     """Return complete private S3-compatible object-delivery configuration."""
-
     names = {
         "endpoint_url": "FLUCTARA_COMMERCE_OBJECT_ENDPOINT",
         "region": "FLUCTARA_COMMERCE_OBJECT_REGION",
@@ -431,7 +421,6 @@ def commerce_checkout_success_url() -> str:
 
     The default is on the app origin, which serves the confirmation page on the same host.
     """
-
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_SUCCESS_URL",
         f"{app_base_url()}/api/v1/public-purchases/confirmation?checkout_id={{CHECKOUT_ID}}",
@@ -440,7 +429,6 @@ def commerce_checkout_success_url() -> str:
 
 def commerce_checkout_return_url() -> str:
     """Return the fixed customer return URL for the selected Polar checkout."""
-
     return os.environ.get(
         "FLUCTARA_COMMERCE_CHECKOUT_RETURN_URL",
         "https://fluctara.com/programmes/",
@@ -454,7 +442,6 @@ def commerce_asset_root() -> Path | None:
     roots are refused so a service working-directory change cannot redirect
     paid delivery into an unrelated tree.
     """
-
     raw = os.environ.get("FLUCTARA_COMMERCE_ASSET_ROOT", "").strip()
     if not raw:
         return None
@@ -469,7 +456,7 @@ def token_signing_private_key() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Configured private seed, or ``None`` when asymmetric minting is disabled.
     """
     return os.environ.get("FLUCTARA_TOKEN_SIGNING_PRIVATE_KEY")
@@ -480,7 +467,7 @@ def token_signing_kid() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Configured active key identifier, or ``None`` when absent.
     """
     return os.environ.get("FLUCTARA_TOKEN_SIGNING_KID")
@@ -491,7 +478,7 @@ def token_verify_keys() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Raw JSON configuration, or ``None`` when no additional keys are set.
     """
     return os.environ.get("FLUCTARA_TOKEN_VERIFY_KEYS")
@@ -531,7 +518,7 @@ def privacy_hmac_key() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         The configured key, or ``None`` when unset.
     """
     return os.environ.get("FLUCTARA_PRIVACY_HMAC_KEY")
@@ -548,10 +535,10 @@ def require_privacy_hmac_key(consumer: str, development_only_key: bytes) -> byte
 
     Parameters
     ----------
-    consumer:
+    consumer : str
         What the key protects, named in the refusal so the operator knows which
         surface stopped.
-    development_only_key:
+    development_only_key : bytes
         A non-secret key used only outside production, so development pseudonyms
         stay stable across restarts.
 
@@ -623,7 +610,7 @@ def phi_encryption_key() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         The configured key material, or ``None`` when unset.
     """
     return os.environ.get("FLUCTARA_PHI_ENCRYPTION_KEY")
@@ -660,10 +647,14 @@ def audio_render_workers() -> int:
     ``FLUCTARA_AUDIO_RENDER_WORKERS`` accepts 1..8 and defaults to 1. The value
     bounds concurrent native work; it is not a measured memory or CPU ceiling.
 
-    Raises
-    ------
-    ValueError
-        The configured value is malformed or outside 1..8.
+    Returns
+    -------
+    int
+        Number of workers allowed to process queued audio renders.
+
+    Notes
+    -----
+    ``ValueError`` — The configured value is malformed or outside 1..8.
     """
     return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WORKERS", 1, 1, 8)
 
@@ -674,10 +665,14 @@ def audio_render_wait_seconds() -> int:
     ``FLUCTARA_AUDIO_RENDER_WAIT_SECONDS`` accepts 0..25 and defaults to 20, which
     stays below common 60-second reverse-proxy read timeouts.
 
-    Raises
-    ------
-    ValueError
-        The configured value is malformed or outside 0..25.
+    Returns
+    -------
+    int
+        Maximum request wait for a render, in seconds.
+
+    Notes
+    -----
+    ``ValueError`` — The configured value is malformed or outside 0..25.
     """
     return _bounded_int_env("FLUCTARA_AUDIO_RENDER_WAIT_SECONDS", 20, 0, 25)
 
@@ -689,10 +684,14 @@ def audio_render_shutdown_seconds() -> int:
     Renders still running afterwards keep their stores open; queued work stays
     queued for the next start.
 
-    Raises
-    ------
-    ValueError
-        The configured value is malformed or outside 0..3600.
+    Returns
+    -------
+    int
+        Shutdown grace period for render workers, in seconds.
+
+    Notes
+    -----
+    ``ValueError`` — The configured value is malformed or outside 0..3600.
     """
     return _bounded_int_env("FLUCTARA_AUDIO_RENDER_SHUTDOWN_SECONDS", 30, 0, 3600)
 
@@ -754,7 +753,7 @@ def shared_counters_db_path() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Configured SQLite path, or ``None`` when unset.
     """
     raw = os.environ.get("FLUCTARA_SHARED_COUNTERS_DB_PATH", "").strip()
@@ -771,7 +770,7 @@ def closedloop_state_db_path() -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Configured SQLite path, or ``None`` when unset.
     """
     raw = os.environ.get("FLUCTARA_CLOSEDLOOP_STATE_DB_PATH", "").strip()
@@ -1042,6 +1041,11 @@ def webauthn_allowed_aaguids() -> frozenset[str]:
     -------
     frozenset[str]
         Canonical lowercase UUID strings.
+
+    Raises
+    ------
+    RuntimeError
+        The configured WebAuthn authenticator allowlist is invalid.
     """
     raw = os.environ.get("FLUCTARA_WEBAUTHN_ALLOWED_AAGUIDS", "")
     allowed: set[str] = set()

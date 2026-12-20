@@ -154,6 +154,7 @@ class EvidenceGraphStore:
     """SQLite authority for pseudonymous append-only evidence graph revisions."""
 
     def __init__(self, path: str | Path, *, integrity_key: bytes | None = None) -> None:
+        """Open the evidence graph with its integrity key."""
         self.path = str(path)
         self._in_memory = self.path == ":memory:"
         self._key = bytes(integrity_key or derive_evidence_graph_integrity_key())
@@ -553,7 +554,7 @@ class EvidenceGraphStore:
 
     @staticmethod
     def _export_document(graph_id: str, history: list[dict[str, Any]]) -> dict[str, Any]:
-        """The pseudonymous export document of one graph's verified history."""
+        """Return the pseudonymous export document of one graph's verified history."""
         return {
             "schema": "fluctara.evidence-graph-export.v1",
             "graph_id": graph_id,

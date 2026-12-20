@@ -45,10 +45,19 @@ class OutcomeScorer(PersistentEngineMixin):
     def get_assessment(self, measure_id: str) -> dict[str, Any]:
         """Return the definition of questionnaire ``measure_id``.
 
-        Raises
-        ------
-        KeyError
-            If no questionnaire has that identifier.
+        Parameters
+        ----------
+        measure_id : str
+            Measurement represented by the replay channel.
+
+        Returns
+        -------
+        dict[str, Any]
+            Assessment details for the selected identifier.
+
+        Notes
+        -----
+        ``KeyError`` — If no questionnaire has that identifier.
         """
         return questionnaire(measure_id).definition()
 
@@ -65,14 +74,29 @@ class OutcomeScorer(PersistentEngineMixin):
         A result with a safety flag carries ``crisis_support``. The HTTP
         caller rechecks consent in ``before_write`` on each persistence attempt.
 
-        Raises
-        ------
-        KeyError
-            If no questionnaire has that identifier.
-        QuestionnaireUnavailableError
-            If Fluctara may not use the questionnaire.
-        ResponseError
-            If the responses do not fit it; nothing is stored.
+        Parameters
+        ----------
+        measure_id : str
+            Measurement represented by the replay channel.
+        responses : list[int]
+            Answers to score with the selected assessment instrument.
+        user_id : str
+            Account identifier used to scope the operation.
+        before_write : Callable[[], None] | None
+            Hook called before persisting the assessment.
+
+        Returns
+        -------
+        dict[str, Any]
+            Assessment results calculated from the submitted answers.
+
+        Notes
+        -----
+        ``KeyError`` — If no questionnaire has that identifier.
+
+        ``QuestionnaireUnavailableError`` — If Fluctara may not use the questionnaire.
+
+        ``ResponseError`` — If the responses do not fit it; nothing is stored.
         """
         measure = questionnaire(measure_id)
         require_available(measure)
@@ -117,10 +141,21 @@ class OutcomeScorer(PersistentEngineMixin):
         read correctly; records whose responses no longer fit the questionnaire are left out
         and counted in ``excluded_records``.
 
-        Raises
-        ------
-        KeyError
-            If no questionnaire has that identifier.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        measure_id : str
+            Measurement represented by the replay channel.
+
+        Returns
+        -------
+        dict[str, Any]
+            Progress recorded for the current account.
+
+        Notes
+        -----
+        ``KeyError`` — If no questionnaire has that identifier.
         """
         measure = questionnaire(measure_id)
         row = self._load("outcome", user_id)

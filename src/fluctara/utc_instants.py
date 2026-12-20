@@ -33,7 +33,6 @@ def utc_instant(value: datetime, naive_message: str) -> datetime:
     outside the range of ``datetime`` raises ``ValueError(OUT_OF_RANGE_MESSAGE)``
     chained to the original ``OverflowError``.
     """
-
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(naive_message)
     try:

@@ -23,7 +23,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     mail_gate = ops_sub.add_parser(
@@ -102,7 +102,7 @@ def handle_mail_readiness(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops mail-readiness`` arguments.
 
     Returns
@@ -150,7 +150,7 @@ def handle_mail_intake_once(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops mail-intake-once`` arguments.
 
     Returns
@@ -185,7 +185,7 @@ def handle_mail_deliver(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops mail-deliver`` arguments.
 
     Returns

@@ -128,7 +128,7 @@ class ResearchExporter:
 
         Returns
         -------
-        list of str
+        list[str]
             CSV and JSON, followed by HDF5 when ``h5py`` imports successfully
             or the labelled JSON fallback when its import raises ``ImportError``.
         """

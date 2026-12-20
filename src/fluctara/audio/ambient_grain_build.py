@@ -80,11 +80,11 @@ class CuratedClip:
 
     Attributes
     ----------
-    path:
+    path : Path
         Where the recording is, as written in the curation document.
-    start_seconds:
+    start_seconds : float
         Offset into the recording at which the chosen span begins.
-    end_seconds:
+    end_seconds : float | None
         Offset at which it ends, or ``None`` for the rest of the recording.
     """
 
@@ -99,13 +99,13 @@ class GrainCuration:
 
     Attributes
     ----------
-    library_id:
+    library_id : str
         Identity of the material being curated, normally the texture name.
-    library_version:
+    library_version : str
         Identity of this curation of it.
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate the library will be stored at.
-    clips:
+    clips : tuple[CuratedClip, ...]
         The chosen recordings, in the order they will occupy the payload.
     """
 
@@ -120,7 +120,7 @@ def _curated_clip(row: object) -> CuratedClip:
 
     Parameters
     ----------
-    row:
+    row : object
         A decoded JSON value expected to be a clip entry.
 
     Returns
@@ -161,7 +161,7 @@ def read_curation(path: Path) -> GrainCuration:
 
     Parameters
     ----------
-    path:
+    path : Path
         The curation document.
 
     Returns
@@ -214,12 +214,12 @@ def downmix(block: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 
     Parameters
     ----------
-    block:
+    block : npt.NDArray[np.float64]
         Decoded audio, either one-dimensional or frames-by-channels.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         Mono audio in float64.
 
     Raises
@@ -245,16 +245,16 @@ def resample(
 
     Parameters
     ----------
-    mono:
+    mono : npt.NDArray[np.float64]
         Mono audio in float64.
-    source_rate_hz:
+    source_rate_hz : int
         Rate the recording was decoded at.
-    target_rate_hz:
+    target_rate_hz : int
         Rate the library is stored at.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         The audio at the target rate, unchanged when the rates already agree.
 
     Raises
@@ -276,14 +276,14 @@ def read_clip(clip: CuratedClip, sample_rate_hz: int) -> npt.NDArray[np.float32]
 
     Parameters
     ----------
-    clip:
+    clip : CuratedClip
         The reviewed decision to read.
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate the library is stored at.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float32]
         Mono float32 audio, normalised to the library's common level.
 
     Raises
@@ -292,8 +292,11 @@ def read_clip(clip: CuratedClip, sample_rate_hz: int) -> npt.NDArray[np.float32]
         If the recording cannot be decoded, is longer than `MAX_SOURCE_SECONDS`,
         or the chosen span falls outside it or is shorter than
         `MIN_CLIP_SECONDS` once converted.
-    GrainLibraryError
-        If the span is silent or will not survive level matching.
+
+    Notes
+    -----
+    ``GrainLibraryError`` — If the span is silent or will not survive level
+    matching.
     """
     try:
         with soundfile.SoundFile(str(clip.path)) as handle:
@@ -324,9 +327,9 @@ def build_library(curation: GrainCuration, directory: Path) -> GrainLibrary:
 
     Parameters
     ----------
-    curation:
+    curation : GrainCuration
         The reviewed decisions.
-    directory:
+    directory : Path
         Destination library directory, which must not already exist.
 
     Returns
@@ -334,12 +337,11 @@ def build_library(curation: GrainCuration, directory: Path) -> GrainLibrary:
     GrainLibrary
         The library as written.
 
-    Raises
-    ------
-    GrainBuildError
-        If any recording cannot be read.
-    GrainLibraryError
-        If the material cannot form a library.
+    Notes
+    -----
+    ``GrainBuildError`` — If any recording cannot be read.
+
+    ``GrainLibraryError`` — If the material cannot form a library.
     """
     clips = [(str(clip.path), read_clip(clip, curation.sample_rate_hz)) for clip in curation.clips]
     return write_library(

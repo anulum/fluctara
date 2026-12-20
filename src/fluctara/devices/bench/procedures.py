@@ -59,7 +59,11 @@ class CheckSpec:
         Decimal exponent of one integer step of the measured value.
     description : str
         What the check measures.
-    comparator, limit, source_id : optional
+    comparator : Comparator | None
+        The cited threshold: all three together, or none.
+    limit : int | None
+        The cited threshold: all three together, or none.
+    source_id : str | None
         The cited threshold: all three together, or none.
     """
 
@@ -103,23 +107,27 @@ class BenchProcedure:
 
     Attributes
     ----------
-    procedure_id, version : str, int
+    procedure_id : str
+        Identity cited by captures and records.
+    version : int
         Identity cited by captures and records.
     title : str
         Short title.
-    device_types, transports : frozenset
+    device_types : frozenset[DeviceType]
+        The catalogue paths the procedure covers.
+    transports : frozenset[DeviceTransport]
         The catalogue paths the procedure covers.
     tier : EvidenceTier
         The evidence tier.
-    steps : tuple of str
+    steps : tuple[str, ...]
         Operator steps, in order.
-    rationale : tuple of str
+    rationale : tuple[str, ...]
         Why each limit is set or left measured only.
-    checks : tuple of CheckSpec
+    checks : tuple[CheckSpec, ...]
         The checks.
-    counter : CounterSpec or None
+    counter : CounterSpec | None
         Device counter mapping, when the path has one.
-    test_signal_hz : Fraction or None
+    test_signal_hz : Fraction | None
         Nominal test-signal frequency, when the procedure uses one.
     """
 

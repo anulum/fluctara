@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Astronomical catalogues, ephemerides and sonification."""
+
 from fluctara.cosmic.astrology import AstrologyCalculator
 from fluctara.cosmic.catalogue import CosmicCatalogue, get_catalogue
 from fluctara.cosmic.geometry import CosmicGeometry

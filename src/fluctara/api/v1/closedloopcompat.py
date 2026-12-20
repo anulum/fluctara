@@ -181,7 +181,7 @@ def get_adaptation_history(
     limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
 ) -> list[dict[str, Any]]:
-    """The caller's latest closed-loop adaptations, up to ``limit`` (1–200)."""
+    """Return the caller's latest closed-loop adaptations, up to ``limit`` (1–200)."""
     return get_closedloop_compat_orchestrator(user_id).get_adaptation_history(limit)
 
 
@@ -190,7 +190,7 @@ def get_signature_history(
     limit: ListLimit = 60,
     user_id: str = Depends(get_current_user_id),
 ) -> list[dict[str, Any]]:
-    """The caller's latest closed-loop signatures, up to ``limit`` (1–200)."""
+    """Return the caller's latest closed-loop signatures, up to ``limit`` (1–200)."""
     return get_closedloop_compat_orchestrator(user_id).get_signature_history(limit)
 
 

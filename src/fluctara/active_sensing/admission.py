@@ -56,15 +56,16 @@ from fluctara.contracts.qualification import QualificationClaim, QualificationSt
 
 
 class ActiveSensingObservationError(ValueError):
-    """Raised when observation evidence does not match its bound contracts.
-
-    Parameters
-    ----------
-    reason_codes:
-        Deterministic ascending failure identifiers.
-    """
+    """Raised when observation evidence does not match its bound contracts."""
 
     def __init__(self, reason_codes: tuple[str, ...]) -> None:
+        """Record the reason codes identifying rejected evidence.
+
+        Parameters
+        ----------
+        reason_codes : tuple[str, ...]
+            Deterministic ascending failure identifiers.
+        """
         self.reason_codes = reason_codes
         super().__init__(", ".join(reason_codes))
 
@@ -79,14 +80,14 @@ def admit_active_sensing(
 
     Parameters
     ----------
-    plan:
+    plan : ActiveSensingPlan
         Validated composition plan carrying consent, budgets, windows, and
         exact object references.
-    ir:
+    ir : InterventionIR
         Deterministic intervention containing the active-emission commands.
-    capability:
+    capability : CapabilityDescriptor
         Current discovered device descriptor for emitter and receiver channels.
-    qualification:
+    qualification : QualificationClaim
         Immutable current qualification claim for the exact hardware and
         software tuple.
 
@@ -95,7 +96,6 @@ def admit_active_sensing(
     ActiveSensingAdmissionResult
         Accepted binding identities or deterministic fail-closed reasons.
     """
-
     reasons: list[AdmissionRejection] = []
     _validate_plan_authorities(plan, ir, capability, qualification, reasons)
     _validate_bindings(plan, ir, capability, reasons)
@@ -153,15 +153,15 @@ def verify_active_sensing_observation(
 
     Parameters
     ----------
-    observation:
+    observation : ActiveSensingObservation
         Evidence composition to verify.
-    plan:
+    plan : ActiveSensingPlan
         Exact active-sensing plan bound by the observation.
-    admission:
+    admission : ActiveSensingAdmissionResult
         Accepted admission result for the plan.
-    receipt:
+    receipt : DeliveryReceipt
         Delivery receipt containing referenced emission events.
-    frames:
+    frames : Sequence[FrameEnvelope]
         Acquired production frame objects named by the observation.
 
     Raises
@@ -170,7 +170,6 @@ def verify_active_sensing_observation(
         If any identifier, digest, event, frame, clock, or attribution binding
         is inconsistent.
     """
-
     failures: set[str] = set()
     if admission.status is not AdmissionStatus.ACCEPTED or admission.admission_id is None:
         failures.add("admission_not_accepted")

@@ -25,7 +25,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create the owner-scoped self-tracking study tables."""
-
     op.create_table(
         "self_tracking_studies",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -97,7 +96,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the self-tracking study tables."""
-
     op.drop_index("ix_self_tracking_event_study", table_name="self_tracking_events")
     op.drop_index("uq_self_tracking_event_id", table_name="self_tracking_events")
     op.drop_table("self_tracking_events")

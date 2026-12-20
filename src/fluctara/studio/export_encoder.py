@@ -21,14 +21,14 @@ def bounded_encoder_command(command: Sequence[str], max_file_bytes: int) -> list
 
     Parameters
     ----------
-    command : sequence of str
+    command : Sequence[str]
         Controller-selected executable and literal arguments; no shell is used.
     max_file_bytes : int
         Original positive artifact bound, clamped to any tighter inherited hard limit.
 
     Returns
     -------
-    list of str
+    list[str]
         Absolute native prlimit and codec paths with their exact bounded arguments.
 
     Raises

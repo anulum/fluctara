@@ -75,6 +75,7 @@ class MeasureQualificationPipeline:
         *,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Configure persistence and timestamps for qualification stages."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 

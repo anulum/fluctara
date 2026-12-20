@@ -31,7 +31,7 @@ def _aspect(
     geometry: str,
     corrections: tuple[str, ...] = (),
 ) -> Entry:
-    """An aspect entry with the chart's angle and orb."""
+    """Return an aspect entry with the chart's angle and orb."""
     angle, orb = ASPECT_DEFS[key]
     return Entry(
         topic=Topic.ASPECT,

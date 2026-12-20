@@ -147,7 +147,7 @@ def build_coupling_matrix(n: int = 16) -> npt.NDArray[np.float64]:
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         ``n`` by ``n`` symmetric coupling matrix.
     """
     K = np.zeros((n, n))
@@ -180,7 +180,7 @@ def lcg_initial_phases(seed: int, n: int = 16) -> npt.NDArray[np.float64]:
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         ``n`` phase angles in ``[0, 2π)`` with exact IEEE-754 ``float64`` parity with Rust.
     """
     state = (seed + 1) & _U64_MASK
@@ -269,8 +269,7 @@ class CoherenceHealingSimulator:
 
     @staticmethod
     def _seed_for(key: str) -> int:
-        """A deterministic per-owner seed so each owner's Kuramoto engine starts
-        from its own reproducible phase configuration, independent of the rest."""
+        """Derive a reproducible Kuramoto phase seed for each owner."""
         return zlib.crc32(key.encode()) & 0xFFFFFFFF
 
     @staticmethod
@@ -302,7 +301,7 @@ class CoherenceHealingSimulator:
         return removed
 
     def phases_of(self, owner: str | None = None) -> npt.NDArray[np.float64] | None:
-        """The owner's live Kuramoto phase vector, or ``None`` if no session."""
+        """Return the owner's live Kuramoto phase vector, or ``None`` if no session."""
         return self._phases.get(self._key(owner))
 
     def restore_session(

@@ -49,8 +49,13 @@ class ApolloNeuroAdapter:
 
         Raises
         ------
-        ProviderIntegrationUnavailable
-            Always: the band publishes no protocol this server can speak.
+        device_unavailable
+            The device factory reports an unavailable Apollo connection.
+
+        Notes
+        -----
+        ``ProviderIntegrationUnavailable`` — Always: the band publishes no protocol this
+        server can speak.
         """
         raise device_unavailable(DeviceType.APOLLO_NEURO, "Connecting an Apollo Neuro wearable")
 
@@ -64,12 +69,29 @@ class ApolloNeuroAdapter:
     def start_mode(self, mode: str, intensity: int = 50) -> dict[str, Any]:
         """Refuse to deliver a vibration mode; an unknown mode is refused as unknown first.
 
+        Parameters
+        ----------
+        mode : str
+            Operating mode that selects the signal pattern.
+        intensity : int
+            Requested strength for the selected device mode.
+
+        Returns
+        -------
+        dict[str, Any]
+            Device response to the requested mode and intensity.
+
         Raises
         ------
         ValueError
             If ``mode`` is not one the band offers.
-        ProviderIntegrationUnavailable
-            Otherwise: nothing here can make the band vibrate.
+        device_unavailable
+            The device factory reports that the requested mode cannot be delivered.
+
+        Notes
+        -----
+        ``ProviderIntegrationUnavailable`` — Otherwise: nothing here can make the band
+        vibrate.
         """
         if mode not in APOLLO_MODES:
             raise ValueError(f"Unknown mode: {mode}. Valid: {list(APOLLO_MODES)}")

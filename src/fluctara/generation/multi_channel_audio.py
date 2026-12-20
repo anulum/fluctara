@@ -378,6 +378,16 @@ def archive_length(settings: MultichannelSettings) -> int:
 def render_multichannel(settings: MultichannelSettings) -> StoredZipStream:
     """Render every channel of ``settings`` as a stored ZIP of WAVs and a manifest.
 
+    Parameters
+    ----------
+    settings : MultichannelSettings
+        Studio configuration for the render.
+
+    Returns
+    -------
+    StoredZipStream
+        Streamed archive of the rendered channels.
+
     Raises
     ------
     ValueError

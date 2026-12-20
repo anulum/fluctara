@@ -99,11 +99,17 @@ def position_records(
 
     Parameters
     ----------
-    moment:
+    moment : datetime
         Requested offset-qualified UTC instant; it is not a retrieval timestamp.
-    positions:
+    positions : Mapping[Planet, PlanetPosition]
         Actual chart positions from the ephemeris for this instant.
-    source, kernel, extrapolated:
+    source : EphemerisSource
+        Receipt of that calculation. SPK series still use the approximate
+        model for bodies absent from the SPK file.
+    kernel : str
+        Receipt of that calculation. SPK series still use the approximate
+        model for bodies absent from the SPK file.
+    extrapolated : tuple[str, ...]
         Receipt of that calculation. SPK series still use the approximate
         model for bodies absent from the SPK file.
 

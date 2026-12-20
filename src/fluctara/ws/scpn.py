@@ -185,7 +185,7 @@ def _snapshot_payload(bridge: SCPNBridge | CompiledKuramotoBridge, n_steps: int)
 
 @router.websocket("/ws/scpn")
 async def scpn_stream(ws: WebSocket) -> None:
-    """Authenticated WebSocket streaming UPDE or compiled Kuramoto-Sakaguchi-PRC dynamics."""
+    """Stream UPDE or compiled Kuramoto-Sakaguchi-PRC dynamics over an authenticated socket."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

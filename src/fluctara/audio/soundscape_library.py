@@ -788,7 +788,6 @@ def _canonical_json(value: Any) -> bytes:
     verifier was written against. Bounding floats here turns numbers into
     strings and the verifier rejects the receipt.
     """
-
     return document_json(value)
 
 

@@ -169,32 +169,32 @@ def validate_coherence(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open :class:`EdfReader` over a multi-channel recording.
-    windows:
+    windows : Sequence[Annotation]
         Labelled slices to score — e.g. the annotations from
         :func:`~fluctara.replay.annotations.read_annotations`. Each is read from its
         onset for up to ``window_seconds`` (never past the annotation's duration or
         the end of the recording).
-    channels:
+    channels : tuple[int, ...] | None
         Channels fused into the order parameter; defaults to the first
         ``min(2, n_signals)``. All chosen channels must share one sample rate.
-    window_seconds:
+    window_seconds : float
         Maximum span read from each window's onset.
-    epoch_seconds:
+    epoch_seconds : float
         Epoch length the order parameter is averaged over.
-    n_surrogates:
+    n_surrogates : int
         Phase-randomised surrogates drawn per window for the null.
-    alpha:
+    alpha : float
         Significance threshold; ``above_chance`` is ``surrogate_p <= alpha``.
-    seed:
+    seed : int
         Seeds the surrogate generator for a reproducible null.
-    channel_weights:
+    channel_weights : Sequence[float] | None
         Per-channel weights for the order parameter (one per chosen channel); defaults
         to uniform. Pass the usability weights from
         :func:`fluctara.normalisation.normalise_stream` so a dead or hummed channel
         does not vote equally.
-    auditor:
+    auditor : CoherenceAuditor | None
         Injected coherence auditor; defaults to the scpn-phase-orchestrator adapter,
         which requires the optional validation extra.
 
@@ -204,12 +204,15 @@ def validate_coherence(
 
     Raises
     ------
-    RuntimeError
-        If the default auditor is requested but the validation extra is not installed.
     ValueError
         If fewer than two channels are chosen, the channels differ in sample rate,
         ``channel_weights`` does not match the channel count, or no window is long
         enough to yield one epoch.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the default auditor is requested but the validation extra
+    is not installed.
     """
     if channels is None:
         channels = tuple(range(min(2, reader.n_signals)))

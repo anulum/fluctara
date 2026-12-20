@@ -73,13 +73,23 @@ class ORMFederatedRegistry(PersistentEngineMixin):
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account registering the participant (identity is never
             client-asserted); stored on the owner column and in the record.
-        display_name:
+        display_name : str
             Human-readable node label.
-        data_samples:
+        data_samples : int
             Self-reported local sample count.
+
+        Returns
+        -------
+        dict[str, Any]
+            Registration details for the new participant.
+
+        Raises
+        ------
+        ValueError
+            The submitted sample count is invalid.
         """
         if type(data_samples) is not int or not 0 <= data_samples < 2**63:
             raise ValueError("Invalid sample count")
@@ -100,7 +110,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         return self._load("participant", pid)
 
     def list_participants(self) -> list[dict[str, Any]]:
-        """The full federation roster in registration order."""
+        """Return the full federation roster in registration order."""
         rows = self._list_entities("participant", limit=None)
         return sorted(rows, key=lambda p: (p["registered_at"], p["participant_id"]))
 
@@ -115,7 +125,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         return self._mutate("participant", pid, _revoke)
 
     def active_participant_count(self) -> int:
-        """Number of non-revoked participants across the federation."""
+        """Return number of non-revoked participants across the federation."""
         rows = self._list_entities("participant", limit=None)
         return sum(1 for p in rows if not p["revoked"])
 
@@ -153,7 +163,6 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         Return None when either record is missing. Repeated enrollment
         retains the original join order without duplicating membership.
         """
-
         participant = self._load("participant", participant_id)
         if participant is None:
             return None
@@ -169,7 +178,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         return self._mutate("experiment", eid, _append)
 
     def _active_members(self, experiment: dict[str, Any]) -> list[str]:
-        """Joined participants that exist and are not revoked, each once, in join order."""
+        """Return joined participants that exist and are not revoked, each once, in join order."""
         members: list[str] = []
         for pid in dict.fromkeys(experiment["participants"]):
             participant = self._load("participant", pid)
@@ -227,7 +236,6 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         submissions both land (the former bare ``list.append`` on a shared
         dict entry could lose one under a race).
         """
-
         current = self._load("round", rid)
         if current is None:
             return None
@@ -285,7 +293,6 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         mis-normalised. When no sample counts are reported at all, fall back
         to an unweighted mean.
         """
-
         current = self._load("round", rid)
         if current is None:
             return None
@@ -320,7 +327,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
         return self._mutate("round", rid, _aggregate)
 
     def rounds_by_ids(self, round_ids: list[str]) -> list[dict[str, Any]]:
-        """The rounds among ``round_ids`` that exist, in the given order."""
+        """Return the rounds among ``round_ids`` that exist, in the given order."""
         rounds = (self._load("round", rid) for rid in round_ids)
         return [r for r in rounds if r is not None]
 
@@ -328,7 +335,7 @@ class ORMFederatedRegistry(PersistentEngineMixin):
 def _first_active_updates(
     submissions: list[dict[str, Any]], active: set[str]
 ) -> list[dict[str, Any]]:
-    """The first stored update of each active member, in submission order."""
+    """Return the first stored update of each active member, in submission order."""
     remaining = active.copy()
     selected = []
     for submission in submissions:
@@ -341,6 +348,18 @@ def _first_active_updates(
 
 def _sample_weights(submissions: list[dict[str, Any]]) -> tuple[list[int], int]:
     """Sample counts and their total; equal weights when no member reports a sample.
+
+    Parameters
+    ----------
+    submissions : list[dict[str, Any]]
+        Participant contributions used to calculate aggregation weights.
+
+    Returns
+    -------
+    list[int]
+        Sample weights in submission order, equal when no samples were reported.
+    int
+        Total weight used to normalise the contributions.
 
     Raises
     ------

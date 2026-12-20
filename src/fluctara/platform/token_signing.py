@@ -70,13 +70,13 @@ class TokenSigningSettings:
 
     Attributes
     ----------
-    private_key
+    private_key : (Ed25519PrivateKey | None)
         Active private key, or ``None`` on a legacy or verify-only node.
-    active_kid
+    active_kid : str | None
         Identifier for newly minted tokens, or ``None`` without a signer.
-    verification_keys
+    verification_keys : Mapping[str, Ed25519PublicKey]
         Trusted public keys indexed by exact key identifier.
-    accept_legacy_hmac
+    accept_legacy_hmac : bool
         Whether the migration-window HMAC verifier remains enabled.
     """
 
@@ -252,12 +252,12 @@ def load_token_signing_settings() -> TokenSigningSettings:
     TokenSigningSettings
         Parsed active signer, verification key ring, and migration policy.
 
-    Raises
-    ------
-    TokenSigningConfigurationError
-        If any key, key identifier, or key map is malformed or inconsistent.
-    RuntimeError
-        If the legacy-HMAC flag is not a recognised boolean.
+    Notes
+    -----
+    ``TokenSigningConfigurationError`` — If any key, key identifier, or key map is
+    malformed or inconsistent.
+
+    ``RuntimeError`` — If the legacy-HMAC flag is not a recognised boolean.
     """
     return _settings_from_values(
         token_signing_private_key(),
@@ -280,8 +280,10 @@ def validate_token_signing_configuration() -> TokenSigningSettings:
     TokenSigningConfigurationError
         If the service could mint only HMAC tokens while refusing to verify them,
         or if key configuration is invalid.
-    RuntimeError
-        If the legacy-HMAC flag is not a recognised boolean.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the legacy-HMAC flag is not a recognised boolean.
     """
     settings = load_token_signing_settings()
     if not settings.signing_enabled and not settings.accept_legacy_hmac:
@@ -296,9 +298,9 @@ def sign_payload(payload: dict[str, Any], settings: TokenSigningSettings) -> str
 
     Parameters
     ----------
-    payload
+    payload : dict[str, Any]
         JSON-compatible claims to sign.
-    settings
+    settings : TokenSigningSettings
         Parsed settings containing an active private key and key identifier.
 
     Returns
@@ -334,14 +336,14 @@ def verify_payload(token: str, settings: TokenSigningSettings) -> dict[str, Any]
 
     Parameters
     ----------
-    token
+    token : str
         Three-part compact token received from a caller.
-    settings
+    settings : TokenSigningSettings
         Parsed settings containing trusted public keys.
 
     Returns
     -------
-    dict or None
+    dict[str, Any] | None
         Signed JSON object when the protected header, ``kid``, signature, and
         encoding are valid; otherwise ``None``.
     """

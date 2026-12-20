@@ -47,20 +47,20 @@ class EvidenceIntegrityError(EvidenceStoreError):
 class StoredEvidenceFrame:
     """One validated frame plus its owner and operational receipt metadata.
 
-    Parameters
+    Attributes
     ----------
-    owner_id:
+    owner_id : str
         Account or service authority that owns the frame.
-    tenant_id:
+    tenant_id : str | None
         Optional tenant boundary within the owner authority.
-    received_at:
+    received_at : datetime
         UTC database-ingest time. It does not replace the frame's scientific
         clock-domain time.
-    frame:
+    frame : FrameEnvelope
         Validated canonical measurement frame.
-    payload_sha256:
+    payload_sha256 : str
         SHA-256 of canonical plaintext JSON.
-    migration_id:
+    migration_id : str | None
         Cutover receipt that imported the row, when applicable.
     """
 
@@ -84,7 +84,6 @@ class EvidenceExport:
 
     def to_json(self) -> dict[str, Any]:
         """Return the portable JSON projection without ciphertext or keys."""
-
         return {
             "schema": _EXPORT_SCHEMA,
             "owner_id": self.owner_id,
@@ -112,6 +111,7 @@ class EvidenceFrameStore:
     """
 
     def __init__(self, session: Session) -> None:
+        """Use the supplied session for canonical frame persistence."""
         self._session = session
 
     def ingest(
@@ -130,7 +130,6 @@ class EvidenceFrameStore:
         Sensitive payloads fail closed in production without the configured
         field-sealing key and are AES-GCM sealed when that key is present.
         """
-
         owner = _validate_identifier(owner_id, "owner_id")
         tenant_scope = _tenant_scope(tenant_id)
         received = _as_utc(received_at or datetime.now(UTC))
@@ -186,7 +185,6 @@ class EvidenceFrameStore:
         tenant_id: str | None = None,
     ) -> StoredEvidenceFrame | None:
         """Return one owned frame; foreign and absent identities both yield ``None``."""
-
         owner = _validate_identifier(owner_id, "owner_id")
         frame_identity = _validate_identifier(frame_id, "frame_id")
         tenant_scope = _tenant_scope(tenant_id)
@@ -213,7 +211,6 @@ class EvidenceFrameStore:
         Scientific ordering remains inside each frame's clock-domain metadata;
         this query never compares ticks from unrelated clocks or epochs.
         """
-
         if not 1 <= limit <= _MAX_QUERY:
             raise ValueError(f"evidence frame limit must be between 1 and {_MAX_QUERY}")
         owner = _validate_identifier(owner_id, "owner_id")
@@ -237,7 +234,6 @@ class EvidenceFrameStore:
 
     def count(self, owner_id: str, *, tenant_id: str | None = None) -> int:
         """Count frames inside one exact owner/tenant boundary."""
-
         owner = _validate_identifier(owner_id, "owner_id")
         tenant_scope = _tenant_scope(tenant_id)
         value = self._session.scalar(
@@ -258,7 +254,6 @@ class EvidenceFrameStore:
         tenant_id: str | None = None,
     ) -> bool:
         """Delete one payload and its idempotency key within the owner boundary."""
-
         owner = _validate_identifier(owner_id, "owner_id")
         frame_identity = _validate_identifier(frame_id, "frame_id")
         tenant_scope = _tenant_scope(tenant_id)
@@ -291,7 +286,6 @@ class EvidenceFrameStore:
         both payloads and idempotency keys are removed so deletion leaves no
         frame-identity digest ledger behind.
         """
-
         if not 1 <= limit <= _MAX_RETENTION_BATCH:
             raise ValueError(f"retention batch limit must be between 1 and {_MAX_RETENTION_BATCH}")
         owner = _validate_identifier(owner_id, "owner_id")
@@ -331,7 +325,6 @@ class EvidenceFrameStore:
         limit: int = _MAX_QUERY,
     ) -> EvidenceExport:
         """Build a portable bounded owner export with a canonical SHA-256."""
-
         if not 1 <= limit <= _MAX_QUERY:
             raise ValueError(f"evidence export limit must be between 1 and {_MAX_QUERY}")
         rows = self.list_frames(

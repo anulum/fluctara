@@ -94,7 +94,6 @@ class CommerceStore(CommerceGrantStore):
         request: OrderCreate,
     ) -> OrderCreated:
         """Create an account, guest, or gift order from an active local SKU."""
-
         if purchaser_user_id is None and request.gift:
             raise CommerceTransitionError("guest gift orders are not supported")
         action = "order.create"
@@ -163,7 +162,6 @@ class CommerceStore(CommerceGrantStore):
         request: PaymentAttemptCreate,
     ) -> OrderView:
         """Open one attempt without contacting or naming a provider."""
-
         action = f"payment-attempt.create:{order_id}"
         with self._lock(merchant_id, order_id):
             replay = self._replay(merchant_id, request.idempotency_key, action, request, OrderView)
@@ -225,7 +223,6 @@ class CommerceStore(CommerceGrantStore):
         request: PaymentEventApply,
     ) -> OrderView:
         """Apply one verified event with duplicate and stale-order protection."""
-
         key = f"provider:{request.event_id}"
         action = f"payment-event:{attempt_id}"
         with self._lock(merchant_id, order_id):
@@ -318,16 +315,34 @@ class CommerceStore(CommerceGrantStore):
         they are, because whether a partial refund ends access has not been decided. The
         same provider event recorded again returns the same view.
 
+        Parameters
+        ----------
+        merchant_id : str
+            Merchant responsible for the original transaction.
+        actor_id : str
+            Account initiating the refund.
+        order_id : str
+            Original order to which the refund applies.
+        request : PartialRefundRecord
+            Request carrying the caller's operation details.
+
+        Returns
+        -------
+        OrderView
+            Order view after applying the partial refund.
+
         Raises
         ------
-        CommerceNotFoundError
-            If the order is unknown.
         CommerceTransitionError
             If the order was never captured, so a refund cannot belong to it yet.
-        CommerceConflictError
-            If the provider event id was already used for another command.
-        """
 
+        Notes
+        -----
+        ``CommerceNotFoundError`` — If the order is unknown.
+
+        ``CommerceConflictError`` — If the provider event id was already used for
+        another command.
+        """
         key = f"provider:{request.event_id}"
         action = f"partial-refund:{order_id}"
         with self._lock(merchant_id, order_id):
@@ -354,7 +369,6 @@ class CommerceStore(CommerceGrantStore):
 
     def claim_order(self, merchant_id: str, user_id: str, request: ClaimOrder) -> OrderView:
         """Consume a digest-only guest or gift claim and bind the account once."""
-
         action = f"order.claim:{request.order_id}"
         replay_input = {"user_id": user_id, "request": request}
         with self._lock(merchant_id, request.order_id):

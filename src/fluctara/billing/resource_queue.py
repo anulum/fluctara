@@ -63,10 +63,9 @@ def canonical_request(request: Mapping[str, Any]) -> bytes:
     bytes
         Compact UTF-8 JSON with sorted keys.
 
-    Raises
-    ------
-    ValueError
-        A value is not finite or not representable as JSON.
+    Notes
+    -----
+    ``ValueError`` — A value is not finite or not representable as JSON.
     """
     return json.dumps(request, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
@@ -84,7 +83,7 @@ class RenderFailure:
     ----------
     status : int
         HTTP status the admitting request would have received, 400..599.
-    detail : str or dict
+    detail : str | dict[str, Any]
         JSON-compatible public detail, at most 16 KiB when serialised. It never
         contains credentials, worker tokens or retained audio.
     """
@@ -124,9 +123,9 @@ class QueueState:
     ----------
     queued : bool
         The operation is reserved and holds a runnable request.
-    ahead : int or None
+    ahead : int | None
         Runnable entries admitted earlier, across all accounts; None unless queued.
-    failure : RenderFailure or None
+    failure : RenderFailure | None
         Recorded public reason for a confirmed failed render, if any.
     """
 
@@ -143,24 +142,29 @@ def _projection(row: sqlite3.Row) -> ResourceOperation:
 
 
 class ResourceQueue:
-    """Hold encrypted render requests for reserved operations in the billing database.
-
-    Parameters
-    ----------
-    path : str
-        File-backed billing SQLite database shared with the resource ledger. A
-        volatile database cannot survive restart and is refused.
-
-    Raises
-    ------
-    ValueError
-        The path is not file-backed.
-    ResourceSchemaError
-        Existing queue custody has an unknown version or shape.
-    """
+    """Hold encrypted render requests for reserved operations in the billing database."""
 
     def __init__(self, path: str) -> None:
-        """Open queue custody and initialise its versioned schema atomically."""
+        """Open queue custody and initialise its versioned schema atomically.
+
+        Parameters
+        ----------
+        path : str
+            File-backed billing SQLite database shared with the resource ledger. A
+            volatile database cannot survive restart and is refused.
+
+        Raises
+        ------
+        BaseException
+            Resource queue initialisation failed.
+        ValueError
+            The path is not file-backed.
+
+        Notes
+        -----
+        ``ResourceSchemaError`` — Existing queue custody has an unknown version or
+        shape.
+        """
         if path == ":memory:":
             raise ValueError("A durable render queue requires file-backed storage")
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -191,7 +195,7 @@ class ResourceQueue:
 
         Returns
         -------
-        callable
+        TransactionCustody
             Pass as ``within`` to ``ResourceLedger.reserve``. A new reservation
             and its sealed request commit together; an existing reserved
             operation without an entry gains one; an existing entry is kept
@@ -248,14 +252,19 @@ class ResourceQueue:
         ----------
         limit : int
             Maximum entries returned after exclusions, 1..1000.
-        exclude : collection of str
+        exclude : Collection[str]
             Operation IDs this process is already dispatching.
 
         Returns
         -------
-        list of QueuedWork
+        list[QueuedWork]
             Reserved operations with stored requests. Reading claims nothing:
             dispatch still requires the ledger's ``start`` transition.
+
+        Raises
+        ------
+        ValueError
+            The page size is outside the interval from 1 to 1000.
         """
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("Queue page size must be between 1 and 1000")
@@ -300,14 +309,18 @@ class ResourceQueue:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             The canonical request exactly as it was admitted.
 
         Raises
         ------
-        PHISealError
-            The key is unset, or the entry is plaintext, malformed, bound to other
-            custody or no longer matches its admitted digest.
+        PHISealCorruption
+            The stored render request lacks the required encryption.
+
+        Notes
+        -----
+        ``PHISealError`` — The key is unset, or the entry is plaintext, malformed, bound
+        to other custody or no longer matches its admitted digest.
         """
         if not isinstance(stored, str) or not stored.startswith("phi1:"):
             raise PHISealCorruption("Queued render request is not encrypted")
@@ -360,6 +373,15 @@ class ResourceQueue:
 
         Record it while the operation is still started, immediately before the
         worker releases it, so no reader observes the release without a reason.
+
+        Parameters
+        ----------
+        owner : str
+            Account whose records may be accessed.
+        operation_id : str
+            Identifier of the queued operation that failed.
+        failure : RenderFailure
+            Render error to associate with the operation.
 
         Returns
         -------
@@ -435,14 +457,20 @@ class ResourceQueue:
 
         Returns
         -------
-        RenderFailure or None
+        RenderFailure | None
             The public reason, or None when no failure was recorded.
 
         Raises
         ------
-        PHISealError
-            The key is unset, or the reason is plaintext, malformed or names
-            another operation.
+        PHISealCorruption
+            The stored failure reason lacks the required encryption.
+        ValueError
+            The failure identity or version does not match.
+
+        Notes
+        -----
+        ``PHISealError`` — The key is unset, or the reason is plaintext, malformed or
+        names another operation.
         """
         if stored is None:
             return None

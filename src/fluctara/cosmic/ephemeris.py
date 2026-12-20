@@ -607,7 +607,7 @@ ENGINE_CHECK_JD = 2461041.5
 
 @cache
 def engine_positions() -> EnginePositions | None:
-    """The engine's approximate model, used only when it reproduces this module exactly.
+    """Return the engine's approximate model, used only when it reproduces this module exactly.
 
     An engine compiled from older sources would otherwise serve different positions without any
     sign. One comparison per process at :data:`ENGINE_CHECK_JD` catches that; a mismatch is
@@ -728,7 +728,7 @@ def _download_spk(path: Path) -> None:
 
 @cache
 def spk_ephemeris() -> SpkEphemeris | None:
-    """The configured SPK ephemeris, opened once per process; ``None`` when unavailable.
+    """Return the configured SPK ephemeris, opened once per process; ``None`` when unavailable.
 
     A missing file is the normal state of a deployment without the ephemeris and is silent.
     A file that exists but cannot be used, or a failed opt-in download, is logged once, because

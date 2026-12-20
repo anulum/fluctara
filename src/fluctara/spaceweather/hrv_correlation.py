@@ -79,6 +79,20 @@ def pearson_with_p(xs: list[float], ys: list[float]) -> tuple[float | None, floa
 
     The p-value tests r against zero with Student's t on ``n - 2`` degrees of freedom.
 
+    Parameters
+    ----------
+    xs : list[float]
+        Observations for the first variable, paired by position.
+    ys : list[float]
+        Observations for the second variable, paired by position.
+
+    Returns
+    -------
+    float | None
+        Pearson correlation or ``None`` when undefined.
+    float | None
+        Two-sided p-value or ``None`` when undefined.
+
     Raises
     ------
     ValueError

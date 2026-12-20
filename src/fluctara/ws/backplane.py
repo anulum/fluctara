@@ -79,19 +79,7 @@ def room_channel(room_id: str, *, base_channel: str = CHANNEL) -> str:
 
 
 class WsBackplane:
-    """Relay WebSocket broadcast envelopes between workers over sharded Redis channels.
-
-    Parameters
-    ----------
-    url:
-        Redis connection URL (``redis://host:port/db``).
-    channel:
-        Base pub/sub channel name shared by every worker of the deployment.
-    reconnect_initial_s:
-        Initial delay in seconds before reconnecting after a dropped pub/sub stream.
-    reconnect_max_s:
-        Maximum backoff delay in seconds during sustained Redis outages.
-    """
+    """Relay WebSocket broadcast envelopes between workers over sharded Redis channels."""
 
     def __init__(
         self,
@@ -101,7 +89,24 @@ class WsBackplane:
         reconnect_initial_s: float = DEFAULT_RECONNECT_INITIAL_S,
         reconnect_max_s: float = DEFAULT_RECONNECT_MAX_S,
     ) -> None:
-        """Validate backoff bounds and initialise disconnected backplane state."""
+        """Validate backoff bounds and initialise disconnected backplane state.
+
+        Parameters
+        ----------
+        url : str
+            Redis connection URL (``redis://host:port/db``).
+        channel : str
+            Base pub/sub channel name shared by every worker of the deployment.
+        reconnect_initial_s : float
+            Initial delay in seconds before reconnecting after a dropped pub/sub stream.
+        reconnect_max_s : float
+            Maximum backoff delay in seconds during sustained Redis outages.
+
+        Raises
+        ------
+        ValueError
+            The reconnect intervals are non-finite or outside the allowed range.
+        """
         if not math.isfinite(reconnect_initial_s) or reconnect_initial_s <= 0.0:
             raise ValueError("reconnect_initial_s must be a positive finite number")
         if not math.isfinite(reconnect_max_s) or reconnect_max_s < reconnect_initial_s:
@@ -391,7 +396,7 @@ def make_lifespan(url: str) -> Any:
 
     Parameters
     ----------
-    url:
+    url : str
         The configured ``FLUCTARA_REDIS_URL``.
 
     Returns

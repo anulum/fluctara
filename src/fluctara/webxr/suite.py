@@ -429,11 +429,10 @@ class WebXRSuite:
             Detached updated source dictionary, or ``None`` when the session or
             source does not exist.
 
-        Raises
-        ------
-        WebXRValidationError
-            If ``updates`` contains an unsupported or immutable key (such as
-            ``source_id``) or an out-of-range/non-finite field value.
+        Notes
+        -----
+        ``WebXRValidationError`` — If ``updates`` contains an unsupported or immutable
+        key (such as ``source_id``) or an out-of-range/non-finite field value.
         """
         s = self._sessions.get(session_id)
         if not s:

@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create frame, idempotency-key and migration-receipt tables."""
-
     op.create_table(
         "evidence_frame_keys",
         sa.Column("key_id", sa.String(length=32), nullable=False),
@@ -102,7 +101,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the frame evidence-store schema."""
-
     op.drop_table("evidence_migrations")
     op.drop_table("evidence_frames")
     op.drop_table("evidence_frame_keys")

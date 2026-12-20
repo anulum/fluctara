@@ -355,11 +355,25 @@ class ResearchSuite:
     ) -> dict[str, Any] | None:
         """Record an adverse event for a participant; ``None`` when unknown.
 
-        Raises
-        ------
-        ValueError
-            If ``severity`` is not an ``AdverseSeverity`` label. There is no default:
-            an omitted or unknown severity is refused rather than recorded as mild.
+        Parameters
+        ----------
+        participant_id : str
+            Participant associated with the adverse event.
+        description : str
+            Human-readable description of the record.
+        severity : str
+            Severity assigned to the adverse event.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Recorded event or ``None`` for an unknown participant.
+
+        Notes
+        -----
+        ``ValueError`` — If ``severity`` is not an ``AdverseSeverity`` label. There is
+        no default: an omitted or unknown severity is refused rather than recorded as
+        mild.
         """
         label = adverse_severity_label(severity)
         p = self._participants.get(participant_id)

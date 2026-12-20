@@ -24,7 +24,7 @@ def register_conformance(sub: argparse._SubParsersAction[argparse.ArgumentParser
 
     Parameters
     ----------
-    sub:
+    sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The top-level command's subparsers.
     """
     conformance = sub.add_parser(
@@ -46,7 +46,7 @@ def register_edge_sync(sub: argparse._SubParsersAction[argparse.ArgumentParser])
 
     Parameters
     ----------
-    sub:
+    sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The top-level command's subparsers.
     """
     edge_sync = sub.add_parser(
@@ -68,13 +68,18 @@ def handle_conformance(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``conformance`` arguments.
 
     Returns
     -------
     int
         ``0`` when the suite passes, ``1`` when it fails or the fixture cannot be read.
+
+    Raises
+    ------
+    ValueError
+        The supplied fixture lacks a conformance suite.
     """
     from fluctara.contracts.conformance import (
         AdapterConformanceSuite,
@@ -116,13 +121,18 @@ def handle_edge_sync(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``edge-sync`` arguments.
 
     Returns
     -------
     int
         ``0`` when the suite passes, ``1`` when it fails or the fixture cannot be read.
+
+    Raises
+    ------
+    ValueError
+        The supplied fixture lacks an edge sync suite.
     """
     from fluctara.contracts.edge_sync import (
         EdgeSyncSuite,

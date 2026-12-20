@@ -122,6 +122,27 @@ class PurchaseAccessService:
         ``object_delivery`` serves purchases held in private object storage, and ``file_delivery``
         serves those held in protected files. ``now`` replaces the UTC clock in tests.
 
+        Parameters
+        ----------
+        db : Session
+            Database session used for persistence.
+        store : CommerceStore
+            Persistence service for the account's records.
+        token_key : bytes
+            Key used to sign or verify access tokens.
+        mail_store : SQLiteMailStore
+            Durable store for outgoing mail contracts.
+        mail_service : MailService
+            Service responsible for delivering purchase notices.
+        access_base_url : str
+            Base URL used to build purchase access links.
+        object_delivery : PrivateObjectDelivery | None
+            Service that grants access to purchased objects.
+        file_delivery : ProtectedFileDelivery | None
+            Service that issues protected file downloads.
+        now : Callable[[], datetime] | None
+            Clock or reference time for the operation.
+
         Raises
         ------
         ValueError
@@ -157,7 +178,6 @@ class PurchaseAccessService:
     @property
     def delivery_configured(self) -> bool:
         """Return whether exactly one protected delivery backend is available."""
-
         return (self._objects is None) != (self._files is None)
 
     def resolve_assets(
@@ -167,7 +187,6 @@ class PurchaseAccessService:
         asset_map: Mapping[str, tuple[str, ...]],
     ) -> tuple[ProgrammeAsset, ...]:
         """Resolve the complete configured delivery set for the immutable order SKU."""
-
         asset_ids = asset_map.get(order.order.sku_id)
         if not asset_ids:
             raise CommerceTransitionError("order SKU has no private delivery asset-set mapping")
@@ -201,7 +220,6 @@ class PurchaseAccessService:
         assets: tuple[ProgrammeAsset, ...],
     ) -> str:
         """Persist encrypted guest custody before contacting the checkout provider."""
-
         if not has_current_contract(request):
             raise CommerceTransitionError("purchase contract versions are not current")
         if created.order.purchaser_user_id is not None or created.claim_token is None:
@@ -275,7 +293,6 @@ class PurchaseAccessService:
 
     def bind_checkout(self, merchant_id: str, purchase_id: str, checkout_id: str) -> None:
         """Bind prepared guest custody to its exact provider checkout once."""
-
         row = self._required_purchase(merchant_id, purchase_id)
         if row.checkout_id not in {None, checkout_id}:
             raise PurchaseAccessConflict("purchase is bound to another checkout")
@@ -286,7 +303,6 @@ class PurchaseAccessService:
 
     def capture_payer(self, merchant_id: str, event: ProviderEvent) -> None:
         """Match and encrypt the signed-event payer before PII-minimised journaling."""
-
         row = self._order_purchase(merchant_id, event.order_id)
         if row is None or event.event_type != "order.paid":
             return
@@ -306,7 +322,6 @@ class PurchaseAccessService:
 
     def activate_paid(self, merchant_id: str, event: ProviderEvent) -> None:
         """Activate one paid guest purchase and queue its replay-stable access link."""
-
         row = self._order_purchase(merchant_id, event.order_id)
         if row is None:
             return
@@ -340,7 +355,6 @@ class PurchaseAccessService:
 
     def revoke_from_refund(self, merchant_id: str, event: ProviderEvent) -> None:
         """Revoke every passwordless bearer after a verified full refund."""
-
         row = self._order_purchase(merchant_id, event.order_id)
         if row is None:
             return
@@ -349,7 +363,6 @@ class PurchaseAccessService:
 
     def recover(self, merchant_id: str, email: str) -> PurchaseRecoveryAccepted:
         """Reissue active links without revealing whether the email has a purchase."""
-
         now = self._utcnow()
         email_digest = self._email_digest(email)
         with self._db.no_autoflush:
@@ -407,7 +420,6 @@ class PurchaseAccessService:
 
     def exchange(self, merchant_id: str, token: str) -> PurchaseSession:
         """Consume one emailed token and issue a short passwordless vault session."""
-
         row = self._row_by_token(merchant_id, "access_token_digest", token)
         now = self._utcnow()
         access_ends = self._require_live_access(row, now)
@@ -425,7 +437,6 @@ class PurchaseAccessService:
 
     def session(self, merchant_id: str, session_token: str) -> PurchaseSession:
         """Read an active passwordless vault session without rotating it."""
-
         row = self._active_session_row(merchant_id, session_token)
         return self._session(row, session_token)
 
@@ -433,7 +444,6 @@ class PurchaseAccessService:
         self, merchant_id: str, session_token: str, asset_id: str
     ) -> PurchaseDownloadAuthorization:
         """Verify purchase, entitlement, object metadata, and issue a bounded GET."""
-
         row = self._active_session_row(merchant_id, session_token)
         now = self._utcnow()
         access_ends = self._require_live_access(row, now)
@@ -478,7 +488,6 @@ class PurchaseAccessService:
         range_header: str | None,
     ) -> ProtectedFileSlice:
         """Authenticate a signed guest ticket and open its exact protected interval."""
-
         if self._files is None:
             raise PurchaseAccessUnavailable("protected file delivery is not configured")
         try:
@@ -511,7 +520,6 @@ class PurchaseAccessService:
 
     def iter_file_bytes(self, item: ProtectedFileSlice) -> Iterator[bytes]:
         """Stream one protected interval without materialising a paid asset."""
-
         if self._files is None:
             raise PurchaseAccessUnavailable("protected file delivery is not configured")
         return self._files.iter_bytes(item)
@@ -524,7 +532,6 @@ class PurchaseAccessService:
         idempotency_key: str,
     ) -> OrderView:
         """Bind the guest order to an authenticated account through its vault session."""
-
         row = self._active_session_row(merchant_id, session_token)
         return self._store.claim_order(
             merchant_id,

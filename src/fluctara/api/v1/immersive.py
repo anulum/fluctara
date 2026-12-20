@@ -161,7 +161,7 @@ def stop_session(session_id: str, user_id: str = Depends(get_current_user_id)) -
 
 @router.get("/sessions")
 def list_sessions(limit: ListLimit = 20, user_id: str = Depends(get_current_user_id)) -> Any:
-    """The caller's immersive sessions, newest first, up to ``limit`` (1–200)."""
+    """Return the caller's immersive sessions, newest first, up to ``limit`` (1–200)."""
     with _session_lock:
         owned = {sid for sid, owner in _session_owner.items() if owner == user_id}
         return {"sessions": _get_inmem().list_sessions(limit, owner_ids=owned)}

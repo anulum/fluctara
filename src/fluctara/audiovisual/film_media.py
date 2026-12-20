@@ -42,7 +42,6 @@ class FilmRenderError(RuntimeError):
 
 def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
     """Return a comfortable-level, dual-mono procedural PCM soundtrack."""
-
     if sample_rate != 48_000:
         raise FilmRenderError("channel film audio must remain at 48 kHz")
     samples = int(round(profile.duration_s * sample_rate))
@@ -61,7 +60,6 @@ def soundtrack_wav(profile: FilmProfile, sample_rate: int = 48_000) -> bytes:
 
 def _run(command: list[str], *, input_bytes: bytes | None = None) -> None:
     """Execute a media subprocess and translate failures into FilmRenderError."""
-
     try:
         subprocess.run(command, input=input_bytes, check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError) as exc:
@@ -104,7 +102,6 @@ def encode_base_visual(profile: FilmProfile, destination: Path, ffmpeg: str) -> 
         If the encoder cannot start, stops reading frames early, or exits
         with a non-zero status.
     """
-
     command = [
         ffmpeg,
         "-hide_banner",
@@ -164,7 +161,6 @@ def mux_master(
     capture: Path | None,
 ) -> None:
     """Combine the lossless visual, audio and optional real app capture."""
-
     command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(base_video)]
     capture_index: int | None = None
     if capture is not None:
@@ -215,7 +211,6 @@ def mux_master(
 
 def encode_platform_derivative(master: Path, destination: Path, ffmpeg: str = "ffmpeg") -> None:
     """Encode a progressive BT.709 H.264/AAC fast-start upload derivative."""
-
     _run(
         [
             ffmpeg,
@@ -262,7 +257,6 @@ def write_png(
     ffmpeg: str,
 ) -> None:
     """Write one labelled RGB frame as a lossless PNG."""
-
     font = escape_drawtext(str(FONT_PATH))
     text = escape_drawtext(title)
     status = escape_drawtext(profile.status_label)
@@ -315,8 +309,9 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
     ----------
     video : Path
         Encoded video file to decode into downscaled RGB24 screening frames.
-    ffmpeg : str, default="ffmpeg"
+    ffmpeg : str
         Executable name or path used to decode the video into raw RGB24 frames.
+        Defaults to ``"ffmpeg"``.
 
     Returns
     -------
@@ -330,7 +325,6 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
         If the decoder cannot start, emits a partial frame, exits with a
         non-zero status, or yields zero frames.
     """
-
     command = [
         ffmpeg,
         "-hide_banner",
@@ -414,14 +408,12 @@ def scan_visual_envelope(video: Path, ffmpeg: str = "ffmpeg") -> VisualEnvelope:
 
 def enforce_visual_envelope(envelope: VisualEnvelope) -> None:
     """Fail closed when a measured derivative exceeds the channel envelope."""
-
     if not envelope.passed:
         raise FilmRenderError("film derivative exceeds the declared visual envelope")
 
 
 def probe_media(path: Path, ffprobe: str = "ffprobe") -> dict[str, object]:
     """Return ffprobe JSON for one exact master or derivative."""
-
     try:
         result = subprocess.run(
             [

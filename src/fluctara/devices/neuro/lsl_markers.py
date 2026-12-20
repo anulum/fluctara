@@ -147,19 +147,7 @@ def _sample_to_event_fields(sample: list[Any]) -> dict[str, TypedValue]:
 
 
 class LslMarkersAdapter:
-    """Resolve an irregular LSL ``Markers`` stream and emit canonical :class:`EventFrame` records.
-
-    Parameters
-    ----------
-    stream_type : str
-        LSL stream ``type`` to resolve (default ``"Markers"``).
-    name : str or None
-        Optional exact stream ``name`` filter.
-    resolve_timeout : float
-        Seconds to wait for a matching LSL stream in :meth:`connect`.
-    time_correction_interval_s : float
-        Seconds between periodic ``inlet.time_correction()`` refreshes.
-    """
+    """Resolve irregular LSL ``Markers`` stream and emit canonical :class:`EventFrame` records."""
 
     def __init__(
         self,
@@ -169,7 +157,24 @@ class LslMarkersAdapter:
         resolve_timeout: float = _DEFAULT_RESOLVE_TIMEOUT_S,
         time_correction_interval_s: float = _DEFAULT_TIME_CORRECTION_INTERVAL_S,
     ) -> None:
-        """Configure irregular marker inlet parameters without resolving yet."""
+        """Configure irregular marker inlet parameters without resolving yet.
+
+        Parameters
+        ----------
+        stream_type : str
+            LSL stream ``type`` to resolve (default ``"Markers"``).
+        name : str | None
+            Optional exact stream ``name`` filter.
+        resolve_timeout : float
+            Seconds to wait for a matching LSL stream in :meth:`connect`.
+        time_correction_interval_s : float
+            Seconds between periodic ``inlet.time_correction()`` refreshes.
+
+        Raises
+        ------
+        ValueError
+            The time correction interval is not finite and positive.
+        """
         if not (math.isfinite(time_correction_interval_s) and time_correction_interval_s > 0):
             raise ValueError(
                 "time_correction_interval_s must be a positive, finite number of seconds"

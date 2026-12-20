@@ -79,7 +79,7 @@ class CoachSessionStore(PersistentEngineMixin):
         self._store("session", session.session_id, self._encode(session), user_id=session.user_id)
 
     def load(self, session_id: str, owner: str) -> CoachSession | None:
-        """The owner's persisted conversation, or ``None`` if absent/foreign-owned."""
+        """Return the owner's persisted conversation, or ``None`` if absent/foreign-owned."""
         data = self._load_owned("session", session_id, owner)
         if data is None:
             return None

@@ -103,7 +103,6 @@ class Pairing:
     @property
     def renderable(self) -> bool:
         """Whether the rate can be drawn without beating against the frames."""
-
         return self.lands_on_frame_grid and self.frames_per_cycle >= MINIMUM_FRAMES_PER_CYCLE
 
 
@@ -114,7 +113,6 @@ def alignment_for_phase_error(rate_hz: float, degrees: float = PHASE_ERROR_TARGE
     which broadcast per-stage practice already meets; at forty it is about two,
     which nothing in a consumer playback chain guarantees.
     """
-
     if rate_hz <= 0:
         raise PairingError("a rate is positive")
     if not 0 < degrees < 360:
@@ -130,7 +128,6 @@ def frames_per_cycle(rate_hz: float | Fraction, frame_rate_hz: int) -> Fraction:
     thirds of sixty is 6.666… frames per cycle exactly, and 6.666667 is not.
     Rates that must stay exact are therefore carried as fractions.
     """
-
     if rate_hz <= 0:
         raise PairingError("a rate is positive")
     if frame_rate_hz not in PERMITTED_FRAME_RATES:
@@ -146,7 +143,6 @@ def renderable_rates(frame_rate_hz: int, low_hz: float, high_hz: float) -> tuple
     drifts against the frame boundaries and shows as a slow wobble in timing and
     amplitude, which is itself an unintended low-frequency modulation.
     """
-
     if low_hz <= 0 or high_hz < low_hz:
         raise PairingError("a rate range runs upward from something positive")
     rates = []
@@ -162,7 +158,6 @@ def nearest_renderable_rate(target_hz: float, frame_rate_hz: int) -> Fraction:
 
     Returned as a fraction, because the whole point is that it is exact.
     """
-
     candidates = renderable_rates(frame_rate_hz, target_hz / 4.0, target_hz * 4.0)
     if not candidates:
         raise PairingError(f"no rate near {target_hz} Hz lands on a {frame_rate_hz} Hz grid")
@@ -176,7 +171,6 @@ def plan(
     frame_rate_hz: int = 60,
 ) -> Pairing:
     """Describe a pairing, including what it does and does not support saying."""
-
     if beat_hz <= 0:
         raise PairingError("a session is driven by a positive beat")
     per_cycle = frames_per_cycle(visual_rate_hz, frame_rate_hz)

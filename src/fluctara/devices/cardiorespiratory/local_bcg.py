@@ -221,11 +221,10 @@ def validate_local_bcg_url(url: str) -> str:
     str
         Validated URL string.
 
-    Raises
-    ------
-    ValueError
-        When scheme is not ``http``/``https``, port is invalid, or host is not a
-        loopback or private LAN IP address.
+    Notes
+    -----
+    ``ValueError`` — When scheme is not ``http``/``https``, port is invalid, or host
+    is not a loopback or private LAN IP address.
     """
     stripped, _scheme, _port, _host, _target = _parse_local_bcg_url(url)
     return stripped

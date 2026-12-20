@@ -80,17 +80,22 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id, title : str
+        study_id : str
             Study identifier and agreement title.
-        parties : list of str
+        title : str
+            Study identifier and agreement title.
+        parties : list[str]
             Participant identifiers. Activity records the first party or, for
             an empty list, the system actor.
-        data_types : list of str or None, optional
+        data_types : list[str] | None
             Data categories covered by the agreement.
-        purpose : str, optional
+            Optional.
+        purpose : str
             Declared purpose of the agreement.
-        expires_at : str or None, optional
+            Optional.
+        expires_at : str | None
             Expiry metadata to keep with the agreement.
+            Optional.
 
         Returns
         -------
@@ -111,7 +116,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             Agreement fields, or None if the identifier is absent.
         """
         return self._agreements.get_dsa(dsa_id)
@@ -121,12 +126,13 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id : str or None, optional
+        study_id : str | None
             Restrict results to this study when supplied and nonempty.
+            Optional.
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Agreement snapshots for the selected studies.
         """
         return self._agreements.list_dsas(study_id)
@@ -141,7 +147,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        DataSharingAgreement or None
+        DataSharingAgreement | None
             The stored active agreement, or None for an absent agreement or a
             status outside draft and pending review.
         """
@@ -152,12 +158,14 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        dsa_id, actor : str
+        dsa_id : str
+            Agreement identifier and activity actor. The actor defaults to system.
+        actor : str
             Agreement identifier and activity actor. The actor defaults to system.
 
         Returns
         -------
-        DataSharingAgreement or None
+        DataSharingAgreement | None
             The stored revoked agreement, or None if absent or already revoked.
         """
         return self._agreements.revoke_dsa(dsa_id, actor)
@@ -169,12 +177,16 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        dsa_id, requester, justification : str
+        dsa_id : str
+            Agreement identifier, requesting actor and reason for the request.
+        requester : str
+            Agreement identifier, requesting actor and reason for the request.
+        justification : str
             Agreement identifier, requesting actor and reason for the request.
 
         Returns
         -------
-        AccessRequest or None
+        AccessRequest | None
             The new pending request, or None if the agreement is absent.
         """
         return self._access.request_access(dsa_id, requester, justification)
@@ -190,12 +202,17 @@ class ResearchCollabSuite:
             Access request identifier.
         approved : bool
             Select approval when true and denial when false.
-        reviewer, note : str, optional
+        reviewer : str
             Recorded reviewer and explanation. The reviewer defaults to admin.
+            Optional.
+        note : str
+            Recorded reviewer and explanation. The reviewer defaults to admin.
+            Optional.
+            Optional.
 
         Returns
         -------
-        AccessRequest or None
+        AccessRequest | None
             The updated request, or None for a missing or previously decided request.
         """
         return self._access.review_access(request_id, approved, reviewer, note)
@@ -205,12 +222,13 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        dsa_id : str or None, optional
+        dsa_id : str | None
             Restrict results to this agreement when supplied and nonempty.
+            Optional.
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Matching access request snapshots.
         """
         return self._access.list_access_requests(dsa_id)
@@ -222,10 +240,15 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id, author, body : str
+        study_id : str
             Study identifier, recorded author and message text.
-        parent_id : str or None, optional
+        author : str
+            Study identifier, recorded author and message text.
+        body : str
+            Study identifier, recorded author and message text.
+        parent_id : str | None
             Supplied parent identifier for a reply.
+            Optional.
 
         Returns
         -------
@@ -244,7 +267,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Comment snapshots. A study with no comments yields an empty list.
         """
         return self._comments.list_comments(study_id)
@@ -254,12 +277,14 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id, parent_id : str
+        study_id : str
+            Study identifier and identifier of the thread's root comment.
+        parent_id : str
             Study identifier and identifier of the thread's root comment.
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Matching comment snapshots in insertion order, including the root
             when present.
         """
@@ -278,15 +303,24 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        dataset_id, version_tag : str
+        dataset_id : str
             Dataset identifier and the caller's version tag.
-        record_count, size_bytes : int, optional
+        version_tag : str
+            Dataset identifier and the caller's version tag.
+        record_count : int
             Declared record count and size in bytes.
-        content_hash : str, optional
+            Optional.
+        size_bytes : int
+            Declared record count and size in bytes.
+            Optional.
+            Optional.
+        content_hash : str
             Stored digest when nonempty. An empty value uses the SHA-256 digest
             of the dataset ID, tag and generated version ID joined by colons.
-        published_by : str, optional
+            Optional.
+        published_by : str
             Actor recorded with the version and activity.
+            Optional.
 
         Returns
         -------
@@ -307,7 +341,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Version snapshots for the dataset.
         """
         return self._datasets.list_dataset_versions(dataset_id)
@@ -317,12 +351,14 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        dataset_id, version_tag : str
+        dataset_id : str
+            Dataset identifier and exact version tag.
+        version_tag : str
             Dataset identifier and exact version tag.
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             The matching version snapshot, or None if absent.
         """
         return self._datasets.get_dataset_version(dataset_id, version_tag)
@@ -334,10 +370,17 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id, name, institution, pi_name : str
+        study_id : str
             Study identifier, site name, institution and principal investigator.
-        target_enrollment : int, optional
+        name : str
+            Study identifier, site name, institution and principal investigator.
+        institution : str
+            Study identifier, site name, institution and principal investigator.
+        pi_name : str
+            Study identifier, site name, institution and principal investigator.
+        target_enrollment : int
             Planned number of participants. Defaults to zero.
+            Optional.
 
         Returns
         -------
@@ -351,12 +394,14 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        site_id, status : str
+        site_id : str
+            Site identifier and new status label.
+        status : str
             Site identifier and new status label.
 
         Returns
         -------
-        SiteCoordination or None
+        SiteCoordination | None
             The updated site, or None if the site is absent.
         """
         return self._sites.update_site_status(site_id, status)
@@ -373,7 +418,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        SiteCoordination or None
+        SiteCoordination | None
             The updated site, or None if the site is absent.
         """
         return self._sites.update_enrollment(site_id, count)
@@ -383,12 +428,13 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id : str or None, optional
+        study_id : str | None
             Restrict results to this study when supplied and nonempty.
+            Optional.
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Snapshot of each matching site.
         """
         return self._sites.list_sites(study_id)
@@ -403,7 +449,7 @@ class ResearchCollabSuite:
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             Site fields, or None if the identifier is absent.
         """
         return self._sites.get_site(site_id)
@@ -415,15 +461,17 @@ class ResearchCollabSuite:
 
         Parameters
         ----------
-        study_id : str or None, optional
+        study_id : str | None
             Filter by study before taking the window when supplied and nonempty.
-        limit : int, optional
+            Optional.
+        limit : int
             Number of trailing entries to keep. Zero keeps all matching entries.
             A negative value drops its absolute count from the start.
+            Optional.
 
         Returns
         -------
-        list of dict
+        list[dict[str, Any]]
             Activity snapshots in the selected window.
         """
         return self._feed.get_activity_feed(study_id, limit)

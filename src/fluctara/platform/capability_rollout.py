@@ -25,11 +25,11 @@ class CapabilityRollout:
     ----------
     policy_version : str
         Active decision version, selected by server settings and effective time.
-    rights_version : str
+    rights_version : Literal['legacy-rights.v1']
         Grandfathered economic baseline; unchanged for all existing users.
-    mode : str
+    mode : Literal['baseline', 'current']
         Explicit baseline rollback or current-policy activation setting.
-    effective_at : str or None
+    effective_at : str | None
         Aware UTC activation boundary; absent for an unscheduled baseline.
     """
 
@@ -44,7 +44,7 @@ def resolve_rollout(settings: Mapping[str, str], now: datetime) -> CapabilityRol
 
     Parameters
     ----------
-    settings : mapping of str to str
+    settings : Mapping[str, str]
         Server environment. Current mode requires an aware ISO effective time.
     now : datetime
         Aware server clock; never a caller-supplied query value.

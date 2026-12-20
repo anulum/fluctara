@@ -22,7 +22,6 @@ def measure_interchannel_beat(
     right: npt.NDArray[np.float64],
 ) -> float:
     """Recover the beat from unwrapped analytic inter-channel phase."""
-
     if left.shape != right.shape or left.size < 48_000 * 3:
         raise ProgrammeVideoAudioError(
             "beat measurement needs equal stereo channels at least three seconds long"

@@ -167,10 +167,10 @@ def resolve_billing_tier(user_id: str) -> str:
         ``"free"``, ``"premium"``, ``"pro"`` or ``"enterprise"``; a tier without a quota
         entry counts as ``"free"``.
 
-    Raises
-    ------
-    BillingProviderError
-        Billing cannot resolve the account safely; the caller keeps the default tier.
+    Notes
+    -----
+    ``BillingProviderError`` — Billing cannot resolve the account safely; the caller
+    keeps the default tier.
     """
     from fluctara.api.v1.billing import billing_engine
 

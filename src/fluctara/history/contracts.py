@@ -86,7 +86,6 @@ class HistoryAnnotationCreate(StrictModel):
     @classmethod
     def normalise_summary(cls, value: str) -> str:
         """Reject whitespace-only observations and normalise outer whitespace."""
-
         normalised = value.strip()
         if not normalised:
             raise ValueError("summary cannot be blank")
@@ -95,7 +94,6 @@ class HistoryAnnotationCreate(StrictModel):
     @model_validator(mode="after")
     def validate_kind_fields(self) -> Self:
         """Keep outcome values and adverse severity on their matching kinds."""
-
         if (self.outcome_value is not None or self.outcome_unit is not None) and (
             self.kind is not HistoryAnnotationKind.OUTCOME
         ):
@@ -251,7 +249,6 @@ class HistorySyncOperation(StrictModel):
     @model_validator(mode="after")
     def validate_payload(self) -> Self:
         """Require an annotation payload only for annotation operations."""
-
         if (self.action is HistorySyncAction.ADD_ANNOTATION) != (self.annotation is not None):
             raise ValueError("annotation payload must match add_annotation action")
         return self
@@ -269,7 +266,6 @@ class HistorySyncRequest(StrictModel):
         cls, value: tuple[HistorySyncOperation, ...]
     ) -> tuple[HistorySyncOperation, ...]:
         """Reject ambiguous duplicate operation identifiers in one batch."""
-
         ids = tuple(item.operation_id for item in value)
         if len(ids) != len(set(ids)):
             raise ValueError("operation_id values must be unique")

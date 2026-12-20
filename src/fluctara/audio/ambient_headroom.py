@@ -191,14 +191,14 @@ def fade_curve_table(curve: AudibleCurve, *, outgoing: bool) -> list[float]:
 
     Parameters
     ----------
-    curve : {'linear', 'logarithmic', 'raised-cosine'}
+    curve : AudibleCurve
         Actual audible curve; callers map authored hold through ``audible_curve``.
     outgoing : bool
         True for the complementary outgoing boundary, False for fade-in.
 
     Returns
     -------
-    list of float
+    list[float]
         Sixty-five float32-rounded gains represented as Python floats, sampled
         from zero to one inclusive for linear Web Audio interpolation.
     """
@@ -218,7 +218,7 @@ def audible_curve(curve: TransitionCurve) -> AudibleCurve:
 
     Parameters
     ----------
-    curve:
+    curve : TransitionCurve
         The curve the scene was authored with.
 
     Returns
@@ -256,9 +256,9 @@ def scenes_are_correlated(
 
     Parameters
     ----------
-    outgoing : BinauralBody or IsochronicBody or SolfeggioBody or NoiseBody
+    outgoing : BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody
         The scene fading out across the boundary.
-    incoming : BinauralBody or IsochronicBody or SolfeggioBody or NoiseBody
+    incoming : BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody
         The scene fading in across the boundary.
 
     Returns
@@ -288,8 +288,9 @@ def boundary_curve(curve: TransitionCurve, *, correlated: bool = False) -> Audib
     ----------
     curve : TransitionCurve
         The curve the incoming scene was authored with.
-    correlated : bool, default False
+    correlated : bool
         Whether the outgoing and incoming scenes are phase-correlated.
+        Defaults to ``False``.
 
     Returns
     -------
@@ -424,7 +425,7 @@ def carrier_worst_case_peak(carrier: AmbientCarrier) -> CarrierPeak:
 
     Parameters
     ----------
-    carrier:
+    carrier : AmbientCarrier
         The declared carrier schedule.
 
     Returns
@@ -476,12 +477,12 @@ def unqualifiable_scenes(carrier: AmbientCarrier) -> tuple[int, ...]:
 
     Parameters
     ----------
-    carrier:
+    carrier : AmbientCarrier
         The declared carrier schedule.
 
     Returns
     -------
-    tuple of int
+    tuple[int, ...]
         Positions in ``carrier.scenes`` whose body has no probe.
     """
     return tuple(
@@ -500,7 +501,7 @@ def bed_headroom_linear(carrier: AmbientCarrier) -> float:
 
     Parameters
     ----------
-    carrier:
+    carrier : AmbientCarrier
         The declared carrier schedule.
 
     Returns
@@ -519,12 +520,12 @@ def max_admissible_bed_gain_db(carrier: AmbientCarrier) -> float | None:
 
     Parameters
     ----------
-    carrier:
+    carrier : AmbientCarrier
         The declared carrier schedule.
 
     Returns
     -------
-    float or None
+    float | None
         Ceiling in decibels, or ``None`` when no bed fits.
     """
     headroom = bed_headroom_linear(carrier)
@@ -569,11 +570,11 @@ def admit_bed(
 
     Parameters
     ----------
-    carrier:
+    carrier : AmbientCarrier
         The declared carrier schedule.
-    requested_gain_db:
+    requested_gain_db : float
         Level the plan asks for, in decibels of attenuation.
-    min_gain_db:
+    min_gain_db : float
         Quietest level the configuration language can express.
 
     Returns
@@ -677,19 +678,19 @@ def solve_bed_carrier_balance(
 
     Parameters
     ----------
-    carrier_peak_linear:
+    carrier_peak_linear : float
         Declared carrier peak amplitude in ``(0, 1]``.
-    bed_reference_rms_linear:
+    bed_reference_rms_linear : float
         Source reference RMS in linear units (for example ``0.02`` for granular libraries).
-    bed_crest_db:
+    bed_crest_db : float
         Published source crest factor in decibels, in ``[0, 60]``.
-    requested_ratio_db:
+    requested_ratio_db : float
         Target bed-to-carrier RMS balance in ``[-60, 0]`` dB (default ``-13.0``).
-    carrier_crest_linear:
+    carrier_crest_linear : float
         Carrier peak-to-RMS ratio (``>= 1.0``, default ``sqrt(2)`` for sinusoidal carriers).
-    peak_sum_ceiling_linear:
+    peak_sum_ceiling_linear : float
         Summed peak ceiling in ``(0, 1]`` (default ``PEAK_SUM_CEILING_LINEAR``).
-    policy:
+    policy : CarrierBalancePolicy
         ``"derive_carrier_scale"`` attenuates the carrier (never above unity) to hold
         the exact requested ratio; ``"fixed_carrier"`` holds carrier gain at 0 dB and
         clamps the achieved bed ratio to fit the remaining headroom.

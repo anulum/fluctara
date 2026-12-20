@@ -70,7 +70,6 @@ def create_programme(
     store: Store,
 ) -> Programme:
     """Create one stable identity in the operator's owner scope."""
-
     try:
         return store.create_programme(operator_id, operator_id, request)
     except ProgrammeConflictError as exc:
@@ -80,35 +79,30 @@ def create_programme(
 @router.get("", response_model=list[Programme])
 def list_programmes(user_id: UserId, store: Store) -> list[Programme]:
     """List the authenticated owner's stable programme identities."""
-
     return list(store.list_programmes(user_id))
 
 
 @router.get("/export", response_model=ProgrammeCatalogueExport)
 def export_catalogue(user_id: UserId, store: Store) -> ProgrammeCatalogueExport:
     """Export all local catalogue history and its deterministic digest."""
-
     return store.export_catalogue(user_id)
 
 
 @router.get("/audit", response_model=list[ProgrammeAuditEvent])
 def list_audit(user_id: UserId, store: Store) -> list[ProgrammeAuditEvent]:
     """Read the authenticated owner's hash-chained mutation trail."""
-
     return list(store.list_audit(user_id))
 
 
 @router.get("/assets", response_model=list[ProgrammeAsset])
 def list_all_assets(user_id: UserId, store: Store) -> list[ProgrammeAsset]:
     """List all immutable assets in the authenticated owner scope."""
-
     return list(store.list_assets(user_id))
 
 
 @router.get("/skus", response_model=list[ProgrammeSku])
 def list_all_skus(user_id: UserId, store: Store) -> list[ProgrammeSku]:
     """List local-only SKU metadata without provider assertions."""
-
     return list(store.list_skus(user_id))
 
 
@@ -119,7 +113,6 @@ def create_collection(
     store: Store,
 ) -> ProgrammeCollection:
     """Create a stable collection with an empty first revision."""
-
     try:
         return store.create_collection(operator_id, operator_id, request)
     except ProgrammeConflictError as exc:
@@ -129,7 +122,6 @@ def create_collection(
 @router.get("/collections", response_model=list[ProgrammeCollection])
 def list_collections(user_id: UserId, store: Store) -> list[ProgrammeCollection]:
     """List latest collection membership revisions."""
-
     return list(store.list_collections(user_id))
 
 
@@ -140,7 +132,6 @@ def get_collection(
     store: Store,
 ) -> ProgrammeCollection:
     """Read one owner-scoped collection revision."""
-
     try:
         return store.get_collection(user_id, collection_id)
     except ProgrammeNotFoundError as exc:
@@ -155,7 +146,6 @@ def replace_collection_members(
     store: Store,
 ) -> ProgrammeCollection:
     """Append an ordered exact-version membership snapshot."""
-
     try:
         return store.replace_collection_members(
             operator_id,
@@ -174,7 +164,6 @@ def replace_collection_members(
 @router.get("/{programme_id}", response_model=Programme)
 def get_programme(programme_id: str, user_id: UserId, store: Store) -> Programme:
     """Read one stable owner-scoped programme identity."""
-
     try:
         return store.get_programme(user_id, programme_id)
     except ProgrammeNotFoundError as exc:
@@ -189,7 +178,6 @@ def create_version(
     store: Store,
 ) -> ProgrammeVersion:
     """Append immutable version content in draft state."""
-
     try:
         return store.create_version(operator_id, operator_id, programme_id, request)
     except (ProgrammeConflictError, ProgrammeNotFoundError) as exc:
@@ -203,7 +191,6 @@ def list_versions(
     store: Store,
 ) -> list[ProgrammeVersion]:
     """List all immutable versions, including retired history."""
-
     try:
         return list(store.list_versions(user_id, programme_id))
     except ProgrammeNotFoundError as exc:
@@ -218,7 +205,6 @@ def get_version(
     store: Store,
 ) -> ProgrammeVersion:
     """Read immutable version content and its latest state."""
-
     try:
         return store.get_version(user_id, programme_id, version)
     except ProgrammeNotFoundError as exc:
@@ -237,7 +223,6 @@ def transition_version(
     store: Store,
 ) -> ProgrammeVersion:
     """Append a validated lifecycle state."""
-
     try:
         return store.transition_version(
             operator_id,
@@ -262,7 +247,6 @@ def add_asset(
     store: Store,
 ) -> ProgrammeAsset:
     """Attach an immutable digest-addressed technical object."""
-
     try:
         return store.add_asset(operator_id, operator_id, programme_id, request)
     except (
@@ -280,7 +264,6 @@ def list_assets(
     store: Store,
 ) -> list[ProgrammeAsset]:
     """List one programme's immutable technical objects."""
-
     try:
         return list(store.list_assets(user_id, programme_id))
     except ProgrammeNotFoundError as exc:
@@ -295,7 +278,6 @@ def add_sku(
     store: Store,
 ) -> ProgrammeSku:
     """Create local-only SKU metadata without any provider write."""
-
     try:
         return store.add_sku(operator_id, operator_id, programme_id, request)
     except (ProgrammeConflictError, ProgrammeNotFoundError) as exc:
@@ -309,7 +291,6 @@ def list_skus(
     store: Store,
 ) -> list[ProgrammeSku]:
     """List one programme's local-only SKU metadata."""
-
     try:
         return list(store.list_skus(user_id, programme_id))
     except ProgrammeNotFoundError as exc:

@@ -364,16 +364,21 @@ class ORMSleepStore(PersistentEngineMixin):
             Deterministic audible cue identifier from :class:`TmrCueId`.
         learning_label : str
             Daytime study or skill topic paired with ``cue_id``.
-        mode : str, default "gated_eeg"
+        mode : str
             ``"gated_eeg"`` (default) or ``"open_loop"``.
-        open_loop_opt_in : bool, default False
+            Defaults to ``"gated_eeg"``.
+        open_loop_opt_in : bool
             Explicit opt-in required for open-loop cueing.
-        open_loop_warning_acknowledged : bool, default False
+            Defaults to ``False``.
+        open_loop_warning_acknowledged : bool
             Explicit acknowledgement of the sleep-disturbance warning.
-        bounds : TmrSafetyBounds | None, optional
+            Defaults to ``False``.
+        bounds : TmrSafetyBounds | None
             Acoustic cap specification validated fail-closed.
-        owner : str | None, optional
+            Optional.
+        owner : str | None
             Authenticated account identifier owning this plan.
+            Optional.
 
         Returns
         -------

@@ -5,9 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — CGM Reports
-"""Continuous-glucose monitoring report endpoints. Single
-responsibility: CGM reading summary, hourly profile, CSV export and the
-glucose-based protocol adaptation rule.
+"""Continuous glucose monitoring reports.
+
+Continuous-glucose monitoring report endpoints. Single responsibility: CGM reading
+summary, hourly profile, CSV export and the glucose-based protocol adaptation rule.
 
 Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
 Engine (`fluctara.devices.metabolic.cgm_reports`) imports lazily

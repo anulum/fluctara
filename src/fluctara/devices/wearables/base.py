@@ -59,9 +59,9 @@ class WearableAdapter:
 
         Parameters
         ----------
-        data:
+        data : bytes
             The raw Heart Rate Measurement characteristic value.
-        extra:
+        **extra : Any
             Fields to add to every payload, such as a device's own coherence reading.
         """
         if self._callback is None:

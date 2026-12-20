@@ -55,7 +55,6 @@ def run_recovery_drill(
     now: datetime | None = None,
 ) -> RecoveryReport:
     """Run one isolated restore and return a redacted reconciliation report."""
-
     started_at = _utc(now or datetime.now(UTC))
     started_monotonic = time.monotonic_ns()
     if os.environ.get(plan.primary_key_env) is not None:
@@ -142,7 +141,6 @@ def run_recovery_drill(
 
 def rollback_recovery_drill(drill_root: Path) -> None:
     """Remove only a marker-owned isolated drill directory."""
-
     root = drill_root.expanduser().resolve()
     marker = root / DRILL_MARKER
     if root == Path(root.anchor) or not marker.is_file() or marker.is_symlink():

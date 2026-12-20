@@ -104,18 +104,18 @@ def validate_tcbo(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open :class:`EdfReader` over an EEG recording.
-    n_channels:
+    n_channels : int
         Channels fused into the phase vector (capped at the file's channel count).
-    window_size:
+    window_size : int
         Observer window; ``p_h1`` is computed once at least this many phase vectors
         have been pushed.
-    hop:
+    hop : int | None
         Samples between successive ``compute`` calls; defaults to ``window_size``.
-    max_samples:
+    max_samples : int | None
         Cap on samples read (``None`` = the whole recording).
-    observer:
+    observer : TcboObserver | None
         Injected observer; defaults to the Rust-backed one.
 
     Returns
@@ -124,10 +124,13 @@ def validate_tcbo(
 
     Raises
     ------
-    RuntimeError
-        If the default (Rust) observer is requested but the engine is not built.
     ValueError
         If fewer than ``window_size`` samples are available.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the default (Rust) observer is requested but the engine is
+    not built.
     """
     n = min(n_channels, reader.n_signals)
     total = reader.n_samples(0)

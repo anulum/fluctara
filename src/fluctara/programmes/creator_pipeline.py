@@ -127,7 +127,6 @@ class IntakeFile(FrozenModel):
     @classmethod
     def safe_relative_path(cls, value: str) -> str:
         """Reject absolute, traversing, or non-normalized paths."""
-
         path = PurePosixPath(value)
         if (
             path.is_absolute()
@@ -140,7 +139,6 @@ class IntakeFile(FrozenModel):
     @model_validator(mode="after")
     def source_asset_link(self) -> Self:
         """Require an asset link only for source bytes."""
-
         if (self.kind is IntakeFileKind.SOURCE_ASSET) != (self.asset_id is not None):
             raise ValueError("only source_asset files require asset_id")
         return self
@@ -160,20 +158,17 @@ class SourceRights(FrozenModel):
     @classmethod
     def ordered_values(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Require deterministic set ordering."""
-
         return _ordered(values, getattr(info, "field_name", "values"))
 
     @field_validator("expires_at")
     @classmethod
     def aware_expiry(cls, value: datetime) -> datetime:
         """Normalize rights expiry to UTC."""
-
         return _aware(value, "expires_at")
 
     @model_validator(mode="after")
     def commercial_use(self) -> Self:
         """Require the bounded use needed for a commercial programme candidate."""
-
         if "commercial_programme" not in self.permitted_uses:
             raise ValueError("source rights must permit commercial_programme")
         return self
@@ -215,13 +210,11 @@ class CreatorSubmissionV1(FrozenModel):
     @classmethod
     def aware_submission(cls, value: datetime) -> datetime:
         """Normalize the submission time to UTC."""
-
         return _aware(value, "submitted_at")
 
     @model_validator(mode="after")
     def verify_submission(self, info: ValidationInfo) -> Self:
         """Verify ordering, identity separation, shares, and self-hash."""
-
         ordered_keys = (
             (tuple(item.file_id for item in self.files), "files"),
             (tuple(item.source_id for item in self.source_rights), "source_rights"),
@@ -282,13 +275,11 @@ class CreatorReviewV1(FrozenModel):
     @classmethod
     def aware_review(cls, value: datetime) -> datetime:
         """Normalize the review time to UTC."""
-
         return _aware(value, "reviewed_at")
 
     @model_validator(mode="after")
     def verify_review(self, info: ValidationInfo) -> Self:
         """Require rejection reasons and authenticate the record."""
-
         if (self.decision is ReviewDecision.REJECT) != (self.reason is not None):
             raise ValueError("only rejected reviews require a reason")
         sealing = isinstance(info.context, dict) and info.context.get("sealing") is True
@@ -335,13 +326,11 @@ class CreatorPipelineReceiptV1(FrozenModel):
     @classmethod
     def aware_recorded(cls, value: datetime) -> datetime:
         """Normalize the receipt time to UTC."""
-
         return _aware(value, "recorded_at")
 
     @model_validator(mode="after")
     def verify_receipt(self) -> Self:
         """Verify lifecycle shape, review roles, and receipt self-hash."""
-
         if self.rights_review.role is not ReviewRole.RIGHTS:
             raise ValueError("rights_review must have the rights role")
         if self.programme_review.role is not ReviewRole.PROGRAMME:
@@ -386,7 +375,6 @@ class RoyaltyReconciliationV1(FrozenModel):
     @model_validator(mode="after")
     def verify_reconciliation(self) -> Self:
         """Verify conservation, ordering, and self-hash."""
-
         payees = tuple(item.payee_id for item in self.allocations)
         if tuple(sorted(set(payees))) != payees:
             raise ValueError("allocations must be unique and ascending by payee_id")
@@ -399,7 +387,6 @@ class RoyaltyReconciliationV1(FrozenModel):
 
 def seal_creator_submission(value: dict[str, Any]) -> CreatorSubmissionV1:
     """Validate and self-hash one creator submission."""
-
     payload = dict(value)
     payload.setdefault("schema", CREATOR_PIPELINE_SCHEMA)
     payload.setdefault("record_type", "creator_submission")
@@ -412,7 +399,6 @@ def seal_creator_submission(value: dict[str, Any]) -> CreatorSubmissionV1:
 
 def seal_creator_review(value: dict[str, Any]) -> CreatorReviewV1:
     """Validate and self-hash one independent review."""
-
     payload = dict(value)
     payload.setdefault("schema", CREATOR_PIPELINE_SCHEMA)
     payload.setdefault("record_type", "creator_review")
@@ -609,7 +595,6 @@ def review_creator_submission(
     previous_receipt: CreatorPipelineReceiptV1 | None = None,
 ) -> CreatorPipelineReceiptV1:
     """Verify real intake/candidate boundaries and issue one immutable local receipt."""
-
     _verify_reviews(submission, rights_review, programme_review)
     latest_review = max(rights_review.reviewed_at, programme_review.reviewed_at)
     normalized_recorded = _aware(recorded_at, "recorded_at")
@@ -674,7 +659,6 @@ def withdraw_creator_submission(
     reason: str,
 ) -> CreatorPipelineReceiptV1:
     """Append a local withdrawal without deleting or publishing prior evidence."""
-
     if previous_receipt.status is CreatorCandidateStatus.WITHDRAWN:
         raise CreatorPipelineViolation("a withdrawn intake cannot be withdrawn again")
     if actor_id in {
@@ -717,7 +701,6 @@ def reconcile_royalties(
     royalty_pool_minor: int,
 ) -> RoyaltyReconciliationV1:
     """Allocate an owner-supplied pool exactly, without executing a payment."""
-
     if receipt.status is CreatorCandidateStatus.CORRECTION_REQUIRED:
         raise CreatorPipelineViolation("correction-required intake cannot enter reconciliation")
     if royalty_pool_minor < 0 or royalty_pool_minor > 10**15:
@@ -760,7 +743,6 @@ def reconcile_royalties(
 
 def write_creator_receipt(path: Path, receipt: CreatorPipelineReceiptV1) -> None:
     """Atomically write one new receipt without replacing an existing path."""
-
     if path.exists() or path.is_symlink():
         raise CreatorPipelineViolation("receipt destination already exists")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -784,7 +766,6 @@ def write_creator_receipt(path: Path, receipt: CreatorPipelineReceiptV1) -> None
 
 def load_creator_submission(path: Path) -> CreatorSubmissionV1:
     """Load and verify one closed creator submission JSON object."""
-
     try:
         return CreatorSubmissionV1.model_validate_json(path.read_bytes())
     except (OSError, ValueError) as exc:
@@ -793,7 +774,6 @@ def load_creator_submission(path: Path) -> CreatorSubmissionV1:
 
 def load_creator_review(path: Path) -> CreatorReviewV1:
     """Load and verify one closed creator review JSON object."""
-
     try:
         return CreatorReviewV1.model_validate_json(path.read_bytes())
     except (OSError, ValueError) as exc:
@@ -802,7 +782,6 @@ def load_creator_review(path: Path) -> CreatorReviewV1:
 
 def load_creator_receipt(path: Path) -> CreatorPipelineReceiptV1:
     """Load and verify one closed creator pipeline receipt JSON object."""
-
     try:
         return CreatorPipelineReceiptV1.model_validate_json(path.read_bytes())
     except (OSError, ValueError) as exc:
@@ -811,7 +790,6 @@ def load_creator_receipt(path: Path) -> CreatorPipelineReceiptV1:
 
 def canonical_creator_pipeline_json(value: BaseModel) -> str:
     """Return canonical UTF-8 JSON for any validated pipeline record."""
-
     return _canonical_bytes(value).decode()
 
 

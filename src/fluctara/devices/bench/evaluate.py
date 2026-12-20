@@ -82,15 +82,19 @@ def evaluate_capture(
         The sealed capture.
     info : DeviceInfo
         The catalogue entry of the captured device.
-    replay : ReplayResult or None
+    replay : ReplayResult | None
         The capture's replay; ``None`` when no replay exists for its path yet.
-    receipt : AdapterConformanceReceipt or None
+    receipt : AdapterConformanceReceipt | None
         The replay's conformance receipt; given exactly when ``replay`` is.
-    record_id, operator_id, evaluator_version : str
+    record_id : str
+        Record identity and provenance.
+    operator_id : str
+        Record identity and provenance.
+    evaluator_version : str
         Record identity and provenance.
     evaluated_at_utc_us : int
         Evaluation time in UTC microseconds since the Unix epoch.
-    limitations : sequence of str
+    limitations : Sequence[str]
         Stated limitations, at least one.
 
     Returns

@@ -323,8 +323,10 @@ def correlation_reading(
     lag: Annotated[float, Query(ge=-MAX_LAG, le=MAX_LAG, allow_inf_nan=False)] = 0.0,
     unit: Annotated[LagUnit, Query()] = "seconds",
 ) -> CorrelationReadingModel:
-    """A correlation coefficient between two signals described in words; positive lag means
-    ``signal_a`` leads."""
+    """Describe the correlation between two signals.
+
+    A positive lag means that ``signal_a`` leads.
+    """
     reading = read_correlation(signal_a, signal_b, r, lag, unit)
     return CorrelationReadingModel(
         strength=reading.strength.value,

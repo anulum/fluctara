@@ -11,7 +11,8 @@ Computes Pearson correlation matrix, lagged cross-correlations, and generates
 human-readable insights from signal co-occurrence patterns.
 
 Rust path: py_pearson_r (correlation coefficient),
-py_lagged_correlation (cross-correlation at multiple lags)."""
+py_lagged_correlation (cross-correlation at multiple lags).
+"""
 
 from __future__ import annotations
 

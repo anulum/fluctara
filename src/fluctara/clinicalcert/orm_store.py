@@ -152,11 +152,24 @@ class ORMCertificationStore(PersistentEngineMixin):
     ) -> dict[str, Any] | None:
         """Record an adverse event for a trial and atomically increment its counter.
 
-        Raises
-        ------
-        ValueError
-            If ``data["severity"]`` is missing or not an ``AdverseSeverity`` label;
-            nothing is stored and the counter is unchanged.
+        Parameters
+        ----------
+        trial_id : str
+            Trial associated with the adverse event.
+        data : dict[str, Any]
+            Fields supplied for the record.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Recorded event or ``None`` if the trial was not found.
+
+        Notes
+        -----
+        ``ValueError`` — If ``data["severity"]`` is missing or not an
+        ``AdverseSeverity`` label; nothing is stored and the counter is unchanged.
         """
         label = adverse_severity_label(data.get("severity"))
         if self.get_trial(trial_id, user_id=user_id) is None:

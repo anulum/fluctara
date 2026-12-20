@@ -100,7 +100,7 @@ def scene_peak(body: BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody) 
 
     Parameters
     ----------
-    body:
+    body : BinauralBody | IsochronicBody | SolfeggioBody | NoiseBody
         The scene body to bound.
 
     Returns

@@ -134,8 +134,9 @@ INVALID_RR_ERROR = "RR intervals must be finite positive milliseconds"
 
 
 def valid_rr_chunk(values: object) -> list[float] | None:
-    """The RR intervals (milliseconds) a client sent, or ``None`` unless every entry is a
-    finite positive number.
+    """Return the client's validated RR intervals in milliseconds.
+
+    Return ``None`` unless all entries are finite positive numbers.
 
     A refused chunk never enters a window, so one malformed value cannot void the next
     minute of scores or break the window's time axis.
@@ -266,8 +267,11 @@ class BreathPacer:
         self._test_rr: dict[str, deque[float]] = {}
 
     def _session_visible_to(self, session_id: str, owner: str | None) -> bool:
-        """An owner-scoped call sees a session only if it recorded the same
-        owner; an unscoped call (``owner is None``) sees every session."""
+        """Check whether the session is visible to this caller.
+
+        An unscoped caller (``owner is None``) can see every session. Otherwise the
+        recorded owner must match.
+        """
         if owner is None:
             return True
         return self._session_owner.get(session_id) == owner
@@ -316,7 +320,7 @@ class BreathPacer:
         return session
 
     def get_phase(self, session_id: str, owner: str | None = None) -> dict[str, Any]:
-        """Current breath phase and progress within phase."""
+        """Return current breath phase and progress within phase."""
         s = self._sessions.get(session_id)
         if not s or not s.is_active or not self._session_visible_to(session_id, owner):
             return {"phase": "idle", "progress": 0.0}

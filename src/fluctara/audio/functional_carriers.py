@@ -668,6 +668,7 @@ class AcousticDoseTracker:
         *,
         use_native: bool = True,
     ) -> None:
+        """Prepare the weighting filter and cumulative sound exposure state."""
         if not 8_000 <= sample_rate_hz <= 192_000:
             raise ValueError("sample_rate_hz must lie in 8000..=192000")
         if not math.isfinite(reference_spl_dba) or not 60.0 <= reference_spl_dba <= 120.0:
@@ -1205,41 +1206,49 @@ def generate_tonnetz_harmony_bed(
 
     Parameters
     ----------
-    sample_rate_hz
+    sample_rate_hz : int
         Audio sample rate in Hz (``44100``, ``48000``, ``88200``, ``96000``, or ``192000`` when
         mastering is enabled).
-    num_samples
+    num_samples : int
         Number of stereo frames to render (``1..=MAX_FUNCTIONAL_SAMPLES``).
-    tuning
+    tuning : TuningName
         Claim-governed tuning anchor profile name.
-    anchor_hz
+    anchor_hz : float | None
         Optional explicit tonic frequency in Hz (defaults to the chosen tuning's default root).
-    beat_hz
+    beat_hz : float
         Entrainment beat or AM frequency in Hz (``0.0..=45.0``).
-    entrainment_mode
+    entrainment_mode : Literal['binaural_dichotic', 'amplitude_modulated', 'hybrid']
         ``"binaural_dichotic"``, ``"amplitude_modulated"``, or ``"hybrid"``.
-    am_depth
+    am_depth : float
         Amplitude-modulation depth in ``[0.0, 0.85]``.
-    chord_duration_s
+    chord_duration_s : float
         Hold duration per chord in seconds (``0.5..=120.0``).
-    transition_s
+    transition_s : float
         Voice-leading glide duration in seconds (``0.05..=chord_duration_s``).
-    harmonic_warmth
+    harmonic_warmth : float
         Warm overtone richness in ``[0.0, 1.0]``.
-    gain
+    gain : float
         Pre-mastering nominal linear gain in ``[0.01, 0.8]``.
-    seed
+    seed : int
         Deterministic 64-bit seed controlling procedural ``P/L/R/N/S`` progression.
-    master_lufs
+    master_lufs : float | None
         Optional ITU-R BS.1770-5 integrated loudness target in LUFS (pass ``None`` for raw PCM).
-    ceiling_dbtp
+    ceiling_dbtp : float
         True-peak ceiling in dBTP when ``master_lufs`` is set.
 
     Returns
     -------
-    tuple[NDArray[float32], NDArray[float32], dict[str, Any]]
-        ``(left, right, metadata)`` including final Tonnetz snapshot, governance record, and
-        mastering telemetry when enabled.
+    npt.NDArray[np.float32]
+        Left harmony channel.
+    npt.NDArray[np.float32]
+        Right harmony channel.
+    dict[str, Any]
+        Final Tonnetz snapshot, governance record and optional mastering telemetry.
+
+    Raises
+    ------
+    ValueError
+        The tuning profile or harmony parameters are invalid.
     """
     profile = TUNING_PROFILES.get(tuning)
     if profile is None:

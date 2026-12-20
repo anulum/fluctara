@@ -34,7 +34,6 @@ def programme_video_identity(
     source_sha256s: dict[str, str],
 ) -> str:
     """Return the deterministic identity of the audiovisual render inputs."""
-
     return canonical_digest(
         {
             "plan": asdict(plan),
@@ -59,7 +58,6 @@ def video_entry(
     visual_envelope: VisualEnvelope,
 ) -> dict[str, object]:
     """Return the canonical manifest entry for one verified MP4."""
-
     if not video.is_file() or video.is_symlink():
         raise ProgrammeVideoManifestError("a programme video must be an ordinary file")
     if not visual_envelope.passed:
@@ -99,7 +97,6 @@ def render_video_manifest(
     safety_report_sha256: str,
 ) -> str:
     """Return stable JSON bytes for the complete paid-video catalogue."""
-
     payload = {
         "schema_id": PROGRAMME_VIDEO_SCHEMA,
         "release_date": release_date,
@@ -127,7 +124,6 @@ def _list(value: object, field: str) -> list[object]:
 
 def verify_video_manifest(path: Path, release_dir: Path) -> dict[str, object]:
     """Verify schema, unique offers, containment, size and SHA-256 of every MP4."""
-
     if not path.is_file():
         raise ProgrammeVideoManifestError("programme video manifest does not exist")
     try:

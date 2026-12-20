@@ -49,8 +49,10 @@ class _TemplateSessions(Protocol):
 
 
 def _template_sessions(db: Session = Depends(get_db)) -> _TemplateSessions:
-    """Store-backed template-session lifecycle for this request (persistence
-    import deferred so importing the route does not pull in the DB layer)."""
+    """Load the template session store lazily for this request.
+
+    Defer the database import until the first request that needs this store.
+    """
     from fluctara.protocols.template_persistence import PersistedTemplateSessions
 
     return PersistedTemplateSessions(db)

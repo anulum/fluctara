@@ -432,6 +432,7 @@ class CGPRealtimeProvider:
     )
 
     def __init__(self) -> None:
+        """Initialise the realtime data source for cosmic modulation."""
         self.calculator = SkyfieldCalculator()
         self.space_weather = SpaceWeatherCollector()
         self.aspect_calc = RealtimeAspectCalculator()
@@ -572,7 +573,7 @@ _provider_instance: CGPRealtimeProvider | None = None
 
 
 def get_cgp_provider() -> CGPRealtimeProvider:
-    """The process-wide realtime provider, created on first use."""
+    """Return the process-wide realtime provider, created on first use."""
     global _provider_instance
     if _provider_instance is None:
         _provider_instance = CGPRealtimeProvider()
@@ -580,10 +581,10 @@ def get_cgp_provider() -> CGPRealtimeProvider:
 
 
 async def get_current_cgp_data() -> dict[str, Any]:
-    """The current realtime snapshot as a JSON-ready dictionary."""
+    """Return the current realtime snapshot as a JSON-ready dictionary."""
     return (await get_cgp_provider().get_realtime_data()).to_dict()
 
 
 async def get_cgp_modulation() -> dict[str, Any]:
-    """The current speculative modulation parameters."""
+    """Return the current speculative modulation parameters."""
     return await get_cgp_provider().get_cgp_modulation_params()

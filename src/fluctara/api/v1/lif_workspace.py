@@ -49,6 +49,13 @@ def get_lif_workspace(
 ) -> dict[str, object]:
     """Load the caller's saved controls with a lossless decimal seed.
 
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
+
     Returns
     -------
     dict[str, object]
@@ -80,6 +87,10 @@ def save_lif_workspace(
     ----------
     preferences : LIFWorkspacePreferences
         Complete finite controls; the body cannot name an account.
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
 
     Returns
     -------

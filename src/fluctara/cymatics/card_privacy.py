@@ -69,9 +69,9 @@ def scan_private_fields(value: Any, path: str = "$") -> list[str]:
 
     Parameters
     ----------
-    value
+    value : Any
         Arbitrary JSON-compatible mapping, sequence, or scalar value.
-    path
+    path : str
         Current JSON path prefix for violation diagnostics.
 
     Returns

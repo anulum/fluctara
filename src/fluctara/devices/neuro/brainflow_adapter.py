@@ -181,14 +181,14 @@ class SourcedRowUnit:
         Canonical measure identifier of the rows.
     unit_ucum : str
         UCUM unit the primary source states.
-    not_reported : float or None
+    not_reported : float | None
         Value the driver writes before the device first reports, or ``None`` if every
         sample is a reading.
     source : str
         The primary sources, as file and lines, for the unit and the starting value.
     kind : str
         :data:`LIBRARY_CODE` or :data:`VENDOR_STATEMENT`.
-    claim : str or None
+    claim : str | None
         The vendor's words for a :data:`VENDOR_STATEMENT`, verbatim and under 15 words.
     """
 
@@ -280,10 +280,10 @@ class UnitCitation:
         :data:`LIBRARY_CODE` or :data:`VENDOR_STATEMENT`.
     source : str
         Repository, commit and file:line, or the vendor document's URL.
-    claim : str or None
+    claim : str | None
         The vendor's words for a :data:`VENDOR_STATEMENT`: only the cells needed, verbatim and
         under 15 words, joined by ``" | "``.
-    not_reported : float or None
+    not_reported : float | None
         A value the driver writes when it has no reading, marked ``not_reported`` on the
         frame; ``None`` if every sample is a reading.
     """
@@ -526,6 +526,11 @@ class BrainFlowPlayback:
     file ``DataFilter.write_file`` wrote in that preset's row layout of the recorded board.
     BrainFlow replays the default preset from its ``file`` parameter, so preset ``0`` is
     required. Only the presets given are streamed.
+
+    Attributes
+    ----------
+    files : Mapping[int, Path]
+        Recording files supplied to the playback board.
 
     Raises
     ------
@@ -846,6 +851,24 @@ def describe_brainflow_presets(
     recordings for). An explicit ``exg_montage`` keeps its named presets when the
     descriptor admits the requested assignments.
 
+    Parameters
+    ----------
+    board_id : int
+        BrainFlow board identifier used to resolve channel metadata.
+    fallback_rate_hz : float
+        Sampling rate in hertz when board metadata is unavailable.
+    presets : Collection[int] | None
+        Board presets available for channel discovery.
+    installed_version : str | None
+        BrainFlow version associated with the board metadata.
+    exg_montage : BrainFlowExgMontage | None
+        Electrode layout for the board's EXG channels.
+
+    Returns
+    -------
+    list[BrainFlowPresetLayout]
+        Channel layouts for each available board preset.
+
     Raises
     ------
     ValueError
@@ -909,20 +932,20 @@ class BrainFlowAdapter:
 
         Parameters
         ----------
-        device_info
+        device_info : DeviceInfo
             Catalogue entry describing the BrainFlow board.
-        poll_interval_s
+        poll_interval_s : float | None
             Optional explicit poll interval in seconds within
             ``[MIN_POLL_INTERVAL_S, MAX_POLL_INTERVAL_S]`` (``4–250 ms``). When
             omitted, the interval adapts to the board's sampling rate (``6 ms`` at
             ``>= 250 Hz``).
-        playback
+        playback : BrainFlowPlayback | None
             Optional recording of this board to replay through BrainFlow's playback board
             instead of opening the board. Its frames are marked simulated.
-        installed_version
+        installed_version : str | None
             The BrainFlow release to check the audited units against; by default the
             installed one (:data:`INSTALLED_BRAINFLOW_VERSION`).
-        exg_montage
+        exg_montage : BrainFlowExgMontage | None
             Optional assignments for shared ExG channels on this connection.
 
         Raises
@@ -1025,6 +1048,13 @@ class BrainFlowAdapter:
         A replay (``playback``) opens BrainFlow's playback board with this board as its
         ``master_board`` instead, under the same guards.
 
+        Parameters
+        ----------
+        serial_port : str | None
+            Serial interface to use for the board connection.
+        mac_address : str | None
+            Hardware address used to select the board.
+
         Raises
         ------
         DeviceNotIntegratedError
@@ -1124,14 +1154,14 @@ class BrainFlowAdapter:
 
         Parameters
         ----------
-        callback:
+        callback : FrameSink
             Receives every frame.
-        on_lost:
+        on_lost : LossSink | None
             Called once, with the loss reason, when the board's transport fails while
             streaming. It runs on the polling thread after the adapter has marked itself
             disconnected. A failure that races a deliberate stop is still reported,
             because the transport did fail.
-        on_chunk:
+        on_chunk : ChunkSink | None
             Optional bench recorder hook. Receives the preset label, the raw BrainFlow
             block and its host arrival time for every block a frame is built from,
             just before that frame reaches ``callback``.
@@ -1140,10 +1170,15 @@ class BrainFlowAdapter:
         ------
         RuntimeError
             If called before a successful :meth:`connect`.
-        BrainFlowError, OSError
-            If the board's transport fails as the stream starts. The adapter is then lost
-            (:attr:`lost_reason` is ``"transport_error"``); ``on_lost`` is not called,
-            because the caller learns of the loss from the exception.
+        _TRANSPORT_ERRORS
+            Propagate a board or operating system error when starting the stream.
+
+        Notes
+        -----
+        ``BrainFlowError, OSError`` — If the board's transport fails as the stream
+        starts. The adapter is then lost (:attr:`lost_reason` is ``"transport_error"``);
+        ``on_lost`` is not called, because the caller learns of the loss from the
+        exception.
         """
         if not self._connected or self._board is None:
             raise RuntimeError("Not connected")
@@ -1247,12 +1282,12 @@ class BrainFlowAdapter:
 
         Parameters
         ----------
-        state
+        state : _PresetStreamState
             A preset stream of this adapter, from the live session or from
             :meth:`replay_streams`; its frame sequence advances by one.
-        data
+        data : Any
             BrainFlow board block, rows by samples, with at least the preset's rows.
-        arrival_ns
+        arrival_ns : int
             Host monotonic receive time of the block in nanoseconds.
 
         Returns
@@ -1282,7 +1317,7 @@ class BrainFlowAdapter:
 
         Returns
         -------
-        list
+        list[_PresetStreamState]
             One stream per preset, each with its frame sequence at zero.
         """
         return [self._make_preset_state(layout) for layout in self._resolve_layouts()]
@@ -1360,6 +1395,11 @@ class BrainFlowAdapter:
         """Resolve dynamic BrainFlow multi-modal presets, falling back to catalogue EEG rows.
 
         A replay keeps only the presets it has recordings for.
+
+        Returns
+        -------
+        list[BrainFlowPresetLayout]
+            Resolved board layouts used for acquisition.
 
         Raises
         ------

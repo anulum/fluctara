@@ -49,11 +49,11 @@ class SecurityNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose password was changed.
-        event_id:
+        event_id : str
             Stable domain event identifier used for outbox idempotency.
-        reason:
+        reason : str
             Machine-readable reason, for example ``"password_reset"``.
 
         Returns
@@ -91,9 +91,9 @@ class SecurityNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose MFA requirement was enabled.
-        event_id:
+        event_id : str
             Stable transition identifier used for outbox idempotency.
 
         Returns
@@ -118,9 +118,9 @@ class SecurityNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose MFA requirement was disabled.
-        event_id:
+        event_id : str
             Stable transition identifier used for outbox idempotency.
 
         Returns
@@ -145,9 +145,9 @@ class SecurityNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose MFA recovery codes were replaced.
-        event_id:
+        event_id : str
             Stable transition identifier used for outbox idempotency.
 
         Returns
@@ -213,11 +213,11 @@ class SecurityNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account that received a new authenticated session.
-        event_id:
+        event_id : str
             Stable login event identifier used for outbox idempotency.
-        mfa_satisfied:
+        mfa_satisfied : bool
             Whether the issued session followed successful MFA verification.
 
         Returns

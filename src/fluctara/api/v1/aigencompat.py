@@ -232,6 +232,24 @@ def _create_blueprint(
 ) -> dict[str, Any]:
     """Lay the goal's stages over ``duration_sec`` and store the blueprint for ``user_id``.
 
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    goal : SessionGoal
+        Session objective used to select or evaluate a protocol.
+    duration_sec : int
+        Total seconds to distribute across the stages.
+    context : dict[str, Any]
+        Session context excluding biometric readings.
+    template_id : str | None
+        Optional template from which the blueprint was derived.
+
+    Returns
+    -------
+    dict[str, Any]
+        Stored blueprint with the scheduled stages and their durations.
+
     Raises
     ------
     HTTPException

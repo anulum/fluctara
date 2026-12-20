@@ -24,20 +24,22 @@ def chladni_grid(resolution: int, m: int, n: int, frequency: float) -> list[floa
     ----------
     resolution : int
         Grid width from 8 to 256; rows are y and columns are x.
-    m, n : int
+    m : int
+        Cosine mode numbers from 1 to 20.
+    n : int
         Cosine mode numbers from 1 to 20.
     frequency : float
         Finite annotation from 0 to 20000, independent of the modal field.
 
     Returns
     -------
-    list of float
+    list[float]
         Row-major normalised modal difference; equal modes remain zero.
 
-    Raises
-    ------
-    pydantic.ValidationError
-        If finite, integer or allocation bounds are violated.
+    Notes
+    -----
+    ``pydantic.ValidationError`` — If finite, integer or allocation bounds are
+    violated.
     """
     req = ChladniRequest(resolution=resolution, m=m, n=n, frequency=frequency)
     axis = np.linspace(0.0, 1.0, req.resolution)
@@ -64,14 +66,13 @@ def faraday_grid(resolution: int, frequency: float, damping: float) -> list[floa
 
     Returns
     -------
-    list of float
+    list[float]
         Inclusive polar field J0(2*pi*frequency*10*r/343)*cos(3*theta)
         multiplied by exp(-damping*r). This is not measured fluid motion.
 
-    Raises
-    ------
-    pydantic.ValidationError
-        If finite or allocation bounds are violated.
+    Notes
+    -----
+    ``pydantic.ValidationError`` — If finite or allocation bounds are violated.
     """
     req = FaradayRequest(
         resolution=resolution, frequency=frequency, viscosity=damping, amplitude=1.0
@@ -91,7 +92,9 @@ def lissajous_points(
 
     Parameters
     ----------
-    freq_x, freq_y : float
+    freq_x : float
+        Positive cycles per parameter turn, at most 20000.
+    freq_y : float
         Positive cycles per parameter turn, at most 20000.
     phase : float
         Finite x phase in radians within +/-1000000.
@@ -100,13 +103,13 @@ def lissajous_points(
 
     Returns
     -------
-    list of tuple of float
+    list[tuple[float, float]]
         Bounded (x,y) pairs, x=sin(freq_x*t+phase), y=sin(freq_y*t).
 
-    Raises
-    ------
-    pydantic.ValidationError
-        If finite, frequency, phase or point-count bounds are violated.
+    Notes
+    -----
+    ``pydantic.ValidationError`` — If finite, frequency, phase or point-count bounds
+    are violated.
     """
     req = LissajousRequest(freq_x=freq_x, freq_y=freq_y, phase=phase, n_points=n_points)
     parameter = np.linspace(0.0, 2.0 * np.pi, req.n_points)

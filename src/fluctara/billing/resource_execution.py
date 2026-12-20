@@ -171,7 +171,7 @@ def execute_resource(
         Server-derived policy and account-bound canonical render identity.
     now : int
         Server UTC epoch seconds for new admission.
-    render : callable
+    render : Render
         Generator returning content and media type. It must not persist external
         assets or perform irreversible side effects itself. Failure before its
         content is exhausted confirms this callback produced no retained asset.
@@ -183,12 +183,18 @@ def execute_resource(
 
     Raises
     ------
+    PHISealKeyUnset
+        The key required to encrypt resource results is missing.
     ResourcePending
         An earlier worker owns an unresolved operation; do not automatically retry dispatch.
-    ResourceConflict
-        Admission conflicts or the original operation was explicitly released.
-    PHISealError
-        Encryption or retained content cannot be verified; no replacement render occurs.
+
+    Notes
+    -----
+    ``ResourceConflict`` — Admission conflicts or the original operation was
+    explicitly released.
+
+    ``PHISealError`` — Encryption or retained content cannot be verified; no
+    replacement render occurs.
     """
     if not phi_seal_enabled():
         raise PHISealKeyUnset("Resource execution requires encrypted result custody")
@@ -236,15 +242,17 @@ def render_started(
 
     Parameters
     ----------
-    ledger, results : ResourceLedger, ResourceResults
+    ledger : ResourceLedger
+        Application-owned admission and encrypted custody stores.
+    results : ResourceResults
         Application-owned admission and encrypted custody stores.
     operation : ResourceOperation
         Operation whose ``start`` transition returned ``worker`` to this caller.
     worker : str
         Private settlement token; the caller must still hold its shared kernel guard.
-    render : callable
+    render : Render
         Generator; failure before its content is exhausted confirms no retained asset.
-    before_release : callable or None
+    before_release : Callable[[Exception], None] | None
         Receives a confirmed failure immediately before its reservation is
         released, so an observer never sees the release without its reason.
         Its own errors are suppressed and never prevent the release.

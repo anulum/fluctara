@@ -381,6 +381,18 @@ class BiorhythmCalculator:
     def forecast(cls, birth_date: date, days_ahead: int = 7) -> list[dict[str, Any]]:
         """Generate a bounded biorhythm forecast for ``1..365`` days starting today.
 
+        Parameters
+        ----------
+        birth_date : date
+            Date of birth from which cycle phases are calculated.
+        days_ahead : int
+            Number of daily values to generate, including today.
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Daily cycle values and dates starting today.
+
         Raises
         ------
         ValueError

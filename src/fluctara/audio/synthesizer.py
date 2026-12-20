@@ -818,14 +818,16 @@ class AudioSynthesizer:
         ----------
         params : GenerativeParams
             Server-selected model path and latent dimension.
-        carrier_hz, beat_hz : float
+        carrier_hz : float
+            Conditioning inputs forwarded to the native model adapter.
+        beat_hz : float
             Conditioning inputs forwarded to the native model adapter.
         duration_s : float
             Required duration in seconds at this synthesizer's sample rate.
 
         Returns
         -------
-        numpy.ndarray
+        npt.NDArray[np.float32]
             Finite mono float32 samples of exactly the requested duration.
 
         Raises
@@ -1017,28 +1019,39 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        carrier_channels:
+        carrier_channels : list[npt.NDArray[np.floating[Any]]]
             Planar finite float arrays of equal length.
-        params:
+        params : EnvironmentalMixParams
             Environmental mix configuration whose source declares granular parameters
             (and optionally ``bed_to_carrier_ratio_db``).
-        library_manifest_json:
+        library_manifest_json : str
             Canonical UTF-8 JSON manifest of the verified current grain library.
-        library_samples:
+        library_samples : npt.NDArray[np.floating[Any]]
             Mono float32 samples of the verified current grain library.
-        previous_library_manifest_json:
+        previous_library_manifest_json : str | None
             Optional UTF-8 JSON manifest for a distinct crossfade previous library.
-        previous_library_samples:
+        previous_library_samples : npt.NDArray[np.floating[Any]] | None
             Optional mono float32 samples for a distinct crossfade previous library.
-        ultrasonic_bed_guard:
+        ultrasonic_bed_guard : bool
             When True, applies the linear-phase ultrasonic low-pass bed guard.
-        sample_budget:
+        sample_budget : int
             Maximum total planar carrier samples accepted at the Python boundary.
 
         Returns
         -------
-        tuple of (list of ndarray, list of ndarray, dict)
-            Composite channels, routed environmental channels, and parsed receipt.
+        list[npt.NDArray[np.float32]]
+            Composite audio channels.
+        list[npt.NDArray[np.float32]]
+            Routed environmental channels.
+        dict[str, Any]
+            Parsed mixing receipt.
+
+        Raises
+        ------
+        RuntimeError
+            The native granular mixer is unavailable.
+        ValueError
+            The sample budget or input buffers fail validation.
         """
         if type(sample_budget) is not int or not 1 <= sample_budget <= 3_840_000:
             raise ValueError("sample_budget must be an integer in 1..=3,840,000")
@@ -1214,8 +1227,10 @@ class AudioSynthesizer:
 
         Returns
         -------
-        tuple of (numpy.ndarray, numpy.ndarray)
-            Identical left and right float32 stereo channels.
+        npt.NDArray[np.float32]
+            Left monaural samples.
+        npt.NDArray[np.float32]
+            Right samples identical to the left.
         """
         n = self._num_samples(duration_s)
         if _HAS_RUST:
@@ -1248,15 +1263,24 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        left, right : numpy.ndarray
+        left : npt.NDArray[np.floating[Any]]
+            Equal-length 1-D stereo PCM arrays.
+        right : npt.NDArray[np.floating[Any]]
             Equal-length 1-D stereo PCM arrays.
         params : SpatialAmParams
             Modulation frequency, depth, and interaural envelope phase offset.
 
         Returns
         -------
-        tuple of (numpy.ndarray, numpy.ndarray)
-            Modulated stereo float32 arrays.
+        npt.NDArray[np.float32]
+            Modulated left channel.
+        npt.NDArray[np.float32]
+            Modulated right channel.
+
+        Raises
+        ------
+        ValueError
+            The channels are not equal-length one-dimensional buffers.
         """
         l_arr = np.asarray(left, dtype=np.float32)
         r_arr = np.asarray(right, dtype=np.float32)
@@ -1297,15 +1321,24 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        left, right : numpy.ndarray
+        left : npt.NDArray[np.floating[Any]]
+            Equal-length 1-D stereo PCM arrays.
+        right : npt.NDArray[np.floating[Any]]
             Equal-length 1-D stereo PCM arrays.
         params : VirtualBassParams
             Virtual-bass enable, Linkwitz-Riley crossover, upper bound, and mix settings.
 
         Returns
         -------
-        tuple of (numpy.ndarray, numpy.ndarray)
-            Processed stereo float32 arrays (bit-identical pass-through when disabled).
+        npt.NDArray[np.float32]
+            Processed left channel, unchanged when disabled.
+        npt.NDArray[np.float32]
+            Processed right channel, unchanged when disabled.
+
+        Raises
+        ------
+        ValueError
+            The channels are not equal-length one-dimensional buffers.
         """
         l_arr = np.asarray(left, dtype=np.float32)
         r_arr = np.asarray(right, dtype=np.float32)
@@ -1340,19 +1373,31 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        left, right : numpy.ndarray
+        left : npt.NDArray[np.floating[Any]]
             Equal-length 1-D stereo PCM arrays.
-        ceiling_dbtp : float, default -1.0
+        right : npt.NDArray[np.floating[Any]]
+            Equal-length 1-D stereo PCM arrays.
+        ceiling_dbtp : float
             Maximum allowed true-peak ceiling in dBTP.
-        lookahead_ms : float, default 5.0
+            Defaults to ``-1.0``.
+        lookahead_ms : float
             Lookahead attack window in milliseconds.
-        release_ms : float, default 50.0
+            Defaults to ``5.0``.
+        release_ms : float
             Exponential release time constant in milliseconds.
+            Defaults to ``50.0``.
 
         Returns
         -------
-        tuple of (numpy.ndarray, numpy.ndarray)
-            Phase-aligned stereo float32 arrays bounded to ``<= ceiling_dbtp``.
+        npt.NDArray[np.float32]
+            Phase-aligned left samples bounded by the ceiling.
+        npt.NDArray[np.float32]
+            Phase-aligned right samples bounded by the ceiling.
+
+        Raises
+        ------
+        ValueError
+            The channels are not equal-length one-dimensional buffers.
         """
         l_arr = np.asarray(left, dtype=np.float32)
         r_arr = np.asarray(right, dtype=np.float32)
@@ -1382,15 +1427,25 @@ class AudioSynthesizer:
 
         Parameters
         ----------
-        left, right : numpy.ndarray
+        left : npt.NDArray[np.floating[Any]]
             Equal-length 1-D stereo PCM arrays.
-        cutoff_hz : float, default 10.0
+        right : npt.NDArray[np.floating[Any]]
+            Equal-length 1-D stereo PCM arrays.
+        cutoff_hz : float
             High-pass cutoff frequency in hertz applied identically to L and R.
+            Defaults to ``10.0``.
 
         Returns
         -------
-        tuple of (numpy.ndarray, numpy.ndarray)
-            DC-blocked stereo float32 arrays with zero interaural phase skew.
+        npt.NDArray[np.float32]
+            Filtered left channel.
+        npt.NDArray[np.float32]
+            Filtered right channel with zero interaural phase skew.
+
+        Raises
+        ------
+        ValueError
+            The channels are not equal-length one-dimensional buffers.
         """
         l_arr = np.asarray(left, dtype=np.float32)
         r_arr = np.asarray(right, dtype=np.float32)

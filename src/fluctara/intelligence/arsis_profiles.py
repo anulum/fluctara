@@ -122,13 +122,13 @@ class ARSISUserProfile:
             Profile with typed compatibility views and an independent raw legacy snapshot
             copy. Editing a loaded view does not rewrite original exported legacy outcomes.
 
-        Raises
-        ------
-        ValueError
-            Stored time, observation source or score fails reconstruction/validation.
-        KeyError or TypeError
-            Required profile/outcome fields are missing or malformed. Unknown legacy fields
-            are retained.
+        Notes
+        -----
+        ``ValueError`` — Stored time, observation source or score fails
+        reconstruction/validation.
+
+        ``KeyError or TypeError`` — Required profile/outcome fields are missing or
+        malformed. Unknown legacy fields are retained.
         """
         last = data.get("last_session")
         created = data.get("created_at")

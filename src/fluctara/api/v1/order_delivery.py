@@ -90,7 +90,6 @@ def list_entitled_assets(
     delivery: Delivery,
 ) -> tuple[AssetPassport, ...]:
     """List digest passports for one active caller-owned entitlement."""
-
     try:
         return delivery.list_assets(merchant_id, user_id, entitlement_id)
     except (DeliveryNotFoundError, DeliveryGoneError) as exc:
@@ -105,7 +104,6 @@ def issue_delivery_ticket(
     delivery: Delivery,
 ) -> DeliveryTicketIssued:
     """Issue an account-bound short-lived ticket for one immutable asset."""
-
     try:
         return delivery.issue_ticket(merchant_id, user_id, request)
     except (
@@ -124,7 +122,6 @@ def export_purchases(
     delivery: Delivery,
 ) -> PurchaseExportEnvelope:
     """Export provider-independent purchase and asset-passport custody."""
-
     return delivery.purchase_export(merchant_id, user_id)
 
 
@@ -138,7 +135,6 @@ def download_asset(
     delivery: Delivery,
 ) -> StreamingResponse:
     """Stream one verified whole or partial asset and record completed ranges."""
-
     range_header = request.headers.get("range")
     try:
         item = delivery.open_download(

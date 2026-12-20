@@ -105,7 +105,6 @@ class CommerceFulfilment:
         request: CheckoutCreate,
     ) -> CheckoutSession:
         """Create or replay one account-bound Polar checkout."""
-
         view = self._store.get_order(merchant_id, user_id, order_id)
         return self._open_checkout(
             merchant_id,
@@ -125,7 +124,6 @@ class CommerceFulfilment:
         request: CheckoutCreate,
     ) -> CheckoutSession:
         """Create or replay one unbound guest checkout without an app account."""
-
         if order.merchant_id != merchant_id or order.purchaser_user_id is not None:
             raise CommerceTransitionError("guest checkout requires an unbound merchant order")
         return self._open_checkout(
@@ -254,7 +252,6 @@ class CommerceFulfilment:
 
     def get_checkout(self, merchant_id: str, user_id: str, checkout_id: str) -> CheckoutSession:
         """Return one checkout only to its bound account."""
-
         row = self._checkout_row(merchant_id, checkout_id)
         if row is None or row.customer_id != user_id:
             raise CommerceNotFoundError("checkout not found")
@@ -267,7 +264,6 @@ class CommerceFulfilment:
         headers: Mapping[str, str],
     ) -> WebhookResult:
         """Verify, journal, and apply one provider event exactly once."""
-
         event = self._provider.verify_event(payload, headers)
         digest = hashlib.sha256(payload).hexdigest()
         with self._lock(event.event_id):
@@ -306,7 +302,6 @@ class CommerceFulfilment:
 
     def recover(self, merchant_id: str, limit: int) -> RecoveryResult:
         """Retry transient events and reconcile dead letters from the selected Polar API."""
-
         now = self._utcnow()
         rows = (
             self._db.query(CommerceProviderEventRecord)
@@ -356,7 +351,6 @@ class CommerceFulfilment:
 
     def journal(self, merchant_id: str, limit: int) -> tuple[EventJournalEntry, ...]:
         """Return newest bounded operational event records without raw payloads."""
-
         rows = (
             self._db.query(CommerceProviderEventRecord)
             .filter(CommerceProviderEventRecord.merchant_id == merchant_id)
@@ -475,7 +469,6 @@ class CommerceFulfilment:
         self, merchant_id: str, event: ProviderEvent
     ) -> CommerceCheckoutRecord:
         """Rebuild checkout custody after a provider-success/local-commit crash."""
-
         order_row = (
             self._db.query(CommerceOrderRecord)
             .filter(

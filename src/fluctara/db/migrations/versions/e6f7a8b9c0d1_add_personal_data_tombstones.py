@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create owner-scoped, value-free selective-deletion evidence."""
-
     op.create_table(
         "personal_data_field_tombstones",
         sa.Column("tombstone_id", sa.String(64), primary_key=True),
@@ -55,5 +54,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only selective-deletion evidence."""
-
     op.drop_table("personal_data_field_tombstones")

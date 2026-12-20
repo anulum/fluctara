@@ -79,7 +79,6 @@ class ConstraintCandidateStore:
         request: ConstraintCandidateRegistration,
     ) -> ConstraintCandidateSummary:
         """Create one candidate or replay its exact prior registration."""
-
         request_json = _canonical_json(request.model_dump(mode="json", by_alias=True))
         request_sha256 = hashlib.sha256(request_json.encode("utf-8")).hexdigest()
         candidate_id = request.candidate.candidate_id
@@ -133,7 +132,6 @@ class ConstraintCandidateStore:
         programme_version: str | None = None,
     ) -> tuple[ConstraintCandidateSummary, ...]:
         """List package-free candidate summaries in deterministic order."""
-
         query = self._db.query(ConstraintCandidateRecord).filter(
             ConstraintCandidateRecord.owner_id == owner_id
         )
@@ -150,7 +148,6 @@ class ConstraintCandidateStore:
         candidate_ids: tuple[str, ...],
     ) -> tuple[ConstraintCandidate, ...]:
         """Load exact full candidates in caller-specified deterministic order."""
-
         rows = (
             self._db.query(ConstraintCandidateRecord)
             .filter(

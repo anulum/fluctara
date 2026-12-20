@@ -84,7 +84,6 @@ def create_observation(
     observability: Observability,
 ) -> OperationalObservation:
     """Persist one controlled signal and project only bounded metric labels."""
-
     del operator_id
     try:
         observation, replayed, page_opened = observability.observe_with_replay(owner_id, payload)
@@ -110,7 +109,6 @@ def list_alerts(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> tuple[OperationalAlert, ...]:
     """List bounded privacy-minimised incidents for operators."""
-
     del operator_id
     try:
         return observability.list_alerts(owner_id, limit=limit)
@@ -127,7 +125,6 @@ def resolve_alert(
     observability: Observability,
 ) -> OperationalAlert:
     """Resolve and acknowledge one owner-scoped incident."""
-
     del operator_id
     try:
         return observability.resolve_alert(owner_id, alert_id, payload.resolved_at)
@@ -143,7 +140,6 @@ def reconcile(
     observability: Observability,
 ) -> ReconciliationResult:
     """Idempotently repair complete digest-only domain projections."""
-
     del operator_id
     try:
         return observability.reconcile(owner_id, payload)
@@ -158,7 +154,6 @@ def dashboard(
     observability: Observability,
 ) -> OperationsDashboard:
     """Render dashboard truth from the durable operational tables."""
-
     del operator_id
     return observability.dashboard(owner_id)
 
@@ -171,7 +166,6 @@ def apply_retention(
     observability: Observability,
 ) -> RetentionResult:
     """Apply one bounded owner-selected retention batch."""
-
     del operator_id
     try:
         removed = observability.purge_before(owner_id, payload.cutoff, limit=payload.limit)

@@ -28,6 +28,7 @@ class AudioRateProfile:
     official_ebu_vector_scope: str
 
     def __post_init__(self) -> None:
+        """Validate the sample rate, oversampling factor and resulting rate."""
         if self.sample_rate_hz <= 0 or self.true_peak_oversampling_factor <= 0:
             raise ValueError("rate and oversampling factor must be positive")
         if self.interpolated_rate_hz != (self.sample_rate_hz * self.true_peak_oversampling_factor):

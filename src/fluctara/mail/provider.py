@@ -82,7 +82,7 @@ def reset_mail_provider(*, close_store: bool = False) -> None:
 
     Parameters
     ----------
-    close_store:
+    close_store : bool
         Whether to close the existing SQLite connection before dropping it.
     """
     global _store, _inbound_store, _service, _inbound_service, _transport

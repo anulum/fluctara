@@ -33,6 +33,7 @@ class MailUnsubscribeLinkService:
     """Issue and consume public unsubscribe links using hash-only mail tokens."""
 
     def __init__(self, store: SQLiteMailStore) -> None:
+        """Use the mail store to issue and redeem unsubscribe tokens."""
         self._store = store
 
     def issue_token(

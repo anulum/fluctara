@@ -783,12 +783,14 @@ def capture_pupil_lsl_chunk(
     ------
     LocalHardwareRuntimeRequiredError
         When invoked under the hosted production profile.
-    OcularLslSchemaError
-        When the stream's ``<desc><channels>`` metadata lacks valid labels or
-        physical millimetre pupil channels.
     ValueError
         When parameters are invalid, no matching LSL stream is found, or fewer
         than 4 samples arrive.
+
+    Notes
+    -----
+    ``OcularLslSchemaError`` — When the stream's ``<desc><channels>`` metadata lacks
+    valid labels or physical millimetre pupil channels.
     """
     if not local_hardware_transports_enabled():
         raise LocalHardwareRuntimeRequiredError()

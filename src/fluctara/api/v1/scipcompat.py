@@ -1043,7 +1043,7 @@ def get_cohort_outcomes(
 
 
 def _measure_scores(outcomes: list[dict[str, Any]], measure: str) -> list[float]:
-    """Recorded outcome scores on a given instrument."""
+    """Return recorded outcome scores on a given instrument."""
     return [
         float(o["total_score"])
         for o in outcomes

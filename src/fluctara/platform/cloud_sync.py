@@ -216,7 +216,7 @@ class CloudSynchronizer:
 
 
 def protocol_listing(protocol: SharedProtocol) -> dict[str, Any]:
-    """The protocol as a listing publishes it: an anonymous share's ``author_id`` is ``None``.
+    """Return the listed protocol with ``author_id`` set to ``None`` for anonymous shares.
 
     Until 2026-11-24 browse returned the whole record, so an anonymous share named its
     author's account to every caller. A public share still names it, as its author chose.

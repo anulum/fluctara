@@ -277,7 +277,7 @@ async def _ws_adaptation(ws: WebSocket, client_id: str | None = None) -> None:
 
 
 def _chakra_id(msg: dict[str, Any]) -> int | None:
-    """The requested chakra number, or ``None`` when it is not an integer or integer text."""
+    """Return the requested chakra number, or ``None`` when it is not an integer or integer text."""
     raw_id = msg.get("chakra_id", 4)
     if isinstance(raw_id, bool) or not isinstance(raw_id, int | str):
         return None

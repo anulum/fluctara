@@ -44,30 +44,7 @@ DeviceSink = Callable[[SignalFrame], object]
 
 
 class ReplayDevice:
-    """Emit an EDF recording as batched device-data packets.
-
-    Parameters
-    ----------
-    reader:
-        An open :class:`~fluctara.replay.edf.EdfReader` for the recording.
-    channels:
-        Signal indices to replay. When ``None``, every signal sharing signal
-        ``0``'s sample rate is selected, which skips a differently-sampled
-        EDF+ annotations channel.
-    batch_seconds:
-        Duration of each emitted packet in seconds. Governs both the batch size
-        and, for :meth:`start`, the pacing interval.
-    speed:
-        Playback rate multiplier for :meth:`start`. ``1.0`` replays in real
-        time, ``2.0`` twice as fast, ``0.0`` as fast as the thread allows.
-        Ignored by :meth:`drain`.
-
-    Raises
-    ------
-    ValueError
-        If ``batch_seconds`` is not positive, ``speed`` is negative, no channel
-        is selected, or the selected channels do not share a sample rate.
-    """
+    """Emit an EDF recording as batched device-data packets."""
 
     def __init__(
         self,
@@ -77,7 +54,30 @@ class ReplayDevice:
         batch_seconds: float = 0.1,
         speed: float = 1.0,
     ) -> None:
-        """Select the channels and batch size and prepare the frame factory; see the class."""
+        """Select the channels and batch size and prepare the frame factory; see the class.
+
+        Parameters
+        ----------
+        reader : EdfReader
+            An open :class:`~fluctara.replay.edf.EdfReader` for the recording.
+        channels : tuple[int, ...] | None
+            Signal indices to replay. When ``None``, every signal sharing signal
+            ``0``'s sample rate is selected, which skips a differently-sampled
+            EDF+ annotations channel.
+        batch_seconds : float
+            Duration of each emitted packet in seconds. Governs both the batch size
+            and, for :meth:`start`, the pacing interval.
+        speed : float
+            Playback rate multiplier for :meth:`start`. ``1.0`` replays in real
+            time, ``2.0`` twice as fast, ``0.0`` as fast as the thread allows.
+            Ignored by :meth:`drain`.
+
+        Raises
+        ------
+        ValueError
+            If ``batch_seconds`` is not positive, ``speed`` is negative, no channel
+            is selected, or the selected channels do not share a sample rate.
+        """
         if batch_seconds <= 0.0:
             raise ValueError(f"batch_seconds must be positive, got {batch_seconds}")
         if speed < 0.0:
@@ -134,9 +134,14 @@ class ReplayDevice:
 
         Parameters
         ----------
-        sink:
+        sink : DeviceSink
             Callable receiving each device-data packet, e.g.
             ``coordinator.on_data``.
+
+        Returns
+        -------
+        int
+            Number of packets emitted synchronously.
         """
         count = 0
         for packet in self._packets():

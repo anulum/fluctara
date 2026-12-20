@@ -54,7 +54,6 @@ class ContextFieldInput(FrozenModel):
     @classmethod
     def require_aware_time(cls, value: datetime | None) -> datetime | None:
         """Normalize timestamps to UTC and reject ambiguous local time."""
-
         if value is None:
             return None
         return utc_instant(value, "context timestamps must include a UTC offset")
@@ -62,7 +61,6 @@ class ContextFieldInput(FrozenModel):
     @model_validator(mode="after")
     def value_matches_state(self) -> Self:
         """Require a payload only for an explicit value observation."""
-
         if (self.state is ContextValueState.VALUE) != (self.value is not None):
             raise ValueError("value must be present only when state is value")
         if self.expires_at is not None and self.expires_at <= self.observed_at:
@@ -83,7 +81,6 @@ class ContextEventCreate(FrozenModel):
     @classmethod
     def unique_fields(cls, fields: tuple[ContextFieldInput, ...]) -> tuple[ContextFieldInput, ...]:
         """Reject two competing values for the same field in one event."""
-
         identifiers = [field.field_id for field in fields]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError("fields must contain unique field_id values")
@@ -153,7 +150,6 @@ class ReadinessInputRequest(FrozenModel):
     @classmethod
     def unique_refs(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Reject duplicated opaque constraint references."""
-
         if len(values) != len(set(values)):
             raise ValueError("contraindication_refs must be unique")
         return values
@@ -191,7 +187,6 @@ class ContextFieldDeletionRequest(FrozenModel):
     @classmethod
     def unique_field_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Reject duplicated deletion targets."""
-
         if len(values) != len(set(values)):
             raise ValueError("field_ids must be unique")
         return tuple(sorted(values))

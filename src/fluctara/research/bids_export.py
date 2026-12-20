@@ -465,6 +465,11 @@ def _publish(staging_dir: Path, output_dir: Path) -> None:
         The validated staging dataset.
     output_dir : Path
         The destination; an existing dataset there is replaced.
+
+    Raises
+    ------
+    Exception
+        Publishing the prepared dataset failed.
     """
     backup_dir: Path | None = None
     if output_dir.exists():
@@ -536,6 +541,8 @@ def export_bids_multimodal_dataset(
         Fail closed when no official ``bids-validator`` is available.
     official_validator_bin : str | None
         Explicit ``bids-validator`` executable.
+    _default_bids_version : str
+        BIDS revision used when the export has no version override.
 
     Returns
     -------
@@ -544,14 +551,18 @@ def export_bids_multimodal_dataset(
 
     Raises
     ------
+    BidsValidationError
+        When the staged dataset fails validation; nothing is published.
+    Exception
+        Dataset export failed during preparation or publication.
     ResearchConsentError
         When no recording across any modality holds consent.
     ValueError
         When the classification contradicts subject labelling or two participants collide.
-    FileExistsError
-        When the destination cannot be replaced.
-    BidsValidationError
-        When the staged dataset fails validation; nothing is published.
+
+    Notes
+    -----
+    ``FileExistsError`` — When the destination cannot be replaced.
     """
     _check_classification(policy, pseudonymise=pseudonymise_subjects)
     consented_eeg = [rec for rec in eeg_recordings if consent_checker(rec.participant_id)]
@@ -705,17 +716,17 @@ def export_bids_eeg_dataset(
         The exported subjects, the number of excluded recordings, the files, the telemetry
         file and the validation report.
 
-    Raises
-    ------
-    ResearchConsentError
-        When no recording holds consent.
-    ValueError
-        When the classification contradicts the labelling, or two participants would share
-        one subject identifier.
-    FileExistsError
-        When the destination cannot be replaced.
-    BidsValidationError
-        When the staged dataset fails validation; nothing is published.
+    Notes
+    -----
+    ``ResearchConsentError`` — When no recording holds consent.
+
+    ``ValueError`` — When the classification contradicts the labelling, or two
+    participants would share one subject identifier.
+
+    ``FileExistsError`` — When the destination cannot be replaced.
+
+    ``BidsValidationError`` — When the staged dataset fails validation; nothing is
+    published.
     """
     default_ver = (
         BIDS_SPEC_VERSION

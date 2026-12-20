@@ -42,7 +42,6 @@ def _snapshot_columns() -> tuple[sa.Column[Any], ...]:
 
 def upgrade() -> None:
     """Create one-time commerce state and immutable evidence tables."""
-
     op.create_table(
         "commerce_orders",
         *_identity_columns(),
@@ -183,7 +182,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the one-time commerce tables."""
-
     for table in (
         "commerce_replays",
         "commerce_events",

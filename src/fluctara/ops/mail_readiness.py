@@ -54,33 +54,33 @@ class TlsProbe(Protocol):
 class MailReadinessConfig:
     """Configuration for provider-readiness evaluation.
 
-    Parameters
+    Attributes
     ----------
-    domain:
+    domain : str
         Mail domain whose DNS alignment is checked.
-    provider_mx_suffix:
+    provider_mx_suffix : str
         Required suffix for accepted MX hostnames.
-    spf_include:
+    spf_include : str
         Required SPF include token.
-    dkim_selector:
+    dkim_selector : str
         DKIM selector expected for the provider.
-    smtp_host:
+    smtp_host : str
         SMTP submission hostname.
-    smtp_port:
+    smtp_port : int
         SMTP STARTTLS submission port.
-    imap_host:
+    imap_host : str
         IMAP TLS hostname.
-    imap_port:
+    imap_port : int
         IMAP TLS port.
-    allow_real_send:
+    allow_real_send : bool
         Current real-send flag state. If true, full seed evidence is required.
-    seed_evidence_path:
+    seed_evidence_path : Path | None
         Optional captured controlled-send evidence file.
-    role_mailbox_inventory_path:
+    role_mailbox_inventory_path : Path | None
         Optional reviewed role-mailbox inventory evidence.
-    legal_review_path:
+    legal_review_path : Path | None
         Optional legal/compliance review evidence.
-    require_real_send_ready:
+    require_real_send_ready : bool
         Whether absence of seed-send evidence should fail the command even when
         ``allow_real_send`` is false.
     """
@@ -229,11 +229,11 @@ def run_webhouse_mail_readiness(
 
     Parameters
     ----------
-    config:
+    config : MailReadinessConfig
         Provider and gate configuration.
-    resolver:
+    resolver : DnsResolver | None
         Optional DNS resolver injection for tests or offline evidence adapters.
-    tls_probe:
+    tls_probe : TlsProbe | None
         Optional TLS probe injection for tests or offline evidence adapters.
 
     Returns

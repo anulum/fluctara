@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Educational Content
-"""Educational-lesson endpoints (list, detail, complete, progress,
-next). Single responsibility: lesson progression for logged-in users.
+"""Lesson progression for authenticated users.
+
+Signed-in users can list lessons, inspect details, mark lessons complete, check
+progress and request the next lesson.
 
 Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
 Engine import (`fluctara.content.educational`) stays inside

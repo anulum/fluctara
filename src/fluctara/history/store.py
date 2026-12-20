@@ -72,6 +72,7 @@ class SessionHistoryStore:
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(self, db: Session, *, now: Callable[[], datetime] | None = None) -> None:
+        """Configure the session and clock for recording history revisions."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
         self._cursor_key = derive_delivery_integrity_key()
@@ -88,7 +89,6 @@ class SessionHistoryStore:
         the server's clock at each attempt, so a retry of the same request replays
         the original record instead of reading as different content.
         """
-
         self._require_encryption()
         request_sha256 = content_digest(
             canonical_json(snapshot.model_dump(mode="json", exclude={"recorded_at"}))
@@ -126,7 +126,6 @@ class SessionHistoryStore:
 
     def get(self, owner_id: str, history_id: str) -> SessionHistoryRecord:
         """Return one active record without exposing cross-owner existence."""
-
         row = self._db.scalar(
             select(SessionHistoryRecord).where(
                 SessionHistoryRecord.owner_id == owner_id,
@@ -140,7 +139,6 @@ class SessionHistoryStore:
 
     def snapshot(self, row: SessionHistoryRecord) -> HistorySnapshot:
         """Authenticate, decrypt and validate one retained source snapshot."""
-
         if row.snapshot_ciphertext is None:
             raise HistoryNotFoundError("session history was deleted")
         return HistorySnapshot.model_validate_json(unseal(row.snapshot_ciphertext))
@@ -153,7 +151,6 @@ class SessionHistoryStore:
         limit: int,
     ) -> tuple[tuple[SessionHistoryRecord, ...], str | None]:
         """Return newest active rows using an owner-bound opaque cursor."""
-
         boundary = self._decode_cursor(owner_id, cursor) if cursor else None
         query = select(SessionHistoryRecord).where(
             SessionHistoryRecord.owner_id == owner_id,
@@ -188,7 +185,6 @@ class SessionHistoryStore:
         self, owner_id: str, history_id: str
     ) -> tuple[tuple[HistoryAnnotation, ...], tuple[HistoryAnnotation, ...]]:
         """Return active annotation heads and the complete retained correction chain."""
-
         rows = tuple(
             self._db.scalars(
                 select(SessionHistoryAnnotationRecord)
@@ -217,7 +213,6 @@ class SessionHistoryStore:
         request: HistoryAnnotationCreate,
     ) -> tuple[HistoryAnnotation, int]:
         """Append or replay one annotation while advancing the record revision."""
-
         self._require_encryption()
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id, history_id):
@@ -293,7 +288,6 @@ class SessionHistoryStore:
         expected_revision: int,
     ) -> HistoryDeletionResult:
         """Redact snapshot and annotation content, retaining only a tombstone."""
-
         request_sha256 = content_digest(
             canonical_json(
                 {
@@ -384,7 +378,6 @@ class SessionHistoryStore:
 
     def tombstones(self, owner_id: str) -> tuple[HistoryTombstone, ...]:
         """Return value-free deletion evidence for one owner."""
-
         rows = self._db.scalars(
             select(SessionHistoryRecord)
             .where(
@@ -406,7 +399,6 @@ class SessionHistoryStore:
         self, owner_id: str, device_id: str, operation_id: str, request_sha256: str
     ) -> HistorySyncAcknowledgement | None:
         """Return an exact persisted offline acknowledgement when already applied."""
-
         row = self._db.scalar(
             select(SessionHistorySyncRecord).where(
                 SessionHistorySyncRecord.owner_id == owner_id,
@@ -430,7 +422,6 @@ class SessionHistoryStore:
         result: HistorySyncAcknowledgement,
     ) -> None:
         """Persist one offline acknowledgement for deterministic retry."""
-
         self._db.add(
             SessionHistorySyncRecord(
                 owner_id=owner_id,
@@ -552,7 +543,6 @@ class SessionHistoryStore:
 
 def sync_request_digest(value: object) -> str:
     """Return the canonical digest used to bind one offline operation identity."""
-
     return content_digest(canonical_json(value))
 
 

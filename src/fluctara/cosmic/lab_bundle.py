@@ -22,13 +22,11 @@ from fluctara.profiles.codec import canonical_json
 
 def _json_bytes(value: object) -> bytes:
     """Serialize canonical UTF-8 JSON with one terminal newline."""
-
     return (canonical_json(value) + "\n").encode()
 
 
 def _zip(entries: dict[str, bytes]) -> bytes:
     """Build byte-stable ZIP data with fixed metadata and entry order."""
-
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in sorted(entries):
@@ -41,7 +39,6 @@ def _zip(entries: dict[str, bytes]) -> bytes:
 
 def build_lab_bundle(revisions: tuple[LabExploration, ...]) -> tuple[bytes, str]:
     """Compile the current revision and export every retained immutable version."""
-
     current = revisions[-1]
     audition = compile_sonification(current.snapshot.content.sonification_request)
     entries = {
@@ -80,7 +77,6 @@ def build_lab_bundle(revisions: tuple[LabExploration, ...]) -> tuple[bytes, str]
 
 def inspect_bundle_manifest(archive: bytes) -> dict[str, Any]:
     """Read the manifest from a generated bundle for runtime verification."""
-
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
         return cast(dict[str, Any], json.loads(bundle.read("manifest.json")))
 

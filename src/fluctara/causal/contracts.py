@@ -68,16 +68,65 @@ class CausalProtocolDesign(FrozenModel):
 
     Attributes
     ----------
-    protocol_id:
+    schema_id : Literal['fluctara.causal-protocol.v1']
+        Versioned identifier of the causal protocol format.
+    protocol_id : Identifier
         Stable study-local identifier.
-    version:
+    version : int
         Monotonic immutable protocol revision.
-    outcome_lower, outcome_upper:
+    predecessor_sha256 : Digest | None
+        Digest of the preceding protocol revision, if any.
+    authority : Literal['offline_causal_calibration']
+        Scope of the offline calibration protocol.
+    assignment_seed_sha256 : Digest
+        Digest of the seed committed before randomisation.
+    outcome_id : Identifier
+        Identifier for the prespecified response variable.
+    outcome_unit : Annotated[str, Field(min_length=1, max_length=64)]
+        Unit shared by observations and outcome bounds.
+    higher_is_better : bool
+        Whether increases in the outcome count as improvement.
+    outcome_lower : FiniteNumber
         Scientifically prespecified finite bounds used for worst-case
         missingness sensitivity, in ``outcome_unit``.
-    analysis_looks:
+    outcome_upper : FiniteNumber
+        Scientifically prespecified finite bounds used for worst-case
+        missingness sensitivity, in ``outcome_unit``.
+    feature_names : tuple[Identifier, ...]
+        Ordered names of the model inputs.
+    feature_bound : FiniteNumber
+        Maximum absolute feature value admitted by the model.
+    coefficient_bound : FiniteNumber
+        Maximum absolute model coefficient.
+    learning_rate : FiniteNumber
+        Step size for coefficient updates.
+    baseline_probability : FiniteNumber
+        Assignment probability before adaptation.
+    minimum_probability : FiniteNumber
+        Lower bound on the adapted assignment probability.
+    maximum_probability : FiniteNumber
+        Upper bound on the adapted assignment probability.
+    adaptation_strength : FiniteNumber
+        Contribution of learned effects to the assignment probability.
+    centring_probability : FiniteNumber
+        Reference probability used to centre treatment assignments.
+    minimum_adherence : FiniteNumber
+        Lowest adherence fraction admitted by the protocol.
+    washout_decisions : int
+        Number of decisions reserved for washout.
+    maximum_burden : int
+        Upper limit on intervention burden.
+    analysis_looks : tuple[int, ...]
         Cumulative eligible randomised decisions at which inference is
         permitted. Unscheduled analyses remain unavailable.
+    familywise_alpha : FiniteNumber
+        Overall error budget across scheduled analyses.
+    maximum_missing_fraction : FiniteNumber
+        Largest fraction of missing outcomes allowed by the design.
+    hac_lag : int
+        Lag order for autocorrelation-robust uncertainty estimates.
+    maximum_weight : FiniteNumber
+        Cap on the statistical weight of an observation.
     """
 
     schema_id: Literal["fluctara.causal-protocol.v1"] = Field(
@@ -115,7 +164,6 @@ class CausalProtocolDesign(FrozenModel):
     @model_validator(mode="after")
     def validate_design(self) -> Self:
         """Reject incoherent bounds, feature vocabularies, and analysis looks."""
-
         if self.outcome_upper <= self.outcome_lower:
             raise ValueError("outcome_upper must exceed outcome_lower")
         if len(set(self.feature_names)) != len(self.feature_names):
@@ -205,7 +253,6 @@ class ProximalObservation(FrozenModel):
     @model_validator(mode="after")
     def validate_outcome_state(self) -> Self:
         """Require exactly one observed or explicitly missing outcome state."""
-
         if (self.outcome_value is None) == (self.missing_reason is None):
             raise ValueError("provide either outcome_value or missing_reason")
         return self

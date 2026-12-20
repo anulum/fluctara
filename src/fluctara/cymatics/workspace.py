@@ -21,7 +21,9 @@ class CymaticsWorkspacePreferences(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.cymatics-workspace.v1']
         Required workspace version; unknown versions are refused.
     image : ImageRequest
         A complete admitted static study and display controls. Supplied PCM,

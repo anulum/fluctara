@@ -112,7 +112,6 @@ def analyse_study(
     recorded: Iterable[PeriodObservation],
 ) -> StudyAnalysisV2:
     """Apply the frozen complete-period analysis without outcome substitution."""
-
     observations = {item.period_index: item for item in recorded}
     by_cycle: dict[int, dict[ConditionCode, float]] = {}
     for plan in protocol.schedule:
@@ -175,7 +174,6 @@ def calibrate_type_i_error(
     null_series: int = 64,
 ) -> TypeICalibration:
     """Enumerate assignments over deterministic autocorrelated null trajectories."""
-
     if not 2 <= cycles <= 8:
         raise ValueError("cycles must be between 2 and 8")
     if not 0.0 < alpha < 1.0:

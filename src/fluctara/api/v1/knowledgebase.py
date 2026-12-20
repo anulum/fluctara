@@ -5,9 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Knowledge Base
-"""Knowledge-base search endpoints. Single responsibility: keyword
-and category search over the offline knowledge store, plus
-single-entry retrieval.
+"""Offline knowledge base search and retrieval.
+
+Search by keyword or category and retrieve individual entries.
 
 Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
 Engine (`fluctara.intelligence.knowledge`) imports lazily inside
@@ -46,13 +46,11 @@ _init_lock = Lock()
 
 def _has_control_character(value: str) -> bool:
     """Return True when a string contains an ASCII control character."""
-
     return any(ord(char) < 32 or ord(char) == 127 for char in value)
 
 
 def _get_kb() -> _KnowledgeView:
     """Initialise and cache the offline knowledge store on first request."""
-
     global _kb
     with _init_lock:
         if _kb is None:
@@ -87,7 +85,6 @@ class KnowledgeSearchRequest(BaseModel):
     @classmethod
     def _check_query(cls, value: str) -> str:
         """Reject ASCII control characters in the body search query."""
-
         if _has_control_character(value):
             raise ValueError("query must not contain control characters")
         return value
@@ -96,7 +93,6 @@ class KnowledgeSearchRequest(BaseModel):
     @classmethod
     def _check_category(cls, value: str | None) -> str | None:
         """Reject blank or control-character category filters."""
-
         if value is not None and (not value.strip() or _has_control_character(value)):
             raise ValueError("category must be a non-blank printable identifier")
         return value
@@ -112,12 +108,14 @@ async def kb_search(
 
     Parameters
     ----------
-    q : str
+    q : Annotated[str, Query(max_length=MAX_QUERY_LENGTH)]
         Case-insensitive search substring up to 200 printable characters.
-    category : str | None, default=None
+    category : Annotated[str | None, Query(min_length=1, max_length=MAX_TOKEN_LENGTH)]
         Optional non-blank category filter up to 64 printable characters.
-    limit : ListLimit, default=10
+        Defaults to ``None``.
+    limit : ListLimit
         Maximum number of entries to return, bounded between 1 and 200.
+        Defaults to ``10``.
 
     Returns
     -------
@@ -130,7 +128,6 @@ async def kb_search(
         Status 422 when ``q`` contains control characters or ``category`` is
         blank or contains control characters.
     """
-
     if _has_control_character(q):
         raise HTTPException(status_code=422, detail="query must not contain control characters")
     if category is not None and (not category.strip() or _has_control_character(category)):
@@ -155,7 +152,6 @@ async def kb_search_post(req: KnowledgeSearchRequest) -> list[dict[str, object]]
     list[dict[str, object]]
         Serialised knowledge-base entries matching ``req``.
     """
-
     return _get_kb().search(req.query, req.category, req.limit)
 
 
@@ -168,7 +164,6 @@ async def kb_categories() -> list[str]:
     list[str]
         Alphabetically ordered unique category names.
     """
-
     return _get_kb().list_categories()
 
 
@@ -180,7 +175,7 @@ async def kb_get(
 
     Parameters
     ----------
-    entry_id : str
+    entry_id : Annotated[str, Path(min_length=1, max_length=MAX_TOKEN_LENGTH)]
         Non-blank printable entry identifier up to 64 characters.
 
     Returns
@@ -193,7 +188,6 @@ async def kb_get(
     HTTPException
         Status 422 when ``entry_id`` is blank or contains control characters.
     """
-
     if not entry_id.strip() or _has_control_character(entry_id):
         raise HTTPException(
             status_code=422,

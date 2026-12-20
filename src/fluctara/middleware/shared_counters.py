@@ -114,18 +114,18 @@ return count
 class RateLimitDecision:
     """Outcome of one atomic cross-process rate-limit check.
 
-    Parameters
+    Attributes
     ----------
-    allowed:
+    allowed : bool
         ``True`` when the request was admitted and recorded against its budgets.
-    remaining:
+    remaining : int
         Remaining per-client requests in the current sliding window.
-    global_remaining:
+    global_remaining : int | None
         Remaining aggregate requests across all clients, or ``None`` when no
         global budget is configured.
-    retry_after:
+    retry_after : int
         Whole seconds until the oldest blocking hit expires (``0`` when allowed).
-    limited_scope:
+    limited_scope : str | None
         ``"client"`` or ``"global"`` when refused, otherwise ``None``.
     """
 
@@ -185,16 +185,17 @@ class SqliteSharedCounterStore:
 
     Uses wall-clock Unix timestamps (``time.time``) so sliding windows and daily
     quota resets compare consistently across independent worker processes.
-
-    Parameters
-    ----------
-    db_path:
-        Filesystem path to the SQLite counter database, or ``":memory:"`` for
-        an isolated in-process shared-cache test database.
     """
 
     def __init__(self, db_path: str | Path) -> None:
-        """Initialise the SQLite shared sliding-window counter store at ``db_path``."""
+        """Initialise the SQLite shared sliding-window counter store at ``db_path``.
+
+        Parameters
+        ----------
+        db_path : str | Path
+            Filesystem path to the SQLite counter database, or ``":memory:"`` for
+            an isolated in-process shared-cache test database.
+        """
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._local = threading.local()
@@ -250,23 +251,28 @@ class SqliteSharedCounterStore:
 
         Parameters
         ----------
-        namespace:
+        namespace : str
             Logical limiter family (for example ``"auth"`` or ``"audio"``).
-        client_key:
+        client_key : str
             Normalised client network key.
-        limit:
+        limit : int
             Maximum requests allowed for ``client_key`` within ``window_seconds``.
-        global_limit:
+        global_limit : int | None
             Optional aggregate maximum across every client in ``namespace``.
-        window_seconds:
+        window_seconds : int
             Sliding window length in seconds.
-        now:
+        now : float | None
             Optional explicit Unix timestamp for deterministic testing.
 
         Returns
         -------
         RateLimitDecision
             Admission decision and header counts.
+
+        Raises
+        ------
+        Exception
+            The rate limit store failed to complete its update.
         """
         ts = time.time() if now is None else now
         cutoff = ts - window_seconds
@@ -373,19 +379,24 @@ class SqliteSharedCounterStore:
 
         Parameters
         ----------
-        subject_key:
+        subject_key : str
             Authenticated user identifier or ``anonymous:<network>`` key.
-        bucket:
+        bucket : str
             Quota counter name (``"_total"`` or a resource name).
-        window_seconds:
+        window_seconds : int
             Duration of the rolling reset window in seconds.
-        now:
+        now : float | None
             Optional explicit Unix timestamp for deterministic testing.
 
         Returns
         -------
         int
             Updated counter value after this increment.
+
+        Raises
+        ------
+        Exception
+            The quota update could not be completed.
         """
         ts = time.time() if now is None else now
         conn = self._get_conn()
@@ -450,17 +461,7 @@ def _open_redis_sync_client(redis_url: str) -> _RedisEvalClient:
 
 
 class RedisSharedCounterStore:
-    """Atomic Redis-backed shared counter store using Lua scripts.
-
-    Parameters
-    ----------
-    redis_url:
-        Redis connection URL used when ``client`` is omitted.
-    client:
-        Optional pre-built Redis client implementing ``eval`` and ``close``.
-    key_prefix:
-        Prefix prepended to every Redis key managed by this store.
-    """
+    """Atomic Redis-backed shared counter store using Lua scripts."""
 
     def __init__(
         self,
@@ -469,7 +470,22 @@ class RedisSharedCounterStore:
         client: _RedisEvalClient | None = None,
         key_prefix: str = "fluctara:counters",
     ) -> None:
-        """Initialise the shared counter store backend."""
+        """Initialise the shared counter store backend.
+
+        Parameters
+        ----------
+        redis_url : str | None
+            Redis connection URL used when ``client`` is omitted.
+        client : _RedisEvalClient | None
+            Optional pre-built Redis client implementing ``eval`` and ``close``.
+        key_prefix : str
+            Prefix prepended to every Redis key managed by this store.
+
+        Raises
+        ------
+        ValueError
+            Neither a Redis URL nor a client was supplied.
+        """
         if client is not None:
             self._client = client
         elif redis_url:
@@ -546,14 +562,14 @@ def create_shared_counter_store(
 
     Parameters
     ----------
-    db_path:
+    db_path : str | None
         Optional SQLite file path from ``FLUCTARA_SHARED_COUNTERS_DB_PATH``.
-    redis_url:
+    redis_url : str | None
         Optional Redis URL from ``FLUCTARA_REDIS_URL``.
 
     Returns
     -------
-    SharedCounterStore or None
+    SharedCounterStore | None
         Configured shared backend, or ``None`` when neither setting is active.
     """
     if db_path:

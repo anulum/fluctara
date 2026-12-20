@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Geometric visualisation and associated audio synthesis."""
+
 from fluctara.sacredgeometry.visualizer import SacredGeometryVisualizer
 
 __all__ = ["SacredGeometryVisualizer"]

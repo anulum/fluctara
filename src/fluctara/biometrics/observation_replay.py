@@ -78,6 +78,11 @@ class ObservationReplay(_Projection):
 def replay_observation_fixture() -> ObservationReplay:
     """Read the sealed fixture asset and assess each real adapter frame.
 
+    Returns
+    -------
+    ObservationReplay
+        Replayed observation and its resulting state.
+
     Raises
     ------
     RuntimeError

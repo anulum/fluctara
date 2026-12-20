@@ -204,7 +204,6 @@ def list_exports(
     after: Annotated[str, Query(pattern=r"^([0-9a-f]{32})?$")] = "",
 ) -> StudioExportPage:
     """Page only owned export jobs; reads do not reserve capacity or start computation."""
-
     return _run(lambda: _stores(request, user_id).jobs.page(user_id, after=after, limit=limit))
 
 

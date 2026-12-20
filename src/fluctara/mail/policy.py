@@ -38,15 +38,15 @@ class MailPolicy:
 
         Parameters
         ----------
-        request:
+        request : MailQueueRequest
             Queue request supplied by the domain service.
-        identity:
+        identity : Mapping[str, object] | None
             Sender identity row selected by ``request.sender_role``.
-        template:
+        template : Mapping[str, object] | None
             Template row selected by ``request.template_key`` and locale.
-        consent_granted:
+        consent_granted : bool
             Whether the recipient has active consent for the message class.
-        suppressed:
+        suppressed : bool
             Whether the recipient is suppressed for this optional purpose.
 
         Raises

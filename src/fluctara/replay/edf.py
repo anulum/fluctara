@@ -122,6 +122,16 @@ def _parse_signal_headers(path: Path, block: bytes, n_signals: int) -> tuple[Edf
 def _parse_header(path: Path) -> EdfHeader:
     """Parse the fixed + per-signal EDF header from ``path``.
 
+    Parameters
+    ----------
+    path : Path
+        File to open or verify.
+
+    Returns
+    -------
+    EdfHeader
+        Parsed EDF recording and signal metadata.
+
     Raises
     ------
     ValueError
@@ -195,11 +205,6 @@ class EdfReader:
     windows actually read are paged in — a 42 MB, one-hour recording never has to
     be fully materialised.
 
-    Parameters
-    ----------
-    path:
-        Path to the ``.edf`` file.
-
     Examples
     --------
     Read eight physical samples from the packaged synthetic observation.
@@ -213,7 +218,13 @@ class EdfReader:
     """
 
     def __init__(self, path: str | Path) -> None:
-        """Open the EDF recording, validate its header, and memory-map its sample records."""
+        """Open the EDF recording, validate its header, and memory-map its sample records.
+
+        Parameters
+        ----------
+        path : str | Path
+            Path to the ``.edf`` file.
+        """
         self._path = Path(path)
         self._header = _parse_header(self._path)
         samples = [signal.samples_per_record for signal in self._header.signals]
@@ -256,7 +267,7 @@ class EdfReader:
         return self._header.signals[signal]
 
     def sample_rate(self, signal: int) -> float:
-        """Sampling rate of ``signal`` in hertz (``samples_per_record / record_duration``)."""
+        """Return ``signal`` rate in Hz (``samples_per_record / record_duration``)."""
         header = self._validate_signal(signal)
         return header.samples_per_record / self._header.record_duration_s
 
@@ -272,23 +283,22 @@ class EdfReader:
 
         Parameters
         ----------
-        signal:
+        signal : int
             Channel index in ``[0, n_signals)``.
-        start:
+        start : int
             First sample offset within the channel.
-        count:
+        count : int | None
             Number of samples; ``None`` reads to the end of the channel.
 
         Returns
         -------
-        numpy.ndarray
+        npt.NDArray[np.float64]
             ``float64`` physical values, length ``count``.
 
-        Raises
-        ------
-        ValueError
-            If ``signal`` is invalid, window bounds are booleans, or the
-            requested window falls outside the channel.
+        Notes
+        -----
+        ``ValueError`` — If ``signal`` is invalid, window bounds are booleans, or the
+        requested window falls outside the channel.
         """
         count = self._resolve_window(signal, start, count)
         if count == 0:

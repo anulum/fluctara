@@ -41,7 +41,6 @@ class VisualTransferPoint(FrozenModel):
     @model_validator(mode="after")
     def valid_chromaticity(self) -> Self:
         """Require CIE 1931 x/y coordinates inside the physical locus plane."""
-
         if self.cie_x + self.cie_y >= 1.0:
             raise ValueError("CIE x + y must be below one")
         return self
@@ -66,7 +65,6 @@ class VisualRefreshEnvelope(FrozenModel):
     @model_validator(mode="after")
     def ordered_rates(self) -> Self:
         """Require a coherent fixed or variable refresh interval."""
-
         if self.maximum_hz < self.minimum_hz:
             raise ValueError("maximum refresh must not be below minimum refresh")
         if not self.variable_refresh and self.maximum_hz != self.minimum_hz:
@@ -108,13 +106,11 @@ class VisualCalibrationInput(FrozenModel):
     @classmethod
     def aware_time(cls, value: datetime) -> datetime:
         """Require offset-aware timestamps and normalize them to UTC."""
-
         return utc_instant(value, "visual calibration timestamps require a UTC offset")
 
     @model_validator(mode="after")
     def coherent_measurement(self) -> Self:
         """Require full-range, monotonic, finite and non-expired metrology."""
-
         if self.expires_at <= self.measured_at:
             raise ValueError("visual calibration expiry must follow measurement")
         drives = tuple(point.drive for point in self.transfer)

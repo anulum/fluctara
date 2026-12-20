@@ -136,10 +136,25 @@ class PredictiveHealth:
     ) -> HealthMetric:
         """Record a reading of a registered metric with the metric's unit.
 
-        Raises
-        ------
-        ValueError
-            If ``metric_type`` is not a registered metric.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        value : float
+            Input value to validate or record.
+        source : str
+            Origin of the supplied record.
+
+        Returns
+        -------
+        HealthMetric
+            Stored measurement with its source and timestamp.
+
+        Notes
+        -----
+        ``ValueError`` — If ``metric_type`` is not a registered metric.
         """
         unit = metric_definition(metric_type).unit
         mid = uuid.uuid4().hex[:16]
@@ -178,10 +193,23 @@ class PredictiveHealth:
     ) -> dict[str, Any]:
         """Summarise the trend of the account's last ``window`` readings of a registered metric.
 
-        Raises
-        ------
-        ValueError
-            If ``metric_type`` is not a registered metric.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        window : int
+            Number of recent observations used for the trend.
+
+        Returns
+        -------
+        dict[str, Any]
+            Summary of recent values in the requested trend window.
+
+        Notes
+        -----
+        ``ValueError`` — If ``metric_type`` is not a registered metric.
         """
         definition = metric_definition(metric_type)
         values = [m.value for m in self._values(user_id, metric_type)]
@@ -328,10 +356,23 @@ class PredictiveHealth:
     def forecast(self, user_id: str, metric_type: str, horizon_days: int = 7) -> dict[str, Any]:
         """Extrapolate the account's recent readings of a registered metric over ``horizon_days``.
 
-        Raises
-        ------
-        ValueError
-            If ``metric_type`` is not a registered metric.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        horizon_days : int
+            Number of days covered by the forecast.
+
+        Returns
+        -------
+        dict[str, Any]
+            Predictions across the requested horizon.
+
+        Notes
+        -----
+        ``ValueError`` — If ``metric_type`` is not a registered metric.
         """
         definition = metric_definition(metric_type)
         readings = [asdict(m) for m in self._values(user_id, metric_type)]

@@ -45,7 +45,7 @@ def discover_reference(
 
     Parameters
     ----------
-    authority : str
+    authority : Authority
         Supported source, project or original-render custody namespace.
     identity : str
         Stable domain record identifier.
@@ -65,8 +65,10 @@ def discover_reference(
     ------
     ReferenceNotFoundError
         Exact record cannot be disclosed to this caller.
-    ValueError
-        Identity or version is invalid under the reference contract.
+
+    Notes
+    -----
+    ``ValueError`` — Identity or version is invalid under the reference contract.
     """
     kinds: dict[Authority, Literal["source", "project", "render"]] = {
         "soundscape": "source",
@@ -161,12 +163,14 @@ def resolve_reference(
 
     Raises
     ------
-    ReferenceNotFoundError
-        The exact owned record is missing or deleted.
     ReferenceConflictError
         The expected digest does not match retained original content.
     ReferenceWithdrawnError
         The exact source is withdrawn or superseded.
+
+    Notes
+    -----
+    ``ReferenceNotFoundError`` — The exact owned record is missing or deleted.
     """
     result = discover_reference(reference.authority, reference.id, reference.version, owner_id, db)
     if result.reference.sha256 != reference.sha256:

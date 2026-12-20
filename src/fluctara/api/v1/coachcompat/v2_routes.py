@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coach Compat: v2 Routes (ai_coach_api.py contract)
-"""Coach v2 route handlers: status, recommend, session record/rate,
-preferences, stats, insights, progress, goals catalogue.
+"""Version two coaching routes.
+
+Coach v2 route handlers: status, recommend, session record/rate, preferences, stats,
+insights, progress, goals catalogue.
 
 The legacy wire format names the account with ``user_id`` in the path or body. The
 token is authoritative: naming another account is refused with 403 and naming none

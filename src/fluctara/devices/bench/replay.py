@@ -85,11 +85,11 @@ class ReplayResult:
 
     Attributes
     ----------
-    frames : tuple of SignalFrame
+    frames : tuple[SignalFrame, ...]
         Frames rebuilt in recorded order.
-    digests : tuple of str
+    digests : tuple[str, ...]
         Their decoded-content digests.
-    mismatched_indices : tuple of int
+    mismatched_indices : tuple[int, ...]
         Positions where a rebuilt digest differs from, or has no counterpart in,
         the capture's recorded digests.
     """

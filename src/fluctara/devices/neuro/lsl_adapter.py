@@ -184,23 +184,7 @@ def _sample_time_correction(
 
 
 class LslAdapter:
-    """Resolve an LSL inlet, apply periodic clock correction and emit canonical frames.
-
-    Parameters
-    ----------
-    stream_type:
-        LSL stream ``type`` to resolve (e.g. ``"EEG"``).
-    name:
-        Optional exact stream ``name`` to disambiguate several streams that
-        share a type.
-    resolve_timeout:
-        Seconds to wait for a matching stream before :meth:`connect` fails.
-    stall_timeout:
-        Seconds the stream may deliver nothing before it is lost as stalled.
-    time_correction_interval_s:
-        Seconds between periodic ``inlet.time_correction()`` clock-offset refreshes
-        (default ``5.0`` s).
-    """
+    """Resolve an LSL inlet, apply periodic clock correction and emit canonical frames."""
 
     def __init__(
         self,
@@ -218,6 +202,21 @@ class LslAdapter:
         ValueError
             If ``stall_timeout`` or ``time_correction_interval_s`` is not a positive,
             finite number of seconds.
+
+        Parameters
+        ----------
+        stream_type : str
+            LSL stream ``type`` to resolve (e.g. ``"EEG"``).
+        name : str | None
+            Optional exact stream ``name`` to disambiguate several streams that
+            share a type.
+        resolve_timeout : float
+            Seconds to wait for a matching stream before :meth:`connect` fails.
+        stall_timeout : float
+            Seconds the stream may deliver nothing before it is lost as stalled.
+        time_correction_interval_s : float
+            Seconds between periodic ``inlet.time_correction()`` clock-offset refreshes
+            (default ``5.0`` s).
         """
         if not (math.isfinite(stall_timeout) and stall_timeout > 0):
             raise ValueError("stall_timeout must be a positive, finite number of seconds")
@@ -429,14 +428,14 @@ class LslAdapter:
 
         Parameters
         ----------
-        callback:
+        callback : DeviceSink
             Receives every frame.
-        on_lost:
+        on_lost : LossSink | None
             Called once, with the loss reason, when the source vanishes or a regular-rate
             stream stalls. It runs on the polling thread after the adapter has marked
             itself disconnected. A failure that races a deliberate stop is still
             reported, because the transport did fail.
-        on_chunk:
+        on_chunk : LslChunkSink | None
             Optional bench capture hook invoked with each raw channel-major chunk,
             its LSL remote timestamps, active :class:`LslChunkClockState`, and host
             monotonic arrival time in nanoseconds.
@@ -703,10 +702,30 @@ class LslStimulusOutlet:
     ) -> float:
         """Push one synchronised stimulus & marker sample on ``FluctaraStimulus``.
 
+        Parameters
+        ----------
+        carrier_hz : float
+            Carrier frequency in hertz.
+        beat_hz : float
+            Beat frequency in hertz.
+        am_envelope : float
+            Amplitude envelope at the stimulus timestamp.
+        phase_rad : float
+            Stimulus phase in radians.
+        marker_code : float
+            Event identifier sent with the stimulus.
+        timestamp : float | None
+            Acquisition time associated with the sample.
+
         Returns
         -------
         float
             The LSL clock timestamp (seconds) stamped on the emitted sample.
+
+        Raises
+        ------
+        RuntimeError
+            The stimulus outlet has not been opened.
         """
         if self._stimulus_outlet is None:
             raise RuntimeError("LslStimulusOutlet is not open")
@@ -736,10 +755,28 @@ class LslStimulusOutlet:
     ) -> float:
         """Push one non-PII session metrics sample on ``FluctaraMetrics``.
 
+        Parameters
+        ----------
+        order_parameter_r : float
+            Phase synchronisation order parameter.
+        trust_gate_state : int
+            Current admission state of the trust check.
+        coherence : float
+            Coherence estimate at the time of the update.
+        route_refusal_code : int
+            Reason a route was refused for this metrics update.
+        timestamp : float | None
+            Acquisition time associated with the sample.
+
         Returns
         -------
         float
             The LSL clock timestamp (seconds) stamped on the emitted sample.
+
+        Raises
+        ------
+        RuntimeError
+            The metrics outlet has not been opened.
         """
         if self._metrics_outlet is None:
             raise RuntimeError("LslStimulusOutlet is not open")
@@ -824,7 +861,6 @@ def _to_channel_major(chunk: list[list[float]]) -> list[list[float]]:
 
 def _metadata_text(info: Any, accessor: str, fallback: str) -> str:
     """Read bounded stream metadata without trusting optional SDK values."""
-
     value = getattr(info, accessor, lambda: fallback)()
     if not isinstance(value, str) or not value or len(value) > 96:
         return fallback

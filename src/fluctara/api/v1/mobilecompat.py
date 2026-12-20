@@ -35,6 +35,8 @@ _push_tokens: dict[str, dict[str, str]] = {}
 
 
 class PushTokenRequest(BaseModel):
+    """Push notification token for a registered device."""
+
     push_token: str
 
 
@@ -44,6 +46,7 @@ def update_push_token(
     request: PushTokenRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
+    """Store the push token for this device under the authenticated account."""
     with _LOCK:
         _push_tokens.setdefault(user_id, {})[device_id] = request.push_token
     return {"success": True}

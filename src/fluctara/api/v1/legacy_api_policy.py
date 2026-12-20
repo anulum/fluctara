@@ -58,7 +58,6 @@ class CompatibilityFamilyPolicy:
     @property
     def selector(self) -> tuple[str, str]:
         """Return the lazy-registry selector governed by this record."""
-
         return self.module, self.router_attribute
 
 
@@ -78,7 +77,6 @@ def _route_contract_lines(routes: Iterable[object]) -> list[str]:
 
 def route_contract_sha256(routes: Iterable[BaseRoute]) -> str:
     """Hash the flattened HTTP method/path contract of a non-empty REST router."""
-
     contract = _route_contract_lines(routes)
     if not contract:
         raise ValueError("compatibility router must expose at least one route")
@@ -87,7 +85,6 @@ def route_contract_sha256(routes: Iterable[BaseRoute]) -> str:
 
 def route_contract_count(routes: Iterable[BaseRoute]) -> int:
     """Count concrete REST routes after flattening included-router groups."""
-
     return len(_route_contract_lines(routes))
 
 
@@ -95,7 +92,6 @@ def validate_compatibility_policy(
     policies: Iterable[CompatibilityFamilyPolicy],
 ) -> tuple[str, ...]:
     """Return deterministic findings for malformed or ambiguous policy records."""
-
     findings: list[str] = []
     seen: set[tuple[str, str]] = set()
     records = tuple(policies)

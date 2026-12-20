@@ -45,13 +45,13 @@ class HapticPatternRequest(BaseModel):
 
 
 class NodeMappingRequest(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
     """Frequencies to route onto the somatic node layout.
 
     At least one frequency is required; an empty list would divide by zero in the
     engine's node mapping, so it is rejected as a 422 here.
     """
 
+    model_config = ConfigDict(allow_inf_nan=False)
     frequencies: list[float] = Field(..., min_length=1)
 
 

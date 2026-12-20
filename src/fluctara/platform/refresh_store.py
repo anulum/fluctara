@@ -5,8 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Refresh-token store
-"""Server-side store of refresh tokens, enabling rotation, revocation and reuse
-detection.
+"""Server-side refresh token rotation, revocation and reuse detection.
 
 Only the SHA-256 hash of each refresh token is stored. Tokens are grouped into a
 *family* (one per login): rotating a token revokes the one it replaces, and if a
@@ -118,10 +117,22 @@ class RefreshTokenStore:
         database's write lock and refuse every other writer until the connection
         is used again.
 
+        Parameters
+        ----------
+        sql : str
+            Statement to execute in the write transaction.
+        params : tuple[object, ...]
+            Bound values for the SQL statement.
+
         Returns
         -------
         int
             The number of rows the statement changed.
+
+        Raises
+        ------
+        Exception
+            Propagate a failed write after rolling back the transaction.
         """
         conn = self._conn()
         try:

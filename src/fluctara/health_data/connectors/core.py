@@ -87,6 +87,7 @@ class ConnectorAccountStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session) -> None:
+        """Bind connector credentials and cursors to the supplied session."""
         self._init_persistent(db)
 
     @staticmethod
@@ -106,7 +107,7 @@ class ConnectorAccountStore(PersistentEngineMixin):
         }
 
     def _credentials(self, user_id: str, provider: str) -> dict[str, str | None] | None:
-        """Internal read; never return this mapping from a public route or a receipt."""
+        """Read this mapping for internal use only. Keep it out of public routes and receipts."""
         return self._load_owned("connection", self._id(user_id, provider), user_id)
 
     def bind(

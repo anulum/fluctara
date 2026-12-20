@@ -88,19 +88,19 @@ def run_sqlite_safety_gate(
 
     Parameters
     ----------
-    databases:
+    databases : Sequence[DatabaseSpec]
         Live SQLite databases that must be protected.
-    backup_root:
+    backup_root : Path
         Append-only directory for verified backups and ``manifest.json``.
-    staging_root:
+    staging_root : Path
         Directory for restored rehearsal databases. This must not be inside the
         backup directory.
-    migration_command:
+    migration_command : CommandSpec | None
         Optional migration rehearsal command. It receives environment variables
         pointing to staging databases, not live databases.
-    smoke_commands:
+    smoke_commands : Sequence[CommandSpec]
         Optional smoke commands to run after the migration rehearsal.
-    reason:
+    reason : str
         Backup manifest reason, normally ``predeploy`` or ``premigration``.
 
     Returns

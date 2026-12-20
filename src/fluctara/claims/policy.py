@@ -45,7 +45,6 @@ def validate_initial_claim(
     stage: ClaimEvidenceStage,
 ) -> None:
     """Validate an initial origin, intended use, and evidence stage."""
-
     _reject_health_recommendation(intended_use)
     expected = {
         ClaimOrigin.CULTURAL_RECORD: (
@@ -80,7 +79,6 @@ def validate_promotion(
     now: datetime | None = None,
 ) -> None:
     """Validate one adjacent human-reviewed evidence promotion."""
-
     instant = now or datetime.now(UTC)
     if current.origin is not ClaimOrigin.EVIDENCE_REVIEW:
         raise ClaimPolicyViolation("cultural and Experimental Lab claims cannot be promoted")
@@ -108,7 +106,6 @@ def validate_promotion(
 
 def corrected_stage(origin: ClaimOrigin, intended_use: ClaimIntendedUse) -> ClaimEvidenceStage:
     """Return the conservative stage assigned to corrected content."""
-
     _reject_health_recommendation(intended_use)
     if origin is ClaimOrigin.CULTURAL_RECORD:
         if intended_use is not ClaimIntendedUse.CULTURAL_CONTEXT:
@@ -132,7 +129,6 @@ def validate_build_eligibility(
     now: datetime | None = None,
 ) -> None:
     """Require the exact current active product-supported claim."""
-
     instant = now or datetime.now(UTC)
     if claim.origin is not ClaimOrigin.EVIDENCE_REVIEW:
         raise ClaimPolicyViolation("cultural and Experimental Lab records cannot authorize a build")
@@ -202,9 +198,10 @@ def evidence_class_for_claim(
         Immutable origin class of the claim record.
     stage : ClaimEvidenceStage
         Current evidence maturity stage of the claim record.
-    esoteric : bool, default False
+    esoteric : bool
         When ``True`` for cultural-record claims, selects ``esoteric_tradition`` rather
         than ``cultural_tradition``.
+        Defaults to ``False``.
 
     Returns
     -------
@@ -236,8 +233,11 @@ def disclosure_for_claim(
     ----------
     claim : ClaimLifecycleRevision
         Verified current claim revision from :class:`ClaimLifecycleStore`.
-    now : datetime | None, default None
+    now : datetime | None
         Optional UTC reference instant for expiry checks.
+        Defaults to ``None``.
+    evidence_clear : bool
+        Whether the evidence permits disclosure of the claim.
 
     Returns
     -------

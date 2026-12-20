@@ -27,7 +27,7 @@ def oscilloscope(req: OscilloscopeRequest) -> dict[str, Any]:
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Samples, count, sample rate, actual peak/RMS and generated_tones source.
         Values describe an explicit example, not a measured user signal.
     """
@@ -63,7 +63,7 @@ def spectrum(req: SpectrumRequest) -> dict[str, Any]:
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Frequency bins up to 20000 Hz and relative dB with a -240 floor.
         Zero PCM has no peak frequency and retains -240 dB peak magnitude.
         Generated examples use a one-second excluded-endpoint sample clock.

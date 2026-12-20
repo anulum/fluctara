@@ -55,12 +55,12 @@ class CatalogueProjector:
     _lock = threading.RLock()
 
     def __init__(self, store: ProgrammeStore, *, policy_version: str = "non-fielding-v1") -> None:
+        """Bind the programme catalogue to the projection policy."""
         self._store = store
         self._policy_version = policy_version
 
     def project(self, owner_id: str, locale: str, currency: str) -> CatalogueProjection:
         """Return a source-digest-bound projection or its exact cached value."""
-
         source = self._store.export_catalogue(owner_id)
         key = (source.catalogue_sha256, locale, currency, self._policy_version)
         with self._lock:

@@ -67,10 +67,9 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
         Parameters
         ----------
-        db:
+        db : Session | None
             Database session. ``None`` selects the in-memory direct-call path.
         """
-
         self._init_persistent(db)
 
     @staticmethod
@@ -114,9 +113,9 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
         Parameters
         ----------
-        owner_id:
+        owner_id : str
             Authenticated account owning the discovery state.
-        descriptor:
+        descriptor : CapabilityDescriptor
             Initial descriptor. Later revisions must arrive as discovery
             events so their transition semantics remain explicit.
 
@@ -130,7 +129,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         CapabilityConflictError
             If the device id already names different content.
         """
-
         key = self._owner_key(owner_id, descriptor.descriptor_id)
         proposed = self._device_record(descriptor, None)
         stored = self._store_if_absent("device", key, proposed, user_id=owner_id)
@@ -146,7 +144,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
         Foreign and absent records produce the same error.
         """
-
         record = self._load_owned("device", self._owner_key(owner_id, device_id), owner_id)
         if record is None:
             raise CapabilityNotFoundError("capability device not found")
@@ -154,7 +151,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     def list_descriptors(self, owner_id: str) -> tuple[CapabilityDescriptor, ...]:
         """List all descriptors owned by one account in stable id order."""
-
         records = self._list_entities("device", user_id=owner_id, limit=None)
         descriptors = [self._descriptor_from_record(record) for record in records]
         return tuple(sorted(descriptors, key=lambda item: item.descriptor_id))
@@ -164,9 +160,9 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
         Parameters
         ----------
-        owner_id:
+        owner_id : str
             Authenticated account owning the device.
-        event:
+        event : DiscoveryEvent
             Hot-plug, permission loss, firmware drift, disconnect or reconnect
             event.
 
@@ -183,7 +179,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
             If the event id conflicts, its revision is stale, or the transition
             is invalid for current state.
         """
-
         event_key = self._owner_key(owner_id, event.event_id)
         persisted_event = self._load_owned("event", event_key, owner_id)
         if persisted_event is not None:
@@ -353,7 +348,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
 
     def list_events(self, owner_id: str) -> tuple[DiscoveryEvent, ...]:
         """List an owner's discovery events in revision and id order."""
-
         records = self._list_entities("event", user_id=owner_id, limit=None)
         events = [self._event_from_record(record) for record in records]
         return tuple(
@@ -375,7 +369,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         only when the request explicitly permits them. The result is persisted
         idempotently under a content-derived identifier.
         """
-
         descriptor = self.get_descriptor(owner_id, request.device_id)
         if descriptor.revision != request.descriptor_revision:
             raise CapabilityConflictError(
@@ -670,7 +663,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         negotiation_id: str,
     ) -> CapabilityNegotiationResult:
         """Load one owner-scoped negotiation result."""
-
         record = self._load_owned(
             "negotiation",
             self._owner_key(owner_id, negotiation_id),
@@ -695,7 +687,6 @@ class CapabilityDiscoveryService(PersistentEngineMixin):
         supplies runtime capability truth. Unknown devices require an explicit
         unqualified-use opt-in.
         """
-
         descriptor = self.get_descriptor(owner_id, device_id)
         if descriptor.state not in {
             DeviceCapabilityState.PRESENT,

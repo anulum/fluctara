@@ -61,7 +61,7 @@ def modality(sign: ZodiacSign) -> Modality:
 
 
 def opposite(sign: ZodiacSign) -> ZodiacSign:
-    """The sign 180° away."""
+    """Return the sign 180° away."""
     return SIGN_LIST[(SIGN_LIST.index(sign) + 6) % 12]
 
 

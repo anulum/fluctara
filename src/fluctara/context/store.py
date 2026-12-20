@@ -72,12 +72,12 @@ class ContextProfileStore:
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(self, db: Session, *, now: Callable[[], datetime] | None = None) -> None:
+        """Use the supplied session and clock for profile events and retention."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
     def append(self, owner_id: str, request: ContextEventCreate) -> ContextEvent:
         """Append or exactly replay one bounded context event."""
-
         ensure_writable()
         if not phi_seal_enabled():
             raise ContextKeyUnavailable("context encryption key is required")
@@ -190,7 +190,6 @@ class ContextProfileStore:
 
     def events(self, owner_id: str) -> tuple[ContextEvent, ...]:
         """Return the owner's unexpired immutable context events."""
-
         with self._lock(owner_id):
             self._require_profile(owner_id)
             self._purge_expired(owner_id)
@@ -199,7 +198,6 @@ class ContextProfileStore:
 
     def snapshot(self, owner_id: str) -> ContextSnapshot:
         """Project current live fields and report expired or missing inputs."""
-
         with self._lock(owner_id):
             profile = self._require_profile(owner_id)
             expired = self._purge_expired(owner_id)
@@ -222,7 +220,6 @@ class ContextProfileStore:
 
     def readiness(self, owner_id: str, request: ReadinessInputRequest) -> ReadinessInputs:
         """Explain exact live readiness inputs under dominant stop constraints."""
-
         snapshot = self.snapshot(owner_id)
         if request.context_revision != snapshot.revision:
             raise ContextConflictError(
@@ -279,7 +276,6 @@ class ContextProfileStore:
 
     def clear(self, owner_id: str) -> ContextClearResult:
         """Delete the owner's complete transient context stream."""
-
         ensure_writable()
         with self._lock(owner_id):
             deleted = (
@@ -299,7 +295,6 @@ class ContextProfileStore:
         request: ContextFieldDeletionRequest,
     ) -> ContextFieldDeletionResult:
         """Redact selected values from all retained events and advance revision."""
-
         ensure_writable()
         if not phi_seal_enabled():
             raise ContextKeyUnavailable("context encryption key is required")
@@ -424,7 +419,6 @@ class ContextProfileStore:
 
     def active_purposes(self, owner_id: str) -> tuple[str, ...]:
         """Return purposes represented anywhere in the still-live event stream."""
-
         with self._lock(owner_id):
             self._require_profile(owner_id)
             self._purge_expired(owner_id)

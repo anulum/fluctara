@@ -85,11 +85,6 @@ class PatternType(StrEnum):
 class CymaticsGenerator:
     """Generate bounded deterministic mathematical studies and declared tone examples.
 
-    Parameters
-    ----------
-    resolution : int
-        Default square/polar width, integer from 8 to 256.
-
     Notes
     -----
     Native geometry is admitted only at the same model version. Numerical
@@ -98,7 +93,13 @@ class CymaticsGenerator:
     """
 
     def __init__(self, resolution: int = 128) -> None:
-        """Set the validated grid width without allocating a field."""
+        """Set the validated grid width without allocating a field.
+
+        Parameters
+        ----------
+        resolution : int
+            Default square/polar width, integer from 8 to 256.
+        """
         self._res = ResolutionRequest(resolution=resolution).resolution
 
     def _provenance(self, implementation: str | None = None) -> dict[str, str]:
@@ -112,21 +113,23 @@ class CymaticsGenerator:
 
         Parameters
         ----------
-        m, n : int
+        m : int
+            Cosine modes from 1 to 20.
+        n : int
             Cosine modes from 1 to 20.
         frequency : float
             Finite annotation from 0 to 20000, not material dispersion.
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Row-y/column-x grid normalised by maximum absolute value, metadata
             and near-zero fraction. Equal modes have exactly zero values.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            If mode or finite-frequency constraints are violated.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If mode or finite-frequency constraints are
+        violated.
         """
         req = ChladniRequest(resolution=self._res, m=m, n=n, frequency=frequency)
         flat = (
@@ -161,14 +164,13 @@ class CymaticsGenerator:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Signed theta-row/radius-column field and explicit model metadata.
             This is an artistic fixed-scale study, not a fluid solver.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            If finite or range constraints are violated.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If finite or range constraints are violated.
         """
         req = FaradayRequest(
             resolution=self._res, frequency=frequency, amplitude=amplitude, viscosity=viscosity
@@ -196,7 +198,9 @@ class CymaticsGenerator:
 
         Parameters
         ----------
-        freq_x, freq_y : float
+        freq_x : float
+            Positive cycles per parameter turn, at most 20000.
+        freq_y : float
             Positive cycles per parameter turn, at most 20000.
         phase : float
             Finite x phase in radians within +/-1000000.
@@ -205,13 +209,13 @@ class CymaticsGenerator:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Unit-bounded x/y arrays, parameters and model/implementation.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            If frequencies, phase or point count violate the shared bounds.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If frequencies, phase or point count violate the
+        shared bounds.
         """
         req = LissajousRequest(freq_x=freq_x, freq_y=freq_y, phase=phase, n_points=n_points)
         points = (
@@ -240,10 +244,11 @@ class CymaticsGenerator:
 
         Parameters
         ----------
-        frequencies : list of float
+        frequencies : list[float]
             One to 32 finite nonnegative tones below Nyquist and <=20000 Hz.
-        amplitudes : list of float, optional
+        amplitudes : list[float] | None
             Exactly one signed weight per tone, from -1 to 1; default equal.
+            Optional.
         duration_ms : float
             Positive finite milliseconds, at most 1000, containing >=2 samples.
         sample_rate : int
@@ -251,13 +256,13 @@ class CymaticsGenerator:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Actual generated samples, count/rate, peak/RMS and source metadata.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            If types, bounds, Nyquist or weight-count constraints are violated.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If types, bounds, Nyquist or weight-count
+        constraints are violated.
         """
         req = OscilloscopeRequest(
             frequencies=frequencies,
@@ -277,24 +282,26 @@ class CymaticsGenerator:
 
         Parameters
         ----------
-        signal : list of float, optional
+        signal : list[float] | None
             Two to 192000 finite PCM values from -32 to 32.
-        frequencies : list of float, optional
+            Optional.
+        frequencies : list[float] | None
             Alternative one-second example of one to 32 bounded tones below
             Nyquist. Supply signal or frequencies, never both or neither.
+            Optional.
         sample_rate : int
             Integer samples per second from 2 to 192000.
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Relative dB bins up to 20000 Hz, finite -240 dB floor and source.
             Silent input has null peak frequency and -240 dB peak magnitude.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            If input is absent, ambiguous, nonfinite or outside resource bounds.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If input is absent, ambiguous, nonfinite or
+        outside resource bounds.
         """
         req = SpectrumRequest(signal=signal, frequencies=frequencies, sample_rate=sample_rate)
         return {**signals.spectrum(req), **self._provenance("python-numpy")}
@@ -306,7 +313,6 @@ class CymaticsGenerator:
         the audio rather than computed on a grid, so they have no field pair and
         asking for one is refused rather than answered with something else.
         """
-
         name = str(pattern)
         builder = FIELD_BUILDERS.get(name)
         if builder is None:
@@ -326,7 +332,7 @@ class CymaticsGenerator:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             The layer's signed modal study, annotated frequency and phase,
             with phase_applied false and the actual implementation provenance.
 
@@ -334,8 +340,11 @@ class CymaticsGenerator:
         ------
         ValueError
             If the layer is unknown or not an integer.
-        pydantic.ValidationError
-            If the phase is nonfinite or outside the documented bounds.
+
+        Notes
+        -----
+        ``pydantic.ValidationError`` — If the phase is nonfinite or outside the
+        documented bounds.
         """
         layer_map = {
             1: (2, 3, 1.0),

@@ -78,7 +78,6 @@ class ReportingValidationError(ValueError):
 
     def __init__(self, detail: str) -> None:
         """Store the human-readable validation refusal reason."""
-
         super().__init__(detail)
         self.detail = detail
 
@@ -155,7 +154,6 @@ class DashboardMetrics:
 
 def _validate_enum(value: str, enum_cls: type[StrEnum], detail: str) -> str:
     """Return the canonical string value for ``value`` in ``enum_cls`` or fail closed."""
-
     try:
         return enum_cls(value).value
     except TypeError, ValueError:
@@ -199,7 +197,6 @@ class ReportingSuite:
 
     def __init__(self) -> None:
         """Initialise empty in-memory report, schedule, and submission registries."""
-
         self._reports: dict[str, Report] = {}
         self._schedules: dict[str, ReportSchedule] = {}
         self._submissions: dict[str, RegulatorySubmission] = {}
@@ -212,7 +209,6 @@ class ReportingSuite:
         metadata: dict[str, Any] | None = None,
     ) -> Report:
         """Create a report listing unevaluated compliance rules for ``report_type``."""
-
         validated_type = _validate_enum(report_type, ReportType, "Invalid report type")
         rid = uuid.uuid4().hex[:16]
         title = title or f"{validated_type.upper()} Compliance Report"
@@ -246,7 +242,6 @@ class ReportingSuite:
         marked passed or failed: ``passed`` is ``None`` and the detail states the rule
         and that it was not evaluated.
         """
-
         return [
             asdict(
                 ComplianceCheck(
@@ -264,13 +259,11 @@ class ReportingSuite:
 
     def get_report(self, report_id: str) -> dict[str, Any] | None:
         """Return a detached dict for ``report_id``, or ``None`` if absent."""
-
         r = self._reports.get(report_id)
         return asdict(r) if r else None
 
     def list_reports(self, tenant_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
         """List reports newest-first, optionally scoped to ``tenant_id``."""
-
         if isinstance(limit, bool):
             raise ReportingValidationError("Report limit must be an integer")
         if limit <= 0:
@@ -283,7 +276,6 @@ class ReportingSuite:
 
     def available_types(self) -> list[dict[str, Any]]:
         """Return all supported report types and their listed rule counts."""
-
         return [
             {"type": rt.value, "rule_count": len(_COMPLIANCE_RULES.get(rt.value, []))}
             for rt in ReportType
@@ -296,7 +288,6 @@ class ReportingSuite:
         tenant_id: str,
     ) -> ReportSchedule:
         """Register a recurring compliance report schedule."""
-
         validated_type = _validate_enum(report_type, ReportType, "Invalid report type")
         validated_freq = _validate_enum(frequency, ScheduleFrequency, "Invalid schedule frequency")
         clean_tenant = tenant_id.strip()
@@ -315,7 +306,6 @@ class ReportingSuite:
 
     def list_schedules(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         """List report schedules, optionally scoped to ``tenant_id``."""
-
         items = list(self._schedules.values())
         if tenant_id:
             items = [s for s in items if s.tenant_id == tenant_id]
@@ -323,13 +313,11 @@ class ReportingSuite:
 
     def get_schedule(self, schedule_id: str) -> dict[str, Any] | None:
         """Return a detached dict for ``schedule_id``, or ``None`` if absent."""
-
         s = self._schedules.get(schedule_id)
         return asdict(s) if s else None
 
     def toggle_schedule(self, schedule_id: str) -> dict[str, Any] | None:
         """Invert the enabled flag on ``schedule_id``, or return ``None``."""
-
         s = self._schedules.get(schedule_id)
         if not s:
             return None
@@ -338,7 +326,6 @@ class ReportingSuite:
 
     def delete_schedule(self, schedule_id: str) -> bool:
         """Delete ``schedule_id``, returning ``True`` when it existed."""
-
         return self._schedules.pop(schedule_id, None) is not None
 
     def create_submission(
@@ -348,7 +335,6 @@ class ReportingSuite:
         notes: str = "",
     ) -> RegulatorySubmission | None:
         """Create a draft regulatory submission referencing ``report_id``."""
-
         clean_authority = authority.strip()
         if not clean_authority:
             raise ReportingValidationError("Regulatory authority is required")
@@ -368,7 +354,6 @@ class ReportingSuite:
 
     def submit(self, submission_id: str) -> dict[str, Any] | None:
         """Mark ``submission_id`` as submitted while preserving its first timestamp."""
-
         sub = self._submissions.get(submission_id)
         if not sub:
             return None
@@ -381,7 +366,6 @@ class ReportingSuite:
 
     def update_submission_status(self, submission_id: str, status: str) -> dict[str, Any] | None:
         """Transition ``submission_id`` to a validated :class:`SubmissionStatus`."""
-
         validated_status = _validate_enum(status, SubmissionStatus, "Invalid submission status")
         sub = self._submissions.get(submission_id)
         if not sub:
@@ -401,7 +385,6 @@ class ReportingSuite:
 
     def list_submissions(self, report_id: str | None = None) -> list[dict[str, Any]]:
         """List regulatory submissions, optionally filtered by ``report_id``."""
-
         items = list(self._submissions.values())
         if report_id:
             items = [s for s in items if s.report_id == report_id]
@@ -409,13 +392,11 @@ class ReportingSuite:
 
     def get_submission(self, submission_id: str) -> dict[str, Any] | None:
         """Return a detached dict for ``submission_id``, or ``None`` if absent."""
-
         s = self._submissions.get(submission_id)
         return asdict(s) if s else None
 
     def dashboard_metrics(self, tenant_id: str = "") -> dict[str, Any]:
         """Count the reports, listed rules, pending submissions, and active schedules."""
-
         reports = [r for r in self._reports.values() if not tenant_id or r.tenant_id == tenant_id]
         report_ids = {r.report_id for r in reports}
         listed = sum(len(r.checks) for r in reports)

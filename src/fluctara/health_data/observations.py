@@ -270,28 +270,33 @@ def build_observation(
 
     Parameters
     ----------
-    observation_id:
+    observation_id : str
         Identifier this service gives the observation.
-    type_id:
+    type_id : str
         One of :data:`OBSERVATION_TYPES`.
-    provenance:
+    provenance : Provenance
         Where the value came from.
-    started_at:
+    started_at : str
         When the observation begins, ISO 8601 with a time zone offset.
-    recorded_at:
+    recorded_at : str
         When it reached this service, ISO 8601 with a time zone offset.
-    value:
+    value : float | None
         The reading, for a measured observation or an interval's own measure.
-    ended_at:
+    ended_at : str | None
         When an interval ends; refused for anything that covers a moment.
-    source:
+    source : str
         The device or application that produced it; required when it was not self-reported.
-    source_record_id:
+    source_record_id : str
         The source's own identifier for the record, used to recognise a repeated import.
-    consent_id:
+    consent_id : str | None
         The consent that permits keeping an imported observation.
-    note:
+    note : str
         Free text the person added.
+
+    Returns
+    -------
+    dict[str, Any]
+        Observation fields ready for submission.
 
     Raises
     ------

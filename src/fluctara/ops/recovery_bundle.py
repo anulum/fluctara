@@ -52,7 +52,6 @@ class RecoveryBundleError(RuntimeError):
 
 def load_recovery_plan(path: Path) -> RecoveryPlan:
     """Load one strict recovery plan from private operator storage."""
-
     try:
         return RecoveryPlan.model_validate_json(path.read_text(encoding="utf-8"))
     except (OSError, ValidationError) as exc:
@@ -71,7 +70,6 @@ def create_recovery_bundle(
     environment references. They are never included in subprocess arguments,
     manifests, exceptions, reports, or logs.
     """
-
     created_at = _utc(now or datetime.now(UTC))
     rpo_seconds = int((created_at - plan.recovery_point_at).total_seconds())
     if rpo_seconds < 0:
@@ -124,7 +122,6 @@ def verify_recovery_bundle(
     recovery_key_env: str,
 ) -> RecoveryManifest:
     """Authenticate a manifest and every encrypted payload without decrypting it."""
-
     manifest_file = manifest_path.expanduser().resolve()
     root = manifest_file.parent
     _require_bundle_root(root)
@@ -163,7 +160,6 @@ def decrypt_bundle_entry(
     recovery_key: bytes,
 ) -> None:
     """Decrypt and verify one payload into a new private file."""
-
     source = _inside(root.resolve(), entry.encrypted_path)
     destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if destination.exists() or destination.is_symlink():
@@ -187,7 +183,6 @@ def decrypt_bundle_entry(
 
 def read_recovery_key(environment_name: str) -> bytes:
     """Read one exact 32-byte base64 recovery key without exposing its value."""
-
     encoded = os.environ.get(environment_name)
     if encoded is None:
         raise RecoveryBundleError("recovery key environment reference is unset")

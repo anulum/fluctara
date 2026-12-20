@@ -28,20 +28,20 @@ def catalogue_requirement(device_type: DeviceType) -> str:
 
 
 class ProviderIntegrationUnavailable(RuntimeError):
-    """A provider operation needs an integration that does not exist.
-
-    Parameters
-    ----------
-    provider : str
-        Provider or device family, for example ``garmin`` or ``dexcom``.
-    operation : str
-        What the caller asked for, in plain words.
-    requirement : str
-        What the operator would need before the operation can be real.
-    """
+    """A provider operation needs an integration that does not exist."""
 
     def __init__(self, provider: str, operation: str, requirement: str) -> None:
-        """Record the provider, the refused operation and what it needs."""
+        """Record the provider, the refused operation and what it needs.
+
+        Parameters
+        ----------
+        provider : str
+            Provider or device family, for example ``garmin`` or ``dexcom``.
+        operation : str
+            What the caller asked for, in plain words.
+        requirement : str
+            What the operator would need before the operation can be real.
+        """
         super().__init__(f"{operation} is not integrated for {provider}. {requirement}")
         self.provider = provider
         self.operation = operation

@@ -70,19 +70,19 @@ class ArabicPart:
 
     Attributes
     ----------
-    key
+    key : str
         Stable lookup key (e.g. ``"fortune"``).
-    name
+    name : str
         Display name (e.g. ``"Part of Fortune"``).
-    formula
+    formula : str
         The term expression used, e.g. ``"asc + moon - sun"``.
-    longitude
+    longitude : float
         Ecliptic longitude of the Lot, degrees in ``[0, 360)``.
-    sign
+    sign : ZodiacSign
         Zodiac sign the Lot falls in.
-    degree_in_sign
+    degree_in_sign : float
         Degrees into ``sign`` in ``[0, 30)``.
-    meaning
+    meaning : str
         Short traditional attribution.
     """
 
@@ -103,10 +103,15 @@ def is_day_chart(ascendant: float, sun_longitude: float) -> bool:
 
     Parameters
     ----------
-    ascendant
+    ascendant : float
         Ascendant longitude in degrees.
-    sun_longitude
+    sun_longitude : float
         The Sun's ecliptic longitude in degrees.
+
+    Returns
+    -------
+    bool
+        Whether the Sun is above the horizon.
     """
     return ((sun_longitude - ascendant) % 360) > 180.0
 

@@ -98,7 +98,6 @@ def estimate_effect(
     weight, or missingness conditions return ``unavailable`` rather than a
     causal label.
     """
-
     rows, preparation_gates = prepare_analysis_rows(protocol, receipts, observations, analysis_look)
     gates = list(preparation_gates)
     if analysis_look not in protocol.analysis_looks:

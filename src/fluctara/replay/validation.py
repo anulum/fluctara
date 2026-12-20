@@ -110,19 +110,19 @@ def validate_eeg(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open :class:`EdfReader` over a recording.
-    reference_signal:
+    reference_signal : int
         Channel driving band-power / peak / artifact analysis.
-    phi_signals:
+    phi_signals : tuple[int, ...] | None
         Channels fused for Φ_E; defaults to the first ``min(4, n_signals)``.
-    window_size:
+    window_size : int
         Samples per analysis window.
-    hop:
+    hop : int | None
         Advance between windows; defaults to ``window_size``.
-    max_windows:
+    max_windows : int | None
         Cap on windows analysed (``None`` = the whole recording).
-    dsp:
+    dsp : EegDsp | None
         Injected DSP; defaults to the Rust-backed engine (which requires the built
         extension).
 
@@ -132,10 +132,13 @@ def validate_eeg(
 
     Raises
     ------
-    RuntimeError
-        If the default (Rust) DSP is requested but the engine is not built.
     ValueError
         If the reference channel yields no full window.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the default (Rust) DSP is requested but the engine is not
+    built.
     """
     sample_rate = reader.sample_rate(reference_signal)
     hop_ = window_size if hop is None else hop

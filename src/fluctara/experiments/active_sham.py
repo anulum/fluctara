@@ -86,9 +86,9 @@ def render_arm(preset: FrozenAudioPreset, arm: ConditionCode) -> ArmLoop:
 
     Parameters
     ----------
-    preset:
+    preset : FrozenAudioPreset
         The audio preset frozen into the study's protocol.
-    arm:
+    arm : ConditionCode
         ``ConditionCode.A`` for the active beat, ``ConditionCode.B`` for the sham.
 
     Returns

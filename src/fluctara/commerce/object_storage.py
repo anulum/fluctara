@@ -179,7 +179,6 @@ class PrivateObjectDelivery:
         now: datetime | None = None,
     ) -> ObjectAuthorization:
         """Verify metadata and sign a GET that cannot outlive purchase access."""
-
         issued_at = _utc(now or datetime.now(UTC))
         remaining_seconds = int((_utc(access_expires_at) - issued_at).total_seconds())
         if remaining_seconds <= 0:
@@ -220,7 +219,6 @@ class PrivateObjectDelivery:
 
     def object_key(self, digest: str) -> str:
         """Return the non-enumerable content-addressed key for a validated digest."""
-
         if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
             raise ValueError("object digest must be lowercase SHA-256")
         return f"{self._settings.prefix}/{digest[:2]}/{digest}"

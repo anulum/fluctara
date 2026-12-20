@@ -95,6 +95,18 @@ def create_stream_token(
 def verify_stream_token(token: str, secret: str) -> dict[str, Any] | None:
     """Return the render parameters for a valid, unexpired token, else ``None``.
 
+    Parameters
+    ----------
+    token : str
+        Credential presented for stream access.
+    secret : str
+        Key for authenticating stream tokens.
+
+    Returns
+    -------
+    dict[str, Any] | None
+        Verified claims, or ``None`` for an invalid stream token.
+
     Raises
     ------
     RetiredStreamToken

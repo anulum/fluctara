@@ -137,7 +137,6 @@ class PurchaserAdaptation(FrozenModel):
     @model_validator(mode="after")
     def coherent_control(self) -> Self:
         """Require ordered bounds and a default the configurator can reach."""
-
         if self.maximum < self.minimum:
             raise ValueError("adaptation maximum must not be below minimum")
         if not self.minimum <= self.default <= self.maximum:
@@ -146,7 +145,6 @@ class PurchaserAdaptation(FrozenModel):
 
     def admits(self, value: float) -> bool:
         """Return whether ``value`` is reachable through this control."""
-
         if not self.minimum <= value <= self.maximum:
             return False
         offsets = round((value - self.minimum) / self.step)
@@ -173,7 +171,6 @@ class VisualBound(FrozenModel):
     @model_validator(mode="after")
     def unique_profiles(self) -> Self:
         """Require a stable, duplicate-free profile list."""
-
         if len(set(self.profiles)) != len(self.profiles):
             raise ValueError("visual profiles must be unique")
         return self
@@ -201,13 +198,11 @@ class OfferReview(FrozenModel):
     @classmethod
     def aware_reviewed_at(cls, value: datetime) -> datetime:
         """Normalise the review timestamp to UTC."""
-
         return _aware(value, "reviewed_at")
 
     @model_validator(mode="after")
     def unique_verified_formats(self) -> Self:
         """Require a duplicate-free verified-delivery list."""
-
         if len(set(self.delivery_verified_formats)) != len(self.delivery_verified_formats):
             raise ValueError("delivery_verified_formats must be unique")
         return self
@@ -231,14 +226,12 @@ class LengthBand(FrozenModel):
     @model_validator(mode="after")
     def ordered_band(self) -> Self:
         """Require an ordered duration range."""
-
         if self.maximum_minutes < self.minimum_minutes:
             raise ValueError("length band maximum must not be below minimum")
         return self
 
     def admits(self, minutes: int) -> bool:
         """Return whether ``minutes`` falls inside this band."""
-
         return self.minimum_minutes <= minutes <= self.maximum_minutes
 
 
@@ -271,7 +264,6 @@ class BuildOffer(FrozenModel):
     @model_validator(mode="after")
     def coherent_offer(self) -> Self:
         """Require an internally consistent, non-overlapping, deliverable offer."""
-
         kinds = set(self.media_kinds)
         if len(kinds) != len(self.media_kinds):
             raise ValueError("media kinds must be unique")
@@ -315,7 +307,6 @@ class BuildOffer(FrozenModel):
 
     def band_for(self, minutes: int) -> LengthBand | None:
         """Return the length band containing ``minutes``, if any."""
-
         for band in self.length_bands:
             if band.admits(minutes):
                 return band
@@ -323,7 +314,6 @@ class BuildOffer(FrozenModel):
 
     def adaptation(self, adaptation_id: str) -> PurchaserAdaptation | None:
         """Return the buyer-settable control with ``adaptation_id``, if any."""
-
         for item in self.purchaser_adaptations:
             if item.adaptation_id == adaptation_id:
                 return item
@@ -351,7 +341,6 @@ class BuildConfiguration(FrozenModel):
     @model_validator(mode="after")
     def coherent_configuration(self) -> Self:
         """Require unique formats and buyer-attributed, ordered settings."""
-
         if len(set(self.formats)) != len(self.formats):
             raise ValueError("formats must be unique")
         ids = tuple(item.adaptation_id for item in self.settings)
@@ -367,7 +356,6 @@ class BuildConfiguration(FrozenModel):
 
 def build_offer_digest(offer: BuildOffer) -> str:
     """Return the digest a configuration cites to pin the offer it was made in."""
-
     return canonical_digest(offer.model_dump(mode="json", by_alias=True))
 
 
@@ -377,7 +365,6 @@ def build_configuration_digest(configuration: BuildConfiguration) -> str:
     Two buyers who configure the same thing share this digest, so custody can
     address the rendered file by it rather than rendering twice.
     """
-
     return canonical_digest(configuration.model_dump(mode="json", by_alias=True))
 
 
@@ -388,7 +375,6 @@ def validate_offer_against_package(offer: BuildOffer, package: ProtocolPackageV1
     reasons while still citing the package that set it, so widening is refused
     here rather than caught downstream by the compiler.
     """
-
     if package.package_id != offer.package_id or package.version != offer.package_version:
         raise BuildOfferViolation("offer names a different package than the one supplied")
     if package.package_sha256 != offer.package_sha256:
@@ -415,7 +401,6 @@ def validate_offer_against_package(offer: BuildOffer, package: ProtocolPackageV1
 
 def require_publishable(offer: BuildOffer) -> None:
     """Fail closed unless every review the envelope stands on is present."""
-
     review = offer.review
     missing = [
         name
@@ -442,7 +427,6 @@ def resolve_configuration(
     envelope means the configurator and the offer disagree, and silently moving
     it into range would sell something other than what was shown.
     """
-
     require_publishable(offer)
     expected = offer_sha256 if offer_sha256 is not None else build_offer_digest(offer)
     if configuration.offer_id != offer.offer_id:
@@ -482,7 +466,6 @@ def resolve_configuration(
 
 def amount_minor(band: LengthBand, media_kind: MediaKind) -> int:
     """Return the immutable, non-personalised price for one band and kind."""
-
     if media_kind is MediaKind.AUDIO_ONLY:
         return band.audio_amount_minor
     if band.audio_visual_amount_minor is None:

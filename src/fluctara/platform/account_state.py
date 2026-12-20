@@ -52,6 +52,19 @@ class AccountState[T]:
         cap, by :meth:`set` replacing a different instance, by :meth:`discard` or by
         :meth:`clear`. :meth:`pop` hands the instance to its caller instead.
 
+        Parameters
+        ----------
+        factory : Callable[[], T]
+            Constructor for a new account's state.
+        max_accounts : int
+            Maximum number of account states retained.
+        idle_seconds : float
+            Inactivity period before an account becomes eligible for eviction.
+        clock : Callable[[], float]
+            Time source for account inactivity tracking.
+        on_evict : Callable[[T], None] | None
+            Cleanup callback for a discarded account state.
+
         Raises
         ------
         ValueError

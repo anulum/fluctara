@@ -23,19 +23,19 @@ from dataclasses import dataclass
 class FrequencyAdjustment:
     """Single frequency adjustment emitted by the controller.
 
-    Parameters
+    Attributes
     ----------
-    timestamp:
+    timestamp : float
         Monotonic timestamp at which the controller accepted the adjustment.
-    coherence:
+    coherence : float | None
         HRV coherence sample that drove a PID update, or ``None`` when the
         adjustment came from an external closed-loop rule.
-    error:
+    error : float | None
         PID target error for biometric updates, or ``None`` for external rule
         deltas.
-    delta_hz:
+    delta_hz : float
         Effective beat-frequency change applied by this adjustment in hertz.
-    new_beat_hz:
+    new_beat_hz : float
         Clamped entrainment beat frequency after the adjustment.
     """
 
@@ -49,22 +49,12 @@ class FrequencyAdjustment:
 class FrequencyController:
     """Clamp and record closed-loop entrainment frequency adaptation.
 
-    Parameters
+    Attributes
     ----------
-    base_beat_hz:
-        Baseline entrainment beat frequency in hertz.
-    target_coherence:
-        HRV coherence target used by PID updates.
-    kp:
-        Proportional gain for PID updates.
-    ki:
-        Integral gain for PID updates.
-    kd:
-        Derivative gain for PID updates.
-    max_delta_hz:
-        Maximum single PID output magnitude in hertz.
-    min_interval_s:
-        Minimum seconds between PID updates.
+    MIN_BEAT_HZ
+        Lower bound on the controlled beat frequency in hertz.
+    MAX_BEAT_HZ
+        Upper bound on the controlled beat frequency in hertz.
     """
 
     #: Safe entrainment beat band the adapted frequency is clamped to (Hz) —
@@ -84,7 +74,25 @@ class FrequencyController:
         max_delta_hz: float = 2.0,
         min_interval_s: float = 5.0,
     ) -> None:
-        """Initialise PID gains, target coherence, and entrainment frequency bounds."""
+        """Initialise PID gains, target coherence, and entrainment frequency bounds.
+
+        Parameters
+        ----------
+        base_beat_hz : float
+            Baseline entrainment beat frequency in hertz.
+        target_coherence : float
+            HRV coherence target used by PID updates.
+        kp : float
+            Proportional gain for PID updates.
+        ki : float
+            Integral gain for PID updates.
+        kd : float
+            Derivative gain for PID updates.
+        max_delta_hz : float
+            Maximum single PID output magnitude in hertz.
+        min_interval_s : float
+            Minimum seconds between PID updates.
+        """
         self.base_beat_hz = base_beat_hz
         self.target_coherence = target_coherence
         self.kp = kp
@@ -115,7 +123,7 @@ class FrequencyController:
 
         Parameters
         ----------
-        coherence:
+        coherence : float
             Normalised HRV coherence sample in the range expected by the
             biometric engine.
 
@@ -164,7 +172,7 @@ class FrequencyController:
 
         Parameters
         ----------
-        delta_hz:
+        delta_hz : float
             Requested change in beat frequency in hertz. The effective change is
             clamped so the resulting beat stays inside ``MIN_BEAT_HZ`` and
             ``MAX_BEAT_HZ``.

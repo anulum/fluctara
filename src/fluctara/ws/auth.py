@@ -33,10 +33,11 @@ def biometric_choice_required_frame(reason: str = "missing_grant") -> dict[str, 
 
     Parameters
     ----------
-    reason : str, default="missing_grant"
+    reason : str
         Coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate`
         (for example ``"missing_grant"``, ``"withdrawn"``, ``"expired"``,
         ``"restricted"``, or ``"objected"``).
+        Defaults to ``"missing_grant"``.
 
     Returns
     -------
@@ -56,10 +57,11 @@ def device_choice_required_frame(reason: str = "missing_grant") -> dict[str, str
 
     Parameters
     ----------
-    reason : str, default="missing_grant"
+    reason : str
         Coded denial reason from :class:`~fluctara.privacy.rights.ProcessingGate`
         (for example ``"missing_grant"``, ``"withdrawn"``, ``"expired"``,
         ``"restricted"``, or ``"objected"``).
+        Defaults to ``"missing_grant"``.
 
     Returns
     -------

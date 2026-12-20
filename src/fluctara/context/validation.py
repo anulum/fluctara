@@ -21,7 +21,6 @@ def normalize_fields(
     fields: Iterable[ContextFieldInput], now: datetime
 ) -> tuple[ContextField, ...]:
     """Validate and normalize one bounded context event."""
-
     current = aware_utc(now)
     normalized: list[ContextField] = []
     for field in fields:

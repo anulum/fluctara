@@ -245,8 +245,9 @@ def build_movesense_hello_command(client_ref: int = 1) -> bytes:
 
     Parameters
     ----------
-    client_ref : int, default=1
+    client_ref : int
         Client reference identifier in ``1..255``.
+        Defaults to ``1``.
 
     Returns
     -------
@@ -309,6 +310,11 @@ def parse_movesense_command_response(
     -------
     MovesenseCommandResponse
         Parsed client reference, status code, and any trailing response bytes.
+
+    Raises
+    ------
+    MovesenseProtocolError
+        The packet does not encode a command response.
     """
     raw = bytes(packet)
     if len(raw) < 3:
@@ -369,15 +375,21 @@ class MovesenseGspReassembler:
         ----------
         notification : bytes | bytearray | memoryview
             Raw bytes emitted by ``MOVESENSE_GSP_NOTIFY_UUID``.
-        expected_payload_len : int | None, default=None
+        expected_payload_len : int | None
             Optional per-call minimum payload length override used to buffer
             multi-packet ``DATA`` + ``DATA_PART2`` transfers.
+            Defaults to ``None``.
 
         Returns
         -------
         MovesenseGspPacket | None
             Complete packet when ready, or ``None`` while waiting for
             remaining ``DATA_PART2`` continuation notifications.
+
+        Raises
+        ------
+        MovesenseProtocolError
+            The packet type or sequence is invalid for GSP reassembly.
         """
         raw = bytes(notification)
         if len(raw) < 2:
@@ -464,17 +476,24 @@ def parse_movesense_ecg_payload(
     ----------
     payload : bytes | bytearray | memoryview
         Reassembled GSP data payload (excluding the 2-byte GSP header).
-    sample_rate_hz : int, default=250
+    sample_rate_hz : int
         Subscribed ECG sampling rate from ``MOVESENSE_ECG_RATES_HZ``.
-    millivolts : bool, default=False
+        Defaults to ``250``.
+    millivolts : bool
         Set ``True`` when decoding ``/Meas/ECG/{rate}/mV`` IEEE-754 ``float32``
         millivolt samples; leave ``False`` for raw signed 32-bit MAX30003 ADC
         ticks scaled by ``MOVESENSE_ECG_RAW_UV_PER_LSB``.
+        Defaults to ``False``.
 
     Returns
     -------
     MovesenseEcgBatch
         Decoded device timestamp and microvolt samples.
+
+    Raises
+    ------
+    MovesenseProtocolError
+        The payload does not encode a supported ECG packet.
     """
     if isinstance(sample_rate_hz, bool) or sample_rate_hz not in MOVESENSE_ECG_RATES_HZ:
         raise MovesenseProtocolError(f"unsupported Movesense ECG sample rate {sample_rate_hz} Hz")

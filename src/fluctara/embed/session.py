@@ -48,25 +48,7 @@ _STD_FLOOR = 1e-9
 
 
 class RegulationSession:
-    """Run safe-band biometric regulation for one embedded host session.
-
-    Parameters
-    ----------
-    base_beat_hz:
-        Baseline entrainment beat frequency in hertz.
-    target_coherence:
-        Biometric coherence the controller steers toward.
-    min_interval_s:
-        Minimum seconds between accepted biometric adjustments. Readings that
-        arrive sooner are acknowledged but hold the current beat.
-    controller:
-        Pre-built controller to adopt instead of constructing one. When given,
-        ``base_beat_hz``, ``target_coherence``, and ``min_interval_s`` are
-        ignored so the injected controller stays authoritative.
-    advisor:
-        Dose-response advisor used by :meth:`guidance`. Defaults to a standard
-        :class:`~fluctara.intelligence.dose_response_advisor.DoseResponseAdvisor`.
-    """
+    """Run safe-band biometric regulation for one embedded host session."""
 
     def __init__(
         self,
@@ -77,6 +59,25 @@ class RegulationSession:
         controller: FrequencyController | None = None,
         advisor: DoseResponseAdvisor | None = None,
     ) -> None:
+        """Configure the beat controller and regulation session limits.
+
+        Parameters
+        ----------
+        base_beat_hz : float
+            Baseline entrainment beat frequency in hertz.
+        target_coherence : float
+            Biometric coherence the controller steers toward.
+        min_interval_s : float
+            Minimum seconds between accepted biometric adjustments. Readings that
+            arrive sooner are acknowledged but hold the current beat.
+        controller : FrequencyController | None
+            Pre-built controller to adopt instead of constructing one. When given,
+            ``base_beat_hz``, ``target_coherence``, and ``min_interval_s`` are
+            ignored so the injected controller stays authoritative.
+        advisor : DoseResponseAdvisor | None
+            Dose-response advisor used by :meth:`guidance`. Defaults to a standard
+            :class:`~fluctara.intelligence.dose_response_advisor.DoseResponseAdvisor`.
+        """
         self._controller = controller or FrequencyController(
             base_beat_hz=base_beat_hz,
             target_coherence=target_coherence,
@@ -100,7 +101,7 @@ class RegulationSession:
 
         Parameters
         ----------
-        reading:
+        reading : BiometricReading
             The biometric coherence sample to regulate on.
 
         Returns
@@ -133,10 +134,15 @@ class RegulationSession:
 
         Parameters
         ----------
-        channels:
+        channels : Sequence[ChannelSamples]
             One sequence or NumPy array per channel, all sharing ``sample_rate``.
-        sample_rate:
+        sample_rate : float
             Sampling rate of the channels in hertz.
+
+        Returns
+        -------
+        RegulationDecision
+            Control decision based on the latest stream observation.
         """
         return self.observe(BiometricReading(coherence=_stream_coherence(channels, sample_rate)))
 
@@ -145,7 +151,7 @@ class RegulationSession:
 
         Parameters
         ----------
-        delta_hz:
+        delta_hz : float
             Requested beat change in hertz, clamped so the beat stays inside the
             controller's safe band.
 
@@ -176,7 +182,7 @@ class RegulationSession:
 
         Parameters
         ----------
-        model:
+        model : DoseResponseModel
             The user's observed exposure with an unfitted
             :class:`~fluctara.intelligence.dose_response.DoseResponseModel`.
 
@@ -192,9 +198,14 @@ class RegulationSession:
 
         Parameters
         ----------
-        n:
+        n : int
             Maximum number of decisions to return. Non-positive values yield an
             empty tuple.
+
+        Returns
+        -------
+        tuple[RegulationDecision, ...]
+            Recent regulation decisions in the retained history.
         """
         if n <= 0:
             return ()

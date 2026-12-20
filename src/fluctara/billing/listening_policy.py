@@ -69,7 +69,7 @@ def listening_policy(
         Authenticated account identifier.
     enterprise_allowlisted : bool
         Existing server-owned enterprise allowlist decision, not client input.
-    now : datetime or None
+    now : datetime | None
         Timezone-aware evaluation time; defaults to current UTC.
 
     Returns

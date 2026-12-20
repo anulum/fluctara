@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create the privacy-minimised operational control-plane tables."""
-
     op.create_table(
         "operational_observations",
         sa.Column("event_id", sa.String(64), primary_key=True),
@@ -135,7 +134,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the operational observability schema."""
-
     op.drop_table("operational_reconciliations")
     op.drop_table("operational_projections")
     op.drop_table("operational_pages")

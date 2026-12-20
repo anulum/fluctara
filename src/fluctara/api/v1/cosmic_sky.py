@@ -338,7 +338,7 @@ def sky(
     house_system: Annotated[HouseSystemName, Query()] = "whole_sign",
     include_minor: Annotated[bool, Query()] = True,
 ) -> SkyResponse:
-    """The sky at ``at`` (default now); with ``latitude`` and ``longitude``, also houses.
+    """Return the sky at ``at`` (default now); with ``latitude`` and ``longitude``, also houses.
 
     Latitude and longitude must be given together.
     """
@@ -424,7 +424,7 @@ def lunations(
     start: Annotated[AwareDatetime, Query()],
     days: Annotated[int, Query(ge=1, le=MAX_LUNATION_DAYS)] = 30,
 ) -> LunationsResponse:
-    """New moons, quarters and full moons from ``start`` over ``days`` days."""
+    """Return new moons, quarters and full moons from ``start`` over ``days`` days."""
     try:
         _within_span(start, "start")
         _within_span(start + timedelta(days=days), "start + days")

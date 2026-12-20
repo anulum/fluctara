@@ -284,11 +284,27 @@ class MFAStore:
     ) -> str:
         """Stash a not-yet-confirmed TOTP secret bound to a fresh enrollment identifier.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        raw_secret : str
+            Secret to enrol for the second factor.
+        in_tx_hook : Callable[[sqlite3.Connection], None] | None
+            Callback executed inside the enrolment transaction.
+
         Returns
         -------
         str
             Server-generated ``enrollment_id`` that must match when confirming
             enrollment so a concurrent refresh cannot promote a different secret.
+
+        Raises
+        ------
+        Exception
+            The enrolment transaction failed.
+        ValueError
+            A second factor is already enabled.
         """
         enrollment_id = secrets.token_urlsafe(24)
         conn = self._conn()
@@ -397,6 +413,13 @@ class MFAStore:
         int | None
             New ``users.security_epoch`` when ``rotate_sessions`` is ``True`` and
             the ``users`` table lives on this connection, else ``None``.
+
+        Raises
+        ------
+        Exception
+            The confirmation transaction failed.
+        ValueError
+            The enrolment is missing or cannot be confirmed for this account.
         """
         if not expected_enrollment_id:
             raise ValueError("enrollment_id is required")
@@ -752,9 +775,10 @@ class MFAStore:
 
         Returns
         -------
-        tuple of int
-            Rows re-sealed, and sealed values no configured secret opens (those
-            accounts can still sign in with a recovery code).
+        int
+            Number of TOTP secrets resealed.
+        int
+            Unreadable sealed values. Affected accounts can still use a recovery code.
         """
         resealed = unreadable = 0
         rows = (

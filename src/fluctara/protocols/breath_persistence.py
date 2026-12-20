@@ -55,7 +55,7 @@ class BreathResonanceStore(PersistentEngineMixin):
         self._init_persistent(db)
 
     def get(self, user_id: str) -> float | None:
-        """The user's stored resonance frequency in Hz, or ``None`` if unset."""
+        """Return the user's stored resonance frequency in Hz, or ``None`` if unset."""
         data = self._load_owned("resonance", user_id, user_id)
         if data is None:
             return None

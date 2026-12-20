@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Theta-gamma coupling service
-"""The theta-gamma coupling service the routes call: the catalogue, IAF personalisation and
-the owner's sessions behind one object.
+"""Theta-gamma catalogue, personalisation and session service.
+
+The theta-gamma coupling service the routes call: the catalogue, IAF personalisation
+and the owner's sessions behind one object.
 """
 
 from __future__ import annotations

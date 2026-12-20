@@ -35,15 +35,19 @@ def record_studio_export_attempt(
     ----------
     path : str
         Existing billing authority initialized by StudioExportStore.
-    owner, operation_id : str
+    owner : str
+        Exact original reservation. No owner or input data enters this table.
+    operation_id : str
         Exact original reservation. No owner or input data enters this table.
     descriptor : int
         Held exclusive export slot guard inherited by the subsequent child.
-    slot_index : int, optional
+    slot_index : int
         Zero-based export worker slot acquiring this launch (default ``0``).
-    allow_claimed_skip : bool, optional
+        Optional.
+    allow_claimed_skip : bool
         When ``True``, return ``False`` if another parallel slot already claimed
         ``operation_id`` instead of raising :class:`ResourceConflict`.
+        Optional.
 
     Returns
     -------
@@ -55,8 +59,11 @@ def record_studio_export_attempt(
     ------
     ResourceConflict
         Another durable attempt already exists and ``allow_claimed_skip`` is False.
-    ResourceWorkersBusy, OSError
-        The descriptor cannot prove exclusive custody of the current named guard.
+
+    Notes
+    -----
+    ``ResourceWorkersBusy, OSError`` — The descriptor cannot prove exclusive custody
+    of the current named guard.
     """
     slot_path = studio_export_slot_path(path, slot_index)
     identity = verify_inherited_resource_guard(slot_path, descriptor, exclusive=True)
@@ -88,12 +95,14 @@ def studio_export_attempt_identity(path: str, owner: str, operation_id: str) -> 
     ----------
     path : str
         Existing billing database initialized by the job store.
-    owner, operation_id : str
+    owner : str
+        Exact owner-scoped reservation, excluding other export products.
+    operation_id : str
         Exact owner-scoped reservation, excluding other export products.
 
     Returns
     -------
-    str or None
+    str | None
         Original device/inode identity, or None when no owned launch exists.
     """
     with closing(sqlite3.connect(path, timeout=15)) as db:
@@ -116,7 +125,7 @@ def unstarted_studio_export_attempts(path: str) -> list[tuple[str, str]]:
 
     Returns
     -------
-    list of tuple[str, str]
+    list[tuple[str, str]]
         At most 100 original owner/operation pairs ordered by admission sequence.
         Started and terminal operations do not require pre-dispatch reconciliation.
     """

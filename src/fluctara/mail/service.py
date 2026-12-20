@@ -24,6 +24,7 @@ class MailService:
     """Render templates and persist outbox rows after policy validation."""
 
     def __init__(self, store: SQLiteMailStore, policy: MailPolicy | None = None) -> None:
+        """Bind the outbox to the policy used to admit messages."""
         self._store = store
         self._policy = policy or MailPolicy()
 
@@ -32,7 +33,7 @@ class MailService:
 
         Parameters
         ----------
-        request:
+        request : MailQueueRequest
             Fully specified queue request from an auth, billing, or account
             lifecycle event.
 

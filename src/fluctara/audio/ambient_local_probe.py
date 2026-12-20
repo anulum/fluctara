@@ -46,21 +46,21 @@ def observe_interval(
 
     Parameters
     ----------
-    probe:
+    probe : Mapping[str, Any]
         Integrity probe as the native crate defines it. Its schema is owned
         there and validated there; mirroring it here would only give the two a
         way to disagree.
-    carrier:
+    carrier : Sequence[Sequence[float]]
         Channel-major reference signal.
-    reconstructed:
+    reconstructed : Sequence[Sequence[float]]
         Channel-major signal to compare against the reference, on the same
         frames.
-    bed:
+    bed : Sequence[Sequence[float]]
         Channel-major masker. Pass silence when no bed is present; the spectral
         margin is then measured against nothing, which is what it should say.
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate both signals were captured at.
-    interval:
+    interval : ObservationInterval
         The bounded interval to observe.
 
     Returns
@@ -73,9 +73,11 @@ def observe_interval(
     ------
     NativeProbeUnavailableError
         The native engine is not installed.
-    ValueError
-        The engine refused the request, or its answer did not satisfy the
-        contract.
+
+    Notes
+    -----
+    ``ValueError`` — The engine refused the request, or its answer did not satisfy
+    the contract.
     """
     try:
         from fluctara_engine import py_observe_probe_interval

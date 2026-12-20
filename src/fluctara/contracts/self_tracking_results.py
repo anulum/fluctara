@@ -50,7 +50,6 @@ class PeriodObservationCreate(FrozenModel):
     @model_validator(mode="after")
     def exactly_one_outcome_state(self) -> Self:
         """Distinguish an observed value from explicit missingness."""
-
         if (self.outcome_value is None) == (self.missing_reason is None):
             raise ValueError("provide either outcome_value or missing_reason")
         return self
@@ -77,7 +76,6 @@ class StudyEventCreate(FrozenModel):
     @model_validator(mode="after")
     def validate_event(self) -> Self:
         """Reserve severity for adverse events and require it there."""
-
         adverse = self.kind is EventKind.ADVERSE_EVENT
         if adverse != (self.severity is not None):
             raise ValueError("only adverse events require severity")
@@ -188,7 +186,6 @@ class StudyExport(FrozenModel):
     @model_validator(mode="after")
     def verify_export(self) -> Self:
         """Authenticate the complete frozen snapshot and analysis."""
-
         is_v2 = self.schema_id == "fluctara.self-tracking-export.v2"
         if is_v2 != isinstance(self.analysis, StudyAnalysisV2):
             raise ValueError("analysis calculation version must match the export schema")
@@ -199,7 +196,6 @@ class StudyExport(FrozenModel):
 
 def study_export_digest(export: StudyExport) -> str:
     """Return the canonical digest excluding the digest field itself."""
-
     payload = export.model_dump(mode="json", by_alias=True, exclude={"export_sha256"})
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(canonical).hexdigest()

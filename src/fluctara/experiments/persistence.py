@@ -52,14 +52,12 @@ def seal_phi_json(raw: str) -> str:
 
 def canonical_json(value: BaseModel) -> str:
     """Serialize contracts consistently for immutable relational storage."""
-
     payload = value.model_dump(mode="json", by_alias=True)
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def utc(value: datetime) -> datetime:
     """Restore UTC awareness stripped by SQLite datetime round-trips."""
-
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
@@ -67,6 +65,7 @@ class StudyPersistence:
     """Private persistence seam shared by the public study store."""
 
     def __init__(self, db: Session) -> None:
+        """Attach study persistence to the active database session."""
         self._db = db
 
     def reserve_subject(self, owner_id: str) -> None:
@@ -79,7 +78,7 @@ class StudyPersistence:
 
         Parameters
         ----------
-        owner_id:
+        owner_id : str
             Account whose studies the caller is about to change.
         """
         if self._db.get_bind().dialect.name != "sqlite":

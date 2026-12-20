@@ -66,10 +66,10 @@ def generate_image(request: ImageRequest) -> ImageResult:
         Lossless RGB PNG as base64, with matching frozen accepted controls and
         actual implementation. Mathematical output does not qualify visual dose.
 
-    Raises
-    ------
-    fastapi.exceptions.RequestValidationError
-        Framework 422 for malformed or unsupported-version request controls.
+    Notes
+    -----
+    ``fastapi.exceptions.RequestValidationError`` — Framework 422 for malformed or
+    unsupported-version request controls.
     """
     image = render_study(request)
     return ImageResult(

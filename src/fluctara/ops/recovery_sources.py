@@ -48,7 +48,6 @@ class ExportedFile:
 
 def export_recovery_sources(plan: RecoveryPlan, scratch: Path) -> list[ExportedFile]:
     """Export every planned source into bounded plaintext scratch storage."""
-
     exports: list[ExportedFile] = []
     for database in plan.databases:
         if isinstance(database, SQLiteDatabaseSource):

@@ -21,12 +21,20 @@ class LIFEntrainmentRequest(BaseModel):
 
     Attributes
     ----------
-    entrainment_freq_hz, duration_s, amplitude : float
+    model_config
+        Pydantic validation settings for the request.
+    entrainment_freq_hz : float
         Drive frequency (0.1–100 Hz), duration (0.1–10 s) and peak drive (0–1).
-    tau_mem, dt_ms : float
+    duration_s : float
+        Drive frequency (0.1–100 Hz), duration (0.1–10 s) and peak drive (0–1).
+    amplitude : float
+        Drive frequency (0.1–100 Hz), duration (0.1–10 s) and peak drive (0–1).
+    tau_mem : float
         Time constant (5–100 ms) and step interval, default 0.1 ms.
     noise_std : float
         Synthetic diffusion scale, 0–0.5 model units per sqrt(ms).
+    dt_ms : float
+        Time constant (5–100 ms) and step interval, default 0.1 ms.
     seed : int
         Unsigned 64-bit repeatable noise seed, default 0.
     """
@@ -46,11 +54,15 @@ class LIFWorkspacePreferences(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.lif.workspace.v1']
         Exact supported preference format, fluctara.lif.workspace.v1.
     simulation : LIFEntrainmentRequest
         Complete single-run controls, admitted by the actual numerical owner.
-    min_freq, max_freq : float
+    min_freq : float
+        Sweep endpoints in Hz, 0.1–50 and 1–100 respectively, ascending.
+    max_freq : float
         Sweep endpoints in Hz, 0.1–50 and 1–100 respectively, ascending.
     steps : int
         Number of sweep samples, 5 through 50.

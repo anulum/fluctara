@@ -24,7 +24,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     audio_routing_inventory = ops_sub.add_parser(
@@ -73,7 +73,7 @@ def handle_audio_routing_inventory(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops audio-routing-inventory`` arguments.
 
     Returns
@@ -102,7 +102,7 @@ def handle_audio_routing_probe(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops audio-routing-probe`` arguments.
 
     Returns
@@ -131,7 +131,7 @@ def handle_audio_routing_verify(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops audio-routing-verify`` arguments.
 
     Returns

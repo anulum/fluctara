@@ -101,7 +101,6 @@ class AdapterConformanceSuite(StrictModel):
     @model_validator(mode="after")
     def validate_suite(self) -> AdapterConformanceSuite:
         """Require replay authority, complete scenarios and coherent identities."""
-
         if self.capability.authority is not DiscoveryAuthority.REPLAY:
             raise ValueError("conformance capability authority must be replay")
         if not self.frames and not self.delivery_receipts:
@@ -136,7 +135,6 @@ class ConformanceFinding(StrictModel):
     @model_validator(mode="after")
     def validate_decision(self) -> ConformanceFinding:
         """Keep the pass bit equal to expected-versus-observed equality."""
-
         if self.passed != (self.expected_outcome is self.observed_outcome):
             raise ValueError("finding passed flag disagrees with its outcomes")
         return self
@@ -175,7 +173,6 @@ class AdapterConformanceReceipt(StrictModel):
     @model_validator(mode="after")
     def validate_receipt(self) -> AdapterConformanceReceipt:
         """Verify decision truth and the embedded canonical digest."""
-
         expected_pass = all(item.passed for item in self.lifecycle) and all(
             item.passed for item in self.findings
         )
@@ -192,7 +189,6 @@ ConformanceContract = AdapterConformanceSuite | AdapterConformanceReceipt
 
 def canonical_conformance_json(contract: ConformanceContract) -> str:
     """Return recursively sorted compact UTF-8 JSON."""
-
     return json.dumps(
         contract.model_dump(mode="json", by_alias=True),
         ensure_ascii=False,
@@ -203,13 +199,11 @@ def canonical_conformance_json(contract: ConformanceContract) -> str:
 
 def conformance_suite_digest(suite: AdapterConformanceSuite) -> str:
     """Return the canonical suite digest."""
-
     return _digest(canonical_conformance_json(suite))
 
 
 def conformance_receipt_digest(receipt: AdapterConformanceReceipt) -> str:
     """Return the canonical receipt digest with its digest field blanked."""
-
     payload = receipt.model_dump(mode="json", by_alias=True)
     payload["receipt_sha256"] = "sha256:" + ("0" * 64)
     canonical = json.dumps(
@@ -225,7 +219,6 @@ def parse_conformance_contract(
     payload: str | bytes | Mapping[str, Any],
 ) -> ConformanceContract:
     """Parse one supported conformance suite or receipt."""
-
     decoded = json.loads(payload) if isinstance(payload, (str, bytes)) else payload
     if not isinstance(decoded, Mapping):
         raise ValueError("conformance contract must be a JSON object")

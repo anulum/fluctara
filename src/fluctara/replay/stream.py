@@ -33,11 +33,11 @@ def window_starts(n_samples: int, window_size: int, hop: int) -> range:
 
     Parameters
     ----------
-    n_samples:
+    n_samples : int
         Length of the signal.
-    window_size:
+    window_size : int
         Samples per window (must be positive).
-    hop:
+    hop : int
         Advance between consecutive window starts (must be positive).
 
     Returns
@@ -61,21 +61,7 @@ def window_starts(n_samples: int, window_size: int, hop: int) -> range:
 
 
 class SignalReplay:
-    """Stream a recorded signal as fixed-size windows.
-
-    Parameters
-    ----------
-    read:
-        Lazy reader ``read(start, count) -> ndarray`` returning the requested window.
-    n_samples:
-        Total length of the signal.
-    sample_rate:
-        Sampling rate in hertz (carried for downstream DSP configuration).
-    window_size:
-        Samples per emitted window.
-    hop:
-        Advance between windows; defaults to ``window_size`` (non-overlapping).
-    """
+    """Stream a recorded signal as fixed-size windows."""
 
     def __init__(
         self,
@@ -89,6 +75,27 @@ class SignalReplay:
         measure_id: str = "biosignal.sample",
         unit_ucum: str = "1",
     ) -> None:
+        """Set up the recording reader and fixed-size sample windows.
+
+        Parameters
+        ----------
+        read : ReadWindow
+            Lazy reader ``read(start, count) -> ndarray`` returning the requested window.
+        n_samples : int
+            Total length of the signal.
+        sample_rate : float
+            Sampling rate in hertz (carried for downstream DSP configuration).
+        window_size : int
+            Samples per emitted window.
+        hop : int | None
+            Advance between windows; defaults to ``window_size`` (non-overlapping).
+        channel_id : str
+            Channel assigned to the replayed signal.
+        measure_id : str
+            Measurement represented by the replay channel.
+        unit_ucum : str
+            UCUM unit for the replayed measurement.
+        """
         self._read = read
         self._n_samples = n_samples
         self._sample_rate = sample_rate
@@ -163,7 +170,7 @@ class SignalReplay:
         return self._window_size
 
     def window_count(self) -> int:
-        """Number of full windows this replay will emit."""
+        """Return number of full windows this replay will emit."""
         return len(self._starts)
 
     def frames(self) -> Iterator[SignalFrame]:

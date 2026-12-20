@@ -100,7 +100,7 @@ def _planet(
     related: tuple[str, ...] = (),
     corrections: tuple[str, ...] = (),
 ) -> Entry:
-    """A planet entry: summary, the compilation's list, extra sections, dignities and tests."""
+    """Build a planet entry with summary, compiled list, sections, dignities and tests."""
     signs = tuple(f"sign:{sign.value}" for sign in domiciles(planet))
     element_corrections: tuple[str, ...] = (_ELEMENT_CORRECTION,)
     if domiciles(planet, traditional=True) not in ((), domiciles(planet)):

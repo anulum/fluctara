@@ -299,10 +299,10 @@ def write_snirf(path: Path, recording: SnirfRecording) -> Path:
     Path
         Written ``.snirf`` file path.
 
-    Raises
-    ------
-    SnirfHdf5UnavailableError
-        When optional dependency ``h5py`` is not installed.
+    Notes
+    -----
+    ``SnirfHdf5UnavailableError`` — When optional dependency ``h5py`` is not
+    installed.
     """
     h5py = _require_h5py()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -373,10 +373,13 @@ def extract_snirf_metadata_strings(path: Path) -> dict[str, str]:
 
     Raises
     ------
-    SnirfHdf5UnavailableError
-        When optional dependency ``h5py`` is not installed.
     ValueError
         When ``path`` is not a readable SNIRF HDF5 file or lacks ``/nirs/metaDataTags``.
+
+    Notes
+    -----
+    ``SnirfHdf5UnavailableError`` — When optional dependency ``h5py`` is not
+    installed.
     """
     h5py = _require_h5py()
     dataset_type: type[Any] = h5py.Dataset
@@ -408,11 +411,14 @@ def read_snirf(path: Path) -> SnirfRecording:
 
     Raises
     ------
-    SnirfHdf5UnavailableError
-        When optional dependency ``h5py`` is not installed.
     ValueError
         When the file is corrupt, lacks required SNIRF v1.1 groups or mandatory
         ``metaDataTags``, or fails numerical/dimensional integrity checks.
+
+    Notes
+    -----
+    ``SnirfHdf5UnavailableError`` — When optional dependency ``h5py`` is not
+    installed.
     """
     h5py = _require_h5py()
     dataset_type: type[Any] = h5py.Dataset

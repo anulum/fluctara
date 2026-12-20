@@ -66,8 +66,9 @@ class WithingsClient(OAuthClient):
         end_ts : int
             Inclusive end Unix timestamp in seconds (plain ``int`` only), not earlier than
             ``start_ts``.
-        meas_type : int, default 1
+        meas_type : int
             Withings measure-type identifier (``1`` = weight; plain ``int`` only).
+            Defaults to ``1``.
 
         Returns
         -------

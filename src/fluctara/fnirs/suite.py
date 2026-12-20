@@ -226,7 +226,7 @@ _PROTOCOL_CONFIGS: dict[str, dict[str, Any]] = {
 
 
 def _protocol_config(protocol: str) -> dict[str, Any]:
-    """The protocol's configuration; an unknown protocol trains as focus training.
+    """Return the protocol's configuration; an unknown protocol trains as focus training.
 
     ``direction`` is +1 when the target measure should rise and -1 when it should fall.
     """

@@ -37,9 +37,7 @@ class BillingNotificationFlow:
         mail_store: SQLiteMailStore,
         mail_service: MailService,
     ) -> None:
-        """Queue notices through ``mail_service``, first ensuring each notice's mail contract in
-        ``mail_store``.
-        """
+        """Register each mail contract before queuing the corresponding notice."""
         self._mail_store = mail_store
         self._mail_service = mail_service
 
@@ -53,9 +51,9 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account that started the checkout flow.
-        session:
+        session : CheckoutSession
             Persisted checkout session returned by SubscriptionBilling.
 
         Returns
@@ -103,11 +101,11 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose subscription became active.
-        subscription:
+        subscription : Subscription
             Persisted subscription returned by SubscriptionBilling.
-        session_id:
+        session_id : str
             Checkout session that produced the subscription.
 
         Returns
@@ -156,19 +154,19 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose subscription was cancelled.
-        subscription:
+        subscription : Subscription
             Bounded subscription snapshot whose ``current_period_end`` is the moment paid
             access ends. Provider URLs, invoice links, and secrets must not be included.
-        cancellation_id:
+        cancellation_id : str
             Identity of this cancellation, such as the provider's cancellation time. A
             cancellation withdrawn and made again is a new notice; a redelivery of the same
             one is not. Empty keeps one notice per subscription.
 
         Returns
         -------
-        dict[str, Any] or None
+        dict[str, Any] | None
             Persisted outbox row, or None when the subscription's end was already announced:
             a late cancellation event must not tell the customer access remains.
         """
@@ -221,11 +219,11 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose subscription ended.
-        subscription:
+        subscription : Subscription
             Bounded snapshot of the ended subscription.
-        ended_at:
+        ended_at : str
             ISO 8601 time the provider ended paid access.
 
         Returns
@@ -273,17 +271,17 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account whose subscription continues.
-        subscription:
+        subscription : Subscription
             Bounded snapshot whose ``current_period_end`` is the next renewal.
-        resumed_at:
+        resumed_at : str
             Identity of this withdrawal, such as the provider's modification time, so a later
             cancellation and withdrawal notify again while redeliveries do not.
 
         Returns
         -------
-        dict[str, Any] or None
+        dict[str, Any] | None
             Persisted outbox row, or None when the subscription's end was already announced:
             a late withdrawal event must not tell the customer it continues.
         """
@@ -340,19 +338,19 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account owner resolved from trusted provider event metadata.
-        provider:
+        provider : str
             Verified billing provider that emitted the event.
-        invoice_id:
+        invoice_id : str
             Provider invoice identifier used as the idempotency boundary.
-        subscription_id:
+        subscription_id : str
             Provider subscription identifier when present.
-        amount_due_cents:
+        amount_due_cents : int
             Provider-reported amount due in minor currency units.
-        currency:
+        currency : str
             Provider-reported ISO currency code.
-        occurrence:
+        occurrence : str
             Identity of this failure when ``invoice_id`` names a long-lived object, such as a
             subscription that can fall past due in more than one period. Empty keeps one
             notice per invoice.
@@ -402,17 +400,17 @@ class BillingNotificationFlow:
 
         Parameters
         ----------
-        user:
+        user : User
             Account owner resolved from trusted provider event metadata.
-        provider:
+        provider : str
             Verified billing provider that emitted the event.
-        invoice_id:
+        invoice_id : str
             Provider invoice identifier used as the idempotency boundary.
-        subscription_id:
+        subscription_id : str
             Provider subscription identifier when present.
-        amount_paid_cents:
+        amount_paid_cents : int
             Provider-reported paid amount in minor currency units.
-        currency:
+        currency : str
             Provider-reported ISO currency code.
 
         Returns

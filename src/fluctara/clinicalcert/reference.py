@@ -247,8 +247,9 @@ def procedure_codes_for_record(
     service : str
         The service the record shows, e.g. ``"biofeedback"``; compared case-insensitively
         with each descriptor.
-    provided : frozenset[str], optional
+    provided : frozenset[str]
         What else the record shows was delivered, e.g. ``frozenset({"psychotherapy"})``.
+        Optional.
 
     Returns
     -------

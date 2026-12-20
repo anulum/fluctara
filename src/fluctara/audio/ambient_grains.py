@@ -133,16 +133,16 @@ class GrainClip:
 
     Attributes
     ----------
-    clip_id:
+    clip_id : str
         Stable identifier, unique within the library.
-    source_name:
+    source_name : str
         Provenance as supplied by the builder — normally the path the recording
         came from, relative to the collection it was curated out of.
-    start_frame:
+    start_frame : int
         First frame of this clip within the payload.
-    frame_count:
+    frame_count : int
         Number of frames belonging to this clip.
-    peak:
+    peak : float
         Largest absolute sample in the clip, as stored. Verified on load, so a
         hand-edited manifest is caught even though the payload digest matches.
     """
@@ -158,7 +158,7 @@ class GrainClip:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             The clip table row, with numbers left as numbers.
         """
         return {
@@ -174,7 +174,7 @@ class GrainClip:
 
         Parameters
         ----------
-        target_clip_rms:
+        target_clip_rms : float
             Declared normalisation RMS in linear units.
 
         Returns
@@ -192,7 +192,7 @@ class GrainClip:
 
         Parameters
         ----------
-        target_clip_rms:
+        target_clip_rms : float
             Declared normalisation RMS in linear units.
 
         Returns
@@ -248,19 +248,21 @@ class GrainLibrary:
 
     Attributes
     ----------
-    library_id:
+    library_id : str
         Which material this is, e.g. the texture it was curated for.
-    library_version:
+    library_version : str
         Which curation this is. Any change to the recordings, their order, or
         their level requires a new version — the digest will differ regardless.
-    sample_rate_hz:
+    sample_rate_hz : int
         The rate the material is stored at, and the only rate it may serve.
-    samples_sha256:
+    samples_sha256 : str
         Hex digest over the payload file, part of a granular source's identity.
-    clips:
+    clips : tuple[GrainClip, ...]
         The clip table, in payload order, tiling the payload exactly.
-    samples:
+    samples : npt.NDArray[np.float32]
         The material itself, mono float32, one contiguous array.
+    target_clip_rms : float
+        Desired root mean square level of each grain.
     """
 
     library_id: str
@@ -354,7 +356,7 @@ def _clip_peak(samples: npt.NDArray[np.float32]) -> float:
 
     Parameters
     ----------
-    samples:
+    samples : npt.NDArray[np.float32]
         Mono float32 audio.
 
     Returns
@@ -372,7 +374,7 @@ def _clip_rms(samples: npt.NDArray[np.float32]) -> float:
 
     Parameters
     ----------
-    samples:
+    samples : npt.NDArray[np.float32]
         Mono float32 audio.
 
     Returns
@@ -390,12 +392,12 @@ def normalise_clip(samples: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
 
     Parameters
     ----------
-    samples:
+    samples : npt.NDArray[np.float32]
         Mono float32 audio, at whatever level it was recorded.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float32]
         The same audio scaled so its RMS is `TARGET_CLIP_RMS`.
 
     Raises
@@ -433,16 +435,16 @@ def write_library(
 
     Parameters
     ----------
-    directory:
+    directory : Path
         Destination, which must not already exist. A library is immutable, and
         writing over one would silently change what an existing digest names.
-    library_id:
+    library_id : str
         Identity of the material.
-    library_version:
+    library_version : str
         Identity of this curation of it.
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate the material is stored at; one of `SUPPORTED_SAMPLE_RATES`.
-    clips:
+    clips : list[tuple[str, npt.NDArray[np.float32]]]
         Provenance and mono float32 audio for each clip, in payload order. Each
         clip must already be normalised — `normalise_clip` is the builder's
         step, not this function's, so that a caller cannot half-apply it.
@@ -534,12 +536,12 @@ def _read_manifest(directory: Path) -> dict[str, Any]:
 
     Parameters
     ----------
-    directory:
+    directory : Path
         The library directory.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         The manifest document.
 
     Raises
@@ -571,12 +573,12 @@ def _read_clip_table(document: dict[str, Any]) -> tuple[GrainClip, ...]:
 
     Parameters
     ----------
-    document:
+    document : dict[str, Any]
         A manifest that has already passed `_read_manifest`.
 
     Returns
     -------
-    tuple of GrainClip
+    tuple[GrainClip, ...]
         The clip table in payload order.
 
     Raises
@@ -644,7 +646,7 @@ def load_library(directory: Path) -> GrainLibrary:
 
     Parameters
     ----------
-    directory:
+    directory : Path
         A library directory written by `write_library`.
 
     Returns

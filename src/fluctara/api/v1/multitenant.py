@@ -48,7 +48,7 @@ def _engine(db: Session = Depends(get_db)) -> ORMTenantStore:
 
 
 def _effective_role(eng: ORMTenantStore, tenant: dict[str, Any], user_id: str) -> str | None:
-    """The caller's role in a tenant, or ``None`` if they have no relationship.
+    """Return the caller's role in a tenant, or ``None`` if they have no relationship.
 
     The stored owner is always ``owner``; otherwise the caller's member role (if
     any). Kept separate from HTTP concerns so it is trivially testable.

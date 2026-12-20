@@ -229,10 +229,22 @@ class RewardsStore(PersistentEngineMixin):
         are reconciled to the resulting zone while preserving earned XP, coins, and
         pre-window historical streaks.
 
-        Raises
-        ------
-        ValueError
-            If ``time_zone`` is not ``None`` and not a valid portable IANA time zone name.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        time_zone : str | None
+            Local time zone used for listening period boundaries.
+
+        Returns
+        -------
+        dict[str, Any]
+            Updated local day settings for streak accounting.
+
+        Notes
+        -----
+        ``ValueError`` — If ``time_zone`` is not ``None`` and not a valid portable IANA
+        time zone name.
         """
         zone = None if time_zone is None else resolve_time_zone(time_zone)
         now = self._now()
@@ -262,12 +274,25 @@ class RewardsStore(PersistentEngineMixin):
     def record_rest_day(self, user_id: str, *, day: date | None = None) -> dict[str, Any]:
         """Record a non-punitive rest/grace day for ``user_id`` without awarding XP or coins.
 
-        Raises
-        ------
-        ValueError
-            If ``day`` lies outside ``[today - 1 day, today + 1 day]`` in the account's zone.
-        RestDayLimitError
-            If the account already used :data:`MAX_REST_DAYS_PER_WEEK` rest days in that week.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        day : date | None
+            Calendar day to credit as a rest day.
+
+        Returns
+        -------
+        dict[str, Any]
+            Recorded rest day and resulting streak state.
+
+        Notes
+        -----
+        ``ValueError`` — If ``day`` lies outside ``[today - 1 day, today + 1 day]`` in
+        the account's zone.
+
+        ``RestDayLimitError`` — If the account already used
+        :data:`MAX_REST_DAYS_PER_WEEK` rest days in that week.
         """
         now = self._now()
         recorded_holder: list[date] = []
@@ -315,19 +340,31 @@ class RewardsStore(PersistentEngineMixin):
         server process (production runs one); processes sharing a database are not
         serialised against each other.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        receipt_id : str
+            Receipt identifier used to recognise repeated submissions.
+        receipt_created_at : datetime
+            Creation time used to place the receipt in the accounting period.
+        intervals : list[Interval]
+            Listening periods to account for in this receipt.
+
         Returns
         -------
-        dict
+        dict[str, Any]
             ``new_seconds``, ``xp`` and ``coins`` added (achievement rewards included),
             ``session_counted``, ``achievements_earned`` (ids) and the resulting
             ``progress``.
 
-        Raises
-        ------
-        ClaimWindowClosedError
-            If the receipt was created outside the claim window.
-        ListeningLimitError
-            If the account's covered intervals would exceed their bound.
+        Notes
+        -----
+        ``ClaimWindowClosedError`` — If the receipt was created outside the claim
+        window.
+
+        ``ListeningLimitError`` — If the account's covered intervals would exceed their
+        bound.
         """
         now = self._now()
         outcome: dict[str, Any] = {}
@@ -378,17 +415,23 @@ class RewardsStore(PersistentEngineMixin):
     def unlock_skill_node(self, user_id: str, node_id: str) -> dict[str, Any]:
         """Unlock ``node_id`` for ``user_id`` when the unlock rule allows it.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        node_id : str
+            Skill node whose prerequisites are checked.
+
         Returns
         -------
-        dict
+        dict[str, Any]
             ``{"unlocked": True, "node_id": ..., "progress": ...}`` on success, otherwise
             ``{"unlocked": False, ...}`` with the refusal from
             :func:`fluctara.rewards.skill_trees.unlock_refusal`; nothing is written then.
 
-        Raises
-        ------
-        KeyError
-            If ``node_id`` is not a catalogue node.
+        Notes
+        -----
+        ``KeyError`` — If ``node_id`` is not a catalogue node.
         """
         refusal: dict[str, Any] = {}
 
@@ -456,6 +499,18 @@ class RewardsStore(PersistentEngineMixin):
     def challenge(self, challenge_id: str, caller_id: str) -> dict[str, Any]:
         """Return one challenge as ``caller_id`` sees it.
 
+        Parameters
+        ----------
+        challenge_id : str
+            Identifier of the challenge being accessed.
+        caller_id : str
+            Account requesting access to the challenge.
+
+        Returns
+        -------
+        dict[str, Any]
+            Challenge view available to the caller.
+
         Raises
         ------
         KeyError
@@ -476,12 +531,28 @@ class RewardsStore(PersistentEngineMixin):
 
         ``change`` receives the participant map and the current time and mutates the map.
 
+        Parameters
+        ----------
+        challenge_id : str
+            Identifier of the challenge being accessed.
+        user_id : str
+            Account identifier used to scope the operation.
+        change : Callable[[dict[str, Any], datetime], None]
+            Mutation to apply to the participant's progress.
+
+        Returns
+        -------
+        dict[str, Any]
+            Participant state after the requested change.
+
         Raises
         ------
         KeyError
             If no current-shape challenge has ``challenge_id``.
-        ChallengeClosedError
-            If the challenge is not open now.
+
+        Notes
+        -----
+        ``ChallengeClosedError`` — If the challenge is not open now.
         """
         now = self._now()
 
@@ -501,12 +572,23 @@ class RewardsStore(PersistentEngineMixin):
     def join_challenge(self, challenge_id: str, user_id: str) -> dict[str, Any]:
         """Add ``user_id`` to an open challenge; joining twice changes nothing.
 
-        Raises
-        ------
-        KeyError
-            If no current-shape challenge has ``challenge_id``.
-        ChallengeClosedError
-            If the challenge is not open now.
+        Parameters
+        ----------
+        challenge_id : str
+            Identifier of the challenge being accessed.
+        user_id : str
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Participation details for the joined challenge.
+
+        Notes
+        -----
+        ``KeyError`` — If no current-shape challenge has ``challenge_id``.
+
+        ``ChallengeClosedError`` — If the challenge is not open now.
         """
 
         def _join(participants: dict[str, Any], now: datetime) -> None:
@@ -519,14 +601,27 @@ class RewardsStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Add ``amount`` to the self-reported progress of ``user_id`` on an open challenge.
 
-        Raises
-        ------
-        KeyError
-            If no current-shape challenge has ``challenge_id``.
-        ChallengeClosedError
-            If the challenge is not open now.
-        ChallengeNotJoinedError
-            If ``user_id`` has not joined the challenge.
+        Parameters
+        ----------
+        challenge_id : str
+            Identifier of the challenge being accessed.
+        user_id : str
+            Account identifier used to scope the operation.
+        amount : float
+            Increment to the participant's challenge progress.
+
+        Returns
+        -------
+        dict[str, Any]
+            Updated progress after applying the increment.
+
+        Notes
+        -----
+        ``KeyError`` — If no current-shape challenge has ``challenge_id``.
+
+        ``ChallengeClosedError`` — If the challenge is not open now.
+
+        ``ChallengeNotJoinedError`` — If ``user_id`` has not joined the challenge.
         """
 
         def _add(participants: dict[str, Any], now: datetime) -> None:
@@ -552,10 +647,21 @@ class RewardsStore(PersistentEngineMixin):
     def join_leaderboard(self, user_id: str, display_name: str) -> dict[str, Any]:
         """Opt ``user_id`` in under ``display_name``, or rename; the opt-in time is kept.
 
-        Raises
-        ------
-        ValueError
-            If ``display_name`` breaks the display-name policy.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        display_name : str
+            Name shown to other users.
+
+        Returns
+        -------
+        dict[str, Any]
+            Leaderboard entry for the account.
+
+        Notes
+        -----
+        ``ValueError`` — If ``display_name`` breaks the display-name policy.
         """
         name = normalise_display_name(display_name)
 
@@ -656,9 +762,16 @@ class RewardsStore(PersistentEngineMixin):
     def request_friend(self, user_id: str, friend_id: str) -> dict[str, str]:
         """Ask ``friend_id`` for friendship, or accept its request; asking twice changes nothing.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        friend_id : str
+            Account to receive the friendship request.
+
         Returns
         -------
-        dict
+        dict[str, str]
             ``{"friend_id": ..., "status": "friends"}`` when ``friend_id`` had asked too,
             otherwise ``"requested"``.
 

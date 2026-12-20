@@ -33,7 +33,6 @@ def reconcile_recovery(
     recovery_key: bytes,
 ) -> tuple[RecoveryCheck, ...]:
     """Prove deletion safety, entitlement custody, export, and byte delivery."""
-
     deletion = _deletion_check(database_targets[plan.deletion_guard.database_role])
     commerce = _commerce_checks(plan, database_targets, resource_targets, recovery_key)
     return (deletion, *commerce)

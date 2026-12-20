@@ -104,7 +104,6 @@ class ProtectedFileSlice:
     @property
     def length(self) -> int:
         """Return the inclusive interval length."""
-
         return self.end - self.start + 1
 
 
@@ -113,6 +112,15 @@ class ProtectedFileDelivery:
 
     def __init__(self, *, root: Path, token_key: bytes, download_base_url: str) -> None:
         """Serve from ``root`` and sign download links under ``download_base_url``.
+
+        Parameters
+        ----------
+        root : Path
+            Base directory for resolving file paths.
+        token_key : bytes
+            Key used to sign or verify access tokens.
+        download_base_url : str
+            Base URL used to construct protected download links.
 
         Raises
         ------
@@ -156,7 +164,6 @@ class ProtectedFileDelivery:
         access_expires_at: datetime,
     ) -> FileAuthorization:
         """Verify current custody and issue a bearer within the purchase window."""
-
         issued_at = self._utc(now)
         expires_at = min(
             issued_at + AUTHORIZATION_LIFETIME,
@@ -177,7 +184,6 @@ class ProtectedFileDelivery:
 
     def inspect(self, token: str, *, now: datetime) -> FileTicket:
         """Authenticate one ticket before any purchase or asset lookup."""
-
         try:
             payload_encoded, signature_encoded = token.split(".", 1)
             payload = self._decode(payload_encoded)
@@ -223,7 +229,6 @@ class ProtectedFileDelivery:
         range_header: str | None,
     ) -> ProtectedFileSlice:
         """Re-verify the ticket binding and immutable bytes, then select a range."""
-
         if ticket.asset_id != asset.asset_id or not hmac.compare_digest(
             ticket.artifact_sha256, asset.artifact_sha256
         ):
@@ -243,7 +248,6 @@ class ProtectedFileDelivery:
     @staticmethod
     def iter_bytes(item: ProtectedFileSlice) -> Iterator[bytes]:
         """Yield exactly the authenticated interval without buffering the asset."""
-
         remaining = item.length
         with item.path.open("rb") as handle:
             handle.seek(item.start)

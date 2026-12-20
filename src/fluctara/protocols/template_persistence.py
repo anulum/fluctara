@@ -54,7 +54,7 @@ class TemplateSessionStore(PersistentEngineMixin):
         self._store("session", session["session_id"], session, user_id=session["user_id"])
 
     def load(self, session_id: str, owner: str) -> dict[str, Any] | None:
-        """The owner's persisted session, or ``None`` if absent or foreign-owned."""
+        """Return the owner's persisted session, or ``None`` if absent or foreign-owned."""
         return self._load_owned("session", session_id, owner)
 
 

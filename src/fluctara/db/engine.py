@@ -107,7 +107,7 @@ def sqlite_url_for_path(path: str | os.PathLike[str]) -> str:
 
     Parameters
     ----------
-    path : str or os.PathLike of str
+    path : str | os.PathLike[str]
         Database file, absolute or relative to the working directory.
 
     Returns
@@ -179,10 +179,11 @@ def init_db(db_url: str | None = None) -> None:
 
     Parameters
     ----------
-    db_url : str | None, optional
+    db_url : str | None
         Explicit SQLAlchemy URL. When omitted, resolves from
         ``FLUCTARA_DB_URL``, ``FLUCTARA_ORM_DB_PATH``, or the relative
         development default ``sqlite:///fluctara.db``.
+        Optional.
     """
     global _engine, _SessionLocal
     if db_url is None:

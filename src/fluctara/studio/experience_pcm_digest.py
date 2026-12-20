@@ -85,12 +85,13 @@ def verify_wav_pcm_sha256(
         Declared stereo PCM frame count from ``ExperienceReceipt``.
     channels : int
         Declared channel count (``2`` for portable experiences).
-    master_bit_depth : {16, 24, 32}
+    master_bit_depth : Literal[16, 24, 32]
         Declared master sample precision (16/24-bit integer PCM or 32-bit IEEE float).
     expected_pcm_sha256 : str
         Lowercase hexadecimal SHA-256 recorded in ``receipt.canonical_pcm_sha256``.
-    checkpoint : callable, optional
+    checkpoint : Callable[[], None] | None
         Cooperative deadline/cancellation callback.
+        Optional.
 
     Returns
     -------
@@ -202,12 +203,13 @@ def verify_flac_pcm_sha256(
         Declared stereo PCM frame count from ``ExperienceReceipt``.
     channels : int
         Declared channel count (``2``).
-    master_bit_depth : {16, 24, 32}
+    master_bit_depth : Literal[16, 24, 32]
         Declared integer master precision (``16`` or ``24`` for FLAC).
     expected_pcm_sha256 : str
         Lowercase hexadecimal SHA-256 recorded in ``receipt.canonical_pcm_sha256``.
-    checkpoint : callable, optional
+    checkpoint : Callable[[], None] | None
         Cooperative deadline/cancellation callback.
+        Optional.
 
     Returns
     -------
@@ -324,8 +326,9 @@ def verify_archive_pcm_sha256(
         Seekable verified stored ZIP archive stream.
     archive : ExperienceArchive
         Previously verified archive metadata and manifest.
-    checkpoint : callable, optional
+    checkpoint : Callable[[], None] | None
         Cooperative deadline/cancellation callback.
+        Optional.
 
     Returns
     -------

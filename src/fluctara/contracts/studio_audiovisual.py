@@ -156,10 +156,9 @@ class StudioVideoSettings(BaseModel):
         int
             Progressive frame count spanning the entire original audio duration.
 
-        Raises
-        ------
-        ValueError
-            The audio declaration or cue boundaries are unsupported.
+        Notes
+        -----
+        ``ValueError`` — The audio declaration or cue boundaries are unsupported.
         """
         self.validate_audio(audio_frame_count, sample_rate_hz)
         divisor = sample_rate_hz * self.frame_rate.denominator
@@ -211,13 +210,14 @@ class StudioVideoSettings(BaseModel):
 
         Returns
         -------
-        tuple of VideoSceneCue and float
-            Selected original cue and field angle in radians modulo one turn.
+        VideoSceneCue
+            Original cue selected at this position.
+        float
+            Field angle in radians modulo one turn.
 
-        Raises
-        ------
-        ValueError
-            The requested frame or audio declaration is outside this plan.
+        Notes
+        -----
+        ``ValueError`` — The requested frame or audio declaration is outside this plan.
         """
         audio_frame = self.audio_frame(video_frame, audio_frame_count, sample_rate_hz)
         cue = next(cue for cue in reversed(self.scenes) if cue.start_audio_frame <= audio_frame)

@@ -216,7 +216,6 @@ def build_programme_candidate(
     claim_authority: ClaimBuildAuthority | None = None,
 ) -> Path:
     """Atomically write and re-verify one complete local programme candidate."""
-
     if PurePosixPath(build_id).name != build_id:
         raise ProgrammeBuildViolation("build_id must be a single safe directory component")
     try:
@@ -285,7 +284,6 @@ def build_programme_candidate(
 
 def load_programme_candidate(candidate_dir: Path) -> ProgrammeBuildManifestV1:
     """Load and verify an exact programme candidate directory and every byte."""
-
     if candidate_dir.is_symlink():
         raise ProgrammeBuildViolation("programme candidate cannot be a symlink")
     try:

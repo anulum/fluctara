@@ -20,7 +20,6 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     """Add the optional digest established by a signed provider event."""
-
     with op.batch_alter_table("commerce_purchase_access") as batch:
         batch.add_column(sa.Column("payer_email_digest", sa.String(length=64), nullable=True))
         batch.create_index(
@@ -32,7 +31,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove signed-payer lookup custody without touching checkout identity."""
-
     with op.batch_alter_table("commerce_purchase_access") as batch:
         batch.drop_index("ix_commerce_purchase_access_payer_email")
         batch.drop_column("payer_email_digest")

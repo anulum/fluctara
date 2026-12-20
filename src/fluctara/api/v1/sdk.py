@@ -47,7 +47,7 @@ router = APIRouter(prefix="/api/v1/sdk", tags=["sdk"])
 
 
 def _store(db: Session = Depends(get_db)) -> ORMSDKSuiteStore:
-    """The SDK suite store on this request's database session."""
+    """Return the SDK suite store on this request's database session."""
     return ORMSDKSuiteStore(db=db)
 
 

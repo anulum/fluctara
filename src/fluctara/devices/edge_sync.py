@@ -65,13 +65,11 @@ class _ReplayState:
     @property
     def permission_ready(self) -> bool:
         """Return whether every node permission is currently granted."""
-
         return self.required_permissions <= self.granted_permissions
 
 
 def run_edge_sync_suite(suite: EdgeSyncSuite) -> EdgeSyncReceipt:
     """Replay one suite and return a canonical hash-bound receipt."""
-
     state = _ReplayState(
         required_permissions=frozenset(suite.node.permission_ids),
         buffer_capacity=suite.node.buffer_capacity_records,
@@ -106,7 +104,6 @@ def run_edge_sync_suite(suite: EdgeSyncSuite) -> EdgeSyncReceipt:
 
 def verify_edge_sync_receipt(receipt: EdgeSyncReceipt) -> bool:
     """Return whether a receipt remains internally valid and hash-consistent."""
-
     try:
         EdgeSyncReceipt.model_validate(receipt.model_dump(mode="json", by_alias=True))
     except ValidationError:

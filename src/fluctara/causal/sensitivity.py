@@ -54,7 +54,6 @@ def assess_missingness(
     analysis_look: int,
 ) -> MissingnessSensitivity:
     """Bound the WCLS effect under intervention-adverse missing outcomes."""
-
     rows, gates = prepare_analysis_rows(protocol, receipts, observations, analysis_look)
     if gates or len(rows) < 3:
         raise ValueError("complete aligned analysis rows are required for sensitivity")

@@ -44,6 +44,7 @@ class PortableProfileStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Select the session used to store portable profile documents."""
         self._init_persistent(db)
 
     def load(self, user_id: str) -> dict[str, Any]:

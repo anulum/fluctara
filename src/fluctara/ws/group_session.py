@@ -325,8 +325,11 @@ _room_channel_tasks: set[asyncio.Future[Any]] = set()
 
 
 def _default_session_factory() -> Session:
-    """Open a session on the process-wide engine (imported lazily: calling
-    ``get_session`` initialises the database, importing it must not)."""
+    """Open a database session on the process-wide engine.
+
+    Import the engine lazily so only a call to ``get_session`` initialises the
+    database.
+    """
     from fluctara.db.engine import get_session
 
     return get_session()

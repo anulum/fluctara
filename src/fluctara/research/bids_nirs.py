@@ -350,15 +350,19 @@ def export_bids_nirs_dataset(
 
     Raises
     ------
+    BidsValidationError
+        When the staged BIDS-NIRS dataset fails validation; nothing is published.
+    Exception
+        Near-infrared dataset export failed during preparation or publication.
     ResearchConsentError
         When zero supplied recordings hold active research export consent.
     ValueError
         When privacy classification contradicts subject labelling, subjects collide,
         or conflicting optode geometries share a probe scope.
-    FileExistsError
-        When ``output_dir`` cannot be safely replaced.
-    BidsValidationError
-        When the staged BIDS-NIRS dataset fails validation; nothing is published.
+
+    Notes
+    -----
+    ``FileExistsError`` — When ``output_dir`` cannot be safely replaced.
     """
     identified = policy.classification is ExportPrivacyClassification.PERSONAL_DATA_IDENTIFIED
     if identified == pseudonymise_subjects:

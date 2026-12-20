@@ -164,12 +164,12 @@ class WfdbReader:
         return self._header.signals[signal]
 
     def sample_rate(self, signal: int = 0) -> float:
-        """Sampling rate in hertz (shared across signals)."""
+        """Return sampling rate in hertz (shared across signals)."""
         self._validate_signal(signal)
         return self._header.sample_rate
 
     def n_samples(self, signal: int = 0) -> int:
-        """Number of samples (frames) per signal."""
+        """Return number of samples (frames) per signal."""
         self._validate_signal(signal)
         return self._header.n_samples
 
@@ -203,6 +203,20 @@ class WfdbReader:
         self, signal: int, start: int = 0, count: int | None = None
     ) -> npt.NDArray[np.float64]:
         """Read a window of ``signal`` in physical units (mV).
+
+        Parameters
+        ----------
+        signal : int
+            Signal whose samples are being analysed or read.
+        start : int
+            Offset of the first sample to read.
+        count : int | None
+            Number of physical samples to read.
+
+        Returns
+        -------
+        npt.NDArray[np.float64]
+            Calibrated samples in the requested interval.
 
         Raises
         ------

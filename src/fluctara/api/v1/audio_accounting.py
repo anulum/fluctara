@@ -275,6 +275,11 @@ async def respond_to_operation(
         waited is reported with its original status instead of a replay conflict.
     wait : int
         Seconds to wait for completion before answering ``202 Accepted``.
+
+    Returns
+    -------
+    Response
+        HTTP response reflecting the render status at the end of the wait.
     """
     deadline = time.monotonic() + wait
     observed = observed or operation.status in {"reserved", "started"}

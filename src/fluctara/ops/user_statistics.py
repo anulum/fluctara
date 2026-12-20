@@ -103,9 +103,23 @@ def _has_table(conn: sqlite3.Connection, statement: str, table: str) -> bool:
 def count_user_statistics(auth_db: Path, billing_db: Path) -> UserStatisticsCounts:
     """Count accounts in ``auth_db`` against the grants and subscriptions in ``billing_db``.
 
-    Raises:
-        UserStatisticsUnavailable: either file is missing or unreadable, the auth
-            store has no ``users`` table, or the billing store has no ``grants`` table.
+    Parameters
+    ----------
+    auth_db : Path
+        Authentication database containing the user records.
+    billing_db : Path
+        Billing database containing grants and subscriptions.
+
+    Returns
+    -------
+    UserStatisticsCounts
+        Account and subscription totals across both databases.
+
+    Raises
+    ------
+    UserStatisticsUnavailable
+        Either file is missing or unreadable, the auth store lacks a users
+        table, or the billing store lacks a grants table.
     """
     for path in (auth_db, billing_db):
         if not path.is_file():

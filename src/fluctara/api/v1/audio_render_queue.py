@@ -144,9 +144,9 @@ def register_render_route(path: str, endpoint: Callable[..., Any], model: type[B
     ----------
     path : str
         Full route path used in the canonical request.
-    endpoint : callable
+    endpoint : Callable[..., Any]
         Original, unwrapped generator taking ``req`` and optionally ``user_id``.
-    model : type of BaseModel
+    model : type[BaseModel]
         Validated body model of ``req``.
 
     Raises
@@ -260,12 +260,26 @@ def render_failure(exc: BaseException) -> RenderFailure:
 def open_resource_stores(app: FastAPI) -> AudioResourceStores:
     """Return the application's stores, opening them and starting workers once.
 
+    Parameters
+    ----------
+    app : FastAPI
+        Application that owns the render stores and workers.
+
+    Returns
+    -------
+    AudioResourceStores
+        Application stores shared by render requests and workers.
+
     Raises
     ------
-    ResourceSchemaError
-        Existing resource custody needs a compatible release.
-    ValueError
-        Render worker configuration is invalid.
+    BaseException
+        Re-raise the initialisation failure after closing stores already opened.
+
+    Notes
+    -----
+    ``ResourceSchemaError`` — Existing resource custody needs a compatible release.
+
+    ``ValueError`` — Render worker configuration is invalid.
     """
     with _open_lock:
         stores: AudioResourceStores | None = getattr(app.state, "resource_stores", None)

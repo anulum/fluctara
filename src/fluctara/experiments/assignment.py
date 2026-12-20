@@ -112,7 +112,6 @@ def _authenticated(
     arms: dict[str, Any],
 ) -> StudyProtocol:
     """Build the protocol and authenticate it with its digest."""
-
     unchecked = StudyProtocol.model_construct(
         study_id=study_id,
         title=request.title,
@@ -149,7 +148,6 @@ def build_protocol(
     created_at: datetime,
 ) -> StudyProtocol:
     """Resolve a validated open-label request into one immutable authenticated protocol."""
-
     seed = _assignment_seed(study_id, request)
     return _authenticated(
         study_id=study_id,
@@ -164,7 +162,6 @@ def build_protocol(
 
 def _secret_allocation(cycles: int) -> tuple[ConditionCode, ...]:
     """Draw each cycle's order of the active and sham arms from the system's CSPRNG."""
-
     allocation: list[ConditionCode] = []
     for _ in range(cycles):
         first_active = secrets.randbits(1) == 0
@@ -187,13 +184,13 @@ def build_blinded_protocol(
 
     Parameters
     ----------
-    study_id:
+    study_id : str
         The new study's identifier.
-    request:
+    request : StudyCreate
         A double-blind request; its audio preset is frozen into the protocol.
-    outcome_registry:
+    outcome_registry : FrozenOutcomeRegistry
         The frozen outcome registry revision.
-    created_at:
+    created_at : datetime
         Creation time, the start of study day 0.
 
     Returns
@@ -201,8 +198,12 @@ def build_blinded_protocol(
     tuple[StudyProtocol, AllocationReveal]
         The protocol, which carries only the allocation's commitment, and the allocation with
         its nonce, which the caller stores sealed until the study ends.
-    """
 
+    Raises
+    ------
+    ValueError
+        The randomisation does not meet the blinding requirement.
+    """
     if request.masking != DOUBLE_BLIND_ACTIVE_SHAM or request.audio is None:
         raise ValueError("a double-blind protocol needs a double-blind request with audio")
     seed = _assignment_seed(study_id, request)

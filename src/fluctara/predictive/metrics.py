@@ -36,15 +36,15 @@ class MetricDefinition:
 
     Attributes
     ----------
-    metric_id
+    metric_id : str
         Identifier used on the wire and in storage.
-    name
+    name : str
         Display name.
-    unit
+    unit : str
         Unit stored with every reading.
-    direction
+    direction : MetricDirection
         How a significant rise or fall is worded; neutral metrics rise and fall.
-    significant_change_pct
+    significant_change_pct : float
         Smallest fitted change over the analysed readings, as a percentage of their mean,
         that counts as a trend.
     """
@@ -82,6 +82,16 @@ METRICS: dict[str, MetricDefinition] = {d.metric_id: d for d in _DEFINITIONS}
 
 def metric_definition(metric_id: str) -> MetricDefinition:
     """Return the registered metric ``metric_id``.
+
+    Parameters
+    ----------
+    metric_id : str
+        Metric key to resolve in the registry.
+
+    Returns
+    -------
+    MetricDefinition
+        Registered definition of the metric.
 
     Raises
     ------

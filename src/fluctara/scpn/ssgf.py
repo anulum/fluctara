@@ -72,10 +72,12 @@ class SSGFBridge:
         ----------
         n : int
             Canonical layer count, exactly 16.
-        lr_z, noise_amp : float
+        lr_z : float
             Finite learning rate and noise amplitude, each from 0 to 1.
         n_micro : int
             Euler-Maruyama iterations per outer cycle, from 1 to 100.
+        noise_amp : float
+            Finite learning rate and noise amplitude, each from 0 to 1.
         pgbo_enabled : bool
             Enable the native phase-geometry bridge operator.
         seed : int
@@ -88,8 +90,10 @@ class SSGFBridge:
         ------
         SSGFRefusal
             Initialisation parameters violate the documented contract.
-        SSGFUnavailable
-            The compiled engine is not installed.
+
+        Notes
+        -----
+        ``SSGFUnavailable`` — The compiled engine is not installed.
         """
         try:
             SSGFInitParameters.model_validate(
@@ -191,10 +195,9 @@ class SSGFBridge:
         SSGFRun
             Logs and audio intent belonging to the same completed step count.
 
-        Raises
-        ------
-        SSGFRefusal
-            The request exceeds the work or cumulative session limits.
+        Notes
+        -----
+        ``SSGFRefusal`` — The request exceeds the work or cumulative session limits.
         """
         with self._lock:
             return {"logs": self.step(n_outer), "audio_mapping": self.audio_mapping()}

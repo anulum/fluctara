@@ -156,13 +156,13 @@ def qualify_ambient_interval(
 
     Parameters
     ----------
-    carrier : numpy.ndarray
+    carrier : npt.NDArray[np.float32]
         Float32 array of shape (2, frame_count). Legacy captures precede output;
         window captures include fixed output routing and master attenuation.
         Samples, phases and envelopes are preserved, not regenerated or scaled.
-    request : AmbientQualificationRequest or AmbientWindowRequest
+    request : AmbientQualificationRequest | AmbientWindowRequest
         Exact source interval, carrier byte digest and declared probe frequencies.
-    capture_metadata : bytes or None
+    capture_metadata : bytes | None
         Exact metadata bytes, required for window observations and bounded to
         65,536 bytes. Their digest binds provenance, not semantic plan approval.
 
@@ -175,14 +175,17 @@ def qualify_ambient_interval(
 
     Raises
     ------
-    ValueError
-        Input PCM has wrong shape, dtype, nonfinite values or mismatching digest.
-    RuntimeError
-        Native receipt verification or source/mixer PCM agreement fails.
-    ImportError
-        The native receipt verifier is unavailable; no fallback is used.
     AmbientChunkError
         Source is unknown, inactive, outside its window or cannot be rendered.
+    RuntimeError
+        Native receipt verification or source/mixer PCM agreement fails.
+    ValueError
+        Input PCM has wrong shape, dtype, nonfinite values or mismatching digest.
+
+    Notes
+    -----
+    ``ImportError`` — The native receipt verifier is unavailable; no fallback is
+    used.
     """
     window = isinstance(request, AmbientWindowRequest)
     if isinstance(request, AmbientWindowRequest):

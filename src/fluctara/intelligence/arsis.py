@@ -49,23 +49,23 @@ from fluctara.intelligence.arsis_profiles import (
 
 
 class ARSISService:
-    """Standalone-compatible session intelligence bridge for FLUCTARA.
-
-    Parameters
-    ----------
-    profile_store : _ARSISProfileStore or None
-        Actual profile store; omission opens the configured sibling database.
-        Clinical-writer/recommender constructor injection is retired.
-    clock : Callable[[], datetime] or None
-        Source of the current aware instant; omission reads the system clock in UTC.
-    """
+    """Standalone-compatible session intelligence bridge for FLUCTARA."""
 
     def __init__(
         self,
         profile_store: _ARSISProfileStore | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        """Open the durable metadata/observation store without a clinical writer."""
+        """Open the durable metadata/observation store without a clinical writer.
+
+        Parameters
+        ----------
+        profile_store : _ARSISProfileStore | None
+            Actual profile store; omission opens the configured sibling database.
+            Clinical-writer/recommender constructor injection is retired.
+        clock : Callable[[], datetime] | None
+            Source of the current aware instant; omission reads the system clock in UTC.
+        """
         self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
         self._profiles: dict[str, ARSISUserProfile] = {}
         self._profile_store = profile_store or _ARSISProfileStore(
@@ -171,7 +171,7 @@ class ARSISService:
         context_source : str
             Origin label echoed in recommendation parameters; it does not verify measurement
             provenance.
-        time_zone : tzinfo or None
+        time_zone : tzinfo | None
             The account's local time zone; the time-of-day goal and bucket use the local hour
             in it. ``None`` means UTC (an account that has not set one).
 
@@ -336,9 +336,11 @@ class ARSISService:
         ------
         ValueError
             Duration is less than one minute or frequency is nonfinite/nonpositive.
-        sqlite3.Error
-            Durable read/write fails. ARSIS mutations publish cache changes only after a
-            successful save.
+
+        Notes
+        -----
+        ``sqlite3.Error`` — Durable read/write fails. ARSIS mutations publish cache
+        changes only after a successful save.
         """
         if duration_minutes < 1 or not math.isfinite(frequency_hz) or frequency_hz <= 0:
             raise ValueError("Session duration and frequency must be finite and positive")
@@ -412,14 +414,13 @@ class ARSISService:
             Source-labelled score, original reference, count and mean for this key and
             source. A failed SQL save propagates before cache publication.
 
-        Raises
-        ------
-        ValueError
-            Score is nonfinite/outside 0–1, source is unrecognised or SESSION_EVS lacks its
-            reference.
-        sqlite3.Error
-            Durable read/write fails. ARSIS mutations publish cache changes only after a
-            successful save.
+        Notes
+        -----
+        ``ValueError`` — Score is nonfinite/outside 0–1, source is unrecognised or
+        SESSION_EVS lacks its reference.
+
+        ``sqlite3.Error`` — Durable read/write fails. ARSIS mutations publish cache
+        changes only after a successful save.
         """
         observation = ScoreObservation(
             key=normalise_goal(goal_or_protocol) or goal_or_protocol,
@@ -475,10 +476,10 @@ class ARSISService:
             retained scheduling keys remain present. The returned mappings do not
             share mutable objects with the service's loaded profile.
 
-        Raises
-        ------
-        sqlite3.Error
-            The durable profile cannot be read. No default replaces a failed read.
+        Notes
+        -----
+        ``sqlite3.Error`` — The durable profile cannot be read. No default replaces a
+        failed read.
         """
         with self._lock:
             profile = self._get_profile(user_id)
@@ -520,11 +521,10 @@ class ARSISService:
             Updated owner preferences after durable save; None inputs preserve existing
             fields.
 
-        Raises
-        ------
-        sqlite3.Error
-            Durable read/write fails. ARSIS mutations publish cache changes only after a
-            successful save.
+        Notes
+        -----
+        ``sqlite3.Error`` — Durable read/write fails. ARSIS mutations publish cache
+        changes only after a successful save.
         """
         with self._lock, self._profile_store.reserve_write():
             profile = deepcopy(self._get_profile(user_id))
@@ -742,7 +742,7 @@ _service: ARSISService | None = None
 
 
 def existing_arsis_service() -> ARSISService | None:
-    """The service when profiles can exist: the live one, or one over an existing database.
+    """Return the service when profiles can exist: the live one, or one over an existing database.
 
     ``None`` when the service was never made and ``arsis_profiles.db`` does not exist, so a
     rights job does not create an empty database.

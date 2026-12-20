@@ -49,25 +49,25 @@ class StripeSubscriptionState:
 
     Attributes
     ----------
-    stripe_subscription_id:
+    stripe_subscription_id : str
         Stripe subscription id (``sub_…``).
-    user_id:
+    user_id : str
         Account from the subscription metadata, or empty when the event did not carry it.
-    status:
+    status : str
         Provider status as sent.
-    ended:
+    ended : bool
         Whether the provider has ended the subscription.
-    cancel_at_period_end:
+    cancel_at_period_end : bool
         Whether the provider will end the subscription at the period end.
-    current_period_end:
+    current_period_end : str
         ISO 8601 end of the latest billing period, or empty when the event has none.
-    ended_at:
+    ended_at : str
         ISO 8601 moment the provider ended access, or empty.
-    canceled_at:
+    canceled_at : str
         ISO 8601 moment of the latest cancellation request, or empty.
-    event_created:
+    event_created : int
         The event's ``created`` time in Unix seconds; the ordering key.
-    event_id:
+    event_id : str
         The event id (``evt_…``); breaks no ties, kept for audit.
     """
 
@@ -114,7 +114,7 @@ class StripeSubscriptionState:
         return self.ended or not applied.ended
 
     def transition_from(self, applied: StripeSubscriptionState | None) -> Transition | None:
-        """The customer-visible change this observation makes, if any."""
+        """Return the customer-visible change this observation makes, if any."""
         if self.ended:
             return None if applied is not None and applied.ended else "ended"
         previously_scheduled = applied is not None and applied.cancel_at_period_end

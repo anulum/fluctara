@@ -738,7 +738,7 @@ class AuxiliaryStoreRightsAdapter:
         self._arsis_service_getter = arsis_service_getter
 
     def _side_stores(self) -> tuple[Any | None, Any | None]:
-        """The outcome tracker and the ARSIS service that exist now; ``None`` for a missing one."""
+        """Return the outcome tracker and ARSIS service, using ``None`` for either if absent."""
         tracker = self._outcome_tracker_getter() if self._outcome_tracker_getter else None
         arsis = self._arsis_service_getter() if self._arsis_service_getter else None
         return tracker, arsis
@@ -1971,7 +1971,6 @@ class BackupTombstoneAdapter:
 
 def enabled_telemetry_processors() -> list[str]:
     """Return enabled processor names without exposing endpoint values."""
-
     enabled = []
     if sentry_dsn():
         enabled.append("sentry")
@@ -1981,14 +1980,14 @@ def enabled_telemetry_processors() -> list[str]:
 
 
 def _existing_outcome_tracker() -> Any | None:
-    """The clinical outcome store if it exists (imported on first use, as routes do)."""
+    """Return the clinical outcome store if it exists (imported on first use, as routes do)."""
     from fluctara.api.v1.clinical import existing_outcome_tracker
 
     return existing_outcome_tracker()
 
 
 def _existing_arsis_service() -> Any | None:
-    """The ARSIS profile service if its store exists (imported on first use)."""
+    """Return the ARSIS profile service if its store exists (imported on first use)."""
     from fluctara.intelligence.arsis import existing_arsis_service
 
     return existing_arsis_service()
@@ -2129,7 +2128,6 @@ def _deserialise_holding_windows(
 
 def build_default_adapters(db: Session, store: RightsJobStore) -> list[RightsAdapter]:
     """Build every mandatory manifest adapter from current authorities."""
-
     from fluctara.api.v1.sessions import get_store as get_session_store
     from fluctara.devices.wearables_compat import get_wearables_compat_service
 

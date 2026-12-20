@@ -90,7 +90,6 @@ class ApprovedMasterReference:
 
     def validate(self) -> None:
         """Reject incomplete or malformed reference identities."""
-
         _require_identifier(self.reference_id, "reference_id")
         _require_digest(self.source_container_sha256, "source_container_sha256")
         _require_digest(self.audio_sha256, "audio_sha256")
@@ -117,7 +116,6 @@ class AudioReleaseRequest:
 
     def validate(self) -> None:
         """Validate identifiers, hashes and quality configuration without tier bypass."""
-
         if self.schema_version != RELEASE_REQUEST_SCHEMA:
             raise AudioReleaseViolation("unsupported audio release request schema")
         for field in (
@@ -144,7 +142,6 @@ class AudioReleaseRequest:
 
     def to_wire(self) -> dict[str, Any]:
         """Return the deterministic request projection used for hashing."""
-
         return {
             "schema_version": self.schema_version,
             "release_id": self.release_id,
@@ -164,7 +161,6 @@ class AudioReleaseRequest:
     @classmethod
     def from_wire(cls, value: dict[str, Any]) -> Self:
         """Parse a closed JSON request; unknown or missing keys fail closed."""
-
         allowed = {
             "schema_version",
             "release_id",
@@ -216,7 +212,6 @@ def _file_sha256(path: Path) -> str:
 
 def release_toolchain() -> dict[str, Any]:
     """Return hash-bound versions of the exact gate and quality-kernel sources."""
-
     release_source = Path(__file__).resolve()
     quality_source = release_source.with_name("quality.py")
     core = {
@@ -231,7 +226,6 @@ def release_toolchain() -> dict[str, Any]:
 
 def build_release_receipt(wav_bytes: bytes, request: AudioReleaseRequest) -> dict[str, Any]:
     """Gate exact WAVE bytes and return a deterministic candidate-only receipt."""
-
     request.validate()
     report = analyze_wav_quality(wav_bytes, request.quality_config, boundaries=request.boundaries)
     try:
@@ -285,7 +279,6 @@ def build_release_receipt(wav_bytes: bytes, request: AudioReleaseRequest) -> dic
 
 def verify_release_receipt(receipt: dict[str, Any], wav_bytes: bytes | None = None) -> bool:
     """Verify receipt, embedded quality evidence, tool hash and optional artifact bytes."""
-
     expected_fields = {
         "schema_version",
         "release_state",
@@ -395,7 +388,6 @@ def write_release_candidate(
     source_wav: Path, request: AudioReleaseRequest, output_root: Path
 ) -> Path:
     """Atomically create one verified candidate directory without overwriting."""
-
     request.validate()
     if source_wav.is_symlink():
         raise AudioReleaseViolation("source WAVE must be a regular non-symlink file")
@@ -425,7 +417,6 @@ def write_release_candidate(
 
 def load_release_candidate(candidate_dir: Path) -> tuple[dict[str, Any], bytes]:
     """Load and verify an exact two-file candidate directory."""
-
     if candidate_dir.is_symlink():
         raise AudioReleaseViolation("candidate must be a regular directory")
     candidate = candidate_dir.resolve(strict=True)
@@ -452,7 +443,6 @@ def verify_rollback_receipt(
     rollback: dict[str, Any], release_receipt: dict[str, Any] | None = None
 ) -> bool:
     """Verify a no-delete rollback receipt and its optional release link."""
-
     expected_fields = {
         "schema_version",
         "release_id",
@@ -498,7 +488,6 @@ def verify_rollback_receipt(
 
 def load_rollback_candidate(candidate_dir: Path) -> tuple[dict[str, Any], dict[str, Any], bytes]:
     """Load a withdrawn candidate whose original bytes remain recoverable."""
-
     if candidate_dir.is_symlink():
         raise AudioReleaseViolation("rollback candidate must be a regular directory")
     candidate = candidate_dir.resolve(strict=True)
@@ -529,7 +518,6 @@ def load_rollback_candidate(candidate_dir: Path) -> tuple[dict[str, Any], dict[s
 
 def rollback_release_candidate(candidate_dir: Path, rollback_root: Path) -> dict[str, Any]:
     """Move a verified candidate into recoverable rollback custody without deletion."""
-
     receipt, _ = load_release_candidate(candidate_dir)
     root = rollback_root.resolve()
     root.mkdir(parents=True, exist_ok=True)

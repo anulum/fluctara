@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create checkout snapshots and the signed-event recovery journal."""
-
     op.create_table(
         "commerce_checkouts",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -102,6 +101,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the checkout fulfilment and provider-event tables."""
-
     op.drop_table("commerce_provider_events")
     op.drop_table("commerce_checkouts")

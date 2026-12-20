@@ -57,6 +57,7 @@ class SelfTrackingStudyStore(StudyPersistence):
     """Relational owner-scoped study authority."""
 
     def __init__(self, db: Session, *, now: Callable[[], datetime] | None = None) -> None:
+        """Configure persistence and timestamps for study events."""
         super().__init__(db)
         self._now = now or (lambda: datetime.now(UTC))
 
@@ -67,7 +68,6 @@ class SelfTrackingStudyStore(StudyPersistence):
         allocation: AllocationReveal | None = None,
     ) -> StudySnapshot:
         """Persist one frozen protocol, its sealed allocation if blinded, and all schedule rows."""
-
         if (allocation is None) != (protocol.masking != DOUBLE_BLIND_ACTIVE_SHAM):
             raise ValueError("exactly the double-blind protocols carry a sealed allocation")
         now = self._now()
@@ -108,7 +108,6 @@ class SelfTrackingStudyStore(StudyPersistence):
         Without ``include_health`` each study reads as it does without the biometric choice
         (:func:`fluctara.experiments.health_records.without_health_records`).
         """
-
         rows = (
             self._db.query(SelfTrackingStudyRecord)
             .filter(SelfTrackingStudyRecord.owner_id == owner_id)
@@ -119,12 +118,10 @@ class SelfTrackingStudyStore(StudyPersistence):
 
     def get(self, owner_id: str, study_id: str, *, include_health: bool = True) -> StudySnapshot:
         """Read one owner-scoped study snapshot, its health records only with ``include_health``."""
-
         return self._read(self._study_row(owner_id, study_id), include_health)
 
     def stops_study(self, owner_id: str, study_id: str, request: StudyEventCreate) -> bool:
         """Say whether ``request`` stops the study under its frozen stop rules."""
-
         protocol = StudyProtocol.model_validate_json(
             self._study_row(owner_id, study_id).protocol_json
         )
@@ -138,7 +135,6 @@ class SelfTrackingStudyStore(StudyPersistence):
         request: PeriodObservationCreate,
     ) -> StudySnapshot:
         """Atomically set the only observation admitted for a schedule period."""
-
         study = self._study_row(owner_id, study_id)
         self._require_active_and_digest(study, request.protocol_sha256)
         period = self._period_row(owner_id, study_id, period_index)
@@ -194,7 +190,6 @@ class SelfTrackingStudyStore(StudyPersistence):
         kept as its fixed sentence with no description and no severity; the caller refuses any
         other event before calling.
         """
-
         study = self._study_row(owner_id, study_id)
         if study.protocol_sha256 != request.protocol_sha256:
             raise StudyConflictError("protocol digest does not match the frozen study")
@@ -229,7 +224,6 @@ class SelfTrackingStudyStore(StudyPersistence):
         reasons: tuple[str, ...],
     ) -> StudySnapshot:
         """Record one fail-closed system veto and stop future assignments."""
-
         study = self._study_row(owner_id, study_id)
         if not reasons or study.status != StudyStatus.ACTIVE.value:
             return self._snapshot(study)
@@ -252,7 +246,6 @@ class SelfTrackingStudyStore(StudyPersistence):
 
     def next_period(self, owner_id: str, study_id: str) -> PeriodPlan | None:
         """Return the next incomplete baseline/intervention period for an active study."""
-
         study = self._study_row(owner_id, study_id)
         if study.status != StudyStatus.ACTIVE.value:
             return None
@@ -273,13 +266,11 @@ class SelfTrackingStudyStore(StudyPersistence):
         self, owner_id: str, study_id: str, *, include_health: bool = True
     ) -> StudyAnalysisV2:
         """Run the frozen descriptive plan over the observations the caller may read."""
-
         snapshot = self.get(owner_id, study_id, include_health=include_health)
         return analyse_study(analysable_protocol(snapshot), snapshot.observations)
 
     def export(self, owner_id: str, study_id: str, *, include_health: bool = True) -> StudyExport:
         """Build one authenticated export of what the caller may read, changing nothing."""
-
         snapshot = self.get(owner_id, study_id, include_health=include_health)
         analysis = analyse_study(analysable_protocol(snapshot), snapshot.observations)
         exported_at = self._now()

@@ -137,7 +137,6 @@ class AcquisitionWindow(StrictModel):
     @model_validator(mode="after")
     def validate_local_bounds(self) -> Self:
         """Keep blanking and recovery within the acquisition interval."""
-
         if self.blanking_ns + self.recovery_ns >= self.duration_ns:
             raise ValueError("blanking and recovery must leave a non-empty acquisition interval")
         return self
@@ -161,7 +160,6 @@ class EmissionBudget(StrictModel):
     @model_validator(mode="after")
     def validate_budget(self) -> Self:
         """Require duty and planned exposure to remain inside the budget."""
-
         if self.maximum_on_time_ns > self.duty_window_ns:
             raise ValueError("maximum on-time cannot exceed the duty window")
         if self.planned_exposure > self.maximum_exposure:
@@ -180,7 +178,6 @@ class InterferenceRule(StrictModel):
     @model_validator(mode="after")
     def validate_decision(self) -> Self:
         """Require calibration evidence exactly when overlap is allowed."""
-
         if self.allowed != (self.calibration_ref is not None):
             raise ValueError("allowed interference requires exactly one calibration reference")
         if self.active_channel_id == self.concurrent_channel_id:
@@ -231,7 +228,6 @@ class ActiveSensingPlan(StrictModel):
     @model_validator(mode="after")
     def validate_references(self) -> Self:
         """Resolve local identities and require deterministic ordering."""
-
         binding_ids = _unique_sorted("binding_id", tuple(item.binding_id for item in self.bindings))
         _unique_sorted(
             "authorization authority_id",
@@ -279,7 +275,6 @@ class ActiveSensingAdmissionResult(StrictModel):
     @model_validator(mode="after")
     def validate_outcome(self) -> Self:
         """Keep accepted and rejected result payloads mutually exclusive."""
-
         _unique_sorted("accepted binding_id", self.accepted_binding_ids)
         rejection_keys = tuple(f"{item.reason_code}\n{item.subject_id}" for item in self.rejections)
         _unique_sorted("admission rejection", rejection_keys)
@@ -302,7 +297,6 @@ class EmissionChannelEvidence(StrictModel):
     @model_validator(mode="after")
     def validate_availability(self) -> Self:
         """Require observed event IDs or a reason for unavailable evidence."""
-
         _unique_sorted("delivery_event_id", self.delivery_event_ids)
         if self.availability is EvidenceAvailability.OBSERVED:
             if not self.delivery_event_ids or self.reason_code is not None:
@@ -328,7 +322,6 @@ class AcquiredFrameEvidence(StrictModel):
     @model_validator(mode="after")
     def validate_window(self) -> Self:
         """Require an ordered source window in one clock epoch."""
-
         if (
             self.window_start.domain_id != self.window_end.domain_id
             or self.window_start.epoch_id != self.window_end.epoch_id
@@ -365,7 +358,6 @@ class ActiveSensingObservation(StrictModel):
     @model_validator(mode="after")
     def validate_evidence(self) -> Self:
         """Prevent unobserved emission from becoming attributed measurement."""
-
         _unique_sorted(
             "channel evidence channel_id", tuple(item.channel_id for item in self.channel_evidence)
         )
@@ -405,15 +397,14 @@ def parse_active_sensing_contract(
 
     Parameters
     ----------
-    data:
+    data : Mapping[str, Any] | str | bytes
         JSON bytes/string or a mapping at the public wire boundary.
 
     Returns
     -------
-    ActiveSensingPlan | ActiveSensingAdmissionResult | ActiveSensingObservation
+    ActiveSensingContract
         Validated closed v1 contract.
     """
-
     if isinstance(data, (str, bytes)):
         return _ACTIVE_SENSING_ADAPTER.validate_json(data)
     return _ACTIVE_SENSING_ADAPTER.validate_python(data)
@@ -424,7 +415,7 @@ def canonical_active_sensing_json(contract: ActiveSensingContract) -> str:
 
     Parameters
     ----------
-    contract:
+    contract : ActiveSensingContract
         Validated active-sensing contract.
 
     Returns
@@ -432,7 +423,6 @@ def canonical_active_sensing_json(contract: ActiveSensingContract) -> str:
     str
         Compact UTF-8 JSON with sorted keys.
     """
-
     return json.dumps(
         contract.model_dump(by_alias=True, mode="json"),
         sort_keys=True,
@@ -445,7 +435,7 @@ def active_sensing_digest(contract: ActiveSensingContract) -> str:
 
     Parameters
     ----------
-    contract:
+    contract : ActiveSensingContract
         Validated active-sensing contract.
 
     Returns
@@ -453,14 +443,12 @@ def active_sensing_digest(contract: ActiveSensingContract) -> str:
     str
         Digest in ``sha256:<hex>`` form.
     """
-
     payload = canonical_active_sensing_json(contract).encode()
     return f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
 
 def _unique_sorted(field: str, values: tuple[str, ...]) -> tuple[str, ...]:
     """Require a deterministic unique ascending tuple."""
-
     if tuple(sorted(set(values))) != values:
         raise ValueError(f"{field} must be unique and ascending")
     return values

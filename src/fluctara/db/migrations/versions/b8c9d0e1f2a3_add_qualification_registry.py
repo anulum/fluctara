@@ -25,7 +25,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create owner-scoped immutable claim and audit tables."""
-
     op.create_table(
         "qualification_claims",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -85,7 +84,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove qualification records without touching unrelated tables."""
-
     op.drop_index(
         "ix_qualification_audit_owner_claim",
         table_name="qualification_audit_events",

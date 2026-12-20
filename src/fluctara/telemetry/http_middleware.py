@@ -31,18 +31,18 @@ _UNMATCHED = "<unmatched>"
 
 
 class MetricsMiddleware:
-    """Record per-request HTTP RED and active WebSocket metrics into a registry.
-
-    Parameters
-    ----------
-    app:
-        Downstream ASGI application.
-    registry:
-        The :class:`MetricsRegistry` to record into.
-    """
+    """Record per-request HTTP RED and active WebSocket metrics into a registry."""
 
     def __init__(self, app: ASGIApp, *, registry: MetricsRegistry) -> None:
-        """Bind the downstream ASGI app and metrics registry."""
+        """Bind the downstream ASGI app and metrics registry.
+
+        Parameters
+        ----------
+        app : ASGIApp
+            Downstream ASGI application.
+        registry : MetricsRegistry
+            The :class:`MetricsRegistry` to record into.
+        """
         self.app = app
         self._registry = registry
 

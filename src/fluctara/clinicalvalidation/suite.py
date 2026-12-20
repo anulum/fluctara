@@ -219,14 +219,28 @@ class InstrumentLibrary:
         ``interpretation`` is the catalogue's band identifier (``None`` where it publishes
         none); a flagged safety item carries ``crisis_support``.
 
+        Parameters
+        ----------
+        instrument_id : str
+            Identifier of the assessment instrument.
+        responses : builtins.list[int]
+            Answers to score with the selected assessment instrument.
+
+        Returns
+        -------
+        dict[str, Any]
+            Computed assessment scores.
+
         Raises
         ------
         KeyError
             If the library has no such instrument.
-        QuestionnaireUnavailableError
-            If Fluctara may not use it.
-        ResponseError
-            If the responses do not fit it.
+
+        Notes
+        -----
+        ``QuestionnaireUnavailableError`` — If Fluctara may not use it.
+
+        ``ResponseError`` — If the responses do not fit it.
         """
         inst = self._store.get(instrument_id)
         if inst is None:
@@ -624,13 +638,14 @@ class ClinicalValidationSuite:
         ----------
         study_id : str
             Identifier of the study to analyse.
-        method : {"change_from_baseline", "latest"}, default "change_from_baseline"
+        method : Literal['change_from_baseline', 'latest']
             Participant-level reduction applied to each participant's chronological assessments on
             an instrument. The default ``"change_from_baseline"`` computes
             ``last_score - first_score`` for participants with at least two recorded assessments
             on that instrument (single-visit participants are counted in ``n_assessments`` but
             omitted from arm statistics and comparisons). ``"latest"`` is available as an explicit
             opt-in and takes each participant's last recorded score.
+            Defaults to ``"change_from_baseline"``.
 
         Returns
         -------

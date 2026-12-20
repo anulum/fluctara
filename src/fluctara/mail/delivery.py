@@ -76,6 +76,7 @@ class MailDeliveryWorker:
         clock: Callable[[], datetime] | None = None,
         jitter: Callable[[], float] | None = None,
     ) -> None:
+        """Configure queued delivery with its transport and retry policy."""
         self._store = store
         self._transport = transport
         self._retry_policy = retry_policy or MailRetryPolicy()

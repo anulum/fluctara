@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Env
 
+"""Alembic configuration for online migrations and offline SQL generation."""
+
 from __future__ import annotations
 
 import os
@@ -39,6 +41,7 @@ db_url: str = (
 
 
 def run_migrations_offline() -> None:
+    """Emit migration SQL with literal values without connecting to the database."""
     context.configure(url=db_url, target_metadata=target_metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()

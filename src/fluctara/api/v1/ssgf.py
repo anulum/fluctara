@@ -79,10 +79,12 @@ def ssgf_init(
     ----------
     n : int
         Canonical layer count, exactly 16.
-    lr_z, noise_amp : float
+    lr_z : float
         Finite native learning rate and noise amplitude in [0, 1].
     n_micro : int
         Native Euler-Maruyama iterations per outer cycle, from 1 to 100.
+    noise_amp : float
+        Finite native learning rate and noise amplitude in [0, 1].
     pgbo_enabled : bool
         Enable the native phase-geometry bridge operator.
     seed : int
@@ -168,10 +170,9 @@ def ssgf_state(user_id: str = Depends(get_current_user_id)) -> SSGFState:
     SSGFState
         Dimensionless native coherence and cumulative completed cycle count.
 
-    Raises
-    ------
-    HTTPException
-        Status 503 when the actual compiled engine is unavailable.
+    Notes
+    -----
+    ``HTTPException`` — Status 503 when the actual compiled engine is unavailable.
     """
     return _get_bridge(user_id).state()
 
@@ -190,10 +191,9 @@ def ssgf_audio(user_id: str = Depends(get_current_user_id)) -> SSGFAudioMapping:
     SSGFAudioMapping
         Native frequencies in Hz, angle in degrees and model observables.
 
-    Raises
-    ------
-    HTTPException
-        Status 503 when the actual compiled engine is unavailable.
+    Notes
+    -----
+    ``HTTPException`` — Status 503 when the actual compiled engine is unavailable.
     """
     return _get_bridge(user_id).audio_mapping()
 
@@ -212,10 +212,9 @@ def ssgf_weights(user_id: str = Depends(get_current_user_id)) -> SSGFL16Weights:
     SSGFL16Weights
         Active weight adaptation flag, weights, and latest ``(lambda7, lambda8, lambda10)``.
 
-    Raises
-    ------
-    HTTPException
-        Status 503 when the actual compiled engine is unavailable.
+    Notes
+    -----
+    ``HTTPException`` — Status 503 when the actual compiled engine is unavailable.
     """
     return _get_bridge(user_id).active_weights()
 

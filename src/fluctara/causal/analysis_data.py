@@ -62,7 +62,6 @@ def prepare_analysis_rows(
     analysis_look: int,
 ) -> tuple[tuple[AnalysisRow, ...], tuple[AnalysisGate, ...]]:
     """Authenticate, order, and align the first prespecified randomised decisions."""
-
     if not verify_protocol(protocol):
         raise ValueError("protocol digest mismatch")
     if any(not verify_assignment_receipt(receipt) for receipt in receipts):

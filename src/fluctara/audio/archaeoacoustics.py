@@ -116,16 +116,21 @@ def convolve_room_preset(
 
     Parameters
     ----------
-    left, right : numpy.ndarray
+    left : npt.NDArray[np.floating[Any]]
+        Equal-length 1-D stereo PCM arrays.
+    right : npt.NDArray[np.floating[Any]]
         Equal-length 1-D stereo PCM arrays.
     preset_id : str
         Identifier from :data:`SYNTHETIC_ROOM_PRESETS`.
-    sample_rate_hz : int, default 48000
+    sample_rate_hz : int
         Declared EBU audio sample rate (44100, 48000, 88200, 96000, or 192000 Hz).
-    wet_mix : float, default 0.5
+        Defaults to ``48000``.
+    wet_mix : float
         Wet/dry mix ratio in ``[0.0, 1.0]``.
-    ir_duration_s : float, default 1.0
+        Defaults to ``0.5``.
+    ir_duration_s : float
         Synthetic room IR duration in ``[0.05, 8.0]`` seconds.
+        Defaults to ``1.0``.
 
     Returns
     -------
@@ -133,6 +138,11 @@ def convolve_room_preset(
         Convolved ``left`` and ``right`` float32 arrays, loudness metrics
         (``dry_lufs``, ``output_lufs``, ``output_true_peak_dbtp``,
         ``compensation_gain_db``), and explicit provenance governance metadata.
+
+    Raises
+    ------
+    ValueError
+        The channels are empty, mismatched or unsuitable for convolution.
     """
     from fluctara_engine import (
         py_convolve_stereo_loudness_compensated,
@@ -176,13 +186,19 @@ def resolve_lattice_scale(lattice_id: str, anchor_hz: float = 220.0) -> dict[str
     ----------
     lattice_id : str
         Identifier from :data:`MICROTONAL_LATTICES`.
-    anchor_hz : float, default 220.0
+    anchor_hz : float
         Reference tonic frequency in ``[20.0, 8000.0]`` Hz.
+        Defaults to ``220.0``.
 
     Returns
     -------
     dict[str, Any]
         Exact ``cents``, ``frequencies_hz``, ``period_ratio``, and ``evidence_tier``.
+
+    Raises
+    ------
+    ValueError
+        The requested tuning lattice is unsupported.
     """
     from fluctara_engine import py_tuning_lattice_cents, py_tuning_lattice_frequency_hz
 

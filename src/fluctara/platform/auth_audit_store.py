@@ -100,31 +100,31 @@ class AuthAuditEvent:
 
     Attributes
     ----------
-    sequence
+    sequence : int
         Monotonic database sequence used for stable pagination and chaining.
-    event_id
+    event_id : str
         Globally unique event identifier.
-    occurred_at
+    occurred_at : str
         UTC ISO-8601 timestamp.
-    event_type
+    event_type : str
         Stable machine-readable event name.
-    outcome
+    outcome : str
         One of the bounded audit outcomes.
-    user_id
+    user_id : str | None
         Known application user identifier, if authentication resolved one.
-    subject_hash
+    subject_hash : str | None
         Pseudonymous account-input fingerprint, never the raw email address.
-    client_hash
+    client_hash : str | None
         Pseudonymous source/user-agent correlation fingerprint.
-    request_id
+    request_id : str | None
         Request correlation identifier from the observability middleware.
-    metadata
+    metadata : dict[str, bool | int | str]
         Bounded non-secret event attributes.
-    previous_mac
+    previous_mac : str
         Integrity MAC of the preceding event, or the genesis marker.
-    event_mac
+    event_mac : str
         HMAC-SHA256 over this record and ``previous_mac``.
-    integrity_key_id
+    integrity_key_id : str
         Non-secret identifier of the key used to authenticate this record.
     """
 
@@ -163,7 +163,7 @@ def derive_auth_audit_key(auth_secret: str) -> bytes:
 
     Parameters
     ----------
-    auth_secret
+    auth_secret : str
         Production auth secret. Its literal value is never persisted.
 
     Returns

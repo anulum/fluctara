@@ -61,10 +61,19 @@ CATEGORIES: dict[str, MetricDefinition] = {d.metric_id: d for d in _DEFINITIONS}
 def category_definition(category: str) -> MetricDefinition:
     """Return the definition of ``category``.
 
-    Raises
-    ------
-    KeyError
-        If the category is not one of :data:`CATEGORIES`.
+    Parameters
+    ----------
+    category : str
+        Metric category key used to look up its definition.
+
+    Returns
+    -------
+    MetricDefinition
+        Registry entry for the requested category.
+
+    Notes
+    -----
+    ``KeyError`` — If the category is not one of :data:`CATEGORIES`.
     """
     return CATEGORIES[category]
 

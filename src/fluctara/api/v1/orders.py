@@ -73,7 +73,6 @@ def create_order(
     store: Store,
 ) -> OrderCreated:
     """Create an account-bound one-time order without provider mutation."""
-
     try:
         return store.create_order(merchant_id, user_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -88,7 +87,6 @@ def create_guest_order(
     store: Store,
 ) -> OrderCreated:
     """Create an unbound guest order for the later verified checkout boundary."""
-
     del operator_id
     try:
         return store.create_order(merchant_id, None, request)
@@ -104,7 +102,6 @@ def claim_order(
     store: Store,
 ) -> OrderView:
     """Bind a guest or gift claim secret to the authenticated account once."""
-
     try:
         return store.claim_order(merchant_id, user_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -114,7 +111,6 @@ def claim_order(
 @router.get("", response_model=list[OrderView])
 def list_orders(user_id: UserId, merchant_id: MerchantId, store: Store) -> list[OrderView]:
     """List orders purchased or claimed by the authenticated account."""
-
     return list(store.list_orders(merchant_id, user_id))
 
 
@@ -126,7 +122,6 @@ def issue_download_grant(
     store: Store,
 ) -> DownloadGrantIssued:
     """Issue a short bounded asset allowlist for active one-time access."""
-
     try:
         return store.issue_download_grant(merchant_id, user_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -141,7 +136,6 @@ def redeem_download_grant(
     store: Store,
 ) -> DownloadGrantRedemption:
     """Authorise asset identities without returning bytes or a delivery URL."""
-
     try:
         return store.redeem_download_grant(merchant_id, user_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -157,7 +151,6 @@ def revoke_entitlement(
     store: Store,
 ) -> OrderView:
     """Revoke one-time access without changing a subscription entitlement."""
-
     try:
         return store.revoke_entitlement(merchant_id, operator_id, entitlement_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -173,7 +166,6 @@ def create_payment_attempt(
     store: Store,
 ) -> OrderView:
     """Open a provider-independent attempt under operator control."""
-
     try:
         return store.create_payment_attempt(merchant_id, operator_id, order_id, request)
     except (CommerceConflictError, CommerceNotFoundError, CommerceTransitionError) as exc:
@@ -193,7 +185,6 @@ def apply_payment_event(
     store: Store,
 ) -> OrderView:
     """Apply an event only after the future provider boundary verifies it."""
-
     try:
         return store.apply_payment_event(
             merchant_id,
@@ -214,7 +205,6 @@ def get_order(
     store: Store,
 ) -> OrderView:
     """Read one order through an indistinguishable owner-scope boundary."""
-
     try:
         return store.get_order(merchant_id, user_id, order_id)
     except CommerceNotFoundError as exc:

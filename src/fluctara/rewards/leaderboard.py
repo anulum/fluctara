@@ -34,6 +34,16 @@ def normalise_display_name(raw: str) -> str:
 
     The name is NFKC-normalised and its whitespace collapsed to single spaces.
 
+    Parameters
+    ----------
+    raw : str
+        Display name before normalisation.
+
+    Returns
+    -------
+    str
+        Normalised name suitable for display.
+
     Raises
     ------
     ValueError
@@ -60,13 +70,13 @@ class Participant:
 
     Attributes
     ----------
-    user_id:
+    user_id : str
         Used only to mark the caller's own row; never published.
-    display_name:
+    display_name : str
         The name the account chose.
-    total_xp:
+    total_xp : int
         XP held by the server.
-    joined_at:
+    joined_at : str
         ISO-8601 opt-in time; earlier opt-in ranks first among equal XP.
     """
 

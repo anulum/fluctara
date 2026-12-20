@@ -97,7 +97,17 @@ _erased: set[str] = set()
 
 
 def _get_stream(user_id: str) -> PersistedTemporalStream:
-    """The account's write-behind stream over its own analyser, made on first use.
+    """Return the account's write-behind stream over its own analyser, made on first use.
+
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+
+    Returns
+    -------
+    PersistedTemporalStream
+        Account stream backed by the persistent channel store.
 
     Raises
     ------
@@ -145,7 +155,7 @@ def _store(
 
 
 def _channel_limit(exc: Exception) -> HTTPException:
-    """The 409 for a new channel beyond the account's bound."""
+    """Build the HTTP 409 response for a new channel beyond the account's bound."""
     return HTTPException(status_code=409, detail=str(exc))
 
 
@@ -259,7 +269,7 @@ def detect_trend(
     user_id: str = Depends(get_current_user_id),
     store: TemporalSegmentStore = Depends(_store),
 ) -> Any:
-    """The trend of one of the caller's channels."""
+    """Return the trend of one of the caller's channels."""
     stream = _get_stream(user_id)
     stream.ensure_hydrated(channel, store)
     return stream.analyzer.detect_trend(channel)
@@ -323,7 +333,7 @@ def get_patterns(
     user_id: str = Depends(get_current_user_id),
     store: TemporalSegmentStore = Depends(_store),
 ) -> Any:
-    """Detected temporal patterns in the caller's channels."""
+    """Return detected temporal patterns in the caller's channels."""
     stream = _get_stream(user_id)
     stream.ensure_all_hydrated(store)
     eng = stream.analyzer

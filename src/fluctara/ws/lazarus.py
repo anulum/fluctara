@@ -42,8 +42,11 @@ def _get_engine() -> CoherenceHealingSimulator:
 
 
 def _default_session_factory() -> Session:
-    """Open a session on the process-wide engine (imported lazily: calling
-    ``get_session`` initialises the database, importing it must not)."""
+    """Open a database session on the process-wide engine.
+
+    Import the engine lazily so only a call to ``get_session`` initialises the
+    database.
+    """
     from fluctara.db.engine import get_session
 
     return get_session()
@@ -63,6 +66,7 @@ def _persisted(db: Session) -> PersistedHealingSessions:
 
 @router.websocket("/ws/lazarus/{session_id}")
 async def lazarus_stream(ws: WebSocket, session_id: str) -> None:
+    """Stream Lazarus phase evolution and session state over the authenticated socket."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

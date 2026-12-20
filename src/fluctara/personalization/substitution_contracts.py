@@ -100,7 +100,6 @@ class RecipeReview(FrozenModel):
     @classmethod
     def aware_review_time(cls, value: datetime) -> datetime:
         """Normalise an offset-aware review time to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("review times must include a UTC offset")
         return value.astimezone(UTC)
@@ -108,7 +107,6 @@ class RecipeReview(FrozenModel):
     @model_validator(mode="after")
     def ordered_review_window(self) -> Self:
         """Require a non-empty review validity window."""
-
         if self.expires_at <= self.reviewed_at:
             raise ValueError("review expiry must follow review time")
         return self
@@ -153,13 +151,11 @@ class AccessibilitySubstitutionRecipe(FrozenModel):
     @classmethod
     def ordered_identifier_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Keep all set-like recipe fields canonical for stable digests."""
-
         return _ordered(values, getattr(info, "field_name", "values"))
 
     @model_validator(mode="after")
     def usable_target_description(self) -> Self:
         """Require an actuating modality or a named non-stimulatory target."""
-
         if not self.target_modality_ids and not self.required_target_tags:
             raise ValueError("recipe must declare a target modality or target tag")
         if self.requested_preference is AlternativePreference.TEXT:
@@ -194,7 +190,6 @@ class AccessibilitySubstitutionAtlas(FrozenModel):
     @model_validator(mode="after")
     def validate_atlas_identity(self) -> Self:
         """Reject schema/version drift, duplicate recipes, and a mismatched content digest."""
-
         if self.schema_id == ACCESSIBILITY_SUBSTITUTION_ATLAS_V1 and self.version != 1:
             raise ValueError("v1 substitution atlas schema requires version 1")
         if self.schema_id == ACCESSIBILITY_SUBSTITUTION_ATLAS_V2 and self.version < 2:
@@ -232,7 +227,6 @@ def _canonical_json(value: Any) -> str:
 
 def accessibility_substitution_atlas_digest(atlas: AccessibilitySubstitutionAtlas) -> str:
     """Return SHA-256 over the canonical atlas body without its digest wrapper."""
-
     body = atlas.model_dump(
         mode="json",
         by_alias=True,
@@ -245,7 +239,6 @@ def canonical_accessibility_substitution_atlas_json(
     atlas: AccessibilitySubstitutionAtlas,
 ) -> str:
     """Serialise one atlas snapshot as stable UTF-8 JSON text."""
-
     return _canonical_json(atlas.model_dump(mode="json", by_alias=True))
 
 

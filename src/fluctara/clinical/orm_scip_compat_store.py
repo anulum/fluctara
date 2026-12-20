@@ -122,18 +122,16 @@ def verify_audit_chain(entries: list[dict[str, Any]]) -> tuple[bool, str]:
 
     Parameters
     ----------
-    entries:
+    entries : list[dict[str, Any]]
         The stored audit entries, oldest first, each carrying ``prev_hash``
         and ``entry_hash`` alongside the evidential fields.
 
     Returns
     -------
-    tuple
-        ``(intact, head)`` — ``intact`` is ``True`` only when every entry's
-        stored ``prev_hash`` matches its predecessor and every stored
-        ``entry_hash`` matches the recomputation; ``head`` is the hash of the
-        last verified link (the genesis constant for an empty log, or the
-        point of the break when the chain fails).
+    bool
+        Whether every predecessor link and recomputed entry hash matches.
+    str
+        Last verified hash, or the genesis constant for an empty log.
     """
     prev = _CHAIN_GENESIS
     for entry in entries:
@@ -165,9 +163,10 @@ class ORMScipCompatStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        db : Session or None, optional
+        db : Session | None
             SQLAlchemy session for persistent records. With ``None``, patient
             data and audit chains live only in this store instance.
+            Optional.
         """
         self._init_persistent(db)
 
@@ -201,18 +200,18 @@ class ORMScipCompatStore(PersistentEngineMixin):
         return self._mutate("patient", patient_id, _apply, user_id=user_id)
 
     def owned_patient_ids(self, user_id: str) -> list[str]:
-        """The caller's patient ids, oldest first (creation order)."""
+        """Return the caller's patient ids, oldest first (creation order)."""
         patients = self._list_entities("patient", user_id=user_id, limit=None)
         patients.sort(key=lambda p: str(p.get("created_at") or ""))
         return [str(p["id"]) for p in patients]
 
     def patients_by_id(self, user_id: str) -> dict[str, dict[str, Any]]:
-        """The caller's patients indexed by id (for cohort membership joins)."""
+        """Return the caller's patients indexed by id (for cohort membership joins)."""
         patients = self._list_entities("patient", user_id=user_id, limit=None)
         return {str(p["id"]): p for p in patients}
 
     def patient_count(self, user_id: str) -> int:
-        """Number of patient records owned by the caller."""
+        """Return number of patient records owned by the caller."""
         return self._count_entities("patient", user_id=user_id)
 
     def delete_patient_cascade(self, user_id: str, patient_id: str) -> tuple[int, int] | None:
@@ -262,7 +261,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
     def sessions_for_patient(
         self, user_id: str, patient_id: str, *, include_readings: bool = True
     ) -> list[dict[str, Any]]:
-        """The caller's sessions for one patient, oldest first, readings only when included."""
+        """List the caller's sessions for one patient oldest first, optionally with readings."""
         return [
             s
             for s in self.sessions_for_owner(user_id, include_readings=include_readings)
@@ -270,7 +269,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         ]
 
     def session_count(self, user_id: str) -> int:
-        """Number of session records owned by the caller."""
+        """Return number of session records owned by the caller."""
         return self._count_entities("session", user_id=user_id)
 
     def protocol_deltas(
@@ -300,7 +299,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account whose SCIP records the caller is about to change.
         """
         assert self._db is not None
@@ -316,6 +315,11 @@ class ORMScipCompatStore(PersistentEngineMixin):
         """Clear the synchrony values of every session the account recorded.
 
         Sessions, their protocol and settings stay; only measured values go.
+
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
 
         Returns
         -------
@@ -339,13 +343,13 @@ class ORMScipCompatStore(PersistentEngineMixin):
         self._store("outcome", str(entry["outcome_id"]), entry, user_id=user_id)
 
     def outcomes_for_patient(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
-        """The caller's outcome records for one patient."""
+        """Return the caller's outcome records for one patient."""
         outcomes = self._list_entities("outcome", user_id=user_id, limit=None)
         outcomes.sort(key=lambda o: str(o.get("administered_at") or ""))
         return [o for o in outcomes if o.get("patient_id") == patient_id]
 
     def outcomes_for_members(self, user_id: str, member_ids: list[str]) -> list[dict[str, Any]]:
-        """The caller's outcome records across a cohort's member patients."""
+        """Return the caller's outcome records across a cohort's member patients."""
         members = set(member_ids)
         outcomes = self._list_entities("outcome", user_id=user_id, limit=None)
         outcomes.sort(key=lambda o: str(o.get("administered_at") or ""))
@@ -354,11 +358,17 @@ class ORMScipCompatStore(PersistentEngineMixin):
     def record_adverse_event(self, user_id: str, entry: dict[str, Any]) -> None:
         """Persist an adverse-event record owned by ``user_id``.
 
-        Raises
-        ------
-        ValueError
-            If ``entry["severity"]`` is missing or not an ``AdverseSeverity`` label;
-            nothing is stored.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        entry : dict[str, Any]
+            Fields of the adverse event to persist.
+
+        Notes
+        -----
+        ``ValueError`` — If ``entry["severity"]`` is missing or not an
+        ``AdverseSeverity`` label; nothing is stored.
         """
         label = adverse_severity_label(entry.get("severity"))
         self._store(
@@ -366,7 +376,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         )
 
     def adverse_events_for_patient(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
-        """The caller's adverse-event records for one patient."""
+        """Return the caller's adverse-event records for one patient."""
         events = self._list_entities("adverse_event", user_id=user_id, limit=None)
         events.sort(key=lambda a: str(a.get("onset_datetime") or ""))
         return [a for a in events if a.get("patient_id") == patient_id]
@@ -447,7 +457,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         )
 
     def audit_entries(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
-        """The caller's access log for one patient, oldest first."""
+        """Return the caller's access log for one patient, oldest first."""
         row = self._load_owned("audit", patient_id, user_id)
         if row is None:
             return []
@@ -461,7 +471,7 @@ class ORMScipCompatStore(PersistentEngineMixin):
         self._store("import", str(entry["import_id"]), entry, user_id=user_id)
 
     def imports_for_patient(self, user_id: str, patient_id: str) -> list[dict[str, Any]]:
-        """The caller's import records for one external patient id, oldest first."""
+        """Return the caller's import records for one external patient id, oldest first."""
         imports = self._list_entities("import", user_id=user_id, limit=None)
         imports.sort(key=lambda i: str(i.get("imported_at") or ""))
         return [i for i in imports if i.get("patient_id") == patient_id]
@@ -472,9 +482,9 @@ def forget_scip_session_readings(user_id: str, db: Session) -> int:
 
     Parameters
     ----------
-    user_id:
+    user_id : str
         Account whose choice ended.
-    db:
+    db : Session
         Session the withdrawal route or the rights component works in.
 
     Returns

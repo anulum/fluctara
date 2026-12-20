@@ -5,6 +5,8 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
+"""Functional near-infrared spectroscopy signal analysis."""
+
 from __future__ import annotations
 
 from fluctara.fnirs.suite import (

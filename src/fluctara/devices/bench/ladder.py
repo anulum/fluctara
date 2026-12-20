@@ -60,11 +60,13 @@ class PathStanding:
 
     Attributes
     ----------
-    device_type, transport : DeviceType, DeviceTransport
+    device_type : DeviceType
+        The catalogue path.
+    transport : DeviceTransport
         The catalogue path.
     rung : Rung
         The highest rung its evidence supports.
-    evidence : tuple of str
+    evidence : tuple[str, ...]
         Digests of the inventory entries or bench records behind the rung.
     """
 
@@ -87,16 +89,16 @@ def derive_ladder(
 
     Parameters
     ----------
-    inventory : sequence of DeviceUnitInventory
+    inventory : Sequence[DeviceUnitInventory]
         Committed inventory entries.
-    records : sequence of DeviceBenchRecord
+    records : Sequence[DeviceBenchRecord]
         Committed bench records.
-    catalog : mapping
+    catalog : Mapping[DeviceType, DeviceInfo]
         The device catalogue.
 
     Returns
     -------
-    dict
+    dict[Path, PathStanding]
         Standing per implemented ``(device_type, transport)`` path.
 
     Raises

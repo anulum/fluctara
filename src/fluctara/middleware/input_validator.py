@@ -13,7 +13,8 @@ after ``;``, a quote followed by a tautology or a comment, ``DROP``/``ALTER``/
 the list" or "update the settings" passes. Queries are parameterised throughout;
 this is defence in depth, not the injection control.
 
-Rust path: _contains_suspicious → py_contains_suspicious (same patterns, compiled once)."""
+Rust path: _contains_suspicious → py_contains_suspicious (same patterns, compiled once).
+"""
 
 from __future__ import annotations
 

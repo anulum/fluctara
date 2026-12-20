@@ -79,9 +79,9 @@ def quantise_frames(milliseconds: float, sample_rate_hz: int) -> int:
 
     Parameters
     ----------
-    milliseconds:
+    milliseconds : float
         Duration in milliseconds, as the plan declares it.
-    sample_rate_hz:
+    sample_rate_hz : int
         Context sample rate the window was captured at.
 
     Returns
@@ -298,7 +298,7 @@ class AmbientPlanWindow(BaseModel):
 
         Returns
         -------
-        tuple of AmbientWindowProbe
+        tuple[AmbientWindowProbe, ...]
             One probe per distinct tonal body present, in first-occurrence order.
         """
         probes: list[AmbientWindowProbe] = []
@@ -355,14 +355,14 @@ def unattested_probes(
 
     Parameters
     ----------
-    window:
+    window : AmbientPlanWindow
         The plan-bound window the capture came from.
-    declared:
+    declared : tuple[AmbientWindowProbe, ...]
         Probes a caller attached to the observation request.
 
     Returns
     -------
-    tuple of AmbientWindowProbe
+    tuple[AmbientWindowProbe, ...]
         The subset of `declared` with no counterpart in the plan, in the order
         given. Empty when every declared probe follows from the plan.
     """
@@ -391,18 +391,18 @@ def attestation_refusal(
 
     Parameters
     ----------
-    window:
+    window : AmbientPlanWindow
         The plan-bound window offered as attestation.
-    capture_metadata:
+    capture_metadata : bytes
         The exact capture metadata bytes the observation was run against.
-    carrier_pcm_sha256:
+    carrier_pcm_sha256 : str
         Digest of the carrier PCM named by the observation request.
-    declared:
+    declared : tuple[AmbientWindowProbe, ...]
         Probes the observation request declares.
 
     Returns
     -------
-    str or None
+    str | None
         A refusal reason, or None when the window attests the observation.
     """
     if window.capture_metadata_sha256 != hashlib.sha256(capture_metadata).hexdigest():

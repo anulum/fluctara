@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Theta-gamma session model
-"""The theta-gamma session vocabulary: coupling modes, cognitive targets and phases, and the
-parameter, protocol, session and personalisation records.
+"""Types and records for theta-gamma sessions.
+
+The theta-gamma session vocabulary: coupling modes, cognitive targets and phases, and
+the parameter, protocol, session and personalisation records.
 """
 
 from __future__ import annotations

@@ -444,7 +444,7 @@ def placidus_houses(dt: datetime, lat: float, lon: float) -> tuple[float, float,
 
 
 def effective_house_system(house_system: str, lat: float) -> str:
-    """The house system a chart at ``lat`` actually uses: Porphyry replaces undefined Placidus."""
+    """Return the house system at ``lat``, using Porphyry where Placidus is undefined."""
     if house_system == "placidus" and not placidus_defined(lat):
         return "porphyry"
     return house_system
@@ -526,7 +526,7 @@ def _pairs(aspects: list[Aspect], kind: str) -> set[frozenset[Planet]]:
 
 
 def _in_planet_order(pair: frozenset[Planet]) -> tuple[Planet, Planet]:
-    """The two bodies of ``pair`` in :class:`Planet` declaration order."""
+    """Return the two bodies of ``pair`` in :class:`Planet` declaration order."""
     first, second = sorted(pair, key=_PLANET_ORDER.__getitem__)
     return first, second
 
@@ -545,7 +545,7 @@ def detect_patterns(aspects: list[Aspect]) -> list[str]:
 
     Parameters
     ----------
-    aspects
+    aspects : list[Aspect]
         Pairwise aspects of a chart, as produced by :func:`detect_aspects`.
 
     Returns
@@ -656,7 +656,7 @@ class AstrologyCalculator:
         )
 
     def current_positions(self) -> dict[str, dict[str, Any]]:
-        """Rounded positions of every body at the current UTC moment."""
+        """Return rounded positions of every body at the current UTC moment."""
         now = datetime.now(UTC)
         return {
             p.value: {

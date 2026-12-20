@@ -69,6 +69,7 @@ class QualificationRegistry:
         *,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Bind the qualification ledger to the supplied session and clock."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
@@ -83,7 +84,6 @@ class QualificationRegistry:
         request: QualificationClaimCreate,
     ) -> QualificationClaim:
         """Create version one as draft; callers cannot self-assert qualification."""
-
         now = self._now()
         if request.expires_at is not None and request.expires_at <= now:
             raise QualificationTransitionError("claim expiry must be in the future")
@@ -117,7 +117,6 @@ class QualificationRegistry:
 
     def get_claim(self, owner_id: str, qualification_id: str) -> QualificationClaim:
         """Return the latest owner-scoped claim, materialising reached expiry."""
-
         with self._lock(owner_id, qualification_id):
             claim = self._latest(owner_id, qualification_id)
             return self._expire_if_due(owner_id, claim)
@@ -134,7 +133,6 @@ class QualificationRegistry:
         site_id: str | None = None,
     ) -> tuple[QualificationClaim, ...]:
         """Query latest claims without exposing another owner's identifiers."""
-
         latest_versions = (
             self._db.query(
                 QualificationClaimRecord.qualification_id.label("qualification_id"),
@@ -177,7 +175,6 @@ class QualificationRegistry:
         qualification_id: str,
     ) -> tuple[QualificationClaim, ...]:
         """Return immutable versions in ascending order."""
-
         if self._latest_row(owner_id, qualification_id) is None:
             raise QualificationNotFoundError("qualification not found")
         rows = (
@@ -197,7 +194,6 @@ class QualificationRegistry:
         qualification_id: str,
     ) -> tuple[QualificationAuditEvent, ...]:
         """Return the append-only operator trail after owner verification."""
-
         if self._latest_row(owner_id, qualification_id) is None:
             raise QualificationNotFoundError("qualification not found")
         rows = (
@@ -239,7 +235,6 @@ class QualificationRegistry:
         request: QualificationEvidenceAppend,
     ) -> QualificationClaim:
         """Retain evidence in a new version and quarantine active harmful results."""
-
         with self._lock(owner_id, qualification_id):
             current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
             expect_version(current, request.expected_version)
@@ -295,7 +290,6 @@ class QualificationRegistry:
         request: QualificationTransitionRequest,
     ) -> QualificationClaim:
         """Apply one evidence-bound, fail-closed status transition."""
-
         with self._lock(owner_id, qualification_id):
             current = self._expire_if_due(owner_id, self._latest(owner_id, qualification_id))
             expect_version(current, request.expected_version)
@@ -352,7 +346,6 @@ class QualificationRegistry:
 
     def verify_audit_chain(self, owner_id: str, qualification_id: str) -> bool:
         """Verify every event digest and predecessor link for one owner claim."""
-
         previous: str | None = None
         for event in self.list_audit(owner_id, qualification_id):
             if event.previous_event_sha256 != previous:

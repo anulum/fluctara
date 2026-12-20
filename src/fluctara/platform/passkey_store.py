@@ -395,17 +395,25 @@ class PasskeyStore:
             Account identifier owning the credential.
         credential_id : bytes
             Raw credential identifier to delete.
-        keep_minimum : int, optional
+        keep_minimum : int
             Minimum number of credentials that must remain on the account
             (for example ``1`` for passwordless accounts). When deleting the
             target credential would drop the count below ``keep_minimum``, a
             :class:`ValueError` is raised inside the immediate transaction.
+            Optional.
 
         Returns
         -------
         bool
             ``True`` when the owned credential was deleted, ``False`` if it was
             not found for ``user_id``.
+
+        Raises
+        ------
+        Exception
+            The credential deletion transaction failed.
+        ValueError
+            Deleting this credential would remove the last passkey.
         """
         with self._lock:
             conn = self._conn()

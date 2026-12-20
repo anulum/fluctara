@@ -34,25 +34,25 @@ OPTIONAL_MESSAGE_CLASSES: frozenset[MessageClass] = frozenset({"digest", "resear
 class MailQueueRequest:
     """Request to render, policy-check, and persist a queued mail message.
 
-    Parameters
+    Attributes
     ----------
-    template_key:
+    template_key : str
         Approved template key, for example ``account.email_verification``.
-    message_class:
+    message_class : MessageClass
         Declared purpose class. It must match the stored template class.
-    sender_role:
+    sender_role : str
         Sender identity role such as ``no-reply`` or ``updates``.
-    to_email:
+    to_email : str
         Recipient address.
-    user_id:
+    user_id : str | None
         Optional internal user ID associated with the recipient.
-    locale:
+    locale : str
         Locale requested for the template lookup.
-    variables:
+    variables : Mapping[str, object]
         Structured render variables required by the template.
-    idempotency_key:
+    idempotency_key : str
         Stable key preventing duplicate mail for the same domain event.
-    metadata:
+    metadata : Mapping[str, object]
         Non-body metadata for audit, filtering, and delivery context.
     """
 

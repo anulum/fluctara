@@ -97,16 +97,16 @@ def plan_blocks(
 
     Parameters
     ----------
-    start_frame:
+    start_frame : int
         First frame of the span, absolute within the source.
-    frame_count:
+    frame_count : int
         Number of frames to cover.
-    block_frames:
+    block_frames : int
         Largest block to emit; bounded by the build seam's own cap.
 
     Returns
     -------
-    Iterator of tuple of int
+    Iterator[tuple[int, int]]
         Consecutive (start, count) pairs covering exactly the requested span,
         produced on demand with constant planning memory.
 
@@ -139,14 +139,14 @@ def stream_source(
 
     Parameters
     ----------
-    span:
+    span : AmbientSpan
         Which frames of which source version to render.
-    block_frames:
+    block_frames : int
         Largest block to hold in memory at once.
 
     Yields
     ------
-    tuple of (int, numpy.ndarray)
+    tuple[int, npt.NDArray[np.float32]]
         The block's absolute start frame and its mono float32 samples.
 
     Raises
@@ -202,9 +202,9 @@ def span_digest(span: AmbientSpan, block_frames: int = DEFAULT_BLOCK_FRAMES) -> 
 
     Parameters
     ----------
-    span:
+    span : AmbientSpan
         Which frames of which source version to cover.
-    block_frames:
+    block_frames : int
         Largest block to hold at once.
 
     Returns

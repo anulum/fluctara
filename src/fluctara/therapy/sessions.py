@@ -99,6 +99,22 @@ class TherapySessions(TherapyProfiles):
         crisis contacts for ``region`` (ISO 3166-1 alpha-2), which the result also carries as
         ``crisis_support``.
 
+        Parameters
+        ----------
+        session_id : str
+            Session to which the operation belongs.
+        text : str
+            Input text to parse.
+        user_id : str
+            Account identifier used to scope the operation.
+        region : str | None
+            Jurisdiction for the compliance record.
+
+        Returns
+        -------
+        dict[str, Any]
+            Response to the submitted message.
+
         Raises
         ------
         KeyError

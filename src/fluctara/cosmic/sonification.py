@@ -130,7 +130,6 @@ class SonificationPoint(FrozenModel):
     @model_validator(mode="after")
     def uncertainty_keys_are_values(self) -> Self:
         """Reject ambiguous record references and unbound uncertainty entries."""
-
         if tuple(sorted(set(self.source_record_ids))) != self.source_record_ids:
             raise ValueError("source_record_ids must be unique and ascending")
         if not set(self.uncertainties) <= set(self.values):
@@ -149,7 +148,6 @@ class SonificationDataset(FrozenModel):
     @model_validator(mode="after")
     def validate_dataset(self) -> Self:
         """Require unique sources, strict time order, and stable dimension keys."""
-
         record_ids = tuple(record.record_id for record in self.source_records)
         if len(set(record_ids)) != len(record_ids):
             raise ValueError("source record identifiers must be unique")
@@ -191,7 +189,6 @@ class DimensionMapping(FrozenModel):
     @model_validator(mode="after")
     def validate_ranges(self) -> Self:
         """Require ordered domains and conservative audible output bounds."""
-
         if self.input_maximum <= self.input_minimum:
             raise ValueError("mapping input maximum must exceed minimum")
         if self.output_maximum < self.output_minimum:
@@ -229,7 +226,6 @@ class SonificationConfig(FrozenModel):
     @model_validator(mode="after")
     def validate_mapping_set(self) -> Self:
         """Require one pitch mapping and at most one mapping per audible control."""
-
         parameters = tuple(mapping.parameter for mapping in self.mappings)
         if len(set(parameters)) != len(parameters):
             raise ValueError("audible parameters may be mapped only once")
@@ -253,13 +249,11 @@ class SonificationCompileRequest(FrozenModel):
     @classmethod
     def normalise_compiled_at(cls, value: datetime) -> datetime:
         """Normalise an explicitly offset compilation instant to UTC."""
-
         return utc_instant(value, "compiled_at must carry an explicit UTC offset")
 
     @model_validator(mode="after")
     def mapped_dimensions_exist_and_fit(self) -> Self:
         """Bind every mapping to the dataset and enforce the frame budget."""
-
         dimensions = set(self.dataset.points[0].values)
         missing = {mapping.dimension_id for mapping in self.config.mappings} - dimensions
         if missing:
@@ -584,7 +578,6 @@ def compile_sonification(request: SonificationCompileRequest) -> SonificationPac
     are content-addressed. The result authorises neither physical output nor a
     causal or therapeutic interpretation.
     """
-
     stale_record_ids = _stale_record_ids(request)
     if stale_record_ids and request.config.stale_policy is StalePolicy.REJECT:
         raise ValueError(f"stale source records rejected: {list(stale_record_ids)}")
@@ -702,7 +695,6 @@ def compile_sonification(request: SonificationCompileRequest) -> SonificationPac
 
 def sonification_schema_bundle() -> dict[str, Any]:
     """Return discoverable request and IR JSON Schemas."""
-
     return {
         "schema_version": 1,
         "request_schema_id": SONIFICATION_REQUEST_SCHEMA,

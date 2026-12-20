@@ -37,26 +37,25 @@ def score_catalogued(catalogue_id: str, responses: Sequence[object]) -> dict[str
 
     Parameters
     ----------
-    catalogue_id:
+    catalogue_id : str
         Identifier in :mod:`fluctara.wellness.questionnaires.catalogue`.
-    responses:
+    responses : Sequence[object]
         One answer per scored item, in item order.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         The catalogue's result (``measure_id``, ``score``, ``band``, ``severity``,
         ``item_scores``, ``responses``, ``safety_flags``, ``bands_basis``), plus
         ``crisis_support`` when a safety item is flagged.
 
-    Raises
-    ------
-    KeyError
-        If the catalogue has no such instrument.
-    QuestionnaireUnavailableError
-        If Fluctara may not present or score it.
-    ResponseError
-        If the responses do not fit it.
+    Notes
+    -----
+    ``KeyError`` — If the catalogue has no such instrument.
+
+    ``QuestionnaireUnavailableError`` — If Fluctara may not present or score it.
+
+    ``ResponseError`` — If the responses do not fit it.
     """
     measure = questionnaire(catalogue_id)
     require_available(measure)
@@ -69,10 +68,19 @@ def score_catalogued(catalogue_id: str, responses: Sequence[object]) -> dict[str
 def catalogue_terms(catalogue_id: str) -> dict[str, Any]:
     """Return the licence and availability of the catalogued instrument ``catalogue_id``.
 
-    Raises
-    ------
-    KeyError
-        If the catalogue has no such instrument.
+    Parameters
+    ----------
+    catalogue_id : str
+        Identifier of the catalogue whose terms are requested.
+
+    Returns
+    -------
+    dict[str, Any]
+        Terms associated with the selected catalogue.
+
+    Notes
+    -----
+    ``KeyError`` — If the catalogue has no such instrument.
     """
     measure = questionnaire(catalogue_id)
     return {

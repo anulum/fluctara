@@ -5,8 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coach Compat: Static Catalogues
-"""Goal/protocol catalogues and frequency band assignment — matches
-the standalone ``ai_brain_coach_engine`` contracts exactly."""
+"""Goal and protocol catalogues with frequency band assignments.
+
+Goal/protocol catalogues and frequency band assignment — matches the standalone
+``ai_brain_coach_engine`` contracts exactly.
+"""
 
 from __future__ import annotations
 

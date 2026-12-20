@@ -78,10 +78,9 @@ class StudioVideoFrames:
         sample_rate_hz : int
             Original PCM sample rate in Hz, without implicit resampling.
 
-        Raises
-        ------
-        ValueError
-            A cue or audio clock is outside the supported frozen plan.
+        Notes
+        -----
+        ``ValueError`` — A cue or audio clock is outside the supported frozen plan.
         """
         self._settings = StudioVideoSettings.model_validate_json(settings.model_dump_json())
         self._audio_frames = audio_frame_count
@@ -118,7 +117,7 @@ class StudioVideoFrames:
 
         Returns
         -------
-        numpy.ndarray
+        RgbFrame
             Fresh caller-owned height-by-width-by-three uint8 RGB frame.
 
         Notes
@@ -128,10 +127,7 @@ class StudioVideoFrames:
         Every decoded frame still undergoes the original exact or compressed pixel
         checks and digital screening; callers cannot mutate retained references.
 
-        Raises
-        ------
-        ValueError
-            The index, figure or field dimensions are unsupported.
+        ``ValueError`` — The index, figure or field dimensions are unsupported.
         """
         rendered = self._frame_readonly(index)
         return rendered.copy() if self._retain_frames else rendered
@@ -141,7 +137,7 @@ class StudioVideoFrames:
 
         Parameters
         ----------
-        checkpoint : callable
+        checkpoint : Callable[[], None]
             Raises on cancellation or elapsed original job budget.
 
         Yields
@@ -172,12 +168,14 @@ class DecodedVideoFrames:
         ----------
         expected : StudioVideoFrames
             Production renderer for the same immutable original input.
-        width, height : int
+        width : int
+            Exact declared RGB dimensions, at least 64 pixels on each axis.
+        height : int
             Exact declared RGB dimensions, at least 64 pixels on each axis.
         compare_exact : bool
             True for the lossless master. Compressed derivatives must meet the
             explicit digital pixel-error bounds, without claiming original pixels.
-        frame_count : int or None
+        frame_count : int | None
             Exact prefix length for a short preview, otherwise the whole plan.
 
         Raises
@@ -319,8 +317,10 @@ class DecodedVideoFrames:
 
         Returns
         -------
-        tuple of VisualEnvelope and str
-            Whole decoded-frame measurements and SHA-256 over all actual RGB frames.
+        VisualEnvelope
+            Measurements across the decoded master.
+        str
+            SHA-256 digest over every decoded RGB frame.
 
         Raises
         ------

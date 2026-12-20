@@ -1,5 +1,14 @@
 {
   "bucket_measured_with": {
+    "python/src": {
+      "missing_docs": 0,
+      "negative_control": "D103 on an undocumented function and D107 on an undocumented constructor",
+      "python_argv": "ruff check --select D1 --statistics src",
+      "ruff": "ruff 0.17.7",
+      "source_tree": "39fe366733d413f4fbe13ad87678dbc33f9a5b63",
+      "source_revision": "46f17df0278d4b8b27ea434dcd5a51350233a4bd",
+      "source_revision_context": "Parent commit before documentation changes. The src Git tree identifies the measured source."
+    },
     "rust/fluctara-audio": {
       "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
       "crate_lint": "deny(missing_docs)",
@@ -132,7 +141,7 @@
   "buckets": {
     "python": {
       "benchmarks": 13,
-      "src": 152,
+      "src": 0,
       "tests": 9546,
       "tools": 51
     },

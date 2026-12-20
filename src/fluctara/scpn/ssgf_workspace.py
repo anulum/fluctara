@@ -27,18 +27,24 @@ class SSGFWorkspacePreferences(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.ssgf.workspace.v1']
         Supported saved-control format, fluctara.ssgf.workspace.v1.
     n : int
         Canonical geometry size, exactly sixteen layers.
-    lr_z, noise_amp : float
+    lr_z : float
         Finite dimensionless learning and diffusion scales in [0, 1].
-    n_micro, n_outer : int
+    n_micro : int
         Micro iterations and outer cycles per request, each from 1 through 100.
+    noise_amp : float
+        Finite dimensionless learning and diffusion scales in [0, 1].
     pgbo_enabled : bool
         Whether the native phase-geometry bridge operator is enabled.
     seed_decimal : str
         Canonical unsigned64-bit decimal text; no numeric JSON rounding.
+    n_outer : int
+        Micro iterations and outer cycles per request, each from 1 through 100.
     """
 
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
@@ -81,20 +87,20 @@ class SSGFWorkspaceUnavailable(Exception):
 
 
 class SSGFWorkspaceStore(PersistentEngineMixin):
-    """Own one saved-control document per account in the existing SQL store.
-
-    Parameters
-    ----------
-    db : Session
-        Actual SQL session supplied by the existing account-data dependency.
-        Sealing, export and erasure retain their existing GenericStore owners.
-    """
+    """Own one saved-control document per account in the existing SQL store."""
 
     _engine_name = "ssgf_workspace"
     _seal_at_rest = True
 
     def __init__(self, db: Session) -> None:
-        """Bind the actual database session for this preference operation."""
+        """Bind the actual database session for this preference operation.
+
+        Parameters
+        ----------
+        db : Session
+            Actual SQL session supplied by the existing account-data dependency.
+            Sealing, export and erasure retain their existing GenericStore owners.
+        """
         self._session = db
         self._init_persistent(db)
 
@@ -108,7 +114,7 @@ class SSGFWorkspaceStore(PersistentEngineMixin):
 
         Returns
         -------
-        SSGFWorkspacePreferences or None
+        SSGFWorkspacePreferences | None
             The validated document, or None only when no owned row exists.
 
         Raises

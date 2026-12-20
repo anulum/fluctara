@@ -19,7 +19,7 @@ def tradition(
     items: tuple[str, ...] = (),
     sources: tuple[Source, ...] = (CCW_COMPILATION,),
 ) -> Section:
-    """A section reporting what astrological or other cultural tradition holds."""
+    """Return a section reporting what astrological or other cultural tradition holds."""
     return Section(heading, Evidence.CULTURAL_TRADITION, text, items, sources)
 
 
@@ -29,7 +29,7 @@ def esoteric(
     items: tuple[str, ...] = (),
     sources: tuple[Source, ...] = (CCW_COMPILATION,),
 ) -> Section:
-    """A section reporting modern esoteric teaching."""
+    """Return a section reporting modern esoteric teaching."""
     return Section(heading, Evidence.ESOTERIC_TRADITION, text, items, sources)
 
 

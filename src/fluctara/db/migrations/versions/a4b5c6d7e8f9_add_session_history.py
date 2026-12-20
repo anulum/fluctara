@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create private history, annotation and deterministic sync tables."""
-
     op.create_table(
         "session_history_records",
         sa.Column("row_id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -105,7 +104,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only session-history tables in dependency-safe order."""
-
     op.drop_table("session_history_sync_operations")
     op.drop_table("session_history_annotations")
     op.drop_table("session_history_records")

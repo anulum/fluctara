@@ -57,10 +57,20 @@ class EVSScorer:
     ):
         """Build a scorer; the configuration is fixed for its lifetime.
 
-        Raises
-        ------
-        RuntimeError
-            If the compiled Rust extension is not installed.
+        Parameters
+        ----------
+        sample_rate : float
+            Sampling frequency in hertz.
+        window_seconds : float
+            Length of the scoring window in seconds.
+        update_interval_ms : int
+            Time between score updates in milliseconds.
+        artifact_threshold_uv : float
+            Amplitude threshold for artefact detection in microvolts.
+
+        Notes
+        -----
+        ``RuntimeError`` — If the compiled Rust extension is not installed.
         """
         _require_rust("EVSScorer")
         # One account's scorer is shared across request threads, and batch scoring
@@ -140,6 +150,11 @@ class EVSScorer:
 
     def retune(self, sample_rate: float) -> None:
         """Rebuild the scorer for ``sample_rate``, keeping its target and baseline collection.
+
+        Parameters
+        ----------
+        sample_rate : float
+            Sampling frequency in hertz.
 
         Raises
         ------

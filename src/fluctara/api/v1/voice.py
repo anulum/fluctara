@@ -67,6 +67,7 @@ def process_command(
 
 @router.post("/detect-wake")
 def detect_wake_word(req: CommandRequest) -> Any:
+    """Check the command text for the configured wake word."""
     return {"detected": _STATELESS.detect_wake_word(req.text)}
 
 
@@ -91,16 +92,19 @@ def clear_history(
 
 @router.get("/intents")
 def list_intents() -> Any:
+    """List the intents recognised by the command parser."""
     return {"intents": _STATELESS.list_intents()}
 
 
 @router.get("/categories")
 def list_categories() -> Any:
+    """List the available voice command categories."""
     return {"categories": _STATELESS.list_categories()}
 
 
 @router.get("/suggest")
 def suggestions() -> Any:
+    """Return sample commands for the voice interface."""
     return {"suggestions": _STATELESS.suggest()}
 
 

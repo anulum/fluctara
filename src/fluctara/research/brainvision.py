@@ -30,7 +30,7 @@ def _encode_label(value: str, *, allow_comma: bool = True) -> str:
 
 
 def _positive_rate(value: float) -> float:
-    """The sampling rate as a float, refused unless positive and finite."""
+    """Return the sampling rate as a float, refused unless positive and finite."""
     try:
         rate = float(value)
     except OverflowError as exc:
@@ -41,7 +41,7 @@ def _positive_rate(value: float) -> float:
 
 
 def _interval_text(sampling_frequency_hz: float) -> str:
-    """The header's sampling interval in microseconds, whole when it is whole."""
+    """Return the header's sampling interval in microseconds, whole when it is whole."""
     sampling_interval_us = 1_000_000.0 / sampling_frequency_hz
     if not math.isfinite(sampling_interval_us) or round(sampling_interval_us, 6) == 0:
         raise ValueError("sampling_frequency_hz cannot yield a usable BrainVision interval.")
@@ -65,7 +65,7 @@ def _marker_lines(events: Sequence[BidsEventRecord], sampling_frequency_hz: floa
 
 
 def _packed_samples(samples_uv: Sequence[Sequence[float]], n_channels: int) -> bytearray:
-    """The sample matrix as little-endian float32, multiplexed by sample."""
+    """Return the sample matrix as little-endian float32, multiplexed by sample."""
     frame = struct.Struct(f"<{n_channels}f")
     payload = bytearray(frame.size * len(samples_uv))
     try:

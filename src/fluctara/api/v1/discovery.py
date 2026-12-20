@@ -125,8 +125,10 @@ def compute_readiness(req: ReadinessRequest, user_id: str = Depends(get_current_
 
 
 def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
-    """Durable dose-response model store for this request (persistence import
-    deferred so importing this route does not pull in the DB layer at startup)."""
+    """Load the dose-response store lazily for this request.
+
+    Defer the database import until the first request that needs this store.
+    """
     from fluctara.intelligence.dose_persistence import DoseStore
 
     return DoseStore(db)
@@ -244,8 +246,10 @@ def classify_polyvagal(req: PolyvagalRequest, user_id: str = Depends(get_current
 
 
 def _washout_store(db: Session = Depends(get_db)) -> WashoutStore:
-    """Durable washout tracker store for this request (persistence import
-    deferred so importing this route does not pull in the DB layer at startup)."""
+    """Load the washout tracker lazily for this request.
+
+    Defer the database import until the first request that needs this store.
+    """
     from fluctara.intelligence.washout_persistence import WashoutStore
 
     return WashoutStore(db)

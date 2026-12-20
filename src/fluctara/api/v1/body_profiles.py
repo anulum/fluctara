@@ -73,7 +73,6 @@ def _raise_store_error(exc: ProfileStoreError) -> NoReturn:
 @router.get("/schema")
 def profile_schema() -> dict[str, object]:
     """Return the value-free executable field and schema projection."""
-
     fields = [
         {
             "field_id": policy.id,
@@ -101,7 +100,6 @@ def append_revision(
     rights: RightsStore,
 ) -> ProfileRevision:
     """Append an encrypted snapshot after exact purpose authorisation."""
-
     require_processing_allowed(user_id, request.purpose_id, ProcessingAction.COLLECT, rights)
     try:
         return store.append(user_id, request)
@@ -117,7 +115,6 @@ def disclose_profile(
     purpose_id: str = Query(min_length=1, max_length=64),
 ) -> SelectiveProfileResponse:
     """Return only unexpired fields authorised for the requested purpose."""
-
     require_processing_allowed(user_id, purpose_id, ProcessingAction.USE, rights)
     try:
         return store.disclose(user_id, purpose_id)
@@ -128,5 +125,4 @@ def disclose_profile(
 @router.get("/audit", response_model=list[ProfileAuditEvent])
 def profile_audit(user_id: UserId, store: ProfileStore) -> tuple[ProfileAuditEvent, ...]:
     """Return the caller's value-free append-only revision trail."""
-
     return store.audit(user_id)

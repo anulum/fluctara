@@ -89,16 +89,22 @@ class _PyPcg64Mcg:
 
 
 class ReferenceCompiledKuramotoV1:
-    """Pure-Python reference solver matching ``fluctara_physics::CompiledKuramotoV1``.
-
-    Parameters
-    ----------
-    program
-        Validated ``fluctara.compiled-kuramoto-program.v1`` mapping whose
-        ``program_sha256`` matches its canonical JSON digest.
-    """
+    """Pure-Python reference solver matching ``fluctara_physics::CompiledKuramotoV1``."""
 
     def __init__(self, program: Mapping[str, Any]) -> None:
+        """Validate the program and initialise the reference solver.
+
+        Parameters
+        ----------
+        program : Mapping[str, Any]
+            Validated ``fluctara.compiled-kuramoto-program.v1`` mapping whose
+            ``program_sha256`` matches its canonical JSON digest.
+
+        Raises
+        ------
+        CompiledKuramotoRefusalError
+            The program schema or oscillator configuration is invalid.
+        """
         if program.get("schema") != COMPILED_KURAMOTO_SCHEMA_V1:
             raise CompiledKuramotoRefusalError(
                 "schema must be fluctara.compiled-kuramoto-program.v1"
@@ -249,8 +255,13 @@ class ReferenceCompiledKuramotoV1:
 
         Parameters
         ----------
-        observations
+        observations : Sequence[tuple[int, float, float, float, float]]
             Tuples ``(obs_idx, phase_rad, omega_rad_s, quality, latency_s)``.
+
+        Raises
+        ------
+        CompiledKuramotoRefusalError
+            The observations do not satisfy the compiled program contract.
         """
         parsed: list[tuple[int, float, float, float, float]] = []
         for obs_idx, ph, om, q, lat in observations:
@@ -357,13 +368,18 @@ class ReferenceCompiledKuramotoV1:
 
         Parameters
         ----------
-        n_steps
+        n_steps : int
             Positive step count in ``[1, 100_000]``.
 
         Returns
         -------
         dict[str, Any]
             Updated observable snapshot dictionary.
+
+        Raises
+        ------
+        CompiledKuramotoRefusalError
+            The requested step count is outside the permitted range.
         """
         steps = _non_negative_int(n_steps, "n_steps", 100_000)
         if steps < 1:
@@ -501,7 +517,7 @@ class ReferenceCompiledKuramotoV1:
 
         Parameters
         ----------
-        role
+        role : str
             Canonical closed-loop oscillator role (``"slow_oscillation"``, ``"theta"``,
             ``"gamma"``, or ``"respiratory"``).
 

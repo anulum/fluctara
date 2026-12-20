@@ -119,7 +119,7 @@ def seal(plaintext: str) -> str:
 
     Parameters
     ----------
-    plaintext:
+    plaintext : str
         The serialised PHI payload (a JSON string) to protect.
 
     Returns
@@ -127,10 +127,10 @@ def seal(plaintext: str) -> str:
     str
         ``"phi1:"`` followed by url-safe base64 of ``nonce || ciphertext``.
 
-    Raises
-    ------
-    PHISealKeyUnset
-        When no PHI key is configured (callers gate on :func:`phi_seal_enabled`).
+    Notes
+    -----
+    ``PHISealKeyUnset`` — When no PHI key is configured (callers gate on
+    :func:`phi_seal_enabled`).
     """
     nonce = os.urandom(_NONCE_BYTES)
     ciphertext = AESGCM(_phi_key()).encrypt(nonce, plaintext.encode(), _PHI_AAD)
@@ -146,7 +146,7 @@ def unseal(stored: str) -> str:
 
     Parameters
     ----------
-    stored:
+    stored : str
         The value read from ``generic_store.data_json``.
 
     Returns

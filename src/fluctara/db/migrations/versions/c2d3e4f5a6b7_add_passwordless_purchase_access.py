@@ -20,7 +20,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create owner-scoped passwordless purchase access custody."""
-
     op.create_table(
         "commerce_purchase_access",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -84,7 +83,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove passwordless purchase access custody without touching orders."""
-
     op.drop_index("uq_commerce_purchase_session_token", table_name="commerce_purchase_access")
     op.drop_index("uq_commerce_purchase_access_token", table_name="commerce_purchase_access")
     op.drop_index("ix_commerce_purchase_access_email", table_name="commerce_purchase_access")

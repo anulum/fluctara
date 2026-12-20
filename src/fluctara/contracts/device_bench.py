@@ -478,7 +478,7 @@ def derive_check_outcome(
     ----------
     measured : MeasuredValue
         The integer measurement.
-    threshold : CitedThreshold or None
+    threshold : CitedThreshold | None
         The cited limit in the same scale; ``None`` when no source exists yet.
 
     Returns
@@ -510,9 +510,9 @@ def derive_verdict(
     ----------
     authority : CaptureAuthority
         Whether the evaluated capture came from a live unit.
-    checks : tuple of BenchCheck
+    checks : tuple[BenchCheck, ...]
         The evaluated checks.
-    replay_passed : bool or None
+    replay_passed : bool | None
         Whether the replay conformance receipt passed; ``None`` when no replay
         exists for the path yet.
 
@@ -599,7 +599,7 @@ def canonical_device_bench_json(contract: DeviceBenchContract) -> str:
 
     Parameters
     ----------
-    contract : DeviceSessionCapture, DeviceBenchRecord or DeviceUnitInventory
+    contract : DeviceBenchContract
         The validated contract.
 
     Returns
@@ -617,20 +617,22 @@ def parse_device_bench_contract(
 
     Parameters
     ----------
-    payload : str, bytes or Mapping
+    payload : str | bytes | Mapping[str, Any]
         JSON text or an already decoded JSON object.
 
     Returns
     -------
-    DeviceSessionCapture, DeviceBenchRecord or DeviceUnitInventory
+    DeviceBenchContract
         The validated contract.
 
     Raises
     ------
     ValueError
         When the payload is not a JSON object or names an unsupported schema.
-    pydantic.ValidationError
-        When the contract fails validation.
+
+    Notes
+    -----
+    ``pydantic.ValidationError`` — When the contract fails validation.
     """
     data = json.loads(payload) if isinstance(payload, str | bytes) else dict(payload)
     if not isinstance(data, dict):

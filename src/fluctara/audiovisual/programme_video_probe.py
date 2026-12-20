@@ -30,7 +30,6 @@ def probe_programme_video(
     ffprobe: str = "ffprobe",
 ) -> dict[str, object]:
     """Verify the advertised H.264/AAC, 1080p/30 programme-video contract."""
-
     try:
         result = subprocess.run(
             [
@@ -101,7 +100,6 @@ def decode_audio_window(
     ffmpeg: str = "ffmpeg",
 ) -> npt.NDArray[np.float64]:
     """Decode a bounded stereo window from a programme video as float samples."""
-
     if start_seconds < 0 or duration_seconds <= 0:
         raise FilmRenderError("an audio decode window needs a nonnegative start and duration")
     try:

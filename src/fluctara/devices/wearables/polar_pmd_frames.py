@@ -271,7 +271,11 @@ def polar_ecg_to_signal_frame(
     ----------
     parsed : ParsedPolarEcgFrame
         Decoded Polar H10 ECG packet.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.
@@ -320,7 +324,11 @@ def polar_edr_to_signal_frame(
     ----------
     edr_samples_uv : Sequence[float]
         Uniform ``4 Hz`` demeaned QRS peak-to-trough respiratory modulation values in microvolts.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.
@@ -369,7 +377,11 @@ def polar_acc_to_signal_frame(
     ----------
     parsed : ParsedPolarAccFrame
         Decoded 3-axis accelerometer packet.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.
@@ -425,7 +437,11 @@ def polar_ppg_to_signal_frame(
     ----------
     parsed : ParsedPolarPpgFrame
         Decoded 4-channel optical PPG packet.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.
@@ -485,7 +501,11 @@ def polar_ppi_to_signal_frame(
     ----------
     parsed : ParsedPolarPpiFrame
         Decoded optical PPI notification packet.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.
@@ -578,7 +598,11 @@ def polar_frame_to_signal_frame(
     ----------
     parsed : ParsedPolarPmdFrame
         Parsed ECG, PPG, ACC, or PPI notification frame.
-    stream_id, source_id, epoch_id : str
+    stream_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    source_id : str
+        Stream, source, and monotonic clock epoch identifiers.
+    epoch_id : str
         Stream, source, and monotonic clock epoch identifiers.
     sequence : int
         Monotonic frame sequence number.

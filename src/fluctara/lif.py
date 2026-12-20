@@ -48,7 +48,9 @@ class LIFNeuronConfig:
 
     Attributes
     ----------
-    v_rest, v_threshold : float
+    v_rest : float
+        Arbitrary potential units in [-32, 32]; threshold must exceed rest.
+    v_threshold : float
         Arbitrary potential units in [-32, 32]; threshold must exceed rest.
     tau_mem : float
         Membrane time constant in milliseconds, 0.1 through 1000.
@@ -110,26 +112,25 @@ class LIFSimulationResult(TypedDict):
 class LIFNeuronEntrainment:
     """One synthetic neuron with reset, refractory hold and seeded diffusion.
 
-    Parameters
-    ----------
-    config : LIFNeuronConfig, optional
-        Validated immutable model parameters; defaults to the declared model.
-
-    Attributes
-    ----------
-    v_mem : float
-        Current potential in arbitrary model units, observed after reset.
-    refractory_counter : float
-        Remaining reset-potential hold in milliseconds; never negative.
-
-    Raises
-    ------
-    LIFSimulationRefused
-        If the configuration is not a validated LIFNeuronConfig.
+    The instance holds the current membrane potential in ``v_mem`` after reset.
+    Its ``refractory_counter`` tracks the non-negative time in milliseconds
+    remaining at the reset potential.
     """
 
     def __init__(self, config: LIFNeuronConfig | None = None) -> None:
-        """Validate ``config`` and initialise resting membrane potential and RNG state."""
+        """Validate ``config`` and initialise resting membrane potential and RNG state.
+
+        Parameters
+        ----------
+        config : LIFNeuronConfig | None
+            Validated immutable model parameters; defaults to the declared model.
+            Optional.
+
+        Raises
+        ------
+        LIFSimulationRefused
+            If the configuration is not a validated LIFNeuronConfig.
+        """
         if config is not None and not isinstance(config, LIFNeuronConfig):
             raise LIFSimulationRefused("A validated single-neuron configuration is required")
         self.config = config if config is not None else LIFNeuronConfig()
@@ -257,16 +258,14 @@ class LIFNeuronEntrainment:
             unavailable and represented by zero. Quality tiers are illustrative
             heuristics.
 
-        Raises
-        ------
-        LIFSimulationRefused
-            If any parameter or step budget is invalid, before resetting state.
-
         Notes
         -----
         Drive is sampled at interval starts; spikes are detected at interval
         ends. Gaussian noise replays within the same Python Random runtime,
         without promising bit-identical sequences across Python versions.
+
+        ``LIFSimulationRefused`` — If any parameter or step budget is invalid, before
+        resetting state.
         """
         frequency, duration, level, interval, count = self.plan_entrainment(
             entrainment_freq_hz, duration_s, amplitude, dt_ms

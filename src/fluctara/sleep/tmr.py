@@ -335,21 +335,24 @@ class TmrCueDecision:
 
 
 class TmrReplayController:
-    """Gate overnight TMR cue replay through the shared sleep-cue veto and open-loop opt-in.
-
-    Parameters
-    ----------
-    gate : UnifiedSleepCueGate | None, optional
-        Existing shared causal N2/N3 sleep gate; constructed from ``config`` when omitted.
-    config : SleepCueGateConfig | None, optional
-        Causal gate parameters used when creating a fresh :class:`UnifiedSleepCueGate`.
-    """
+    """Gate overnight TMR cue replay through the shared sleep-cue veto and open-loop opt-in."""
 
     def __init__(
         self,
         gate: UnifiedSleepCueGate | None = None,
         config: SleepCueGateConfig | None = None,
     ) -> None:
+        """Select the shared sleep gate and replay configuration.
+
+        Parameters
+        ----------
+        gate : UnifiedSleepCueGate | None
+            Existing shared causal N2/N3 sleep gate; constructed from ``config`` when omitted.
+            Optional.
+        config : SleepCueGateConfig | None
+            Causal gate parameters used when creating a fresh :class:`UnifiedSleepCueGate`.
+            Optional.
+        """
         self._gate = gate if gate is not None else UnifiedSleepCueGate(config=config)
 
     @property
@@ -370,10 +373,12 @@ class TmrReplayController:
         ----------
         eeg_uv : Sequence[float]
             Causal EEG samples in microvolts.
-        imu_delta_g : Sequence[float] | None, optional
+        imu_delta_g : Sequence[float] | None
             Optional dynamic IMU acceleration magnitudes aligned with ``eeg_uv``.
-        bounds : TmrSafetyBounds | None, optional
+            Optional.
+        bounds : TmrSafetyBounds | None
             Acoustic cap specification validated before evaluating telemetry.
+            Optional.
 
         Returns
         -------
@@ -427,12 +432,15 @@ class TmrReplayController:
 
         Parameters
         ----------
-        opt_in : bool, default False
+        opt_in : bool
             Explicit user opt-in for open-loop overnight cueing without live sleep staging.
-        warning_acknowledged : bool, default False
+            Defaults to ``False``.
+        warning_acknowledged : bool
             Explicit acknowledgement of the sleep-disturbance warning.
-        bounds : TmrSafetyBounds | None, optional
+            Defaults to ``False``.
+        bounds : TmrSafetyBounds | None
             Acoustic cap specification validated fail-closed.
+            Optional.
 
         Returns
         -------
@@ -547,6 +555,11 @@ def validate_tmr_recall_input(
     -------
     tuple[str, int, bool]
         Validated notes, rating, and disruption flag.
+
+    Raises
+    ------
+    ValueError
+        The supplied recall data exceeds the accepted bounds.
     """
     if len(recall_notes) > MAX_TMR_NOTES_CHARS:
         raise ValueError(f"recall_notes exceeds {MAX_TMR_NOTES_CHARS} characters")
@@ -614,6 +627,7 @@ class TmrGateSessionRegistry:
     """
 
     def __init__(self, max_sessions: int = MAX_TMR_GATE_SESSIONS) -> None:
+        """Bound the number of retained owner and plan sessions."""
         self._lock = threading.Lock()
         self._max_sessions = max(1, max_sessions)
         self._sessions: OrderedDict[tuple[str, str], _TmrGateSessionEntry] = OrderedDict()
@@ -639,21 +653,28 @@ class TmrGateSessionRegistry:
             Owner-scoped TMR plan identifier.
         eeg_uv : Sequence[float]
             Causal EEG samples in microvolts.
-        imu_delta_g : Sequence[float] | None, optional
+        imu_delta_g : Sequence[float] | None
             Aligned dynamic IMU acceleration magnitudes in g.
+            Optional.
         bounds : TmrSafetyBounds
             Validated acoustic safety caps from the saved TMR plan.
         config : SleepCueGateConfig
             Server-policy causal sleep-stage gate configuration.
-        reset : bool, default False
+        reset : bool
             When ``True``, replace an idle session controller before evaluating.
             Refuses with :class:`ArousalCooldownActiveError` while an arousal
             cooldown is active so resets can never shorten or clear a veto.
+            Defaults to ``False``.
 
         Returns
         -------
         tuple[TmrCueDecision, int]
             Latest stateful gate decision and monotonically increasing sequence number.
+
+        Raises
+        ------
+        ArousalCooldownActiveError
+            An active cooldown prevents reset or reconfiguration.
         """
         key = (owner, plan_id)
         cfg_key = (
@@ -713,6 +734,15 @@ class TmrGateSessionRegistry:
         max_age_seconds: float = TMR_GATE_ADMISSION_TTL_SECONDS,
     ) -> tuple[bool, str, dict[str, Any] | None]:
         """Check whether the live stateful gate currently admits overnight cue delivery.
+
+        Parameters
+        ----------
+        owner : str
+            Account whose records may be accessed.
+        plan_id : str
+            Overnight plan for which admission is requested.
+        max_age_seconds : float
+            Maximum acceptable age of the admission evidence in seconds.
 
         Returns
         -------

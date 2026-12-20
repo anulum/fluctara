@@ -65,7 +65,6 @@ class ByteRange(DeliveryModel):
     @model_validator(mode="after")
     def ordered(self) -> ByteRange:
         """Reject inverted inclusive byte ranges."""
-
         if self.end < self.start:
             raise ValueError("byte range end must not precede start")
         return self
@@ -97,7 +96,6 @@ class DeliveryTicket(DeliveryModel):
     @classmethod
     def aware_times(cls, value: datetime | None, info: object) -> datetime | None:
         """Normalise absolute delivery timestamps to UTC."""
-
         return None if value is None else _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -122,7 +120,6 @@ class PurchaseExport(DeliveryModel):
     @classmethod
     def aware_exported_at(cls, value: datetime) -> datetime:
         """Require an absolute export timestamp."""
-
         return _aware(value, "exported_at")
 
 

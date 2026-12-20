@@ -108,7 +108,6 @@ def create_study(request: StudyCreate, user_id: UserId, db: Db) -> StudySnapshot
     study plays its audio preset as an active arm and a matched sham, its allocation drawn
     now, sealed, and committed to in the protocol.
     """
-
     studies, programmes, qualifications, outcomes = _services(db)
     study_id = f"study-{uuid.uuid4().hex}"
     try:
@@ -156,7 +155,6 @@ def create_study(request: StudyCreate, user_id: UserId, db: Db) -> StudySnapshot
 @router.get("", response_model=list[StudySnapshot])
 def list_studies(user_id: UserId, db: Db) -> list[StudySnapshot]:
     """List only the authenticated owner's studies, health records only with the choice."""
-
     allowed = biometric_choice_given(user_id)
     return list(SelfTrackingStudyStore(db).list(user_id, include_health=allowed))
 
@@ -164,7 +162,6 @@ def list_studies(user_id: UserId, db: Db) -> list[StudySnapshot]:
 @router.get("/{study_id}", response_model=StudySnapshot)
 def get_study(study_id: str, user_id: UserId, db: Db) -> StudySnapshot:
     """Read one owner-scoped study snapshot, health records only with the choice."""
-
     try:
         allowed = biometric_choice_given(user_id)
         return SelfTrackingStudyStore(db).get(user_id, study_id, include_health=allowed)
@@ -175,7 +172,6 @@ def get_study(study_id: str, user_id: UserId, db: Db) -> StudySnapshot:
 @router.get("/{study_id}/next-assignment", response_model=AssignmentEligibility)
 def next_assignment(study_id: str, user_id: UserId, db: Db) -> AssignmentEligibility:
     """Re-check current safety state before revealing the next assignment."""
-
     studies, programmes, qualifications, _ = _services(db)
     try:
         snapshot = studies.get(user_id, study_id)
@@ -214,7 +210,6 @@ def record_observation(
     db: Db,
 ) -> StudySnapshot:
     """Freeze one observed value or explicit missingness state under the biometric choice."""
-
     studies, programmes, qualifications, _ = _services(db)
     studies.reserve_subject(user_id)
     require_biometric_choice(user_id)
@@ -240,7 +235,6 @@ def add_event(
 
     Without the biometric choice only a stop is accepted, kept as its fixed sentence.
     """
-
     studies = SelfTrackingStudyStore(db)
     studies.reserve_subject(user_id)
     try:
@@ -255,7 +249,6 @@ def add_event(
 @router.get("/{study_id}/analysis", response_model=StudyAnalysisV2)
 def get_analysis(study_id: str, user_id: UserId, db: Db) -> StudyAnalysisV2:
     """Return the frozen within-person descriptive analysis of the observations it may read."""
-
     try:
         allowed = biometric_choice_given(user_id)
         return SelfTrackingStudyStore(db).analysis(user_id, study_id, include_health=allowed)
@@ -266,7 +259,6 @@ def get_analysis(study_id: str, user_id: UserId, db: Db) -> StudyAnalysisV2:
 @router.get("/{study_id}/export", response_model=StudyExport)
 def export_study(study_id: str, user_id: UserId, db: Db) -> StudyExport:
     """Export the content-addressed personal study record the caller may read."""
-
     try:
         allowed = biometric_choice_given(user_id)
         return SelfTrackingStudyStore(db).export(user_id, study_id, include_health=allowed)

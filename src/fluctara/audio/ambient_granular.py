@@ -113,10 +113,10 @@ class GrainSchedule:
 
     Attributes
     ----------
-    grain_frames:
+    grain_frames : int
         Length of every grain. Divisible by `overlap`, so the hop is exact and
         the squared window tiles without a remainder.
-    overlap:
+    overlap : int
         How many grains sound simultaneously. Higher values smooth the texture
         and dilute individual events; lower values keep events intact and let
         the material's own rhythm show.
@@ -157,7 +157,7 @@ class GrainSchedule:
 
         Parameters
         ----------
-        sample_rate_hz:
+        sample_rate_hz : int
             Rate the render will run at.
 
         Returns
@@ -183,11 +183,11 @@ def schedule_for(sample_rate_hz: int, grain_seconds: float, overlap: int) -> Gra
 
     Parameters
     ----------
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate the render will run at.
-    grain_seconds:
+    grain_seconds : float
         Desired grain length.
-    overlap:
+    overlap : int
         How many grains should sound at once.
 
     Returns
@@ -217,12 +217,12 @@ def grain_window(grain_frames: int) -> npt.NDArray[np.float64]:
 
     Parameters
     ----------
-    grain_frames:
+    grain_frames : int
         Grain length.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         `sin(π (p + ½) / L)` for `p` in `[0, L)`. The half-frame offset keeps the
         envelope symmetric and away from zero at both ends, so no sample of a
         grain is wasted, and it is what makes the squared-window sum exact at
@@ -237,11 +237,11 @@ def active_grains(schedule: GrainSchedule, start_frame: int, frame_count: int) -
 
     Parameters
     ----------
-    schedule:
+    schedule : GrainSchedule
         The grain lattice.
-    start_frame:
+    start_frame : int
         First frame of the span, absolute within the session.
-    frame_count:
+    frame_count : int
         Number of frames in the span.
 
     Returns
@@ -271,14 +271,14 @@ def admissible_offsets(library: GrainLibrary, grain_frames: int) -> npt.NDArray[
 
     Parameters
     ----------
-    library:
+    library : GrainLibrary
         The material.
-    grain_frames:
+    grain_frames : int
         Grain length.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.int64]
         One count per clip: the number of read offsets at which a whole grain
         fits inside that clip. Clips shorter than a grain contribute nothing
         rather than being read across their boundary into the next clip's
@@ -311,26 +311,25 @@ def grain_reads(
 
     Parameters
     ----------
-    library:
+    library : GrainLibrary
         The material.
-    schedule:
+    schedule : GrainSchedule
         Grain length and overlap.
-    seed:
+    seed : int
         Source seed.
-    grains:
+    grains : range
         The grain numbers to place, as returned by `active_grains`.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.int64]
         One read offset per grain, each far enough inside its clip that the
         whole grain fits: no grain ever crosses from one recording into the
         next, which would splice two unrelated places together at full level.
 
-    Raises
-    ------
-    GranularError
-        If the library cannot supply grains of this length.
+    Notes
+    -----
+    ``GranularError`` — If the library cannot supply grains of this length.
     """
     counts = admissible_offsets(library, schedule.grain_frames)
     cumulative = np.cumsum(counts)
@@ -356,29 +355,28 @@ def render_grains(
 
     Parameters
     ----------
-    library:
+    library : GrainLibrary
         The material to draw grains from.
-    schedule:
+    schedule : GrainSchedule
         Grain length and overlap.
-    seed:
+    seed : int
         Source seed, which together with the library digest identifies the audio.
-    start_frame:
+    start_frame : int
         First frame of the span, absolute within the session.
-    frame_count:
+    frame_count : int
         Number of frames to render.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float32]
         Mono float32 samples. Rendering a span whole and rendering it in pieces
         give identical samples, because every grain's identity and position come
         from its own number and nothing else.
 
-    Raises
-    ------
-    GranularError
-        If the span is not renderable or the library cannot supply grains of
-        this length.
+    Notes
+    -----
+    ``GranularError`` — If the span is not renderable or the library cannot supply
+    grains of this length.
     """
     grains = active_grains(schedule, start_frame, frame_count)
     read_starts = grain_reads(library, schedule, seed, grains)

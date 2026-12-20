@@ -52,21 +52,21 @@ class ProgrammeVideoPlanError(ValueError):
 class VideoPhase:
     """One audio phase and the closed visual cycle used throughout it.
 
-    Parameters
+    Attributes
     ----------
-    name:
+    name : str
         Authored phase name from the protocol template.
-    duration_frames:
+    duration_frames : int
         Exact number of progressive output frames in the phase.
-    declared_beat_hz:
+    declared_beat_hz : float
         Beat carried by the audio renderer for this phase.
-    effective_beat_hz:
+    effective_beat_hz : float
         Nearest loop-closing beat representable by whole 30 fps frames.
-    cycle_frames:
+    cycle_frames : int
         Frames in the reusable closed visual cycle.
-    exchanges_per_cycle:
+    exchanges_per_cycle : int
         Whole field exchanges completed by that cycle.
-    start_angle:
+    start_angle : float
         Continuous field angle inherited from the preceding phase.
     """
 
@@ -81,13 +81,11 @@ class VideoPhase:
     @property
     def angle_step(self) -> float:
         """Return the closed-cycle field-angle advance per frame."""
-
         return 2.0 * pi * self.exchanges_per_cycle / self.cycle_frames
 
     @property
     def beat_error_ratio(self) -> float:
         """Return the relative visual-beat quantisation error."""
-
         return abs(self.effective_beat_hz - self.declared_beat_hz) / self.declared_beat_hz
 
 
@@ -108,13 +106,11 @@ class ProgrammeVideoPlan:
     @property
     def frame_count(self) -> int:
         """Return the exact number of output frames."""
-
         return sum(phase.duration_frames for phase in self.phases)
 
     @property
     def duration_seconds(self) -> float:
         """Return the exact output duration in seconds."""
-
         return self.frame_count / self.frame_rate
 
 
@@ -126,7 +122,6 @@ def closed_cycle(beat_hz: float, frame_rate: int = VIDEO_FRAME_RATE) -> tuple[in
     percent of the audio beat is selected. The effective value is recorded in
     the manifest rather than pretending a discrete frame clock is continuous.
     """
-
     if beat_hz <= 0 or frame_rate <= 0:
         raise ProgrammeVideoPlanError("a visual cycle needs a positive beat and frame rate")
     best: tuple[float, int, int, float] | None = None
@@ -160,7 +155,6 @@ def build_programme_video_plan(
     frame_rate: int = VIDEO_FRAME_RATE,
 ) -> ProgrammeVideoPlan:
     """Resolve one offer against its audio template and continuous phase plan."""
-
     if slug not in FIGURE_BY_SLUG:
         raise ProgrammeVideoPlanError(f"no reviewed video figure for {slug!r}")
     figure = FIGURE_BY_SLUG[slug]

@@ -103,27 +103,27 @@ def validate_closed_loop(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open :class:`EdfReader` over a multi-channel recording.
-    channels:
+    channels : tuple[int, ...] | None
         Channels fused into the coherence read; defaults to the first
         ``min(2, n_signals)``. All chosen channels must share one sample rate.
-    control_rate_hz:
+    control_rate_hz : float
         Rate every channel is normalised to before the loop runs (device-agnostic).
-    window_seconds:
+    window_seconds : float
         Control window each iteration reads.
-    hop_seconds:
+    hop_seconds : float | None
         Advance between iterations; defaults to ``window_seconds``.
-    max_windows:
+    max_windows : int | None
         Cap on iterations (``None`` = the whole recording); at least 1 when given.
-    max_samples:
+    max_samples : int | None
         Cap on native samples read (``None`` = the whole recording).
-    controller:
+    controller : FrequencyController | None
         Injected controller; defaults to one with ``min_interval_s=0`` so every
         replayed window drives an update.
-    latency_budget_ms:
+    latency_budget_ms : float
         Per-iteration budget; ``latency_within_budget`` checks the 95th percentile.
-    protocol_switches:
+    protocol_switches : dict[int, float] | None
         Optional ``{window_index: delta_hz}`` rule-driven switches applied through
         :meth:`FrequencyController.apply_delta` at those iterations.
 

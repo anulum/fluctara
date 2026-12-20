@@ -111,11 +111,13 @@ class ListeningAward:
 
     Attributes
     ----------
-    new_seconds:
+    new_seconds : float
         Session seconds no earlier award had covered.
-    xp, coins:
+    xp : int
         XP and coins earned by that time, after the daily cap.
-    session_counted:
+    coins : int
+        XP and coins earned by that time, after the daily cap.
+    session_counted : bool
         Whether this award completed the session for achievement counts.
     """
 
@@ -134,7 +136,7 @@ def resolve_time_zone(time_zone: str | ZoneInfo | None = None) -> ZoneInfo:
 
     Parameters
     ----------
-    time_zone
+    time_zone : str | ZoneInfo | None
         IANA time zone identifier (for example ``"America/Los_Angeles"``), an existing
         :class:`~zoneinfo.ZoneInfo`, or ``None`` for ``"UTC"``.
 
@@ -163,6 +165,16 @@ def resolve_time_zone(time_zone: str | ZoneInfo | None = None) -> ZoneInfo:
 
 def parse_server_time(value: str) -> datetime:
     """Parse an ISO-8601 time written by the server into an aware UTC datetime.
+
+    Parameters
+    ----------
+    value : str
+        Input value to validate or record.
+
+    Returns
+    -------
+    datetime
+        Parsed timestamp in server time.
 
     Raises
     ------
@@ -266,9 +278,9 @@ def split_by_local_day(
 
     Parameters
     ----------
-    intervals
+    intervals : Iterable[Interval]
         Aware UTC intervals to attribute to local calendar dates.
-    time_zone
+    time_zone : str | ZoneInfo | None
         IANA time zone name, :class:`~zoneinfo.ZoneInfo`, or ``None`` for ``"UTC"``.
 
     Returns
@@ -407,11 +419,11 @@ def current_streak(
 
     Parameters
     ----------
-    state
+    state : Mapping[str, Any]
         Listening state mapping as created by :func:`new_listening_state`.
-    now
+    now : datetime
         Current aware timestamp.
-    time_zone
+    time_zone : str | ZoneInfo | None
         IANA time zone name, :class:`~zoneinfo.ZoneInfo`, or ``None`` for ``"UTC"``.
 
     Returns
@@ -450,11 +462,11 @@ def reconcile_time_zone(
 
     Parameters
     ----------
-    state
+    state : dict[str, Any]
         Listening state mapping mutated in place.
-    now
+    now : datetime
         Current aware timestamp.
-    time_zone
+    time_zone : str | ZoneInfo | None
         Target IANA time zone name, :class:`~zoneinfo.ZoneInfo`, or ``None`` for ``"UTC"``.
 
     Returns
@@ -569,16 +581,16 @@ def record_rest_day(
 
     Parameters
     ----------
-    state
+    state : dict[str, Any]
         Listening state mapping mutated in place.
-    now
+    now : datetime
         Current aware timestamp.
-    day
+    day : date | None
         Optional local calendar date within ``[today - 1 day, today + 1 day]`` in
         ``time_zone``; defaults to today's local calendar date.
-    time_zone
+    time_zone : str | ZoneInfo | None
         IANA time zone name, :class:`~zoneinfo.ZoneInfo`, or ``None`` for ``"UTC"``.
-    max_per_week
+    max_per_week : int
         Maximum rest days permitted in one ISO calendar week (default
         :data:`MAX_REST_DAYS_PER_WEEK`).
 
@@ -656,6 +668,26 @@ def apply_listening(
     UTC) and per receipt, and active days and the session count are updated. Calling it
     again with the same intervals earns nothing.
 
+    Parameters
+    ----------
+    state : dict[str, Any]
+        Listening balance to update with the receipt.
+    receipt_id : str
+        Receipt identifier used to recognise repeated submissions.
+    receipt_created_at : datetime
+        Creation time used to place the receipt in the accounting period.
+    intervals : Sequence[Interval]
+        Listening periods to account for in this receipt.
+    now : datetime
+        Clock or reference time for the operation.
+    time_zone : str | ZoneInfo | None
+        Local time zone used for listening period boundaries.
+
+    Returns
+    -------
+    ListeningAward
+        Award calculated from the accounted listening intervals.
+
     Raises
     ------
     ClaimWindowClosedError
@@ -663,8 +695,10 @@ def apply_listening(
     ListeningLimitError
         If the covered intervals would exceed :data:`MAX_COVERED_INTERVALS`; ``state`` is
         then unchanged apart from dropping expired entries.
-    ValueError
-        If ``time_zone`` is not a valid IANA time zone.
+
+    Notes
+    -----
+    ``ValueError`` — If ``time_zone`` is not a valid IANA time zone.
     """
     zone = resolve_time_zone(time_zone)
     window_start = now - CLAIM_WINDOW

@@ -28,7 +28,7 @@ from fluctara.db.persistent import PersistentEngineMixin
 
 
 def default_profile(user_id: str) -> dict[str, Any]:
-    """The documented wire default served before a user saves any profile."""
+    """Return the documented wire default served before a user saves any profile."""
     return {
         "user_id": user_id,
         "intent": "relaxation",
@@ -56,7 +56,7 @@ class UserPersonalizationStore(PersistentEngineMixin):
         self._init_persistent(db)
 
     def load_profile(self, user_id: str) -> dict[str, Any] | None:
-        """The stored profile fields, or ``None`` when none were ever saved."""
+        """Return the stored profile fields, or ``None`` when none were ever saved."""
         stored = self._load_owned("profile", user_id, user_id)
         return dict(stored) if stored is not None else None
 
@@ -97,7 +97,7 @@ class UserPersonalizationStore(PersistentEngineMixin):
         return self.get_profile(user_id)
 
     def get_preferences(self, user_id: str) -> dict[str, Any]:
-        """The stored preference mapping, or an empty one."""
+        """Return the stored preference mapping, or an empty one."""
         stored = self._load_owned("preferences", user_id, user_id)
         return dict(stored) if stored is not None else {}
 

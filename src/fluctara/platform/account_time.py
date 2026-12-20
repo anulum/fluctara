@@ -58,7 +58,7 @@ _IANA_LEGACY_ALIASES: MappingProxyType[str, str] = MappingProxyType(
 
 @cache
 def _portable_zone_names() -> frozenset[str]:
-    """The zone names the IANA database offers, without the entries in :data:`_NOT_PORTABLE`."""
+    """List IANA zone names excluding those in :data:`_NOT_PORTABLE`."""
     return frozenset(available_timezones()) - _NOT_PORTABLE
 
 
@@ -85,6 +85,16 @@ def valid_time_zone(name: object) -> ZoneInfo | None:
 def require_time_zone(name: object) -> str:
     """Return ``name`` when it names an IANA zone.
 
+    Parameters
+    ----------
+    name : object
+        Name used to identify the requested resource.
+
+    Returns
+    -------
+    str
+        Validated time zone name.
+
     Raises
     ------
     ValueError
@@ -96,7 +106,7 @@ def require_time_zone(name: object) -> str:
 
 
 def account_time_zone(user_id: str | None) -> ZoneInfo:
-    """The account's time zone, or UTC when it has none, it is invalid or the account is unknown."""
+    """Return the account's time zone or UTC for unknown accounts or invalid or absent zones."""
     if user_id:
         from fluctara.platform.user_store_provider import get_user_store
 

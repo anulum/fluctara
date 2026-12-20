@@ -103,7 +103,6 @@ class YouTubePackageAsset(_FrozenModel):
     @classmethod
     def safe_filenames(cls, value: str) -> str:
         """Reject ambiguous, absolute and traversing package paths."""
-
         return _safe_filename(value)
 
 
@@ -120,7 +119,6 @@ class YouTubeSourceReference(_FrozenModel):
     @classmethod
     def safe_filename(cls, value: str) -> str:
         """Reject unsafe lineage filenames."""
-
         return _safe_filename(value)
 
 
@@ -159,7 +157,6 @@ class YouTubePreviewPackageV1(_FrozenModel):
     @classmethod
     def ordered_limitations(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Keep factual limitation text deterministic and duplicate-free."""
-
         if tuple(sorted(set(values))) != values:
             raise ValueError("limitations must be unique and ascending")
         return values
@@ -167,7 +164,6 @@ class YouTubePreviewPackageV1(_FrozenModel):
     @model_validator(mode="after")
     def verify_package(self) -> Self:
         """Validate upload identity, companions, lineage and the package digest."""
-
         if tuple(sorted(self.assets, key=lambda item: item.asset_id)) != self.assets:
             raise ValueError("package assets must be ascending by asset_id")
         if len({item.asset_id for item in self.assets}) != len(self.assets) or len(
@@ -270,7 +266,6 @@ def youtube_preview_package_digest(
     value: YouTubePreviewPackageV1 | Mapping[str, Any],
 ) -> str:
     """Return the package-body SHA-256 without the schema or digest wrapper."""
-
     payload = (
         value.model_dump(mode="json", by_alias=True)
         if isinstance(value, BaseModel)
@@ -283,7 +278,6 @@ def youtube_preview_package_digest(
 
 def seal_youtube_preview_package(body: Mapping[str, Any]) -> YouTubePreviewPackageV1:
     """Validate and content-address one local not-uploaded package manifest."""
-
     payload = dict(body)
     payload.pop("package_sha256", None)
     payload.setdefault("schema", YOUTUBE_PREVIEW_SCHEMA_V1)
@@ -303,7 +297,6 @@ def seal_youtube_preview_package(body: Mapping[str, Any]) -> YouTubePreviewPacka
 
 def canonical_youtube_preview_json(value: YouTubePreviewPackageV1) -> str:
     """Serialize a verified package manifest deterministically."""
-
     return _canonical(value)
 
 
@@ -432,7 +425,6 @@ def build_youtube_preview_package(
     output_root: Path,
 ) -> Path:
     """Atomically derive and verify one local package from a programme candidate."""
-
     if PurePosixPath(package_id).name != package_id:
         raise YouTubePreviewViolation("package_id must be a single safe directory component")
     source_manifest = load_programme_candidate(candidate_dir)
@@ -471,7 +463,6 @@ def build_youtube_preview_package(
 
 def load_youtube_preview_package(package_dir: Path) -> YouTubePreviewPackageV1:
     """Load a local package and independently verify its manifest and every byte."""
-
     if package_dir.is_symlink():
         raise YouTubePreviewViolation("preview package cannot be a symlink")
     try:

@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create stable owner identities and encrypted revision history."""
-
     op.create_table(
         "body_profiles",
         sa.Column("profile_id", sa.String(64), primary_key=True),
@@ -73,6 +72,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only Body and Sensory Profile persistence."""
-
     op.drop_table("body_profile_revisions")
     op.drop_table("body_profiles")

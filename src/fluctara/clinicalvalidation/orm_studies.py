@@ -153,6 +153,24 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record an adverse event with the severity as given, owned by ``user_id``.
 
+        Parameters
+        ----------
+        study_id : str
+            Study to which the adverse event belongs.
+        participant_id : str
+            Participant associated with the adverse event.
+        severity : str
+            Severity assigned to the adverse event.
+        description : str
+            Human-readable description of the record.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Stored event details for the study participant.
+
         Raises
         ------
         ValueError
@@ -208,14 +226,29 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Score and store one assessment; nothing is stored when the scoring refuses it.
 
-        Raises
-        ------
-        KeyError
-            If the library has no such instrument.
-        QuestionnaireUnavailableError
-            If Fluctara may not use it.
-        ResponseError
-            If the responses do not fit it.
+        Parameters
+        ----------
+        participant_id : str
+            Participant associated with the adverse event.
+        instrument_id : str
+            Identifier of the assessment instrument.
+        responses : list[int]
+            Answers to score with the selected assessment instrument.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Recorded assessment and its score.
+
+        Notes
+        -----
+        ``KeyError`` — If the library has no such instrument.
+
+        ``QuestionnaireUnavailableError`` — If Fluctara may not use it.
+
+        ``ResponseError`` — If the responses do not fit it.
         """
         scored = _scored(instrument_id, responses)
         aid = uuid.uuid4().hex[:16]
@@ -257,19 +290,30 @@ class ORMValidationStudyStore(PersistentEngineMixin):
     def score_instrument(self, instrument_id: str, responses: list[int]) -> dict[str, Any]:
         """Score ``responses`` by the catalogue without storing them.
 
-        Raises
-        ------
-        KeyError
-            If the library has no such instrument.
-        QuestionnaireUnavailableError
-            If Fluctara may not use it.
-        ResponseError
-            If the responses do not fit it.
+        Parameters
+        ----------
+        instrument_id : str
+            Identifier of the assessment instrument.
+        responses : list[int]
+            Answers to score with the selected assessment instrument.
+
+        Returns
+        -------
+        dict[str, Any]
+            Scores calculated from the instrument responses.
+
+        Notes
+        -----
+        ``KeyError`` — If the library has no such instrument.
+
+        ``QuestionnaireUnavailableError`` — If Fluctara may not use it.
+
+        ``ResponseError`` — If the responses do not fit it.
         """
         return _scored(instrument_id, responses)
 
     def compliance_owner(self, study_id: str) -> str | None:
-        """The account that registered compliance for ``study_id``, if any."""
+        """Return the account that registered compliance for ``study_id``, if any."""
         marker = self._load("compliance_owner", study_id)
         return str(marker["user_id"]) if marker else None
 
@@ -277,6 +321,20 @@ class ORMValidationStudyStore(PersistentEngineMixin):
         self, study_id: str, region: str, user_id: str | None = None
     ) -> dict[str, Any]:
         """Atomically claim ``study_id`` compliance ownership for ``user_id`` and record ``region``.
+
+        Parameters
+        ----------
+        study_id : str
+            Study to which the adverse event belongs.
+        region : str
+            Jurisdiction for the compliance record.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Registration details for the study and jurisdiction.
 
         Raises
         ------

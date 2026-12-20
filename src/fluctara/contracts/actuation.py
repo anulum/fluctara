@@ -533,12 +533,12 @@ def parse_actuation_contract(data: Mapping[str, Any] | str | bytes) -> Actuation
 
     Parameters
     ----------
-    data:
+    data : Mapping[str, Any] | str | bytes
         JSON bytes/string or a mapping at the trust boundary.
 
     Returns
     -------
-    ActuationIntent | InterventionIR
+    ActuationContract
         A validated v1 actuation contract.
     """
     if isinstance(data, (str, bytes)):
@@ -641,7 +641,7 @@ def canonical_contract_json(contract: ActuationContract) -> str:
 
     Parameters
     ----------
-    contract:
+    contract : ActuationContract
         A validated intent or IR.
 
     Returns

@@ -6,3 +6,4 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Visualisation
 # Fluctara Engine — visualization package
+"""Visual entrainment and audiovisual synchronisation."""

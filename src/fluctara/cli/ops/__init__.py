@@ -34,7 +34,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
     Parameters
     ----------
-    sub:
+    sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The top-level command's subparsers.
     """
     ops = sub.add_parser("ops", help="Production operations safeguards")
@@ -49,7 +49,7 @@ def run(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops`` arguments.
 
     Returns

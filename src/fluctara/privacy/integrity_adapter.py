@@ -50,7 +50,7 @@ class IntegrityEvidenceRightsAdapter:
         self._claim_store_getter = claim_store_getter
 
     def _records(self, subject_id: str) -> dict[str, list[Any]]:
-        """The subject's records in every store that exists, each list oldest first.
+        """Return the subject's records in every store that exists, each list oldest first.
 
         Claims are serialised by alias, as the claim routes answer them.
         """
@@ -97,28 +97,28 @@ class IntegrityEvidenceRightsAdapter:
 
 
 def _existing_delivery_store() -> Any | None:
-    """The delivery receipt store if it exists (imported on first use, as routes do)."""
+    """Return the delivery receipt store if it exists (imported on first use, as routes do)."""
     from fluctara.api.v1.delivery import existing_delivery_store
 
     return existing_delivery_store()
 
 
 def _existing_evidence_graph_store() -> Any | None:
-    """The evidence graph store if it exists (imported on first use)."""
+    """Return the evidence graph store if it exists (imported on first use)."""
     from fluctara.api.v1.evidence_graph import existing_evidence_graph_store
 
     return existing_evidence_graph_store()
 
 
 def _existing_claim_lifecycle_store() -> Any | None:
-    """The claim lifecycle store if it exists (imported on first use)."""
+    """Return the claim lifecycle store if it exists (imported on first use)."""
     from fluctara.api.v1.claims import existing_claim_lifecycle_store
 
     return existing_claim_lifecycle_store()
 
 
 def build_integrity_adapter() -> IntegrityEvidenceRightsAdapter:
-    """The ``CMP-INTEGRITY`` adapter over the process's three evidence stores."""
+    """Return the ``CMP-INTEGRITY`` adapter over the process's three evidence stores."""
     return IntegrityEvidenceRightsAdapter(
         _existing_delivery_store, _existing_evidence_graph_store, _existing_claim_lifecycle_store
     )

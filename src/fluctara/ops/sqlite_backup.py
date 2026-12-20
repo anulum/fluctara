@@ -122,7 +122,7 @@ def parse_database_spec(value: str) -> DatabaseSpec:
 
     Parameters
     ----------
-    value:
+    value : str
         CLI value containing a stable role name and a SQLite database path.
 
     Returns
@@ -153,11 +153,11 @@ def create_sqlite_backups(
 
     Parameters
     ----------
-    databases:
+    databases : list[DatabaseSpec]
         Named SQLite database files to back up.
-    backup_root:
+    backup_root : Path
         Directory that will receive one backup file per role and the manifest.
-    reason:
+    reason : str
         Operational reason such as ``predeploy`` or ``premigration``.
 
     Returns
@@ -202,7 +202,7 @@ def verify_backup_manifest(manifest_path: Path) -> None:
 
     Parameters
     ----------
-    manifest_path:
+    manifest_path : Path
         Path to the JSON manifest created by :func:`create_sqlite_backups`.
 
     Raises
@@ -239,12 +239,12 @@ def restore_sqlite_backups(
 
     Parameters
     ----------
-    manifest_path:
+    manifest_path : Path
         Verified backup manifest.
-    targets:
+    targets : list[DatabaseSpec]
         Explicit ``role=target.db`` destinations. Every manifest role must have
         one target so restore drills cannot silently skip an auth or billing DB.
-    replace:
+    replace : bool
         Whether existing target files may be atomically replaced.
 
     Raises

@@ -107,7 +107,6 @@ class AdaptationRule(FrozenModel):
     @model_validator(mode="after")
     def ordered_bounds(self) -> Self:
         """Require finite adaptation bounds in ascending order."""
-
         if self.maximum < self.minimum:
             raise ValueError("adaptation maximum must be greater than or equal to minimum")
         return self
@@ -152,7 +151,6 @@ class ProtocolCompatibility(FrozenModel):
     @model_validator(mode="after")
     def unique_bindings(self) -> Self:
         """Reject ambiguous IR or capability channel bindings."""
-
         _require_unique(
             tuple(binding.ir_channel_id for binding in self.bindings),
             "binding ir_channel_id",
@@ -275,7 +273,6 @@ class ProtocolPackageV1(_PackageBody):
     @model_validator(mode="after")
     def verify_package_identity(self) -> Self:
         """Verify the package digest and any supplied detached signature."""
-
         expected = protocol_package_digest(self)
         if self.package_sha256 != expected:
             raise ValueError("package_sha256 does not authenticate the package body")
@@ -311,13 +308,11 @@ class ProtocolCompilationRequest(FrozenModel):
     @classmethod
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Normalize an offset-aware compile timestamp to UTC."""
-
         return utc_instant(value, "compile_at must include a UTC offset")
 
     @model_validator(mode="after")
     def unique_proposals(self) -> Self:
         """Reject duplicate proposals and enforce the package resource ceiling."""
-
         _require_unique(
             tuple(proposal.adaptation_id for proposal in self.proposals),
             "proposal adaptation_id",
@@ -364,7 +359,6 @@ def _canonical_json(value: Any) -> str:
 
 def protocol_package_digest(package: ProtocolPackageV1 | LegacyProtocolPackageV0) -> str:
     """Return SHA-256 over the canonical package body, excluding auth wrappers."""
-
     body = package.model_dump(
         mode="json",
         by_alias=True,
@@ -377,13 +371,11 @@ def canonical_protocol_package_json(
     package: ProtocolPackageV1 | LegacyProtocolPackageV0,
 ) -> str:
     """Serialize one package with stable ordering and aliases."""
-
     return _canonical_json(package.model_dump(mode="json", by_alias=True))
 
 
 def migrate_protocol_package_v0(package: LegacyProtocolPackageV0) -> ProtocolPackageV1:
     """Upgrade an unsigned v0 package into content-addressed v1."""
-
     body = package.model_dump(mode="json", by_alias=True, exclude={"schema_id"})
     digest = hashlib.sha256(_canonical_json(body).encode()).hexdigest()
     return ProtocolPackageV1.model_validate(
@@ -398,7 +390,6 @@ def migrate_protocol_package_v0(package: LegacyProtocolPackageV0) -> ProtocolPac
 
 def rollback_protocol_package_v1(package: ProtocolPackageV1) -> LegacyProtocolPackageV0:
     """Project v1 back to the unsigned v0 body without changing semantics."""
-
     return LegacyProtocolPackageV0.model_validate(
         {
             "schema": PROTOCOL_PACKAGE_SCHEMA_V0,

@@ -41,12 +41,13 @@ def annotate_legacy_arsis(conn: sqlite3.Connection, db_path: str | Path) -> None
     db_path : str | Path
         SQLite file path, or :memory: for a process-local database.
 
-    Raises
-    ------
-    sqlite3.Error
-        An existing profile/outcome database cannot be read or annotated.
-    ValueError, KeyError or TypeError
-        Stored profile JSON or its required legacy link fields are malformed.
+    Notes
+    -----
+    ``sqlite3.Error`` — An existing profile/outcome database cannot be read or
+    annotated.
+
+    ``ValueError, KeyError or TypeError`` — Stored profile JSON or its required
+    legacy link fields are malformed.
     """
     conn.execute(_CREATE_ANNOTATIONS)
     if str(db_path) == ":memory:":

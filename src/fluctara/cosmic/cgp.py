@@ -108,7 +108,7 @@ def ecliptic_longitude(planet: str, jd: float) -> float | None:
 
 
 def planetary_frequency_hz(period_days: float) -> float:
-    """An orbital period raised by whole octaves into the audible band [100 Hz, 1000 Hz].
+    """Return an orbital period raised by whole octaves into the audible band [100 Hz, 1000 Hz].
 
     ``1 / period`` is doubled or halved until it lies in the band, so a sidereal year of
     365.256 days gives 136.10 Hz, the "cosmic octave" convention of Hans Cousto. This is a
@@ -116,7 +116,7 @@ def planetary_frequency_hz(period_days: float) -> float:
 
     Parameters
     ----------
-    period_days:
+    period_days : float
         Orbital period in days whose seconds and reciprocal are positive and finite.
         Subnormal seconds are accepted when their reciprocal is representable.
 
@@ -219,7 +219,7 @@ def calculate_temporal_cgp(start: datetime, hours: int = 24, step_hours: int = 1
 
 
 def interpret_transits(dt: datetime | None = None) -> list[TransitInterpretation]:
-    """The aspects of ``dt`` (default now), each with the protocol the CGP design maps it to."""
+    """Match each aspect at ``dt`` (default now) to its CGP protocol."""
     dt = dt or datetime.now(UTC)
     planet_lons = _longitudes(dt)
     separation = _separation()

@@ -247,7 +247,6 @@ def build_oscillator_film(
     publication_state: str = "offline_candidate_not_published",
 ) -> Path:
     """Build the complete offline oscillator-film package."""
-
     return _build_film(
         output_root,
         profile,
@@ -274,7 +273,6 @@ def build_app_trailer(
     publication_state: str = "offline_candidate_not_published",
 ) -> Path:
     """Build one complete app-first trailer or short-form package."""
-
     if len(app_commit) != 40 or any(char not in "0123456789abcdef" for char in app_commit):
         raise FilmRenderError("app commit must be a lowercase forty-digit SHA-1")
     return _build_film(

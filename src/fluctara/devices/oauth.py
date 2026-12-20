@@ -66,12 +66,17 @@ class OAuthClient:
 
         Parameters
         ----------
-        redirect_uri:
+        redirect_uri : str
             Where the authorization server sends the caller back.
-        scopes:
+        scopes : str
             The vendor's scope string, space-separated as the specification writes it.
-        state:
+        state : str
             Opaque value echoed back to the redirect URI; omitted from the URL when empty.
+
+        Returns
+        -------
+        str
+            URL at which the user authorises the integration.
         """
         query: dict[str, str] = {
             "response_type": "code",
@@ -85,6 +90,18 @@ class OAuthClient:
 
     async def exchange_code(self, code: str, redirect_uri: str) -> OAuthCredentials:
         """Exchange an authorization code for credentials and keep them.
+
+        Parameters
+        ----------
+        code : str
+            Authorisation code returned by the provider.
+        redirect_uri : str
+            Callback address used for the authorisation request.
+
+        Returns
+        -------
+        OAuthCredentials
+            Provider credentials obtained from the authorisation code.
 
         Raises
         ------
@@ -120,6 +137,16 @@ class OAuthClient:
 
     async def api_get(self, endpoint: str) -> dict[str, Any]:
         """Read ``endpoint`` under the vendor's API base, refreshing the token when it expired.
+
+        Parameters
+        ----------
+        endpoint : str
+            Provider resource path to retrieve.
+
+        Returns
+        -------
+        dict[str, Any]
+            Decoded provider response for the requested resource.
 
         Raises
         ------

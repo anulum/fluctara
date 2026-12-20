@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coach Compat: In-Memory State & Computation Helpers
-"""In-memory state stores, recommendation scoring, insight generation,
-and closed-form statistics helpers.
+"""Coach state and recommendation scoring.
+
+In-memory state stores, recommendation scoring, insight generation, and closed-form
+statistics helpers.
 
 Every store is keyed by the signed-in account. The v2 and v3 session records have
 different shapes (v3 carries the EVS score the fingerprint is computed from), so they

@@ -104,20 +104,25 @@ def _clamp_duration(duration_s: float, name: str = "duration_s") -> float:
 
 
 class MetricsRegistry:
-    """Own the service-health metrics on a private registry, or no-op without the SDK.
-
-    Parameters
-    ----------
-    registry:
-        A Prometheus ``CollectorRegistry`` to register into. Defaults to a fresh
-        private registry. Ignored when ``prometheus-client`` is absent.
-    max_routes:
-        Maximum distinct route/endpoint templates tracked individually before
-        folding extra labels into :data:`ROUTE_OVERFLOW_LABEL`.
-    """
+    """Own the service-health metrics on a private registry, or no-op without the SDK."""
 
     def __init__(self, registry: Any = None, *, max_routes: int = MAX_TRACKED_ROUTES) -> None:
-        """Initialise the metrics registry or degrade to a no-op without the SDK."""
+        """Initialise the metrics registry or degrade to a no-op without the SDK.
+
+        Parameters
+        ----------
+        registry : Any
+            A Prometheus ``CollectorRegistry`` to register into. Defaults to a fresh
+            private registry. Ignored when ``prometheus-client`` is absent.
+        max_routes : int
+            Maximum distinct route/endpoint templates tracked individually before
+            folding extra labels into :data:`ROUTE_OVERFLOW_LABEL`.
+
+        Raises
+        ------
+        ValueError
+            The configured route capacity is less than one.
+        """
         if _require_int(max_routes, "max_routes") < 1:
             raise ValueError("max_routes must be >= 1")
         self.enabled = HAS_PROMETHEUS
@@ -227,16 +232,21 @@ class MetricsRegistry:
 
         Parameters
         ----------
-        method:
+        method : str
             Request method as received. A method outside :data:`HTTP_METHODS`, including
             a lower-case spelling, is recorded as :data:`METHOD_OTHER_LABEL`, so arbitrary
             client method tokens cannot add series.
-        route:
+        route : str
             Matched route template (not the raw path) to bound cardinality.
-        status:
+        status : int
             HTTP status code.
-        duration_s:
+        duration_s : float
             Wall-clock duration of the request in seconds.
+
+        Raises
+        ------
+        ValueError
+            The status is outside the HTTP range from 100 to 599.
         """
         checked_status = _require_int(status, "status")
         if checked_status < 100 or checked_status > 599:

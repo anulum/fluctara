@@ -5,8 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Brain Coach
-"""Brain-coach conversational endpoints. Single responsibility:
-coach session lifecycle (start, message, debrief).
+"""Conversational coaching endpoints.
+
+Start sessions, exchange messages and generate debriefs.
 
 Previously bundled in `cgp.py`; split per SHARED_CONTEXT rule 10.
 Engine (`fluctara.intelligence.coach`) imports lazily inside
@@ -51,8 +52,10 @@ def erase_user_data(user_id: str) -> int:
 
 
 def _persisted_coach(db: Session = Depends(get_db)) -> PersistedCoach:
-    """Store-backed coach conversation lifecycle for this request (persistence
-    import deferred so importing this route does not pull in the DB layer)."""
+    """Load the conversation store lazily for this request.
+
+    Import persistence on demand to keep the database layer out of route imports.
+    """
     from fluctara.intelligence.coach_persistence import PersistedCoach
 
     return PersistedCoach(_get_coach(), db)
@@ -66,15 +69,21 @@ def _dose_store(db: Session = Depends(get_db)) -> DoseStore:
 
 
 class CoachStartRequest(BaseModel):
+    """Conversation style for a new coaching session."""
+
     style: str = "supportive"
 
 
 class CoachMessageRequest(BaseModel):
+    """Message text and biometric context for the coach."""
+
     text: str
     biometric_context: str = "HRV: Normal, EEG: Baseline"
 
 
 class DebriefRequest(BaseModel):
+    """Session measurements used to prepare a coaching debrief."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     evs_avg: float
     evs_peak: float
@@ -128,6 +137,7 @@ def coach_message(
 async def coach_debrief(
     session_id: str, req: DebriefRequest, user_id: str = Depends(get_current_user_id)
 ) -> Any:
+    """Generate a debrief from the supplied session measurements."""
     # No owner gate: the debrief is computed purely from the caller's own request
     # metrics and echoes back the path session_id — it reads no stored session
     # state, so there is nothing another tenant's session could expose here.

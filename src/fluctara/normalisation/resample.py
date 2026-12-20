@@ -31,16 +31,16 @@ def resample_to(
 
     Parameters
     ----------
-    signal:
+    signal : npt.NDArray[np.floating[Any]]
         One channel's samples.
-    source_rate:
+    source_rate : float
         The signal's current sampling rate in hertz.
-    target_rate:
+    target_rate : float
         The desired rate in hertz.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         The resampled signal; the same array (as ``float64``) when the rates match.
 
     Raises

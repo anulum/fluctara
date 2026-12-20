@@ -412,11 +412,11 @@ def loopback_exact_setup_ref(
 
     Parameters
     ----------
-    output_device_label:
+    output_device_label : str
         Human-readable label of the tested headphones or output route.
-    sample_rate_hz:
+    sample_rate_hz : int
         AudioContext or host sample rate in hertz.
-    probe_kind:
+    probe_kind : str
         Probe waveform family (``"golay_pair_2048"`` or ``"mls_2047"``).
 
     Returns
@@ -424,7 +424,6 @@ def loopback_exact_setup_ref(
     str
         Canonical lowercase ``Identifier`` matching Rust ``loopback_exact_setup_ref``.
     """
-
     trimmed = output_device_label.strip()
     preimage = f"{trimmed}\0{sample_rate_hz}\0{probe_kind}".encode()
     digest16 = hashlib.sha256(preimage).hexdigest()[:16]

@@ -21,7 +21,6 @@ def normalize_fields(
     fields: Iterable[ProfileFieldInput], purpose_id: str, now: datetime
 ) -> tuple[ProfileField, ...]:
     """Validate and normalize one bounded set of profile-field updates."""
-
     normalized: list[ProfileField] = []
     for field in fields:
         policy = executable_field(field.field_id, purpose_id)

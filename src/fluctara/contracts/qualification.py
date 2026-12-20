@@ -121,7 +121,6 @@ class DetachedSignature(FrozenModel):
     @model_validator(mode="after")
     def verify_signature(self) -> Self:
         """Reject malformed keys and signatures that do not authenticate the digest."""
-
         try:
             public_key = base64.b64decode(self.public_key_b64, validate=True)
             signature = base64.b64decode(self.signature_b64, validate=True)
@@ -155,7 +154,6 @@ class QualificationTarget(FrozenModel):
     @classmethod
     def unique_sorted(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Make tuple identity deterministic and reject duplicate members."""
-
         if tuple(sorted(set(values))) != values:
             raise ValueError("target identifier tuples must be unique and ascending")
         return values
@@ -163,7 +161,6 @@ class QualificationTarget(FrozenModel):
     @model_validator(mode="after")
     def require_signal_or_output(self) -> Self:
         """Require the tuple to qualify at least one measure or actuator."""
-
         if not self.measure_ids and not self.actuator_ids:
             raise ValueError("qualification target needs a measure or actuator")
         return self
@@ -209,7 +206,6 @@ class QualificationEvidence(FrozenModel):
     @model_validator(mode="after")
     def validate_evidence_semantics(self) -> Self:
         """Enforce adverse, corrective, expiry and signature invariants."""
-
         if self.expires_at is not None and self.expires_at <= self.observed_at:
             raise ValueError("evidence expires_at must follow observed_at")
         if self.signature is not None and self.signature.signed_sha256 != self.artifact_sha256:
@@ -337,7 +333,6 @@ class QualificationClaim(FrozenModel):
 
     def verify_hash(self) -> bool:
         """Return whether the stored digest authenticates the canonical claim."""
-
         return self.claim_sha256 == qualification_claim_digest(
             qualification_id=self.qualification_id,
             version=self.version,
@@ -385,7 +380,6 @@ def _json_bytes(value: object) -> bytes:
 
 def qualification_target_digest(target: QualificationTarget) -> str:
     """Return the canonical SHA-256 identity of an exact target tuple."""
-
     return hashlib.sha256(_json_bytes(target.model_dump(mode="json"))).hexdigest()
 
 
@@ -403,7 +397,6 @@ def qualification_claim_digest(
     previous_claim_sha256: str | None,
 ) -> str:
     """Hash every immutable claim field except the digest itself."""
-
     payload = {
         "schema": QUALIFICATION_CLAIM_SCHEMA_V1,
         "qualification_id": qualification_id,
@@ -422,7 +415,6 @@ def qualification_claim_digest(
 
 def canonical_qualification_json(claim: QualificationClaim) -> str:
     """Serialize one verified claim in deterministic wire form."""
-
     if not claim.verify_hash():
         raise ValueError("qualification claim digest mismatch")
     return json.dumps(

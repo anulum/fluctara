@@ -68,20 +68,20 @@ class RgbSequenceScreening:
 
     Attributes
     ----------
-    min_luminance
+    min_luminance : float
         Smallest per-pixel Rec.709 relative luminance observed across all frames.
-    max_luminance
+    max_luminance : float
         Largest per-pixel Rec.709 relative luminance observed across all frames.
-    max_luminance_swing
+    max_luminance_swing : float
         Absolute per-pixel luminance range ``max_luminance - min_luminance``.
-    max_frame_mean_swing
+    max_frame_mean_swing : float
         Range of frame-mean Rec.709 luminance across the sequence.
-    max_red_ratio
+    max_red_ratio : float
         Largest linear saturated-red ratio ``R / (R + G + B)`` observed.
-    max_red_transition
+    max_red_transition : float
         Largest ITU-R BT.1702-3 §2.2 saturated-red transition metric observed
         between consecutive frames when either state reaches ``>= 0.80`` red ratio.
-    concerns
+    concerns : tuple[str, ...]
         Reasons the frame sequence violated constant-luminance or red-flash bounds.
     """
 
@@ -106,7 +106,7 @@ def srgb_to_linear(
 
     Parameters
     ----------
-    srgb
+    srgb : NDArray[np.floating[Any]] | Sequence[float] | float
         Normalised sRGB scalar, sequence, or array in ``[0, 1]``.
 
     Returns
@@ -129,7 +129,7 @@ def linear_to_srgb(
 
     Parameters
     ----------
-    linear
+    linear : NDArray[np.floating[Any]] | Sequence[float] | float
         Linear-light scalar, sequence, or array in ``[0, 1]``.
 
     Returns
@@ -153,13 +153,18 @@ def relative_luminance_bt709(
 
     Parameters
     ----------
-    linear_rgb
+    linear_rgb : NDArray[np.floating[Any]] | Sequence[float]
         Linear-light RGB vector or array whose final dimension has length 3.
 
     Returns
     -------
     NDArray[np.float64]
         Relative luminance values in ``[0, 1]``.
+
+    Raises
+    ------
+    ValueError
+        The final axis does not contain three colour channels.
     """
     arr = np.asarray(linear_rgb, dtype=np.float64)
     if arr.shape[-1:] != (3,):
@@ -176,13 +181,18 @@ def saturated_red_ratio(
 
     Parameters
     ----------
-    linear_rgb
+    linear_rgb : NDArray[np.floating[Any]] | Sequence[float]
         Linear-light RGB vector or array whose final dimension has length 3.
 
     Returns
     -------
     NDArray[np.float64]
         Red ratio in ``[0, 1]`` (``0.0`` where ``R + G + B <= 1e-12``).
+
+    Raises
+    ------
+    ValueError
+        The final axis does not contain three colour channels.
     """
     arr = np.asarray(linear_rgb, dtype=np.float64)
     if arr.shape[-1:] != (3,):
@@ -208,17 +218,22 @@ def project_isoluminant_linear(
 
     Parameters
     ----------
-    srgb_unit
+    srgb_unit : Sequence[float]
         Three-element normalised sRGB sequence ``(r, g, b)`` in ``[0, 1]``.
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     tuple[float, float, float]
         Projected linear-light RGB triple ``(R, G, B)`` in ``[0, 1]^3``.
+
+    Raises
+    ------
+    ValueError
+        The colour does not contain three finite components.
     """
     if len(srgb_unit) != 3 or not all(np.isfinite(channel) for channel in srgb_unit):
         raise ValueError("srgb_unit must contain three finite channels")
@@ -266,17 +281,22 @@ def project_isoluminant_srgb(
 
     Parameters
     ----------
-    rgb_u8
+    rgb_u8 : tuple[int, int, int]
         8-bit sRGB triple ``(R, G, B)`` in ``0..255``.
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     tuple[int, int, int]
         Quantised 8-bit sRGB triple ``(R, G, B)``.
+
+    Raises
+    ------
+    ValueError
+        The input does not contain three colour channels.
     """
     if len(rgb_u8) != 3:
         raise ValueError("rgb_u8 must contain three channels")
@@ -303,17 +323,22 @@ def isoluminant_palette_linear(
 
     Parameters
     ----------
-    scheme
+    scheme : str
         Palette identifier from :data:`fluctara.cymatics.catalogue.PALETTES`.
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     tuple[tuple[float, float, float], ...]
         Two or more linear-light stops, each at exact luminance ``target_y``.
+
+    Raises
+    ------
+    ValueError
+        The colour scheme is unknown.
     """
     from fluctara.cymatics.catalogue import PALETTES
     from fluctara.cymatics.studies import ColourScheme
@@ -352,19 +377,24 @@ def render_isoluminant_field_srgb(
 
     Parameters
     ----------
-    field_unit
+    field_unit : NDArray[np.floating[Any]]
         2-D scalar array in ``[0, 1]``.
-    scheme
+    scheme : str
         Cymatic palette name.
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     NDArray[np.uint8]
         ``(H, W, 3)`` 8-bit sRGB image.
+
+    Raises
+    ------
+    ValueError
+        The field is not a two-dimensional scalar array.
     """
     scalar = np.clip(np.asarray(field_unit, dtype=np.float64), 0.0, 1.0)
     if scalar.ndim != 2:
@@ -391,16 +421,21 @@ def screen_rgb_frames_itu_bt1702(
 
     Parameters
     ----------
-    frames_u8
+    frames_u8 : Sequence[NDArray[np.uint8]] | NDArray[np.uint8]
         Sequence of ``(H, W, 3)`` ``uint8`` frames or a ``(T, H, W, 3)`` array
         containing at least two frames.
-    max_luminance_swing
+    max_luminance_swing : float
         Maximum allowed ``max(Y) - min(Y)`` across all pixels and frames.
 
     Returns
     -------
     RgbSequenceScreening
         Measured luminance bounds, saturated-red ratios, and any concerns.
+
+    Raises
+    ------
+    ValueError
+        The input lacks two or more frames in the required RGB layout.
     """
     stack = np.asarray(frames_u8, dtype=np.float64)
     if stack.ndim != 4 or stack.shape[0] < 2 or stack.shape[-1] != 3:
@@ -528,17 +563,17 @@ class CvdPaletteScreening:
 
     Attributes
     ----------
-    deficiency
+    deficiency : CvdDeficiency
         Target colour-vision deficiency profile screened against.
-    endpoint_delta_e
+    endpoint_delta_e : float
         CIELAB ΔE76 separation between the simulated first and last LUT stops.
-    midpoint_min_delta_e
+    midpoint_min_delta_e : float
         Smallest CIELAB ΔE76 distance from the simulated midpoint to either endpoint.
-    max_luminance_swing
+    max_luminance_swing : float
         Maximum Rec.709 relative luminance excursion across all 8-bit LUT entries.
-    max_red_ratio
+    max_red_ratio : float
         Largest linear saturated-red ratio ``R / (R + G + B)`` across all LUT entries.
-    concerns
+    concerns : tuple[str, ...]
         Reasons the palette failed CVD legibility or ITU-R BT.1702-3 isoluminance bounds.
     """
 
@@ -563,15 +598,20 @@ def simulate_cvd_linear_rgb(
 
     Parameters
     ----------
-    linear_rgb
+    linear_rgb : NDArray[np.floating[Any]] | Sequence[float]
         Linear-light RGB vector or array whose final dimension has length 3.
-    deficiency
+    deficiency : CvdDeficiency | str
         Target dichromacy (``"protanopia"``, ``"deuteranopia"``, or ``"tritanopia"``).
 
     Returns
     -------
     NDArray[np.float64]
         Simulated linear-light sRGB array clipped to ``[0, 1]`` with the same shape.
+
+    Raises
+    ------
+    ValueError
+        The colour array or requested vision model is invalid.
     """
     arr = np.asarray(linear_rgb, dtype=np.float64)
     if arr.shape[-1:] != (3,):
@@ -608,13 +648,18 @@ def linear_rgb_to_cielab(
 
     Parameters
     ----------
-    linear_rgb
+    linear_rgb : NDArray[np.floating[Any]] | Sequence[float]
         Linear-light RGB vector or array whose trailing dimension has length 3.
 
     Returns
     -------
     NDArray[np.float64]
         CIELAB coordinates with the same shape as ``linear_rgb``.
+
+    Raises
+    ------
+    ValueError
+        The final axis does not contain three colour channels.
     """
     arr = np.asarray(linear_rgb, dtype=np.float64)
     if arr.shape[-1:] != (3,):
@@ -639,9 +684,9 @@ def cielab_delta_e76(
 
     Parameters
     ----------
-    linear_rgb_a
+    linear_rgb_a : Sequence[float] | NDArray[np.floating[Any]]
         First linear-light RGB triple in ``[0, 1]^3``.
-    linear_rgb_b
+    linear_rgb_b : Sequence[float] | NDArray[np.floating[Any]]
         Second linear-light RGB triple in ``[0, 1]^3``.
 
     Returns
@@ -668,11 +713,11 @@ def cvd_isoluminant_palette_linear(
 
     Parameters
     ----------
-    deficiency
+    deficiency : CvdDeficiency | str
         Target colour-vision deficiency (``protanopia``, ``deuteranopia``, ``tritanopia``).
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
@@ -702,19 +747,24 @@ def cvd_isoluminant_lut_u8(
 
     Parameters
     ----------
-    deficiency
+    deficiency : CvdDeficiency | str
         Target colour-vision deficiency profile.
-    size
+    size : int
         Number of LUT entries (minimum 2, default 256).
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     NDArray[np.uint8]
         ``(size, 3)`` 8-bit sRGB lookup table.
+
+    Raises
+    ------
+    ValueError
+        The lookup table size is outside the range from 2 to 4096.
     """
     if size < 2 or size > 4096:
         raise ValueError("size must be in 2..=4096")
@@ -743,19 +793,24 @@ def render_cvd_isoluminant_field_srgb(
 
     Parameters
     ----------
-    field_unit
+    field_unit : NDArray[np.floating[Any]]
         2-D scalar array in ``[0, 1]``.
-    deficiency
+    deficiency : CvdDeficiency | str
         Target colour-vision deficiency profile.
-    target_y
+    target_y : float
         Target Rec.709 relative luminance in ``(0, 1)``.
-    max_red_ratio
+    max_red_ratio : float
         Upper bound on linear ``R / (R + G + B)`` in ``(1/3, 0.80]``.
 
     Returns
     -------
     NDArray[np.uint8]
         ``(H, W, 3)`` 8-bit sRGB image.
+
+    Raises
+    ------
+    ValueError
+        The field is not a two-dimensional scalar array.
     """
     scalar = np.clip(np.asarray(field_unit, dtype=np.float64), 0.0, 1.0)
     if scalar.ndim != 2:
@@ -785,21 +840,26 @@ def screen_cvd_palette_isoluminant(
 
     Parameters
     ----------
-    stops_linear
+    stops_linear : Sequence[Sequence[float]]
         Two or more linear-light RGB stops in ``[0, 1]^3``.
-    deficiency
+    deficiency : CvdDeficiency | str
         Target colour-vision deficiency profile.
-    min_endpoint_delta_e
+    min_endpoint_delta_e : float
         Minimum required CIELAB ΔE76 contrast between simulated endpoints.
-    max_luminance_swing
+    max_luminance_swing : float
         Maximum allowed Rec.709 luminance swing across 256 quantised LUT entries.
-    max_red_ratio
+    max_red_ratio : float
         Maximum allowed linear saturated-red ratio ``R / (R + G + B)``.
 
     Returns
     -------
     CvdPaletteScreening
         Measured perceptual contrast, luminance swing, red ratio, and any concerns.
+
+    Raises
+    ------
+    ValueError
+        The palette does not contain enough colour stops.
     """
     if len(stops_linear) < 2:
         raise ValueError("stops_linear must contain at least two linear-light stops")

@@ -176,13 +176,11 @@ _BY_ID = {policy.id: policy for policy in _POLICIES}
 
 def context_policies() -> dict[str, ContextFieldPolicy]:
     """Return the closed, executable context-field policy map."""
-
     return dict(_BY_ID)
 
 
 def context_policy(field_id: str) -> ContextFieldPolicy:
     """Resolve one field or reject absent context authority."""
-
     try:
         return _BY_ID[field_id]
     except KeyError as exc:
@@ -195,7 +193,6 @@ def validate_versions(schema_version: str, notice_version: str) -> None:
     A context event can hold fields of several purposes, so it carries the version of the
     registry as a whole, which changes whenever any purpose's notice does.
     """
-
     if schema_version != CONTEXT_SCHEMA_VERSION:
         raise ValueError("context schema version is stale")
     if notice_version != PURPOSE_REGISTRY_VERSION:
@@ -204,7 +201,6 @@ def validate_versions(schema_version: str, notice_version: str) -> None:
 
 def required_purposes(field_ids: set[str]) -> tuple[str, ...]:
     """Return sorted processing purposes required by the selected fields."""
-
     purposes = {context_policy(field_id).purpose_id for field_id in field_ids}
     if not purposes <= PURPOSES.keys():
         raise RuntimeError("context policy references an unknown purpose")
@@ -213,7 +209,6 @@ def required_purposes(field_ids: set[str]) -> tuple[str, ...]:
 
 def validate_value(policy: ContextFieldPolicy, value: Any) -> None:
     """Validate one value against its minimised non-narrative wire shape."""
-
     if policy.value_kind == "enum":
         if not isinstance(value, str) or value not in policy.allowed_values:
             raise ValueError("context value is outside its allowlist")

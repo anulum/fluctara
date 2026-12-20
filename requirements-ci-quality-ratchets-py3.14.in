@@ -8,3 +8,4 @@
 griffe==2.4.1
 import-linter==2.17
 interrogate==1.7.0
+pydoclint==0.12.0

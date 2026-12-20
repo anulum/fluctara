@@ -5,7 +5,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Device Orchestrator
-"""Central device orchestrator — routes device data to its listeners, an attached EVS
+"""Device data routing to listeners and attached engines.
+
+Central device orchestrator — routes device data to its listeners, an attached EVS
 engine and an attached closed-loop coordinator.
 
 EEG band powers and RR intervals are analysed where they are consumed: the closed-loop
@@ -90,9 +92,9 @@ class DeviceOrchestrator:
 
         Parameters
         ----------
-        catalog:
+        catalog : Mapping[DeviceType, DeviceInfo] | None
             The device catalogue to connect from; ``None`` is the product catalogue.
-        biometric_consent_checker:
+        biometric_consent_checker : Callable[[str], bool] | None
             Optional predicate ``(owner) -> bool`` verifying an active
             ``PUR-BIOMETRIC`` grant before physical biometric channels are ingested
             or retained.
@@ -400,7 +402,6 @@ class DeviceOrchestrator:
 
     def disconnect_physical(self, owner: str) -> int:
         """Disconnect every physical device owned by one account."""
-
         with self._lock:
             device_ids = [
                 device_id
@@ -507,6 +508,20 @@ class DeviceOrchestrator:
         and ``PUR-BIOMETRIC`` admission for every sensor frame on a physical
         connection (regardless of channel naming or client-supplied
         ``frame.source.simulated``) before storing or fanning out the sample.
+
+        Parameters
+        ----------
+        device_id : str
+            Device that supplied the incoming frame.
+        frame : SignalFrame
+            Incoming device measurements for this acquisition step.
+        owner : str | None
+            Account whose records may be accessed.
+
+        Returns
+        -------
+        dict[str, Any]
+            Ingestion result for the supplied signal frame.
 
         Raises
         ------

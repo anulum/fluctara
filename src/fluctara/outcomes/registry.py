@@ -52,6 +52,7 @@ class OutcomeRegistry:
         *,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Configure the database session and clock for outcome revisions."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 

@@ -95,12 +95,30 @@ class HealthDataStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record a consent to import from ``source`` for the named observation types.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        source : str
+            Origin of the supplied record.
+        scope : Iterable[str]
+            Uses authorised by the consent grant.
+        note : str
+            Additional context supplied with consent.
+
+        Returns
+        -------
+        dict[str, Any]
+            Persisted consent grant for the selected scope.
+
         Raises
         ------
-        ConsentRefused
-            If the source or the scope is not acceptable.
         ConsentLimitReached
             If the account already holds the maximum number of consent records.
+
+        Notes
+        -----
+        ``ConsentRefused`` — If the source or the scope is not acceptable.
         """
         source_name = normalise_source(source)
         types = normalise_scope(scope)
@@ -149,12 +167,33 @@ class HealthDataStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record one observation the account holder entered themselves.
 
-        Raises
-        ------
-        ObservationRefused
-            If the observation does not satisfy the rules of its type.
-        ObservationLimitReached
-            If the account already holds the maximum number of observations.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        type_id : str
+            Kind of self-reported observation.
+        started_at : str
+            Start of the observation interval.
+        value : float | None
+            Input value to validate or record.
+        ended_at : str | None
+            Time at which the observation interval ended.
+        note : str
+            Additional context supplied with consent.
+
+        Returns
+        -------
+        dict[str, Any]
+            Recorded observation and its provenance.
+
+        Notes
+        -----
+        ``ObservationRefused`` — If the observation does not satisfy the rules of its
+        type.
+
+        ``ObservationLimitReached`` — If the account already holds the maximum number of
+        observations.
         """
         return self._record(
             user_id,
@@ -184,14 +223,44 @@ class HealthDataStore(PersistentEngineMixin):
         A record the source already sent is recognised by its dedupe key and the stored
         observation is returned unchanged, so a resynchronisation adds nothing.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        type_id : str
+            Kind of self-reported observation.
+        source : str
+            Origin of the supplied record.
+        source_record_id : str
+            Identifier assigned by the originating system.
+        started_at : str
+            Start of the observation interval.
+        value : float | None
+            Input value to validate or record.
+        ended_at : str | None
+            Time at which the observation interval ended.
+        provenance : Provenance
+            Origin and acquisition context of the imported observation.
+        note : str
+            Additional context supplied with consent.
+
+        Returns
+        -------
+        dict[str, Any]
+            Imported measurement with its source identity.
+
         Raises
         ------
         ConsentMissing
             If no active consent of the account covers this source and type.
-        ObservationRefused
-            If the observation does not satisfy the rules of its type.
-        ObservationLimitReached
-            If the account already holds the maximum number of observations.
+
+        Notes
+        -----
+        ``ObservationRefused`` — If the observation does not satisfy the rules of its
+        type.
+
+        ``ObservationLimitReached`` — If the account already holds the maximum number of
+        observations.
         """
         source_name = normalise_source(source)
         consent = find_consent(self.list_consents(user_id), source_name, type_id)

@@ -6,3 +6,4 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Collaboration
 # Fluctara Engine — collaboration package
+"""Namespace for collaborative sessions."""

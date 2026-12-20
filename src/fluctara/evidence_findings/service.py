@@ -47,6 +47,7 @@ class EvidenceFindingService:
         *,
         minimum_distinct_subjects: int,
     ) -> None:
+        """Connect the finding ledger to the graph used to verify provenance."""
         if not 5 <= minimum_distinct_subjects <= 100:
             raise ValueError("minimum distinct subjects must be between 5 and 100")
         self._store = store

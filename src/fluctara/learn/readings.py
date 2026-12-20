@@ -91,7 +91,7 @@ class Reading:
 
 
 def _themes(entry: Entry, count: int) -> str:
-    """The first ``count`` (at least two) keywords of an entry, lower-case, joined for prose."""
+    """Join the first ``count`` keywords (at least two) in lower case for prose."""
     words = [word.lower() for word in entry.keywords[:count]]
     return ", ".join(words[:-1]) + f" and {words[-1]}"
 

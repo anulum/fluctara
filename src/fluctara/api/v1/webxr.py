@@ -136,6 +136,16 @@ async def get_xr_mapping(req: XRMappingRequest) -> Any:
 
     The compiled engine computes the nodes; there is no Python floor.
 
+    Parameters
+    ----------
+    req : XRMappingRequest
+        Mapping options supplied by the XR client.
+
+    Returns
+    -------
+    Any
+        Spatial coordinates for the requested immersive layout.
+
     Raises
     ------
     HTTPException

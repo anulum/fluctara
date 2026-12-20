@@ -70,7 +70,7 @@ def _phase(
     energy: str,
     activities: str,
 ) -> Entry:
-    """A lunar phase entry for sector ``index`` (0 = new moon)."""
+    """Return a lunar phase entry for sector ``index`` (0 = new moon)."""
     centre = index * PHASE_WIDTH_DEG
     return Entry(
         topic=Topic.LUNAR_PHASE,

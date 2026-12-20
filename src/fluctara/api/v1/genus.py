@@ -65,7 +65,6 @@ TrailVersion = Literal["A", "B"]
 
 def _require_cognitive_choice(user_id: str) -> None:
     """Refuse a result unless ``PUR-COGNITIVE`` allows collecting it (403 otherwise)."""
-
     require_processing_allowed(
         user_id, COGNITIVE_PURPOSE, ProcessingAction.COLLECT, get_rights_store()
     )
@@ -78,7 +77,6 @@ def _keep(
     score: Callable[[CognitiveBattery], TestResult],
 ) -> TestResult:
     """Check the choice, score against the stored history and keep the result."""
-
     _require_cognitive_choice(user_id)
     return record_cognitive_result(db, user_id, phase, score, _require_cognitive_choice)
 
@@ -215,8 +213,7 @@ _Scorer = Callable[[CognitiveBattery, str, CognitiveAssessmentRequest], TestResu
 
 
 def _inputs(req: CognitiveAssessmentRequest, names: tuple[str, ...]) -> list[Any]:
-    """The request's values of ``names``, in order."""
-
+    """Return the request's values of ``names``, in order."""
     return [getattr(req, name) for name in names]
 
 
@@ -283,7 +280,6 @@ def _assess(
     phase: AssessmentPhase, req: CognitiveAssessmentRequest, user_id: str, db: Session
 ) -> dict[str, Any]:
     """Score ``req.test_type`` from its inputs; refuse missing or invalid counts with 422."""
-
     missing = [name for name in ASSESSMENT_INPUTS[req.test_type] if getattr(req, name) is None]
     if missing:
         raise HTTPException(422, f"{req.test_type.value} needs {', '.join(missing)} to be scored")
@@ -304,14 +300,12 @@ def _assess(
 @router.get("/protocol")
 def get_protocol() -> dict[str, Any]:
     """Return a detached copy of the static GENUS 40 Hz protocol descriptor."""
-
     return deepcopy(GENUS_PROTOCOL)
 
 
 @router.get("/tests")
 def list_tests() -> Any:
     """List the cognitive-battery test types the protocol scores."""
-
     return {"tests": [t.value for t in TestType]}
 
 
@@ -322,7 +316,6 @@ def pre_assessment(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score and keep the caller's pre-stimulation result of the requested test."""
-
     return _assess("pre", req, user_id, db)
 
 
@@ -333,7 +326,6 @@ def post_assessment(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score and keep the caller's post-stimulation result of the requested test."""
-
     return _assess("post", req, user_id, db)
 
 
@@ -343,7 +335,6 @@ def get_results(
     db: Session = Depends(get_db),
 ) -> Any:
     """Return the caller's stored cognitive results, oldest first, with their phase."""
-
     return [
         {key: value for key, value in item.items() if key != "sequence"}
         for item in CognitiveResultStore(db).results(user_id)
@@ -357,7 +348,6 @@ def score_face_name(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score the face-name associative memory test, and keep the result."""
-
     correct = req.correct if req.correct is not None else 0
     total = req.total if req.total is not None else 8
     if correct > total:
@@ -372,7 +362,6 @@ def score_trail_making(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score trail making (version A or B) from completion time, and keep the result."""
-
     time_s = float(req.time_s) if req.time_s is not None else 0.0
     errors = req.errors if req.errors is not None else 0
     version = req.version if req.version is not None else "A"
@@ -388,7 +377,6 @@ def score_verbal_fluency(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score the verbal-fluency test from the word count and duration, and keep the result."""
-
     word_count = req.word_count if req.word_count is not None else 0
     duration_s = float(req.duration_s) if req.duration_s is not None else 60.0
     return _keep(
@@ -403,7 +391,6 @@ def score_stroop(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score the Stroop test from congruent and incongruent times, and keep the result."""
-
     congruent = float(req.congruent_time_s) if req.congruent_time_s is not None else 0.0
     incongruent = float(req.incongruent_time_s) if req.incongruent_time_s is not None else 0.0
     errors = req.errors if req.errors is not None else 0
@@ -419,7 +406,6 @@ def score_n_back(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score the N-back working-memory task by d-prime sensitivity, and keep the result."""
-
     hits = req.hits if req.hits is not None else 0
     misses = req.misses if req.misses is not None else 0
     false_alarms = req.false_alarms if req.false_alarms is not None else 0
@@ -442,7 +428,6 @@ def score_clock_drawing(
     db: Session = Depends(get_db),
 ) -> Any:
     """Score the clock-drawing test on the Shulman 6-point criteria, and keep the result."""
-
     return _keep(
         db,
         user_id,

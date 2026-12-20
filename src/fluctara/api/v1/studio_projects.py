@@ -67,9 +67,9 @@ def create_project(request: CreateStudioProject, user_id: UserId, db: Database) 
     request : CreateStudioProject
         Validated content and account-scoped idempotency key. Reusing a key with
         different content is a conflict; an exact replay returns the original revision.
-    user_id : str
+    user_id : UserId
         Account identifier supplied by authentication, not the request body.
-    db : Session
+    db : Database
         Request-scoped database session whose transaction the store owns.
 
     Returns
@@ -77,11 +77,10 @@ def create_project(request: CreateStudioProject, user_id: UserId, db: Database) 
     StudioRevision
         Encrypted-at-rest project's decoded revision and content digest (HTTP 201).
 
-    Raises
-    ------
-    HTTPException
-        409 for changed operation identity, 422 for invalid generator settings,
-        or 503 when writes or encrypted storage are unavailable.
+    Notes
+    -----
+    ``HTTPException`` — 409 for changed operation identity, 422 for invalid
+    generator settings, or 503 when writes or encrypted storage are unavailable.
     """
     return _run(lambda: StudioStore(db, writes_enabled=_writes_enabled()).create(user_id, request))
 
@@ -95,9 +94,9 @@ def import_project(request: ImportStudioProject, user_id: UserId, db: Database) 
     request : ImportStudioProject
         Verified portable content and an account-scoped operation key. The same
         content with a fresh key deliberately creates a separate project.
-    user_id : str
+    user_id : UserId
         Authenticated destination owner; source references convey no source rights.
-    db : Session
+    db : Database
         Request-scoped session; the create operation owns commit and rollback.
 
     Returns
@@ -105,11 +104,11 @@ def import_project(request: ImportStudioProject, user_id: UserId, db: Database) 
     StudioRevision
         Imported project's initial revision, or the original exact replay (HTTP 201).
 
-    Raises
-    ------
-    HTTPException
-        409 for conflicting replay, 422 for invalid generator settings, or 503
-        for disabled writes or unavailable storage. Envelope validation precedes entry.
+    Notes
+    -----
+    ``HTTPException`` — 409 for conflicting replay, 422 for invalid generator
+    settings, or 503 for disabled writes or unavailable storage. Envelope validation
+    precedes entry.
     """
     create = CreateStudioProject(
         idempotency_key=request.idempotency_key, content=request.portable.content()
@@ -128,25 +127,27 @@ def list_projects(
 
     Parameters
     ----------
-    user_id : str
+    user_id : UserId
         Authenticated owner used for both results and cursor lookup.
-    db : Session
+    db : Database
         Request-scoped read session.
-    limit : int, default=50
+    limit : Annotated[int, Query(ge=1, le=100)]
         Maximum entries, between 1 and 100 inclusive.
-    before : str or None, default=None
+        Defaults to ``50``.
+    before : Annotated[str | None, Query(pattern='^studio-[0-9a-f]{32}$')]
         Exclusive project-root cursor. Creation time and project ID determine
         descending order; changing a title does not move the boundary.
+        Defaults to ``None``.
 
     Returns
     -------
-    tuple of StudioRevision
+    tuple[StudioRevision, ...]
         Current heads for undeleted projects. Reads remain available with writes disabled.
 
-    Raises
-    ------
-    HTTPException
-        404 for an absent or foreign cursor, or 503 for unavailable encrypted storage.
+    Notes
+    -----
+    ``HTTPException`` — 404 for an absent or foreign cursor, or 503 for unavailable
+    encrypted storage.
     """
     return _run(lambda: StudioStore(db).list(user_id, limit=limit, before=before))
 
@@ -164,22 +165,23 @@ def read_project(
     ----------
     project_id : str
         Project identifier within the authenticated account.
-    user_id : str
+    user_id : UserId
         Authenticated owner; foreign and missing projects are indistinguishable.
-    db : Session
+    db : Database
         Request-scoped read session.
-    revision : int or None, default=None
+    revision : Annotated[int | None, Query(ge=1)]
         Positive immutable revision number; None selects the current head.
+        Defaults to ``None``.
 
     Returns
     -------
     StudioRevision
         Decoded retained settings and digest, without rendering admission.
 
-    Raises
-    ------
-    HTTPException
-        404 for missing, foreign or deleted content, or 503 when decryption is unavailable.
+    Notes
+    -----
+    ``HTTPException`` — 404 for missing, foreign or deleted content, or 503 when
+    decryption is unavailable.
     """
     return _run(lambda: StudioStore(db).get(user_id, project_id, revision=revision))
 
@@ -197,9 +199,9 @@ def revise_project(
     request : ReviseStudioProject
         Content, expected head and account-scoped operation key. An exact replay
         returns its original revision even when the project has subsequently advanced.
-    user_id : str
+    user_id : UserId
         Authenticated owner.
-    db : Session
+    db : Database
         Request-scoped session; the store owns the atomic head update and commit.
 
     Returns
@@ -207,11 +209,11 @@ def revise_project(
     StudioRevision
         Newly committed revision or the previously committed exact replay.
 
-    Raises
-    ------
-    HTTPException
-        404 for unavailable project, 409 for head or replay conflicts, 422 for
-        invalid generator settings, or 503 for disabled writes or unavailable storage.
+    Notes
+    -----
+    ``HTTPException`` — 404 for unavailable project, 409 for head or replay
+    conflicts, 422 for invalid generator settings, or 503 for disabled writes or
+    unavailable storage.
     """
     return _run(
         lambda: StudioStore(db, writes_enabled=_writes_enabled()).revise(
@@ -230,11 +232,11 @@ def export_project(
     ----------
     project_id : str
         Project identifier within the account.
-    user_id : str
+    user_id : UserId
         Authenticated owner.
-    db : Session
+    db : Database
         Request-scoped read session.
-    revision : int
+    revision : Annotated[int, Query(ge=1)]
         Required positive revision number; the current head is not an implicit default.
 
     Returns
@@ -242,10 +244,10 @@ def export_project(
     PortableStudioDocument
         Exact canonical UTF-8 JSON text and its SHA-256, without account authority.
 
-    Raises
-    ------
-    HTTPException
-        404 for unavailable content or 503 when retained content cannot be decrypted.
+    Notes
+    -----
+    ``HTTPException`` — 404 for unavailable content or 503 when retained content
+    cannot be decrypted.
     """
     retained = _run(lambda: StudioStore(db).get(user_id, project_id, revision=revision))
     return portable_studio_document(retained.content)
@@ -264,9 +266,9 @@ def delete_project(
     request : DeleteStudioProject
         Expected head and deletion key. Only the same head/key combination replays
         a completed deletion; another operation cannot resurrect the project.
-    user_id : str
+    user_id : UserId
         Authenticated owner.
-    db : Session
+    db : Database
         Request-scoped session; deletion owns its atomic commit and rollback.
 
     Returns
@@ -275,11 +277,11 @@ def delete_project(
         Project ID and deleted head revision. Non-content tombstones remain;
         this acknowledgement does not attest physical disk or backup erasure.
 
-    Raises
-    ------
-    HTTPException
-        404 for a missing or foreign root, 409 for head/key conflict, or 503 when
-        writes are disabled. Deleting ciphertext does not require its encryption key.
+    Notes
+    -----
+    ``HTTPException`` — 404 for a missing or foreign root, 409 for head/key
+    conflict, or 503 when writes are disabled. Deleting ciphertext does not require
+    its encryption key.
     """
     return _run(
         lambda: delete_studio_project(

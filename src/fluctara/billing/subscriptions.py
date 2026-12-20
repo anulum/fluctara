@@ -177,6 +177,11 @@ class SubscriptionBilling:
     def __init__(self, *, subscription_cache_ttl_s: float = SUBSCRIPTION_CACHE_TTL_S) -> None:
         """Open the billing store and read the provider configuration.
 
+        Parameters
+        ----------
+        subscription_cache_ttl_s : float
+            Lifetime of a cached subscription in seconds.
+
         Raises
         ------
         ValueError
@@ -329,7 +334,9 @@ class SubscriptionBilling:
             Premium or Pro; Free needs no checkout and Enterprise is individually agreed.
         interval : str
             ``monthly`` or ``yearly`` billing interval.
-        success_url, cancel_url : str
+        success_url : str
+            Redirect destinations, or empty strings for provider defaults.
+        cancel_url : str
             Redirect destinations, or empty strings for provider defaults.
 
         Returns
@@ -406,16 +413,20 @@ class SubscriptionBilling:
         ----------
         session_id : str
             Persisted checkout identifier.
-        owner : str or None
+        owner : str | None
             Required account owner for customer calls; None for internal calls.
-        stripe_subscription_id, stripe_customer_id : str or None
+        stripe_subscription_id : str | None
+            Provider ids from a verified Stripe ``checkout.session.completed`` event. When a
+            provider state for the subscription was recorded earlier, it applies at once, so
+            a subscription Stripe already ended does not start active.
+        stripe_customer_id : str | None
             Provider ids from a verified Stripe ``checkout.session.completed`` event. When a
             provider state for the subscription was recorded earlier, it applies at once, so
             a subscription Stripe already ended does not start active.
 
         Returns
         -------
-        Subscription or None
+        Subscription | None
             Subscription as stored after completion, or None when missing, already
             completed or not owned by the requested account. Invoice creation is atomic.
 
@@ -490,10 +501,20 @@ class SubscriptionBilling:
         an entry the provider error propagates: nothing is granted that Polar did not
         confirm.
 
-        Raises
-        ------
-        BillingProviderError
-            Polar fails and no cached subscription is still within its paid period.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Current provider subscription, or ``None`` when unavailable.
+
+        Notes
+        -----
+        ``BillingProviderError`` — Polar fails and no cached subscription is still
+        within its paid period.
         """
         if self.provider == "polar":
             polar_subscription = self._polar_subscription(user_id)
@@ -605,7 +626,7 @@ class SubscriptionBilling:
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             Subscription-shaped grant, or None when missing or expired.
         """
         from fluctara.platform.user_store_provider import get_user_store
@@ -738,7 +759,7 @@ class SubscriptionBilling:
         ----------
         event_type : str
             Stripe event type.
-        data : dict
+        data : dict[str, Any]
             The event's ``data.object``.
         event_id : str
             Stripe event id (``evt_…``), kept with the applied state.
@@ -748,7 +769,7 @@ class SubscriptionBilling:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             ``action`` and ``ok``; subscription events also report ``transition`` —
             ``ended``, ``scheduled``, ``resumed`` or None — the Stripe subscription id, and the
             cancellation, end and observation times that key their notices.

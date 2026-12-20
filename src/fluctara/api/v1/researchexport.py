@@ -83,6 +83,16 @@ class ExportPayload(BaseModel):
 def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
     """Validate the export body, refusing with a sentence that names the field.
 
+    Parameters
+    ----------
+    payload : dict[str, Any]
+        Export request fields to validate.
+
+    Returns
+    -------
+    ExportPayload
+        Validated fields for the export operation.
+
     Raises
     ------
     ValueError

@@ -282,7 +282,6 @@ class BuildRecipe(FrozenModel):
     @model_validator(mode="after")
     def deterministic_members(self) -> Self:
         """Require stable unique ordering for recipe members."""
-
         if tuple(sorted(self.seeds, key=lambda item: item.seed_id)) != self.seeds:
             raise ValueError("seeds must be unique and ascending by seed_id")
         if len({item.seed_id for item in self.seeds}) != len(self.seeds):
@@ -316,13 +315,11 @@ class ClaimStateReference(FrozenModel):
     @classmethod
     def aware_expiry(cls, value: datetime | None) -> datetime | None:
         """Normalize an optional claim expiry."""
-
         return None if value is None else _aware(value, "expires_at")
 
     @model_validator(mode="after")
     def validate_claim_authority(self) -> Self:
         """Require a complete lifecycle receipt for product-facing claims."""
-
         receipt = (
             self.claim_lifecycle_revision,
             self.claim_lifecycle_sha256,
@@ -353,14 +350,12 @@ class QualificationStateReference(FrozenModel):
     @classmethod
     def aware_expiry(cls, value: datetime | None) -> datetime | None:
         """Normalize an optional qualification expiry."""
-
         return None if value is None else _aware(value, "expires_at")
 
     @field_validator("limitations")
     @classmethod
     def ordered_limitations(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require deterministic non-empty limitation text."""
-
         cleaned = tuple(value.strip() for value in values)
         if any(not value or len(value) > 512 for value in cleaned):
             raise ValueError("limitations must contain 1 to 512 characters")
@@ -381,14 +376,12 @@ class RightsReference(FrozenModel):
     @classmethod
     def ordered_territories(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require deterministic territory ordering."""
-
         return _sorted_unique(values, "territories")
 
     @field_validator("expires_at")
     @classmethod
     def aware_expiry(cls, value: datetime | None) -> datetime | None:
         """Normalize an optional rights expiry."""
-
         return None if value is None else _aware(value, "expires_at")
 
 
@@ -404,7 +397,6 @@ class SafetyEvidenceReference(FrozenModel):
     @classmethod
     def ordered_rules(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require deterministic rule ordering."""
-
         return _sorted_unique(values, "rule_ids")
 
 
@@ -460,14 +452,12 @@ class ProgrammeBuildAsset(FrozenModel):
     @classmethod
     def safe_filename(cls, value: str) -> str:
         """Reject absolute, ambiguous and traversing artifact paths."""
-
         return _safe_filename(value)
 
     @field_validator("source_asset_ids", "rights_ids", "publication_targets", "channel_order")
     @classmethod
     def ordered_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Require stable unique ordering where order has no media semantics."""
-
         name = getattr(info, "field_name", "values")
         if name == "channel_order":
             if len(values) != len(set(values)):
@@ -478,7 +468,6 @@ class ProgrammeBuildAsset(FrozenModel):
     @model_validator(mode="after")
     def media_semantics(self) -> Self:
         """Enforce audio, video, YouTube, cymatics and photosafety boundaries."""
-
         if self.role in _AUDIO_ROLES:
             if None in (
                 self.codec,
@@ -584,7 +573,6 @@ class ProgrammePassportV1(FrozenModel):
     @classmethod
     def ordered_limitations(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require deterministic bounded limitation text."""
-
         cleaned = tuple(value.strip() for value in values)
         if any(not value or len(value) > 512 for value in cleaned):
             raise ValueError("limitations must contain 1 to 512 characters")
@@ -593,7 +581,6 @@ class ProgrammePassportV1(FrozenModel):
     @model_validator(mode="after")
     def verify_passport(self) -> Self:
         """Verify digest, source mode and every internal asset reference."""
-
         if self.lifecycle is ProgrammeLifecycleSnapshot.SUPERSEDED:
             if self.supersedes_passport_sha256 is None:
                 raise ValueError("superseded passport requires exact predecessor linkage")
@@ -666,7 +653,6 @@ class BuildOutput(FrozenModel):
     @classmethod
     def safe_filename(cls, value: str) -> str:
         """Reject unsafe output paths."""
-
         return _safe_filename(value)
 
 
@@ -687,13 +673,11 @@ class ReproducibilityReceipt(FrozenModel):
     @classmethod
     def ordered_sources(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require deterministic retained-source ordering."""
-
         return _sorted_unique(values, "retained_source_ids")
 
     @model_validator(mode="after")
     def verify_receipt(self) -> Self:
         """Verify mode semantics and the receipt digest."""
-
         if self.mode is ReproducibilityMode.DETERMINISTIC_REBUILD:
             if (
                 self.confirmation_inventory_sha256 is None
@@ -721,7 +705,6 @@ class ReleaseEvidenceReference(FrozenModel):
     @classmethod
     def safe_filename(cls, value: str) -> str:
         """Reject unsafe release-evidence paths."""
-
         return _safe_filename(value)
 
 
@@ -736,7 +719,6 @@ class BuildGateResult(FrozenModel):
     @model_validator(mode="after")
     def proof_matches_status(self) -> Self:
         """Require proof for pass/N-A and a reason for non-passing results."""
-
         if self.status in {BuildGateStatus.PASS, BuildGateStatus.NOT_APPLICABLE_WITH_PROOF}:
             if self.evidence_sha256 is None or self.reason_code is not None:
                 raise ValueError("passing and not-applicable gates require evidence only")
@@ -810,7 +792,6 @@ class ProgrammePassportPublicV1(FrozenModel):
     @model_validator(mode="after")
     def verify_projection(self) -> Self:
         """Verify the projection digest."""
-
         if self.public_projection_sha256 != public_projection_digest(self):
             raise ValueError("public projection digest mismatch")
         return self
@@ -841,13 +822,11 @@ class ProgrammeBuildManifestV1(FrozenModel):
     @classmethod
     def aware_built_at(cls, value: datetime) -> datetime:
         """Normalize the explicit build timestamp."""
-
         return _aware(value, "built_at")
 
     @model_validator(mode="after")
     def verify_manifest(self) -> Self:
         """Verify complete output, release, gate, projection and digest linkage."""
-
         passport_assets = {item.asset_id: item for item in self.passport.assets}
         if tuple(sorted(self.outputs, key=lambda item: item.asset_id)) != self.outputs:
             raise ValueError("outputs must be unique and ascending by asset_id")
@@ -908,7 +887,6 @@ class ProgrammeBuildManifestV1(FrozenModel):
 
 def programme_passport_digest(value: ProgrammePassportV1 | Mapping[str, Any]) -> str:
     """Return the canonical passport-body SHA-256 without auth wrappers."""
-
     payload = (
         value.model_dump(mode="json", by_alias=True)
         if isinstance(value, BaseModel)
@@ -932,7 +910,6 @@ def programme_passport_digest(value: ProgrammePassportV1 | Mapping[str, Any]) ->
 
 def reproducibility_receipt_digest(value: ReproducibilityReceipt | Mapping[str, Any]) -> str:
     """Return the canonical reproducibility-receipt body SHA-256."""
-
     payload = (
         value.model_dump(mode="json", by_alias=True)
         if isinstance(value, BaseModel)
@@ -945,7 +922,6 @@ def reproducibility_receipt_digest(value: ReproducibilityReceipt | Mapping[str, 
 
 def public_projection_digest(value: ProgrammePassportPublicV1 | Mapping[str, Any]) -> str:
     """Return the canonical public-projection body SHA-256."""
-
     payload = (
         value.model_dump(mode="json", by_alias=True)
         if isinstance(value, BaseModel)
@@ -958,7 +934,6 @@ def public_projection_digest(value: ProgrammePassportPublicV1 | Mapping[str, Any
 
 def programme_build_manifest_digest(value: ProgrammeBuildManifestV1 | Mapping[str, Any]) -> str:
     """Return the canonical completed-manifest SHA-256 without auth wrappers."""
-
     payload = (
         value.model_dump(mode="json", by_alias=True)
         if isinstance(value, BaseModel)
@@ -971,7 +946,6 @@ def programme_build_manifest_digest(value: ProgrammeBuildManifestV1 | Mapping[st
 
 def seal_programme_passport(body: Mapping[str, Any]) -> ProgrammePassportV1:
     """Validate and content-address an unsigned programme passport body."""
-
     payload = dict(body)
     payload.pop("passport_sha256", None)
     payload.setdefault("schema", PROGRAMME_PASSPORT_SCHEMA_V1)
@@ -982,7 +956,6 @@ def seal_programme_passport(body: Mapping[str, Any]) -> ProgrammePassportV1:
 
 def seal_reproducibility_receipt(body: Mapping[str, Any]) -> ReproducibilityReceipt:
     """Validate and content-address one reproducibility observation."""
-
     payload = dict(body)
     payload.pop("receipt_sha256", None)
     payload.setdefault("schema", REPRODUCIBILITY_RECEIPT_SCHEMA_V1)
@@ -992,7 +965,6 @@ def seal_reproducibility_receipt(body: Mapping[str, Any]) -> ReproducibilityRece
 
 def project_public_passport(passport: ProgrammePassportV1) -> ProgrammePassportPublicV1:
     """Derive the minimal public-safe projection from a verified passport."""
-
     public_assets = tuple(
         PublicProgrammeAsset(
             asset_id=item.asset_id,
@@ -1049,7 +1021,6 @@ def project_public_passport(passport: ProgrammePassportV1) -> ProgrammePassportP
 
 def seal_programme_build_manifest(body: Mapping[str, Any]) -> ProgrammeBuildManifestV1:
     """Validate and content-address one completed unsigned build manifest."""
-
     payload = dict(body)
     payload.pop("build_manifest_sha256", None)
     payload.setdefault("schema", PROGRAMME_BUILD_MANIFEST_SCHEMA_V1)
@@ -1062,7 +1033,6 @@ def seal_programme_build_manifest(body: Mapping[str, Any]) -> ProgrammeBuildMani
 
 def canonical_programme_build_json(value: BaseModel) -> str:
     """Serialize one verified programme-build contract deterministically."""
-
     return _canonical(value)
 
 

@@ -38,6 +38,16 @@ class SessionGoal(StrEnum):
 def known_device_type(value: str) -> str:
     """Return ``value`` when it names a catalogue device type.
 
+    Parameters
+    ----------
+    value : str
+        Input value to validate or record.
+
+    Returns
+    -------
+    str
+        Recognised device type.
+
     Raises
     ------
     ValueError

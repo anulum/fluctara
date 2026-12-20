@@ -274,17 +274,29 @@ class UserStore:
             Account email address (normalised before insertion).
         display_name : str
             Human-readable display name.
-        user_id : str | None, optional
+        user_id : str | None
             Pre-allocated opaque user handle from a passkey signup ceremony.
-        email_verified : bool, optional
+            Optional.
+        email_verified : bool
             Whether the address starts verified (defaults to ``False``).
-        preferences : dict[str, Any] | None, optional
+            Optional.
+        preferences : dict[str, Any] | None
             Initial JSON preferences payload, if any.
+            Optional.
+        tenant_profile : str | None
+            Tenant details associated with passkey enrolment.
 
         Returns
         -------
         User
             Newly persisted account record with ``has_password=False``.
+
+        Raises
+        ------
+        Exception
+            The user creation transaction failed.
+        ValueError
+            The identifier or registration details are invalid.
         """
         from fluctara.platform.email_change_records import email_is_reserved
 
@@ -497,6 +509,11 @@ class UserStore:
         -------
         User | None
             Updated account record, or ``None`` if ``user_id`` does not exist.
+
+        Raises
+        ------
+        Exception
+            The security epoch rotation failed.
         """
         conn = self._get_conn()
         ensure_passkey_schema(conn)
@@ -645,6 +662,11 @@ class UserStore:
         -------
         int
             Updated security epoch (``0`` if the account does not exist).
+
+        Raises
+        ------
+        Exception
+            The security epoch update failed.
         """
         conn = self._get_conn()
         ensure_passkey_schema(conn)

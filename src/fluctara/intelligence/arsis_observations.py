@@ -28,10 +28,12 @@ class ScoreSource(StrEnum):
 
     Attributes
     ----------
-    USER_RATING : str
+    USER_RATING
         Subjective caller rating; value user_rating.
-    SESSION_EVS : str
+        Type: str.
+    SESSION_EVS
         Supplied completion EVS reward with session reference; value session_evs.
+        Type: str.
     """
 
     USER_RATING = "user_rating"

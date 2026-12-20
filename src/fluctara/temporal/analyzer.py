@@ -11,7 +11,8 @@ Consolidates Babylon temporal system (macro-scale forecasting, historical
 event correlation) and temporal pattern intelligence (signal-level FFT,
 cross-correlation, template matching).
 
-Rust path: py_detect_cycles, py_detect_trend, py_cross_correlate, py_welch_psd."""
+Rust path: py_detect_cycles, py_detect_trend, py_cross_correlate, py_welch_psd.
+"""
 
 from __future__ import annotations
 

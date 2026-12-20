@@ -28,7 +28,7 @@ class ORMImmersiveSceneStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        db : Session or None
+        db : Session | None
             SQLAlchemy session for the shared store. Writes commit through this session.
         """
         self._init_persistent(db)
@@ -44,12 +44,12 @@ class ORMImmersiveSceneStore(PersistentEngineMixin):
             Display name of the scene.
         scene_type : str
             Caller-defined category, defaulting to visual.
-        config : dict or None
+        config : dict[str, Any] | None
             Scene settings. Use JSON-compatible values for database round trips.
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Scene ID, name, category, settings and creation timestamp.
         """
         sid = uuid.uuid4().hex[:16]
@@ -87,7 +87,7 @@ class ORMImmersiveSceneStore(PersistentEngineMixin):
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Active session with a generated ID, both references and the UTC start time.
         """
         sid = uuid.uuid4().hex[:16]

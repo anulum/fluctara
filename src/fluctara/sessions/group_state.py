@@ -400,7 +400,7 @@ class GroupRoom:
     intensity: float = DEFAULT_INTENSITY
 
     def has_member(self, user_id: str) -> bool:
-        """True if the user hosts the room or has joined as a participant.
+        """Check whether the user hosts the room or has joined as a participant.
 
         Membership is the read/lifecycle authorisation boundary for the REST
         group-room routes: the host — who holds the room even before taking a

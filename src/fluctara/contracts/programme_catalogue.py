@@ -103,7 +103,6 @@ def _ordered_unique(values: tuple[str, ...], field_name: str) -> tuple[str, ...]
 
 def canonical_programme_json(value: object) -> str:
     """Serialize one catalogue value deterministically."""
-
     payload = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
     return json.dumps(
         payload,
@@ -124,7 +123,6 @@ def _json_default(value: object) -> object:
 
 def programme_catalogue_digest(value: object) -> str:
     """Return the SHA-256 digest of a canonical catalogue value."""
-
     return hashlib.sha256(canonical_programme_json(value).encode()).hexdigest()
 
 
@@ -140,7 +138,6 @@ class ProgrammeCreate(FrozenModel):
     @classmethod
     def clean_title(cls, value: str) -> str:
         """Normalize and bound the stable programme title."""
-
         return _clean_text(value, "title", maximum=256)
 
 
@@ -158,7 +155,6 @@ class Programme(FrozenModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalize programme timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -179,27 +175,23 @@ class ProgrammeVersionCreate(FrozenModel):
     @classmethod
     def clean_name(cls, value: str) -> str:
         """Normalize and bound the immutable version name."""
-
         return _clean_text(value, "name", maximum=256)
 
     @field_validator("description")
     @classmethod
     def clean_description(cls, value: str) -> str:
         """Normalize and bound the immutable version description."""
-
         return _clean_text(value, "description", maximum=4096)
 
     @field_validator("locales", "compatibility")
     @classmethod
     def sorted_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Require deterministic unique locale and compatibility tuples."""
-
         return _ordered_unique(values, getattr(info, "field_name", "values"))
 
     @model_validator(mode="after")
     def cannot_supersede_self(self) -> Self:
         """Reject self-referential version ancestry."""
-
         if self.supersedes_version == self.version:
             raise ValueError("a programme version cannot supersede itself")
         return self
@@ -227,7 +219,6 @@ class ProgrammeVersion(FrozenModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalize version content and lifecycle timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -244,13 +235,11 @@ class ProgrammeVersionTransition(FrozenModel):
     @classmethod
     def clean_reason(cls, value: str) -> str:
         """Normalize and bound the lifecycle transition reason."""
-
         return _clean_text(value, "reason", maximum=512)
 
     @model_validator(mode="after")
     def supersession_reference_matches_target(self) -> Self:
         """Bind replacement identity exclusively to supersession transitions."""
-
         if self.target is ProgrammeLifecycle.SUPERSEDED:
             if self.superseded_by_version is None:
                 raise ValueError("superseded transition requires superseded_by_version")
@@ -276,7 +265,6 @@ class ProgrammeAssetCreate(FrozenModel):
     @model_validator(mode="after")
     def enforce_technical_metadata(self) -> Self:
         """Keep source-master and encoded-variant metadata distinct."""
-
         if self.role is AssetRole.ENCODED_VARIANT and self.codec is None:
             raise ValueError("encoded variants require codec metadata")
         if self.role is AssetRole.SOURCE_MASTER and self.codec is not None:
@@ -302,7 +290,6 @@ class ProgrammeAsset(FrozenModel):
     @classmethod
     def aware_created_at(cls, value: datetime) -> datetime:
         """Normalize asset creation time to UTC."""
-
         return _aware(value, "created_at")
 
 
@@ -337,7 +324,6 @@ class ProgrammeSku(FrozenModel):
     @classmethod
     def aware_created_at(cls, value: datetime) -> datetime:
         """Normalize local SKU creation time to UTC."""
-
         return _aware(value, "created_at")
 
 
@@ -361,7 +347,6 @@ class ProgrammeCollectionCreate(FrozenModel):
     @classmethod
     def clean_title(cls, value: str) -> str:
         """Normalize and bound the stable collection title."""
-
         return _clean_text(value, "title", maximum=256)
 
 
@@ -378,7 +363,6 @@ class CollectionMembersReplace(FrozenModel):
         cls, values: tuple[CollectionMember, ...]
     ) -> tuple[CollectionMember, ...]:
         """Require consecutive positions and unique exact-version members."""
-
         positions = tuple(member.position for member in values)
         if positions != tuple(range(1, len(values) + 1)):
             raise ValueError("collection positions must be consecutive from one")
@@ -404,7 +388,6 @@ class ProgrammeCollection(FrozenModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalize collection timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -427,7 +410,6 @@ class ProgrammeAuditEvent(FrozenModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Normalize audit event time to UTC."""
-
         return _aware(value, "occurred_at")
 
 

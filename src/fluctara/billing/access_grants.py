@@ -35,13 +35,13 @@ class GrantedAccess:
 
     Attributes
     ----------
-    email:
+    email : str
         Normalised address the grant is bound to.
-    tier:
+    tier : str
         Tier name the grant confers.
-    reason:
+    reason : str
         Why the grant exists, for the audit record.
-    expires_at:
+    expires_at : str | None
         ISO-8601 expiry, or None when the grant does not expire.
     """
 
@@ -61,7 +61,7 @@ def normalise_email(value: object) -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         The trimmed lower-case address, or None when it is not a usable string.
     """
     if not isinstance(value, str):
@@ -80,7 +80,7 @@ def split_email_list(raw: str) -> list[str]:
 
     Returns
     -------
-    list of str
+    list[str]
         Normalised addresses, with unusable entries dropped.
     """
     emails: list[str] = []
@@ -102,12 +102,13 @@ def load_configured_grants(environ: dict[str, str] | None = None) -> dict[str, G
 
     Parameters
     ----------
-    environ : dict of str to str, optional
+    environ : dict[str, str] | None
         Environment to read; defaults to the process environment.
+        Optional.
 
     Returns
     -------
-    dict
+    dict[str, GrantedAccess]
         Grants keyed by normalised email address.
     """
     source = os.environ if environ is None else environ
@@ -167,13 +168,18 @@ def grant_from_record(record: dict[str, Any]) -> GrantedAccess:
 
     Parameters
     ----------
-    record : dict
+    record : dict[str, Any]
         Stored grant row.
 
     Returns
     -------
     GrantedAccess
         The grant the row describes.
+
+    Raises
+    ------
+    ValueError
+        The grant expiry has an unexpected type.
     """
     expires_at = record.get("expires_at")
     if expires_at is not None and not isinstance(expires_at, str):
@@ -194,7 +200,7 @@ def grant_is_expired(expires_at: str | None) -> bool:
 
     Parameters
     ----------
-    expires_at : str or None
+    expires_at : str | None
         ISO-8601 expiry, or None for a grant that does not expire.
 
     Returns

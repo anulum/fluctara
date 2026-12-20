@@ -419,7 +419,6 @@ def _digest_json(value: Any) -> str:
     soundscape passport once held private copies of it under the same format
     name; they agreed until one did not.
     """
-
     return canonical_digest(value)
 
 
@@ -695,15 +694,15 @@ def observe_codec_survival(reference: FloatArray, decoded: FloatArray) -> dict[s
 
     Parameters
     ----------
-    reference:
+    reference : FloatArray
         Frame-major exact PCM the codec was given.
-    decoded:
+    decoded : FloatArray
         Frame-major PCM recovered from the codec, already delay-aligned to
         ``reference`` and of identical shape.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Channel count, frames compared, per-channel correlation, signal-to-noise
         ratio in dB, the largest absolute sample error, and whether the channels
         look swapped. The correlation and SNR are quantised so the observation

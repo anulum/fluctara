@@ -10,6 +10,8 @@
     "bash tools/run_rust_validation.sh coverage $RUNNER_TEMP/fluctara-rust-validation": "Instruments the native Rust workspace on a branch-coverage nightly and checks measured line and branch floors.",
     "bash tools/run_rust_validation.sh kani $RUNNER_TEMP/fluctara-rust-validation": "Runs the symbolic native DSP proof in the versioned Kani verifier.",
     "cargo kani setup --use-local-bundle $bundle": "Initializes the verified Kani bundle in the scheduled runner's isolated installation directory.",
+    "python tools/check_docstrings.py": "Checks public documentation and NumPy signatures with the separately locked pydoclint executable.",
+    "pytest -q tools/qualification/test_check_docstrings.py": "Exercises the installed documentation tools on valid and intentionally inconsistent modules in the quality environment.",
     "bash tools/run_dependency_review.sh python $RUNNER_TEMP/fluctara-dependency-review": "Writes scheduled Python review reports with the separately locked Deptry and Vulture tools. Findings are assessed outside the required gate.",
     "bash tools/run_dependency_review.sh rust $RUNNER_TEMP/fluctara-dependency-review": "Writes the scheduled Rust dependency report with the pinned Cargo Machete binary. Findings are assessed outside the required gate.",
     "fluctara-rs: cargo mutants --in-place --cargo-arg=--locked --package fluctara-closedloop --file crates/fluctara-closedloop/src/safety_supervisor/mod.rs --output safety-mutants --timeout 60": "Repeatedly builds and tests the scoped Rust physiological safety supervisor mutants in the disposable qualification checkout.",

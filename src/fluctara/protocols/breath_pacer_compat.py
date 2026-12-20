@@ -211,7 +211,7 @@ def _mean(values: list[float]) -> float:
 
 
 def _scored(window: deque[float]) -> float | None:
-    """Rounded coherence of a window of at least ten beats spanning 25 s, else ``None``."""
+    """Return rounded coherence of a window of at least ten beats spanning 25 s, else ``None``."""
     if len(window) < 10:
         return None
     coherence = window_coherence(window)
@@ -589,16 +589,16 @@ class BreathPacerCompatibilityService:
         }
 
     def fully_measured_optimum(self, test_id: str, caller: str) -> float | None:
-        """The optimum of a completed sweep in which every tested rate was measured.
+        """Return the optimum of a completed sweep in which every tested rate was measured.
 
         A sweep that measured only some rates still stores its optimum as before, but
         it is not a measured resonance sweep for the calibration passport.
 
         Parameters
         ----------
-        test_id:
+        test_id : str
             Resonance test identifier.
-        caller:
+        caller : str
             Authenticated account; another account's test answers ``None``.
 
         Returns
@@ -629,9 +629,7 @@ class BreathPacerCompatibilityService:
     def _ensure_resonance_loaded(
         self, user_id: str | None, store: BreathResonanceStore | None
     ) -> None:
-        """Hydrate one user's learned resonance frequency from the store into the
-        in-memory cache on first use (e.g. after a restart), leaving an
-        already-cached value untouched."""
+        """Load the user's saved resonance frequency on the first cache miss."""
         if store is None or not user_id or user_id in self._user_resonance_frequencies:
             return
         stored = store.get(user_id)
@@ -656,13 +654,13 @@ class BreathPacerCompatibilityService:
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account the frequency belongs to.
-        frequency:
+        frequency : float
             Resonance frequency in hertz.
-        store:
+        store : BreathResonanceStore | None
             Durable store; ``None`` keeps it in this process only.
-        source:
+        source : ResonanceSource
             ``user_entered`` for an explicit setting, ``measured_hrv_sweep`` for a sweep's optimum.
         """
         clamped = max(RESONANCE_FREQ_MIN, min(RESONANCE_FREQ_MAX, frequency))
@@ -894,8 +892,10 @@ class BreathPacerCompatibilityService:
         }
 
     def _analyse_resonance_results(self, test: ResonanceTest) -> float | None:
-        """The tested frequency with the highest mean coherence, or ``None`` when no
-        frequency measured any: an unmeasured sweep has no optimum to report or store."""
+        """Return the frequency with the highest measured mean coherence.
+
+        Return ``None`` when no frequency produced a measurement.
+        """
         averages = {
             frequency: _mean(scores)
             for frequency, scores in test.coherence_by_frequency.items()

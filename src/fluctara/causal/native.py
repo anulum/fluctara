@@ -55,7 +55,6 @@ def kernel_backend() -> str:
     Set ``FLUCTARA_CAUSAL_KERNEL_BACKEND=python`` before process start to force
     the auditable reference implementation even when the extension is present.
     """
-
     return "rust_pyo3" if _HAS_RUST else "python_reference"
 
 
@@ -78,7 +77,6 @@ def bounded_probability(
     backend: KernelBackend = "auto",
 ) -> float:
     """Compute the frozen bounded intervention probability."""
-
     if _use_rust(backend):
         return _rust_probability(features, coefficients, baseline, strength, minimum, maximum)
     if not features or len(features) != len(coefficients):
@@ -107,7 +105,6 @@ def deterministic_draw(
     backend: KernelBackend = "auto",
 ) -> float:
     """Derive a counter-based uniform draw from immutable decision identity."""
-
     if _use_rust(backend):
         return _rust_draw(
             assignment_seed_sha256,
@@ -218,7 +215,6 @@ def wcls_constant_effect(
     backend: KernelBackend = "auto",
 ) -> KernelEstimate:
     """Estimate a constant marginal effect with stabilised WCLS and HAC error."""
-
     if _use_rust(backend):
         result = _rust_wcls(actions, propensities, outcomes, centring_probability, hac_lag)
         return KernelEstimate(*result)

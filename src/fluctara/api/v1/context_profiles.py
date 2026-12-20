@@ -66,7 +66,6 @@ CONTEXT_PROFILES_UNAVAILABLE = (
 
 def _raise_store_error(exc: ContextStoreError) -> NoReturn:
     """Translate domain failures into stable HTTP status codes."""
-
     if isinstance(exc, EncryptionKeyUnavailable):
         # Server setup, not caller input: log it and answer a fixed sentence.
         logger.warning("context profiles unavailable: %s", exc)
@@ -87,7 +86,6 @@ def _require_purposes(
     rights: RightsJobStore,
 ) -> None:
     """Apply the rights authority to every purpose represented by the event."""
-
     for purpose in purposes:
         require_processing_allowed(user_id, purpose, action, rights)
 
@@ -95,7 +93,6 @@ def _require_purposes(
 @router.get("/schema")
 def context_schema() -> dict[str, object]:
     """Return the value-free executable field, purpose, and TTL projection."""
-
     fields = [
         {
             "field_id": policy.id,
@@ -124,7 +121,6 @@ def append_context_event(
     rights: RightsStore,
 ) -> ContextEvent:
     """Append an encrypted event after every field-purpose gate passes."""
-
     try:
         purposes = required_purposes({field.field_id for field in request.fields})
     except ValueError as exc:
@@ -143,7 +139,6 @@ def list_context_events(
     rights: RightsStore,
 ) -> tuple[ContextEvent, ...]:
     """Return the owner's still-live encrypted-event history."""
-
     try:
         purposes = store.active_purposes(user_id)
         _require_purposes(user_id, purposes, ProcessingAction.USE, rights)
@@ -159,7 +154,6 @@ def context_snapshot(
     rights: RightsStore,
 ) -> ContextSnapshot:
     """Return live fields while making stale and missing inputs explicit."""
-
     try:
         purposes = store.active_purposes(user_id)
         _require_purposes(user_id, purposes, ProcessingAction.USE, rights)
@@ -176,7 +170,6 @@ def readiness_inputs(
     rights: RightsStore,
 ) -> ReadinessInputs:
     """Explain exact live inputs without an opaque readiness or health score."""
-
     try:
         purposes = store.active_purposes(user_id)
         _require_purposes(user_id, purposes, ProcessingAction.USE, rights)
@@ -188,5 +181,4 @@ def readiness_inputs(
 @router.delete("", response_model=ContextClearResult)
 def clear_context(user_id: UserId, store: ContextStore) -> ContextClearResult:
     """Let the authenticated owner delete all transient context immediately."""
-
     return store.clear(user_id)

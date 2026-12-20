@@ -38,13 +38,13 @@ def _strict_int(value: int, label: str) -> int:
 class CaptionCue:
     """One timed text or non-speech cue.
 
-    Parameters
+    Attributes
     ----------
-    start_s:
+    start_s : float
         Cue start in seconds from the first frame.
-    end_s:
+    end_s : float
         Cue end in seconds from the first frame.
-    text:
+    text : str
         Edited English caption text.
     """
 
@@ -118,7 +118,6 @@ class FilmProfile:
     @property
     def frame_count(self) -> int:
         """Return the exact number of progressive frames."""
-
         return int(round(self.duration_s * self.frame_rate))
 
 
@@ -344,7 +343,6 @@ def srt_timestamp(seconds: float) -> str:
 
 def captions_as_srt(profile: FilmProfile) -> str:
     """Return the edited UTF-8 SRT file for a film profile."""
-
     blocks = [
         f"{index}\n{srt_timestamp(cue.start_s)} --> {srt_timestamp(cue.end_s)}\n{cue.text}"
         for index, cue in enumerate(profile.captions, start=1)
@@ -354,7 +352,6 @@ def captions_as_srt(profile: FilmProfile) -> str:
 
 def captions_as_transcript(profile: FilmProfile) -> str:
     """Return a plain English transcript with status and timing."""
-
     lines = [
         profile.title,
         "=" * len(profile.title),

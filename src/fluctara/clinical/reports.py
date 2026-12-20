@@ -93,8 +93,9 @@ class ReportGenerator:
             The sessions to summarise.
         outcome_scores : dict[str, list[tuple[str, float]]]
             Dated scores per instrument (e.g. ``"PHQ-9"``), oldest first.
-        icd10_codes : list[str] or None, optional
+        icd10_codes : list[str] | None
             Diagnosis codes the clinician supplies; passed through unchanged.
+            Optional.
 
         Returns
         -------

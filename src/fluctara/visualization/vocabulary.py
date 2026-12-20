@@ -410,7 +410,6 @@ MODULATION_NAMES: tuple[str, ...] = tuple(item.name for item in MODULATIONS)
 
 def figure(name: str) -> Figure:
     """Return the figure of that name, or refuse a name nothing defines."""
-
     for candidate in FIGURES:
         if candidate.name == name:
             return candidate
@@ -419,7 +418,6 @@ def figure(name: str) -> Figure:
 
 def scheme(name: str) -> Scheme:
     """Return the colour scheme of that name, or refuse an undefined one."""
-
     for candidate in SCHEMES:
         if candidate.name == name:
             return candidate
@@ -428,7 +426,6 @@ def scheme(name: str) -> Scheme:
 
 def modulation(name: str) -> Modulation:
     """Return the brightness curve of that name, or refuse an undefined one."""
-
     for candidate in MODULATIONS:
         if candidate.name == name:
             return candidate
@@ -437,7 +434,6 @@ def modulation(name: str) -> Modulation:
 
 def deliverable_figures() -> tuple[Figure, ...]:
     """Return the figures that may appear in something a buyer receives."""
-
     return tuple(f for f in FIGURES if f.sale_state is SaleState.DELIVERABLE)
 
 
@@ -448,7 +444,6 @@ def consent_gated_figures() -> tuple[Figure, ...]:
     measurement, not an omission, so the set is expected to be non-empty and a
     figure moving into it is a finding rather than a regression.
     """
-
     return tuple(f for f in FIGURES if f.sale_state is SaleState.CONSENT_GATED)
 
 
@@ -459,7 +454,6 @@ def unclosed_implementations() -> tuple[str, ...]:
     names are produced by four pieces of code and a decision about cost should
     see the smaller number.
     """
-
     return tuple(
         dict.fromkeys(f.implementation for f in FIGURES if f.sale_state is SaleState.RENDER_GAP)
     )
@@ -467,11 +461,9 @@ def unclosed_implementations() -> tuple[str, ...]:
 
 def selectable_schemes() -> tuple[Scheme, ...]:
     """Return the schemes a visitor can choose directly."""
-
     return tuple(s for s in SCHEMES if s.selectable)
 
 
 def published_modulations() -> tuple[Modulation, ...]:
     """Return the curves the REST surface offers as choices."""
-
     return tuple(m for m in MODULATIONS if m.published)

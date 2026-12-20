@@ -103,7 +103,8 @@ class LoginGuard:
     def record_failure(self, email: str) -> int:
         """Register a failed attempt; lock the account if the threshold is hit.
 
-        Returns the lockout's Retry-After in seconds (0 if not yet locked)."""
+        Returns the lockout's Retry-After in seconds (0 if not yet locked).
+        """
         conn = self._conn()
         row = conn.execute(
             "SELECT failures, lockouts FROM login_attempts WHERE email = ?", (email,)

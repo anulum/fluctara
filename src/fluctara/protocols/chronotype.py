@@ -130,6 +130,16 @@ def circular_mean_hour(hours: list[float]) -> float:
     Clock hours wrap at midnight, so they are averaged as angles: 23:30 and 00:30 average to
     00:00, not 12:00 (Fisher, *Statistical Analysis of Circular Data*, 1993, §2.2).
 
+    Parameters
+    ----------
+    hours : list[float]
+        Clock hours to average on a 24-hour circle.
+
+    Returns
+    -------
+    float
+        Mean clock hour accounting for wraparound at midnight.
+
     Raises
     ------
     ValueError
@@ -160,10 +170,21 @@ def profile_from_sleep_logs(wake_times: list[float], sleep_times: list[float]) -
     Mid-sleeps are averaged on the clock circle (:func:`circular_mean_hour`), and the distance
     from the neutral 04:00 is taken the short way round the clock.
 
-    Raises
-    ------
-    ValueError
-        If there are no logs, or the mid-sleeps cancel out.
+    Parameters
+    ----------
+    wake_times : list[float]
+        Recorded wake times paired with sleep onset times.
+    sleep_times : list[float]
+        Recorded sleep onset times.
+
+    Returns
+    -------
+    ChronotypeProfile
+        Estimated chronotype from paired sleep and wake times.
+
+    Notes
+    -----
+    ``ValueError`` — If there are no logs, or the mid-sleeps cancel out.
     """
     mid_sleeps = []
     for w, s in zip(wake_times, sleep_times, strict=False):

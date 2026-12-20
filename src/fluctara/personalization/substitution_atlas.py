@@ -33,7 +33,6 @@ class SubstitutionAtlasError(ValueError):
 
 def _load_packaged_atlas(filename: str) -> AccessibilitySubstitutionAtlas:
     """Read, validate, and authenticate one packaged substitution atlas JSON file."""
-
     resource = files("fluctara.personalization").joinpath(filename)
     try:
         payload = resource.read_text(encoding="utf-8")
@@ -45,14 +44,12 @@ def _load_packaged_atlas(filename: str) -> AccessibilitySubstitutionAtlas:
 @lru_cache(maxsize=1)
 def load_accessibility_substitution_atlas() -> AccessibilitySubstitutionAtlas:
     """Load and authenticate the packaged v1 substitution atlas snapshot."""
-
     return _load_packaged_atlas("substitution_atlas_v1.json")
 
 
 @lru_cache(maxsize=1)
 def load_accessibility_substitution_atlas_v2() -> AccessibilitySubstitutionAtlas:
     """Load and authenticate the packaged v2 cross-modal substitution atlas snapshot."""
-
     return _load_packaged_atlas("substitution_atlas_v2.json")
 
 
@@ -62,7 +59,6 @@ def resolve_accessibility_substitution_recipe(
     at: datetime,
 ) -> AccessibilitySubstitutionRecipe:
     """Resolve one active recipe under current atlas and recipe moderation."""
-
     if at.tzinfo is None or at.utcoffset() is None:
         raise SubstitutionAtlasError("substitution_time_invalid", "resolution time lacks an offset")
     instant = at.astimezone(UTC)

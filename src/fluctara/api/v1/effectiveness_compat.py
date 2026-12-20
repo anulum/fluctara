@@ -210,6 +210,7 @@ class EffectivenessCompatibilityService:
     """Thread-safe in-process service for baselines, session scores and user trends."""
 
     def __init__(self) -> None:
+        """Initialise account baselines and session scores under a shared lock."""
         self._lock = RLock()
         self._user_baselines: dict[str, StoredBaseline] = {}
         # Keyed by (owner, session_id): session_id is client-supplied, so a flat

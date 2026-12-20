@@ -66,16 +66,19 @@ class ProtocolRunner:
 
         Parameters
         ----------
-        protocol_id:
+        protocol_id : str
             Catalogue identifier returned by :func:`list_protocols`. Defaults to
             ``"instant_calm"``.
 
         Raises
         ------
-        RuntimeError
-            If the compiled ``fluctara_engine`` extension is not installed.
         UnknownProtocolError
             If ``protocol_id`` is not present in the native protocol catalogue.
+
+        Notes
+        -----
+        ``RuntimeError`` — If the compiled ``fluctara_engine`` extension is not
+        installed.
         """
         _require_rust("ProtocolRunner")
         known = [str(protocol["id"]) for protocol in py_list_protocols()]
@@ -141,7 +144,7 @@ class ProtocolRunner:
 
         Parameters
         ----------
-        dt_s:
+        dt_s : float
             Caller-supplied elapsed delta in seconds. Ignored unless :attr:`state` is
             ``"running"``. The native runner expects a finite non-negative delta and
             performs no input validation or clamping; a negative delta moves timers
@@ -176,14 +179,14 @@ def list_protocols() -> list[_ProtocolSummary]:
 
     Returns
     -------
-    list of _ProtocolSummary
+    list[_ProtocolSummary]
         Catalogue entries with ``id``, ``name``, ``category``, ``phases`` and
         ``duration_s`` fields.
 
-    Raises
-    ------
-    RuntimeError
-        If the compiled ``fluctara_engine`` extension is not installed.
+    Notes
+    -----
+    ``RuntimeError`` — If the compiled ``fluctara_engine`` extension is not
+    installed.
     """
     _require_rust("list_protocols")
     return py_list_protocols()
@@ -194,16 +197,16 @@ def brainwave_bands() -> list[_BrainwaveBand]:
 
     Returns
     -------
-    list of _BrainwaveBand
+    list[_BrainwaveBand]
         Nominal band definitions with ``name``, ``lo_hz``, ``hi_hz`` and
         ``center_hz`` fields. Nominal ``"smr"`` spans ``12.0``–``15.0`` Hz and
         overlaps ``"alpha"``; see :func:`classify_frequency` for disjoint
         classification intervals.
 
-    Raises
-    ------
-    RuntimeError
-        If the compiled ``fluctara_engine`` extension is not installed.
+    Notes
+    -----
+    ``RuntimeError`` — If the compiled ``fluctara_engine`` extension is not
+    installed.
     """
     _require_rust("brainwave_bands")
     return py_brainwave_bands()
@@ -214,7 +217,7 @@ def classify_frequency(hz: float) -> str | None:
 
     Parameters
     ----------
-    hz:
+    hz : float
         Frequency in hertz. Classified intervals are ``[0.5, 4.0)`` ``"delta"``,
         ``[4.0, 8.0)`` ``"theta"``, ``[8.0, 13.0)`` ``"alpha"``, ``[13.0, 15.0)``
         ``"smr"``, ``[15.0, 30.0)`` ``"beta"`` and ``[30.0, 100.0]`` ``"gamma"``.
@@ -223,14 +226,14 @@ def classify_frequency(hz: float) -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         Lowercase band name, or ``None`` outside ``[0.5, 100.0]`` Hz (including
         ``NaN`` and either infinity).
 
-    Raises
-    ------
-    RuntimeError
-        If the compiled ``fluctara_engine`` extension is not installed.
+    Notes
+    -----
+    ``RuntimeError`` — If the compiled ``fluctara_engine`` extension is not
+    installed.
     """
     _require_rust("classify_frequency")
     return py_classify_frequency(hz)

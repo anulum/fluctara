@@ -59,6 +59,18 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
     Uses ``py_predict_linear`` from the Rust engine when available; falls back to the
     pure-Python weighted sum.
 
+    Parameters
+    ----------
+    prediction_type : str
+        Target to estimate from the supplied features.
+    features : dict[str, float]
+        Named measurements used as predictors.
+
+    Returns
+    -------
+    dict[str, Any]
+        Predicted outcome and associated model information.
+
     Raises
     ------
     UnknownScoreTypeError
@@ -90,6 +102,18 @@ def _predict(prediction_type: str, features: dict[str, float]) -> dict[str, Any]
 
 def _assess_risk(risk_type: str, indicators: dict[str, float]) -> dict[str, Any]:
     """Score one fixed-weight risk rule, with optional Rust acceleration.
+
+    Parameters
+    ----------
+    risk_type : str
+        Risk category to evaluate.
+    indicators : dict[str, float]
+        Named measurements used to estimate risk.
+
+    Returns
+    -------
+    dict[str, Any]
+        Risk estimate for the selected indicators.
 
     Raises
     ------

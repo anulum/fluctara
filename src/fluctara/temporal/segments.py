@@ -112,7 +112,7 @@ class TemporalSegmentStore(PersistentEngineMixin):
         self._init_persistent(db)
 
     def _channel_id(self, channel: str) -> str:
-        """The account-qualified id of one channel."""
+        """Return the account-qualified id of one channel."""
         return self._key + channel
 
     def store_segment(
@@ -131,11 +131,13 @@ class TemporalSegmentStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        channel:
+        channel : str
             Signal name the chunk belongs to.
-        seq:
+        seq : int
             Monotone per-channel segment number (embedded in the row id).
-        values, timestamps:
+        values : list[float]
+            The chunk — exactly the samples since the previous boundary.
+        timestamps : list[float]
             The chunk — exactly the samples since the previous boundary.
         """
         self._store(
@@ -306,6 +308,18 @@ class PersistedTemporalStream:
     def _state_for_ingest(self, channel: str, store: TemporalSegmentStore) -> _ChannelState:
         """One channel's state, made when new and within the bound.
 
+        Parameters
+        ----------
+        channel : str
+            Name of the channel receiving the next observation.
+        store : TemporalSegmentStore
+            Persistence service for the account's records.
+
+        Returns
+        -------
+        _ChannelState
+            Channel state ready to accept the observation.
+
         Raises
         ------
         TemporalChannelLimitError
@@ -330,12 +344,21 @@ class PersistedTemporalStream:
         concurrent request sees this batch's channels as taken and cannot make a later item
         of it exceed the bound.
 
+        Parameters
+        ----------
+        channels : set[str]
+            Distinct channels that must fit within the account limit together.
+        store : TemporalSegmentStore
+            Persistence service for the account's records.
+
         Raises
         ------
         TemporalChannelLimitError
             When the account's channels and the new ones together exceed the bound.
-        TemporalStreamRetiredError
-            When erasure has retired the stream.
+
+        Notes
+        -----
+        ``TemporalStreamRetiredError`` — When erasure has retired the stream.
         """
         self._refuse_if_retired()
         with self._states_lock:
@@ -366,7 +389,7 @@ class PersistedTemporalStream:
                 self._writers.wait()
 
     def channels(self, store: TemporalSegmentStore) -> list[str]:
-        """The account's channels: flushed ones first, then young ones, in first-use order."""
+        """List channels by first use within each group, flushed before young."""
         with self._states_lock:
             self._load_registry_locked(store)
             return list(self._states)
@@ -400,9 +423,11 @@ class PersistedTemporalStream:
             self._hydrate_locked(state, channel, store)
 
     def ensure_all_hydrated(self, store: TemporalSegmentStore) -> None:
-        """Hydrate every channel of the account — the all-channel read surfaces
-        (patterns / rhythms / optimal / forecast) enumerate the analyser's
-        buffers, which after a restart are empty until this replay."""
+        """Replay all stored channels into the account's analyser.
+
+        After a restart, pattern, rhythm, optimum and forecast queries need the
+        analyser buffers populated before they enumerate channels.
+        """
         for channel in self.channels(store):
             self.ensure_hydrated(channel, store)
 

@@ -258,7 +258,7 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
 
     Parameters
     ----------
-    cors_origins
+    cors_origins : list[str] | None
         Optional explicit CORS origins overriding environment configuration.
 
     Returns
@@ -266,11 +266,10 @@ def create_app(cors_origins: list[str] | None = None) -> FastAPI:
     FastAPI
         Fully wired application with routes, middleware, and lifespan hooks.
 
-    Raises
-    ------
-    RuntimeError
-        If production storage/auth configuration or token-signing configuration
-        fails closed during startup.
+    Notes
+    -----
+    ``RuntimeError`` — If production storage/auth configuration or token-signing
+    configuration fails closed during startup.
     """
     from fluctara.logging import configure_logging
     from fluctara.middleware.observability import (

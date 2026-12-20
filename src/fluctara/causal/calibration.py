@@ -243,7 +243,6 @@ def _missingness_results(
 
 def calibrate_protocol(protocol: CausalProtocol, design: CalibrationDesign) -> CalibrationReport:
     """Run deterministic calibration without authorising live fielding."""
-
     if not verify_protocol(protocol):
         raise ValueError("protocol digest mismatch")
     if design.decisions_per_trial != protocol.analysis_looks[-1]:

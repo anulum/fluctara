@@ -60,16 +60,16 @@ def get_summary(
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Account identified by the authenticated session.
-    rewards
+    rewards : RewardsStore
         Request-scoped persisted server-earned progression reader.
-    analytics
+    analytics : ORMSessionAnalytics
         Request-scoped caller-reported session and goal reader.
 
     Returns
     -------
-    dict
+    Any
         Source-labelled summary with bounded metrics, goals and retained rewards.
     """
     progress = rewards.progress(user_id)

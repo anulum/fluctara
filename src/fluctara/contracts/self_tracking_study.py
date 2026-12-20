@@ -82,7 +82,7 @@ def adverse_severity_label(value: object) -> str:
 
     Parameters
     ----------
-    value
+    value : object
         The reported severity, a label or an :class:`AdverseSeverity` member.
 
     Returns
@@ -156,7 +156,6 @@ class PeriodPlan(FrozenModel):
     @model_validator(mode="after")
     def validate_period(self) -> Self:
         """Bind phase, condition, cycle, and analysis window consistently."""
-
         if self.end_day <= self.start_day:
             raise ValueError("period end_day must follow start_day")
         if self.phase is PeriodPhase.INTERVENTION:
@@ -214,7 +213,6 @@ class AudioPreset(FrozenModel):
     @model_validator(mode="after")
     def require_half_hertz_steps(self) -> Self:
         """Keep carrier and beat on the 0.5 Hz grid the seamless loop needs."""
-
         for name, value in (("carrier_hz", self.carrier_hz), ("beat_hz", self.beat_hz)):
             if not float(value * 2).is_integer():
                 raise ValueError(f"{name} must be a multiple of 0.5 Hz")
@@ -261,7 +259,6 @@ class StudyCreate(FrozenModel):
     @model_validator(mode="after")
     def validate_design(self) -> Self:
         """Reject self-comparisons, arms unlike the masking and designs without carryover care."""
-
         if self.masking == OPEN_LABEL:
             if self.programme_a is None or self.programme_b is None or self.audio is not None:
                 raise ValueError("an open-label study compares two programmes and no audio preset")
@@ -310,7 +307,6 @@ class StudyProtocol(FrozenModel):
     @classmethod
     def normalize_created_at(cls, value: datetime) -> datetime:
         """Require an aware timestamp and canonicalise it to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("created_at must include a UTC offset")
         return value.astimezone(UTC)
@@ -318,7 +314,6 @@ class StudyProtocol(FrozenModel):
     @model_validator(mode="after")
     def verify_protocol(self) -> Self:
         """Authenticate the complete frozen protocol and ordered schedule."""
-
         if tuple(item.period_index for item in self.schedule) != tuple(range(len(self.schedule))):
             raise ValueError("schedule period indexes must be contiguous")
         concealed = [
@@ -344,6 +339,5 @@ def _canonical_json(value: object) -> bytes:
 
 def study_protocol_digest(protocol: StudyProtocol) -> str:
     """Return the SHA-256 identity of a protocol excluding its digest field."""
-
     payload = protocol.model_dump(mode="json", by_alias=True, exclude={"protocol_sha256"})
     return hashlib.sha256(_canonical_json(payload)).hexdigest()

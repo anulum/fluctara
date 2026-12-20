@@ -39,7 +39,7 @@ def _house(
     life_areas: tuple[str, ...],
     angle: str = "",
 ) -> Entry:
-    """A house entry; ``angle`` names the chart angle quadrant systems place on its cusp."""
+    """Return a house entry; ``angle`` names the chart angle quadrant systems place on its cusp."""
     corrections = (_ANGULAR_CORRECTION,) if angle else ()
     return Entry(
         topic=Topic.HOUSE,

@@ -99,30 +99,7 @@ async def wait_for_operation_change(storage_path: str, operation_id: str, timeou
 
 
 class ResourceDispatcher:
-    """Claim and render queued operations with a fixed maximum of worker threads.
-
-    Parameters
-    ----------
-    ledger, results, queue : ResourceLedger, ResourceResults, ResourceQueue
-        Application-owned stores sharing one file-backed billing database.
-    renderer : callable
-        Builds the renderer for a verified request. Validation failures raised
-        by it or by the renderer confirm that no result was produced.
-    failure : callable
-        Maps a confirmed render failure to its public reason.
-    workers : int
-        Maximum simultaneous renders in this process, 1..8.
-    poll_seconds : float
-        Longest wait before rechecking the queue for work admitted elsewhere.
-    idle_exit_seconds : float or None
-        Let idle worker threads exit after this many seconds; ``notify`` starts
-        them again. None keeps them running until ``stop``.
-
-    Raises
-    ------
-    ValueError
-        The worker count or timing parameters are out of range.
-    """
+    """Claim and render queued operations with a fixed maximum of worker threads."""
 
     def __init__(
         self,
@@ -136,7 +113,34 @@ class ResourceDispatcher:
         poll_seconds: float = 1.0,
         idle_exit_seconds: float | None = None,
     ) -> None:
-        """Validate the bound and prepare stopped worker state."""
+        """Validate the bound and prepare stopped worker state.
+
+        Parameters
+        ----------
+        ledger : ResourceLedger
+            Application-owned stores sharing one file-backed billing database.
+        results : ResourceResults
+            Application-owned stores sharing one file-backed billing database.
+        queue : ResourceQueue
+            Application-owned stores sharing one file-backed billing database.
+        renderer : RenderFactory
+            Builds the renderer for a verified request. Validation failures raised
+            by it or by the renderer confirm that no result was produced.
+        failure : FailureMapper
+            Maps a confirmed render failure to its public reason.
+        workers : int
+            Maximum simultaneous renders in this process, 1..8.
+        poll_seconds : float
+            Longest wait before rechecking the queue for work admitted elsewhere.
+        idle_exit_seconds : float | None
+            Let idle worker threads exit after this many seconds; ``notify`` starts
+            them again. None keeps them running until ``stop``.
+
+        Raises
+        ------
+        ValueError
+            The worker count or timing parameters are out of range.
+        """
         if type(workers) is not int or not 1 <= workers <= MAX_RENDER_WORKERS:
             raise ValueError(f"Render workers must be between 1 and {MAX_RENDER_WORKERS}")
         if not 0 < poll_seconds <= 60:

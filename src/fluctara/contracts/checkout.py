@@ -81,7 +81,6 @@ class CheckoutSession(CheckoutModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise checkout timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -119,7 +118,6 @@ class ProviderEvent(CheckoutModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Require an absolute provider-event time."""
-
         return _aware(value, "occurred_at")
 
 
@@ -142,7 +140,6 @@ class EventJournalEntry(CheckoutModel):
     @classmethod
     def aware_times(cls, value: datetime | None, info: object) -> datetime | None:
         """Normalise optional journal timestamps to UTC."""
-
         return None if value is None else _aware(value, getattr(info, "field_name", "timestamp"))
 
 

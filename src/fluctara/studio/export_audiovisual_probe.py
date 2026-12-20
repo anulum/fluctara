@@ -32,7 +32,7 @@ class VideoPacketTimestamps:
         ----------
         rate : VideoFrameRate
             Original reduced progressive frame rate, in frames per second.
-        time_base : fractions.Fraction
+        time_base : Fraction
             Positive seconds per container timestamp tick, measured by ffprobe.
         count : int
             Exact positive original frame count, at most six hours at 60 fps.
@@ -121,12 +121,12 @@ def probe_studio_video(
         Whole original output or exact prefix length for its short preview.
     lossless : bool
         Require the original FFV1/PCM master; otherwise require H.264/AAC/BT.709.
-    run : callable
+    run : MediaRunner
         Owned bounded process transport accepting argv, name and an output consumer.
 
     Returns
     -------
-    list of dict
+    list[dict[str, object]]
         Actual verified video/audio stream declarations, without filesystem paths.
 
     Raises

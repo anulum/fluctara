@@ -101,7 +101,7 @@ def export_worker_capacity(stores: StudioExportStores | None) -> int:
 
     Parameters
     ----------
-    stores : StudioExportStores or None
+    stores : StudioExportStores | None
         The application's export stores, or ``None`` before any were opened.
 
     Returns

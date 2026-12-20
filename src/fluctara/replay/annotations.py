@@ -5,15 +5,15 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — EDF+ Annotations
-"""Parse the EDF+ time-stamped annotation list (TAL) — e.g. Sleep-EDF hypnograms.
+r"""Parse the EDF+ time-stamped annotation list (TAL) — e.g. Sleep-EDF hypnograms.
 
 An EDF+ file stores annotations in an ``"EDF Annotations"`` signal whose int16
 samples are raw bytes, not physical values. Each record holds one or more TALs:
 
     Onset[0x15 Duration] 0x14 Text 0x14 [Text 0x14 ...] 0x00
 
-where Onset (signed seconds) and the optional Duration are ASCII, ``0x15`` (`\\x15`)
-separates onset from duration, ``0x14`` (`\\x14`) delimits the annotation text(s), and
+where Onset (signed seconds) and the optional Duration are ASCII, ``0x15`` (`\x15`)
+separates onset from duration, ``0x14`` (`\x14`) delimits the annotation text(s), and
 ``0x00`` terminates the TAL. The first TAL of each record is a time-keeping marker
 with empty text (dropped here). This recovers the ``(onset, duration, text)`` list a
 hypnogram encodes so a recording can be sliced by sleep stage.
@@ -63,6 +63,16 @@ def parse_tals(raw: bytes) -> list[Annotation]:
 
 def read_annotations(reader: EdfReader) -> list[Annotation]:
     """Read and parse the EDF+ annotation channel of ``reader``.
+
+    Parameters
+    ----------
+    reader : EdfReader
+        Recording reader providing the annotation channel.
+
+    Returns
+    -------
+    list[Annotation]
+        Annotations decoded from the recording.
 
     Raises
     ------

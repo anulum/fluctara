@@ -22,7 +22,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     backup = ops_sub.add_parser("sqlite-backup", help="Create verified SQLite backups")
@@ -89,7 +89,7 @@ def handle_sqlite_backup(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops sqlite-backup`` arguments.
 
     Returns
@@ -113,7 +113,7 @@ def handle_sqlite_verify_backup(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops sqlite-verify-backup`` arguments.
 
     Returns
@@ -133,7 +133,7 @@ def handle_sqlite_restore(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops sqlite-restore`` arguments.
 
     Returns
@@ -157,7 +157,7 @@ def handle_sqlite_safety_gate(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops sqlite-safety-gate`` arguments.
 
     Returns

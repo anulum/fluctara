@@ -6,3 +6,4 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — API v1
 # Fluctara Engine — api/v1 package
+"""Request models and routes for version one of the API."""

@@ -157,9 +157,15 @@ class SQLiteBillingStore:
 
         Returns
         -------
-        tuple
-            The state applied before this call (or None) and whether this observation was
-            applied. An older or reviving observation is recorded nowhere and changes nothing.
+        StripeSubscriptionState | None
+            Previous subscription state, if any.
+        bool
+            Whether the update was applied. Stale or reviving observations have no effect.
+
+        Raises
+        ------
+        sqlite3.Error
+            The subscription transaction could not be completed.
         """
         with self._lock:
             try:

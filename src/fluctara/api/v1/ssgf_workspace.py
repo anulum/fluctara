@@ -44,6 +44,13 @@ def get_ssgf_workspace(
 ) -> dict[str, object]:
     """Read the caller's saved controls without initialising native geometry.
 
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
+
     Returns
     -------
     dict[str, object]
@@ -73,6 +80,10 @@ def save_ssgf_workspace(
     ----------
     preferences : SSGFWorkspacePreferences
         Complete versioned controls with exact decimal seed text.
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
 
     Returns
     -------
@@ -96,6 +107,13 @@ def delete_ssgf_workspace(
     user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)
 ) -> dict[str, bool]:
     """Erase only the caller's saved controls, without resetting native geometry.
+
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
 
     Returns
     -------

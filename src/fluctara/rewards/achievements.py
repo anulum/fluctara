@@ -60,15 +60,25 @@ class Achievement:
 
     Attributes
     ----------
-    id, name, description, icon:
+    id : str
         Identity and presentation.
-    category, rarity:
+    name : str
+        Identity and presentation.
+    description : str
+        Identity and presentation.
+    category : AchievementCategory
         Classification.
-    xp_reward, coin_reward:
+    rarity : AchievementRarity
+        Classification.
+    xp_reward : int
         What earning it adds to the account.
-    requirement:
+    coin_reward : int
+        What earning it adds to the account.
+    icon : str
+        Identity and presentation.
+    requirement : dict[str, int | bool]
         The server-side count and the threshold it must reach.
-    hidden:
+    hidden : bool
         Listed only once earned, unless hidden entries are requested.
     """
 

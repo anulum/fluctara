@@ -87,10 +87,9 @@ def synthetic_board_stand_in(info: DeviceInfo) -> DeviceInfo:
         The same device type on board ``-1``, with the synthetic board's EEG rows
         and sample rate, no channel map, and only a BrainFlow path.
 
-    Raises
-    ------
-    RuntimeError
-        When BrainFlow is not installed.
+    Notes
+    -----
+    ``RuntimeError`` — When BrainFlow is not installed.
     """
     _require_brainflow()
     from brainflow.board_shim import BoardShim
@@ -122,7 +121,7 @@ def bench_device_info(
     ----------
     capture : DeviceSessionCapture
         A sealed capture.
-    catalog : mapping
+    catalog : Mapping[DeviceType, DeviceInfo]
         The device catalogue.
 
     Returns
@@ -180,13 +179,17 @@ def record_brainflow_session(
         Session length in seconds, at most :data:`MAX_SESSION_S`.
     unit_serial_sha256 : str
         Digest of the unit serial, as :func:`unit_serial_digest` computes it.
-    firmware_version, site_id : str
+    firmware_version : str
         Unit firmware version and bench site identifier.
-    hardware_revision : str or None
+    site_id : str
+        Unit firmware version and bench site identifier.
+    hardware_revision : str | None
         Unit hardware revision, when known.
-    serial_port, mac_address : str or None
+    serial_port : str | None
         BrainFlow connection parameters for the unit.
-    catalog : mapping
+    mac_address : str | None
+        BrainFlow connection parameters for the unit.
+    catalog : Mapping[DeviceType, DeviceInfo]
         The device catalogue.
 
     Returns
@@ -197,14 +200,17 @@ def record_brainflow_session(
 
     Raises
     ------
-    ValueError
-        When the duration is out of range, or no procedure covers the path and
-        tier; nothing is opened in that case.
     RuntimeError
         When BrainFlow is absent, the board cannot open under this runtime, or
         its transport fails as the stream starts.
-    pydantic.ValidationError
-        When the session forms no valid capture, for example with no blocks.
+    ValueError
+        When the duration is out of range, or no procedure covers the path and
+        tier; nothing is opened in that case.
+
+    Notes
+    -----
+    ``pydantic.ValidationError`` — When the session forms no valid capture, for
+    example with no blocks.
     """
     if not (math.isfinite(duration_s) and 0 < duration_s <= MAX_SESSION_S):
         raise ValueError(f"duration must be within (0, {MAX_SESSION_S:g}] seconds")

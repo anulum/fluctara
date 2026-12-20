@@ -105,7 +105,6 @@ def select_substitution_recipes(
     contraindication_refs: tuple[str, ...],
 ) -> tuple[tuple[AccessibilitySubstitutionRecipe, ...], list[str]]:
     """Resolve one candidate's recipes and return deterministic rejection codes."""
-
     if not candidate.substitution_for:
         return (), []
     if preference in {None, "none"}:
@@ -140,7 +139,6 @@ def validate_candidate_substitution_binding(
     at: datetime,
 ) -> None:
     """Fail registration unless every recipe is current and package-bound."""
-
     if not candidate.substitution_recipe_ids:
         return
     try:
@@ -163,7 +161,6 @@ def build_substitution_decisions(
     recipes: tuple[AccessibilitySubstitutionRecipe, ...],
 ) -> tuple[SubstitutionDecision, ...]:
     """Build complete non-equivalence disclosures for selected recipes."""
-
     target_modalities = tuple(
         sorted(
             {

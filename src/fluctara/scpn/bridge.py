@@ -119,11 +119,11 @@ def evaluate_point_cloud_topology(
 
     Parameters
     ----------
-    cloud
+    cloud : Sequence[Sequence[float]]
         Sequence of finite Euclidean coordinate vectors.
-    subsample_max
+    subsample_max : int
         Maximum point count after uniform subsampling, in ``[2, 100]``.
-    budget_ms
+    budget_ms : float
         Wall-clock computation budget in milliseconds, in ``[0.1, 50.0]``.
 
     Returns
@@ -135,10 +135,15 @@ def evaluate_point_cloud_topology(
 
     Raises
     ------
-    ValueError
-        If ``subsample_max``, ``budget_ms``, or any coordinate is invalid.
     RuntimeError
         If the compiled Rust topology kernel is unavailable.
+    SCPNParameterRefusal
+        The point cloud coordinates fail validation.
+
+    Notes
+    -----
+    ``ValueError`` — If ``subsample_max``, ``budget_ms``, or any coordinate is
+    invalid.
     """
     cap, budget = _validate_topology_bounds(subsample_max, budget_ms)
     if not _HAS_RUST or _compute_topological_summary is None:
@@ -179,13 +184,13 @@ class UPDESnapshot:
 
     Attributes
     ----------
-    theta
+    theta : list[float]
         Phase of each SCPN layer, in radians.
-    t
+    t : float
         Cumulative solver time, in seconds.
-    r_global
+    r_global : float
         Kuramoto order parameter in the closed interval [0, 1].
-    step_count
+    step_count : int
         Cumulative number of integration steps.
     """
 
@@ -201,15 +206,15 @@ class SECSnapshot:
 
     Attributes
     ----------
-    v
+    v : float
         Current SEC functional value.
-    v_normalised
+    v_normalised : float
         Functional value normalised to the closed interval [0, 1].
-    r_global
+    r_global : float
         Kuramoto order parameter in the closed interval [0, 1].
-    dv_dt
+    dv_dt : float
         Estimated temporal derivative of the functional.
-    coherence_score
+    coherence_score : float
         Coherence score in the closed interval [0, 1].
     """
 
@@ -225,7 +230,7 @@ def classify_brainwave_band(frequency_hz: float) -> str:
 
     Parameters
     ----------
-    frequency_hz
+    frequency_hz : float
         Frequency in hertz. Values must be finite and non-negative.
 
     Returns
@@ -235,8 +240,12 @@ def classify_brainwave_band(frequency_hz: float) -> str:
 
     Raises
     ------
-    ValueError
-        If the frequency is negative or non-finite.
+    SCPNParameterRefusal
+        The frequency is invalid for band classification.
+
+    Notes
+    -----
+    ``ValueError`` — If the frequency is negative or non-finite.
     """
     if not math.isfinite(frequency_hz) or frequency_hz < 0.0:
         raise SCPNParameterRefusal("frequency_hz must be finite and non-negative")
@@ -305,20 +314,7 @@ def _require_positive_integer(value: int, name: str) -> None:
 
 
 class SCPNBridge:
-    """Stateful bridge for compiled UPDE evolution and SEC evaluation.
-
-    Parameters
-    ----------
-    dt
-        Positive UPDE integration interval, in seconds.
-    field_pressure
-        Finite external field-pressure coefficient.
-    noise_amplitude
-        Non-negative stochastic-noise amplitude.
-    initial_theta
-        Optional reproducible 16-layer phase state, in radians. A fresh random
-        state is created when omitted.
-    """
+    """Stateful bridge for compiled UPDE evolution and SEC evaluation."""
 
     def __init__(
         self,
@@ -327,6 +323,25 @@ class SCPNBridge:
         noise_amplitude: float = 0.05,
         initial_theta: list[float] | None = None,
     ) -> None:
+        """Initialise the compiled UPDE solver and field parameters.
+
+        Parameters
+        ----------
+        dt : float
+            Positive UPDE integration interval, in seconds.
+        field_pressure : float
+            Finite external field-pressure coefficient.
+        noise_amplitude : float
+            Non-negative stochastic-noise amplitude.
+        initial_theta : list[float] | None
+            Optional reproducible 16-layer phase state, in radians. A fresh random
+            state is created when omitted.
+
+        Raises
+        ------
+        SCPNParameterRefusal
+            The field parameters are non-finite or outside their allowed ranges.
+        """
         _require_rust()
         step_dt = _require_positive_finite(dt, "dt")
         pressure = _number(field_pressure, "field_pressure")
@@ -377,7 +392,7 @@ class SCPNBridge:
 
         Parameters
         ----------
-        n_steps
+        n_steps : int
             Positive number of integration steps.
 
         Returns
@@ -385,10 +400,9 @@ class SCPNBridge:
         UPDESnapshot
             Cumulative state after the requested steps.
 
-        Raises
-        ------
-        ValueError
-            If ``n_steps`` is not a positive integer.
+        Notes
+        -----
+        ``ValueError`` — If ``n_steps`` is not a positive integer.
         """
         _require_positive_integer(n_steps, "n_steps")
         self._prev_theta = list(self._theta)
@@ -410,7 +424,7 @@ class SCPNBridge:
 
         Parameters
         ----------
-        dt
+        dt : float
             Positive SEC derivative interval, in seconds.
 
         Returns
@@ -418,10 +432,9 @@ class SCPNBridge:
         SECSnapshot
             Current functional and coherence values.
 
-        Raises
-        ------
-        ValueError
-            If ``dt`` is non-finite or not greater than zero.
+        Notes
+        -----
+        ``ValueError`` — If ``dt`` is non-finite or not greater than zero.
         """
         sec_dt = _require_positive_finite(dt, "dt")
         result = self._sec.evaluate(self._theta, self._prev_theta, sec_dt)
@@ -474,9 +487,9 @@ class SCPNBridge:
 
         Parameters
         ----------
-        subsample_max
+        subsample_max : int
             Maximum evaluated point count after uniform strided subsampling, in ``[2, 100]``.
-        budget_ms
+        budget_ms : float
             Wall-clock computation budget in milliseconds, in ``[0.1, 50.0]``.
 
         Notes
@@ -519,18 +532,6 @@ class StochasticSCPNBridge:
     ``coupling_scale``, decoded coupling approximation noise scales
     proportionally with ``coupling_scale`` (increase ``bit_len`` to hold
     absolute phase noise constant at large ``|K_ij|``).
-
-    Parameters
-    ----------
-    num_oscillators
-        Positive number of phase oscillators.
-    bit_len
-        Positive stochastic bit-stream length.
-    dt
-        Positive integration interval, in seconds.
-    seed
-        Optional non-zero unsigned 64-bit xorshift64 seed for deterministic
-        replay. Zero seeds are refused because xorshift64 locks at zero.
     """
 
     def __init__(
@@ -541,6 +542,25 @@ class StochasticSCPNBridge:
         *,
         seed: int | None = None,
     ) -> None:
+        """Set the oscillator count, stochastic bit length and integration step.
+
+        Parameters
+        ----------
+        num_oscillators : int
+            Positive number of phase oscillators.
+        bit_len : int
+            Positive stochastic bit-stream length.
+        dt : float
+            Positive integration interval, in seconds.
+        seed : int | None
+            Optional non-zero unsigned 64-bit xorshift64 seed for deterministic
+            replay. Zero seeds are refused because xorshift64 locks at zero.
+
+        Raises
+        ------
+        SCPNParameterRefusal
+            The seed or simulation parameters are invalid.
+        """
         _require_rust()
         _require_positive_integer(num_oscillators, "num_oscillators")
         _require_positive_integer(bit_len, "bit_len")
@@ -595,7 +615,7 @@ class StochasticSCPNBridge:
 
         Parameters
         ----------
-        n_steps
+        n_steps : int
             Positive number of stochastic integration steps.
 
         Returns
@@ -603,10 +623,9 @@ class StochasticSCPNBridge:
         UPDESnapshot
             Cumulative stochastic state after the requested steps.
 
-        Raises
-        ------
-        ValueError
-            If ``n_steps`` is not a positive integer.
+        Notes
+        -----
+        ``ValueError`` — If ``n_steps`` is not a positive integer.
         """
         _require_positive_integer(n_steps, "n_steps")
         for _ in range(n_steps):
@@ -627,15 +646,24 @@ class CompiledKuramotoBridge:
     Uses ``fluctara_engine.RustCompiledKuramoto`` when the compiled extension is
     installed (failing closed if an outdated binary lacks the class) and
     :class:`ReferenceCompiledKuramotoV1` when ``fluctara_engine`` is absent.
-
-    Parameters
-    ----------
-    artifact
-        Validated :class:`CompiledKuramotoArtifact` emitted by
-        :class:`KuramotoProtocolCompiler`.
     """
 
     def __init__(self, artifact: CompiledKuramotoArtifact) -> None:
+        """Load the verified artifact into the compiled solver.
+
+        Parameters
+        ----------
+        artifact : CompiledKuramotoArtifact
+            Validated :class:`CompiledKuramotoArtifact` emitted by
+            :class:`KuramotoProtocolCompiler`.
+
+        Raises
+        ------
+        CompiledKuramotoRefusalError
+            The compiled program failed integrity or parameter checks.
+        RuntimeError
+            The installed engine lacks the compiled Kuramoto implementation.
+        """
         if not verify_program_sha256(artifact.payload):
             raise CompiledKuramotoRefusalError("program_sha256 verification failed")
         self._artifact = artifact

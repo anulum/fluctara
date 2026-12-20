@@ -38,7 +38,7 @@ def generator_catalogue() -> dict[str, Any]:
 
     Returns
     -------
-    dict of str to Any
+    dict[str, Any]
         Versioned JSON Schema properties with canonical bounds, units encoded
         in parameter names, defaults and numeric types. This does not authorise
         generation or promise that a native runtime is available.

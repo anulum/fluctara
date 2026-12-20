@@ -36,12 +36,15 @@ class IntegrationMode(StrEnum):
 
     Attributes
     ----------
-    MANUAL : str
+    MANUAL
         Explicit application only; value manual.
-    SEMI_AUTO : str
+        Type: str.
+    SEMI_AUTO
         Triggered application meeting min_confidence_threshold; value semi_auto.
-    FULL_AUTO : str
+        Type: str.
+    FULL_AUTO
         Triggered application with editorial rank at least 0.6; value full_auto.
+        Type: str.
     """
 
     MANUAL = "manual"
@@ -199,23 +202,23 @@ class IntegrationState:
 
 
 class ARSISClosedLoopBridge:
-    """Apply editorial ARSIS suggestions to the same-owner closed loop.
-
-    Parameters
-    ----------
-    config : IntegrationConfig or None
-        Editorial thresholds and control bounds; None selects defaults.
-    owner : str or None
-        Account whose loop and automation state are selected; None selects legacy shared
-        use.
-    """
+    """Apply editorial ARSIS suggestions to the same-owner closed loop."""
 
     def __init__(
         self,
         config: IntegrationConfig | None = None,
         owner: str | None = None,
     ) -> None:
-        """Create a stopped bridge and its same-owner service references."""
+        """Create a stopped bridge and its same-owner service references.
+
+        Parameters
+        ----------
+        config : IntegrationConfig | None
+            Editorial thresholds and control bounds; None selects defaults.
+        owner : str | None
+            Account whose loop and automation state are selected; None selects legacy shared
+            use.
+        """
         self.config = config or IntegrationConfig()
         # The token subject this bridge automates for. It sits on the same-owner
         # closed loop, so one user's automation never reads or drives another
@@ -377,9 +380,11 @@ class ARSISClosedLoopBridge:
         ------
         ValueError
             Score is nonfinite or outside 0–1.
-        sqlite3.Error
-            Durable read/write fails. ARSIS mutations publish cache changes only after a
-            successful save.
+
+        Notes
+        -----
+        ``sqlite3.Error`` — Durable read/write fails. ARSIS mutations publish cache
+        changes only after a successful save.
         """
         if not math.isfinite(score) or not 0 <= score <= 1:
             raise ValueError("Score must be finite and between 0 and 1")

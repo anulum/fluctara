@@ -99,6 +99,23 @@ class PolarProvider:
     ) -> None:
         """Bind the adapter to one checkout environment and its endpoints.
 
+        Parameters
+        ----------
+        access_token : str
+            Credential for requests to the checkout provider.
+        webhook_secret : str
+            Key used to authenticate provider notifications.
+        success_url : str
+            Destination after successful checkout.
+        return_url : str
+            Destination for customers returning from checkout.
+        client : httpx.Client | None
+            HTTP client for checkout requests.
+        environment : CheckoutEnvironment
+            Checkout environment that selects the provider endpoints.
+        api_base : str | None
+            Override for the checkout environment's API endpoint.
+
         Raises
         ------
         CommerceProviderError
@@ -132,13 +149,11 @@ class PolarProvider:
     @property
     def environment(self) -> CheckoutEnvironment:
         """Return the immutable Polar organisation environment."""
-
         return self._environment
 
     @property
     def checkout_origin(self) -> str:
         """Return the HTTPS origin accepted for checkout-session redirects."""
-
         return f"https://{self._endpoints.checkout_host}"
 
     def create_checkout(
@@ -152,7 +167,6 @@ class PolarProvider:
         customer_email: str | None = None,
     ) -> Mapping[str, object]:
         """Create one checkout without creating a provider product or price."""
-
         requested_currency = currency.strip().lower()
         if len(requested_currency) != 3 or not requested_currency.isalpha():
             raise CommerceProviderError("checkout currency is invalid")
@@ -220,7 +234,6 @@ class PolarProvider:
 
     def verify_event(self, payload: bytes, headers: Mapping[str, str]) -> ProviderEvent:
         """Verify a Polar signature before parsing any event field."""
-
         try:
             raw = verify_polar_signature(payload, headers, self._secret)
         except PolarSignatureError as exc:
@@ -231,7 +244,6 @@ class PolarProvider:
 
     def get_order(self, provider_order_id: str) -> ProviderEvent:
         """Fetch and normalise the current provider order for reconciliation."""
-
         try:
             request = self._client.get if self._client is not None else httpx.get
             response = request(

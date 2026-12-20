@@ -40,41 +40,46 @@ def run_audiovisual_media(
 
     Parameters
     ----------
-    command : list of str
+    command : list[str]
         Resolved codec or probe executable and its literal arguments; no shell.
     workspace : Path
         Existing private job directory for an exclusively created diagnostic file.
     name : str
         Internal lowercase diagnostic name, unrelated to project title or account.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Raises on cancellation or the owning job's shorter execution deadline.
     seconds : int
         Positive independent process budget, no more than six hours.
     max_file_bytes : int
         Positive per-file kernel ceiling, also bounding retained diagnostics.
-    guard_descriptors : tuple of int
+    guard_descriptors : tuple[int, ...]
         Live worker/export leases inherited until the actual codec has stopped.
     timeout_command : str
         Resolved independent GNU timeout executable.
-    input_chunks : iterable of bytes, optional
+    input_chunks : Iterable[bytes] | None
         Bounded raw media chunks produced only as the encoder accepts input.
-    consume : callable, optional
+        Optional.
+    consume : Callable[[bytes], None] | None
         Incremental decoder/probe consumer; each chunk is at most 65536 bytes.
+        Optional.
 
     Raises
     ------
-    ValueError
-        Internal process identity, argument or execution bounds are invalid.
+    BaseException
+        Media processing was interrupted or failed.
     StudioExportRenderError
         Execution fails, exits early, exceeds its deadline or cannot finish input.
-    Exception
-        The caller cancels, output validation fails or custody cannot be established.
+    ValueError
+        Internal process identity, argument or execution bounds are invalid.
 
     Notes
     -----
     On interruption only this newly created process group is killed. The ledger
     owner still confirms kernel-lease quiescence before recording cancellation.
     Diagnostics contain at most 4096 bytes and remain in private failed custody.
+
+    ``Exception`` — The caller cancels, output validation fails or custody cannot be
+    established.
     """
     if (
         not command

@@ -89,10 +89,10 @@ def seal_inventory_entry(
     DeviceUnitInventory
         The sealed entry.
 
-    Raises
-    ------
-    pydantic.ValidationError
-        When a field is malformed, for example a date not in the calendar.
+    Notes
+    -----
+    ``pydantic.ValidationError`` — When a field is malformed, for example a date not
+    in the calendar.
     """
     fields: dict[str, Any] = {
         "entry_id": entry_id,
@@ -126,16 +126,20 @@ def load_published_evidence(
 
     Returns
     -------
-    tuple
-        ``(inventory, records)``, each ordered by file name.
+    tuple[DeviceUnitInventory, ...]
+        Device inventory in file name order.
+    tuple[DeviceBenchRecord, ...]
+        Bench records in file name order.
 
     Raises
     ------
     ValueError
         When the directory does not exist, a file is a raw capture, or a file
         names an unsupported schema.
-    pydantic.ValidationError
-        When a file fails validation, including its seal.
+
+    Notes
+    -----
+    ``pydantic.ValidationError`` — When a file fails validation, including its seal.
     """
     if not directory.is_dir():
         raise ValueError(f"{directory} is not a directory")

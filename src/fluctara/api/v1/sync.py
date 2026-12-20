@@ -24,7 +24,7 @@ _engine: CloudSynchronizer | None = None
 
 
 def _lazy() -> CloudSynchronizer:
-    """The process's synchronizer, made on first use."""
+    """Return the process's synchronizer, made on first use."""
     global _engine
     if _engine is None:
         _engine = CloudSynchronizer()
@@ -81,7 +81,7 @@ def backup_session(
 def get_backups(
     user_id: str = Depends(get_current_user_id), limit: int = Query(50, ge=1, le=200)
 ) -> Any:
-    """The caller's backups, newest first; ``limit`` 1–200 (default 50)."""
+    """Return the caller's backups, newest first; ``limit`` 1–200 (default 50)."""
     return {"backups": [asdict(b) for b in _lazy().get_backups(user_id, limit)]}
 
 
@@ -90,7 +90,7 @@ def restore_backup(
     backup_id: str,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """The data of one of the caller's backups; another account's backup is 404."""
+    """Return the data of one of the caller's backups; another account's backup is 404."""
     # Scope the restore to the caller: a backup id alone must not disclose
     # another user's session data.
     data = _lazy().restore_backup(backup_id, user_id)
@@ -118,7 +118,7 @@ def share_protocol(
 
 @router.get("/browse")
 def browse_protocols(tag: str | None = None, limit: int = Query(20, ge=1, le=100)) -> Any:
-    """Listed protocols (with ``tag``), best rated first; ``limit`` 1–100 (default 20).
+    """Return listed protocols (with ``tag``), best rated first; ``limit`` 1–100 (default 20).
 
     An anonymous share is listed with ``author_id`` ``None``; a private one is not listed.
     """
@@ -128,7 +128,7 @@ def browse_protocols(tag: str | None = None, limit: int = Query(20, ge=1, le=100
 
 @router.get("/download/{protocol_id}")
 def download_protocol(protocol_id: str) -> Any:
-    """A listed protocol's name, description, parameters and tags; a private one is 404."""
+    """Return a listed protocol's name, description, parameters and tags; a private one is 404."""
     result = _lazy().download_protocol(protocol_id)
     if result is None:
         raise HTTPException(404, "Protocol not found or private")

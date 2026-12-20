@@ -38,6 +38,11 @@ class ConsentProofs(RightsDatabase):
         int
             How many proofs were newly kept. A repeated capture of the same decision, as in a
             retried job, keeps nothing twice.
+
+        Raises
+        ------
+        Exception
+            The consent proof retention transaction failed.
         """
         if not proofs:
             return 0
@@ -77,6 +82,11 @@ class ConsentProofs(RightsDatabase):
         -------
         int
             How many proofs were deleted.
+
+        Raises
+        ------
+        Exception
+            The expired proof deletion transaction failed.
         """
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")

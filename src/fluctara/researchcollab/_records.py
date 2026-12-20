@@ -72,17 +72,19 @@ class DataSharingAgreement:
         Study this agreement belongs to.
     title : str
         Display title.
-    parties : list of str
+    parties : list[str]
         Participant identifiers supplied when the agreement was created.
     status : str
         Current lifecycle label. New agreements start in draft.
-    data_types : list of str
+    data_types : list[str]
         Data categories covered by the agreement.
     purpose : str
         Declared purpose for sharing the data.
-    expires_at : str or None
+    expires_at : str | None
         Optional expiry metadata supplied by the caller.
-    created_at, updated_at : str
+    created_at : str
+        ISO 8601 UTC timestamps assigned by the suite.
+    updated_at : str
         ISO 8601 UTC timestamps assigned by the suite.
     """
 
@@ -104,7 +106,9 @@ class AccessRequest:
 
     Attributes
     ----------
-    request_id, dsa_id : str
+    request_id : str
+        Request and referenced agreement identifiers.
+    dsa_id : str
         Request and referenced agreement identifiers.
     requester : str
         Actor who submitted the request.
@@ -112,13 +116,13 @@ class AccessRequest:
         Reason supplied by the requester.
     status : str
         Current review label. New requests start pending.
-    reviewer : str or None
+    reviewer : str | None
         Actor recorded when a decision is made.
     review_note : str
         Explanation supplied with the decision.
     requested_at : str
         Submission timestamp in ISO 8601 UTC.
-    reviewed_at : str or None
+    reviewed_at : str | None
         Review timestamp in ISO 8601 UTC when a decision was recorded.
     """
 
@@ -139,11 +143,15 @@ class Comment:
 
     Attributes
     ----------
-    comment_id, study_id : str
+    comment_id : str
         Comment and owning study identifiers.
-    author, body : str
+    study_id : str
+        Comment and owning study identifiers.
+    author : str
         Recorded author and message text.
-    parent_id : str or None
+    body : str
+        Recorded author and message text.
+    parent_id : str | None
         Identifier supplied for a reply. A top-level comment has no parent.
     created_at : str
         Creation timestamp in ISO 8601 UTC.
@@ -163,15 +171,23 @@ class DatasetVersion:
 
     Attributes
     ----------
-    version_id, dataset_id, version_tag : str
+    version_id : str
         Generated version identifier, dataset identifier and caller's tag.
-    record_count, size_bytes : int
+    dataset_id : str
+        Generated version identifier, dataset identifier and caller's tag.
+    version_tag : str
+        Generated version identifier, dataset identifier and caller's tag.
+    record_count : int
+        Caller-supplied number of records and size in bytes.
+    size_bytes : int
         Caller-supplied number of records and size in bytes.
     sha256 : str
         Supplied content digest or a generated digest of the record identifiers.
-    doi : str or None
+    doi : str | None
         Local DOI placeholder, when populated by the publisher method.
-    published_by, published_at : str
+    published_by : str
+        Recorded publisher and publication timestamp in ISO 8601 UTC.
+    published_at : str
         Recorded publisher and publication timestamp in ISO 8601 UTC.
     """
 
@@ -192,13 +208,21 @@ class SiteCoordination:
 
     Attributes
     ----------
-    site_id, study_id : str
+    site_id : str
         Site and study identifiers.
-    name, institution, pi_name : str
+    study_id : str
+        Site and study identifiers.
+    name : str
+        Site name, institution and principal investigator.
+    institution : str
+        Site name, institution and principal investigator.
+    pi_name : str
         Site name, institution and principal investigator.
     status : str
         Operational label. New in-memory sites start in planning.
-    target_enrollment, current_enrollment : int
+    target_enrollment : int
+        Planned and recorded participant counts.
+    current_enrollment : int
         Planned and recorded participant counts.
     created_at : str
         Creation timestamp in ISO 8601 UTC.
@@ -221,11 +245,15 @@ class ActivityEntry:
 
     Attributes
     ----------
-    entry_id, study_id : str
+    entry_id : str
+        Event and study identifiers. Dataset publication uses an empty study ID.
+    study_id : str
         Event and study identifiers. Dataset publication uses an empty study ID.
     activity_type : str
         Event label from the collaboration vocabulary.
-    actor, summary : str
+    actor : str
+        Recorded actor and human-readable description.
+    summary : str
         Recorded actor and human-readable description.
     resource_id : str
         Identifier of the record affected by the event.

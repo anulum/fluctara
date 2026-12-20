@@ -266,6 +266,7 @@ class I18nAccessibilitySuite(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Select the database session for locale and accessibility preferences."""
         self._init_persistent(db)
 
     # --- Languages ---

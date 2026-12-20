@@ -116,15 +116,29 @@ def mixer_carriers(
     Fields are read in that order and each is checked as it is read, so the first
     problem found is the one the engine reports.
 
+    Parameters
+    ----------
+    carriers : Sequence[Mapping[str, object]]
+        Per-carrier synthesis and mixing settings.
+    sample_rate : int | None
+        Sampling frequency in hertz.
+
+    Returns
+    -------
+    list[MixerCarrier]
+        Validated input specifications for the mixer.
+
     Raises
     ------
+    TypeError
+        A field has the wrong type.
     ValueError
         A required key is missing, ``type`` names another carrier kind, or ``edge_ms``
         is invalid or supplied without ``sample_rate``.
-    TypeError
-        A field has the wrong type.
-    OverflowError
-        ``edge_samples`` is negative or does not fit 64 bits.
+
+    Notes
+    -----
+    ``OverflowError`` — ``edge_samples`` is negative or does not fit 64 bits.
     """
     parsed: list[MixerCarrier] = []
     for carrier in carriers:

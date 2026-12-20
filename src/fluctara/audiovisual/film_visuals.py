@@ -74,7 +74,6 @@ def _draw_polyline(
 
 def render_mathematical_frame(profile: FilmProfile, frame_index: int) -> RgbFrame:
     """Render one low-flash oscillator and phase-wheel frame as RGB pixels."""
-
     state = oscillator_frame(frame_index, profile)
     frame = np.empty((profile.height, profile.width, 3), dtype=np.uint8)
     frame[:] = BACKGROUND
@@ -140,13 +139,11 @@ def render_mathematical_frame(profile: FilmProfile, frame_index: int) -> RgbFram
 
 def escape_drawtext(value: str) -> str:
     """Escape one literal for ffmpeg's drawtext filter syntax."""
-
     return value.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
 def text_filters(profile: FilmProfile) -> str:
     """Return the shared factual title and boundary label filters."""
-
     font = escape_drawtext(str(FONT_PATH))
     status = escape_drawtext(profile.status_label)
     title = escape_drawtext(profile.title)

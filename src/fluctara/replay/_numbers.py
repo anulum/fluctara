@@ -21,9 +21,9 @@ def number_at(values: Mapping[str, object], key: str) -> float:
 
     Parameters
     ----------
-    values
+    values : Mapping[str, object]
         Mapping returned by an analyser.
-    key
+    key : str
         Name of the reading.
 
     Returns
@@ -33,10 +33,12 @@ def number_at(values: Mapping[str, object], key: str) -> float:
 
     Raises
     ------
-    KeyError
-        If the analyser returned no such reading.
     ValueError
         If the reading is not an ``int`` or ``float``.
+
+    Notes
+    -----
+    ``KeyError`` — If the analyser returned no such reading.
     """
     value = values[key]
     if isinstance(value, bool) or not isinstance(value, int | float):

@@ -61,18 +61,17 @@ def _week(now: datetime) -> tuple[str, str]:
 
 
 class ListeningStore:
-    """Serialise admission across threads and SQLite connections/workers.
-
-    Parameters
-    ----------
-    path : str
-        Existing billing database path, or :memory: for isolated tests.
-    """
+    """Serialise admission across threads and SQLite connections/workers."""
 
     def __init__(self, path: str) -> None:
         """Open the database at ``path`` and create the admission tables when missing.
 
         The parent directory is created for a file path.
+
+        Parameters
+        ----------
+        path : str
+            Existing billing database path, or :memory: for isolated tests.
         """
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -144,7 +143,11 @@ class ListeningStore:
 
         Parameters
         ----------
-        user_id, intent_id, source_key : str
+        user_id : str
+            Account, idempotency intent and immutable playback source binding.
+        intent_id : str
+            Account, idempotency intent and immutable playback source binding.
+        source_key : str
             Account, idempotency intent and immutable playback source binding.
         duration_s : float
             Positive finite session duration in seconds.
@@ -160,6 +163,8 @@ class ListeningStore:
 
         Raises
         ------
+        BaseException
+            Propagate the failure after rolling back admission.
         ListeningDenied
             Duration, weekly allowance or idempotency contract is violated.
         ValueError
@@ -270,8 +275,9 @@ class ListeningStore:
             Admission identifier supplied by the authenticated listener.
         user_id : str
             Authenticated caller identifier verified by ``AuthMiddleware``.
-        chunk_seconds : float, default 2.0
+        chunk_seconds : float
             Positive duration of the requested ambient interval in seconds.
+            Defaults to ``2.0``.
 
         Returns
         -------
@@ -325,8 +331,9 @@ class ListeningStore:
             Admission identifier supplied by the authenticated listener.
         user_id : str
             Authenticated caller identifier verified by ``AuthMiddleware``.
-        chunk_seconds : float, default 2.0
+        chunk_seconds : float
             Positive chunk duration in seconds (bounded to ``<= 60.0``).
+            Defaults to ``2.0``.
 
         Returns
         -------

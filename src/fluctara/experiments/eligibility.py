@@ -42,7 +42,6 @@ def resolve_programme(
     qualifications: QualificationRegistry,
 ) -> FrozenProgramme:
     """Resolve one exact active programme with a current qualified claim."""
-
     version = programmes.get_version(owner_id, selection.programme_id, selection.version)
     if version.lifecycle is not ProgrammeLifecycle.ACTIVE:
         raise StudyEligibilityError("programme version is not active")
@@ -72,7 +71,6 @@ def resolve_outcome(
     outcomes: OutcomeRegistry,
 ) -> FrozenOutcomeRegistry:
     """Resolve one primary outcome from the latest verified immutable revision."""
-
     revision: OutcomeRegistryRevision = outcomes.get(owner_id, registry_id)
     definition = next(
         (item for item in revision.outcomes if item.outcome_id == primary_outcome_id),
@@ -110,7 +108,6 @@ def current_veto_reasons(
     A double-blind study names no programme; its arms are one audio preset, so only its stop
     rules and the events the account holder reports can stop it.
     """
-
     reasons: list[str] = []
     for label, frozen in (("A", protocol.programme_a), ("B", protocol.programme_b)):
         if frozen is None:

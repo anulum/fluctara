@@ -33,9 +33,10 @@ class ORMCollaborationStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        db : sqlalchemy.orm.Session or None, optional
+        db : Session | None
             Session used for persisted records. With None, records live in the
             current store instance.
+            Optional.
         """
         self._init_persistent(db)
 

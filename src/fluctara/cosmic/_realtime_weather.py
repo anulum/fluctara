@@ -158,7 +158,7 @@ class SpaceWeatherCollector:
         self._last_seen: dict[str, float] = {}
 
     async def get_space_weather(self) -> SpaceWeatherData:
-        """The current measured space weather; missing quantities are ``None`` with a reason."""
+        """Return measured space weather with a reason for each missing (``None``) value."""
         provider = self._provider if self._provider is not None else shared_provider()
         observation = await asyncio.to_thread(provider.get_observation)
         solar, solar_reason = await self._solar_cycle()
@@ -199,7 +199,7 @@ class SpaceWeatherCollector:
         return data
 
     async def _solar_cycle(self) -> tuple[dict[str, Any] | None, str]:
-        """The newest observed monthly F10.7 and sunspot number, or ``None`` and why."""
+        """Return the newest observed monthly F10.7 and sunspot number, or ``None`` and why."""
         if self._transport is None and not live_feed_enabled():
             return None, FEED_DISABLED
         if self._solar_cache is not None:
@@ -234,7 +234,7 @@ class SpaceWeatherCollector:
 
     @staticmethod
     def _field_float(row: Any, key: str) -> float | None:
-        """A finite float field from an object row, else ``None`` (bools are not readings)."""
+        """Read a finite float or return ``None`` for booleans and invalid readings."""
         if not isinstance(row, dict):
             return None
         value = row.get(key)

@@ -10,7 +10,8 @@
 Phase-locked loop (PI controller) maintains phase coherence across modalities
 (audio, visual, haptic, EEG neurofeedback). 50 Hz update rate.
 
-Rust path: py_phase_locking_value (stimulus-brain synchronisation, 0–1 scale)."""
+Rust path: py_phase_locking_value (stimulus-brain synchronisation, 0–1 scale).
+"""
 
 from __future__ import annotations
 
@@ -409,6 +410,18 @@ SOLFEGGIO = {"ut": 396, "re": 417, "mi": 528, "fa": 639, "sol": 741, "la": 852}
 
 def golden_ratio_set(base: float, levels: int = 4) -> list[float]:
     """Return ``base·φ^i`` for ``i`` in ``0..levels`` (1–32), rounded to 3 decimals.
+
+    Parameters
+    ----------
+    base : float
+        Starting value for the golden ratio sequence.
+    levels : int
+        Number of levels in the golden ratio sequence.
+
+    Returns
+    -------
+    list[float]
+        Sequence of frequencies derived from the base by golden ratio scaling.
 
     Raises
     ------

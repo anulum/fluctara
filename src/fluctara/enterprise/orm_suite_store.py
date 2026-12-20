@@ -74,6 +74,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None) -> None:
+        """Select the database session for enterprise and telehealth records."""
         self._init_persistent(db)
 
     # -- organisations --------------------------------------------------------

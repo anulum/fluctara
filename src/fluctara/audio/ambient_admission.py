@@ -33,6 +33,7 @@ class AmbientAdmission:
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        """Track render admission using the supplied clock."""
         self._clock = clock
         self._lock = Lock()
         self._hits: deque[tuple[float, str]] = deque()

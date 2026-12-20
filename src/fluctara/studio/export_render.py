@@ -91,15 +91,19 @@ def render_studio_export(
     workspace : Path
         New absolute private operation directory on operator-approved export storage.
         Existing directories refuse without overwriting or deleting their files.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Raises on cooperative cancellation or deadline refusal.
     max_master_bytes : int
         Configured canonical-master bound, checked before rendering and every write.
     codec_seconds : int
         Positive independently enforced codec subprocess budget in seconds.
-    guard_descriptors : tuple of int
+    guard_descriptors : tuple[int, ...]
         Actual parent/worker kernel descriptors inherited by encoder processes.
-    ffmpeg, ffprobe, timeout_command : str
+    ffmpeg : str
+        Resolved operator-local encoder, audiovisual probe and independent deadline.
+    ffprobe : str
+        Resolved operator-local encoder, audiovisual probe and independent deadline.
+    timeout_command : str
         Resolved operator-local encoder, audiovisual probe and independent deadline.
     max_audiovisual_bytes : int
         Whole review-package and per-codec-file byte ceiling for audiovisual output.
@@ -111,19 +115,20 @@ def render_studio_export(
 
     Raises
     ------
-    ValueError
-        Identity, path or declared output bound is invalid.
-    FileExistsError
-        Prior operation custody already occupies the directory.
     StudioExportRenderError
         Output or codec did not fulfill the frozen declaration.
-    Exception
-        Cancellation, unavailable native execution, DSP or filesystem work failed.
+    ValueError
+        Identity, path or declared output bound is invalid.
 
     Notes
     -----
     Failed partials remain in their named private operation directory. The job owner
     records their terminal custody; this function never refunds quota or erases files.
+
+    ``FileExistsError`` — Prior operation custody already occupies the directory.
+
+    ``Exception`` — Cancellation, unavailable native execution, DSP or filesystem
+    work failed.
     """
     if len(operation_id) != 32 or any(
         character not in "0123456789abcdef" for character in operation_id

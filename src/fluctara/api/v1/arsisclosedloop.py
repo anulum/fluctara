@@ -40,6 +40,8 @@ class ManualApplyRequest(BaseModel):
 
     Attributes
     ----------
+    model_config
+        Pydantic validation settings for the request.
     goal : str
         Declared editorial goal; no clinical benefit is promised.
     protocol_name : str

@@ -323,23 +323,23 @@ def build_loopback_upper_bound_report(
 
     Parameters
     ----------
-    output_device_label:
+    output_device_label : str
         Human-readable label of the tested headphones or output sink (1..=64 chars).
-    sample_rate_hz:
+    sample_rate_hz : int
         Sample rate in hertz (`16_000..=192_000`).
-    per_run_latencies_ms:
+    per_run_latencies_ms : Sequence[float]
         Measured round-trip latency in milliseconds for each probe repeat.
-    jitter_ms:
+    jitter_ms : float
         Sample standard deviation across probe repeats in milliseconds.
-    peak_to_sidelobe_db:
+    peak_to_sidelobe_db : float
         Conservative minimum peak-to-sidelobe ratio across repeats in decibels.
-    probe_kind:
+    probe_kind : str
         Probe family identifier (``"golay_pair_2048"`` or ``"mls_2047"``).
-    observed_at:
+    observed_at : datetime
         Timezone-aware UTC measurement instant (truncated to whole seconds for wire parity).
-    expires_at:
+    expires_at : datetime | None
         Optional timezone-aware UTC expiry instant; defaults to ``observed_at + 30 days``.
-    environment_tag:
+    environment_tag : str
         Short non-empty tag identifying the runtime environment.
 
     Returns
@@ -352,7 +352,6 @@ def build_loopback_upper_bound_report(
     TimingAnalysisError
         If metadata, probe kind, timestamps, or latency inputs are invalid.
     """
-
     trimmed_label = output_device_label.strip()
     if not trimmed_label or len(trimmed_label) > 64:
         raise TimingAnalysisError("output_device_label must be 1..=64 non-empty characters")

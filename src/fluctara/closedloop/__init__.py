@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Feedback coordination and adaptive frequency control."""
+
 from fluctara.closedloop.coordinator import ClosedLoopCoordinator
 from fluctara.closedloop.frequency_controller import FrequencyController
 from fluctara.closedloop.trust import (

@@ -28,7 +28,7 @@ def new_artefact_path(value: str) -> Path:
 
     Parameters
     ----------
-    value:
+    value : str
         The artefact path given on the command line.
 
     Returns
@@ -36,12 +36,10 @@ def new_artefact_path(value: str) -> Path:
     Path
         ``value`` as a path.
 
-    Raises
-    ------
-    RuntimeError
-        If the artefact or its temporary file already exists.
+    Notes
+    -----
+    ``RuntimeError`` — If the artefact or its temporary file already exists.
     """
-
     path = Path(value)
     refuse_existing_artefact(path)
     return path
@@ -56,7 +54,7 @@ def refuse_existing_artefact(path: Path) -> None:
 
     Parameters
     ----------
-    path:
+    path : Path
         The artefact path.
 
     Raises
@@ -64,7 +62,6 @@ def refuse_existing_artefact(path: Path) -> None:
     RuntimeError
         If ``path`` or its ``.<name>.tmp`` sibling exists, as a link included.
     """
-
     if os.path.lexists(path) or os.path.lexists(path.with_name(f".{path.name}.tmp")):
         raise RuntimeError(f"refusing to overwrite evidence artefact: {path}")
 
@@ -78,9 +75,9 @@ def write_json_atomic(path: Path, payload: dict[str, object]) -> None:
 
     Parameters
     ----------
-    path:
+    path : Path
         The artefact path; its parent is created mode 0700 if missing.
-    payload:
+    payload : dict[str, object]
         The JSON object to write, with sorted keys and two-space indentation.
 
     Raises
@@ -88,7 +85,6 @@ def write_json_atomic(path: Path, payload: dict[str, object]) -> None:
     RuntimeError
         If the artefact, or its temporary file, already exists.
     """
-
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.tmp")
     # The exclusive create arbitrates temporary-file collisions. The hard link

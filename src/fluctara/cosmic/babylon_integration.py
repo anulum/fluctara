@@ -252,7 +252,7 @@ class BabylonWorldStateCollector:
 
     @staticmethod
     def _remote_number(payload: dict[str, Any], key: str) -> float | None:
-        """A finite number the remote world state reported for ``key``, else ``None``."""
+        """Return a finite number the remote world state reported for ``key``, else ``None``."""
         value = payload.get(key)
         if not isinstance(value, int | float) or isinstance(value, bool):
             return None

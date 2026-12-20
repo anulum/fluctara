@@ -73,7 +73,6 @@ _GENTLE_DISALLOWED_TAGS = frozenset({"high_sensory_load", "motion", "visual_puls
 
 def compile_personal_constraints(request: PersonalConstraintInput) -> PersonalConstraintResult:
     """Select and compile one candidate without expanding any safety envelope."""
-
     _validate_global_inputs(request)
     profile = {field.field_id: field for field in request.profile.fields}
     context = {field.field_id: field for field in request.readiness.fields}

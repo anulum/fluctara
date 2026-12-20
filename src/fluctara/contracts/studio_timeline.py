@@ -44,8 +44,11 @@ def visible_text(value: str) -> str:
     ------
     ValueError
         Text contains a control character or has no visible content.
-    UnicodeEncodeError
-        Text contains a surrogate that cannot be represented as UTF-8.
+
+    Notes
+    -----
+    ``UnicodeEncodeError`` — Text contains a surrogate that cannot be represented as
+    UTF-8.
     """
     if any(ord(character) < 32 for character in value):
         raise ValueError("timeline text must contain visible characters")
@@ -61,11 +64,13 @@ class VolumePoint(BaseModel):
 
     Attributes
     ----------
-    frame : int
+    model_config
+        Pydantic validation settings for the request.
+    frame : Frame
         Nonnegative sample frame relative to the scene start.
-    value : float
+    value : Gain
         Finite attenuation multiplier between zero and one.
-    rule : {'step', 'linear'}
+    rule : Literal['step', 'linear']
         Interpolation arriving from the preceding knot.
     """
 
@@ -80,19 +85,23 @@ class TimelineScene(BaseModel):
 
     Attributes
     ----------
-    id : str
+    model_config
+        Pydantic validation settings for the request.
+    id : Identifier
         Stable scene identity within the composition.
     label : str
         Visible scene title.
-    duration_frames : int
+    duration_frames : Frame
         Positive scene length at the composition's authored sample rate.
-    transition_frames : int
+    transition_frames : Frame
         Entry envelope length within the scene duration.
-    transition_curve : str
+    transition_curve : TransitionCurve
         Supported boundary interpolation curve.
     body : SceneBody
         Existing validated carrier or noise parameters.
-    muted, solo : bool
+    muted : bool
+        Audibility controls that preserve duration and oscillator phase.
+    solo : bool
         Audibility controls that preserve duration and oscillator phase.
     volume : list[VolumePoint]
         Ordered, scene-relative gain knots beginning at frame zero.
@@ -142,9 +151,11 @@ class TimelineMarker(BaseModel):
 
     Attributes
     ----------
-    id : str
+    model_config
+        Pydantic validation settings for the request.
+    id : Identifier
         Stable identity distinct from all other scene and marker identities.
-    frame : int
+    frame : Frame
         Exact sample frame relative to the composition start.
     label : str
         Visible annotation text.
@@ -168,13 +179,15 @@ class StudioTimelineContent(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.studio-project.v2']
         Supported timeline content identifier, fluctara.studio-project.v2.
     title : str
         Visible composition title.
-    sample_rate_hz : {44100, 48000}
+    sample_rate_hz : Literal[44100, 48000]
         Rate defining every authored frame interval.
-    master_volume : float
+    master_volume : Gain
         Finite attenuation multiplier between zero and one.
     loop : bool
         Whether playback repeats the complete composition.
@@ -259,7 +272,9 @@ class PortableStudioTimeline(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.studio-export.v2']
         Matching export identifier, fluctara.studio-export.v2.
     content_json : str
         Exact canonical UTF-8 timeline text without account authority.
@@ -306,10 +321,9 @@ class PortableStudioTimeline(BaseModel):
         Self
             Matching version-two envelope containing canonical text and its digest.
 
-        Raises
-        ------
-        ValueError
-            Canonical content exceeds the portable byte budget.
+        Notes
+        -----
+        ``ValueError`` — Canonical content exceeds the portable byte budget.
         """
         text = timeline_content_json(content)
         return cls(content_json=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
@@ -322,9 +336,8 @@ class PortableStudioTimeline(BaseModel):
         StudioTimelineContent
             Validated independent carrier composition.
 
-        Raises
-        ------
-        ValueError
-            JSON is malformed or violates the supported content schema.
+        Notes
+        -----
+        ``ValueError`` — JSON is malformed or violates the supported content schema.
         """
         return StudioTimelineContent.model_validate_json(self.content_json)

@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — CGP
-"""Cosmic Geometry Protocol API — score, temporal forecast, transits,
-verified temporal charts, and realtime ephemeris.
+"""Cosmic Geometry Protocol forecasts and observations.
+
+Cosmic Geometry Protocol API — score, temporal forecast, transits, verified temporal
+charts, and realtime ephemeris.
 
 Space-weather alerts, group sessions, educational content, knowledge
 base, brain coach, and CGM reports used to live in this file; each
@@ -256,7 +258,7 @@ def _significant_dates(
     horizon_days: int,
     step_hours: int,
 ) -> list[dict[str, Any]]:
-    """New and full moons within the horizon, each at its sample closest to exact.
+    """Return new and full moons within the horizon, each at its sample closest to exact.
 
     A new moon is a local minimum of the Sun–Moon separation and a full moon a local minimum of
     its distance from 180°; a minimum counts when it lies within 8°. Both are searched
@@ -293,7 +295,7 @@ def _significant_dates(
 
 @cgp_router.get("/score")
 async def cgp_score() -> Any:
-    """Current speculative CGP harmony/tension score from the aspects of the moment."""
+    """Return current speculative CGP harmony/tension score from the aspects of the moment."""
     from fluctara.cosmic.cgp import calculate_cgp
 
     return asdict(calculate_cgp())
@@ -450,7 +452,7 @@ async def cgp_temporal_significant_dates(
     horizon_days: int = Query(default=366, ge=1, le=366),
     step_hours: int = Query(default=6, ge=1, le=24),
 ) -> dict[str, Any]:
-    """New and full moons within the horizon, each at its nearest scan sample."""
+    """Return new and full moons within the horizon, each at its nearest scan sample."""
     start = _normalise_datetime(start_datetime or _now_utc())
     return {
         "status": "ok",
@@ -492,7 +494,7 @@ def _moon_phase_name(angle_deg: float) -> str:
 
 @cgp_router.get("/realtime/status")
 async def cgp_realtime_status() -> dict[str, Any]:
-    """Provider status — which ephemeris actually serves positions right now.
+    """Return provider status — which ephemeris actually serves positions right now.
 
     ``jpl_spk`` means a JPL development ephemeris file is open (named in ``kernel``); otherwise
     positions come from the approximate model documented in :mod:`fluctara.cosmic.ephemeris`.

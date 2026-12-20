@@ -74,6 +74,8 @@ class ExperienceIdentity:
         ExperienceIdentityUnavailable
             Configuration is malformed, oversized, incomplete or mismatched.
             Errors contain neither submitted configuration nor key material.
+        ValueError
+            The verifier configuration exceeds the size limit or is malformed.
         """
         try:
             raw = os.environ.get("FLUCTARA_EXPERIENCE_TRUSTED_KEYS_JSON", "{}")
@@ -121,10 +123,13 @@ class ExperienceIdentity:
         ------
         ExperienceIdentityUnavailable
             No purpose-specific signing key is configured.
-        ExperienceIssuerUntrusted
-            The signer does not match the separately configured verifier map.
-        ValueError
-            Manifest or signature exceeds the closed portable contract.
+
+        Notes
+        -----
+        ``ExperienceIssuerUntrusted`` — The signer does not match the separately
+        configured verifier map.
+
+        ``ValueError`` — Manifest or signature exceeds the closed portable contract.
         """
         if self.signer is None or not self.key_id:
             raise ExperienceIdentityUnavailable("Experience bundle signing is unavailable")

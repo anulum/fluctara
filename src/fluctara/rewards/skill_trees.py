@@ -40,13 +40,19 @@ class SkillNode:
 
     Attributes
     ----------
-    id, tree, name, description:
+    id : str
         Identity, theme and presentation.
-    level_required:
+    tree : SkillTree
+        Identity, theme and presentation.
+    name : str
+        Identity, theme and presentation.
+    description : str
+        Identity, theme and presentation.
+    level_required : int
         Minimum level of the account.
-    xp_required:
+    xp_required : int
         Minimum total XP of the account.
-    prerequisites:
+    prerequisites : tuple[str, ...]
         Nodes the account must already hold.
     """
 
@@ -128,6 +134,20 @@ def tree_for_account(tree: SkillTree, unlocked: Collection[str]) -> list[dict[st
 
 def unlock_refusal(node_id: str, total_xp: int, unlocked: Collection[str]) -> dict[str, Any] | None:
     """Return why an account may not unlock ``node_id``, or ``None`` when it may.
+
+    Parameters
+    ----------
+    node_id : str
+        Skill node whose prerequisites are checked.
+    total_xp : int
+        Experience available towards the node requirement.
+    unlocked : Collection[str]
+        Nodes for which access has already been granted.
+
+    Returns
+    -------
+    dict[str, Any] | None
+        Reason that access is denied, or ``None`` if prerequisites are met.
 
     Raises
     ------

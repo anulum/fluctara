@@ -62,10 +62,15 @@ def resolve_client_network(request: Request, trusted_proxies: frozenset[str]) ->
 
     Parameters
     ----------
-    request:
+    request : Request
         The incoming request.
-    trusted_proxies:
+    trusted_proxies : frozenset[str]
         Addresses allowed to supply ``X-Forwarded-For``. An empty set ignores the header.
+
+    Returns
+    -------
+    str
+        Network attributed to the requesting client.
     """
     direct_ip = request.client.host if request.client else "unknown"
     forwarded = request.headers.get("x-forwarded-for")

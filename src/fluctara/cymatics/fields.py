@@ -158,6 +158,7 @@ class FieldPair:
     support: np.ndarray | None = None
 
     def __post_init__(self) -> None:
+        """Check that both field halves and any support mask share a shape."""
         if self.a.shape != self.b.shape:
             raise FieldError("a field pair must have two halves of the same shape")
         if self.support is not None and self.support.shape != self.a.shape:
@@ -166,12 +167,10 @@ class FieldPair:
     @property
     def shape(self) -> tuple[int, ...]:
         """Return the common array shape of the paired fields."""
-
         return tuple(self.a.shape)
 
     def mix(self, angle: float) -> np.ndarray:
         """Return the figure at that mixing angle."""
-
         mixed: np.ndarray = self.a * np.cos(angle) - self.b * np.sin(angle)
         return mixed
 
@@ -184,7 +183,6 @@ def _normalised(
     The peak is taken over the support, so an absent region cannot hold the
     scale down and wash the figure out.
     """
-
     magnitude = np.sqrt(a * a + b * b)
     peak = float(np.max(magnitude[support])) if support is not None else float(np.max(magnitude))
     scale = 1.0 / peak if peak > 0 else 1.0
@@ -198,7 +196,6 @@ def _grid(resolution: int, aspect: float, *, circular: bool) -> tuple[np.ndarray
     circle on a wide frame. Without it the horizontal axis is stretched to the
     frame, which is what the player's membrane does.
     """
-
     if resolution < 2:
         raise FieldError("a field needs at least two samples on a side")
     if aspect <= 0:
@@ -224,17 +221,15 @@ def _vignette(r: np.ndarray, inner: float = 0.0) -> np.ndarray:
     is absent outside its bounds rather than zero there, which is the same
     distinction the drumhead needs and for the same reason.
     """
-
     return np.asarray((r <= VIGNETTE_RADIUS) & (r >= inner))
 
 
 def chladni_pair(resolution: int = 256, m: int = 3, n: int = 5, aspect: float = 1.0) -> FieldPair:
-    """The square plate, as its two degenerate orientations.
+    """Return the square plate, as its two degenerate orientations.
 
     Advancing the mix exchanges them, which makes the nodal lines move and
     reshape without any of them brightening.
     """
-
     gx, gy = _grid(resolution, aspect, circular=False)
     u, v = (gx + 1.0) / 2.0, (gy + 1.0) / 2.0
     pi = np.pi
@@ -244,8 +239,7 @@ def chladni_pair(resolution: int = 256, m: int = 3, n: int = 5, aspect: float = 
 
 
 def faraday_pair(resolution: int = 256, frequency: float = 80.0, aspect: float = 1.0) -> FieldPair:
-    """A driven fluid surface: a Bessel profile at angular order three."""
-
+    """Return a driven fluid surface: a Bessel profile at angular order three."""
     from scipy.special import j0
 
     gx, gy = _grid(resolution, aspect, circular=True)
@@ -264,14 +258,13 @@ def membrane_pair(
     *,
     circular: bool = False,
 ) -> FieldPair:
-    """The drumhead eigenmode J_m(k r) at the n-th zero of J_m.
+    """Return the drumhead eigenmode J_m(k r) at the n-th zero of J_m.
 
     At angular order zero the mode is radially symmetric and has nothing to
     rotate, so the pair carries two consecutive radial modes instead. Both are
     real eigenmodes, so every frame in between is a state the membrane can
     actually take — the rings reorganise from n circles to n+1.
     """
-
     from scipy.special import jn_zeros, jv
 
     order = max(0, min(int(m), MAX_ANGULAR_ORDER))
@@ -301,7 +294,6 @@ def spiral_pair(resolution: int = 256, hand: int = 1, aspect: float = 1.0) -> Fi
     give the arms a nodal circle at every zero of J, which is right for a
     drumhead and wrong here — the arms end up cut into rings.
     """
-
     if hand not in (1, -1):
         raise FieldError("a spiral turns one way or the other, so hand is 1 or -1")
 
@@ -317,7 +309,6 @@ def double_spiral_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
     The two angular orders differ on purpose. Equal orders would collapse the
     sum into a product, which reads as pulsing sectors rather than two arms.
     """
-
     gx, gy = _grid(resolution, aspect, circular=True)
     r, th = _polar(gx, gy)
     wind = SPIRAL_WIND * r
@@ -328,14 +319,13 @@ def double_spiral_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
 
 
 def tunnel_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
-    """The same band rendering with a logarithmic radial phase.
+    """Return the same band rendering with a logarithmic radial phase.
 
     Linear winding spaces the rings evenly, which reads flat. ``log(r)``
     compresses them toward the centre the way perspective does, and advancing
     the mix sends them inward without end. Depth comes from a radial falloff,
     never from a change in overall brightness.
     """
-
     gx, gy = _grid(resolution, aspect, circular=True)
     r, _ = _polar(gx, gy)
     phase = TUNNEL_TURNS * np.log(r + TUNNEL_LOG_OFFSET) * 2.0 * np.pi
@@ -344,8 +334,7 @@ def tunnel_pair(resolution: int = 256, aspect: float = 1.0) -> FieldPair:
 
 
 def concentric_pair(resolution: int = 256, n: int = 5, aspect: float = 1.0) -> FieldPair:
-    """The membrane driven where it answers with rings rather than sectors."""
-
+    """Return the membrane driven where it answers with rings rather than sectors."""
     return membrane_pair(resolution, m=0, n=n, aspect=aspect)
 
 
@@ -379,17 +368,22 @@ def sacred_mandala_pair(
 
     Parameters
     ----------
-    resolution
+    resolution : int
         Vertical grid sample count (at least 2).
-    layer
+    layer : int
         Integer SCPN layer in ``1..16`` (booleans refused).
-    aspect
+    aspect : float
         Frame width-to-height ratio (positive).
 
     Returns
     -------
     FieldPair
         Jointly normalised ``Style.NODAL`` quadrature pair with annulus support.
+
+    Raises
+    ------
+    FieldError
+        The SCPN layer is invalid for the mandala.
     """
     if isinstance(layer, bool) or not isinstance(layer, int) or layer < 1 or layer > 16:
         raise FieldError("sacred_mandala_pair requires an integer SCPN layer in 1..16")
@@ -469,7 +463,6 @@ def deliverable_pair(name: str, resolution: int = 256, aspect: float = 1.0) -> F
     building a file gets an error naming what stops it, rather than a picture
     that screens badly later or not at all.
     """
-
     if name in GATED_FIGURES:
         raise FieldError(f"{name} is not delivered: {GATED_FIGURES[name]}")
     if name not in DELIVERABLE_SETTINGS:
@@ -485,7 +478,6 @@ def mixing_angle(seconds: float, beat_hz: float) -> float:
     rate the *picture* repeats at is :func:`visual_repetition_hz`, and for a
     nodal figure the two differ by a factor of two.
     """
-
     if beat_hz <= 0:
         raise FieldError("a figure is driven by a positive beat")
     return seconds * (beat_hz / CYCLES_PER_EXCHANGE) * 2.0 * np.pi
@@ -499,7 +491,6 @@ def visual_repetition_hz(style: Style, beat_hz: float) -> float:
     a magnitude and cannot tell the two signs apart, so a mixing turn of
     ``beat/8`` shows a picture repeating at ``beat/4``.
     """
-
     if beat_hz <= 0:
         raise FieldError("a figure is driven by a positive beat")
     return beat_hz / CYCLES_PER_EXCHANGE * REPEATS_PER_TURN[style]
@@ -512,7 +503,6 @@ def coverage(pair: FieldPair, angle: float, *, limit: float = 0.035) -> np.ndarr
     result is a mask over position, and its mean stays close to constant as the
     angle advances, because the figure moves rather than pulses.
     """
-
     value = pair.mix(angle)
     if pair.style is Style.BANDS:
         visible = np.clip((value + BAND_EDGE) / (2.0 * BAND_EDGE), 0.0, 1.0)

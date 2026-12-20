@@ -81,7 +81,7 @@ def reset_delivery_store() -> None:
 
 
 def existing_delivery_store() -> DeliveryReceiptStore | None:
-    """The delivery store when receipts can exist: the live one, or one over its file.
+    """Return the delivery store when receipts can exist: the live one, or one over its file.
 
     ``None`` when no store is live for the configured path and ``delivery.db`` does not
     exist there, so a rights job does not create an empty database (since 2026-11-24).

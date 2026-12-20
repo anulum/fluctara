@@ -131,28 +131,37 @@ class SignalFrameFactory:
 
         Parameters
         ----------
-        channel_major
+        channel_major : Sequence[Sequence[int | float]]
             Channel-major numeric sample vectors matching the factory's channel descriptors.
-        ticks
+        ticks : int
             Timestamp ticks in nanoseconds on the stream's declared clock domain.
-        sequence
+        sequence : int
             Monotonic frame sequence counter for this stream session.
-        missing
+        missing : Sequence[MissingSpan]
             Optional explicit missing-sample intervals.
-        quality
+        quality : Sequence[QualityAnnotation]
             Optional machine-readable quality annotations.
-        extensions
+        extensions : Mapping[str, Any] | None
             Optional bounded forward-compatible v1 extension fields (such as hardware
             ``source_timestamp_ns`` and ``clock_drift_ns``).
-        time_role
+        time_role : TimeRole | None
             Optional explicit :class:`TimeRole` override for non-simulated frames
             (for example :attr:`TimeRole.EXPERIMENT_CORRECTED` after LSL clock sync).
-        time_origin
+        time_origin : TimeOrigin | None
             Optional explicit :class:`TimeOrigin` paired with ``time_role``.
-        uncertainty_ns
+        uncertainty_ns : int | None
             Optional per-frame timing uncertainty override in nanoseconds.
-        """
 
+        Returns
+        -------
+        SignalFrame
+            Canonical frame assembled from the acquired samples.
+
+        Raises
+        ------
+        ValueError
+            The channel payloads do not match the frame descriptors.
+        """
         if len(channel_major) != len(self._channels):
             raise ValueError("channel payload count does not match channel descriptors")
         lengths = {len(values) for values in channel_major}
@@ -208,7 +217,6 @@ class SignalFrameFactory:
 
 def exact_sampling_rate(sample_rate_hz: int | float) -> SamplingRate:
     """Return an exact bounded rational representation of a finite rate."""
-
     rate = Fraction(str(sample_rate_hz)).limit_denominator(1_000_000)
     if rate <= 0:
         raise ValueError("sample rate must be positive")
@@ -217,7 +225,6 @@ def exact_sampling_rate(sample_rate_hz: int | float) -> SamplingRate:
 
 def signal_frame_channels(frame: SignalFrame) -> list[list[int | float]]:
     """Project a canonical signal payload to channel-major vectors."""
-
     channel_count = len(frame.channels)
     sample_count = frame.sample_count
     values = frame.samples.values
@@ -276,7 +283,6 @@ def _auxiliary_modality_key(measure_id: str) -> str | None:
 
 def signal_frame_to_device_data(frame: SignalFrame) -> dict[str, Any]:
     """Project a canonical frame for modality-aware coordinator and HTTP consumers."""
-
     rate = frame.sampling_rate.numerator_hz / frame.sampling_rate.denominator
     all_channels = signal_frame_channels(frame)
     eeg_channels: list[list[int | float]] = []

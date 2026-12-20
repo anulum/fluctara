@@ -49,7 +49,6 @@ def _context_field(field: Any) -> dict[str, Any]:
 
 def personal_profile_export(db: Session, owner_id: str) -> dict[str, Any]:
     """Export decrypted owner profile/context values with field explanations."""
-
     profile: dict[str, Any] | None = None
     try:
         revisions = BodyProfileStore(db).revisions(owner_id)
@@ -124,7 +123,6 @@ def derived_data_lineage(
     context: dict[str, Any] | None,
 ) -> list[dict[str, Any]]:
     """Describe known downstream effects without implying hidden persisted data."""
-
     return [
         {
             "consumer": "personal_constraint_compiler",
@@ -152,7 +150,6 @@ def derived_data_lineage(
 
 def deletion_boundaries() -> list[dict[str, str]]:
     """Return explicit active-store, retention, backup, and external-copy limits."""
-
     return [
         {
             "surface": "active_primary_stores",
@@ -185,7 +182,6 @@ def deletion_boundaries() -> list[dict[str, str]]:
 
 def render_human_export(payload: dict[str, Any], receipt: dict[str, Any]) -> str:
     """Render a stable plain-text export without weakening the JSON evidence."""
-
     lines = [
         "FLUCTARA PERSONAL DATA EXPORT",
         "",

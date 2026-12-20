@@ -170,12 +170,12 @@ def timeline_wav_stream(
         Validated authored carrier scenes, sample rate, gain and loop flag.
     cycles : int
         Explicit finite count, one through 32; more than one requires authored loop.
-    bit_depth : {16, 24, 32}
+    bit_depth : BitDepth
         Existing PCM writer precision; 32 means IEEE float.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Worker cancellation/deadline check, called before every bounded block and
         before measuring begins. Raising aborts without publishing output.
-    backend : {'native', 'python'}
+    backend : StreamBackend
         Required actual compiled kernels or an explicitly selected parity reference.
 
     Returns
@@ -187,10 +187,13 @@ def timeline_wav_stream(
     ------
     ValueError
         Cycles or writer declarations exceed the supported finite scope.
-    StudioNativeUnavailable
-        Required installed kernels are absent or from an older interface.
-    Exception
-        The caller's checkpoint refused further work.
+
+    Notes
+    -----
+    ``StudioNativeUnavailable`` — Required installed kernels are absent or from an
+    older interface.
+
+    ``Exception`` — The caller's checkpoint refused further work.
     """
     content = StudioTimelineContent.model_validate_json(content.model_dump_json())
     if type(cycles) is not int or not 1 <= cycles <= 32 or (cycles > 1 and not content.loop):

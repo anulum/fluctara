@@ -118,6 +118,7 @@ class UnifiedSleepCueGate:
     """Shared causal N2/N3 sleep authenticity and micro-arousal veto gate backed by Rust DSP."""
 
     def __init__(self, config: SleepCueGateConfig | None = None) -> None:
+        """Initialise sleep-stage admission and the micro-arousal veto."""
         self._config = config or SleepCueGateConfig()
         engine = _load_native_engine()
         self._native = engine.RustSleepCueGate.from_params(self._config.to_param_vector())

@@ -397,11 +397,15 @@ class Deidentifier:
 
         Without either, a fixed development key is used outside production.
 
-        Raises
-        ------
-        RuntimeError
-            In production, when neither is given and ``FLUCTARA_PRIVACY_HMAC_KEY`` is unset
-            or shorter than 32 bytes.
+        Parameters
+        ----------
+        key : bytes | None
+            Key for pseudonymous record identifiers.
+
+        Notes
+        -----
+        ``RuntimeError`` — In production, when neither is given and
+        ``FLUCTARA_PRIVACY_HMAC_KEY`` is unset or shorter than 32 bytes.
         """
         self._key = key or _default_hmac_key()
         self._id_mapping: dict[str, str] = {}
@@ -956,6 +960,24 @@ class ResearchExportCompatibilityService:
         ids (for the consent check and the pseudonym) and sample times; everything written
         comes from ``data``. Without EEG rows only the dataset description and participants
         are written.
+
+        Parameters
+        ----------
+        data : dict[str, list[dict[str, Any]]]
+            Fields supplied for the record.
+        export_path : Path
+            Destination of the BIDS dataset.
+        config : ExportConfig
+            Configuration for this run.
+        source : dict[str, list[dict[str, Any]]] | None
+            Origin of the supplied record.
+        withdrawn_ids : set[str] | None
+            Participants whose records must be excluded from the export.
+
+        Returns
+        -------
+        dict[str, Any]
+            Export outcome and dataset information.
 
         Raises
         ------

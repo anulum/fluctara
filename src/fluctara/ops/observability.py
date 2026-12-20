@@ -74,6 +74,7 @@ class OperationalObservability:
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(self, session: Session, *, retention_days: int = 30) -> None:
+        """Set the database session and retention period for operational events."""
         if not 1 <= retention_days <= 365:
             raise ValueError("operational retention_days must be between 1 and 365")
         self._session = session
@@ -85,7 +86,6 @@ class OperationalObservability:
         request: OperationalObservationCreate,
     ) -> OperationalObservation:
         """Append or replay one signal and open/page its incident exactly once."""
-
         observation, _, _ = self.observe_with_replay(owner_id, request)
         return observation
 
@@ -95,7 +95,6 @@ class OperationalObservability:
         request: OperationalObservationCreate,
     ) -> tuple[OperationalObservation, bool, bool]:
         """Return a signal plus replay and newly-opened-page indicators."""
-
         owner = _validate_owner(owner_id)
         request_sha256 = _digest(request.model_dump(mode="json"))
         lock_identity = f"{owner}\0{request.idempotency_key}"
@@ -149,7 +148,6 @@ class OperationalObservability:
 
     def list_alerts(self, owner_id: str, *, limit: int = 50) -> tuple[OperationalAlert, ...]:
         """List bounded incidents newest-first for one operational owner."""
-
         if not 1 <= limit <= _MAX_ALERT_LIST:
             raise ValueError(f"alert limit must be between 1 and {_MAX_ALERT_LIST}")
         owner = _validate_owner(owner_id)
@@ -168,7 +166,6 @@ class OperationalObservability:
         resolved_at: datetime,
     ) -> OperationalAlert:
         """Resolve and acknowledge one incident idempotently."""
-
         owner = _validate_owner(owner_id)
         row = self._session.get(OperationalAlertRecord, alert_id)
         if row is None or row.owner_id != owner:
@@ -193,7 +190,6 @@ class OperationalObservability:
         request: ReconciliationRequest,
     ) -> ReconciliationResult:
         """Replace complete domain projections and replay the exact result."""
-
         owner = _validate_owner(owner_id)
         request_sha256 = _digest(request.model_dump(mode="json"))
         with self._lock(f"{owner}\0reconcile\0{request.idempotency_key}"):
@@ -283,7 +279,6 @@ class OperationalObservability:
 
     def dashboard(self, owner_id: str) -> OperationsDashboard:
         """Aggregate the dashboard directly from durable SQL truth."""
-
         owner = _validate_owner(owner_id)
         observations = {
             domain: (int(count), int(failures or 0), _utc(latest) if latest else None)
@@ -360,7 +355,6 @@ class OperationalObservability:
 
     def purge_before(self, owner_id: str, cutoff: datetime, *, limit: int = 1000) -> int:
         """Purge a bounded batch of expired observations and closed receipts."""
-
         if not 1 <= limit <= _MAX_RETENTION:
             raise ValueError(f"operational retention limit must be between 1 and {_MAX_RETENTION}")
         owner = _validate_owner(owner_id)
@@ -373,7 +367,6 @@ class OperationalObservability:
 
     def _purge_rows_before(self, owner: str, before: datetime, limit: int) -> int:
         """Delete one already-validated bounded retention batch."""
-
         event_ids = self._session.scalars(
             select(OperationalObservationRecord.event_id)
             .where(

@@ -162,7 +162,6 @@ def audio_fingerprint(
     sample_rate_hz: int,
 ) -> str:
     """Return a deterministic 512-bit similarity signature for decoded mono PCM."""
-
     active = _active_signal(_resample(_validate_pcm(samples, sample_rate_hz), sample_rate_hz))
     cosine, sine = _spectral_basis()
     span = active.size - FINGERPRINT_WINDOW_FRAMES
@@ -192,7 +191,6 @@ def _decode_fingerprint(value: str) -> bytes:
 
 def fingerprint_similarity(left: str, right: str) -> float:
     """Return the fraction of unordered retained band features shared per anchor."""
-
     first = _decode_fingerprint(left)
     second = _decode_fingerprint(right)
     matched = 0
@@ -207,7 +205,6 @@ def fingerprint_similarity(left: str, right: str) -> float:
 
 def issue_authenticity_reference(candidate_dir: Path, asset_id: str) -> dict[str, Any]:
     """Validate a candidate and issue a deterministic, self-hashed public reference."""
-
     manifest = load_programme_candidate(candidate_dir)
     matches = [asset for asset in manifest.passport.assets if asset.asset_id == asset_id]
     if len(matches) != 1 or not matches[0].media_type.startswith("audio/"):
@@ -237,7 +234,6 @@ def issue_authenticity_reference(candidate_dir: Path, asset_id: str) -> dict[str
 
 def load_authenticity_reference(value: Mapping[str, Any]) -> dict[str, Any]:
     """Validate the closed public reference shape and its self-hash."""
-
     required = {
         "schema_id",
         "record_type",
@@ -294,7 +290,6 @@ def load_authenticity_reference(value: Mapping[str, Any]) -> dict[str, Any]:
 
 def load_authenticity_revocations(value: Mapping[str, Any]) -> dict[str, Any]:
     """Validate one externally authorised, self-hashed revocation list."""
-
     required = {
         "schema_id",
         "record_type",
@@ -357,7 +352,6 @@ def verify_programme_audio(
     revocations: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Verify one local WAVE against a validated public programme reference."""
-
     expected = load_authenticity_reference(reference)
     revocation_list = None if revocations is None else load_authenticity_revocations(revocations)
     revocation_entry = None
@@ -421,7 +415,6 @@ def verify_programme_audio(
 
 def canonical_authenticity_json(value: Mapping[str, Any]) -> str:
     """Serialize one authenticity record with stable public bytes."""
-
     return _canonical_bytes(value).decode()
 
 

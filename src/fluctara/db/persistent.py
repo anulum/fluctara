@@ -84,12 +84,6 @@ class StripeLock:
     :class:`NestedStripeLockError` before waiting, so the caller fails at once
     and the held stripe is released by its own ``with`` block. Other threads
     wait for the stripe as before.
-
-    Parameters
-    ----------
-    index:
-        Position of this stripe in the mixin's stripe array, quoted in the
-        error message (entity keys are not, since they can name an account).
     """
 
     __slots__ = ("_index", "_lock")
@@ -99,11 +93,24 @@ class StripeLock:
     _held = threading.local()
 
     def __init__(self, index: int) -> None:
+        """Select the process-wide lock stripe by index.
+
+        Parameters
+        ----------
+        index : int
+            Position of this stripe in the mixin's stripe array, quoted in the
+            error message (entity keys are not, since they can name an account).
+        """
         self._index = index
         self._lock = threading.Lock()
 
     def __enter__(self) -> StripeLock:
         """Acquire the stripe, refusing a thread that already holds one.
+
+        Returns
+        -------
+        StripeLock
+            Lock held for the duration of the context.
 
         Raises
         ------
@@ -137,7 +144,7 @@ def _conflict_backoff_seconds(attempt: int) -> float:
 
     Parameters
     ----------
-    attempt:
+    attempt : int
         Zero-based retry index.
 
     Returns
@@ -289,13 +296,13 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type:
+        entity_type : str
             Logical kind of the entity within this engine.
-        entity_id:
+        entity_id : str
             Identifier unique per ``(engine, entity_type)``.
-        data:
+        data : dict[str, Any]
             JSON-serialisable payload stored as the entity state.
-        user_id:
+        user_id : str | None
             Owning account; ``None`` preserves any existing owner on update.
         """
         if self._db is not None:
@@ -331,6 +338,11 @@ class PersistentEngineMixin:
     def _upsert_insert(self) -> Callable[..., Any]:
         """Return the ``INSERT`` constructor matching the session's dialect.
 
+        Returns
+        -------
+        Callable[..., Any]
+            Insert constructor for the active database dialect.
+
         Raises
         ------
         RuntimeError
@@ -358,7 +370,10 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type, entity_id:
+        entity_type : str
+            Together with ``_engine_name`` they identify the entity; the same
+            triple always maps to the same lock so its mutations serialise.
+        entity_id : str
             Together with ``_engine_name`` they identify the entity; the same
             triple always maps to the same lock so its mutations serialise.
 
@@ -410,6 +425,17 @@ class PersistentEngineMixin:
 
         PostgreSQL returns the new identifier only if the insert succeeded.
         SQLite reports the affected row count directly.
+
+        Parameters
+        ----------
+        entity_type : str
+            Record kind used to scope the entity key.
+        entity_id : str
+            Key identifying the stored entity.
+        data : dict[str, Any]
+            Fields supplied for the record.
+        user_id : str | None
+            Account identifier used to scope the operation.
 
         Returns
         -------
@@ -463,29 +489,33 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type, entity_id:
+        entity_type : str
             Identify the entity within this engine.
-        data:
+        entity_id : str
+            Identify the entity within this engine.
+        data : dict[str, Any]
             Initial state used only when the entity is absent.
-        user_id:
+        user_id : str | None
             Owner forwarded on insert.
-        max_retries:
+        max_retries : int
             Bounded retry limit if a concurrent writer deletes the winning row
             between conflict detection and readback.
 
         Returns
         -------
-        dict
+        dict[str, Any]
             The pre-existing entity, or ``data`` when it was just inserted.
 
         Raises
         ------
-        ValueError
-            If ``max_retries`` is less than 1.
-        NestedStripeLockError
-            If the calling thread already holds a stripe lock.
         ConcurrentMutationError
             If concurrent create/delete races persist past ``max_retries``.
+        ValueError
+            If ``max_retries`` is less than 1.
+
+        Notes
+        -----
+        ``NestedStripeLockError`` — If the calling thread already holds a stripe lock.
         """
         if max_retries < 1:
             raise ValueError("max_retries must be at least 1")
@@ -536,40 +566,44 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type, entity_id:
+        entity_type : str
             Identify the entity within this engine.
-        mutate:
+        entity_id : str
+            Identify the entity within this engine.
+        mutate : Callable[[dict[str, Any]], dict[str, Any] | None]
             Callback receiving the current entity (in-place mutation is fine; it
             may run more than once on a cross-process version conflict, so it
             should be side-effect free). It returns the mapping to persist, or
             ``None`` to abort without writing — used to reject an operation
             based on live state, e.g. a full group session or a wrong host.
-        user_id:
+        user_id : str | None
             Owner forwarded on persistence; ``None`` preserves the stored owner.
-        create_default:
+        create_default : Callable[[], dict[str, Any]] | None
             Builds the initial entity when none exists. When omitted and the
             entity is absent, ``_mutate`` returns ``None`` without calling
             ``mutate`` (the not-found contract of the mutating lookups).
-        max_retries:
+        max_retries : int
             Maximum optimistic compare-and-set attempts for database-backed
             mutations before raising :class:`ConcurrentMutationError`.
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             The persisted entity, or ``None`` when the entity was absent with
             no default, or ``mutate`` aborted.
 
         Raises
         ------
-        ValueError
-            If ``max_retries`` is less than 1.
-        NestedStripeLockError
-            If the calling thread already holds a stripe lock, or ``mutate``
-            takes one.
         ConcurrentMutationError
             If concurrent writers conflict on every attempt up to
             ``max_retries``.
+        ValueError
+            If ``max_retries`` is less than 1.
+
+        Notes
+        -----
+        ``NestedStripeLockError`` — If the calling thread already holds a stripe lock,
+        or ``mutate`` takes one.
         """
         if max_retries < 1:
             raise ValueError("max_retries must be at least 1")
@@ -666,10 +700,17 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type, entity_id:
+        entity_type : str
             Identify the entity within this engine.
-        user_id:
+        entity_id : str
+            Identify the entity within this engine.
+        user_id : str
             The account that must own the row for it to be returned.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Owned record or ``None`` when no accessible record matches.
         """
         if self._db is not None:
             row = (
@@ -750,16 +791,21 @@ class PersistentEngineMixin:
 
         Parameters
         ----------
-        entity_type:
+        entity_type : str
             Logical kind of the entity within this engine.
-        user_id:
+        user_id : str | None
             When given, only entities owned by this account (matched on the
             ``GenericStore.user_id`` column) are returned.
-        limit:
+        limit : int | None
             Maximum number of entities to return. Pass ``None`` for an
             unbounded listing — required wherever a silent cap would be a
             correctness bug (e.g. a GDPR delete cascade or a statistic whose
             sample must cover every recorded row).
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Records matching the requested entity type and account.
         """
         if self._db is not None:
             q = self._db.query(GenericStore).filter(

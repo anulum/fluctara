@@ -28,7 +28,7 @@ class AppleWatchAdapter(WearableAdapter):
         super().__init__(device_info)
 
     def ingest(self, payload: dict[str, Any]) -> None:
-        """Called by the companion-app relay with HealthKit samples."""
+        """Receive HealthKit samples from the companion app relay."""
         if self._callback is None:
             return
         hr = payload.get("hr_bpm")

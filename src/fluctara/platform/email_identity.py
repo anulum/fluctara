@@ -29,7 +29,7 @@ def normalise_email(email: str) -> str:
 
     Parameters
     ----------
-    email:
+    email : str
         The address as supplied by the client.
 
     Returns

@@ -186,7 +186,6 @@ class PlatformFeasibility(StrictModel):
     @classmethod
     def validate_official_sources(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require unique HTTPS source URLs without fragments or credentials."""
-
         if len(set(values)) != len(values):
             raise ValueError("official source URLs must be unique")
         for value in values:
@@ -204,7 +203,6 @@ class PlatformFeasibility(StrictModel):
     @model_validator(mode="after")
     def validate_modes(self) -> PlatformFeasibility:
         """Require every integration mode exactly once."""
-
         modes = [item.mode for item in self.modes]
         if len(set(modes)) != len(IntegrationMode) or set(modes) != set(IntegrationMode):
             raise ValueError("platform feasibility must declare every integration mode once")
@@ -230,7 +228,6 @@ class EdgeNodeDescriptor(StrictModel):
     @model_validator(mode="after")
     def validate_unique_sets(self) -> EdgeNodeDescriptor:
         """Reject duplicate modes or permission identifiers."""
-
         if len(set(self.supported_modes)) != len(self.supported_modes):
             raise ValueError("edge-node supported modes must be unique")
         if len(set(self.permission_ids)) != len(self.permission_ids):
@@ -252,7 +249,6 @@ class ClockMapping(StrictModel):
     @model_validator(mode="after")
     def validate_authority(self) -> ClockMapping:
         """Keep unknown mappings unbounded and without invented corrections."""
-
         if self.authority is ClockAuthority.UNKNOWN:
             if (
                 self.offset_ns is not None
@@ -278,7 +274,6 @@ class SyncCursor(StrictModel):
     @model_validator(mode="after")
     def validate_expiry(self) -> SyncCursor:
         """Require cursor expiry to follow issuance."""
-
         if self.expires_at_ns is not None and self.expires_at_ns <= self.issued_at_ns:
             raise ValueError("cursor expiry must follow issuance")
         return self
@@ -304,7 +299,6 @@ class EdgeRecord(StrictModel):
     @model_validator(mode="after")
     def validate_revision(self) -> EdgeRecord:
         """Require exact adjacent correction lineage."""
-
         if self.revision == 1 and self.supersedes_revision is not None:
             raise ValueError("initial record cannot supersede a revision")
         if self.revision > 1 and self.supersedes_revision != self.revision - 1:
@@ -328,7 +322,6 @@ class EdgeSyncEvent(StrictModel):
     @model_validator(mode="after")
     def validate_payload(self) -> EdgeSyncEvent:
         """Require exactly the payload owned by each event kind."""
-
         permission_event = self.kind in {
             EdgeEventKind.GRANT_PERMISSION,
             EdgeEventKind.REVOKE_PERMISSION,
@@ -363,7 +356,6 @@ class EdgeSyncSuite(StrictModel):
     @model_validator(mode="after")
     def validate_suite(self) -> EdgeSyncSuite:
         """Require complete platform evidence and monotonic replay inputs."""
-
         platform_ids = [item.platform_id for item in self.platforms]
         if len(set(platform_ids)) != len(platform_ids):
             raise ValueError("platform IDs must be unique")
@@ -406,7 +398,6 @@ class EdgeSyncFinding(StrictModel):
     @model_validator(mode="after")
     def validate_passed(self) -> EdgeSyncFinding:
         """Derive pass state from expected and observed outcomes."""
-
         if self.passed != (self.expected_outcome is self.observed_outcome):
             raise ValueError("finding passed flag disagrees with outcomes")
         return self
@@ -438,7 +429,6 @@ class EdgeSyncReceipt(StrictModel):
     @model_validator(mode="after")
     def validate_receipt(self) -> EdgeSyncReceipt:
         """Verify decision truth, buffered identity and canonical digest."""
-
         if self.passed != all(finding.passed for finding in self.findings):
             raise ValueError("receipt passed flag disagrees with findings")
         if len(set(self.buffered_record_ids)) != len(self.buffered_record_ids):
@@ -453,7 +443,6 @@ EdgeSyncContract = EdgeSyncSuite | EdgeSyncReceipt
 
 def canonical_edge_sync_json(contract: EdgeSyncContract) -> str:
     """Return recursively sorted compact UTF-8 JSON."""
-
     return json.dumps(
         contract.model_dump(mode="json", by_alias=True),
         ensure_ascii=False,
@@ -464,13 +453,11 @@ def canonical_edge_sync_json(contract: EdgeSyncContract) -> str:
 
 def edge_sync_suite_digest(suite: EdgeSyncSuite) -> str:
     """Return the canonical replay-suite digest."""
-
     return _digest(canonical_edge_sync_json(suite))
 
 
 def platform_matrix_digest(platforms: tuple[PlatformFeasibility, ...]) -> str:
     """Return a canonical digest over platform evidence ordered by platform ID."""
-
     payload = [
         platform.model_dump(mode="json")
         for platform in sorted(platforms, key=lambda item: item.platform_id)
@@ -480,7 +467,6 @@ def platform_matrix_digest(platforms: tuple[PlatformFeasibility, ...]) -> str:
 
 def edge_sync_receipt_digest(receipt: EdgeSyncReceipt) -> str:
     """Return the receipt digest with its own digest field blanked."""
-
     payload = receipt.model_dump(mode="json", by_alias=True)
     payload["receipt_sha256"] = "sha256:" + ("0" * 64)
     return _digest(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
@@ -490,7 +476,6 @@ def parse_edge_sync_contract(
     payload: str | bytes | Mapping[str, Any],
 ) -> EdgeSyncContract:
     """Parse one supported edge-sync suite or receipt."""
-
     decoded = json.loads(payload) if isinstance(payload, (str, bytes)) else payload
     if not isinstance(decoded, Mapping):
         raise ValueError("edge-sync contract must be a JSON object")

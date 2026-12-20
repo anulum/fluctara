@@ -83,6 +83,18 @@ def b64url_encode(raw: bytes) -> str:
 def b64url_decode(value: str, expected_length: int | None = None) -> bytes:
     """Decode canonical unpadded base64url ``value``, optionally of an exact byte length.
 
+    Parameters
+    ----------
+    value : str
+        Input value to validate or record.
+    expected_length : int | None
+        Required number of decoded bytes.
+
+    Returns
+    -------
+    bytes
+        Decoded bytes of the required length.
+
     Raises
     ------
     ValueError

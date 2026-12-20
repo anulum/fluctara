@@ -235,7 +235,7 @@ def sample_laplace(scale: float, rng: random.Random | None = None) -> float:
     ----------
     scale : float
         Noise scale ``b``; must be finite and positive.
-    rng : random.Random or None
+    rng : random.Random | None
         Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns
@@ -268,7 +268,7 @@ def add_laplace_noise(
         Released query answer (already clipped/aggregated).
     scale : float
         Per-coordinate noise scale from :func:`laplace_scale`.
-    rng : random.Random or None
+    rng : random.Random | None
         Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns
@@ -290,7 +290,7 @@ def add_gaussian_noise(
         Released query answer (already clipped/aggregated).
     sigma : float
         Noise standard deviation from :func:`analytic_gaussian_sigma`.
-    rng : random.Random or None
+    rng : random.Random | None
         Explicit generator for reproducible tests; OS-backed randomness when ``None``.
 
     Returns

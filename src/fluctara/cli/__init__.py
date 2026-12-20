@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
 
     Parameters
     ----------
-    argv:
+    argv : list[str] | None
         The arguments after the program name; ``sys.argv[1:]`` when ``None``.
 
     Returns
@@ -82,9 +82,9 @@ def _device_bench(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
 
     Parameters
     ----------
-    parser:
+    parser : argparse.ArgumentParser
         The ``device-bench`` parser, whose help is printed without a subcommand.
-    args:
+    args : argparse.Namespace
         The parsed ``device-bench`` arguments.
 
     Returns
@@ -105,7 +105,7 @@ def _serve(_args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    _args:
+    _args : argparse.Namespace
         The parsed ``serve`` arguments; the command takes none.
 
     Returns

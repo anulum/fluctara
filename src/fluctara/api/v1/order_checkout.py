@@ -126,7 +126,6 @@ async def polar_webhook(
     fulfilment: Fulfilment,
 ) -> WebhookResult:
     """Verify and journal one Polar delivery before any entitlement mutation."""
-
     payload = await request.body()
     try:
         return await run_in_threadpool(
@@ -146,7 +145,6 @@ def list_provider_events(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> tuple[EventJournalEntry, ...]:
     """List PII-minimised provider-event recovery state for operators."""
-
     del operator_id
     return fulfilment.journal(merchant_id, limit)
 
@@ -159,7 +157,6 @@ def recover_provider_events(
     fulfilment: Fulfilment,
 ) -> RecoveryResult:
     """Retry pending deliveries and reconcile dead letters from Polar."""
-
     del operator_id
     return fulfilment.recover(merchant_id, request.limit)
 
@@ -173,7 +170,6 @@ def create_checkout(
     fulfilment: Fulfilment,
 ) -> CheckoutSession:
     """Create a Polar checkout for an existing caller-owned order."""
-
     try:
         return fulfilment.create_checkout(merchant_id, user_id, order_id, request)
     except CommerceProviderError as exc:
@@ -190,7 +186,6 @@ def get_checkout(
     fulfilment: Fulfilment,
 ) -> CheckoutSession:
     """Read checkout status; this informational route never grants access."""
-
     try:
         return fulfilment.get_checkout(merchant_id, user_id, checkout_id)
     except CommerceNotFoundError as exc:

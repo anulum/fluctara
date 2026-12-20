@@ -160,7 +160,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         self, owner_id: str, observation: ConsumerOutputObservation
     ) -> ConsumerOutputProfile:
         """Create or revise the route profile, replaying observation ids exactly."""
-
         profile_id = self._profile_id(observation.route_fingerprint)
         key = self._owner_key(owner_id, profile_id)
         input_wire = observation.model_dump(mode="json")
@@ -203,14 +202,12 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
 
     def list_profiles(self, owner_id: str) -> tuple[ConsumerOutputProfile, ...]:
         """Return every consumer-output profile owned by ``owner_id``."""
-
         return tuple(
             self._profile(record) for record in self._list_entities("profile", owner_id, limit=None)
         )
 
     def get_profile(self, owner_id: str, profile_id: str) -> ConsumerOutputProfile:
         """Return one owner-scoped consumer-output profile."""
-
         record = self._load_owned("profile", self._owner_key(owner_id, profile_id), owner_id)
         if record is None:
             raise ConsumerOutputNotFoundError("consumer output profile not found")
@@ -220,7 +217,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         self, owner_id: str, request: ConsumerOutputFeedbackInput
     ) -> ConsumerOutputFeedback:
         """Create idempotent, revision-bound compatibility feedback."""
-
         identity = hashlib.sha256(
             owner_id.encode() + b"\0" + request.idempotency_key.encode()
         ).hexdigest()
@@ -265,7 +261,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
 
     def list_feedback(self, owner_id: str) -> tuple[ConsumerOutputFeedback, ...]:
         """Return non-deleted compatibility feedback owned by ``owner_id``."""
-
         results: list[ConsumerOutputFeedback] = []
         for record in self._list_entities("feedback", owner_id, limit=None):
             if record.get("deleted") is not True:
@@ -274,7 +269,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
 
     def get_feedback(self, owner_id: str, feedback_id: str) -> ConsumerOutputFeedback:
         """Return one owner-scoped compatibility-feedback record."""
-
         record = self._load_owned("feedback", self._owner_key(owner_id, feedback_id), owner_id)
         if record is None:
             raise ConsumerOutputNotFoundError("consumer output feedback not found")
@@ -287,7 +281,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         request: ConsumerOutputFeedbackCorrection,
     ) -> ConsumerOutputFeedback:
         """Append an idempotent correction to compatibility feedback."""
-
         key = self._owner_key(owner_id, feedback_id)
         wire = _canonical(request.model_dump(mode="json"))
         existing = self._load_owned("feedback", key, owner_id)
@@ -360,7 +353,6 @@ class ConsumerOutputCompatibilityService(PersistentEngineMixin):
         request: ConsumerOutputFeedbackDelete,
     ) -> ConsumerOutputFeedbackDeletion:
         """Erase feedback content while retaining a minimal deletion tombstone."""
-
         key = self._owner_key(owner_id, feedback_id)
         wire = _canonical(request.model_dump(mode="json"))
 

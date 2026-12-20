@@ -249,7 +249,7 @@ class ORMCommunityStore(PersistentEngineMixin):
 
     @staticmethod
     def _vote_id(user_id: str, protocol_id: str) -> str:
-        """The id of one account's like, rating or download of one protocol (unambiguous ids)."""
+        """Identify an account's like, rating or download of a protocol by a unique id."""
         return f"{len(user_id)}:{user_id}:{protocol_id}"
 
     def like_protocol(self, protocol_id: str, viewer: str) -> dict[str, Any] | None:

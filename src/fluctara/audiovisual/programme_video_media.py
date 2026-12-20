@@ -31,7 +31,6 @@ COMMAND_TIMEOUT_SECONDS = 900
 
 def _run(command: list[str]) -> None:
     """Run one bounded media command and translate process failures into FilmRenderError."""
-
     try:
         result = subprocess.run(
             command,
@@ -64,10 +63,12 @@ def encode_phase_cycle(
         Phase cycle descriptor defining frame count, start angle, and angular step.
     destination : Path
         Filesystem target for the encoded H.264 phase-cycle MP4 segment.
-    ffmpeg : str, default="ffmpeg"
+    ffmpeg : str
         Executable name or path used to encode the raw RGB24 stream.
-    timeout_seconds : float, default=COMMAND_TIMEOUT_SECONDS
+        Defaults to ``"ffmpeg"``.
+    timeout_seconds : float
         Positive finite completion deadline in seconds after frame streaming closes.
+        Defaults to ``COMMAND_TIMEOUT_SECONDS``.
 
     Raises
     ------
@@ -76,7 +77,6 @@ def encode_phase_cycle(
         encoder cannot start, closes its input pipe early, exceeds its timeout, or
         exits with a non-zero status.
     """
-
     if (
         isinstance(timeout_seconds, bool)
         or not math.isfinite(timeout_seconds)
@@ -163,7 +163,6 @@ def repeat_phase_cycle(
     ffmpeg: str = "ffmpeg",
 ) -> None:
     """Repeat one closed H.264 cycle to an exact number of frames without re-encoding."""
-
     if frame_count < 1:
         raise FilmRenderError("a programme phase needs at least one output frame")
     _run(
@@ -195,7 +194,6 @@ def repeat_phase_cycle(
 
 def _concat_path(path: Path) -> str:
     """Format an absolute POSIX path escaped for an ffmpeg ffconcat manifest."""
-
     return path.resolve().as_posix().replace("'", "'\\''")
 
 
@@ -209,7 +207,6 @@ def mux_programme(
     ffmpeg: str = "ffmpeg",
 ) -> None:
     """Concatenate phase video and mux the exact reviewed WAV as AAC audio."""
-
     if not segments:
         raise FilmRenderError("a programme video needs at least one phase segment")
     concat = destination.parent / f".{destination.stem}.concat.txt"
@@ -270,7 +267,6 @@ def mux_programme(
 
 def _combined_envelope(envelopes: list[VisualEnvelope]) -> VisualEnvelope:
     """Aggregate per-phase visual screening measurements into one summary envelope."""
-
     return VisualEnvelope(
         frames_scanned=sum(item.frames_scanned for item in envelopes),
         maximum_mean_luma_step=max(item.maximum_mean_luma_step for item in envelopes),
@@ -289,7 +285,6 @@ def render_programme_video(
     ffmpeg: str = "ffmpeg",
 ) -> VisualEnvelope:
     """Build one full paid MP4 from short screened cycles and existing audio."""
-
     if destination.exists():
         raise FilmRenderError(f"programme video already exists: {destination}")
     if not audio.is_file() or audio.is_symlink():

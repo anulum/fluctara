@@ -464,7 +464,7 @@ def resolve_lsl_unit(raw_unit: str) -> tuple[str, float, float, str]:
 
     Parameters
     ----------
-    raw_unit:
+    raw_unit : str
         Vendor unit text from an LSL ``<unit>`` element.
 
     Returns
@@ -492,7 +492,7 @@ def normalise_lsl_unit(raw_unit: str) -> tuple[str, float, float]:
 
     Parameters
     ----------
-    raw_unit:
+    raw_unit : str
         Vendor unit text from an LSL ``<unit>`` element (for example ``"mV"``,
         ``"microvolts"``, ``"degF"``, ``"uS"``, or ``"ms"``).
 
@@ -501,10 +501,10 @@ def normalise_lsl_unit(raw_unit: str) -> tuple[str, float, float]:
     tuple[str, float, float]
         ``(ucum_unit, scale, offset)`` such that ``canonical = raw * scale + offset``.
 
-    Raises
-    ------
-    LslUnsupportedUnitError
-        When ``raw_unit`` is empty, miscased, or not in the audited SI/UCUM tables.
+    Notes
+    -----
+    ``LslUnsupportedUnitError`` — When ``raw_unit`` is empty, miscased, or not in
+    the audited SI/UCUM tables.
     """
     ucum_unit, scale, offset, _dimension = resolve_lsl_unit(raw_unit)
     return (ucum_unit, scale, offset)
@@ -519,12 +519,12 @@ def validate_lsl_channel_unit_dimension(
 
     Parameters
     ----------
-    channel_type:
+    channel_type : str
         Declared LSL channel ``<type>`` (for example ``"EEG"``, ``"EDA"``,
         ``"Temp"``, ``"RR"``, or ``"Misc"``).
-    raw_unit:
+    raw_unit : str
         Original declared ``<unit>`` text included in error diagnostics.
-    unit_dimension:
+    unit_dimension : str
         Physical dimension returned by :func:`resolve_lsl_unit`.
 
     Raises
@@ -716,13 +716,13 @@ def parse_lsl_desc_xml(
 
     Parameters
     ----------
-    xml_text:
+    xml_text : str
         Raw XML document from ``pylsl.StreamInfo.as_xml()`` or an isolated ``<desc>`` block.
-    stream_name:
+    stream_name : str
         Optional stream name override; falls back to ``<info><name>`` when blank.
-    stream_type:
+    stream_type : str
         Optional modality override; falls back to ``<info><type>`` when blank.
-    nominal_srate_hz:
+    nominal_srate_hz : float
         Optional sampling rate override in hertz; falls back to ``<info><nominal_srate>``.
 
     Returns
@@ -730,6 +730,11 @@ def parse_lsl_desc_xml(
     LslAutoMappedStream
         Validated channel labels, SI/UCUM units, physical dimensions, scaling
         factors, 3D coordinates, and matched hardware profile identifier.
+
+    Raises
+    ------
+    ValueError
+        The nominal sampling rate is negative or non-finite.
     """
     if not math.isfinite(nominal_srate_hz) or nominal_srate_hz < 0.0:
         raise ValueError("nominal_srate_hz must be finite and non-negative")
@@ -830,11 +835,11 @@ def acquire_lsl_profile_window(
 
     Parameters
     ----------
-    source_id:
+    source_id : str
         Exact LSL ``source_id`` property identifying the target local outlet.
-    sample_count:
+    sample_count : int
         Number of consecutive samples to acquire (must be ``>= 1``).
-    timeout_s:
+    timeout_s : float
         Maximum seconds to wait for stream resolution, clock sync, and each sample.
 
     Returns
@@ -842,6 +847,15 @@ def acquire_lsl_profile_window(
     LslAcquiredWindow
         Auto-mapped stream metadata, measured clock offset, corrected timestamps,
         and SI/UCUM-normalised sample tuples.
+
+    Raises
+    ------
+    LocalHardwareRuntimeRequiredError
+        Acquisition requires a local hardware runtime.
+    TimeoutError
+        The requested LSL stream could not be resolved in time.
+    ValueError
+        The source identifier or acquisition window is invalid.
     """
     if not local_hardware_transports_enabled():
         raise LocalHardwareRuntimeRequiredError()

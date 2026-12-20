@@ -63,7 +63,7 @@ def unavailable(detail: str, diagnostic: object, *, surface: str) -> HTTPExcepti
 
     Returns
     -------
-    fastapi.HTTPException
+    HTTPException
         A 503 whose detail is ``detail`` alone.
     """
     logger.warning("%s unavailable: %s", surface, diagnostic)
@@ -85,8 +85,13 @@ def commerce_merchant_id(*, surface: str) -> str:
 
     Raises
     ------
-    fastapi.HTTPException
-        503 with :data:`PURCHASES_UNAVAILABLE` when the merchant id is not configured.
+    unavailable
+        The error factory returns HTTPException when the merchant is unconfigured.
+
+    Notes
+    -----
+    ``fastapi.HTTPException`` — 503 with :data:`PURCHASES_UNAVAILABLE` when the
+    merchant id is not configured.
     """
     value = os.environ.get("FLUCTARA_COMMERCE_OWNER_ID", "").strip()
     if not value:
@@ -111,9 +116,13 @@ def commerce_token_key(*, surface: str) -> bytes:
 
     Raises
     ------
-    fastapi.HTTPException
-        503 with :data:`PURCHASES_UNAVAILABLE` when the key is missing or shorter than
-        32 bytes.
+    unavailable
+        The error factory returns HTTPException when token custody is unavailable.
+
+    Notes
+    -----
+    ``fastapi.HTTPException`` — 503 with :data:`PURCHASES_UNAVAILABLE` when the key
+    is missing or shorter than 32 bytes.
     """
     secret = commerce_token_secret()
     if secret is None or len(secret.encode()) < _MIN_TOKEN_SECRET_BYTES:

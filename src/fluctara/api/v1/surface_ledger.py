@@ -118,7 +118,6 @@ class RegistrationRecord:
     @property
     def selector(self) -> tuple[str, str]:
         """Return the registry selector ``(module, attribute)``."""
-
         return self.module, self.attribute
 
 
@@ -155,13 +154,22 @@ _REASON_REQUIRED = frozenset(
 def parse_consumption_snapshot(text: str) -> tuple[ConsumedOperation, ...]:
     """Parse the app's consumption snapshot, rejecting anything outside its contract.
 
+    Parameters
+    ----------
+    text : str
+        Input text to parse.
+
+    Returns
+    -------
+    tuple[ConsumedOperation, ...]
+        Consumption records parsed from the snapshot.
+
     Raises
     ------
     ValueError
         If the document is not schema 1, an operation has an unknown method, or a path
         does not start with ``/api/`` or ``/ws/``.
     """
-
     document = json.loads(text)
     if not isinstance(document, dict) or document.get("schema") != 1:
         raise ValueError("consumption snapshot must be a schema 1 object")
@@ -183,7 +191,6 @@ def parse_consumption_snapshot(text: str) -> tuple[ConsumedOperation, ...]:
 
 def load_app_consumption(path: Path = APP_CONSUMPTION_PATH) -> tuple[ConsumedOperation, ...]:
     """Load the committed copy of the app's consumption snapshot."""
-
     return parse_consumption_snapshot(path.read_text(encoding="utf-8"))
 
 
@@ -202,7 +209,6 @@ def _api_path(url: str) -> str | None:
 
 def website_operations(html: str) -> tuple[ConsumedOperation, ...]:
     """Return the server operations one website page sends: form actions and links."""
-
     operations: set[ConsumedOperation] = set()
     for form in _FORM.findall(html):
         action = _ACTION.search(form)
@@ -219,7 +225,6 @@ def website_operations(html: str) -> tuple[ConsumedOperation, ...]:
 
 def load_website_consumption(site_root: Path) -> tuple[ConsumedOperation, ...]:
     """Collect the operations every HTML page of the public website sends."""
-
     operations: set[ConsumedOperation] = set()
     for page in sorted(site_root.rglob("*.html")):
         operations.update(website_operations(page.read_text(encoding="utf-8")))
@@ -259,19 +264,26 @@ def router_operations(router: Any) -> tuple[RouteOperation, ...]:
 
     ``router`` is an ``APIRouter`` or an application's ``router``.
 
-    Raises
-    ------
-    TypeError
-        If a route is of a kind the ledger cannot account for.
-    """
+    Parameters
+    ----------
+    router : Any
+        API router whose operations are inspected.
 
+    Returns
+    -------
+    tuple[RouteOperation, ...]
+        Operations exposed by the supplied router.
+
+    Notes
+    -----
+    ``TypeError`` — If a route is of a kind the ledger cannot account for.
+    """
     found = set(_router_operations(router, ""))
     return tuple(sorted(found, key=lambda item: (item.path, item.method)))
 
 
 def is_included_router(route: object) -> bool:
     """Return whether a mounted route is an included-router proxy."""
-
     return getattr(route, "original_router", None) is not None
 
 
@@ -279,7 +291,6 @@ def shadowed_operations(
     registered: Mapping[tuple[str, str], Iterable[RouteOperation]],
 ) -> dict[RouteOperation, tuple[tuple[str, str], ...]]:
     """Return operations mounted by more than one registration; only the first is served."""
-
     owners: dict[RouteOperation, list[tuple[str, str]]] = {}
     for selector, operations in registered.items():
         for operation in set(operations):
@@ -322,7 +333,6 @@ def _closure(tokens: list[tuple[int, str]], states: set[tuple[int, bool]]) -> se
     A state ``(index, inside)`` sits before token ``index``; ``inside`` records that a
     one-or-more wildcard at ``index`` has consumed at least one character.
     """
-
     pending = list(states)
     closed = set(states)
     while pending:
@@ -362,7 +372,6 @@ def paths_can_coincide(consumed: str, route: str) -> bool:
     ``{}`` in ``consumed`` stands for any characters, possibly none. In ``route``,
     ``{name}`` is one non-empty segment and ``{name:path}`` one or more characters.
     """
-
     left, right = _consumed_tokens(consumed), _route_tokens(route)
     alphabet = {literal for kind, literal in left + right if kind == _LITERAL} | {_OTHER}
     start = (frozenset(_closure(left, {(0, False)})), frozenset(_closure(right, {(0, False)})))
@@ -390,7 +399,6 @@ def reaches(consumed: ConsumedOperation, route: RouteOperation) -> bool:
 
     A trailing-slash difference still reaches the route, because the server redirects it.
     """
-
     if consumed.method not in (ANY_METHOD, route.method) and route.method != ANY_METHOD:
         return False
     candidates = {consumed.path, consumed.path.rstrip("/") or "/", consumed.path + "/"}
@@ -406,7 +414,6 @@ def reached_operations(
     consumed: Iterable[ConsumedOperation], operations: Iterable[RouteOperation]
 ) -> dict[ConsumedOperation, frozenset[RouteOperation]]:
     """Map every consumed operation to the mounted operations it could reach."""
-
     routes = tuple((route, _literal_prefix(route.path)) for route in operations)
     result: dict[ConsumedOperation, frozenset[RouteOperation]] = {}
     for item in consumed:
@@ -427,7 +434,6 @@ def validate_records(
     registrations: Iterable[RegistrationRecord], server_routes: Iterable[ServerRouteRecord]
 ) -> tuple[str, ...]:
     """Return findings for malformed, duplicated or unexplained records."""
-
     findings: list[str] = []
     seen: set[tuple[str, str]] = set()
     for record in registrations:
@@ -476,7 +482,6 @@ def registration_findings(
     registrations the app reaches; a registration the website reaches must name the
     website as a consumer.
     """
-
     findings: list[str] = []
     for selector in sorted(set(registered) - set(records)):
         findings.append(f"registration has no ledger record: {selector!r}")
@@ -508,7 +513,6 @@ def server_route_findings(
 
     Every mounted path needs a record; a record that is not conditional must be mounted.
     """
-
     mounted = {operation.path for operation in operations}
     recorded = {record.path: record for record in records}
     findings = [
@@ -526,13 +530,11 @@ def unreached_consumption(
     reached: Mapping[ConsumedOperation, frozenset[RouteOperation]],
 ) -> tuple[ConsumedOperation, ...]:
     """Return consumed operations that no mounted route could serve."""
-
     return tuple(item for item, routes in reached.items() if not routes)
 
 
 def disposition_counts(records: Iterable[RegistrationRecord]) -> dict[str, int]:
     """Count registration records per disposition."""
-
     counts = {disposition.value: 0 for disposition in SurfaceDisposition}
     for record in records:
         counts[record.disposition.value] += 1

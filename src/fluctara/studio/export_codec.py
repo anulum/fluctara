@@ -35,6 +35,15 @@ def validate_codec_for_subcarrier(
 ) -> None:
     """Refuse lossy codecs or unsupported clocks before spawning an external encoder.
 
+    Parameters
+    ----------
+    export_format : str
+        Target codec or container for the signal.
+    sample_rate_hz : int
+        Sampling rate in hertz available to the codec.
+    has_high_frequency_subcarrier : bool
+        Whether the export must preserve a high-frequency subcarrier.
+
     Raises
     ------
     StudioExportRenderError
@@ -71,15 +80,19 @@ def encode_studio_master(
 
     Parameters
     ----------
-    master, destination : Path
+    master : Path
+        Finished private PCM master and a new encoded output in its owned workspace.
+    destination : Path
         Finished private PCM master and a new encoded output in its owned workspace.
     manifest : StudioExportManifest
         Frozen codec, precision and sample-rate declarations.
-    ffmpeg, timeout_command : str
+    ffmpeg : str
+        Qualified local encoder and independent GNU timeout executables.
+    timeout_command : str
         Qualified local encoder and independent GNU timeout executables.
     seconds : int
         Remaining finite codec execution budget supplied by the render owner.
-    guard_descriptors : tuple of int
+    guard_descriptors : tuple[int, ...]
         Live inherited kernel leases retained throughout encoder execution.
     max_file_bytes : int
         Per-file kernel ceiling and maximum retained diagnostic bytes.
@@ -88,8 +101,11 @@ def encode_studio_master(
     ------
     StudioExportRenderError
         The codec exceeds its deadline or exits without completing the artifact.
-    OSError, subprocess.SubprocessError
-        An owned file or subprocess cannot be acquired or confirmed stopped.
+
+    Notes
+    -----
+    ``OSError, subprocess.SubprocessError`` — An owned file or subprocess cannot be
+    acquired or confirmed stopped.
     """
     settings = manifest.settings
     validate_codec_for_subcarrier(

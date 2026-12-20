@@ -116,7 +116,9 @@ def get_lif_frequency_response(
 
     Parameters
     ----------
-    min_freq, max_freq : float
+    min_freq : float
+        Included endpoints in Hz, with minimum not greater than maximum.
+    max_freq : float
         Included endpoints in Hz, with minimum not greater than maximum.
     steps : int
         5 through 50 points; each runs one second at a 0.1 ms timestep.

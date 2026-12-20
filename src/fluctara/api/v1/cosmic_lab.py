@@ -49,7 +49,6 @@ LAB_UNAVAILABLE = "The Experimental Lab is temporarily unavailable. Please try a
 
 def _run[Result](action: Callable[[], Result]) -> Result:
     """Translate store policy, ownership and conflict failures at one boundary."""
-
     try:
         return action()
     except LabNotFoundError as exc:
@@ -71,7 +70,6 @@ def create_exploration(
     db: Database,
 ) -> LabExploration:
     """Create an encrypted private exploration labelled as unvalidated."""
-
     return _run(lambda: CosmicLabStore(db).create(user_id, request))
 
 
@@ -82,7 +80,6 @@ def list_explorations(
     limit: Annotated[int, Query(ge=1, le=50)] = 50,
 ) -> LabExplorationPage:
     """List only the authenticated owner's current Lab revisions."""
-
     return _run(lambda: CosmicLabStore(db).list(user_id, limit=limit))
 
 
@@ -93,7 +90,6 @@ def get_exploration(
     db: Database,
 ) -> LabExploration:
     """Read one owner-scoped exploration without foreign-existence leakage."""
-
     return _run(lambda: CosmicLabStore(db).get(user_id, exploration_id))
 
 
@@ -106,7 +102,6 @@ def revise_exploration(
     expected_revision: Annotated[int, Query(ge=1)],
 ) -> LabExploration:
     """Append an immutable revision with optimistic conflict protection."""
-
     return _run(
         lambda: CosmicLabStore(db).revise(user_id, exploration_id, expected_revision, request)
     )
@@ -120,7 +115,6 @@ def delete_exploration(
     db: Database,
 ) -> LabDeletionResult:
     """Erase all private values and retain only value-free deletion evidence."""
-
     return _run(lambda: CosmicLabStore(db).delete(user_id, exploration_id, request))
 
 
@@ -131,7 +125,6 @@ def audition_exploration(
     db: Database,
 ) -> Response:
     """Compile the exact current revision into a no-autoplay audition ZIP."""
-
     exploration = _run(lambda: CosmicLabStore(db).get(user_id, exploration_id))
     try:
         package = compile_sonification(exploration.snapshot.content.sonification_request)
@@ -160,7 +153,6 @@ def export_exploration(
     db: Database,
 ) -> Response:
     """Export all retained versions plus the current deterministic audition."""
-
     revisions = _run(lambda: CosmicLabStore(db).revisions(user_id, exploration_id))
     try:
         archive, digest = build_lab_bundle(revisions)

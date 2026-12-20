@@ -111,8 +111,11 @@ class ORMPresetLibrary:
         return _row_to_preset(row)
 
     def delete_user_preset(self, preset_id: str, user_id: str | None = None) -> bool:
-        """Delete a stored preset. Built-ins cannot be deleted. When ``user_id``
-        is given, only the owner may delete; a non-owner request is a no-op."""
+        """Delete a stored preset.
+
+        Built-in presets cannot be deleted. With ``user_id`` set, deletion requires
+        ownership. Requests from other users leave the preset unchanged.
+        """
         if preset_id in BUILT_IN:
             return False
         row = self._db.get(PresetModel, preset_id)

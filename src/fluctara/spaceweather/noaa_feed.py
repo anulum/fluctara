@@ -78,7 +78,7 @@ class NoaaSwpcFeed:
         self._now = now
 
     def fetch(self) -> LiveReadings | None:
-        """The freshest valid Kp + solar-wind pair, or ``None`` on any failure."""
+        """Return the freshest valid Kp + solar-wind pair, or ``None`` on any failure."""
         try:
             with httpx.Client(timeout=self._timeout_s, transport=self._transport) as client:
                 kp_rows = self._get_json(client, KP_URL)
@@ -98,7 +98,7 @@ class NoaaSwpcFeed:
         return response.json()
 
     def _parse_kp(self, rows: Any) -> KpIndex | None:
-        """The newest usable estimated-Kp row (the product ascends by time)."""
+        """Return the newest usable estimated-Kp row (the product ascends by time)."""
         if not isinstance(rows, list):
             return None
         for row in reversed(rows):
@@ -116,7 +116,7 @@ class NoaaSwpcFeed:
         return None
 
     def _parse_wind(self, rows: Any) -> SolarWind | None:
-        """The newest usable row from the operational spacecraft (the product descends by time)."""
+        """Return the newest usable spacecraft row from the descending time series."""
         if not isinstance(rows, list):
             return None
         for row in rows:

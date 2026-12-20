@@ -41,11 +41,11 @@ class PolarQuote:
 
     Attributes
     ----------
-    url:
+    url : str
         Hosted checkout the customer is sent to.
-    amount_minor:
+    amount_minor : int
         Price in the currency's minor units, exactly as Polar stated it.
-    currency:
+    currency : str
         Lower-case three-letter currency code Polar quoted.
     """
 
@@ -65,12 +65,13 @@ def load_polar_products(
 
     Parameters
     ----------
-    environ : dict of str to str, optional
+    environ : dict[str, str] | None
         Environment to read; defaults to the process environment.
+        Optional.
 
     Returns
     -------
-    dict
+    dict[tuple[Tier, BillingInterval], str]
         The configured product ids, keyed by tier and interval.
     """
     source = os.environ if environ is None else environ
@@ -83,17 +84,7 @@ def load_polar_products(
 
 
 class PolarProvider:
-    """Talk to Polar and validate everything it returns.
-
-    Parameters
-    ----------
-    token:
-        Polar organisation access token, or None when unconfigured.
-    api_base:
-        API root; the trailing slash is stripped.
-    products:
-        Product id per tier and interval, from :func:`load_polar_products`.
-    """
+    """Talk to Polar and validate everything it returns."""
 
     def __init__(
         self,
@@ -102,7 +93,17 @@ class PolarProvider:
         api_base: str,
         products: dict[tuple[Tier, BillingInterval], str],
     ) -> None:
-        """Hold the token, the API root without its trailing slash, and the product map."""
+        """Hold the token, the API root without its trailing slash, and the product map.
+
+        Parameters
+        ----------
+        token : str | None
+            Polar organisation access token, or None when unconfigured.
+        api_base : str
+            API root; the trailing slash is stripped.
+        products : dict[tuple[Tier, BillingInterval], str]
+            Product id per tier and interval, from :func:`load_polar_products`.
+        """
         self._token = token
         self._api_base = api_base.rstrip("/")
         self._products = products
@@ -149,7 +150,9 @@ class PolarProvider:
             Billing interval being purchased.
         local_session_id : str
             Local checkout id, carried in provider metadata.
-        success_url, cancel_url : str
+        success_url : str
+            Redirect destinations, or empty strings for the provider defaults.
+        cancel_url : str
             Redirect destinations, or empty strings for the provider defaults.
 
         Returns
@@ -232,7 +235,7 @@ class PolarProvider:
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             A subscription record, or None when the customer or a recognised
             subscription is absent.
 

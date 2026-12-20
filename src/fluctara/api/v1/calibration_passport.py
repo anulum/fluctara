@@ -60,7 +60,6 @@ RightsStore = Annotated[RightsJobStore, Depends(get_rights_store)]
 @router.get("/passport", response_model=CalibrationPassportView)
 def read_calibration_passport(user_id: UserId, service: Store) -> CalibrationPassportView:
     """Return the caller's current calibration passport, or ``null`` before the first."""
-
     return CalibrationPassportView(passport=service.current(user_id))
 
 
@@ -73,7 +72,6 @@ def record_calibration_passport(
     db: Session = Depends(get_db),
 ) -> CalibrationPassport:
     """Append a complete passport revision for the caller (needs ``PUR-PERSONALISE``)."""
-
     require_processing_allowed(user_id, "PUR-PERSONALISE", ProcessingAction.COLLECT, rights)
     displays = VisualCalibrationService(db)
 
@@ -96,7 +94,6 @@ def record_calibration_passport(
 @router.delete("/passport")
 def delete_calibration_passport(user_id: UserId, service: Store) -> dict[str, bool]:
     """Delete the caller's passport; ``deleted`` is ``False`` when there was none."""
-
     return {"deleted": service.delete(user_id)}
 
 
@@ -111,7 +108,6 @@ class EegIafRequest(BaseModel):
 
 def _signal_record_id(request: EegIafRequest) -> str:
     """Content address of the analysed recording, kept as the component's source."""
-
     import numpy as np
 
     digest = hashlib.sha256(repr(request.sample_rate).encode())
@@ -133,7 +129,6 @@ def measure_iaf_from_eeg(
     nothing is written and the answer is ``422``. The detector's prominence score is
     not stored as a confidence.
     """
-
     import numpy as np
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg

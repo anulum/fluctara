@@ -126,6 +126,16 @@ class ModeSignal:
 def octave_carrier_hz(frequency_hz: float) -> float:
     """Transpose ``frequency_hz`` by whole octaves into :data:`CARRIER_BAND_HZ`.
 
+    Parameters
+    ----------
+    frequency_hz : float
+        Source frequency to shift by octaves into the audible range.
+
+    Returns
+    -------
+    float
+        Octave-shifted frequency in hertz.
+
     Raises
     ------
     ValueError
@@ -143,17 +153,27 @@ def octave_carrier_hz(frequency_hz: float) -> float:
 
 
 def mode_signal(mode: SacredGeometryMode) -> ModeSignal:
-    """The one carrier rule for every mode.
+    """Return the one carrier rule for every mode.
 
     A base below :data:`BEAT_CEILING_HZ` stays the beat, on a carrier that is the base raised by
     octaves into :data:`CARRIER_BAND_HZ`. A base that is already a tone is mixed with its harmonic,
     each transposed by octaves into the same band (both in-band tones keep their frequency). Every
     carrier is checked against :data:`AUDIBLE_RANGE_HZ`.
 
-    Raises
-    ------
-    ValueError
-        If a carrier falls outside the audible range (a broken frequency table).
+    Parameters
+    ----------
+    mode : SacredGeometryMode
+        Operating mode that selects the signal pattern.
+
+    Returns
+    -------
+    ModeSignal
+        Signal pattern associated with the selected operating mode.
+
+    Notes
+    -----
+    ``ValueError`` — If a carrier falls outside the audible range (a broken
+    frequency table).
     """
     frequencies = MODE_FREQUENCIES[mode]
     base = frequencies["base"]
@@ -274,9 +294,9 @@ class SacredGeometryVisualizer:
 
         Parameters
         ----------
-        audio_freq
+        audio_freq : float
             Requested entrainment or carrier frequency in hertz.
-        coherence
+        coherence : float
             Biometric or phase coherence scalar in ``[0, 1]``.
 
         Returns
@@ -285,6 +305,11 @@ class SacredGeometryVisualizer:
             Visual sync dictionary containing ``visual_frequency``, ``clamped``,
             ``field_strength``, ``rotation_speed``, ``pulse_rate``, and
             ``particle_density``.
+
+        Raises
+        ------
+        ValueError
+            Coherence is outside the interval from zero to one.
         """
         if not 0.0 <= coherence <= 1.0:
             raise ValueError("Coherence must be between zero and one.")

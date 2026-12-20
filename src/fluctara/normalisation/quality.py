@@ -105,20 +105,20 @@ def channel_quality(
 
     Parameters
     ----------
-    signal:
+    signal : npt.NDArray[np.float64]
         One channel's samples.
-    sample_rate:
+    sample_rate : float
         Sampling rate in hertz.
-    mains_hz:
+    mains_hz : float
         Mains frequency to probe (50 in the EU, 60 in the Americas).
-    window_seconds:
+    window_seconds : float
         Window over which flatline spread is measured.
-    flat_ratio:
+    flat_ratio : float
         A window counts as flat when its spread falls below this fraction of a live
         window's spread (a high percentile of the per-window spreads).
-    rail_eps:
+    rail_eps : float
         Fraction of the observed range treated as "at the rail" for clipping.
-    line_band_hz:
+    line_band_hz : float
         Half-width of the mains band.
 
     Returns

@@ -26,19 +26,24 @@ class LIFWorkspaceUnavailable(Exception):
 
 
 class LIFWorkspaceStore(PersistentEngineMixin):
-    """One preference row per account, included in generic export and erasure.
-
-    Parameters
-    ----------
-    db : Session
-        Real SQL session; an in-memory fallback is deliberately unavailable.
-    """
+    """One preference row per account, included in generic export and erasure."""
 
     _engine_name = "lif_workspace"
     _seal_at_rest = True
 
     def __init__(self, db: Session) -> None:
-        """Bind the actual account-data session without inventing another store."""
+        """Bind the actual account-data session without inventing another store.
+
+        Parameters
+        ----------
+        db : Session
+            Real SQL session; an in-memory fallback is deliberately unavailable.
+
+        Raises
+        ------
+        LIFWorkspaceUnavailable
+            The neuron workspace cannot be opened.
+        """
         if not isinstance(db, Session):
             raise LIFWorkspaceUnavailable
         self._session = db
@@ -54,7 +59,7 @@ class LIFWorkspaceStore(PersistentEngineMixin):
 
         Returns
         -------
-        LIFWorkspacePreferences or None
+        LIFWorkspacePreferences | None
             Validated saved preferences, or None when no owner row exists.
 
         Raises

@@ -775,12 +775,28 @@ class ContinuousMonitorCompatibilityService:
     ) -> dict[str, Any]:
         """Start an active session for ``user_id`` from ``sources``.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        sources : Sequence[str]
+            Input streams to attach to the session.
+        ccw_session_id : str | None
+            Session identifier linking this run to CCW.
+
+        Returns
+        -------
+        dict[str, Any]
+            Session details for the selected input sources.
+
         Raises
         ------
         MonitorLimitError
             The user already runs ``MAX_ACTIVE_SESSIONS_PER_USER`` active sessions.
-        ValueError
-            A source is unknown.
+
+        Notes
+        -----
+        ``ValueError`` — A source is unknown.
         """
         data_sources = [DataSource(source) for source in sources]
         own = [item for item in self.sessions.values() if item.user_id == user_id]
@@ -814,12 +830,29 @@ class ContinuousMonitorCompatibilityService:
     ) -> dict[str, Any]:
         """Add one sample to an active session and return the alerts it raised.
 
+        Parameters
+        ----------
+        session_id : str
+            Session to which the operation belongs.
+        sample_data : dict[str, Any]
+            Fields of the incoming observation.
+        owner : str | None
+            Account whose records may be accessed.
+
+        Returns
+        -------
+        dict[str, Any]
+            Alerts raised by the new sample.
+
         Raises
         ------
         MonitorLimitError
             The session is completed or already holds ``MAX_SAMPLES_PER_SESSION`` samples.
-        ValueError
-            The session is not found for ``owner``, or the source is unknown.
+
+        Notes
+        -----
+        ``ValueError`` — The session is not found for ``owner``, or the source is
+        unknown.
         """
         session = self._require_session(session_id, owner)
         if session.state is not MonitoringState.ACTIVE:

@@ -72,7 +72,6 @@ def _taxonomy() -> dict[str, Any]:
 @lru_cache(maxsize=1)
 def field_policies() -> dict[str, ProfileFieldPolicy]:
     """Return all reviewed fields joined to their executable purpose profile."""
-
     taxonomy = _taxonomy()
     profiles = {
         str(row["id"]): row for row in cast(list[dict[str, Any]], taxonomy["policy_profiles"])
@@ -104,7 +103,6 @@ def field_policies() -> dict[str, ProfileFieldPolicy]:
 
 def executable_field(field_id: str, purpose_id: str) -> ProfileFieldPolicy:
     """Resolve one field or reject absent authority and purpose mismatch."""
-
     policy = field_policies().get(field_id)
     if policy is None:
         raise ValueError("unknown profile field")
@@ -119,13 +117,11 @@ def executable_field(field_id: str, purpose_id: str) -> ProfileFieldPolicy:
 
 def field_available(policy: ProfileFieldPolicy) -> bool:
     """Return whether policy, purpose, and value-shape gates are executable."""
-
     return policy.policy_profile in _EXECUTABLE_POLICIES and policy.id in _ENUM_VALUES
 
 
 def validate_field_value(field_id: str, value: object) -> None:
     """Reject values outside the field's explicit minimised allowlist."""
-
     allowed = _ENUM_VALUES.get(field_id)
     if allowed is None or not isinstance(value, str) or value not in allowed:
         raise ValueError("profile field value is outside its executable allowlist")
@@ -148,7 +144,6 @@ def validate_registry_versions(schema_version: str, notice_version: str, purpose
     ValueError
         If either version is not the current one.
     """
-
     if schema_version != PROFILE_SCHEMA_VERSION:
         raise ValueError("profile schema version is stale")
     if notice_version != notice_version_for(purpose_id):

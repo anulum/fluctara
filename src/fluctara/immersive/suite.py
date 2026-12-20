@@ -60,13 +60,17 @@ class SpatialConfig:
     ----------
     mode : str
         Motion label, for example ``rotating``.
-    azimuth, elevation : float
+    azimuth : float
+        Source angles in degrees.
+    elevation : float
         Source angles in degrees.
     rotation_speed : float
         Revolutions per second.
     distance : float
         Relative source distance. Unit distance gives unity distance gain.
-    room_size, reverb_mix : float
+    room_size : float
+        Room and reverberation settings carried with the configuration.
+    reverb_mix : float
         Room and reverberation settings carried with the configuration.
     """
 
@@ -214,10 +218,23 @@ class ImmersiveSuite:
         :func:`fluctara.immersive.immersive_audio.noise_layer`, so the catalogue,
         these statistics and the rendered audio share one spectrum per colour.
 
-        Raises
-        ------
-        ValueError
-            For a colour that is not in :class:`NoiseColor`.
+        Parameters
+        ----------
+        color : str
+            Spectral profile of the generated noise.
+        duration_s : float
+            Length of the rendered signal in seconds.
+        amplitude : float
+            Signal amplitude before output quantisation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Generated noise and its rendering metadata.
+
+        Notes
+        -----
+        ``ValueError`` — For a colour that is not in :class:`NoiseColor`.
         """
         colour = NoiseColour(color)
         n = int(self._sr * duration_s)
@@ -249,7 +266,7 @@ class ImmersiveSuite:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             Input position, time difference in microseconds, level difference in
             decibels and left and right gains. Gains can exceed one at close range.
         """
@@ -289,9 +306,11 @@ class ImmersiveSuite:
 
         Parameters
         ----------
-        journey_id : str or None
+        journey_id : str | None
             Optional itinerary reference supplied by the caller.
-        spatial, noise : dict or None
+        spatial : dict[str, Any] | None
+            Settings retained by reference when nonempty.
+        noise : dict[str, Any] | None
             Settings retained by reference when nonempty.
 
         Returns

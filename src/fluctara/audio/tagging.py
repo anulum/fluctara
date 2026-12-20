@@ -89,7 +89,6 @@ class SessionTags:
 
     def __post_init__(self) -> None:
         """Refuse a tag set that cannot describe a real delivered file."""
-
         if self.copy is not None and not isinstance(self.copy, CopyMark):
             raise TagError("copy must be a CopyMark")
         for name in ("title", "programme_id", "programme_version", "band"):
@@ -112,7 +111,6 @@ class SessionTags:
     @property
     def comment(self) -> str:
         """Return the human-readable parameter line carried by every format."""
-
         copy_notice = f" {self.copy.notice}" if self.copy is not None else ""
         return (
             f"{self.band.title()} band. "
@@ -123,7 +121,6 @@ class SessionTags:
 
     def as_mapping(self) -> dict[str, str]:
         """Return the container-independent tag set, ordered for determinism."""
-
         return {
             "title": self.title,
             "artist": ARTIST,
@@ -141,7 +138,6 @@ class SessionTags:
         FLAC and the encoder both take arbitrary names; RIFF does not, which is
         why the same facts also appear inside the comment.
         """
-
         fields: list[tuple[str, str]] = [
             ("FLUCTARA_BUILD_SHA256", self.build_sha256),
             ("FLUCTARA_BEAT_HZ", f"{self.beat_hz:g}"),
@@ -175,7 +171,6 @@ def riff_info_chunk(tags: SessionTags, *, software: str) -> bytes:
     Word-aligned with a NUL pad, as RIFF requires, and byte-identical for equal
     inputs — the WAV is hashed, so this cannot vary between builds.
     """
-
     values = dict(tags.as_mapping())
     values["software"] = software
     body = bytearray(b"INFO")
@@ -194,7 +189,6 @@ def riff_info_chunk(tags: SessionTags, *, software: str) -> bytes:
 
 def vorbis_comments(tags: SessionTags) -> tuple[str, ...]:
     """Return FLAC Vorbis comments as ``FIELD=value`` strings."""
-
     mapping = tags.as_mapping()
     fields = (
         ("TITLE", mapping["title"]),
@@ -216,7 +210,6 @@ def ffmpeg_metadata_arguments(tags: SessionTags) -> tuple[str, ...]:
     Used for MP3, FLAC and MP4 alike. The order is fixed because the encoded
     file is hashed and a reordered tag block is a different file.
     """
-
     arguments: list[str] = []
     for key, value in tags.as_mapping().items():
         arguments += ["-metadata", f"{key}={value}"]
@@ -227,7 +220,6 @@ def ffmpeg_metadata_arguments(tags: SessionTags) -> tuple[str, ...]:
 
 def parse_riff_info(payload: bytes) -> dict[str, str]:
     """Return the INFO fields of a RIFF file, for verifying what was written."""
-
     if payload[:4] != b"RIFF" or payload[8:12] != b"WAVE":
         raise TagError("not a RIFF/WAVE payload")
     found: dict[str, str] = {}

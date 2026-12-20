@@ -74,7 +74,6 @@ class RuntimeState(StrEnum):
 
 def aware_utc(value: datetime, field_name: str) -> datetime:
     """Return an aware instant normalized to UTC."""
-
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field_name} must include a UTC offset")
     return value.astimezone(UTC)
@@ -96,20 +95,17 @@ class EdgeAttestation(FrozenModel):
     @classmethod
     def aware_observed_at(cls, value: datetime) -> datetime:
         """Normalize the observation time to UTC."""
-
         return aware_utc(value, "observed_at")
 
     @field_validator("expires_at")
     @classmethod
     def aware_expires_at(cls, value: datetime | None) -> datetime | None:
         """Normalize an optional expiry to UTC."""
-
         return aware_utc(value, "expires_at") if value is not None else None
 
     @model_validator(mode="after")
     def validate_authority(self) -> Self:
         """Keep absent and verified evidence states unambiguous."""
-
         has_evidence = self.verifier_id is not None and self.evidence_sha256 is not None
         if self.level is AttestationLevel.NONE and (
             self.verifier_id is not None or self.evidence_sha256 is not None
@@ -142,13 +138,11 @@ class EdgePackageUpdate(FrozenModel):
     @classmethod
     def aware_times(cls, value: datetime, info: Any) -> datetime:
         """Normalize package lifecycle times to UTC."""
-
         return aware_utc(value, info.field_name)
 
     @model_validator(mode="after")
     def validate_update(self) -> Self:
         """Require authenticated, linked, expiring package custody."""
-
         if self.package.signature is None:
             raise ValueError("edge package updates require a detached signature")
         if self.expires_at <= self.issued_at:
@@ -176,7 +170,6 @@ class EdgeRuntimeStatus(FrozenModel):
 
 def edge_package_update_digest(update: EdgePackageUpdate) -> str:
     """Return the canonical SHA-256 identity of a package update."""
-
     payload = update.model_dump(mode="json", by_alias=True, exclude={"update_sha256"})
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     return hashlib.sha256(encoded.encode()).hexdigest()

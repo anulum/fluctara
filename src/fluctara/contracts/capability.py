@@ -200,7 +200,6 @@ class RateRange(FrozenModel):
     @classmethod
     def validate_supported_rates(cls, values: tuple[float, ...]) -> tuple[float, ...]:
         """Require unique and ascending discrete rates."""
-
         if tuple(sorted(set(values))) != values:
             raise ValueError("supported_hz must be unique and ascending")
         return values
@@ -208,7 +207,6 @@ class RateRange(FrozenModel):
     @model_validator(mode="after")
     def validate_interval(self) -> Self:
         """Require preferred and discrete rates to lie within the interval."""
-
         if self.maximum_hz < self.minimum_hz:
             raise ValueError("maximum_hz must be greater than or equal to minimum_hz")
         if self.preferred_hz is not None and not (
@@ -245,7 +243,6 @@ class ClockDescriptor(FrozenModel):
     @model_validator(mode="after")
     def validate_authority(self) -> Self:
         """Keep unavailable clocks explicitly unknown."""
-
         if self.authority is DiscoveryAuthority.UNAVAILABLE and (
             self.synchronization is not ClockSynchronization.UNKNOWN
             or self.maximum_error_ns != MAX_WIRE_INTEGER
@@ -267,7 +264,6 @@ class TelemetryDescriptor(FrozenModel):
     @model_validator(mode="after")
     def validate_availability(self) -> Self:
         """Keep unavailable telemetry separate from observed telemetry."""
-
         if self.available and self.authority is DiscoveryAuthority.UNAVAILABLE:
             raise ValueError("available telemetry cannot have unavailable authority")
         if not self.available and (
@@ -290,7 +286,6 @@ class CalibrationDescriptor(FrozenModel):
     @model_validator(mode="after")
     def validate_calibration(self) -> Self:
         """Require provenance for current calibration and coherent expiry."""
-
         if self.state is CalibrationState.CURRENT and (
             self.calibration_id is None
             or self.observed_at_ns is None
@@ -322,7 +317,6 @@ class PhysicalLimit(FrozenModel):
     @classmethod
     def validate_finite_bound(cls, value: float | None) -> float | None:
         """Reject non-finite physical bounds."""
-
         if value is not None and not math.isfinite(value):
             raise ValueError("physical limit bounds must be finite")
         return value
@@ -330,7 +324,6 @@ class PhysicalLimit(FrozenModel):
     @model_validator(mode="after")
     def validate_bounds(self) -> Self:
         """Require at least one coherent physical bound."""
-
         if self.minimum is None and self.maximum is None:
             raise ValueError("physical limit requires a minimum or maximum")
         if self.minimum is not None and self.maximum is not None and self.maximum < self.minimum:
@@ -390,7 +383,6 @@ class CapabilityChannel(FrozenModel):
     @model_validator(mode="after")
     def validate_channel(self) -> Self:
         """Require unique nested identities and role-compatible qualification."""
-
         _require_unique(tuple(item.format_id for item in self.formats), "format_id")
         _require_unique(self.transport_ids, "transport_id")
         _require_unique(self.permission_ids, "permission_id")
@@ -429,7 +421,6 @@ class CapabilityDescriptor(StrictModel):
     @model_validator(mode="after")
     def validate_descriptor(self) -> Self:
         """Validate cross-references, authority and unknown-device ceilings."""
-
         permission_ids = tuple(item.permission_id for item in self.permissions)
         transport_ids = tuple(item.transport_id for item in self.transports)
         channel_ids = tuple(item.channel_id for item in self.channels)
@@ -496,7 +487,6 @@ class DiscoveryEvent(StrictModel):
     @model_validator(mode="after")
     def validate_event(self) -> Self:
         """Require the payload needed by each state transition."""
-
         descriptor_event = self.event_type in {
             DiscoveryEventType.HOT_PLUGGED,
             DiscoveryEventType.RECONNECTED,
@@ -543,7 +533,6 @@ class CapabilityRequirement(FrozenModel):
     @model_validator(mode="after")
     def validate_requirement(self) -> Self:
         """Require a coherent requirement interval and unique selectors."""
-
         if self.maximum_rate_hz < self.minimum_rate_hz:
             raise ValueError("maximum_rate_hz must be greater than or equal to minimum_rate_hz")
         _require_unique(self.acceptable_format_ids, "acceptable_format_id")
@@ -569,7 +558,6 @@ class CapabilityNegotiationRequest(StrictModel):
     @model_validator(mode="after")
     def validate_request(self) -> Self:
         """Require unique requirement identities."""
-
         _require_unique(
             tuple(requirement.requirement_id for requirement in self.requirements),
             "requirement_id",
@@ -615,7 +603,6 @@ class CapabilityNegotiationResult(StrictModel):
     @model_validator(mode="after")
     def validate_result(self) -> Self:
         """Require disjoint requirement outcomes and truthful completeness."""
-
         selected_ids = tuple(item.requirement_id for item in self.selections)
         rejected_ids = tuple(item.requirement_id for item in self.rejections)
         _require_unique(selected_ids, "selected requirement_id")
@@ -645,7 +632,7 @@ def canonical_capability_json(contract: CapabilityContract) -> str:
 
     Parameters
     ----------
-    contract:
+    contract : CapabilityContract
         Validated descriptor, event, negotiation request or result.
 
     Returns
@@ -653,7 +640,6 @@ def canonical_capability_json(contract: CapabilityContract) -> str:
     str
         Sorted compact JSON with aliases such as ``schema`` restored.
     """
-
     return json.dumps(
         contract.model_dump(mode="json", by_alias=True),
         ensure_ascii=False,
@@ -669,7 +655,7 @@ def parse_capability_contract(
 
     Parameters
     ----------
-    payload:
+    payload : str | bytes | Mapping[str, object]
         JSON text/bytes or a mapping containing a supported ``schema`` value.
 
     Returns
@@ -682,7 +668,6 @@ def parse_capability_contract(
     ValueError
         If JSON, schema selection or contract validation fails.
     """
-
     decoded = json.loads(payload) if isinstance(payload, (str, bytes)) else dict(payload)
     if not isinstance(decoded, dict):
         raise ValueError("capability contract must be a JSON object")

@@ -535,7 +535,6 @@ COMPONENT_BY_ID = {component.id: component for component in COMPONENTS}
 
 def validate_registry() -> None:
     """Fail import/build when a registry link is missing or duplicated."""
-
     if len(COMPONENT_BY_ID) != len(COMPONENTS):
         raise RuntimeError("duplicate data-subject manifest component")
     missing = {
@@ -570,7 +569,6 @@ def notice_version_for(purpose_id: str) -> str:
 
 def registry_projection() -> dict[str, Any]:
     """Return the value-free live registry projection used by APIs and copy."""
-
     validate_registry()
     purposes = []
     for purpose in PURPOSES.values():
@@ -595,7 +593,6 @@ def registry_projection() -> dict[str, Any]:
 
 def generate_privacy_copy() -> dict[str, Any]:
     """Generate transparent privacy-copy facts from the live registries only."""
-
     projection = registry_projection()
     purpose_rows = []
     for purpose in PURPOSES.values():

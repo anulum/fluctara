@@ -24,6 +24,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """Add profile preferences and questionnaire response storage."""
     # Profile personalization columns
     op.add_column("profiles", sa.Column("dosha", sa.String(32), nullable=True))
     op.add_column("profiles", sa.Column("experience_level", sa.String(32), nullable=True))
@@ -77,6 +78,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Remove questionnaire responses and profile personalisation fields."""
     op.drop_index("ix_qr_user_ts", table_name="questionnaire_responses")
     op.drop_index("ix_qr_session", table_name="questionnaire_responses")
     op.drop_table("questionnaire_responses")

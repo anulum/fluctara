@@ -42,7 +42,6 @@ DIGEST_FLOAT_DECIMALS = 9
 
 def bounded_value(value: Any) -> Any:
     """Return ``value`` with every float rendered at fixed decimal precision."""
-
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError("canonical values must be finite")
@@ -69,7 +68,6 @@ def quantised_value(value: Any) -> Any:
     digest the unquantised value had: quantising never moves a digest, it only
     stops the bytes from moving.
     """
-
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError("canonical values must be finite")
@@ -86,7 +84,6 @@ def document_json(value: Any) -> bytes:
 
     Numbers remain numbers. Use this for anything another program parses.
     """
-
     return json.dumps(
         value,
         allow_nan=False,
@@ -101,7 +98,6 @@ def digest_json(value: Any) -> bytes:
     Never store this form: it renders numbers as strings and is unreadable as a
     document. It exists to be fed to :func:`canonical_digest`.
     """
-
     return json.dumps(
         bounded_value(value),
         allow_nan=False,
@@ -112,7 +108,6 @@ def digest_json(value: Any) -> bytes:
 
 def canonical_digest(value: Any) -> str:
     """Return the SHA-256 of ``value`` under :data:`CANONICAL_DIGEST_FORMAT`."""
-
     return hashlib.sha256(digest_json(value)).hexdigest()
 
 

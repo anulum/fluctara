@@ -50,10 +50,24 @@ class BlindedStudyStore(SelfTrackingStudyStore):
     def issue_ticket(self, owner_id: str, study_id: str, period_index: int) -> PlaybackTicket:
         """Return today's opaque ticket for the study's current intervention period.
 
-        Raises
-        ------
-        StudyConflictError
-            If the study is not an active double-blind study or the period is not today's.
+        Parameters
+        ----------
+        owner_id : str
+            Identifier of the account requesting the export.
+        study_id : str
+            Study to which the adverse event belongs.
+        period_index : int
+            Accounting period to which the ticket belongs.
+
+        Returns
+        -------
+        PlaybackTicket
+            Ticket bound to the selected playback period.
+
+        Notes
+        -----
+        ``StudyConflictError`` — If the study is not an active double-blind study or the
+        period is not today's.
         """
         study, protocol = self._blinded(owner_id, study_id)
         day = self._today(protocol, period_index)
@@ -68,6 +82,22 @@ class BlindedStudyStore(SelfTrackingStudyStore):
 
     def arm_audio(self, owner_id: str, study_id: str, period_index: int, ticket: str) -> bytes:
         """Return the period's concealed arm as a seamless WAV loop for today's ticket.
+
+        Parameters
+        ----------
+        owner_id : str
+            Identifier of the account requesting the export.
+        study_id : str
+            Study to which the adverse event belongs.
+        period_index : int
+            Accounting period to which the ticket belongs.
+        ticket : str
+            Admission ticket authorising playback.
+
+        Returns
+        -------
+        bytes
+            Seamless WAV loop for the ticket's concealed arm.
 
         Raises
         ------
@@ -90,6 +120,22 @@ class BlindedStudyStore(SelfTrackingStudyStore):
         request: PlaybackReceiptCreate,
     ) -> PlaybackReceipt:
         """Store today's playback confirmation for the period, once, and return it.
+
+        Parameters
+        ----------
+        owner_id : str
+            Identifier of the account requesting the export.
+        study_id : str
+            Study to which the adverse event belongs.
+        period_index : int
+            Accounting period to which the ticket belongs.
+        request : PlaybackReceiptCreate
+            Request carrying the caller's operation details.
+
+        Returns
+        -------
+        PlaybackReceipt
+            Receipt for the confirmed playback.
 
         Raises
         ------

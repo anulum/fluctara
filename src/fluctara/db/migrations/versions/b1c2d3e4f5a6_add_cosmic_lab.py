@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create owner roots, encrypted revision custody and value-free tombstones."""
-
     op.create_table(
         "cosmic_lab_explorations",
         sa.Column("row_id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -90,7 +89,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only COSMIC Lab tables in dependency-safe order."""
-
     op.drop_table("cosmic_lab_tombstones")
     op.drop_table("cosmic_lab_revisions")
     op.drop_table("cosmic_lab_explorations")

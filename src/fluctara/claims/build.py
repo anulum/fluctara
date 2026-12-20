@@ -34,7 +34,6 @@ def verify_programme_claims(
     authority: ClaimBuildAuthority | None,
 ) -> None:
     """Fail closed when a product-facing claim lacks current authority."""
-
     for reference in references:
         if reference.intended_use is not ClaimIntendedUse.PRODUCT_CLAIM:
             continue

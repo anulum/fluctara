@@ -30,7 +30,6 @@ _ATTESTATION_RANK = {
 
 def runtime_time(value: datetime | None) -> datetime:
     """Return an operator instant normalized to UTC or fail closed."""
-
     instant = value or datetime.now(UTC)
     if instant.tzinfo is None or instant.utcoffset() is None:
         raise ValueError("runtime time must include a UTC offset")
@@ -43,7 +42,6 @@ def verify_runtime_attestation(
     now: datetime,
 ) -> None:
     """Require sufficient, current evidence for the exact compatibility tuple."""
-
     required = update.required_attestation
     if required is AttestationLevel.NONE:
         return
@@ -68,7 +66,6 @@ def project_disclosure_fields(
     allowed: Sequence[DisclosureField],
 ) -> dict[DisclosureField, str]:
     """Project only explicitly allowed non-raw fields from a local event."""
-
     projected: dict[DisclosureField, str] = {}
     for field in allowed:
         if field is DisclosureField.EVENT_KIND:

@@ -414,12 +414,12 @@ def parse_frame(data: Mapping[str, Any] | str | bytes) -> FrameEnvelope:
 
     Parameters
     ----------
-    data:
+    data : Mapping[str, Any] | str | bytes
         JSON bytes/string or a mapping at the trust boundary.
 
     Returns
     -------
-    SignalFrame | EventFrame | FeatureFrame
+    FrameEnvelope
         A validated v1 frame.
     """
     if isinstance(data, (str, bytes)):
@@ -441,17 +441,19 @@ def adapt_legacy_sensor_reading(
 
     Parameters
     ----------
-    reading:
+    reading : LegacySensorReading
         Existing ``SensorReading``-compatible value.
-    frame_id, stream_id:
+    frame_id : str
         Caller-owned bounded identifiers.
-    unit_ucum:
+    stream_id : str
+        Caller-owned bounded identifiers.
+    unit_ucum : str
         Explicit unit supplied by the adapter; it is never guessed from metric.
-    host_receive_time:
+    host_receive_time : TimePoint
         Validated host-monotonic receipt time.
-    authorization_refs:
+    authorization_refs : list[AuthorizationReference]
         Purpose-bound processing authority references.
-    verified_source_time:
+    verified_source_time : TimePoint | None
         Optional device time only after device-clock/epoch evidence exists.
 
     Returns

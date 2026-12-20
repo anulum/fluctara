@@ -107,6 +107,16 @@ def _public_bytes(key: Ed25519PublicKey) -> bytes:
 def load_offline_lease_keyring(environ: Mapping[str, str] | None = None) -> OfflineLeaseKeyring:
     """Read the lease keys from ``environ`` (the process environment by default).
 
+    Parameters
+    ----------
+    environ : Mapping[str, str] | None
+        Environment mapping from which to load offline lease keys.
+
+    Returns
+    -------
+    OfflineLeaseKeyring
+        Configured signing keys for offline listening.
+
     Raises
     ------
     OfflineLeaseUnavailable
@@ -157,6 +167,22 @@ def issue_offline_lease(
     now: datetime | None = None,
 ) -> SignedOfflineListeningLease:
     """Sign a lease for ``user_id`` under ``policy``.
+
+    Parameters
+    ----------
+    policy : ListeningPolicy
+        Listening entitlement governing the offline lease.
+    user_id : str
+        Account identifier used to scope the operation.
+    keyring : OfflineLeaseKeyring
+        Keys available for signing the document.
+    now : datetime | None
+        Clock or reference time for the operation.
+
+    Returns
+    -------
+    SignedOfflineListeningLease
+        Signed lease carrying the account's offline listening entitlement.
 
     Raises
     ------

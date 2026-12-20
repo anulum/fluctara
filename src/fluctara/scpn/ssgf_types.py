@@ -91,13 +91,41 @@ class SSGFStepLog:
     ----------
     step : int
         Zero-based native outer-cycle index.
-    r_global, fiedler_value, spectral_gap, u_total, u_total_base_weights, c_micro : float
+    r_global : float
         Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
         active weights for the step while ``u_total_base_weights`` evaluates the exact
         same step at the fixed base cost weights so weight changes cannot mask cost moves.
-    gate_open, refusal, tcbo_gate_open : bool
+    fiedler_value : float
+        Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
+        active weights for the step while ``u_total_base_weights`` evaluates the exact
+        same step at the fixed base cost weights so weight changes cannot mask cost moves.
+    spectral_gap : float
+        Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
+        active weights for the step while ``u_total_base_weights`` evaluates the exact
+        same step at the fixed base cost weights so weight changes cannot mask cost moves.
+    u_total : float
+        Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
+        active weights for the step while ``u_total_base_weights`` evaluates the exact
+        same step at the fixed base cost weights so weight changes cannot mask cost moves.
+    u_total_base_weights : float
+        Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
+        active weights for the step while ``u_total_base_weights`` evaluates the exact
+        same step at the fixed base cost weights so weight changes cannot mask cost moves.
+    c_micro : float
+        Dimensionless coherence, spectral and cost observables. ``u_total`` uses the
+        active weights for the step while ``u_total_base_weights`` evaluates the exact
+        same step at the fixed base cost weights so weight changes cannot mask cost moves.
+    gate_open : bool
         Prototype model decisions, without a physical-effect qualification.
-    tcbo_p_h1, pgbo_u_norm, pgbo_h_frob : float
+    refusal : bool
+        Prototype model decisions, without a physical-effect qualification.
+    tcbo_p_h1 : float
+        Dimensionless observer and phase-geometry bridge observables.
+    tcbo_gate_open : bool
+        Prototype model decisions, without a physical-effect qualification.
+    pgbo_u_norm : float
+        Dimensionless observer and phase-geometry bridge observables.
+    pgbo_h_frob : float
         Dimensionless observer and phase-geometry bridge observables.
     """
 

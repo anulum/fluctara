@@ -98,16 +98,17 @@ class OutcomeTracker:
 
     Unannotated historical rows have no verified measurement provenance. The
     exclusion is a known-defect correction, not clinical validation of the rest.
-
-    Parameters
-    ----------
-    db_path : str or Path
-        SQLite file path, or :memory: for a process-local database. Opens existing sibling
-        ARSIS profiles read-only to annotate exact legacy links; restart after restoration.
     """
 
     def __init__(self, db_path: str | Path = ":memory:"):
-        """Open the outcome store and annotate known legacy ARSIS links additively."""
+        """Open the outcome store and annotate known legacy ARSIS links additively.
+
+        Parameters
+        ----------
+        db_path : str | Path
+            SQLite file path, or :memory: for a process-local database. Opens existing sibling
+            ARSIS profiles read-only to annotate exact legacy links; restart after restoration.
+        """
         self._closed = False
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         close_with_owner(self, self._conn)
@@ -170,10 +171,9 @@ class OutcomeTracker:
             Newly persisted supplied outcome with generated id and UTC timestamp. No input
             is qualified as a measured clinical outcome.
 
-        Raises
-        ------
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         sid = uuid.uuid4().hex[:16]
         now = datetime.now(UTC).isoformat()
@@ -218,10 +218,9 @@ class OutcomeTracker:
             Unannotated matching supplied outcome, or None if absent, owned by another
             selected user or marked synthetic.
 
-        Raises
-        ------
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         if user_id is None:
             row = self._conn.execute(
@@ -255,10 +254,9 @@ class OutcomeTracker:
             Newest unannotated outcomes by descending timestamp then insertion row id, up to
             the SQL row limit.
 
-        Raises
-        ------
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         if user_id is None:
             rows = self._conn.execute(
@@ -292,10 +290,9 @@ class OutcomeTracker:
             counts. An empty set returns zero counts/means; remaining rows are not thereby
             validated.
 
-        Raises
-        ------
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         if user_id is None:
             rows = self._conn.execute(
@@ -459,17 +456,23 @@ class AdverseEvent:
 class AdverseEventTracker:
     """Store caller-reported symptoms and severity without diagnosing causality.
 
-    Parameters
+    Attributes
     ----------
-    db_path : str or Path
-        SQLite file path, or :memory: for a process-local database.
+    VALID_SEVERITIES
+        Accepted adverse event severity labels.
     """
 
     #: The product's reported-severity labels (``AdverseSeverity``), least to most severe.
     VALID_SEVERITIES = tuple(level.value for level in AdverseSeverity)
 
     def __init__(self, db_path: str | Path = ":memory:"):
-        """Open the reported adverse-event store."""
+        """Open the reported adverse-event store.
+
+        Parameters
+        ----------
+        db_path : str | Path
+            SQLite file path, or :memory: for a process-local database.
+        """
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         close_with_owner(self, self._conn)
         self._conn.row_factory = sqlite3.Row
@@ -507,8 +510,10 @@ class AdverseEventTracker:
         ------
         ValueError
             If ``severity`` is not one of :attr:`VALID_SEVERITIES`.
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         if severity not in self.VALID_SEVERITIES:
             raise ValueError(
@@ -545,10 +550,9 @@ class AdverseEventTracker:
         list[AdverseEvent]
             Newest reported events by descending stored timestamp, up to the SQL row limit.
 
-        Raises
-        ------
-        sqlite3.Error
-            SQLite cannot complete the requested read or write.
+        Notes
+        -----
+        ``sqlite3.Error`` — SQLite cannot complete the requested read or write.
         """
         rows = self._conn.execute(
             "SELECT * FROM adverse_events ORDER BY timestamp DESC LIMIT ?", (limit,)

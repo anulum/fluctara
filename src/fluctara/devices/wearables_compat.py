@@ -105,7 +105,6 @@ class WearablesCompatibilityService:
         never cross this boundary. Each provider answers for its own state; this
         method only combines their answers, in a fixed provider order.
         """
-
         del job_id
         holders = self._rights_holders()
         summaries = [holder.subject_summary(subject_id) for holder in holders]

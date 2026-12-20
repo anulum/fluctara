@@ -98,7 +98,6 @@ class DownmixPolicy(FrozenModel):
         matrix: tuple[tuple[float, ...], ...],
     ) -> tuple[tuple[float, ...], ...]:
         """Reject non-finite coefficients and rows that can add digital gain."""
-
         for row in matrix:
             if any(not math.isfinite(value) or abs(value) > 1.0 for value in row):
                 raise ValueError("downmix coefficients must be finite values in [-1, 1]")
@@ -109,7 +108,6 @@ class DownmixPolicy(FrozenModel):
     @model_validator(mode="after")
     def dimensions_match_mode(self) -> Self:
         """Require a complete matrix only when explicit downmixing is selected."""
-
         if self.mode is DownmixMode.REJECT:
             if self.source_channels or self.output_channels or self.matrix:
                 raise ValueError("reject downmix policy cannot contain a matrix")
@@ -165,7 +163,6 @@ class AudioRoutingPlan(FrozenModel):
     @model_validator(mode="after")
     def validate_route_graph(self) -> Self:
         """Require a unique 2, 4, or 8 route graph inside endpoint bounds."""
-
         if len(self.routes) not in {2, 4, 8}:
             raise ValueError("routing plan must measure exactly 2, 4, or 8 routes")
         latency_frames = math.ceil(
@@ -210,7 +207,6 @@ class AudioEndpointInventory(FrozenModel):
     @model_validator(mode="after")
     def positions_match_channels(self) -> Self:
         """Require one distinct position for every endpoint channel."""
-
         if len(self.channel_positions) != self.channels or len(set(self.channel_positions)) != len(
             self.channel_positions
         ):
@@ -230,7 +226,6 @@ class AudioRoutingInventory(FrozenModel):
     @classmethod
     def aware_timestamp(cls, value: datetime) -> datetime:
         """Normalise inventory time to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("observed_at must include a UTC offset")
         return value.astimezone(UTC)
@@ -270,7 +265,6 @@ class RoutingCheck(FrozenModel):
     @classmethod
     def finite_value(cls, value: float) -> float:
         """Reject non-finite check values."""
-
         if not math.isfinite(value):
             raise ValueError("routing check values must be finite")
         return value
@@ -305,7 +299,6 @@ class AudioRoutingReceipt(FrozenModel):
     @classmethod
     def aware_timestamp(cls, value: datetime) -> datetime:
         """Normalise receipt time to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("receipt timestamps must include a UTC offset")
         return value.astimezone(UTC)
@@ -313,7 +306,6 @@ class AudioRoutingReceipt(FrozenModel):
     @model_validator(mode="after")
     def verdict_matches_checks(self) -> Self:
         """Prevent a passing receipt from hiding any failed safety condition."""
-
         if any(
             len(route.capture_gain_db) != self.inventory.capture.channels for route in self.routes
         ):
@@ -343,7 +335,6 @@ class AudioRoutingEnvelope(FrozenModel):
     @model_validator(mode="after")
     def digest_matches_receipt(self) -> Self:
         """Reject a modified receipt or mismatched envelope digest."""
-
         if self.receipt_sha256 != audio_routing_digest(self.receipt):
             raise ValueError("audio routing receipt digest does not match")
         return self
@@ -354,7 +345,7 @@ def canonical_audio_routing_json(model: FrozenModel) -> str:
 
     Parameters
     ----------
-    model:
+    model : FrozenModel
         Closed routing plan, inventory, receipt, or envelope component.
 
     Returns
@@ -362,7 +353,6 @@ def canonical_audio_routing_json(model: FrozenModel) -> str:
     str
         UTF-8-compatible JSON with sorted keys and no insignificant whitespace.
     """
-
     return json.dumps(
         model.model_dump(mode="json"),
         sort_keys=True,
@@ -377,7 +367,7 @@ def audio_routing_digest(model: FrozenModel) -> str:
 
     Parameters
     ----------
-    model:
+    model : FrozenModel
         Closed routing record to canonicalise and hash.
 
     Returns
@@ -385,7 +375,6 @@ def audio_routing_digest(model: FrozenModel) -> str:
     str
         Sixty-four-character lowercase hexadecimal digest.
     """
-
     return hashlib.sha256(canonical_audio_routing_json(model).encode()).hexdigest()
 
 

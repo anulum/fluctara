@@ -26,7 +26,6 @@ from fluctara.visualization.vocabulary import figure
 
 def _signal_path(name: str, generator: CymaticsGenerator) -> str:
     """Trace a deterministic signal sample through the existing signal renderer."""
-
     if name == "lissajous":
         rendered = generator.lissajous(freq_x=3.0, freq_y=4.0, n_points=320)
         x = np.asarray(rendered["x"], dtype=float)
@@ -55,7 +54,6 @@ def _signal_path(name: str, generator: CymaticsGenerator) -> str:
 
 def _field_path(name: str, generator: CymaticsGenerator) -> tuple[int, int, str]:
     """Rasterise the production field pair at angle zero as static SVG runs."""
-
     field = generator.field_pair(name, aspect=16.0 / 9.0)
     value = field.mix(0.0)
     visible = np.abs(value) < 0.08 if field.style is Style.NODAL else value > 0.0
@@ -81,7 +79,6 @@ def static_visual_preview(name: str) -> str:
     tones. Field samples use the actual quadrature field at one instant.
     Entrainment is a solid, non-flashing alternative, not a preview of flicker.
     """
-
     item = figure(name)
     generator = CymaticsGenerator(resolution=45)
     if name in {"lissajous", "oscilloscope", "spectrum"}:

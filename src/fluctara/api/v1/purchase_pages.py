@@ -157,7 +157,6 @@ def missing_access_link() -> HTMLResponse:
 @router.get("/access-link/{token}", response_model=None, include_in_schema=False)
 def consume_access_link(token: TokenPath, merchant_id: MerchantId, access: Access) -> Response:
     """Consume the emailed bearer and move it into a bounded HttpOnly session."""
-
     try:
         session = access.exchange(merchant_id, token)
     except PurchaseAccessError as exc:
@@ -190,7 +189,6 @@ def purchase_vault(
     session_cookie: SessionCookie = None,
 ) -> Response:
     """Render only the exact assets authorized by the short vault session."""
-
     try:
         session = access.session(merchant_id, _require_session(session_cookie))
     except PurchaseAccessError as exc:
@@ -222,7 +220,6 @@ def authorize_vault_download(
     session_cookie: SessionCookie = None,
 ) -> Response:
     """Create a fresh signed file URL only when the buyer presses download."""
-
     try:
         authorization = access.authorize_download(
             merchant_id,
@@ -240,7 +237,6 @@ def authorize_vault_download(
 @router.get("/confirmation", response_model=None, include_in_schema=False)
 def purchase_confirmation() -> HTMLResponse:
     """Explain the asynchronous, webhook-authoritative fulfilment boundary."""
-
     return _page(
         "Payment confirmation",
         '<h1>Thank you.</h1><div class="card"><p>Polar is confirming the payment. '
@@ -290,15 +286,20 @@ async def submit_recovery(request: Request, merchant_id: MerchantId, access: Acc
     ----------
     request : Request
         URL-encoded form; the email is never reflected in URLs or HTML.
-    merchant_id : str
+    merchant_id : MerchantId
         Server-owned merchant scope.
-    access : PurchaseAccessService
+    access : Access
         Existing purchase custody and recovery service.
 
     Returns
     -------
     Response
         Constant accepted page for eligible and unknown addresses, or a safe retry form.
+
+    Raises
+    ------
+    ValueError
+        The recovery form does not contain exactly one email field.
     """
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != (
         "application/x-www-form-urlencoded"

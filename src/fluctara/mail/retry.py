@@ -16,21 +16,21 @@ from dataclasses import dataclass
 class MailRetryPolicy:
     """Bounded exponential-backoff schedule with jitter for transient failures.
 
-    Parameters
+    Attributes
     ----------
-    max_attempts:
+    max_attempts : int
         Total delivery attempts allowed before a transient failure is
         dead-lettered. The first attempt counts, so ``max_attempts=5`` permits
         four retries after the initial send.
-    base_delay_seconds:
+    base_delay_seconds : float
         Delay applied before the first retry.
-    backoff_factor:
+    backoff_factor : float
         Multiplier applied per additional retry, producing the exponential
         growth ``base * factor**(retry_index)``.
-    max_delay_seconds:
+    max_delay_seconds : float
         Upper bound on the exponential term before jitter, so a long-failing
         mailbox does not push retries arbitrarily far into the future.
-    jitter_ratio:
+    jitter_ratio : float
         Fraction of the capped delay that random jitter may add, spreading
         retries so a provider outage does not produce a synchronised retry
         stampede when the outbox holds many rows.
@@ -43,6 +43,7 @@ class MailRetryPolicy:
     jitter_ratio: float = 0.2
 
     def __post_init__(self) -> None:
+        """Validate the attempt limit and backoff settings."""
         if self.max_attempts < 1:
             raise ValueError("max_attempts must be at least 1")
         if self.base_delay_seconds <= 0:
@@ -59,9 +60,14 @@ class MailRetryPolicy:
 
         Parameters
         ----------
-        attempts:
+        attempts : int
             The number of attempts already made, counting the one that just
             failed.
+
+        Returns
+        -------
+        bool
+            Whether another delivery attempt is allowed.
         """
         return attempts < self.max_attempts
 
@@ -70,13 +76,18 @@ class MailRetryPolicy:
 
         Parameters
         ----------
-        attempts:
+        attempts : int
             The number of attempts already made, counting the one that just
             failed; ``1`` schedules the first retry at ``base_delay_seconds``.
-        jitter:
+        jitter : float
             A value in ``[0, 1)`` (for example ``random.random()``) scaling the
             jitter band. Values outside the range are clamped so a misbehaving
             source cannot shorten or overshoot the schedule.
+
+        Returns
+        -------
+        float
+            Delay in seconds before the next attempt.
         """
         retry_index = max(0, attempts - 1)
         capped = min(

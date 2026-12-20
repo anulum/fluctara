@@ -24,6 +24,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    """Create generic storage and its user and engine indexes."""
     op.create_table(
         "generic_store",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
@@ -40,6 +41,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Drop the generic store and its lookup indexes."""
     op.drop_index("ix_gs_user", table_name="generic_store")
     op.drop_index("ix_gs_engine_type", table_name="generic_store")
     op.drop_table("generic_store")

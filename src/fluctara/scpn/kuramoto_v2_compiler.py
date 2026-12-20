@@ -118,49 +118,49 @@ def _load_verified_prior_v1(prior_path: Path = _PRIOR_V1_PATH) -> tuple[dict[str
 class FourOrganCompileConfig:
     """Validated compilation parameters for the 20-node four-organ Stuart-Landau connectome.
 
-    Parameters
+    Attributes
     ----------
-    dt_s
+    dt_s : float
         Fast integration time step in seconds (default ``0.001`` s).
-    slow_decimation
+    slow_decimation : int
         Stride in fast steps between slow autonomic delay-ring samples (default ``50``,
         giving ``50 ms`` slow cadence at ``1 ms`` ``dt_s``).
-    seed
+    seed : int
         Deterministic unsigned 64-bit PRNG seed.
-    iaf_hz
+    iaf_hz : float
         Individual Alpha Frequency anchor in Hz (``[6.0, 14.0]``).
-    breath_hz
+    breath_hz : float
         Respiratory pacemaker frequency in Hz (``[0.05, 0.40]``; default ``0.10`` Hz
         resonance breathing per Lehrer & Gevirtz 2014).
-    heart_hz
+    heart_hz : float
         Resting cardiac sinoatrial pacemaker frequency in Hz (``[0.50, 2.50]``).
-    gastric_hz
+    gastric_hz : float
         Gastric Interstitial Cells of Cajal slow-wave frequency in Hz (``[0.03, 0.08]``;
         default ``0.05`` Hz = 3 cycles/min per Rebollo et al. 2018, *eLife* 7:e33321).
-    pupil_hz
+    pupil_hz : float
         Pupil / locus coeruleus-noradrenergic fluctuation frequency in Hz (``[0.05, 0.50]``;
         illustrative computational default ``0.15`` Hz).
-    slow_osc_hz
+    slow_osc_hz : float
         Cortical slow oscillation frequency in Hz (``[0.40, 2.00]``; default ``0.85`` Hz
         within the ``< 1 Hz`` neocortical slow-oscillation band of Steriade, Nuñez &
         Amzica 1993, *J. Neurosci.* 13:3252–3265).
-    default_mu
+    default_mu : float
         Baseline Stuart-Landau Hopf bifurcation parameter ``mu_i`` (limit-cycle radius
         ``sqrt(mu_i)``).
-    noise_sigma
+    noise_sigma : float
         Baseline isotropic complex Wiener diffusion amplitude (``s^-1/2``).
-    gastric_delay_s
+    gastric_delay_s : float
         Illustrative computational visceral delay default from Gastric ICC to anterior
         insula / NTS on the slow delay ring in seconds (``[0.5, 20.0]``; illustrative
         half-cycle default ``10.0`` s, not a measured human conduction constant).
-    include_rsa
+    include_rsa : bool
         Whether to attach the ``respiratory_pacer -> cardiac_sa_pacemaker`` phase-to-frequency
         RSA coupling edge.
-    include_pac
+    include_pac : bool
         Whether to attach cross-frequency ``theta -> gamma`` and ``gastric -> insula``
         phase-to-amplitude PAC coupling edges (with illustrative autonomic slow delays
         ``4.5`` s baroreceptor-to-NTS and ``1.5`` s pupil-to-LC defaults).
-    include_harmonic_2_1
+    include_harmonic_2_1 : bool
         Whether to attach a ``2:1`` harmonic phase edge from ``hippocampal_theta`` to
         ``auditory_a1_left``.
     """
@@ -233,16 +233,17 @@ class FourOrganCompileConfig:
 
 
 class KuramotoV2Compiler:
-    """Compile validated 20-node four-organ ``CompiledKuramotoProgramV2`` artefacts.
-
-    Parameters
-    ----------
-    prior_path
-        Optional filesystem path to the SHA-256-verified base connectome prior JSON
-        (defaults to the packaged ``neuro_autonomic_connectome_prior_v1.json``).
-    """
+    """Compile validated 20-node four-organ ``CompiledKuramotoProgramV2`` artefacts."""
 
     def __init__(self, prior_path: Path | None = None) -> None:
+        """Select the structural prior for four-organ compilation.
+
+        Parameters
+        ----------
+        prior_path : Path | None
+            Optional filesystem path to the SHA-256-verified base connectome prior JSON
+            (defaults to the packaged ``neuro_autonomic_connectome_prior_v1.json``).
+        """
         self._prior_path = prior_path if prior_path is not None else _PRIOR_V1_PATH
 
     def compile_four_organ_20node(
@@ -253,7 +254,7 @@ class KuramotoV2Compiler:
 
         Parameters
         ----------
-        config
+        config : FourOrganCompileConfig | None
             Optional :class:`FourOrganCompileConfig`; defaults combine literature-anchored
             reference rhythms (``IAF = 10 Hz``, ``breath = 0.10 Hz`` Lehrer & Gevirtz 2014,
             ``heart = 1.0 Hz``, ``gastric = 0.05 Hz`` Rebollo et al. 2018,

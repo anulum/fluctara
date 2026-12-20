@@ -33,7 +33,7 @@ def normalise_aaguid(raw: str | None) -> str:
 
     Parameters
     ----------
-    raw : str or None
+    raw : str | None
         The AAGUID as reported by an authenticator or stored on a credential.
 
     Returns

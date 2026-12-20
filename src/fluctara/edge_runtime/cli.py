@@ -33,7 +33,6 @@ from fluctara.edge_runtime.sync_contracts import (
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the local edge-runtime command parser."""
-
     parser = argparse.ArgumentParser(prog="python -m fluctara.edge_runtime")
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--key-file", required=True, type=Path)
@@ -62,7 +61,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Execute one fail-closed local edge-runtime operation."""
-
     args = build_parser().parse_args(argv)
     try:
         key = _load_key(args.key_file)

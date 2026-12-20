@@ -116,7 +116,7 @@ def aggregate_protocol_updates(
 
     Parameters
     ----------
-    updates : list[dict]
+    updates : list[dict[str, Any]]
         Client updates, each with ``protocol_id`` (str), ``parameters``
         (dict[str, float]) and ``evs_score`` (float).
     epsilon : float
@@ -129,14 +129,13 @@ def aggregate_protocol_updates(
     mechanism : str
         ``"laplace"`` (pure ε-DP) or ``"gaussian"`` ((ε, δ)-DP via the
         analytic calibration).
-
-    rng : random.Random or None
+    rng : random.Random | None
         Randomness for the Python floor (testing); the Rust path draws from
         its own thread RNG and ignores this.
 
     Returns
     -------
-    dict or None
+    dict[str, Any] | None
         ``{"protocol_id", "parameters", "evs_score"}`` with noised values,
         or ``None`` when there is nothing to aggregate or the privacy
         parameters are out of domain (the release is refused rather than

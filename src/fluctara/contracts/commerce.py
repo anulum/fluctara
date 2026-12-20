@@ -94,7 +94,6 @@ def _aware(value: datetime, field_name: str) -> datetime:
 
 def canonical_commerce_json(value: object) -> str:
     """Serialise one commerce value deterministically."""
-
     payload = value.model_dump(mode="json") if isinstance(value, BaseModel) else value
     return json.dumps(
         payload,
@@ -115,7 +114,6 @@ def _json_default(value: object) -> object:
 
 def commerce_digest(value: object) -> str:
     """Return the SHA-256 digest of a canonical commerce value."""
-
     return hashlib.sha256(canonical_commerce_json(value).encode()).hexdigest()
 
 
@@ -153,7 +151,6 @@ class Order(CommerceModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise order timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -186,7 +183,6 @@ class PaymentAttempt(CommerceModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise attempt timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -205,7 +201,6 @@ class PartialRefundRecord(CommerceModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Require explicit absolute provider event time."""
-
         return _aware(value, "occurred_at")
 
 
@@ -222,13 +217,11 @@ class PaymentEventApply(CommerceModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Require explicit absolute provider event time."""
-
         return _aware(value, "occurred_at")
 
     @model_validator(mode="after")
     def cannot_target_created(self) -> PaymentEventApply:
         """Reserve ``created`` for local attempt creation."""
-
         if self.target is PaymentState.CREATED:
             raise ValueError("provider event cannot target created")
         return self
@@ -261,7 +254,6 @@ class Entitlement(CommerceModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise entitlement timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -285,7 +277,6 @@ class DownloadGrantCreate(CommerceModel):
     @classmethod
     def sorted_unique_assets(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Require a deterministic least-privilege asset set."""
-
         if tuple(sorted(set(values))) != values:
             raise ValueError("asset_ids must be unique and ascending")
         return values
@@ -294,7 +285,6 @@ class DownloadGrantCreate(CommerceModel):
     @classmethod
     def aware_expiry(cls, value: datetime) -> datetime:
         """Require an absolute grant expiry."""
-
         return _aware(value, "expires_at")
 
 
@@ -317,7 +307,6 @@ class DownloadGrant(CommerceModel):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise grant timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -348,7 +337,6 @@ class DownloadGrantRedemption(CommerceModel):
     @classmethod
     def aware_redeemed_at(cls, value: datetime) -> datetime:
         """Normalise redemption time to UTC."""
-
         return _aware(value, "redeemed_at")
 
 
@@ -370,7 +358,6 @@ class CommerceEvent(CommerceModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Normalise event time to UTC."""
-
         return _aware(value, "occurred_at")
 
 

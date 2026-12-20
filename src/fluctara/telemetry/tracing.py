@@ -56,9 +56,9 @@ def init_tracing(endpoint: str | None, *, service_name: str = DEFAULT_SERVICE_NA
 
     Parameters
     ----------
-    endpoint:
+    endpoint : str | None
         The OTLP/HTTP collector endpoint. A falsy value skips initialisation.
-    service_name:
+    service_name : str
         The ``service.name`` resource attribute attached to spans.
 
     Returns
@@ -66,6 +66,11 @@ def init_tracing(endpoint: str | None, *, service_name: str = DEFAULT_SERVICE_NA
     bool
         ``True`` when a tracer provider was installed, ``False`` when skipped
         (the SDK is absent or no endpoint was given).
+
+    Raises
+    ------
+    ValueError
+        The service name or exporter settings are invalid.
     """
     if not isinstance(service_name, str) or not service_name.strip():
         raise ValueError("service_name must be a non-empty string")
@@ -91,16 +96,18 @@ def get_tracer() -> Any:
 
 
 class TracingMiddleware(BaseHTTPMiddleware):
-    """Wrap each request in a span named by its route template.
-
-    Parameters
-    ----------
-    tracer:
-        The OpenTelemetry tracer to open spans on.
-    """
+    """Wrap each request in a span named by its route template."""
 
     def __init__(self, app: Any, *, tracer: Any) -> None:
-        """Bind the ASGI application and the OpenTelemetry tracer."""
+        """Bind the ASGI application and the OpenTelemetry tracer.
+
+        Parameters
+        ----------
+        app : Any
+            Application that owns the render stores and workers.
+        tracer : Any
+            The OpenTelemetry tracer to open spans on.
+        """
         super().__init__(app)
         self._tracer = tracer
 

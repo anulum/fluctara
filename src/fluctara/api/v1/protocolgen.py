@@ -97,7 +97,7 @@ def list_blueprints(
     limit: ListLimit = 20,
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    """The caller's protocol blueprints, up to ``limit`` (1–200)."""
+    """Return the caller's protocol blueprints, up to ``limit`` (1–200)."""
     return {"blueprints": suite.list_blueprints(user_id, limit)}
 
 
@@ -193,7 +193,7 @@ def list_outcomes(
     limit: ListLimit = 50,
     suite: BlueprintGenerator = Depends(_suite),
 ) -> Any:
-    """The caller's blueprint outcomes, up to ``limit`` (1–200)."""
+    """Return the caller's blueprint outcomes, up to ``limit`` (1–200)."""
     return {"outcomes": suite.list_outcomes(user_id, limit)}
 
 

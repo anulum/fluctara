@@ -21,7 +21,6 @@ PURCHASE_ACCESS_WINDOW = timedelta(days=90)
 
 def has_current_contract(request: PublicPurchaseCreate) -> bool:
     """Return whether a checkout acknowledges every currently published notice."""
-
     return (
         request.terms_version == PURCHASE_TERMS_VERSION
         and request.media_licence_version == PURCHASE_MEDIA_LICENCE_VERSION
@@ -31,6 +30,5 @@ def has_current_contract(request: PublicPurchaseCreate) -> bool:
 
 def purchase_access_ends(activated_at: datetime) -> datetime:
     """Return the absolute end of the published ninety-day access window."""
-
     absolute = activated_at.replace(tzinfo=UTC) if activated_at.tzinfo is None else activated_at
     return absolute.astimezone(UTC) + PURCHASE_ACCESS_WINDOW

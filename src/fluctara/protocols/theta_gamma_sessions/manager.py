@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Theta-gamma session manager
-"""In-memory theta-gamma sessions with global and per-owner capacity, phase progression and
-owner-confined access.
+"""In-memory theta-gamma session management.
+
+In-memory theta-gamma sessions with global and per-owner capacity, phase progression
+and owner-confined access.
 """
 
 from __future__ import annotations

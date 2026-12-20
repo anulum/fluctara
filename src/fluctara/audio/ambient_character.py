@@ -69,7 +69,7 @@ def variation(series: Iterable[float]) -> float:
 
     Parameters
     ----------
-    series:
+    series : Iterable[float]
         Successive window measurements.
 
     Returns
@@ -92,9 +92,9 @@ def spectral_centroid_hz(block: npt.NDArray[np.float32], sample_rate_hz: int) ->
 
     Parameters
     ----------
-    block:
+    block : npt.NDArray[np.float32]
         Mono samples.
-    sample_rate_hz:
+    sample_rate_hz : int
         Rate the block was rendered at.
 
     Returns
@@ -119,9 +119,9 @@ def modulation_slope(envelope: Iterable[float], hop_seconds: float) -> float:
 
     Parameters
     ----------
-    envelope:
+    envelope : Iterable[float]
         Successive short-window levels, evenly spaced.
-    hop_seconds:
+    hop_seconds : float
         Spacing between those levels.
 
     Returns
@@ -175,11 +175,11 @@ def characterise(
 
     Parameters
     ----------
-    span:
+    span : AmbientSpan
         Which frames of which source version to measure.
-    window_seconds:
+    window_seconds : float
         Coarse window for the level and timbre series.
-    hop_seconds:
+    hop_seconds : float
         Hop for the fine envelope the modulation slope is fitted from.
 
     Returns

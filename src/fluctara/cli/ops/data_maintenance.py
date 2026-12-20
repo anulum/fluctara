@@ -26,7 +26,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     user_statistics_snapshot = ops_sub.add_parser(
@@ -97,7 +97,7 @@ def handle_user_statistics_snapshot(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops user-statistics-snapshot`` arguments.
 
     Returns
@@ -115,7 +115,7 @@ def handle_consent_proof_retention(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops consent-proof-retention`` arguments.
 
     Returns
@@ -142,7 +142,7 @@ def handle_phi_reseal(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops phi-reseal`` arguments.
 
     Returns
@@ -187,7 +187,7 @@ def handle_partner_keys_migrate(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops partner-keys-migrate`` arguments.
 
     Returns

@@ -325,7 +325,6 @@ class Screening:
         Not a safety claim. See the module docstring: luminance is not measured
         and cannot be, for a file that plays on an unknown display.
         """
-
         return not self.concerns
 
 
@@ -865,13 +864,13 @@ def screen_frame(
 
     Parameters
     ----------
-    frame
+    frame : NDArray[np.floating[Any]]
         2-D finite scalar array (coverage in ``[0, 1]`` or Rec.709 relative
         luminance ``Y`` in ``[0, 1]``).
-    motion
+    motion : MotionKind
         Pattern motion classification controlling the clinical pair cap and
         area threshold.
-    degrees_across
+    degrees_across : float
         Horizontal visual angle subtended by the frame width in degrees.
 
     Returns
@@ -965,11 +964,11 @@ def screen_rgb_frame_spatial(
 
     Parameters
     ----------
-    rgb_u8
+    rgb_u8 : NDArray[np.uint8]
         ``(H, W, 3)`` 8-bit sRGB pixel buffer.
-    motion
+    motion : MotionKind
         Pattern motion classification.
-    degrees_across
+    degrees_across : float
         Horizontal visual angle subtended by the frame width in degrees.
 
     Returns
@@ -1003,7 +1002,6 @@ def screen(
     parameter that turns a count of pixels into a count of cycles per degree,
     and it is the reason a figure cannot be cleared once for all displays.
     """
-
     from fluctara.cymatics.fields import coverage
 
     if not np.isfinite(degrees_across) or degrees_across <= 0.0:
@@ -1037,7 +1035,6 @@ def screen_cycle(
     :attr:`MotionKind.DRIFTING` because a figure screened over its whole cycle
     is by construction one that moves.
     """
-
     from fluctara.cymatics.fields import coverage
 
     if samples < 2:
@@ -1081,29 +1078,29 @@ class TemporalFlashScreening:
 
     Attributes
     ----------
-    harmonic
+    harmonic : bool
         Whether the display refresh rate reproduces ``flash_hz`` without
         subharmonic beat aliasing.
-    flash_hz
+    flash_hz : float
         Requested stimulus modulation frequency in hertz.
-    effective_visual_hz
+    effective_visual_hz : float
         Delivered visual frequency in hertz (equal to ``flash_hz`` when
         harmonic or ``<= 3 Hz``, otherwise folded into ``(1.5, 3.0] Hz``).
-    harmonic_divisor
+    harmonic_divisor : int
         Power-of-two octave divisor applied to obtain ``effective_visual_hz``.
-    frames_per_cycle
+    frames_per_cycle : int | None
         Integer display frames per flash cycle when ``flash_hz > 3 Hz`` and
         ``harmonic`` is ``True``, else ``None``.
-    on_frames
+    on_frames : int | None
         Integer bright frames per cycle when ``frames_per_cycle`` is defined.
-    off_frames
+    off_frames : int | None
         Integer dark frames per cycle when ``frames_per_cycle`` is defined.
-    duty_cycle
+    duty_cycle : float | None
         Exact anti-aliased duty ratio ``on_frames / frames_per_cycle`` (``1/3``
         for 40 Hz on 120 Hz; ``0.5`` on 80/160/240 Hz), else ``None``.
-    gated_to_subharmonic
+    gated_to_subharmonic : bool
         Whether ``effective_visual_hz`` was folded below 3 Hz.
-    concerns
+    concerns : tuple[str, ...]
         Reasons a direct flash presentation was refused.
     """
 
@@ -1132,9 +1129,9 @@ def safe_subharmonic_hz(
 
     Parameters
     ----------
-    frequency_hz
+    frequency_hz : float
         Requested entrainment or carrier frequency in hertz.
-    ceiling_hz
+    ceiling_hz : float
         Maximum unqualified breathing rate in hertz (defaults to 3.0 Hz per
         ITU-R BT.1702-3 Guideline 1).
 
@@ -1181,13 +1178,13 @@ def assess_refresh_harmonicity(
 
     Parameters
     ----------
-    flash_hz
+    flash_hz : float
         Requested visual flash rate in hertz.
-    refresh_hz
+    refresh_hz : float
         Minimum or fixed display refresh rate in hertz.
-    variable_refresh
+    variable_refresh : bool
         Whether variable refresh rate (VRR / Adaptive-Sync) is active.
-    maximum_refresh_hz
+    maximum_refresh_hz : float | None
         Upper VRR bound in hertz when ``variable_refresh`` is ``True``.
 
     Returns
@@ -1284,18 +1281,18 @@ class FlashTimelineScreening:
 
     Attributes
     ----------
-    exceeds_general_flash_limit
+    exceeds_general_flash_limit : bool
         Whether any 1-second window holds more than three flashes (seven or more
         opposing luminance changes, per ITU-R BT.1702-3 Guideline 1).
-    periodic
+    periodic : bool
         Whether ``exceeds_general_flash_limit`` is ``True`` and every 1-second
         window exceeding three flashes belongs to a single strictly periodic
         pulse train within ``HARMONIC_REFRESH_TOLERANCE``.
-    cycle_hz
+    cycle_hz : float
         Cycle rate in hertz measured across whole opposing-change pairs in the
         densest 1-second window when ``exceeds_general_flash_limit`` is ``True``
         on finite inputs, else ``0.0``.
-    peak_window_flashes
+    peak_window_flashes : float
         Maximum opposing-change pair count observed in any 1-second window.
     """
 
@@ -1333,7 +1330,7 @@ def screen_flash_timeline(segments: Sequence[tuple[int, float]]) -> FlashTimelin
 
     Parameters
     ----------
-    segments
+    segments : Sequence[tuple[int, float]]
         Ordered ``(duration_ns, target_luminance)`` pairs for one visual channel.
 
     Returns
@@ -1432,7 +1429,7 @@ def detect_repetitive_flash_hz(segments: Sequence[tuple[int, float]]) -> float |
 
     Parameters
     ----------
-    segments
+    segments : Sequence[tuple[int, float]]
         Ordered ``(duration_ns, target_luminance)`` pairs from one compiled visual channel.
 
     Returns

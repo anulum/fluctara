@@ -165,7 +165,6 @@ def probe_standalone_import(
     timeout_s: float = 20.0,
 ) -> ImportProbe:
     """Import ``ccw_application.app`` in a child process and report blockers."""
-
     code = r"""
 from __future__ import annotations
 
@@ -210,7 +209,6 @@ except BaseException as exc:
 
 def run_endpoint_case(client: _Client, case: EndpointCase) -> ResponseSnapshot:
     """Execute one endpoint case against a FastAPI TestClient."""
-
     start = perf_counter()
     method = case.normalised_method()
     if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
@@ -242,7 +240,6 @@ def run_standalone_endpoint_cases(
     timeout_s: float = 60.0,
 ) -> dict[str, ResponseSnapshot]:
     """Execute endpoint cases against standalone in a child process."""
-
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("Duplicate endpoint case name")
     payload = [
@@ -336,7 +333,6 @@ def compare_snapshots(
     fluctara: ResponseSnapshot,
 ) -> EndpointComparison:
     """Compare status and selected semantic fields for one endpoint."""
-
     return EndpointComparison(
         case_name=case.name,
         path=case.path,

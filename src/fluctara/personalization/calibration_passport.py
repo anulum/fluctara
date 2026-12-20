@@ -46,7 +46,7 @@ def _keep_newest_keys(*kept: dict[str, Any]) -> None:
 
     Parameters
     ----------
-    *kept:
+    *kept : dict[str, Any]
         Insertion-ordered maps keyed by idempotency key, trimmed in place.
     """
     for entries in kept:
@@ -93,7 +93,6 @@ class CalibrationPassportService(PersistentEngineMixin):
 
     def current(self, owner_id: str) -> CalibrationPassport | None:
         """Return the account's current passport revision, or ``None`` before the first."""
-
         record = self._load_owned("passport", self._owner_key(owner_id), owner_id)
         if record is None:
             return None
@@ -101,7 +100,6 @@ class CalibrationPassportService(PersistentEngineMixin):
 
     def delete(self, owner_id: str) -> bool:
         """Delete the account's passport and its idempotency history; ``False`` if none."""
-
         if self._load_owned("passport", self._owner_key(owner_id), owner_id) is None:
             return False
         return self._delete("passport", self._owner_key(owner_id))
@@ -118,14 +116,19 @@ class CalibrationPassportService(PersistentEngineMixin):
 
         Parameters
         ----------
-        owner_id:
+        owner_id : str
             Authenticated account.
-        request:
+        request : CalibrationPassportInput
             The complete new revision and the revision the client read.
-        display_profile_exists:
+        display_profile_exists : Callable[[str], bool]
             Whether the account owns a display profile id (checked when linked).
-        now:
+        now : datetime | None
             Server time for the record; the current UTC time when omitted.
+
+        Returns
+        -------
+        CalibrationPassport
+            Passport with the recorded calibration.
 
         Raises
         ------
@@ -135,7 +138,6 @@ class CalibrationPassportService(PersistentEngineMixin):
         CalibrationReferenceNotFoundError
             A display link to a profile the account does not own.
         """
-
         recorded_at = datetime.now(UTC) if now is None else now
         components = request.components
         self._check_measurement_times(components, recorded_at)
@@ -210,12 +212,29 @@ class CalibrationPassportService(PersistentEngineMixin):
         it holds; it is the one way ``measured_eeg`` and ``measured_hrv_sweep`` enter
         a passport.
 
+        Parameters
+        ----------
+        owner_id : str
+            Identifier of the account requesting the export.
+        iaf : IafComponent | None
+            Measured individual alpha frequency.
+        breath_resonance : BreathResonanceComponent | None
+            Measured breathing resonance for the calibration.
+        now : datetime | None
+            Clock or reference time for the operation.
+
+        Returns
+        -------
+        CalibrationPassport
+            Passport containing the measured calibration and its provenance.
+
         Raises
         ------
+        CalibrationPassportConflictError
+            The stored passport conflicts with the measured record.
         ValueError
             No component given, or a component without server-only provenance.
         """
-
         updates: dict[str, IafComponent | BreathResonanceComponent] = {}
         if iaf is not None:
             updates["iaf"] = iaf
@@ -267,7 +286,6 @@ class CalibrationPassportService(PersistentEngineMixin):
         withdrawn anchors even if the latest revision no longer contains one.
         Return the surviving passport when anything changed, otherwise ``None``.
         """
-
         recorded_at = datetime.now(UTC) if now is None else now
 
         def revise(record: dict[str, Any]) -> dict[str, Any] | None:
@@ -324,7 +342,6 @@ class CalibrationPassportService(PersistentEngineMixin):
         components: CalibrationComponents, current: CalibrationPassport | None
     ) -> None:
         """Let a client carry a server-measured component forward, never create or edit one."""
-
         for name, component in components.server_only().items():
             kept = None if current is None else getattr(current.components, name)
             if kept != component:

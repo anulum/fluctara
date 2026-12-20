@@ -414,8 +414,11 @@ def bids_recordings_from_rows(
     ------
     ValueError
         When the two row lists differ in length.
-    BidsConversionError
-        When identity is ambiguous or invalid, or a recording cannot be built faithfully.
+
+    Notes
+    -----
+    ``BidsConversionError`` — When identity is ambiguous or invalid, or a recording
+    cannot be built faithfully.
     """
     if len(source_rows) != len(shown_rows):
         raise ValueError("Source and de-identified EEG rows must correspond one to one.")

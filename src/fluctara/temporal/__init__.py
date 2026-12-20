@@ -6,6 +6,8 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Init
 
+"""Time series segmentation and temporal pattern analysis."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any

@@ -73,7 +73,6 @@ class AssetRecord:
 
 def sha256_file(path: Path) -> str:
     """Return the SHA-256 digest of one ordinary file."""
-
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -83,7 +82,6 @@ def sha256_file(path: Path) -> str:
 
 def asset_record(package_root: Path, role: str, path: Path) -> AssetRecord:
     """Describe one package-contained asset by relative path and digest."""
-
     if not path.is_file() or path.is_symlink():
         raise FilmManifestError(f"{path} is not an ordinary film asset")
     try:
@@ -110,7 +108,6 @@ def write_film_manifest(
     publication_state: str = "offline_candidate_not_published",
 ) -> Path:
     """Write a canonical, clock-free manifest for one exact package."""
-
     roles = {asset.role for asset in assets}
     missing = REQUIRED_ROLES - roles
     if missing:
@@ -187,7 +184,6 @@ def _object_list(value: object, field: str) -> list[object]:
 
 def verify_film_manifest(path: Path) -> dict[str, object]:
     """Verify schema, required roles, containment, sizes and every asset digest."""
-
     if not path.is_file():
         raise FilmManifestError("film manifest does not exist")
     try:

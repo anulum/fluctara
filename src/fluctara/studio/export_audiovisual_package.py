@@ -64,31 +64,32 @@ def build_studio_audiovisual_package(
         Original saved audiovisual revision, renderer and exact scene clock.
     workspace : Path
         Private job directory containing the completed media and original master.wav.
-    observations : dict
+    observations : dict[str, object]
         Actual codec/decode/screening observations from the owned media renderer.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Raises on original job cancellation or deadline before any further work.
     max_package_bytes : int
         Explicit finite whole-package byte ceiling, at most the codec kernel bound.
 
     Returns
     -------
-    pathlib.Path
+    Path
         Complete exclusive package.zip in private job custody; no publication implied.
 
     Raises
     ------
-    ValueError
-        Input manifest or whole-package bound is unsupported.
     StudioExportRenderError
         Required media, ordinary-file custody or measured byte bounds disagree.
-    Exception
-        Cancellation or storage work fails; existing and partial files are preserved.
+    ValueError
+        Input manifest or whole-package bound is unsupported.
 
     Notes
     -----
     ZIP entries have fixed timestamps and permissions. Encoder identity and actual
     byte hashes remain explicit; this does not promise cross-platform encoded equality.
+
+    ``Exception`` — Cancellation or storage work fails; existing and partial files
+    are preserved.
     """
     settings = manifest.settings
     if not isinstance(settings, StudioAudiovisualSettings):
@@ -243,20 +244,22 @@ def verify_studio_audiovisual_package(
         Expected immutable input from authenticated job custody.
     max_package_bytes : int
         Finite whole archive ceiling, including uncompressed stored entries.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Raises on cancellation or elapsed caller deadline during bounded reads.
 
     Returns
     -------
-    dict
+    dict[str, object]
         Verified delivery document; this check verifies custody, not new media decoding.
 
     Raises
     ------
     StudioExportRenderError
         Archive roles, storage, identity, lengths or any inner SHA-256 disagree.
-    Exception
-        Storage, archive parsing or caller cancellation fails.
+
+    Notes
+    -----
+    ``Exception`` — Storage, archive parsing or caller cancellation fails.
     """
     if not path.is_file() or path.is_symlink() or path.stat().st_size > max_package_bytes:
         raise StudioExportRenderError("Audiovisual package custody is unavailable")

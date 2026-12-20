@@ -138,6 +138,7 @@ class SMTPMailTransport:
         *,
         smtp_factory: SMTPFactory | None = None,
     ) -> None:
+        """Configure the SMTP connection factory and transport settings."""
         self._config = config
         self._smtp_factory = smtp_factory or _create_smtp_client
 
@@ -198,9 +199,9 @@ def build_mail_transport(name: str, *, allow_real_send: bool) -> MailTransport:
 
     Parameters
     ----------
-    name:
+    name : str
         Transport name from configuration.
-    allow_real_send:
+    allow_real_send : bool
         Explicit production gate. Real SMTP is rejected unless this is true and
         a provider readiness implementation is present.
 
@@ -213,9 +214,13 @@ def build_mail_transport(name: str, *, allow_real_send: bool) -> MailTransport:
     ------
     RuntimeError
         If SMTP is requested without the explicit real-send gate.
-    NotImplementedError
-        If SMTP is requested before delivery is wired to the provider readiness
-        and controlled seed-message gates.
+    ValueError
+        No mail transport matches the configured name.
+
+    Notes
+    -----
+    ``NotImplementedError`` — If SMTP is requested before delivery is wired to the
+    provider readiness and controlled seed-message gates.
     """
     normalised = name.strip().lower()
     if normalised in {"", "sink"}:

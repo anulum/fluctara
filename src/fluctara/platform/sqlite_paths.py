@@ -62,14 +62,14 @@ def adopt_thread_connection(
 
     Parameters
     ----------
-    local:
+    local : threading.local
         The store's thread-local state. It gains ``conn`` and ``release``.
-    owner:
-        The store that holds ``local``. It outlives every use of the connection.
-    connection:
+    connection : sqlite3.Connection
         The connection this thread opened and configured. Only this thread uses it, but the
         store may be dropped by another one, so it is opened with
         ``check_same_thread=False`` to let that thread close it.
+    owner : object
+        The store that holds ``local``. It outlives every use of the connection.
     """
     in_main_thread = threading.current_thread() is threading.main_thread()
     lifetime: object = owner if in_main_thread else _workers.lifetime
@@ -89,9 +89,9 @@ def close_with_owner(owner: object, connection: sqlite3.Connection) -> None:
 
     Parameters
     ----------
-    owner:
+    owner : object
         The store that opened the connection.
-    connection:
+    connection : sqlite3.Connection
         The connection the store holds. One bound to its opening thread is closed only
         when the store is collected in that thread.
     """
@@ -130,7 +130,7 @@ def ensure_sqlite_parent(db_path: str | Path) -> None:
 
     Parameters
     ----------
-    db_path:
+    db_path : str | Path
         SQLite database path. The in-memory sentinel ``":memory:"`` is ignored.
     """
     if str(db_path) == ":memory:":
@@ -157,19 +157,26 @@ def init_sqlite_wal(
 
     Parameters
     ----------
-    conn:
+    conn : sqlite3.Connection
         Open SQLite connection to configure.
-    busy_timeout_ms:
+    busy_timeout_ms : int
         Milliseconds SQLite waits on normal lock contention.
-    enable_foreign_keys:
+    enable_foreign_keys : bool
         When ``True``, enables ``PRAGMA foreign_keys = ON``.
-    synchronous_normal:
+    synchronous_normal : bool
         When ``True``, sets ``PRAGMA synchronous = NORMAL`` (standard with WAL).
-    ddl:
+    ddl : Sequence[str]
         Optional sequence of idempotent DDL statements executed inside one
         ``BEGIN IMMEDIATE`` transaction.
-    max_retries:
+    max_retries : int
         Maximum transient lock retry attempts (must be at least 1).
+
+    Raises
+    ------
+    Exception
+        Connection initialisation failed.
+    sqlite3.OperationalError
+        SQLite could not complete the requested journal setup.
     """
     conn.execute(f"PRAGMA busy_timeout = {busy_timeout_ms}")
     if enable_foreign_keys:

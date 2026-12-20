@@ -14,11 +14,21 @@ from fluctara.contracts.studio_project import StudioSettings
 def normalize_studio_settings(settings: StudioSettings) -> StudioSettings:
     """Retain effective defaults and reject unknown fields or invalid render parameters.
 
+    Parameters
+    ----------
+    settings : StudioSettings
+        Studio configuration for the render.
+
     Returns
     -------
     StudioSettings
         A new validated value using the selected renderer's current request model.
         Schema validation does not qualify native runtime or grant source access.
+
+    Raises
+    ------
+    ValueError
+        The generator settings contain unsupported parameters.
     """
     model = generator_request_models()[settings.generator]
     unknown = settings.parameters.keys() - model.model_fields.keys()

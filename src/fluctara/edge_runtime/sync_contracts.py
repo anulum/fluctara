@@ -48,7 +48,6 @@ class EdgeEventHeader(FrozenModel):
     @classmethod
     def aware_created_at(cls, value: datetime) -> datetime:
         """Normalize event creation time to UTC."""
-
         return aware_utc(value, "created_at")
 
 
@@ -66,13 +65,11 @@ class EdgeDisclosurePolicy(FrozenModel):
     @classmethod
     def aware_policy_expiry(cls, value: datetime) -> datetime:
         """Normalize the policy expiry to UTC."""
-
         return aware_utc(value, "expires_at")
 
     @model_validator(mode="after")
     def unique_scope(self) -> Self:
         """Require deterministic unique disclosure selectors."""
-
         if tuple(sorted(set(self.event_kinds))) != self.event_kinds:
             raise ValueError("event_kinds must be unique and ascending")
         if tuple(sorted(set(self.fields))) != self.fields:
@@ -110,13 +107,11 @@ class EdgeSyncBatch(FrozenModel):
     @classmethod
     def aware_generated_at(cls, value: datetime) -> datetime:
         """Normalize batch creation time to UTC."""
-
         return aware_utc(value, "generated_at")
 
     @model_validator(mode="after")
     def validate_batch(self) -> Self:
         """Require ordered unique events and an authentic batch digest."""
-
         sequences = tuple(item.header.sequence for item in self.items)
         event_ids = tuple(item.header.event_id for item in self.items)
         if sequences != tuple(sorted(sequences)) or len(set(event_ids)) != len(event_ids):
@@ -148,13 +143,11 @@ class EdgeSyncAcknowledgement(FrozenModel):
     @classmethod
     def aware_received_at(cls, value: datetime) -> datetime:
         """Normalize acknowledgement time to UTC."""
-
         return aware_utc(value, "received_at")
 
     @model_validator(mode="after")
     def validate_acknowledgement(self) -> Self:
         """Require unique identifiers and an authentic receipt digest."""
-
         if tuple(sorted(set(self.acknowledged_event_ids))) != self.acknowledged_event_ids:
             raise ValueError("acknowledged_event_ids must be unique and ascending")
         if self.receipt_sha256 != edge_sync_acknowledgement_digest(self):
@@ -170,13 +163,11 @@ def _digest_record(value: BaseModel, omitted: str) -> str:
 
 def edge_sync_batch_digest(batch: EdgeSyncBatch) -> str:
     """Return the canonical SHA-256 identity of a disclosure batch."""
-
     return _digest_record(batch, "batch_sha256")
 
 
 def edge_sync_acknowledgement_digest(acknowledgement: EdgeSyncAcknowledgement) -> str:
     """Return the canonical SHA-256 identity of an acknowledgement."""
-
     return _digest_record(acknowledgement, "receipt_sha256")
 
 

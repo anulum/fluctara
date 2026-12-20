@@ -394,11 +394,14 @@ class AdaptiveSessionCompatibilityService:
 
     @staticmethod
     def _scoped(session_id: str, owner: str | None) -> str:
-        """Fold the authenticated owner into the internal storage key so a
-        client-chosen session_id resolves only within the caller's own namespace.
-        owner=None keeps the plain key, leaving direct/unit callers byte-unchanged.
-        Cross-user access is structurally impossible (a different key), not merely
-        refused — there is no existence oracle to probe."""
+        """Scope a storage key to its authenticated owner.
+
+        Fold the authenticated owner into the internal storage key so a client-chosen
+        session_id resolves only within the caller's own namespace. owner=None keeps
+        the plain key, leaving direct/unit callers byte-unchanged. Cross-user access
+        is structurally impossible (a different key), not merely refused — there is no
+        existence oracle to probe.
+        """
         return session_id if owner is None else f"{owner}\x1f{session_id}"
 
     def create_session(

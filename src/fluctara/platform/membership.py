@@ -166,7 +166,7 @@ def get_tier_info() -> list[dict[str, Any]]:
 
     Returns
     -------
-    list of dict
+    list[dict[str, Any]]
         Ordered tiers with monthly/yearly major-unit prices, ISO 4217 currency
         and declared limits, where None denotes no commercial cap. Catalogue
         presence does not enable checkout or demonstrate runtime enforcement.

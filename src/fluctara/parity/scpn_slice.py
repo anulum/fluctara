@@ -33,7 +33,6 @@ if TYPE_CHECKING:
 
 def build_scpn_cases() -> tuple[EndpointCase, ...]:
     """Return the first live SCPN comparison slice."""
-
     return (
         EndpointCase(
             name="scpn-init",
@@ -97,7 +96,6 @@ def run_scpn_slice(
     scpn_codebase_path: str | None = None,
 ) -> dict[str, Any]:
     """Run the first SCPN parity slice and return a serialisable report."""
-
     standalone_probe = probe_standalone_import(
         standalone_root,
         python_executable=standalone_python,
@@ -170,12 +168,12 @@ def _temporary_environment(values: dict[str, str] | None) -> Iterator[None]:
 
 def write_report(report: dict[str, Any], output_path: Path) -> None:
     """Write an indented JSON report."""
-
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def main() -> int:
+    """Compare the standalone and embedded SCPN implementations from the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--standalone-root", required=True, type=Path)
     parser.add_argument("--standalone-python")

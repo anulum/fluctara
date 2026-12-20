@@ -56,18 +56,18 @@ _SCHEMA_DDL: tuple[str, ...] = (
 class ClosedLoopSnapshot:
     """Authoritative mirrored view of one account's closed-loop coordinator.
 
-    Parameters
+    Attributes
     ----------
-    revision:
+    revision : int
         Monotonically increasing per-account state revision.
-    running:
+    running : bool
         Whether the account's loop is currently active.
-    status:
+    status : dict[str, Any]
         Status payload matching
         :meth:`~fluctara.closedloop.coordinator.ClosedLoopCoordinator.status`.
-    history:
+    history : list[dict[str, Any]]
         Bounded list of adaptation events matching ``history()``.
-    command_generation:
+    command_generation : int
         Monotonic lifecycle generation incremented on start, stop, and withdrawal.
     """
 
@@ -82,15 +82,15 @@ class ClosedLoopSnapshot:
 class ClosedLoopBarrier:
     """Authoritative coordination fence metadata for one account row.
 
-    Parameters
+    Attributes
     ----------
-    revision:
+    revision : int
         Current monotonic state revision committed in SQLite.
-    command_generation:
+    command_generation : int
         Current lifecycle generation committed in SQLite.
-    running:
+    running : bool
         Whether the persisted row currently permits active closed-loop commands.
-    withdrawn:
+    withdrawn : bool
         Whether the row represents a payload-free biometric withdrawal barrier.
     """
 
@@ -104,18 +104,18 @@ class ClosedLoopBarrier:
 class MirrorPublishResult:
     """Outcome of an atomic fenced mirror transition.
 
-    Parameters
+    Attributes
     ----------
-    committed:
+    committed : bool
         ``True`` when the transition was persisted; ``False`` when fenced out by
         a newer revision, a newer lifecycle command, a stop, or a withdrawal barrier.
-    revision:
+    revision : int
         Authoritative revision in SQLite after the attempt.
-    command_generation:
+    command_generation : int
         Authoritative lifecycle generation in SQLite after the attempt.
-    running:
+    running : bool
         Authoritative running state in SQLite after the attempt.
-    withdrawn:
+    withdrawn : bool
         ``True`` when the account currently holds a biometric withdrawal barrier.
     """
 
@@ -127,17 +127,17 @@ class MirrorPublishResult:
 
 
 class ClosedLoopStateMirror:
-    """Cross-process sealed store for per-account closed-loop status and history.
-
-    Parameters
-    ----------
-    db_path:
-        Filesystem path to the SQLite mirror database, or ``":memory:"`` for
-        an isolated in-process shared-cache test database.
-    """
+    """Cross-process sealed store for per-account closed-loop status and history."""
 
     def __init__(self, db_path: str | Path) -> None:
-        """Initialise the SQLite-backed closed-loop state mirror at ``db_path``."""
+        """Initialise the SQLite-backed closed-loop state mirror at ``db_path``.
+
+        Parameters
+        ----------
+        db_path : str | Path
+            Filesystem path to the SQLite mirror database, or ``":memory:"`` for
+            an isolated in-process shared-cache test database.
+        """
         self._db_path = str(db_path)
         self._in_memory = self._db_path == ":memory:"
         self._local = threading.local()
@@ -337,25 +337,30 @@ class ClosedLoopStateMirror:
 
         Parameters
         ----------
-        account_id:
+        account_id : str
             Owning account identifier.
-        status:
+        status : dict[str, Any]
             Current status dictionary produced by the coordinator.
-        history:
+        history : list[dict[str, Any]]
             Current bounded adaptation history.
-        expected_revision:
+        expected_revision : int | None
             When supplied, commit only if the database revision still matches
             this exact value (``0`` allows initial idle creation only when no row exists).
-        expected_generation:
+        expected_generation : int | None
             When supplied, commit only if the database lifecycle generation still
             matches this exact value.
-        require_running:
+        require_running : bool
             When ``True``, commit only if the persisted row is still running.
 
         Returns
         -------
         MirrorPublishResult
             Fenced commit outcome and authoritative database state.
+
+        Raises
+        ------
+        Exception
+            The mirror cannot publish the new state.
         """
         payload = self._encode_payload(status, history)
         desired_running = bool(status.get("running", False))

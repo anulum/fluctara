@@ -99,17 +99,22 @@ class _Cursor:
 
 
 class AcquisitionMonitor:
-    """Track bounded per-stream ordering without changing samples or actuation.
-
-    Parameters
-    ----------
-    max_streams:
-        Maximum number of distinct stream keys retained. A new key beyond this
-        limit is refused; existing keys continue to be assessed.
-    """
+    """Track bounded per-stream ordering without changing samples or actuation."""
 
     def __init__(self, *, max_streams: int = 128) -> None:
-        """Track up to ``max_streams`` streams (1–1024, else ``ValueError``), 16 epochs each."""
+        """Track up to ``max_streams`` streams (1–1024, else ``ValueError``), 16 epochs each.
+
+        Parameters
+        ----------
+        max_streams : int
+            Maximum number of distinct stream keys retained. A new key beyond this
+            limit is refused; existing keys continue to be assessed.
+
+        Raises
+        ------
+        ValueError
+            The stream limit is outside the range from 1 to 1024.
+        """
         if not 1 <= max_streams <= 1024:
             raise ValueError("max_streams must be between 1 and 1024")
         self._max_streams = max_streams
@@ -133,7 +138,6 @@ class AcquisitionMonitor:
         not advance it. ``arrival_ns`` is a host monotonic observation, not a
         device timestamp; its uncertainty remains unknown.
         """
-
         if not stream_key or len(stream_key) > 128:
             raise ValueError("stream_key must contain 1 to 128 characters")
         if retention_policy_ref is not None and (

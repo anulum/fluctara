@@ -22,7 +22,6 @@ from fluctara.db.field_seal import seal, unseal
 
 def canonical_json(value: object) -> str:
     """Serialize a model or JSON value deterministically."""
-
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="json")
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -30,24 +29,20 @@ def canonical_json(value: object) -> str:
 
 def content_digest(value: str) -> str:
     """Return a lowercase SHA-256 digest for canonical content."""
-
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 def aware_utc(value: datetime) -> datetime:
     """Attach UTC to database-naive values or normalize aware values."""
-
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def seal_fields(fields: tuple[ContextField, ...]) -> str:
     """Seal one deterministic field tuple for database persistence."""
-
     return seal(canonical_json([field.model_dump(mode="json") for field in fields]))
 
 
 def unseal_fields(ciphertext: str) -> tuple[ContextField, ...]:
     """Authenticate, decrypt, and validate one stored field tuple."""
-
     payload = cast(list[dict[str, Any]], json.loads(unseal(ciphertext)))
     return tuple(ContextField.model_validate(item) for item in payload)

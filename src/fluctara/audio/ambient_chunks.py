@@ -28,6 +28,7 @@ class AmbientChunkError(Exception):
     """Stable public failure with no native traceback or data in its message."""
 
     def __init__(self, status: int, code: str) -> None:
+        """Expose the HTTP status and stable error code to the caller."""
         super().__init__(code)
         self.status = status
         self.code = code

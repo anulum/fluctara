@@ -37,11 +37,35 @@ def delete_studio_project(
 ) -> StudioDeletion:
     """CAS the head and erase content atomically; retain operation keys against resurrection.
 
+    Parameters
+    ----------
+    db : Session
+        Database session used for persistence.
+    owner_id : str
+        Identifier of the account requesting the export.
+    project_id : str
+        Studio project selected for deletion.
+    request : DeleteStudioProject
+        Request carrying the caller's operation details.
+    writes_enabled : bool
+        Whether the studio permits changes to persisted projects.
+
     Returns
     -------
     StudioDeletion
         The same acknowledgement for an exact replay after deletion. Uses a dedicated
         session and owns its commit/rollback. Erasure does not require a decryption key.
+
+    Raises
+    ------
+    SQLAlchemyError
+        The project deletion transaction failed.
+    StudioConflict
+        The revision or deletion identifier conflicts with stored state.
+    StudioNotFound
+        No accessible studio project matches the identifier.
+    StudioPolicyError
+        Studio writes are disabled or the request violates deletion policy.
     """
     if not writes_enabled:
         raise StudioPolicyError("Studio writes are disabled")

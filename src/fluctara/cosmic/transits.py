@@ -60,24 +60,24 @@ class Transit:
 
     Attributes
     ----------
-    transiting_planet
+    transiting_planet : Planet
         The moving body.
-    natal_planet
+    natal_planet : Planet
         The fixed natal body it aspects.
-    aspect_type
+    aspect_type : str
         Aspect name (e.g. ``"trine"``).
-    orb
+    orb : float
         Absolute orb in degrees (0 = exact).
-    applying
+    applying : bool
         ``True`` if the contact is tightening, ``False`` if separating.
-    days_to_exact
+    days_to_exact : float
         Rough days until exact, from the transiting planet's daily motion
         (``0.0`` if the body is momentarily stationary).
-    strength
+    strength : float
         ``1 - orb / max_orb`` in ``[0, 1]``; 1 at exact.
-    transit_longitude
+    transit_longitude : float
         Transiting planet's ecliptic longitude on the transit date.
-    natal_longitude
+    natal_longitude : float
         Natal planet's ecliptic longitude.
     """
 
@@ -107,11 +107,11 @@ def compute_transits(
 
     Parameters
     ----------
-    natal_positions
+    natal_positions : dict[Planet, PlanetPosition]
         The fixed natal positions (from ``all_positions`` at the birth moment).
-    transit_dt
+    transit_dt : datetime
         The date/time to evaluate transiting positions at.
-    orb_factor
+    orb_factor : float
         Scales the standard aspect orbs (``> 1`` widens, ``< 1`` tightens).
 
     Returns

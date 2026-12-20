@@ -32,6 +32,11 @@ class QuestionnaireUnavailableError(Exception):
 def require_available(questionnaire: Questionnaire) -> None:
     """Refuse a questionnaire Fluctara may not use.
 
+    Parameters
+    ----------
+    questionnaire : Questionnaire
+        Questionnaire whose availability is being checked.
+
     Raises
     ------
     QuestionnaireUnavailableError
@@ -43,6 +48,18 @@ def require_available(questionnaire: Questionnaire) -> None:
 
 def validate_responses(questionnaire: Questionnaire, responses: Sequence[object]) -> list[int]:
     """Return ``responses`` as integers after checking the count and every value.
+
+    Parameters
+    ----------
+    questionnaire : Questionnaire
+        Questionnaire whose availability is being checked.
+    responses : Sequence[object]
+        Answers to score with the selected assessment instrument.
+
+    Returns
+    -------
+    list[int]
+        Validated answers in question order.
 
     Raises
     ------
@@ -70,17 +87,23 @@ def validate_responses(questionnaire: Questionnaire, responses: Sequence[object]
 def score_responses(questionnaire: Questionnaire, responses: Sequence[object]) -> dict[str, Any]:
     """Score one complete response set.
 
+    Parameters
+    ----------
+    questionnaire : Questionnaire
+        Questionnaire whose availability is being checked.
+    responses : Sequence[object]
+        Answers to score with the selected assessment instrument.
+
     Returns
     -------
-    dict
+    dict[str, Any]
         ``measure_id``, ``score``, ``band`` (identifier or ``None``), ``severity`` (band label
         or ``None``), ``item_scores`` (after reversal), ``responses``, ``safety_flags`` and
         ``bands_basis``.
 
-    Raises
-    ------
-    ResponseError
-        If the responses do not fit the questionnaire.
+    Notes
+    -----
+    ``ResponseError`` — If the responses do not fit the questionnaire.
     """
     answers = validate_responses(questionnaire, responses)
     lowest = questionnaire.options[0].value

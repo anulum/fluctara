@@ -96,15 +96,15 @@ class PartnerKeyMigrationReport:
 
     Attributes
     ----------
-    applied:
+    applied : bool
         Whether rows were rewritten (``False`` for a dry run).
-    partners_scanned:
+    partners_scanned : int
         Partner rows read.
-    plaintext_rows:
+    plaintext_rows : int
         Rows that still held a plaintext key when the pass started.
-    converted:
+    converted : int
         Rows rewritten in this pass (always ``0`` for a dry run).
-    remaining:
+    remaining : int
         Rows still holding a plaintext key after the pass.
     """
 
@@ -267,6 +267,15 @@ class IntegrationHub(PersistentEngineMixin):
     ) -> IssuedPartnerKey:
         """Register a partner and issue its API key.
 
+        Parameters
+        ----------
+        name : str
+            Name used to identify the requested resource.
+        tier : str
+            Access level requested or granted.
+        contact_email : str
+            Address for correspondence with the partner.
+
         Returns
         -------
         IssuedPartnerKey
@@ -336,9 +345,14 @@ class IntegrationHub(PersistentEngineMixin):
     def rotate_api_key(self, partner_id: str) -> IssuedPartnerKey | None:
         """Issue a new API key for ``partner_id`` and invalidate the previous one.
 
+        Parameters
+        ----------
+        partner_id : str
+            Partner whose API key is being replaced.
+
         Returns
         -------
-        IssuedPartnerKey or None
+        IssuedPartnerKey | None
             The updated partner and the new plaintext key (shown once), or ``None``
             for an unknown partner.
         """
@@ -366,6 +380,11 @@ class IntegrationHub(PersistentEngineMixin):
 
     def revoke_api_key(self, partner_id: str) -> bool:
         """Revoke the partner's API key without issuing a new one.
+
+        Parameters
+        ----------
+        partner_id : str
+            Partner whose API key is being replaced.
 
         Returns
         -------
@@ -396,6 +415,18 @@ class IntegrationHub(PersistentEngineMixin):
         A dry run (the default) only counts. With ``apply``, at most ``batch_size``
         rows are converted per call; run it again until ``remaining`` is 0. Every
         converted key keeps validating. The report holds counts only, never a key.
+
+        Parameters
+        ----------
+        apply : bool
+            Write changes when enabled, otherwise inspect migration candidates.
+        batch_size : int
+            Maximum number of keys processed together.
+
+        Returns
+        -------
+        PartnerKeyMigrationReport
+            Summary of keys considered and migrated.
 
         Raises
         ------

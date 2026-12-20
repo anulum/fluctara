@@ -97,20 +97,27 @@ def result_identity(owner: str, operation_id: str) -> str:
 
 
 class ResourceResults:
-    """Publish and read account-bound encrypted results without modifying purchased assets.
-
-    Parameters
-    ----------
-    path : str
-        Shared billing SQLite database. Encryption requires the existing PHI key.
-    max_stored_bytes : int or None
-        Positive shared ciphertext budget. None reads FLUCTARA_RESOURCE_STORAGE_BYTES,
-        defaulting to one GiB. All database writers must use the same limit.
-        Existing results are never removed or refused merely because it is lowered.
-    """
+    """Publish and read account-bound encrypted results without modifying purchased assets."""
 
     def __init__(self, path: str, *, max_stored_bytes: int | None = None) -> None:
-        """Open result custody alongside other billing tables."""
+        """Open result custody alongside other billing tables.
+
+        Parameters
+        ----------
+        path : str
+            Shared billing SQLite database. Encryption requires the existing PHI key.
+        max_stored_bytes : int | None
+            Positive shared ciphertext budget. None reads FLUCTARA_RESOURCE_STORAGE_BYTES,
+            defaulting to one GiB. All database writers must use the same limit.
+            Existing results are never removed or refused merely because it is lowered.
+
+        Raises
+        ------
+        BaseException
+            Resource result store initialisation failed.
+        ValueError
+            The storage budget is not a positive integer.
+        """
         if max_stored_bytes is None:
             max_stored_bytes = int(os.environ.get("FLUCTARA_RESOURCE_STORAGE_BYTES", str(2**30)))
         if type(max_stored_bytes) is not int or max_stored_bytes < 1:
@@ -208,12 +215,12 @@ class ResourceResults:
             Server-generated ledger operation identifier.
         worker : str
             Private token returned by the ledger's successful dispatch claim.
-        chunks : iterable of bytes
+        chunks : Iterable[bytes]
             Completed result from the actual renderer or exporter, in order. Chunk
             boundaries are irrelevant: stored chunks are always 256 KiB.
         media_type : str
             Validated response media type without untrusted header parameters.
-        headers : dict of str to str or None
+        headers : dict[str, str] | None
             Existing attachment and provenance headers to replay with the bytes.
         require_admission : bool
             Require a matching running ledger worker in the publication transaction.
@@ -226,17 +233,21 @@ class ResourceResults:
 
         Raises
         ------
-        ResourceResultConflict
-            The operation already owns different result custody.
-        ResourceStorageFull
-            Retained ciphertext would exceed the storage budget; sealing stops as soon
-            as the spool alone proves it.
         ResourceResultUnavailable
             The sealing spool cannot be created or written.
-        PHISealError
-            Existing encryption configuration cannot protect the result.
-        Exception
-            Whatever ``chunks`` raises while producing the result; nothing is published.
+
+        Notes
+        -----
+        ``ResourceResultConflict`` — The operation already owns different result
+        custody.
+
+        ``ResourceStorageFull`` — Retained ciphertext would exceed the storage budget;
+        sealing stops as soon as the spool alone proves it.
+
+        ``PHISealError`` — Existing encryption configuration cannot protect the result.
+
+        ``Exception`` — Whatever ``chunks`` raises while producing the result; nothing
+        is published.
         """
         identity = result_identity(owner, operation_id)
         with self._lock:

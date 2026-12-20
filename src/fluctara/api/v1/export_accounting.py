@@ -63,17 +63,16 @@ class ExportAdmission:
 
     Attributes
     ----------
-    ledger:
+    ledger : ResourceLedger
         A connection to the durable resource ledger, closed when the unit settles or is released.
-    owner:
+    owner : str
         Authenticated account charged for the unit.
-    operation_id:
+    operation_id : str
         Ledger operation holding the unit.
-    worker:
+    worker : str
         Settlement token returned when the operation was started.
-    route:
+    route : str
         Route template the unit was charged for.
-
     """
 
     ledger: ResourceLedger
@@ -100,10 +99,11 @@ def admit_export(request: Request, route: str) -> ExportAdmission:
 
     Raises
     ------
+    BaseException
+        Propagate a failure during export admission after cleanup.
     HTTPException
         401 without authentication, 503 when rights or storage cannot be verified, 429 with
         ``Retry-After`` when the window's allowance is used up.
-
     """
     owner = get_current_user_id(request)
     policy = resolve_listening_policy(request, owner)
@@ -202,10 +202,9 @@ def charges_export_unit(route: str) -> Callable[[Callable[P, R]], Callable[P, R]
 
     Returns
     -------
-    callable
+    Callable[[Callable[P, R]], Callable[P, R]]
         Decorator for a sync or async FastAPI endpoint. The wrapper adds the request to the
         endpoint's signature, so FastAPI still validates and injects the original parameters.
-
     """
 
     def decorate(endpoint: Callable[P, R]) -> Callable[P, R]:

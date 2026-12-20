@@ -25,16 +25,16 @@ DEFAULT_STRIPE_CANCEL_URL = "https://app.fluctara.com/membership?checkout=cancel
 
 
 class StripeProvider:
-    """Create Stripe checkout sessions for a configured secret key.
-
-    Parameters
-    ----------
-    secret_key:
-        Stripe secret key, or None when unconfigured.
-    """
+    """Create Stripe checkout sessions for a configured secret key."""
 
     def __init__(self, *, secret_key: str | None) -> None:
-        """Keep the secret key; no request is made until a checkout is created."""
+        """Keep the secret key; no request is made until a checkout is created.
+
+        Parameters
+        ----------
+        secret_key : str | None
+            Stripe secret key, or None when unconfigured.
+        """
         self._secret_key = secret_key
 
     @property
@@ -74,7 +74,9 @@ class StripeProvider:
             the session and the subscription it creates, so ``checkout.session.completed``
             completes exactly this checkout and later ``customer.subscription.*`` events
             name the account.
-        success_url, cancel_url : str
+        success_url : str
+            Redirect destinations, or empty strings for the defaults.
+        cancel_url : str
             Redirect destinations, or empty strings for the defaults.
 
         Returns

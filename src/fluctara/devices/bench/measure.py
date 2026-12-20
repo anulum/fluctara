@@ -57,7 +57,7 @@ class CounterAnalysis:
 
     Attributes
     ----------
-    first_sample_index : tuple of int
+    first_sample_index : tuple[int, ...]
         Unwrapped index of each packet's first sample, relative to the first packet.
     received_samples : int
         Samples actually carried by the packets.
@@ -65,7 +65,7 @@ class CounterAnalysis:
         Samples the counters say were produced between the first and last sample.
     lost_samples : int
         Samples the counters say were produced but never received.
-    gap_spans : tuple of (int, int)
+    gap_spans : tuple[tuple[int, int], ...]
         ``(offset, length)`` of each lost run, in sample indices.
     backward_steps : int
         Packets that repeated or preceded already received samples.
@@ -85,7 +85,7 @@ class ArrivalJitter:
 
     Attributes
     ----------
-    deviations_ns : tuple of int
+    deviations_ns : tuple[int, ...]
         Each inter-arrival interval minus the interval its samples should take.
     p99_abs_ns : int
         Nearest-rank 99th percentile of the absolute deviations.
@@ -110,7 +110,7 @@ class ReconnectSummary:
         Outages ended by a connect or reconnect event.
     unrecovered : int
         Outages still open at the end of the capture.
-    max_recovery_ns : int or None
+    max_recovery_ns : int | None
         Longest outage that recovered, from its first loss; ``None`` when none did.
     """
 
@@ -136,7 +136,7 @@ def analyse_counters(
 
     Parameters
     ----------
-    packets : sequence of PacketCounter
+    packets : Sequence[PacketCounter]
         Packets in arrival order.
     modulus : int
         Counter wrap modulus, at least 2.
@@ -210,7 +210,7 @@ def rate_error_ppb(
 
     Parameters
     ----------
-    packets : sequence of PacketCounter
+    packets : Sequence[PacketCounter]
         Packets in arrival order.
     analysis : CounterAnalysis
         Their counter reconstruction.
@@ -247,7 +247,7 @@ def arrival_jitter(packets: Sequence[PacketCounter], declared_rate: Fraction) ->
 
     Parameters
     ----------
-    packets : sequence of PacketCounter
+    packets : Sequence[PacketCounter]
         Packets in arrival order.
     declared_rate : Fraction
         Declared sampling rate in hertz.
@@ -288,7 +288,7 @@ def reconnect_summary(events: Sequence[LifecycleEvent]) -> ReconnectSummary:
 
     Parameters
     ----------
-    events : sequence of LifecycleEvent
+    events : Sequence[LifecycleEvent]
         Lifecycle events in time order.
 
     Returns
@@ -322,12 +322,12 @@ def flatline_channels(channels: Mapping[str, Sequence[float]]) -> tuple[str, ...
 
     Parameters
     ----------
-    channels : mapping of str to sequence of float
+    channels : Mapping[str, Sequence[float]]
         Sample values per channel identifier.
 
     Returns
     -------
-    tuple of str
+    tuple[str, ...]
         Identifiers of exactly constant channels.
 
     Raises
@@ -349,9 +349,11 @@ def saturated_samples(values: Sequence[float], *, lower: float, upper: float) ->
 
     Parameters
     ----------
-    values : sequence of float
+    values : Sequence[float]
         Sample values in the channel's unit.
-    lower, upper : float
+    lower : float
+        The converter's lower and upper full-scale values in the same unit.
+    upper : float
         The converter's lower and upper full-scale values in the same unit.
 
     Returns
@@ -378,13 +380,15 @@ def square_wave_levels(values: Sequence[float]) -> tuple[float, float]:
 
     Parameters
     ----------
-    values : sequence of float
+    values : Sequence[float]
         Sample values of one channel.
 
     Returns
     -------
-    tuple of float
-        ``(low, high)`` plateau levels.
+    float
+        Low plateau level.
+    float
+        High plateau level.
 
     Raises
     ------
@@ -409,7 +413,7 @@ def square_wave_frequency_hz(values: Sequence[float], sample_rate: Fraction) -> 
 
     Parameters
     ----------
-    values : sequence of float
+    values : Sequence[float]
         Sample values of one channel.
     sample_rate : Fraction
         Sampling rate in hertz.
@@ -481,14 +485,14 @@ class PhaseErrorSummary:
     ----------
     count : int
         Number of phase errors.
-    circular_mean_rad : float or None
+    circular_mean_rad : float | None
         Mean direction in radians; ``None`` when the errors cancel (no direction).
     resultant_length : float
         Mean resultant length R in [0, 1]; 1 means every error is identical.
     circular_sd_rad : float
         Circular standard deviation ``sqrt(-2 ln R)`` in radians; infinite when
         R is zero.
-    abs_error_percentiles_rad : tuple of (int, float)
+    abs_error_percentiles_rad : tuple[tuple[int, float], ...]
         ``(percent, value)`` nearest-rank percentiles of the absolute error
         wrapped into [0, pi].
     """
@@ -508,7 +512,13 @@ class LatencySummary:
     ----------
     count : int
         Number of latencies.
-    median_ns, p95_ns, p99_ns, max_ns : int
+    median_ns : int
+        Nearest-rank 50th, 95th and 99th percentiles and the maximum.
+    p95_ns : int
+        Nearest-rank 50th, 95th and 99th percentiles and the maximum.
+    p99_ns : int
+        Nearest-rank 50th, 95th and 99th percentiles and the maximum.
+    max_ns : int
         Nearest-rank 50th, 95th and 99th percentiles and the maximum.
     """
 
@@ -533,9 +543,9 @@ def phase_error_summary(
 
     Parameters
     ----------
-    errors_rad : sequence of float
+    errors_rad : Sequence[float]
         Phase errors in radians, any winding.
-    percentiles : sequence of int
+    percentiles : Sequence[int]
         Percentiles of the wrapped absolute error to report, each in 1..100.
 
     Returns
@@ -577,7 +587,7 @@ def latency_summary(latencies_ns: Sequence[int]) -> LatencySummary:
 
     Parameters
     ----------
-    latencies_ns : sequence of int
+    latencies_ns : Sequence[int]
         Non-negative latencies in nanoseconds.
 
     Returns

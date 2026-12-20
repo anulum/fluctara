@@ -42,22 +42,24 @@ def detect_rr_intervals(
 
     Parameters
     ----------
-    ecg:
+    ecg : npt.NDArray[np.float64]
         Raw ECG samples in physical units.
-    sample_rate:
+    sample_rate : float
         Sampling rate in hertz.
-    low_hz, high_hz:
+    low_hz : float
         Band-pass corners isolating the QRS energy.
-    refractory_s:
+    high_hz : float
+        Band-pass corners isolating the QRS energy.
+    refractory_s : float
         Minimum spacing between beats (physiological refractory period).
-    integration_s:
+    integration_s : float
         Moving-window integration width.
-    threshold_k:
+    threshold_k : float
         Peak height threshold as ``mean + threshold_k · std`` of the integrated signal.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         R-R intervals in milliseconds; empty if fewer than two beats are found.
     """
     window = max(1, int(integration_s * sample_rate))

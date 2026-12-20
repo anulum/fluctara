@@ -114,7 +114,7 @@ def _object_storage_settings(config: dict[str, str | int]) -> ObjectStorageSetti
 
     Parameters
     ----------
-    config : dict of str to str or int
+    config : dict[str, str | int]
         The mapping :func:`fluctara.config.commerce_object_storage_config` returns.
 
     Returns
@@ -313,7 +313,6 @@ def create_public_purchase(
     fulfilment: Fulfilment,
 ) -> PublicPurchaseCheckout:
     """Create a guest order and redirectable checkout without an app account."""
-
     if not access.delivery_configured:
         raise unavailable(
             DELIVERY_UNAVAILABLE,
@@ -362,7 +361,6 @@ async def create_public_purchase_redirect(
     fulfilment: Fulfilment,
 ) -> RedirectResponse:
     """Create a guest checkout from the no-JavaScript public purchase form."""
-
     form = await _public_purchase_form(request)
     checkout = await run_in_threadpool(
         create_public_purchase, form, merchant_id, store, access, fulfilment
@@ -381,7 +379,6 @@ def recover_public_purchase(
     access: Access,
 ) -> PurchaseRecoveryAccepted:
     """Reissue eligible access links with a constant enumeration-safe response."""
-
     try:
         return access.recover(merchant_id, request.email)
     except Exception as exc:
@@ -395,7 +392,6 @@ def exchange_purchase_access(
     access: Access,
 ) -> PurchaseSession:
     """Exchange an emailed one-use token for a short vault session."""
-
     try:
         return access.exchange(merchant_id, request.token)
     except Exception as exc:
@@ -409,7 +405,6 @@ def read_purchase_access(
     access: Access,
 ) -> PurchaseSession:
     """Read the exact purchased asset inside an active vault session."""
-
     try:
         return access.session(merchant_id, session_token)
     except Exception as exc:
@@ -424,7 +419,6 @@ def authorize_purchase_download(
     access: Access,
 ) -> PurchaseDownloadAuthorization:
     """Issue a short signed GET only after exact object metadata verifies."""
-
     try:
         return access.authorize_download(merchant_id, session_token, asset_id)
     except Exception as exc:
@@ -439,7 +433,6 @@ def download_public_purchase(
     access: Access,
 ) -> StreamingResponse:
     """Stream one signed, revocation-checked guest file with range support."""
-
     range_header = request.headers.get("range")
     try:
         item = access.open_file_download(merchant_id, token, range_header)
@@ -477,7 +470,6 @@ def claim_purchase_to_account(
     access: Access,
 ) -> OrderView:
     """Optionally bind the paid guest entitlement to the authenticated account."""
-
     try:
         return access.claim(merchant_id, user_id, session_token, request.idempotency_key)
     except Exception as exc:

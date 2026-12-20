@@ -159,7 +159,7 @@ class LslChannelSpec:
         Optional raw channel type declared in ``<desc><channels><channel><type>``.
     location_mm : tuple[float, float, float] | None
         Optional 3D electrode/sensor coordinates ``(X, Y, Z)`` in millimetres.
-    unit_warning_code : LslUnitWarningCode or None
+    unit_warning_code : LslUnitWarningCode | None
         Explicit warning code when the channel omitted ``<unit>``
         (:data:`LSL_UNIT_NOT_DECLARED_QUALITY_CODE`) or declared an unrecognised
         unit (:data:`LSL_UNIT_UNRECOGNISED_QUALITY_CODE`).
@@ -298,9 +298,9 @@ def resolve_lsl_channel_unit(
     ----------
     stream_type : str
         Top-level LSL stream ``type`` (e.g. ``"EEG"``, ``"ECG"``).
-    channel_type : str or None
+    channel_type : str | None
         Optional per-channel ``<type>`` element from ``<desc><channels>``.
-    raw_unit : str or None
+    raw_unit : str | None
         Optional per-channel ``<unit>`` element from ``<desc><channels>``.
 
     Returns
@@ -388,9 +388,9 @@ def resolve_lsl_modality_and_unit(
     ----------
     stream_type : str
         Top-level LSL stream ``type`` (e.g. ``"EEG"``, ``"ECG"``).
-    channel_type : str or None
+    channel_type : str | None
         Optional per-channel ``<type>`` element from ``<desc><channels>``.
-    raw_unit : str or None
+    raw_unit : str | None
         Optional per-channel ``<unit>`` element from ``<desc><channels>``.
 
     Returns
@@ -419,6 +419,16 @@ def parse_lsl_xml_document(xml_text: str) -> LslXmlNode:
     ``EntityDeclHandler`` refusal callbacks plus strict byte, depth, and element
     count bounds so untrusted local-network descriptors cannot trigger DTD or
     entity expansion.
+
+    Parameters
+    ----------
+    xml_text : str
+        XML metadata supplied by the LSL stream.
+
+    Returns
+    -------
+    LslXmlNode
+        Root node of the parsed stream metadata.
 
     Raises
     ------

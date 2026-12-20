@@ -13,7 +13,8 @@ Track EVS/baseline decay over hours. Estimate personal half-life.
 Model: E(t) = E_peak × e^{-λt}
 Half-life: t½ = ln(2) / λ
 
-Rust path: estimate_half_life → py_estimate_half_life (log-linear OLS regression)."""
+Rust path: estimate_half_life → py_estimate_half_life (log-linear OLS regression).
+"""
 
 from __future__ import annotations
 

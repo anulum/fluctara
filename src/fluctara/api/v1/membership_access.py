@@ -58,10 +58,10 @@ def membership_access(
     MembershipAccess
         Uncached projection; does not qualify a provider or authorize actuation.
 
-    Raises
-    ------
-    HTTPException
-        Status 503 when the existing entitlement resolver cannot verify rights.
+    Notes
+    -----
+    ``HTTPException`` — Status 503 when the existing entitlement resolver cannot
+    verify rights.
     """
     response.headers["Cache-Control"] = "no-store"
     policy = resolve_listening_policy(request, user_id)

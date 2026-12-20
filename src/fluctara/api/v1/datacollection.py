@@ -27,7 +27,6 @@ router = APIRouter(prefix="/api/v1/data", tags=["data"])
 
 def _engine(db: Session = Depends(get_db)) -> ORMDataCollectionStore:
     """Bind collection operations to the current database session."""
-
     return ORMDataCollectionStore(db=db)
 
 
@@ -68,7 +67,6 @@ def grant_consent(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """Record a purpose grant for the caller, separate from biometric consent."""
-
     return eng.grant_consent(user_id, req.purpose, req.ip_address)
 
 
@@ -79,7 +77,6 @@ def revoke_consent(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """Revoke all active grants for this purpose or return 404 if none remain."""
-
     ok = eng.revoke_consent_by_purpose(user_id, req.purpose)
     if not ok:
         raise HTTPException(404, "Active consent not found")
@@ -92,7 +89,6 @@ def get_consents(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """List all active and revoked grants for the signed-in account."""
-
     return {"consents": eng.get_consents(user_id)}
 
 
@@ -103,7 +99,6 @@ def check_consent(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """Check whether any grant for this purpose remains active for the caller."""
-
     return {"has_consent": eng.has_consent(user_id, purpose)}
 
 
@@ -132,7 +127,7 @@ def get_outcomes(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
-    """The caller's recorded outcomes, up to ``limit`` (1–200)."""
+    """Return the caller's recorded outcomes, up to ``limit`` (1–200)."""
     return {"outcomes": eng.get_outcomes(user_id, limit)}
 
 
@@ -143,7 +138,6 @@ def submit_report(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """Save optional ratings and notes for the caller, optionally linked to a session."""
-
     return eng.submit_report(
         user_id,
         req.session_id,
@@ -162,7 +156,7 @@ def get_reports(
     user_id: str = Depends(get_current_user_id),
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
-    """The caller's self-reports, up to ``limit`` (1–200)."""
+    """Return the caller's self-reports, up to ``limit`` (1–200)."""
     return {"reports": eng.get_reports(user_id, limit)}
 
 
@@ -173,7 +167,6 @@ def export_data(
     eng: ORMDataCollectionStore = Depends(_engine),
 ) -> Any:
     """Return all four collections as JSON. The format field echoes the fmt label."""
-
     return eng.export_user_data(user_id, fmt)
 
 

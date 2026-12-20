@@ -101,9 +101,9 @@ def studio_renderer_identity(
 
     Parameters
     ----------
-    ffmpeg : str or None
+    ffmpeg : str | None
         Resolved encoder for compressed output; None for PCM-only execution.
-    ffprobe : str or None
+    ffprobe : str | None
         Resolved audiovisual probe. Its presence includes the existing field,
         palette, screening and SciPy dependencies in the audiovisual identity.
 
@@ -115,13 +115,18 @@ def studio_renderer_identity(
 
     Raises
     ------
-    OSError, ImportError, subprocess.SubprocessError
-        A selected artifact cannot be measured or its executable is unavailable.
+    ImportError
+        The native renderer has no measurable implementation.
+    ValueError
+        The audiovisual tool identities are incomplete.
 
     Notes
     -----
     A genuinely absent optional native engine is recorded as absent. An installed
     engine that fails to import refuses rather than silently selecting another DSP.
+
+    ``OSError, ImportError, subprocess.SubprocessError`` — A selected artifact
+    cannot be measured or its executable is unavailable.
     """
     package = Path(__file__).resolve().parents[1]
     paths = sorted(

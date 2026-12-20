@@ -25,13 +25,13 @@ from dataclasses import dataclass
 class BiometricReading:
     """One biometric coherence sample handed to a regulation session.
 
-    Parameters
+    Attributes
     ----------
-    coherence:
+    coherence : float
         Normalised biometric coherence in ``[0, 1]`` — the single regulation
         signal. A host may derive it from HRV coherence, an edge model, or the
         Rust engine; the SDK is agnostic to its provenance.
-    timestamp:
+    timestamp : float | None
         Optional monotonic timestamp for the reading. Purely informational; the
         regulation cadence is governed by the controller's own update interval,
         not by this field.
@@ -55,26 +55,26 @@ class BiometricReading:
 class RegulationDecision:
     """The regulation response returned for a single reading or protocol shift.
 
-    Parameters
+    Attributes
     ----------
-    target_beat_hz:
+    target_beat_hz : float
         Entrainment beat frequency the host should render next, already clamped
         to the controller's safe band.
-    delta_hz:
+    delta_hz : float
         Effective change from the previous beat in hertz. Negative shifts the
         tone lower (calming); positive shifts it higher (activating).
-    coherence:
+    coherence : float | None
         The driving coherence sample, or ``None`` when the decision came from a
         rule-driven :meth:`~fluctara.embed.session.RegulationSession.apply_protocol_shift`.
-    adjusted:
+    adjusted : bool
         ``True`` when the controller accepted a new adjustment; ``False`` when
         the reading arrived inside the minimum update interval and the beat was
         held.
-    at_floor:
+    at_floor : bool
         ``True`` when the beat is resting on the controller's lower safe bound.
-    at_ceiling:
+    at_ceiling : bool
         ``True`` when the beat is resting on the controller's upper safe bound.
-    rationale:
+    rationale : str
         Human-readable explanation an app can surface to the user.
     """
 

@@ -65,11 +65,31 @@ def open_export_manifest(
 ) -> StudioExportManifest:
     """Decrypt an input only when account, operation and admission digest all agree.
 
+    Parameters
+    ----------
+    owner : str
+        Account whose records may be accessed.
+    operation_id : str
+        Identifier of the queued operation that failed.
+    admitted_digest : str
+        Digest admitted before the export manifest was opened.
+    stored : object
+        Persisted export manifest to verify and open.
+
+    Returns
+    -------
+    StudioExportManifest
+        Validated manifest matching the admitted digest.
+
     Raises
     ------
-    PHISealError
-        Custody is not encrypted, the key is unavailable, or stored identity,
-        format, manifest or digest differs from the ledger admission.
+    PHISealCorruption
+        The stored studio input lacks the required encryption.
+
+    Notes
+    -----
+    ``PHISealError`` — Custody is not encrypted, the key is unavailable, or stored
+    identity, format, manifest or digest differs from the ledger admission.
     """
     if not isinstance(stored, str) or not stored.startswith("phi1:"):
         raise PHISealCorruption("Studio export input is not encrypted")
@@ -101,10 +121,31 @@ def open_export_receipt(
     A valid prepared receipt alone never establishes successful publication.
     The caller must separately verify retained bytes and ledger settlement.
 
+    Parameters
+    ----------
+    owner : str
+        Account whose records may be accessed.
+    operation_id : str
+        Identifier of the queued operation that failed.
+    manifest : StudioExportManifest
+        Manifest associated with the export receipt.
+    stored : object
+        Persisted export manifest to verify and open.
+
+    Returns
+    -------
+    StudioExportReceipt
+        Verified receipt corresponding to the supplied manifest.
+
     Raises
     ------
-    PHISealError
-        The key, encryption envelope, identity or output binding is invalid.
+    PHISealCorruption
+        The stored receipt lacks the required encryption.
+
+    Notes
+    -----
+    ``PHISealError`` — The key, encryption envelope, identity or output binding is
+    invalid.
     """
     if not isinstance(stored, str) or not stored.startswith("phi1:"):
         raise PHISealCorruption("Studio export receipt is not encrypted")

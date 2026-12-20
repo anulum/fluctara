@@ -8,7 +8,8 @@
 """Entrainment optimizer: Bayesian optimisation of entrainment parameters.
 
 Rust path: _predict → py_inv_distance_predict, _ucb → py_ucb_score,
-_distance → py_normalised_distance."""
+_distance → py_normalised_distance.
+"""
 
 from __future__ import annotations
 

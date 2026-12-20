@@ -84,7 +84,7 @@ _shared: SpaceWeatherProvider | None = None
 
 
 def shared_provider() -> SpaceWeatherProvider:
-    """The process-wide provider that every space-weather consumer reads, created on first use.
+    """Return the shared space weather provider, creating it on first use.
 
     The ``/api/v1/spaceweather`` routes and the CGP realtime collector share it, so they report
     the same observation and NOAA is read once per cache period.

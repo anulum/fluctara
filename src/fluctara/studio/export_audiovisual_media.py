@@ -58,36 +58,40 @@ def render_studio_audiovisual_media(
         Existing private job directory; all new files use no-overwrite codec mode.
     canonical_pcm_sha256 : str
         Original quantized PCM SHA-256, excluding its WAV header.
-    checkpoint : callable
+    checkpoint : Callable[[], None]
         Raises on worker cancellation or the original job deadline.
     seconds : int
         Remaining positive process budget in seconds.
     max_file_bytes : int
         Positive per-file kernel bound for all codec and probe processes.
-    ffmpeg, ffprobe, timeout_command : str
+    ffmpeg : str
         Actual qualified local executables, never supplied by an HTTP caller.
-    guard_descriptors : tuple of int
+    ffprobe : str
+        Actual qualified local executables, never supplied by an HTTP caller.
+    timeout_command : str
+        Actual qualified local executables, never supplied by an HTTP caller.
+    guard_descriptors : tuple[int, ...]
         Live inherited worker/export leases retained by every subprocess.
 
     Returns
     -------
-    dict
+    dict[str, object]
         Actual probe, timestamp, decoded RGB/PCM and screening observations by role.
 
     Raises
     ------
-    ValueError
-        The manifest or declared execution bounds are unsupported.
     StudioExportRenderError
         Any codec, decoded media, timestamp, source or screening check fails.
-    Exception
-        Cancellation, timeout, storage or inherited custody fails.
+    ValueError
+        The manifest or declared execution bounds are unsupported.
 
     Notes
     -----
     The lossless NUT master preserves a rational video timebase and exact PCM.
     Upload/preview MP4s use AAC and have separately labelled lossy audio. No
     output is published or quota settled by this function.
+
+    ``Exception`` — Cancellation, timeout, storage or inherited custody fails.
     """
     settings = manifest.settings
     if not isinstance(settings, StudioAudiovisualSettings):

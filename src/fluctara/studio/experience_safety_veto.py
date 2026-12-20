@@ -100,7 +100,7 @@ def resolve_bundle_claim_policy(
 
     Parameters
     ----------
-    classification : {'exploratory', 'cultural'} or None
+    classification : BundleClaimClassification | None
         Declared bundle claim category; ``None`` defaults to ``'exploratory'``
         for backward compatibility with original v1 archives.
 

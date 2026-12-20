@@ -74,6 +74,11 @@ class CgmReadingRejected(ValueError):
 def refuse_unusable_cgm_readings(device_data: dict[str, Any]) -> None:
     """Refuse a tick whose glucose readings cannot be summarised safely.
 
+    Parameters
+    ----------
+    device_data : dict[str, Any]
+        Glucose measurements reported by the device.
+
     Raises
     ------
     CgmReadingRejected
@@ -219,15 +224,31 @@ class SessionOrchestrator:
     def start(self, config: StartSessionRequest) -> dict[str, Any]:
         """Start a session from idle.
 
+        Parameters
+        ----------
+        config : StartSessionRequest
+            Configuration for this run.
+
+        Returns
+        -------
+        dict[str, Any]
+            State of the newly started session.
+
         Raises
         ------
+        Exception
+            An error interrupted session startup.
         SessionSafetyUnavailable
             If EVS, biometrics, or the closed-loop coordinator failed to initialise.
             The orchestrator stays idle.
-        RuntimeError
-            If a session is already running, or the device manager cannot connect the device
-            (``DeviceNotIntegratedError``); a refused connection leaves the orchestrator idle
-            with no session.
+        SessionStateConflict
+            The current session state does not allow a start.
+
+        Notes
+        -----
+        ``RuntimeError`` — If a session is already running, or the device manager cannot
+        connect the device (``DeviceNotIntegratedError``); a refused connection leaves
+        the orchestrator idle with no session.
         """
         with self._lock:
             if self._safety_unavailable:
@@ -298,7 +319,7 @@ class SessionOrchestrator:
             self._baseline_powers = None
 
     def tick(self, device_data: dict[str, Any]) -> dict[str, Any] | None:
-        """Called on each device data arrival. Drives state transitions.
+        """Advance the session state when device data arrives.
 
         A glucose reading that is not a finite value from 20 to 600 mg/dL raises
         :class:`CgmReadingRejected` before any sample is scored.
@@ -467,7 +488,7 @@ class SessionOrchestrator:
 
         Returns
         -------
-        float or None
+        float | None
             The first phase's exact frequency, or ``None`` when the protocol is unknown (a
             recommender or digital twin may name one that no longer exists) or names no
             target.

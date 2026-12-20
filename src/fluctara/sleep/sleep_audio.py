@@ -521,13 +521,19 @@ def render_tmr_cue(
     bounds : TmrSafetyBounds
         Fail-closed relative (``<= -12 dB``), absolute (``<= -24 dBFS``), and
         cosine ramp (``>= 500 ms``) safety bounds.
-    sample_rate : int, default 44100
+    sample_rate : int
         Output sample rate in hertz.
+        Defaults to ``44100``.
 
     Returns
     -------
     PcmWavStream
         Stereo 16-bit WAV stream whose peak equals ``bounds.effective_peak_linear``.
+
+    Raises
+    ------
+    ValueError
+        The sampling rate is insufficient for the cue overtone.
     """
     _check_rate(sample_rate)
     checked = bounds.validate()
@@ -677,27 +683,39 @@ def render_sleep_audio_slice(
         ``core_sleep``, or ``reality_check``.
     duration_seconds : float
         Total logical session length in seconds (``1..28800`` for 8-hour leases).
-    offset_seconds : float, default 0.0
+    offset_seconds : float
         Starting offset inside the logical session in seconds.
-    chunk_seconds : float | None, optional
+        Defaults to ``0.0``.
+    chunk_seconds : float | None
         Duration of the rendered slice in seconds (``<= 60 s``). Defaults to
         ``min(duration_seconds - offset_seconds, 60.0)``.
-    start_stage : SleepStage, default SleepStage.WAKE
+        Optional.
+    start_stage : SleepStage
         Initial stage for ``sleep_induction``.
-    end_stage : SleepStage, default SleepStage.N3
+        Defaults to ``SleepStage.WAKE``.
+    end_stage : SleepStage
         Target stage for ``sleep_induction``.
-    delivery : str, default "binaural"
+        Defaults to ``SleepStage.N3``.
+    delivery : str
         Carrier rhythm delivery mode for ``wbtb``.
-    interval_minutes : float, default 15.0
+        Defaults to ``"binaural"``.
+    interval_minutes : float
         Cue repeat interval for ``reality_check``.
-    sample_rate : int, default 44100
+        Defaults to ``15.0``.
+    sample_rate : int
         Output sample rate in hertz.
+        Defaults to ``44100``.
 
     Returns
     -------
     PcmWavStream
         Measured stereo WAV stream for the requested slice whose ``peak`` attribute
         holds the slice's actual rendered linear peak amplitude.
+
+    Raises
+    ------
+    ValueError
+        The requested sleep audio type or slice is invalid.
     """
     _check_rate(sample_rate)
     if not (

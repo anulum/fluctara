@@ -19,7 +19,6 @@ from fluctara.edge_runtime.sync_contracts import EdgeEventHeader
 
 def package_aad(sequence: int, update_sha256: str) -> bytes:
     """Bind an encrypted package to its monotonic sequence and digest."""
-
     return f"edge-package:{sequence}:{update_sha256}".encode()
 
 
@@ -32,7 +31,6 @@ def event_digest(
     previous_event_sha256: str | None,
 ) -> str:
     """Return the value-free identity of one event-chain record."""
-
     return sha256_hex(
         canonical_json(
             {
@@ -57,7 +55,6 @@ def event_aad(
     event_sha256: str,
 ) -> bytes:
     """Bind encrypted event values to their complete immutable header."""
-
     return canonical_json(
         {
             "created_at": created_at.isoformat(),
@@ -73,7 +70,6 @@ def event_aad(
 
 def event_aad_from_header(header: EdgeEventHeader) -> bytes:
     """Return authenticated encryption metadata from a validated header."""
-
     return event_aad(
         header.event_id,
         header.sequence,
@@ -87,7 +83,6 @@ def event_aad_from_header(header: EdgeEventHeader) -> bytes:
 
 def event_header_from_row(row: sqlite3.Row) -> EdgeEventHeader:
     """Validate one SQLite event row as a value-free public header."""
-
     return EdgeEventHeader(
         event_id=row["event_id"],
         sequence=row["sequence"],

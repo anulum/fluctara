@@ -50,18 +50,17 @@ def pseudonym(salt: bytes, domain: str, value: str) -> str:
 
     Parameters
     ----------
-    salt
+    salt : bytes
         The export's secret salt; never written out.
-    domain
+    domain : str
         ``"participant"`` or ``"room"``, so the two kinds of id never share a pseudonym.
-    value
+    value : str
         The account or room id.
 
     Returns
     -------
     str
         The first 16 hex digits of HMAC-SHA256(salt, ``domain:value``).
-
     """
     digest = hmac.new(salt, f"{domain}:{value}".encode(), hashlib.sha256).hexdigest()
     return digest[:16]
@@ -72,14 +71,13 @@ def to_minute(stamp: str | None) -> str | None:
 
     Parameters
     ----------
-    stamp
+    stamp : str | None
         A stored ISO-8601 time, or ``None``.
 
     Returns
     -------
-    str or None
+    str | None
         The first 16 characters; seconds and the offset (always UTC here) dropped.
-
     """
     return stamp[:16] if stamp else None
 
@@ -118,24 +116,23 @@ def research_records(
 
     Parameters
     ----------
-    rooms
+    rooms : Iterable[GroupRoom]
         Rooms to read, typically :meth:`GroupRoomManager.ended_rooms`; rooms that have not
         ended are skipped.
-    research_allowed
+    research_allowed : Callable[[str], bool]
         Whether an account's research grant allows the export (fail-closed).
-    biometric_allowed
+    biometric_allowed : Callable[[str], bool]
         Whether an account's biometric choice allows exporting its scores.
-    salt
+    salt : bytes
         The export's secret salt for the pseudonyms.
 
     Returns
     -------
-    list of dict
+    list[dict[str, Any]]
         Records with ``participant_id`` and ``room_id`` pseudonyms, ``protocol_id``,
         ``started_at`` and ``ended_at`` to the minute, ``members``, the participant's own
         ``evs_score`` (``None`` without the biometric choice), ``calm`` and ``alert``, and
         ``group_avg`` / ``group_sync`` / ``group_calm`` / ``group_alert`` where exportable.
-
     """
     records: list[dict[str, Any]] = []
     for room in rooms:

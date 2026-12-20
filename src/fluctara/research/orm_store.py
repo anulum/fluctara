@@ -289,10 +289,28 @@ class ORMResearchStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Record an adverse event, owned by ``user_id`` when given.
 
-        Raises
-        ------
-        ValueError
-            If ``severity`` is not an ``AdverseSeverity`` label; nothing is stored.
+        Parameters
+        ----------
+        participant_id : str
+            Participant associated with the adverse event.
+        description : str
+            Human-readable description of the record.
+        severity : str
+            Severity assigned to the adverse event.
+        study_id : str
+            Study to which the adverse event belongs.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any]
+            Recorded adverse event for the participant.
+
+        Notes
+        -----
+        ``ValueError`` — If ``severity`` is not an ``AdverseSeverity`` label; nothing is
+        stored.
         """
         label = adverse_severity_label(severity)
         eid = uuid.uuid4().hex[:16]

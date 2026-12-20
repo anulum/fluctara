@@ -65,7 +65,7 @@ def build_probe_signal(plan: AudioRoutingPlan) -> ProbeSignal:
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Prespecified endpoint, route, timing, and probe-level contract.
 
     Returns
@@ -73,7 +73,6 @@ def build_probe_signal(plan: AudioRoutingPlan) -> ProbeSignal:
     ProbeSignal
         Multichannel samples and the exact slot metadata used for analysis.
     """
-
     route_count = len(plan.routes)
     total_frames = (
         plan.pre_roll_frames
@@ -103,13 +102,13 @@ def analyse_routing_capture(
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Prespecified routing and acceptance contract.
-    probe:
+    probe : ProbeSignal
         Exact stimulus returned by :func:`build_probe_signal`.
-    capture:
+    capture : FloatArray
         Two-dimensional capture array ordered as frames by capture channels.
-    launch_offset_frames:
+    launch_offset_frames : int
         Capture-clock frame at which playback was launched.
 
     Returns
@@ -117,12 +116,11 @@ def analyse_routing_capture(
     tuple[RouteObservation, ...]
         One measured observation for every declared route.
 
-    Raises
-    ------
-    AudioRoutingMeasurementError
-        If array dimensions, values, or clock alignment cannot be analysed.
+    Notes
+    -----
+    ``AudioRoutingMeasurementError`` — If array dimensions, values, or clock
+    alignment cannot be analysed.
     """
-
     _validate_arrays(plan, probe, capture, launch_offset_frames)
     observations: list[RouteObservation] = []
     search_padding = plan.launch_uncertainty_frames + int(
@@ -227,19 +225,25 @@ def build_routing_receipt(
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Prespecified routing plan.
-    inventory, post_run_inventory:
+    inventory : AudioRoutingInventory
         Endpoint observations before and after the probe.
-    probe, capture:
+    post_run_inventory : AudioRoutingInventory
+        Endpoint observations before and after the probe.
+    probe : ProbeSignal
         Exact emitted stimulus and captured samples.
-    launch_offset_frames:
+    capture : FloatArray
+        Exact emitted stimulus and captured samples.
+    launch_offset_frames : int
         Playback launch position on the capture clock.
-    started_at, completed_at:
+    started_at : datetime
         Offset-aware execution boundaries.
-    toolchain_sha256:
+    completed_at : datetime
+        Offset-aware execution boundaries.
+    toolchain_sha256 : str
         Digest of the measurement implementation and runtime versions.
-    raw_capture_retained:
+    raw_capture_retained : bool
         Whether explicit private raw-capture custody was requested and completed.
 
     Returns
@@ -247,7 +251,6 @@ def build_routing_receipt(
     AudioRoutingReceipt
         Immutable measurements, aggregate checks, hashes, and verdict.
     """
-
     routes = analyse_routing_capture(
         plan,
         probe,
@@ -289,7 +292,7 @@ def array_sha256(samples: FloatArray) -> str:
 
     Parameters
     ----------
-    samples:
+    samples : FloatArray
         Finite one- or two-dimensional audio samples.
 
     Returns
@@ -302,7 +305,6 @@ def array_sha256(samples: FloatArray) -> str:
     AudioRoutingMeasurementError
         If the array is non-finite or has an unsupported dimension.
     """
-
     if samples.ndim not in {1, 2} or not np.all(np.isfinite(samples)):
         raise AudioRoutingMeasurementError("audio samples must be finite one- or two-dimensional")
     projected = np.ascontiguousarray(samples, dtype="<f4")

@@ -35,7 +35,7 @@ class AmbientWindowProbe(BaseModel):
 
         Returns
         -------
-        decimal.Decimal
+        Decimal
             Pulse frequency or absolute binaural frequency difference in hertz.
 
         Raises

@@ -70,18 +70,18 @@ ADMITTING_STATES: Final[frozenset[AcquisitionState]] = frozenset({AcquisitionSta
 class TrustPolicy:
     """Frozen bounds that decide admission. Values are policy, not measurements.
 
-    Parameters
+    Attributes
     ----------
-    max_consecutive_untrusted:
+    max_consecutive_untrusted : int
         Consecutive non-admitting frames tolerated before the gate latches
         ``OFF``. One is too eager for a stream that drops an occasional frame;
         an unbounded count would let a loop hold forever while a producer
         degrades.
-    max_stale_ns:
+    max_stale_ns : int
         Host-monotonic age of the last admitted frame past which the gate latches
         ``OFF`` even if no frame arrives to be judged. This is the only path that
         detects a producer that has stopped rather than degraded.
-    max_phase_variance_rad2:
+    max_phase_variance_rad2 : float | None
         Optional ceiling on predicted posterior circular phase variance
         (in rad^2) supplied by a causal phase forecaster. When ``evaluate``
         receives a ``phase_variance_rad2`` reading exceeding this ceiling (or
@@ -115,18 +115,18 @@ class TrustPolicy:
 class TrustDecision:
     """One admission decision, with the evidence it was taken on.
 
-    Parameters
+    Attributes
     ----------
-    admission:
+    admission : ControlAdmission
         The decision itself.
-    reason:
+    reason : str
         Stable machine-readable cause, suitable for a receipt.
-    state:
+    state : AcquisitionState | None
         The acquisition outcome the decision was taken from, or ``None`` when the
         decision came from staleness rather than from a frame.
-    consecutive_untrusted:
+    consecutive_untrusted : int
         Count of consecutive non-admitting frames including this one.
-    stale_ns:
+    stale_ns : int | None
         Age of the last admitted frame at decision time, or ``None`` when nothing
         has been admitted yet.
     """
@@ -151,9 +151,9 @@ class ControlTrustGate:
     consecutive failures, and staleness measures elapsed time since the last
     admitted frame.
 
-    Parameters
+    Attributes
     ----------
-    policy:
+    policy : TrustPolicy
         Bounds to apply. The default is the frozen policy above.
     """
 
@@ -190,13 +190,13 @@ class ControlTrustGate:
 
         Parameters
         ----------
-        dropped_slots:
+        dropped_slots : int
             Non-negative delta of dropped slots observed since the previous drain.
             Any positive count signals a real-time stream discontinuity and latches
             ``OFF`` until :meth:`reset` is invoked. A zero count carries no frame
             and delegates to :meth:`evaluate_silence` at ``now_ns``, latching
             ``OFF`` if the stream has gone stale and never admitting on its own.
-        now_ns:
+        now_ns : int
             Current host-monotonic timestamp in nanoseconds used for staleness
             enforcement and to populate :attr:`TrustDecision.stale_ns`.
 
@@ -230,11 +230,11 @@ class ControlTrustGate:
 
         Parameters
         ----------
-        observation:
+        observation : AcquisitionObservation
             The acquisition monitor's sidecar for the frame under judgement. Its
             ``arrival_time.ticks_ns`` supplies the host-monotonic reference used
             for staleness; no wall clock is read here.
-        phase_variance_rad2:
+        phase_variance_rad2 : float | None
             Optional predicted posterior circular phase variance (rad^2) from a
             causal phase forecaster. When supplied and exceeding
             :attr:`TrustPolicy.max_phase_variance_rad2` (or
@@ -302,7 +302,7 @@ class ControlTrustGate:
 
         Parameters
         ----------
-        now_ns:
+        now_ns : int
             Current host-monotonic reading in nanoseconds.
 
         Returns

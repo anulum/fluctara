@@ -29,7 +29,7 @@ def _reject_non_finite_json(value: str) -> None:
 
 
 def get_auth_secret() -> str:
-    """The shared legacy-token and MFA-encryption secret for the process.
+    """Return the shared legacy-token and MFA-encryption secret for the process.
 
     Returns ``FLUCTARA_AUTH_SECRET`` when set; otherwise one process-wide
     ephemeral secret generated on first use. During the migration window,
@@ -77,16 +77,18 @@ def create_token(
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Subject identifier written to the signed payload.
-    secret
+    secret : str
         HMAC secret used only when no Ed25519 private key is configured.
-    ttl_s
+    ttl_s : int
         Lifetime in seconds from the current wall-clock time.
-    token_type
+    token_type : str
         Exact purpose claim, normally ``access`` or ``mfa``.
-    security_epoch
+    security_epoch : int
         Account identity epoch; old tokens fail after a verified identity change.
+    jti : str | None
+        Unique identifier for this token.
 
     Returns
     -------
@@ -95,12 +97,16 @@ def create_token(
 
     Raises
     ------
-    TokenSigningConfigurationError
-        If asymmetric signing configuration is malformed.
-    RuntimeError
-        If the legacy-HMAC migration flag is not a recognised boolean.
     ValueError
         If the signed payload cannot be represented within format limits.
+
+    Notes
+    -----
+    ``TokenSigningConfigurationError`` — If asymmetric signing configuration is
+    malformed.
+
+    ``RuntimeError`` — If the legacy-HMAC migration flag is not a recognised
+    boolean.
     """
     from fluctara.platform.token_signing import load_token_signing_settings, sign_payload
 
@@ -125,18 +131,20 @@ def create_token(
 
 
 def new_refresh_token() -> str:
-    """A high-entropy opaque refresh token (stored server-side, hashed)."""
+    """Return a high-entropy opaque refresh token (stored server-side, hashed)."""
     return secrets.token_urlsafe(32)
 
 
 def hash_refresh(raw: str) -> str:
-    """SHA-256 of a refresh token. The token is already 256-bit random, so a fast
-    hash is sufficient — the DB only ever stores the hash, never the raw token."""
+    """Return the SHA-256 digest of a refresh token.
+
+    The database stores only the digest of the random 256-bit token.
+    """
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def new_csrf_token() -> str:
-    """A random CSRF token for the double-submit cookie pattern."""
+    """Return a random CSRF token for the double-submit cookie pattern."""
     return secrets.token_urlsafe(24)
 
 
@@ -153,25 +161,26 @@ def verify_token(
 
     Parameters
     ----------
-    token
+    token : str
         Compact token received from a request.
-    secret
+    secret : str
         Shared secret for legacy two-part HMAC verification.
-    expected_type
+    expected_type : str | None
         Required exact purpose claim, or ``None`` to leave it unconstrained.
 
     Returns
     -------
-    dict or None
+    dict[str, Any] | None
         Normalised ``user_id``, ``exp``, and ``typ`` claims when valid;
         otherwise ``None``.
 
-    Raises
-    ------
-    TokenSigningConfigurationError
-        If asymmetric verification configuration is malformed.
-    RuntimeError
-        If the legacy-HMAC migration flag is not a recognised boolean.
+    Notes
+    -----
+    ``TokenSigningConfigurationError`` — If asymmetric verification configuration is
+    malformed.
+
+    ``RuntimeError`` — If the legacy-HMAC migration flag is not a recognised
+    boolean.
     """
     from fluctara.platform.token_signing import load_token_signing_settings, verify_payload
 

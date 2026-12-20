@@ -71,7 +71,7 @@ def _sign(
     growth: str,
     compiled_dates: str,
 ) -> Entry:
-    """A sign entry: the compilation's portrait with derived scheme and computed dates."""
+    """Return a sign entry: the compilation's portrait with derived scheme and computed dates."""
     earliest, latest = INGRESS_WINDOWS[sign]
     modern = RULERSHIPS[sign]
     traditional = TRADITIONAL_RULERSHIPS[sign]

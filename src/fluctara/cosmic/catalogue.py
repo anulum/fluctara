@@ -85,28 +85,28 @@ class CosmicBodyType(StrEnum):
 class CatalogueBody:
     """A cosmic body with J2000 equatorial coordinates and a frequency mapping.
 
-    Parameters
+    Attributes
     ----------
-    key
+    key : str
         Stable lower-case identifier used for catalogue lookup.
-    name
+    name : str
         Human-readable name, typically with the catalogue designation.
-    body_type
+    body_type : CosmicBodyType
         Physical classification (:class:`CosmicBodyType`).
-    scale
+    scale : CosmicScale
         Structural scale (:class:`fluctara.cosmic.geometry.CosmicScale`).
-    equatorial
+    equatorial : EquatorialCoord
         Right ascension / declination at the J2000.0 epoch.
-    distance_ly
+    distance_ly : float | None
         Distance in light years, when known.
-    magnitude
+    magnitude : float | None
         Apparent visual magnitude, when known.
-    frequency_hz
+    frequency_hz : float | None
         Legacy experimental audio-design value assigned to the body, in hertz;
         not a measured celestial emission or validated effect.
-    description
+    description : str
         Short prose description.
-    properties
+    properties : dict[str, Any]
         Free-form attributes (zodiac tradition, royal-star flags, …).
     """
 
@@ -160,19 +160,19 @@ class CatalogueBody:
 class PulsarTiming:
     """Rotation timing for a pulsar used as a cosmic metronome.
 
-    Parameters
+    Attributes
     ----------
-    key
+    key : str
         Stable lower-case identifier.
-    name
+    name : str
         Human-readable name with the PSR designation.
-    period_ms
+    period_ms : float
         Rotation period in milliseconds.
-    frequency_hz
+    frequency_hz : float
         Rotation frequency in hertz (``1000 / period_ms``).
-    period_derivative
+    period_derivative : float | None
         Spin-down rate (dimensionless, s/s), or ``None`` where it is not measured.
-    age_years
+    age_years : float | None
         Characteristic age in years, when known.
     """
 

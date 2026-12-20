@@ -92,8 +92,11 @@ class EmailVerificationFlow:
             Account email address.
         display_name : str
             Account display name.
-        preferences : dict[str, Any] | None, optional
+        preferences : dict[str, Any] | None
             Initial account preferences dictionary.
+            Optional.
+        tenant_profile : str | None
+            Tenant details associated with passkey enrolment.
 
         Returns
         -------

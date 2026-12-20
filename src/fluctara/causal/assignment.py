@@ -29,7 +29,6 @@ from fluctara.causal.native import bounded_probability, deterministic_draw
 
 def initial_policy_state(protocol: CausalProtocol) -> PolicyState:
     """Create the authenticated zero-coefficient policy for a frozen protocol."""
-
     if not verify_protocol(protocol):
         raise ValueError("protocol digest mismatch")
     return seal_policy_state(
@@ -85,7 +84,6 @@ def propose_assignment(
     The result is an offline proposal only. It cannot deliver a programme or
     establish research, clinical, or operational authority.
     """
-
     _validate_inputs(protocol, policy, state)
     vetoes = _vetoes(protocol, state)
     probability = 0.0
@@ -139,7 +137,6 @@ def replay_assignment(
     receipt: AssignmentReceipt,
 ) -> bool:
     """Return whether an untampered receipt exactly matches deterministic replay."""
-
     return (
         verify_assignment_receipt(receipt)
         and propose_assignment(protocol, policy, state) == receipt

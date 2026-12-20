@@ -55,7 +55,7 @@ class TrackAnalysisViolation(ValueError):
 class TrackAnalysisLimits:
     """Caller-tightenable resource limits for one local analysis.
 
-    Parameters
+    Attributes
     ----------
     max_file_bytes : int
         Largest accepted regular file in bytes, capped at 256 MiB.
@@ -71,7 +71,6 @@ class TrackAnalysisLimits:
 
     def validate(self) -> None:
         """Reject limits that weaken the module caps or have ambiguous types."""
-
         if (
             isinstance(self.max_file_bytes, bool)
             or not isinstance(self.max_file_bytes, int)
@@ -158,21 +157,25 @@ def analyse_track(
 
     Parameters
     ----------
-    path : pathlib.Path
+    path : Path
         Regular non-symlink local WAVE file.
-    seam_frames : sequence of int, optional
+    seam_frames : Sequence[int]
         Unique increasing frame indices whose discontinuities should be
         measured. Each index must leave two prior and one following frame.
-    reference : mapping or None, optional
+        Optional.
+    reference : Mapping[str, Any] | None
         Authenticated programme reference for optional local similarity triage.
-    revocations : mapping or None, optional
+        Optional.
+    revocations : Mapping[str, Any] | None
         Authenticated revocation list paired with ``reference``.
-    limits : TrackAnalysisLimits, optional
+        Optional.
+    limits : TrackAnalysisLimits
         Resource bounds that may tighten, but never exceed, module caps.
+        Optional.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Self-hashed report containing no path or raw audio bytes.
 
     Raises
@@ -181,7 +184,6 @@ def analyse_track(
         If the file, media, limits, seam set, or optional reference fails
         closed.
     """
-
     limits.validate()
     seams = _validated_seams(seam_frames, limits.max_seam_frames)
     if reference is None and revocations is not None:
@@ -274,7 +276,6 @@ def analyse_track(
 
 def verify_track_analysis_report(value: Mapping[str, Any]) -> bool:
     """Return whether a supported report's self-hash matches its content."""
-
     report = dict(value)
     digest = report.pop("report_sha256", None)
     if (
@@ -304,7 +305,6 @@ def verify_track_analysis_report(value: Mapping[str, Any]) -> bool:
 
 def canonical_track_analysis_json(value: Mapping[str, Any]) -> str:
     """Serialise one local track-analysis report with stable public bytes."""
-
     return _canonical_bytes(value).decode()
 
 

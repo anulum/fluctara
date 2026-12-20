@@ -64,12 +64,12 @@ class CosmicLabStore:
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(self, db: Session, *, now: Callable[[], datetime] | None = None) -> None:
+        """Bind exploration history to its database session and revision clock."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
     def create(self, owner_id: str, request: LabExplorationCreate) -> LabExploration:
         """Create or exactly replay one private exploration."""
-
         self._require_encryption()
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id, request.idempotency_key):
@@ -108,7 +108,6 @@ class CosmicLabStore:
 
     def list(self, owner_id: str, *, limit: int = 50) -> LabExplorationPage:
         """List only the caller's current explorations, newest first."""
-
         roots = tuple(
             self._db.scalars(
                 select(CosmicLabExplorationRecord)
@@ -125,7 +124,6 @@ class CosmicLabStore:
 
     def get(self, owner_id: str, exploration_id: str) -> LabExploration:
         """Return the caller's current revision without leaking foreign existence."""
-
         root = self._root(owner_id, exploration_id)
         return self._view(root, self._current_revision(root))
 
@@ -137,7 +135,6 @@ class CosmicLabStore:
         request: LabExplorationRevise,
     ) -> LabExploration:
         """Append one immutable replacement under optimistic revision control."""
-
         self._require_encryption()
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id, exploration_id):
@@ -176,7 +173,6 @@ class CosmicLabStore:
 
     def revisions(self, owner_id: str, exploration_id: str) -> tuple[LabExploration, ...]:
         """Return all immutable revisions for owner export in ascending order."""
-
         root = self._root(owner_id, exploration_id)
         rows = tuple(
             self._db.scalars(
@@ -232,7 +228,6 @@ class CosmicLabStore:
         request: LabDeletionRequest,
     ) -> LabDeletionResult:
         """Erase all private values and retain only replayable value-free evidence."""
-
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id, exploration_id):
             replay = self._tombstone_by_replay(owner_id, request.idempotency_key)

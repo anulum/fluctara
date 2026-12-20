@@ -93,8 +93,7 @@ class ORMHealthAnalyticsCompatStore(PersistentEngineMixin):
     # -- per-user risk profile ------------------------------------------------
 
     def get_risk(self, user_id: str) -> dict[str, Any] | None:
-        """Return a user's risk profile by id (used both for the owner's own read
-        and for the documented aggregate reads over named cohort members)."""
+        """Return a risk profile for an owner or a named cohort member."""
         return self._load("risk", user_id)
 
     def save_risk(self, user_id: str, profile: dict[str, Any]) -> None:

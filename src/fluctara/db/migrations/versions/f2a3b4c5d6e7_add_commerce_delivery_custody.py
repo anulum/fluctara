@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create token-free delivery-ticket and resumable-range custody."""
-
     op.create_table(
         "commerce_deliveries",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -73,5 +72,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only secure commerce delivery-ticket custody."""
-
     op.drop_table("commerce_deliveries")

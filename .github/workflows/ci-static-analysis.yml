@@ -120,6 +120,8 @@ jobs:
         run: |
           interrogate -v --config pyproject.toml src/fluctara
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
+          python tools/check_docstrings.py
+          python -m pytest -q tools/qualification/test_check_docstrings.py
 
   mypy:
     runs-on: ubuntu-26.04

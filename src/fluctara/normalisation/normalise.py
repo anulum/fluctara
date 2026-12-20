@@ -71,14 +71,14 @@ def normalise_stream(
 
     Parameters
     ----------
-    signals:
+    signals : Sequence[npt.NDArray[np.float64]]
         One entry per channel, each 1-D and sampled at ``source_rate``. Channels may
         differ in length; the resampled outputs are trimmed to a common length.
-    source_rate:
+    source_rate : float
         The stream's sampling rate in hertz.
-    target_rate:
+    target_rate : float
         The control-space rate every channel is brought to.
-    mains_hz:
+    mains_hz : float
         Mains frequency for the line-noise quality probe.
 
     Returns

@@ -403,7 +403,7 @@ def encode_qr_matrix(text: str) -> NDArray[np.uint8]:
 
     Parameters
     ----------
-    text
+    text : str
         UTF-8 string to encode.
 
     Returns
@@ -495,7 +495,7 @@ def decode_qr_matrix(mat: NDArray[np.uint8]) -> str:
 
     Parameters
     ----------
-    mat
+    mat : NDArray[np.uint8]
         Square ``(N, N)`` binary module matrix (``1`` = dark, ``0`` = light).
 
     Returns

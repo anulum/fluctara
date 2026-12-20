@@ -91,7 +91,9 @@ def reg_inc_beta(a: float, b: float, x: float) -> float:
 
     Parameters
     ----------
-    a, b : float
+    a : float
+        Positive shape parameters.
+    b : float
         Positive shape parameters.
     x : float
         Upper limit in ``[0, 1]``.
@@ -171,7 +173,10 @@ def f_sf(f: float, d1: float, d2: float) -> float:
     f : float
         Observed F-statistic. ``f <= 0`` yields ``1.0``; an infinite ``f``
         yields ``0.0``.
-    d1, d2 : float
+    d1 : float
+        Numerator and denominator degrees of freedom; non-positive yields
+        ``nan``.
+    d2 : float
         Numerator and denominator degrees of freedom; non-positive yields
         ``nan``.
 

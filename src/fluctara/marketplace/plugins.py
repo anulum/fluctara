@@ -198,10 +198,24 @@ class PluginMarketplace:
     ) -> DeveloperAccount:
         """Register a developer; ``tier`` is only a request an operator decides on.
 
-        Raises
-        ------
-        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
-            If ``tier`` is not a known tier.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        display_name : str
+            Name shown to other users.
+        tier : str
+            Access level requested or granted.
+
+        Returns
+        -------
+        DeveloperAccount
+            New account with the assigned developer tier.
+
+        Notes
+        -----
+        ``fluctara.marketplace.developer_terms.UnknownDeveloperTierError`` — If ``tier``
+        is not a known tier.
         """
         did = uuid.uuid4().hex[:12]
         dev = DeveloperAccount(
@@ -219,10 +233,24 @@ class PluginMarketplace:
     ) -> DeveloperAccount | None:
         """Grant ``tier`` to a developer as ``operator_id`` and record the grant.
 
-        Raises
-        ------
-        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
-            If ``tier`` is not a known tier.
+        Parameters
+        ----------
+        developer_id : str
+            Developer account receiving the grant.
+        tier : str
+            Access level requested or granted.
+        operator_id : str
+            Operator authorising the grant.
+
+        Returns
+        -------
+        DeveloperAccount | None
+            Updated developer account, or ``None`` for an unknown developer.
+
+        Notes
+        -----
+        ``fluctara.marketplace.developer_terms.UnknownDeveloperTierError`` — If ``tier``
+        is not a known tier.
         """
         require_known_tier(tier)
         dev = self._developers.get(developer_id)

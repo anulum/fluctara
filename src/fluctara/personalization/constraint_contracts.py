@@ -121,13 +121,11 @@ class ConstraintCandidate(FrozenModel):
     @classmethod
     def ordered_identifier_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Require stable sets so equivalent requests produce identical digests."""
-
         return _sorted_unique(values, getattr(info, "field_name", "values"))
 
     @model_validator(mode="after")
     def validate_candidate_metadata(self) -> Self:
         """Bind comfort controls to assets and adaptation rules in the package."""
-
         preference_ids = tuple(item.adaptation_id for item in self.adaptation_preferences)
         bed_ids = tuple(item.bed_id for item in self.environmental_beds)
         if tuple(sorted(set(preference_ids))) != preference_ids:
@@ -207,7 +205,6 @@ class PersonalConstraintInput(FrozenModel):
     @classmethod
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Make the safety instant explicit and canonical."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("compile_at must include a UTC offset")
         return value.astimezone(UTC)
@@ -215,7 +212,6 @@ class PersonalConstraintInput(FrozenModel):
     @model_validator(mode="after")
     def unique_inputs(self) -> Self:
         """Reject ambiguous candidates or duplicate projected field states."""
-
         candidate_ids = tuple(item.candidate_id for item in self.candidates)
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("candidate_id values must be unique")
@@ -249,20 +245,17 @@ class PersonalConstraintCommand(FrozenModel):
     @classmethod
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Require an offset-aware compilation instant and normalize it to UTC."""
-
         return utc_instant(value, "compile_at must include a UTC offset")
 
     @field_validator("contraindication_refs")
     @classmethod
     def unique_contraindications(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Return contraindication references in unique canonical order."""
-
         return _sorted_unique(values, "contraindication_refs")
 
     @model_validator(mode="after")
     def unique_candidates(self) -> Self:
         """Reject candidate sets containing ambiguous duplicate identifiers."""
-
         candidate_ids = tuple(item.candidate_id for item in self.candidates)
         if len(candidate_ids) != len(set(candidate_ids)):
             raise ValueError("candidate_id values must be unique")
@@ -285,7 +278,6 @@ class ConstraintCandidateRegistration(FrozenModel):
     @model_validator(mode="after")
     def complete_playback_binding(self) -> Self:
         """Require template and package-asset identities together or neither."""
-
         if (self.playback_template_id is None) != (self.playback_asset_id is None):
             raise ValueError("playback_template_id and playback_asset_id must be supplied together")
         return self
@@ -313,7 +305,6 @@ class ConstraintCandidateSummary(FrozenModel):
     @classmethod
     def aware_created_time(cls, value: datetime) -> datetime:
         """Require an offset-aware registration time and normalize it to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("created_at must include a UTC offset")
         return value.astimezone(UTC)
@@ -337,14 +328,12 @@ class RegisteredPersonalConstraintCommand(FrozenModel):
     @classmethod
     def aware_compile_time(cls, value: datetime) -> datetime:
         """Require an offset-aware compilation instant and normalize it to UTC."""
-
         return utc_instant(value, "compile_at must include a UTC offset")
 
     @field_validator("contraindication_refs", "candidate_ids")
     @classmethod
     def ordered_identity_sets(cls, values: tuple[str, ...], info: object) -> tuple[str, ...]:
         """Require deterministic unique identity sets in ascending order."""
-
         return _sorted_unique(values, getattr(info, "field_name", "values"))
 
 
@@ -434,7 +423,6 @@ class PersonalConstraintResult(FrozenModel):
     @classmethod
     def aware_result_time(cls, value: datetime) -> datetime:
         """Require an offset-aware result instant and normalize it to UTC."""
-
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("compile_at must include a UTC offset")
         return value.astimezone(UTC)

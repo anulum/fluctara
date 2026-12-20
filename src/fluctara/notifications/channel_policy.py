@@ -24,7 +24,7 @@ def validate_legacy_notification_channels(channels: Iterable[str] | None) -> lis
 
     Parameters
     ----------
-    channels:
+    channels : Iterable[str] | None
         Optional channel names supplied by the API caller.
 
     Returns

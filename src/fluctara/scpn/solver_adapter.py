@@ -35,6 +35,7 @@ class SCPNSolverAdapter:
     noise_amplitude: float = 0.05
 
     def __post_init__(self) -> None:
+        """Initialise the solver handle, state buffer and simulation clock."""
         self.solver: Any = None
         self.states: npt.NDArray[np.float64] | None = None
         self.sim_time = 0.0
@@ -55,7 +56,6 @@ class SCPNSolverAdapter:
         initial_phases: list[float] | None,
     ) -> dict[str, Any]:
         """Reset the wrapped UPDE solver and return its current state."""
-
         _validate_initialise_parameters(
             dt=dt,
             field_pressure=field_pressure,
@@ -84,7 +84,6 @@ class SCPNSolverAdapter:
 
     def evolve(self, *, n_steps: int, method: str) -> dict[str, Any]:
         """Run the requested integration method and return updated state."""
-
         if n_steps < 1:
             raise SCPNParameterRefusal("n_steps must be >= 1")
         if method not in {"euler", "rk4"}:
@@ -99,7 +98,6 @@ class SCPNSolverAdapter:
 
     def get_state(self) -> dict[str, Any]:
         """Return the current state and standalone-compatible audio mapping."""
-
         if self.states is None:
             raise RuntimeError("SCPN live engine was not initialised")
         audio = self.solver.get_audio_mapping(self.states)
@@ -120,7 +118,6 @@ SCPN_ENGINE_UNAVAILABLE = "The SCPN engine is unavailable right now. Please try 
 
 def load_scpn_solver_adapter(codebase_path: str | Path) -> SCPNSolverAdapter:
     """Load the external Python SCPN solver from ``codebase_path``."""
-
     root = Path(codebase_path).expanduser().resolve()
     if not (root / "optimizations").is_dir():
         raise RuntimeError(f"SCPN live engine unavailable: missing optimizations package in {root}")

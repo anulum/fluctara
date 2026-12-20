@@ -43,7 +43,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
 
     def submit_claim(self, owner_id: str, submission: ClaimSubmission) -> ClaimLifecycleRevision:
         """Create or idempotently replay an owner claim."""
-
         validate_initial_claim(submission.origin, submission.intended_use, submission.stage)
         now = self._now()
         if submission.expires_at <= now:
@@ -124,7 +123,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         evidence_clear: bool,
     ) -> ClaimLifecycleRevision:
         """Append one adjacent accountable-human promotion."""
-
         with self._lock, self._connection() as connection, self._transaction(connection):
             head, current = self._current_for_update(connection, claim_id)
             if current.revision != promotion.expected_revision:
@@ -164,7 +162,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         correction: ClaimCorrection,
     ) -> ClaimLifecycleRevision | None:
         """Append an owner correction and conservatively reset evidence maturity."""
-
         with self._lock, self._connection() as connection, self._transaction(connection):
             head = self._owned_head(connection, owner_id, claim_id)
             if head is None:
@@ -205,7 +202,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         revocation: ClaimRevocation,
     ) -> ClaimLifecycleRevision | None:
         """Append a terminal owner revocation without deleting history."""
-
         with self._lock, self._connection() as connection, self._transaction(connection):
             head = self._owned_head(connection, owner_id, claim_id)
             if head is None:
@@ -235,14 +231,12 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
 
     def get_claim(self, owner_id: str, claim_id: str) -> ClaimLifecycleRevision | None:
         """Return an owner's authenticated current claim."""
-
         with self._lock, self._connection() as connection:
             head = self._owned_head(connection, owner_id, claim_id)
             return None if head is None else self._verify_history(connection, head)[-1]
 
     def get_for_review(self, claim_id: str) -> ClaimLifecycleRevision | None:
         """Return an authenticated current claim to an authorised reviewer."""
-
         with self._lock, self._connection() as connection:
             head = connection.execute(
                 "SELECT * FROM claim_lifecycle_heads WHERE claim_id=?",
@@ -254,7 +248,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         self, owner_id: str, *, limit: int | None = 100
     ) -> tuple[ClaimLifecycleRevision, ...]:
         """List authenticated latest claims for one owner (unbounded when ``limit is None``)."""
-
         with self._lock, self._connection() as connection:
             if limit is None:
                 heads = connection.execute(
@@ -272,7 +265,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
 
     def list_for_review(self, *, limit: int = 100) -> tuple[ClaimLifecycleRevision, ...]:
         """List authenticated latest claims for an authorised reviewer."""
-
         with self._lock, self._connection() as connection:
             heads = connection.execute(
                 "SELECT * FROM claim_lifecycle_heads "
@@ -287,7 +279,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         claim_id: str,
     ) -> tuple[ClaimLifecycleRevision, ...] | None:
         """Return every authenticated revision for one owner claim."""
-
         with self._lock, self._connection() as connection:
             head = self._owned_head(connection, owner_id, claim_id)
             return None if head is None else self._verify_history(connection, head)
@@ -298,7 +289,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         Access and portability requests use this (since 2026-11-24); the routes list
         current claims and one claim's history at a time.
         """
-
         with self._lock, self._connection() as connection:
             heads = connection.execute(
                 "SELECT * FROM claim_lifecycle_heads WHERE owner_id=? "
@@ -317,7 +307,6 @@ class ClaimLifecycleStore(ClaimLifecyclePersistence):
         now: datetime | None = None,
     ) -> ClaimLifecycleRevision:
         """Verify an exact current lifecycle receipt and product-build eligibility."""
-
         current = self.get_for_review(claim_id)
         if current is None:
             raise ClaimPolicyViolation("claim lifecycle record is unavailable")

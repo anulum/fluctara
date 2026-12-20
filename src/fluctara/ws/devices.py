@@ -57,7 +57,7 @@ def disconnect_physical_devices(user_id: str) -> int:
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Authenticated account whose ``PUR-DEVICE`` grant was withdrawn.
 
     Returns

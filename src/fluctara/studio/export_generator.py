@@ -18,7 +18,7 @@ def generator_wav_stream(settings: StudioSettings, bit_depth: BitDepth) -> PcmWa
     ----------
     settings : StudioSettings
         Effective frozen settings validated and normalized by the project owner.
-    bit_depth : {16, 24, 32}
+    bit_depth : BitDepth
         Explicit export precision; it never changes oscillator or attractor input.
 
     Returns
@@ -26,10 +26,10 @@ def generator_wav_stream(settings: StudioSettings, bit_depth: BitDepth) -> PcmWa
     PcmWavStream
         The existing public generator's measured bounded stereo WAV stream.
 
-    Raises
-    ------
-    ValueError
-        Current generator validation refuses the original settings or DSP diverges.
+    Notes
+    -----
+    ``ValueError`` — Current generator validation refuses the original settings or
+    DSP diverges.
     """
     from fluctara.api.v1.audio import (
         BinauralChaosRequest,

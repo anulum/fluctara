@@ -251,8 +251,11 @@ def optimize(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Suggest the next protocol parameters via the UCB1 bandit, hydrated from the
-    user's durable outcome history (cold-start exploration until enough data)."""
+    """Suggest protocol parameters from the user's UCB1 reward history.
+
+    Use persisted outcomes and explore during a cold start until enough data is
+    available.
+    """
     from fluctara.intelligence.optimizer import OptimizationGoal
 
     goal = OptimizationGoal(req.goal)
@@ -283,8 +286,10 @@ def record_outcome(
     user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Report a session reward to the optimiser. The outcome is persisted per user
-    so the bandit retains its learning across restarts."""
+    """Report a session reward to the optimiser.
+
+    Persist outcomes per user so learning survives restarts.
+    """
     import numpy as np
 
     from fluctara.intelligence.optimizer import OptimizationGoal

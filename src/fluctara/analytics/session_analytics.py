@@ -11,7 +11,8 @@ Rust path: _calc_streak → py_compute_streak (4.5µs/365 days),
 py_ewma (exponentially weighted moving average),
 py_sma (simple moving average),
 py_std_dev (standard deviation),
-py_linear_predict (linear extrapolation forecast)."""
+py_linear_predict (linear extrapolation forecast).
+"""
 
 from __future__ import annotations
 
@@ -380,7 +381,7 @@ class SessionAnalytics:
 
     @staticmethod
     def sma(data: list[float], window: int = 7) -> list[float]:
-        """Simple moving average. Rust path: py_sma."""
+        """Return simple moving average. Rust path: py_sma."""
         if _HAS_RUST:
             return list(_rust_sma(data, window))
         if len(data) < window or window == 0:
@@ -395,7 +396,7 @@ class SessionAnalytics:
 
     @staticmethod
     def std_dev(data: list[float]) -> float:
-        """Standard deviation. Rust path: py_std_dev."""
+        """Return standard deviation. Rust path: py_std_dev."""
         if _HAS_RUST:
             return float(_rust_std_dev(data))
         if len(data) < 2:

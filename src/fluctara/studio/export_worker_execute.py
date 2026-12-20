@@ -54,14 +54,17 @@ def execute_studio_export(
         Original ledger-selected input. Account and worker secrets are never argv.
     export_guard_descriptor : int
         Actual inherited exclusive export slot lease; never reopen a supposed live lease.
-    slot_index : int, optional
+    slot_index : int
         Zero-based worker slot owning ``export_guard_descriptor`` (default ``0``).
+        Optional.
 
     Raises
     ------
     Exception
         Dispatch, rendering or custody failed. The controller performs fenced
         recovery after real child/encoder quiescence; this child never guesses a refund.
+    StudioExportRenderError
+        The frozen render configuration cannot be honoured.
 
     Notes
     -----

@@ -86,7 +86,6 @@ def suite_from_adapter(
     expectations: Iterable[PathologyExpectation],
 ) -> AdapterConformanceSuite:
     """Capture a deterministic suite from a protocol-conforming adapter."""
-
     return AdapterConformanceSuite(
         schema="fluctara.adapter-conformance-suite.v1",
         suite_id=suite_id,
@@ -104,7 +103,6 @@ def suite_from_adapter(
 
 def run_conformance_suite(suite: AdapterConformanceSuite) -> AdapterConformanceReceipt:
     """Execute lifecycle, integrity and pathology checks deterministically."""
-
     lifecycle, final_state = _replay_lifecycle(suite)
     findings = tuple(_run_pathology(suite, expectation) for expectation in suite.expectations)
     frame_sha256 = tuple(_model_digest(frame) for frame in suite.frames)
@@ -134,7 +132,6 @@ def run_conformance_suite(suite: AdapterConformanceSuite) -> AdapterConformanceR
 
 def verify_conformance_receipt(receipt: AdapterConformanceReceipt) -> bool:
     """Return whether a parsed receipt remains internally hash-consistent."""
-
     try:
         AdapterConformanceReceipt.model_validate(receipt.model_dump(mode="json", by_alias=True))
     except ValidationError:

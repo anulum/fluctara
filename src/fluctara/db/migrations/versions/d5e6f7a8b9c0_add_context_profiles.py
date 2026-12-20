@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create context stream identities and encrypted expiring events."""
-
     op.create_table(
         "context_profiles",
         sa.Column("context_id", sa.String(64), primary_key=True),
@@ -74,6 +73,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the context event and profile tables."""
-
     op.drop_table("context_events")
     op.drop_table("context_profiles")

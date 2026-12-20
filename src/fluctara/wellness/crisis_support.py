@@ -33,13 +33,17 @@ class Contact:
 
     Attributes
     ----------
-    region:
+    region : str
         ISO 3166-1 alpha-2 code, or ``EU`` for the European emergency number.
-    name, contact:
+    name : str
         Service and how to reach it.
-    hours, cost:
+    contact : str
+        Service and how to reach it.
+    hours : str
         Availability and price as the service states them.
-    source:
+    cost : str
+        Availability and price as the service states them.
+    source : str
         Where the details were checked.
     """
 

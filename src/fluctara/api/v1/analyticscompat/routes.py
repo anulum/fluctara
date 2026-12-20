@@ -5,8 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Analytics Compat: Core Routes
-"""Core /api/v3/analytics/* routes — session recording, metrics,
-trends, insights, goals, charts, biometrics, leaderboard, export."""
+"""Analytics API for recorded sessions and derived metrics.
+
+Core /api/v3/analytics/* routes — session recording, metrics, trends, insights, goals,
+charts, biometrics, leaderboard, export.
+"""
 
 from __future__ import annotations
 

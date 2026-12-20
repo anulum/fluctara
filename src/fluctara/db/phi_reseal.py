@@ -59,15 +59,15 @@ class ResealReport:
 
     Attributes
     ----------
-    engines:
+    engines : tuple[str, ...]
         The engines the pass covered, sorted, each named once.
-    plaintext_rows:
+    plaintext_rows : int
         Rows found without the sealed-payload prefix.
-    sealed_rows:
+    sealed_rows : int
         Rows this pass sealed. Lower than ``plaintext_rows`` on a dry run, and when
         the application rewrote a row between the read and the update (it is then
         already sealed by its own class).
-    applied:
+    applied : bool
         Whether rows were sealed (``False`` for the default dry run).
     """
 
@@ -77,7 +77,7 @@ class ResealReport:
     applied: bool
 
     def to_json(self) -> dict[str, object]:
-        """The report as a value-free JSON object (counts and engine names only)."""
+        """Return the report as a value-free JSON object (counts and engine names only)."""
         return {
             "schema": "fluctara.phi-reseal-report.v1",
             "engines": list(self.engines),
@@ -125,12 +125,17 @@ def engine_seal_policies() -> dict[str, frozenset[bool]]:
 
 
 def sealed_engines_from(policies: Mapping[str, frozenset[bool]]) -> tuple[str, ...]:
-    """The engine names in ``policies`` whose every class seals at rest, sorted.
+    """Return the engine names in ``policies`` whose every class seals at rest, sorted.
 
     Parameters
     ----------
-    policies:
+    policies : Mapping[str, frozenset[bool]]
         Engine name to declared policies, as :func:`engine_seal_policies` returns.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Sorted engines for which every storage class seals data at rest.
 
     Raises
     ------
@@ -145,13 +150,17 @@ def sealed_engines_from(policies: Mapping[str, frozenset[bool]]) -> tuple[str, .
 
 
 def sealed_engine_names() -> tuple[str, ...]:
-    """The package's engine names whose every class seals at rest, sorted.
+    """Return the package's engine names whose every class seals at rest, sorted.
 
-    Raises
-    ------
-    ResealRefused
-        When an engine's classes declare different policies (see
-        :func:`sealed_engines_from`).
+    Returns
+    -------
+    tuple[str, ...]
+        Sorted names of engines with complete sealing coverage.
+
+    Notes
+    -----
+    ``ResealRefused`` — When an engine's classes declare different policies (see
+    :func:`sealed_engines_from`).
     """
     return sealed_engines_from(engine_seal_policies())
 
@@ -175,13 +184,13 @@ def reseal_plaintext_rows(
 
     Parameters
     ----------
-    db:
+    db : Session
         A session on the application database.
-    engines:
+    engines : Sequence[str]
         Engine names to cover; each must be one of :func:`sealed_engine_names`.
-    apply:
+    apply : bool
         Seal the rows. Without it the database is not changed.
-    batch_size:
+    batch_size : int
         Rows read and sealed per transaction, at least 1.
 
     Returns
@@ -194,8 +203,11 @@ def reseal_plaintext_rows(
     ResealRefused
         When ``batch_size`` is below 1, an engine does not seal at rest, or
         ``apply`` is set without a configured PHI key.
-    json.JSONDecodeError
-        When a plaintext payload is not JSON (a corrupt row is never sealed).
+
+    Notes
+    -----
+    ``json.JSONDecodeError`` — When a plaintext payload is not JSON (a corrupt row
+    is never sealed).
     """
     if batch_size < 1:
         raise ResealRefused("batch_size must be at least 1")
@@ -246,15 +258,15 @@ class ResealTargetReport:
 
     Attributes
     ----------
-    target:
+    target : str
         Logical target identifier (for example ``generic_store.data_json``).
-    plaintext_rows:
+    plaintext_rows : int
         Total eligible plaintext rows present before this pass ran.
-    sealed_rows:
+    sealed_rows : int
         Rows sealed during this pass (``0`` on a dry run).
-    remaining_plaintext_rows:
+    remaining_plaintext_rows : int
         Eligible plaintext rows still unsealed after this pass finishes.
-    batches_executed:
+    batches_executed : int
         Number of bounded transaction batches executed for this target.
     """
 
@@ -281,27 +293,27 @@ class StorageRetirementReport:
 
     Attributes
     ----------
-    backend:
+    backend : str
         Database dialect name (for example ``sqlite``).
-    wal_checkpoint_attempted:
+    wal_checkpoint_attempted : bool
         ``True`` when ``PRAGMA wal_checkpoint(TRUNCATE)`` was attempted.
-    wal_checkpoint_truncated:
+    wal_checkpoint_truncated : bool
         ``True`` only when the checkpoint reported no contention and zero
         uncheckpointed WAL frames remaining (or WAL mode is inactive).
-    wal_checkpoint_busy:
+    wal_checkpoint_busy : bool
         ``True`` when SQLite ``PRAGMA wal_checkpoint(TRUNCATE)`` reported a
         non-zero ``busy`` flag due to concurrent connection contention (reader
         or writer). SQLite reports only whether the checkpoint was blocked,
         not the holder count or transaction type.
-    vacuum_executed:
+    vacuum_executed : bool
         ``True`` when an explicit offline ``VACUUM`` plus follow-up WAL
         truncation completed to rewrite historical freelist pages.
-    vacuum_error:
+    vacuum_error : str | None
         Exception class/message when ``VACUUM`` failed separately from WAL
         checkpointing, or ``None`` when ``VACUUM`` was not requested or succeeded.
-    remaining_wal_frames:
+    remaining_wal_frames : int
         Remaining WAL frame count reported after the checkpoint attempt.
-    note:
+    note : str
         Operator-facing summary of what storage surfaces are retired and any
         remaining steps required under the custody policy.
     """
@@ -338,9 +350,9 @@ def retire_sqlite_plaintext_copies(
 
     Parameters
     ----------
-    bind:
+    bind : Any
         SQLAlchemy ``Engine`` or ``Connection`` backing the migrated database.
-    vacuum:
+    vacuum : bool
         When ``True`` and ``PRAGMA wal_checkpoint(TRUNCATE)`` reports no
         contention, executes an offline ``VACUUM`` followed by a second
         ``PRAGMA wal_checkpoint(TRUNCATE)`` so both ``-wal`` frames and
@@ -465,24 +477,24 @@ class FullPhiResealReport:
 
     Attributes
     ----------
-    engines:
+    engines : tuple[str, ...]
         Sorted sealing ``generic_store`` engine names covered by the pass.
-    plaintext_rows:
+    plaintext_rows : int
         Total eligible plaintext rows present across all targets before the pass.
-    sealed_rows:
+    sealed_rows : int
         Total rows sealed in this pass (``0`` on a dry run).
-    remaining_plaintext_rows:
+    remaining_plaintext_rows : int
         Eligible plaintext rows still remaining after this pass (``0`` when done).
-    batches_executed:
+    batches_executed : int
         Number of bounded batches processed during this pass.
-    completed:
+    completed : bool
         ``True`` when ``remaining_plaintext_rows == 0`` for live SQL rows.
-    applied:
+    applied : bool
         ``True`` when sealing writes were enabled, ``False`` on a dry run.
-    targets:
+    targets : tuple[ResealTargetReport, ...]
         Per-target value-free breakdown covering ``generic_store`` and
         self-tracking experiment tables.
-    storage_retirement:
+    storage_retirement : StorageRetirementReport | None
         Physical journal/page retirement report separating live-row completion
         from historical SQLite WAL/freelist cleanup.
     """
@@ -613,18 +625,22 @@ def reseal_all_plaintext_phi(
 
     Parameters
     ----------
-    db:
+    db : Session
         SQLAlchemy session bound to the application database.
-    engines:
+    engines : Sequence[str] | None
         Optional subset of :func:`sealed_engine_names`; defaults to all sealing
         engines in the package.
-    apply:
+    apply : bool
         Seal eligible rows when ``True``; dry-run count only when ``False``.
-    batch_size:
+    batch_size : int
         Rows processed per committed transaction (minimum 1).
-    max_batches:
+    max_batches : int | None
         Optional maximum number of batches across all targets for one run
         (minimum 1 when set).
+    retire_storage : bool
+        Whether to retire the old storage after resealing.
+    vacuum : bool
+        Whether to compact the database after resealing.
 
     Returns
     -------
@@ -636,8 +652,10 @@ def reseal_all_plaintext_phi(
     ResealRefused
         When ``batch_size`` or ``max_batches`` is invalid, an engine does not
         seal at rest, or ``apply=True`` without ``FLUCTARA_PHI_ENCRYPTION_KEY``.
-    json.JSONDecodeError
-        When an eligible plaintext payload is not valid JSON.
+
+    Notes
+    -----
+    ``json.JSONDecodeError`` — When an eligible plaintext payload is not valid JSON.
     """
     if batch_size < 1:
         raise ResealRefused("batch_size must be at least 1")

@@ -60,7 +60,7 @@ def validate_tones(frequencies: list[float], sample_rate: int) -> None:
 
     Parameters
     ----------
-    frequencies : list of float
+    frequencies : list[float]
         Already bounded finite tone frequencies in hertz.
     sample_rate : int
         Validated positive integer samples per second.

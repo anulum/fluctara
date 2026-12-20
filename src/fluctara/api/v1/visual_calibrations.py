@@ -44,7 +44,6 @@ def record_visual_calibration(
     db: Session = Depends(get_db),
 ) -> VisualCalibrationProfile:
     """Append instrument metrology for one exact qualified display tuple."""
-
     try:
         capability = CapabilityDiscoveryService(db).get_descriptor(user_id, request.display_id)
         qualification = QualificationRegistry(db).get_claim(user_id, request.qualification_id)
@@ -61,7 +60,6 @@ def list_visual_calibrations(
     service: Store,
 ) -> list[VisualCalibrationProfile]:
     """List current instrument-derived display profiles owned by the account."""
-
     return list(service.list_profiles(user_id))
 
 
@@ -75,7 +73,6 @@ def get_visual_calibration(
     service: Store,
 ) -> VisualCalibrationProfile:
     """Read one current owner-scoped display profile."""
-
     try:
         return service.get_profile(user_id, profile_id)
     except VisualCalibrationNotFoundError as exc:

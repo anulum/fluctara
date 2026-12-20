@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create immutable owner-scoped candidate registrations."""
-
     op.create_table(
         "constraint_candidates",
         sa.Column("row_id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -58,5 +57,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only the immutable candidate registry."""
-
     op.drop_table("constraint_candidates")

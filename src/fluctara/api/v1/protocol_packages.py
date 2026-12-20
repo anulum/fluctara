@@ -38,7 +38,6 @@ def compile_package(
     user_id: UserId,
 ) -> ProtocolCompilationResult:
     """Compile one complete request without persistence or physical output."""
-
     del user_id
     try:
         return compile_protocol_package(request)
@@ -52,7 +51,6 @@ def migrate_package(
     user_id: UserId,
 ) -> ProtocolPackageV1:
     """Content-address one validated unsigned legacy package."""
-
     del user_id
     return migrate_protocol_package_v0(package)
 
@@ -63,7 +61,6 @@ def rollback_package(
     user_id: UserId,
 ) -> LegacyProtocolPackageV0:
     """Project v1 to its semantically equivalent unsigned legacy body."""
-
     del user_id
     return rollback_protocol_package_v1(package)
 

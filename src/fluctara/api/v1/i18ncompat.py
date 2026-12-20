@@ -828,7 +828,7 @@ def update_accessibility_profile(
     request: AccessibilityProfileUpdateRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Partially update an accessibility profile owned by the caller."""
+    """Update selected fields of an accessibility profile owned by the caller."""
     with _LOCK:
         profile = _owned_profile(profile_id, user_id)
         _apply_profile_updates(profile, request)

@@ -55,6 +55,7 @@ def _get_engine() -> BreathPacer:
 
 @router.websocket("/ws/breath-pacer/{session_id}")
 async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
+    """Stream breath pacing updates for an authenticated session."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return
@@ -148,6 +149,7 @@ async def breath_pacer_stream(ws: WebSocket, session_id: str) -> None:
 
 @router.websocket("/api/v2/breath-pacer/ws/{session_id}")
 async def breath_pacer_compat_stream(ws: WebSocket, session_id: str) -> None:
+    """Serve the compatibility format for breath pacing updates."""
     user_id = await authenticate_ws(ws)
     if user_id is None:
         return

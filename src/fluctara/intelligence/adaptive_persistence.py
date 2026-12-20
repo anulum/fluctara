@@ -176,7 +176,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
         )
 
     def load_profile(self, user_id: str) -> UserProfile | None:
-        """The owner's persisted profile, or ``None`` if absent/foreign-owned."""
+        """Return the owner's persisted profile, or ``None`` if absent/foreign-owned."""
         data = self._load_owned("profile", user_id, user_id)
         if data is None:
             return None
@@ -197,7 +197,7 @@ class AdaptiveCompatStore(PersistentEngineMixin):
     def records_of(
         self, user_id: str, limit: int = 10_000
     ) -> list[tuple[AdaptiveSessionRecord, dict[str, float]]]:
-        """The owner's recorded sessions, oldest-first for replay (capped at ``limit``)."""
+        """Return the owner's recorded sessions, oldest-first for replay (capped at ``limit``)."""
         rows = self._list_entities("record", user_id=user_id, limit=limit)
         entries = [self._decode_record(row) for row in rows]
         entries.sort(key=lambda entry: entry[0].timestamp)

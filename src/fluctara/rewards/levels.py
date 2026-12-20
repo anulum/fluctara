@@ -51,11 +51,11 @@ class LevelThreshold:
 
     Attributes
     ----------
-    level:
+    level : int
         The level number, starting at 1.
-    xp_required:
+    xp_required : int
         Cumulative XP at which the level is reached.
-    xp_to_next:
+    xp_to_next : int
         XP between this level and the next; 0 at :data:`MAX_LEVEL`.
     """
 

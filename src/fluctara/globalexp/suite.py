@@ -331,6 +331,7 @@ class GlobalExpansionSuite(PersistentEngineMixin):
     _engine_name = "globalexp"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Select the database session for regional deployments and partner records."""
         self._init_persistent(db)
 
     # --- Regions ---

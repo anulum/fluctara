@@ -122,6 +122,7 @@ class ProgrammeStore:
         *,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Bind the programme catalogue to its database session and history clock."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
@@ -135,7 +136,6 @@ class ProgrammeStore:
         request: ProgrammeCreate,
     ) -> Programme:
         """Create stable identity or replay the exact prior result."""
-
         action = "programme.create"
         replay_action = self._scoped_action(action, request.programme_id or request.slug)
         with self._lock(owner_id, request.programme_id or request.slug):
@@ -179,12 +179,10 @@ class ProgrammeStore:
 
     def get_programme(self, owner_id: str, programme_id: str) -> Programme:
         """Read one owner-scoped stable identity."""
-
         return self._programme(self._programme_row(owner_id, programme_id))
 
     def list_programmes(self, owner_id: str) -> tuple[Programme, ...]:
         """List stable identities in deterministic identifier order."""
-
         rows = (
             self._db.query(ProgrammeRecord)
             .filter(ProgrammeRecord.owner_id == owner_id)
@@ -201,7 +199,6 @@ class ProgrammeStore:
         request: ProgrammeVersionCreate,
     ) -> ProgrammeVersion:
         """Append immutable version content and its initial draft state."""
-
         action = "programme.version.create"
         replay_action = self._scoped_action(action, programme_id)
         with self._lock(owner_id, programme_id):
@@ -282,7 +279,6 @@ class ProgrammeStore:
         version: str,
     ) -> ProgrammeVersion:
         """Read immutable content joined to the latest lifecycle state."""
-
         return self._version(owner_id, self._version_row(owner_id, programme_id, version))
 
     def list_versions(
@@ -291,7 +287,6 @@ class ProgrammeStore:
         programme_id: str,
     ) -> tuple[ProgrammeVersion, ...]:
         """List every version, including withdrawn and superseded history."""
-
         self._programme_row(owner_id, programme_id)
         rows = (
             self._db.query(ProgrammeVersionRecord)
@@ -313,7 +308,6 @@ class ProgrammeStore:
         request: ProgrammeVersionTransition,
     ) -> ProgrammeVersion:
         """Append a validated lifecycle state without rewriting version content."""
-
         action = "programme.version.transition"
         replay_action = self._scoped_action(action, programme_id, version)
         with self._lock(owner_id, programme_id):
@@ -383,7 +377,6 @@ class ProgrammeStore:
         request: ProgrammeAssetCreate,
     ) -> ProgrammeAsset:
         """Attach one digest-addressed technical object."""
-
         action = "programme.asset.create"
         replay_action = self._scoped_action(action, programme_id)
         with self._lock(owner_id, programme_id):
@@ -444,7 +437,6 @@ class ProgrammeStore:
         programme_id: str | None = None,
     ) -> tuple[ProgrammeAsset, ...]:
         """List immutable assets, optionally for one owner-scoped programme."""
-
         query = self._db.query(ProgrammeAssetRecord).filter(
             ProgrammeAssetRecord.owner_id == owner_id
         )
@@ -462,7 +454,6 @@ class ProgrammeStore:
         request: ProgrammeSkuCreate,
     ) -> ProgrammeSku:
         """Persist local-only price metadata without provider mutation."""
-
         action = "programme.sku.create"
         replay_action = self._scoped_action(action, programme_id)
         with self._lock(owner_id, programme_id):
@@ -514,7 +505,6 @@ class ProgrammeStore:
         programme_id: str | None = None,
     ) -> tuple[ProgrammeSku, ...]:
         """List local SKU metadata with no provider assertions."""
-
         query = self._db.query(ProgrammeSkuRecord).filter(ProgrammeSkuRecord.owner_id == owner_id)
         if programme_id is not None:
             self._programme_row(owner_id, programme_id)
@@ -529,7 +519,6 @@ class ProgrammeStore:
         request: ProgrammeCollectionCreate,
     ) -> ProgrammeCollection:
         """Create stable collection identity and an empty first revision."""
-
         action = "programme.collection.create"
         replay_action = self._scoped_action(action, request.collection_id or request.slug)
         with self._lock(owner_id, request.collection_id or request.slug):
@@ -593,7 +582,6 @@ class ProgrammeStore:
         request: CollectionMembersReplace,
     ) -> ProgrammeCollection:
         """Append a complete exact-version membership snapshot."""
-
         action = "programme.collection.members.replace"
         replay_action = self._scoped_action(action, collection_id)
         with self._lock(owner_id, collection_id):
@@ -664,12 +652,10 @@ class ProgrammeStore:
 
     def get_collection(self, owner_id: str, collection_id: str) -> ProgrammeCollection:
         """Read the latest owner-scoped collection revision."""
-
         return self._collection(owner_id, self._collection_row(owner_id, collection_id))
 
     def list_collections(self, owner_id: str) -> tuple[ProgrammeCollection, ...]:
         """List latest collection revisions in deterministic order."""
-
         rows = (
             self._db.query(ProgrammeCollectionRecord)
             .filter(ProgrammeCollectionRecord.owner_id == owner_id)
@@ -680,7 +666,6 @@ class ProgrammeStore:
 
     def list_audit(self, owner_id: str) -> tuple[ProgrammeAuditEvent, ...]:
         """Return the complete owner-scoped append-only mutation trail."""
-
         rows = (
             self._db.query(ProgrammeAuditRecord)
             .filter(ProgrammeAuditRecord.owner_id == owner_id)
@@ -691,7 +676,6 @@ class ProgrammeStore:
 
     def verify_audit_chain(self, owner_id: str) -> bool:
         """Verify predecessor links and event digests for one owner."""
-
         previous: str | None = None
         for event in self.list_audit(owner_id):
             if event.previous_event_sha256 != previous:
@@ -714,7 +698,6 @@ class ProgrammeStore:
 
     def export_catalogue(self, owner_id: str) -> ProgrammeCatalogueExport:
         """Export all owner history with a deterministic content digest."""
-
         programmes = self.list_programmes(owner_id)
         versions = tuple(
             version

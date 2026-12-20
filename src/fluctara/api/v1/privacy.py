@@ -52,7 +52,6 @@ _rights_store_path: str | None = None
 
 def get_rights_store() -> RightsJobStore:
     """Return the process authority, rotating only when test/config path changes."""
-
     global _rights_store, _rights_store_path
     path = rights_db_path()
     with _store_lock:
@@ -66,7 +65,6 @@ def get_rights_store() -> RightsJobStore:
 
 def reset_rights_store() -> None:
     """Close the lazy authority; intended for isolated app/test lifecycles."""
-
     global _rights_store, _rights_store_path
     with _store_lock:
         if _rights_store is not None:
@@ -84,7 +82,6 @@ def get_rights_coordinator(
     store: RightsJobStore = Depends(get_rights_store),
 ) -> RightsCoordinator:
     """Build the complete current rights coordinator for one database session."""
-
     return RightsCoordinator(store, build_default_adapters(db, store))
 
 
@@ -166,7 +163,6 @@ def require_processing_allowed(
     store: RightsJobStore,
 ) -> None:
     """Reject an optional personal-data action unless CTX-RIGHTS allows it."""
-
     decision = ProcessingGate(store).check(
         user_id,
         purpose,
@@ -265,7 +261,7 @@ def device_choice_given(user_id: str) -> bool:
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Authenticated account identifier requesting physical-device collection.
 
     Returns
@@ -287,7 +283,6 @@ def run_owned_job(
     coordinator: RightsCoordinator,
 ) -> Any:
     """Execute or replay an authenticated rights job with stable HTTP errors."""
-
     if coordinator.store.get_job(user_id, job_id) is None:
         raise HTTPException(404, "Rights job not found")
     try:

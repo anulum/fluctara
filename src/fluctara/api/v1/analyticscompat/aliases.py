@@ -5,8 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Analytics Compat: User Alias Routes
-"""Alias routes under /api/v3/analytics/users/{user_id}/* that
-delegate to the corresponding core handlers."""
+"""Delegate user-specific analytics aliases to the core handlers.
+
+Routes under /api/v3/analytics/users/{user_id}/* reuse the core analytics handlers.
+"""
 
 from __future__ import annotations
 

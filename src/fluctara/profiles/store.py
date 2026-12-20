@@ -69,12 +69,12 @@ class BodyProfileStore:
     _locks = tuple(threading.RLock() for _ in range(_LOCK_COUNT))
 
     def __init__(self, db: Session, *, now: Callable[[], datetime] | None = None) -> None:
+        """Configure persistence and timestamps for encrypted profile revisions."""
         self._db = db
         self._now = now or (lambda: datetime.now(UTC))
 
     def append(self, owner_id: str, request: ProfileRevisionCreate) -> ProfileRevision:
         """Append or exactly replay one complete immutable snapshot."""
-
         ensure_writable()
         if not phi_seal_enabled():
             raise ProfileKeyUnavailable("profile encryption key is required")
@@ -178,7 +178,6 @@ class BodyProfileStore:
 
     def latest(self, owner_id: str) -> ProfileRevision:
         """Return the latest decrypted snapshot for one authenticated owner."""
-
         profile = self._profile(owner_id)
         if profile is None:
             raise ProfileNotFoundError("profile not found")
@@ -186,7 +185,6 @@ class BodyProfileStore:
 
     def revisions(self, owner_id: str) -> tuple[ProfileRevision, ...]:
         """Return every retained, owner-visible profile revision."""
-
         profile = self._profile(owner_id)
         if profile is None:
             raise ProfileNotFoundError("profile not found")
@@ -207,7 +205,6 @@ class BodyProfileStore:
         tombstone binds the prior and resulting tips so restore tooling can
         suppress reintroduction without retaining the deleted values.
         """
-
         ensure_writable()
         if not phi_seal_enabled():
             raise ProfileKeyUnavailable("profile encryption key is required")
@@ -333,7 +330,6 @@ class BodyProfileStore:
 
     def disclose(self, owner_id: str, purpose_id: str) -> SelectiveProfileResponse:
         """Return only live fields authorised for one exact processing purpose."""
-
         latest = self.latest(owner_id)
         now = aware_utc(self._now())
         visible: list[ProfileField] = []
@@ -357,7 +353,6 @@ class BodyProfileStore:
 
     def audit(self, owner_id: str) -> tuple[ProfileAuditEvent, ...]:
         """Return append-only revision evidence without decrypted field values."""
-
         rows = (
             self._db.query(BodyProfileRevisionRecord)
             .filter(BodyProfileRevisionRecord.owner_id == owner_id)

@@ -257,12 +257,12 @@ def build_polar_start_acc_command(
 
 
 def build_polar_start_ppi_command() -> bytes:
-    """Build the 2-byte Polar PMD command to start optical PPI streaming.
+    r"""Build the 2-byte Polar PMD command to start optical PPI streaming.
 
     Returns
     -------
     bytes
-        Two-byte command ``b"\\x02\\x03"``.
+        Two-byte command ``b"\x02\x03"``.
     """
     return bytes((0x02, POLAR_PMD_TYPE_PPI))
 

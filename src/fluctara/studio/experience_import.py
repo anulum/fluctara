@@ -66,13 +66,14 @@ def import_experience_project(
     StudioRevision
         Independent project revision or exact original same-file/key replay.
 
-    Raises
-    ------
-    ValueError
-        Complete bytes, issuer, project, metadata or current reference access differ.
-    Exception
-        Original account fence, private custody, authority, deadline or write owner refuses.
-        No project is saved before file, rights and caller-lifetime verification.
+    Notes
+    -----
+    ``ValueError`` — Complete bytes, issuer, project, metadata or current reference
+    access differ.
+
+    ``Exception`` — Original account fence, private custody, authority, deadline or
+    write owner refuses. No project is saved before file, rights and caller-lifetime
+    verification.
     """
     archive = read_experience_archive(source, identity, checkpoint=checkpoint)
     evaluate_imported_experience_safety(archive.portable, archive.receipt, archive.rights)

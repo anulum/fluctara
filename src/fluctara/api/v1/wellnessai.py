@@ -373,7 +373,7 @@ def get_history_for_user(
     user_id: str = Depends(get_current_user_id),
     suite: WellnessAI = Depends(_suite),
 ) -> Any:
-    """Data history; the path user_id is ignored in favour of the token user."""
+    """Return data history; the path user_id is ignored in favour of the token user."""
     del path_user_id
     require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.USE, get_rights_store())
     return {"history": suite.get_history(user_id, metric, limit)}

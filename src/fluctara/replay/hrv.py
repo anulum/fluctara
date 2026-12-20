@@ -83,13 +83,13 @@ def validate_hrv(
 
     Parameters
     ----------
-    reader:
+    reader : WfdbReader
         Open :class:`WfdbReader` over an ECG record.
-    signal:
+    signal : int
         ECG channel to analyse.
-    max_samples:
+    max_samples : int | None
         Cap on samples read (``None`` = the whole record).
-    dsp:
+    dsp : HrvDsp | None
         Injected HRV analyser; defaults to the Rust-backed engine.
 
     Returns
@@ -98,11 +98,14 @@ def validate_hrv(
 
     Raises
     ------
-    RuntimeError
-        If the default (Rust) analyser is requested but the engine is not built.
     ValueError
         If fewer than ``_MIN_BEATS`` beats are detected or the analyser returns no
         metrics.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the default (Rust) analyser is requested but the engine is
+    not built.
     """
     sample_rate = reader.sample_rate(signal)
     total = reader.n_samples(signal)

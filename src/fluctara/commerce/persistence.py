@@ -73,8 +73,18 @@ class CommercePersistence:
         token_key: bytes,
         now: Callable[[], datetime] | None = None,
     ) -> None:
-        """Persist through ``db`` and sign tokens with ``token_key``; ``now`` replaces the UTC clock
-        in tests.
+        """Use the supplied database and token signing key.
+
+        Supply ``now`` to override the UTC clock in tests.
+
+        Parameters
+        ----------
+        db : Session
+            Database session used for persistence.
+        token_key : bytes
+            Key used to sign or verify access tokens.
+        now : Callable[[], datetime] | None
+            Clock or reference time for the operation.
 
         Raises
         ------
@@ -92,7 +102,6 @@ class CommercePersistence:
 
     def list_orders(self, merchant_id: str, user_id: str) -> tuple[OrderView, ...]:
         """List purchased or claimed orders visible to one account."""
-
         direct = {
             row.order_id
             for row in self._db.query(CommerceOrderRecord)
@@ -115,7 +124,6 @@ class CommercePersistence:
 
     def get_order(self, merchant_id: str, user_id: str, order_id: str) -> OrderView:
         """Read one order only when the account purchased or claimed it."""
-
         row = self._order_row(merchant_id, order_id)
         claimed = (
             self._db.query(CommerceEntitlementRecord)

@@ -557,7 +557,6 @@ def ensure_account_recovery_mail_contract(store: SQLiteMailStore) -> None:
 
 def ensure_purchase_access_mail_contract(store: SQLiteMailStore) -> None:
     """Seed the required passwordless purchase-access message idempotently."""
-
     _ensure_no_reply_identity(store)
     store.upsert_template(
         {

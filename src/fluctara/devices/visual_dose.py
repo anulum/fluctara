@@ -79,7 +79,6 @@ class VisualCalibrationService(PersistentEngineMixin):
         qualification: QualificationClaim,
     ) -> VisualCalibrationProfile:
         """Append or replay one revision after checking every external authority."""
-
         self._validate_authorities(request, capability, qualification)
         if request.expires_at <= datetime.now(UTC):
             raise VisualCalibrationConflictError("visual calibration is already expired")
@@ -138,7 +137,6 @@ class VisualCalibrationService(PersistentEngineMixin):
 
     def list_profiles(self, owner_id: str) -> tuple[VisualCalibrationProfile, ...]:
         """Return current visual calibration revisions owned by one account."""
-
         return tuple(
             self._profile(record.get("profile"))
             for record in self._list_entities("profile", owner_id, limit=None)
@@ -146,7 +144,6 @@ class VisualCalibrationService(PersistentEngineMixin):
 
     def get_profile(self, owner_id: str, profile_id: str) -> VisualCalibrationProfile:
         """Return one current owner-scoped visual calibration revision."""
-
         record = self._load_owned("profile", self._owner_key(owner_id, profile_id), owner_id)
         if record is None:
             raise VisualCalibrationNotFoundError("visual calibration profile not found")

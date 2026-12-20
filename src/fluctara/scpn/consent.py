@@ -35,7 +35,7 @@ def carries_calibration(values: Mapping[str, object]) -> bool:
 
     Parameters
     ----------
-    values
+    values : Mapping[str, object]
         Caller fields of a REST or socket compile request.
 
     Returns
@@ -63,7 +63,7 @@ class ProgrammeState:
 
         Parameters
         ----------
-        revision
+        revision : int
             Revision captured before checking consent and starting solver work.
 
         Yields
@@ -92,7 +92,7 @@ def track_programme(user_id: str) -> Iterator[ProgrammeState]:
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Authenticated solver owner.
 
     Yields
@@ -117,7 +117,7 @@ def forget_programmes(user_id: str) -> int:
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Account withdrawing consent or undergoing erasure.
 
     Returns

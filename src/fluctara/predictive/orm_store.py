@@ -60,6 +60,22 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Store a reading of a registered metric with the metric's unit.
 
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        value : float
+            Input value to validate or record.
+        source : str
+            Origin of the supplied record.
+
+        Returns
+        -------
+        dict[str, Any]
+            Recorded metric and its identifying fields.
+
         Raises
         ------
         ValueError
@@ -114,10 +130,23 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Summarise the trend of the account's last ``window`` readings of a registered metric.
 
-        Raises
-        ------
-        ValueError
-            If ``metric_type`` is not a registered metric.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        window : int
+            Number of recent observations used for the trend.
+
+        Returns
+        -------
+        dict[str, Any]
+            Trend over the selected window of measurements.
+
+        Notes
+        -----
+        ``ValueError`` — If ``metric_type`` is not a registered metric.
         """
         definition = metric_definition(metric_type)
         values = [float(m["value"]) for m in self._readings(user_id, metric_type)]
@@ -289,6 +318,20 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
     ) -> dict[str, Any] | None:
         """Atomically complete an intervention, effectiveness clamped to 0–1 (finite only).
 
+        Parameters
+        ----------
+        intervention_id : str
+            Identifier of the intervention being completed.
+        effectiveness : float
+            Reported outcome of the completed intervention.
+        user_id : str | None
+            Account identifier used to scope the operation.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Completed intervention with bounded effectiveness, or ``None`` if unavailable.
+
         Raises
         ------
         ValueError
@@ -332,10 +375,23 @@ class ORMPredictiveHealthStore(PersistentEngineMixin):
     ) -> dict[str, Any]:
         """Extrapolate the account's recent readings of a registered metric over ``horizon_days``.
 
-        Raises
-        ------
-        ValueError
-            If ``metric_type`` is not a registered metric.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        metric_type : str
+            Kind of measurement being recorded.
+        horizon_days : int
+            Number of days covered by the forecast.
+
+        Returns
+        -------
+        dict[str, Any]
+            Forecast values for the requested horizon.
+
+        Notes
+        -----
+        ``ValueError`` — If ``metric_type`` is not a registered metric.
         """
         definition = metric_definition(metric_type)
         readings = self._readings(user_id, metric_type)

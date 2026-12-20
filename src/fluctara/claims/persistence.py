@@ -76,7 +76,6 @@ class ClaimIntegrityError(RuntimeError):
 
 def derive_claim_integrity_key(material: str | None = None) -> bytes:
     """Derive a domain-separated claim key from privacy HMAC material."""
-
     configured = material if material is not None else privacy_hmac_key()
     if configured:
         source = configured.encode("utf-8")
@@ -101,6 +100,7 @@ class ClaimLifecyclePersistence:
         integrity_key: bytes | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        """Open the claim database with the configured integrity key and clock."""
         self.path = str(path)
         self._in_memory = self.path == ":memory:"
         self._key = bytes(integrity_key or derive_claim_integrity_key())
@@ -153,7 +153,6 @@ class ClaimLifecyclePersistence:
 
     def close(self) -> None:
         """Close the shared in-memory connection when present."""
-
         with self._lock:
             if self._shared is not None:
                 self._shared.close()

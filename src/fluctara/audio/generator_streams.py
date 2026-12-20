@@ -92,7 +92,7 @@ def binaural_stream(
     sample_rate: int,
     bit_depth: BitDepth,
 ) -> PcmWavStream:
-    """A binaural beat: the left ear at ``carrier_hz``, the right ear ``beat_hz`` higher."""
+    """Return a binaural beat: the left ear at ``carrier_hz``, the right ear ``beat_hz`` higher."""
     frames = frame_count(duration_s, sample_rate)
 
     def blocks() -> Iterator[Signal]:
@@ -122,7 +122,7 @@ def monaural_stream(
     sample_rate: int,
     bit_depth: BitDepth,
 ) -> PcmWavStream:
-    """A monaural beat: both unit carriers summed, scaled so the render peaks at ``amplitude``."""
+    """Sum both unit carriers and scale the monaural beat to peak at ``amplitude``."""
     frames = frame_count(duration_s, sample_rate)
     level = float(np.clip(amplitude, 0.0, 1.0))
 
@@ -167,7 +167,7 @@ def isochronic_stream(
     bit_depth: BitDepth,
     edge_ms: float | None = None,
 ) -> PcmWavStream:
-    """An isochronic tone in both channels."""
+    """Return an isochronic tone in both channels."""
     frames = frame_count(duration_s, sample_rate)
     resolved_edge = (
         edge_samples_from_ms(edge_ms, sample_rate) if edge_ms is not None else edge_samples
@@ -224,7 +224,29 @@ def mix_stream(
     bit_depth: BitDepth,
     normalisation_mode: MixNormalisationMode = "rms",
 ) -> PcmWavStream:
-    """The engine's stereo mix of ``carriers``, rendered by the engine's mixer when installed.
+    """Mix ``carriers`` in stereo using the engine mixer when installed.
+
+    Parameters
+    ----------
+    carriers : Sequence[Mapping[str, object]]
+        Per-carrier synthesis and mixing settings.
+    master_amplitude : float
+        Overall output level of the mix.
+    ramp_seconds : float
+        Duration in seconds of the mix level ramp.
+    duration_s : float
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    bit_depth : BitDepth
+        Sample precision used to encode the output.
+    normalisation_mode : MixNormalisationMode
+        Rule for scaling the combined signal.
+
+    Returns
+    -------
+    PcmWavStream
+        Stream of mixed PCM frames with a WAV header.
 
     Raises
     ------
@@ -274,7 +296,7 @@ def mix_stream(
 def _carrier_block(
     carrier: MixerCarrier, ear: Ear, amplitude: float, sample_rate: int, start: int, stop: int
 ) -> npt.NDArray[np.float32]:
-    """Samples ``start`` to ``stop`` of one carrier channel: a binaural ear or the pulsed tone."""
+    """Return samples ``start`` to ``stop`` of one binaural channel or the pulsed tone."""
     if ear is not None:
         return lut_binaural(
             carrier_hz=carrier.carrier_hz,
@@ -346,14 +368,14 @@ def multichannel_archive(
 def multichannel_archive_bytes(
     carriers: Sequence[MixerCarrier], *, duration_s: float, sample_rate: int, bit_depth: BitDepth
 ) -> int:
-    """The exact size of :func:`multichannel_archive` for these parameters, without rendering."""
+    """Compute the exact size of :func:`multichannel_archive` without rendering."""
     size = wav_content_length(frame_count(duration_s, sample_rate), 2, bit_depth)
     entries = [ArchiveEntry(f"{name}.wav", size, tuple) for name, _, _ in _channels(carriers)]
     return StoredZipStream(entries).content_length
 
 
 def _chaos_engine(attractor_type: str, dt: float, initial_state: ChaosState) -> Any | None:
-    """A compiled chaos integrator at ``initial_state``, or ``None`` without the engine."""
+    """Return a compiled chaos integrator at ``initial_state``, or ``None`` without the engine."""
     engine_type = engine_class("RustChaosEngine")
     if engine_type is None:
         return None
@@ -395,14 +417,36 @@ def chaos_stream(
     sample_rate: int,
     bit_depth: BitDepth,
 ) -> PcmWavStream:
-    """An attractor's modulation, normalised to [-1, 1] over the whole render, in both channels.
+    """Return stereo attractor modulation normalised to [-1, 1] across the render.
+
+    Parameters
+    ----------
+    attractor_type : str
+        Dynamical system used to generate the modulation.
+    dt : float
+        Time step of the attractor integrator.
+    initial_state : ChaosState
+        Starting coordinates for the attractor integration.
+    duration_s : float
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    bit_depth : BitDepth
+        Sample precision used to encode the output.
+
+    Returns
+    -------
+    PcmWavStream
+        WAV stream generated from the attractor trajectory.
 
     Raises
     ------
     ChaosDivergence
         The trajectory reaches an infinite or undefined value at this step and start.
-    ValueError
-        The attractor type is unknown.
+
+    Notes
+    -----
+    ``ValueError`` — The attractor type is unknown.
     """
     frames = frame_count(duration_s, sample_rate)
     lowest, highest = math.inf, -math.inf
@@ -430,7 +474,7 @@ def chaos_stream(
 def _chaos_level(
     trajectory: ChaosTrajectory, amplitude: float, intensity: float, count: int
 ) -> Signal:
-    """The next ``count`` values of the chaos amplitude law on the NumPy floor."""
+    """Return the next ``count`` values of the chaos amplitude law on the NumPy floor."""
     values = trajectory.take(count)
     return amplitude * np.maximum(0.0, 1.0 + intensity * (values / _CHAOS_LEVEL_DIVISOR))
 
@@ -447,12 +491,37 @@ def binaural_chaos_stream(
     sample_rate: int,
     bit_depth: BitDepth,
 ) -> PcmWavStream:
-    """A binaural beat whose level follows an attractor by ``chaos_intensity``.
+    """Return a binaural beat whose level follows an attractor by ``chaos_intensity``.
 
-    Raises
-    ------
-    ValueError
-        The attractor type is unknown.
+    Parameters
+    ----------
+    carrier_hz : float
+        Carrier frequency in hertz.
+    beat_hz : float
+        Beat frequency in hertz.
+    amplitude : float
+        Signal amplitude before output quantisation.
+    phase_offset : float
+        Initial phase offset for the binaural signal.
+    chaos_type : str
+        Attractor used to modulate the carrier.
+    chaos_intensity : float
+        Strength of the attractor's amplitude modulation.
+    duration_s : float
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    bit_depth : BitDepth
+        Sample precision used to encode the output.
+
+    Returns
+    -------
+    PcmWavStream
+        Binaural PCM stream with attractor modulation.
+
+    Notes
+    -----
+    ``ValueError`` — The attractor type is unknown.
     """
     frames = frame_count(duration_s, sample_rate)
 
@@ -505,12 +574,41 @@ def isochronic_chaos_stream(
     bit_depth: BitDepth,
     edge_ms: float | None = None,
 ) -> PcmWavStream:
-    """An isochronic tone whose level follows an attractor by ``chaos_intensity``.
+    """Return an isochronic tone whose level follows an attractor by ``chaos_intensity``.
 
-    Raises
-    ------
-    ValueError
-        The attractor type is unknown or ``edge_ms`` is out of range.
+    Parameters
+    ----------
+    carrier_hz : float
+        Carrier frequency in hertz.
+    pulse_hz : float
+        Pulse repetition rate in hertz.
+    amplitude : float
+        Signal amplitude before output quantisation.
+    duty_cycle : float
+        Fraction of each pulse period spent on.
+    edge_samples : int
+        Number of samples used to smooth pulse transitions.
+    chaos_type : str
+        Attractor used to modulate the carrier.
+    chaos_intensity : float
+        Strength of the attractor's amplitude modulation.
+    duration_s : float
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    bit_depth : BitDepth
+        Sample precision used to encode the output.
+    edge_ms : float | None
+        Requested transition duration in milliseconds.
+
+    Returns
+    -------
+    PcmWavStream
+        Pulsed PCM stream with attractor modulation.
+
+    Notes
+    -----
+    ``ValueError`` — The attractor type is unknown or ``edge_ms`` is out of range.
     """
     frames = frame_count(duration_s, sample_rate)
     resolved_edge = (

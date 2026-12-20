@@ -76,7 +76,6 @@ def stable_seed(*parts: str) -> int:
 
 def rights_value(value: Any) -> Any:
     """Recursively remove credential-like fields from an authenticated export."""
-
     if isinstance(value, dict):
         return {
             str(key): rights_value(nested)

@@ -105,22 +105,32 @@ def recover_studio_export(
 
     Parameters
     ----------
-    ledger, results, jobs
+    ledger : ResourceLedger
         Real shared billing custody. The caller keeps all stores open.
-    owner, operation_id : str
+    results : ResourceResults
+        Real shared billing custody. The caller keeps all stores open.
+    jobs : StudioExportStore
+        Real shared billing custody. The caller keeps all stores open.
+    owner : str
         Exact owned job; this function neither admits nor renders replacement work.
-    export_guard : ResourceWorkerGuard, optional
+    operation_id : str
+        Exact owned job; this function neither admits nor renders replacement work.
+    export_guard : ResourceWorkerGuard | None
         Already-held exclusive export slot lease. When omitted, recovery acquires its
         own lease, refusing any live child or controller.
-    slot_index : int, optional
+        Optional.
+    slot_index : int
         Zero-based worker slot corresponding to ``export_guard`` (default ``0``).
-    allow_re_lease : bool, optional
+        Optional.
+    allow_re_lease : bool
         When ``True``, an abnormally terminated (``clean_exit == False``) started job
         with no published output and ``lease_count <= max_crash_re_leases`` is returned
         to ``queued`` once instead of settling terminally as failed. Defaults to
         ``False`` so direct operator/test recovery settles terminally.
-    max_crash_re_leases : int, optional
+        Optional.
+    max_crash_re_leases : int
         Maximum automatic re-leases allowed per job when ``allow_re_lease`` is ``True``.
+        Optional.
 
     Returns
     -------
@@ -129,11 +139,17 @@ def recover_studio_export(
 
     Raises
     ------
-    ResourceWorkersBusy
-        A worker or encoder still holds the incompatible kernel guard.
-    ResourceConflict, PHISealCorruption
-        Admission, guard identity, encrypted result or prepared provenance cannot
-        prove the outcome. Its reservation remains charged and custody survives.
+    ResourceConflict
+        The launch guard does not match the export being recovered.
+
+    Notes
+    -----
+    ``ResourceWorkersBusy`` — A worker or encoder still holds the incompatible
+    kernel guard.
+
+    ``ResourceConflict, PHISealCorruption`` — Admission, guard identity, encrypted
+    result or prepared provenance cannot prove the outcome. Its reservation remains
+    charged and custody survives.
     """
     operation = ledger.get(owner, operation_id)
     lease = read_studio_export_lease(ledger.storage_path, operation_id)

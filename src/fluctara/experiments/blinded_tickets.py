@@ -47,9 +47,9 @@ def study_day(protocol: StudyProtocol, now: datetime) -> int:
 
     Parameters
     ----------
-    protocol:
+    protocol : StudyProtocol
         The frozen protocol, whose ``created_at`` starts day 0.
-    now:
+    now : datetime
         An aware time.
 
     Returns
@@ -65,14 +65,14 @@ def current_intervention(protocol: StudyProtocol, now: datetime) -> PeriodPlan |
 
     Parameters
     ----------
-    protocol:
+    protocol : StudyProtocol
         The frozen protocol.
-    now:
+    now : datetime
         An aware time.
 
     Returns
     -------
-    PeriodPlan or None
+    PeriodPlan | None
         Today's intervention period, or ``None`` on baseline, washout or outside the schedule.
     """
     day = study_day(protocol, now)
@@ -87,11 +87,11 @@ def ticket_id(study_id: str, period_index: int, day: int) -> str:
 
     Parameters
     ----------
-    study_id:
+    study_id : str
         The study the ticket opens.
-    period_index:
+    period_index : int
         The intervention period.
-    day:
+    day : int
         The study day the ticket is valid on.
 
     Returns

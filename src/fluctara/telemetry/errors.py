@@ -133,13 +133,15 @@ def init_error_tracking(
 
     Parameters
     ----------
-    dsn:
+    dsn : str | None
         The Sentry DSN. A falsy value skips initialisation.
-    environment:
+    environment : str
         Deployment environment tag attached to captured events.
-    traces_sample_rate:
+    traces_sample_rate : float
         Fraction of transactions to sample for performance tracing. Defaults to
         ``0.0`` (error capture only).
+    transport : Any
+        Delivery mechanism for error reports.
 
     Returns
     -------

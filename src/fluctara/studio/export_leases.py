@@ -44,7 +44,7 @@ POSTGRESQL_SKIP_LOCKED_CLAIM_SQL = (
 class StudioExportLease:
     """Persisted per-slot lease and crash-retry metadata for one Studio export.
 
-    Parameters
+    Attributes
     ----------
     operation_id : str
         Unique ledger operation identifier.
@@ -85,6 +85,11 @@ def studio_export_slot_path(billing_path: str, slot_index: int = 0) -> str:
     str
         Guard path passed to
         :func:`~fluctara.billing.resource_workers.inheritable_resource_worker_guard`.
+
+    Raises
+    ------
+    ValueError
+        The requested slot index is outside the allowed range.
     """
     if type(slot_index) is not int or not 0 <= slot_index < MAX_CONCURRENT_EXPORTS:
         raise ValueError(

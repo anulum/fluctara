@@ -238,8 +238,9 @@ class EmailVerificationStore:
             Expected account email address.
         purpose : str
             Expected token purpose label.
-        now : datetime | None, optional
+        now : datetime | None
             Evaluation timestamp (defaults to current UTC time).
+            Optional.
 
         Returns
         -------

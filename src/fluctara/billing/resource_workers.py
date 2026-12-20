@@ -65,8 +65,10 @@ def inheritable_resource_worker_guard(
     ------
     ResourceWorkersBusy
         Storage is volatile, an incompatible worker is live, or named custody changed.
-    OSError
-        The guard cannot be safely opened on its configured filesystem.
+
+    Notes
+    -----
+    ``OSError`` — The guard cannot be safely opened on its configured filesystem.
     """
     if path == ":memory:":
         raise ResourceWorkersBusy("Volatile storage cannot supply inheritable worker custody")
@@ -87,6 +89,15 @@ def verify_inherited_resource_guard(path: str, descriptor: int, *, exclusive: bo
     operation. Reacquiring the same open file description preserves a parent's
     lease; an incompatible independent open refuses instead of waiting.
 
+    Parameters
+    ----------
+    path : str
+        File to open or verify.
+    descriptor : int
+        Inherited file descriptor whose lock is checked.
+    exclusive : bool
+        Whether the inherited guard must hold an exclusive lock.
+
     Returns
     -------
     str
@@ -97,8 +108,10 @@ def verify_inherited_resource_guard(path: str, descriptor: int, *, exclusive: bo
     ResourceWorkersBusy
         Custody is volatile, the descriptor is invalid, a conflicting lock exists,
         or the named path no longer identifies the open descriptor.
-    OSError
-        The OS cannot inspect the supplied descriptor or guard path.
+
+    Notes
+    -----
+    ``OSError`` — The OS cannot inspect the supplied descriptor or guard path.
     """
     if path == ":memory:" or type(descriptor) is not int or descriptor < 0:
         raise ResourceWorkersBusy("Invalid inherited resource worker custody")

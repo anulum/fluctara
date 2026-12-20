@@ -57,18 +57,18 @@ if TYPE_CHECKING:
 class AdaptationEvent:
     """Closed-loop adaptation event stored for session history.
 
-    Parameters
+    Attributes
     ----------
-    timestamp:
+    timestamp : float
         Unix timestamp for the emitted adaptation event.
-    evs_score:
+    evs_score : float | None
         Latest EVS score if EEG processing emitted one.
-    metrics:
+    metrics : dict[str, float | None]
         The state estimates the rules read (``stress``, ``coherence``, ``focus``,
         ``arousal``), each 0–1 or ``None`` when its inputs were unavailable.
-    outcomes:
+    outcomes : list[dict[str, Any]]
         Rule-engine outcomes returned by the configured closed-loop engine.
-    action:
+    action : str
         Coordinator action string derived from the highest-priority outcome.
     """
 
@@ -207,9 +207,9 @@ class ClosedLoopCoordinator:
 
         Parameters
         ----------
-        base_frequency:
+        base_frequency : float
             The beat frequency, in hertz, a session starts from.
-        monotonic:
+        monotonic : Callable[[], float] | None
             The wall clock (seconds) that paces live adaptation ticks; ``time.monotonic``
             unless a caller drives time itself.
         """
@@ -454,7 +454,7 @@ class ClosedLoopCoordinator:
 
         Parameters
         ----------
-        pipeline:
+        pipeline : Any | None
             An object implementing ``process_block(eeg_channels, imu_channels=None)``
             and ``reset()`` (and optionally ``sample_rate`` and
             ``sibling(sample_rate_hz)``), a callable ``(sample_rate_hz) -> pipeline``
@@ -717,15 +717,15 @@ class ClosedLoopCoordinator:
 
         Parameters
         ----------
-        expected_generation:
+        expected_generation : int
             Lifecycle generation recorded when the adaptation event was committed.
 
         Returns
         -------
-        tuple of (bool, int)
-            ``(allowed, authoritative_generation)``. ``allowed`` is ``False`` once a
-            stop, withdrawal, or newer session generation has superseded
-            ``expected_generation``.
+        bool
+            Whether a stop, withdrawal or superseding generation still permits dispatch.
+        int
+            Authoritative command generation at the check.
         """
         return self._check_command(expected_generation, None)
 
@@ -1006,14 +1006,14 @@ class ClosedLoopCoordinator:
 
         Parameters
         ----------
-        device_data:
+        device_data : dict[str, Any]
             The packet the caller already fed; read here for EEG band powers only.
-        snapshot:
+        snapshot : dict[str, Any] | None
             The EVS snapshot that feeding produced, or ``None`` when no window completed.
 
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             The adaptation event when a rule fired, otherwise ``None``.
         """
         self._sync_mirror()
@@ -1574,15 +1574,20 @@ class ClosedLoopCoordinator:
 
         Parameters
         ----------
-        rr_ms:
+        rr_ms : Any
             The packet's RR interval in milliseconds, if it carried one.
-        bands:
+        bands : dict[str, Any]
             EEG band powers of the latest full window, or an empty mapping.
-        hrv:
+        hrv : dict[str, Any] | None
             The biometrics analyzer's HRV metrics, or ``None`` before it has enough beats.
-        focus:
+        focus : float | None
             The tick's combined focus (relative powers pooled over every contributing
             channel); when given it replaces the focus computed from ``bands``.
+
+        Returns
+        -------
+        dict[str, float | None]
+            Named rule inputs, with unavailable values represented by ``None``.
         """
 
         def finite(value: Any) -> float | None:

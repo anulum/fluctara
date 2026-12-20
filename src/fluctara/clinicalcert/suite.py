@@ -238,6 +238,24 @@ class ClinicalTrialManager:
     ) -> ClinicalTrial:
         """Record a trial; store a ClinicalTrials.gov number only if the caller gives one.
 
+        Parameters
+        ----------
+        template : str
+            Trial design to instantiate.
+        sponsor : str
+            Organisation sponsoring the trial.
+        principal_investigator : str
+            Investigator responsible for the trial.
+        sites : list[str]
+            Locations participating in the trial.
+        nct_number : str | None
+            ClinicalTrials.gov registration identifier, when available.
+
+        Returns
+        -------
+        ClinicalTrial
+            New trial with its registration and study design.
+
         Raises
         ------
         ValueError
@@ -295,6 +313,18 @@ class ClinicalTrialManager:
 
         The manager assigns the ID and timestamp. Later edits to the input
         or receipt leave the stored event unchanged.
+
+        Parameters
+        ----------
+        trial_id : str
+            Trial associated with the adverse event.
+        event : dict[str, Any]
+            Adverse event details for the trial.
+
+        Returns
+        -------
+        dict[str, Any] | None
+            Independent event receipt, or ``None`` for an unknown trial.
 
         Raises
         ------

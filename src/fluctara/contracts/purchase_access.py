@@ -64,7 +64,6 @@ class PublicPurchaseCreate(PurchaseModel):
     @classmethod
     def normalized_email_shape(cls, value: str) -> str:
         """Reject surrounding whitespace and structurally invalid addresses."""
-
         if value != value.strip() or value.count("@") != 1:
             raise ValueError("email must be one normalized address")
         local, domain = value.rsplit("@", 1)
@@ -90,7 +89,6 @@ class PublicPurchaseCheckout(PurchaseModel):
     @classmethod
     def aware_expiry(cls, value: datetime) -> datetime:
         """Require an absolute provider checkout expiry."""
-
         return _aware(value, "expires_at")
 
 
@@ -103,7 +101,6 @@ class PurchaseRecoveryRequest(PurchaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         """Apply the same public email normalization as checkout."""
-
         return PublicPurchaseCreate.normalized_email_shape(value)
 
 
@@ -143,7 +140,6 @@ class PurchaseSession(PurchaseModel):
     @classmethod
     def sorted_unique_assets(cls, values: tuple[PurchaseAsset, ...]) -> tuple[PurchaseAsset, ...]:
         """Keep the purchased set deterministic and free of duplicate identities."""
-
         identities = tuple(asset.asset_id for asset in values)
         if identities != tuple(sorted(set(identities))):
             raise ValueError("assets must be unique and ascending by asset_id")
@@ -153,7 +149,6 @@ class PurchaseSession(PurchaseModel):
     @classmethod
     def aware_expiry(cls, value: datetime) -> datetime:
         """Require an absolute session expiry."""
-
         return _aware(value, "expires_at")
 
 
@@ -168,7 +163,6 @@ class PurchaseDownloadAuthorization(PurchaseModel):
     @classmethod
     def aware_expiry(cls, value: datetime) -> datetime:
         """Require an absolute authorization expiry."""
-
         return _aware(value, "expires_at")
 
 

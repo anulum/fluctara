@@ -65,6 +65,7 @@ class MailPreferenceService:
     """Coordinate persistent mail preferences with consent decisions."""
 
     def __init__(self, store: SQLiteMailStore) -> None:
+        """Use the mail store for preferences and consent decisions."""
         self._store = store
 
     def get_preferences(self, *, user_id: str, email: str) -> dict[str, Any]:

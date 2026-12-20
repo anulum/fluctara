@@ -72,7 +72,7 @@ class ConsentProof:
         Whether consent was given.
     decided_at : str
         When the decision was made, as an ISO 8601 time.
-    withdrawn_at : str or None
+    withdrawn_at : str | None
         When a given consent was withdrawn, if it was.
     """
 
@@ -149,7 +149,7 @@ def as_time(value: object) -> str | None:
 
     Returns
     -------
-    str or None
+    str | None
         The time in UTC; ``None`` for an empty value and for anything that is not a time, so
         free text never passes as a time and a malformed record cannot stall an erasure.
     """
@@ -169,7 +169,7 @@ def retained_until(erased_at: datetime) -> str:
 
     Parameters
     ----------
-    erased_at : datetime.datetime
+    erased_at : datetime
         The time of the erasure that kept the proof.
 
     Returns
@@ -204,7 +204,7 @@ def insert_proofs(
         The keyed account hash.
     source_job_id : str
         The erasure job that captured the proofs.
-    erased_at : datetime.datetime
+    erased_at : datetime
         The capture time, from which the retention period runs.
     proofs : Iterable[ConsentProof]
         The decisions to keep.
@@ -248,7 +248,7 @@ def delete_expired(conn: sqlite3.Connection, now: datetime) -> int:
     ----------
     conn : sqlite3.Connection
         The rights journal's connection, inside the caller's transaction.
-    now : datetime.datetime
+    now : datetime
         The current time.
 
     Returns

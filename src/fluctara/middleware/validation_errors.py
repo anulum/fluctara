@@ -5,7 +5,7 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Validation-Error Responses and JSON Unicode Request Boundary
-"""Request-boundary refusal of unpaired surrogates and safe 422 error echoes.
+r"""Request-boundary refusal of unpaired surrogates and safe 422 error echoes.
 
 Two layers cooperate so malformed client scalars never surface as ``500``:
 
@@ -14,7 +14,7 @@ Two layers cooperate so malformed client scalars never surface as ``500``:
    and capability layers, right before routing) and refuses any unpaired UTF-16
    surrogate code point (``U+D800``–``U+DFFF``) in strings or object keys with a
    standard ``422`` ``string_unicode`` validation error. Without this boundary,
-   ``json.loads`` decodes lone ``\\ud800``–``\\udfff`` escapes (and WTF-8 or
+   ``json.loads`` decodes lone ``\ud800``–``\udfff`` escapes (and WTF-8 or
    UTF-16/UTF-32 surrogate sequences via Python's ``surrogatepass`` codec) into
    Python ``str`` objects, and Pydantic v2 skips UTF-8 conversion on
    unconstrained ``str``, ``str | None``, container, and ``dict[str, Any]``
@@ -147,7 +147,7 @@ def _sanitise_iterative(
     max_nodes: int | None,
     encode_unknown: bool,
 ) -> Any:
-    """Iteratively make ``value`` strict UTF-8 JSON-safe under depth, node, and cycle bounds."""
+    """Make ``value`` strict UTF-8 JSON-safe under depth, node, and cycle bounds."""
     root: list[Any] = [None]
     stack: list[tuple[Any, ...]] = [(root, 0, value, 0)]
     active_ancestors: set[int] = set()
@@ -236,13 +236,19 @@ def json_safe(value: Any, *, max_depth: int = MAX_ECHO_DEPTH) -> Any:
     ----------
     value : Any
         Encoded payload or arbitrary container to sanitise.
-    max_depth : int, optional
+    max_depth : int
         Maximum container nesting depth to preserve (must be non-negative).
+        Optional.
 
     Returns
     -------
     Any
         Sanitised structure safe for strict UTF-8 JSON serialisation.
+
+    Raises
+    ------
+    ValueError
+        The requested depth limit is negative.
     """
     if max_depth < 0:
         raise ValueError("max_depth must be non-negative")
@@ -322,12 +328,12 @@ def _is_json_content_type(raw_header: bytes | None) -> bool:
 
 
 def lone_surrogate_validation_errors(body: bytes) -> list[dict[str, Any]]:
-    """Return Pydantic-shaped ``string_unicode`` error dicts for any lone surrogates in ``body``.
+    r"""Return Pydantic-shaped ``string_unicode`` error dicts for any lone surrogates in ``body``.
 
     For UTF-8 payloads, a linear substring scan of the request body already in
-    memory skips JSON parsing whenever neither a ``\\ud`` / ``\\uD`` UTF-16 escape
+    memory skips JSON parsing whenever neither a ``\ud`` / ``\uD`` UTF-16 escape
     prefix nor a ``0xED`` WTF-8 surrogate lead byte appears in ``body``. Valid
-    surrogate pairs (such as ``"\\ud83d\\ude00"``) join into scalar non-BMP code
+    surrogate pairs (such as ``"\ud83d\ude00"``) join into scalar non-BMP code
     points during ``json.loads`` and produce no errors; malformed JSON or invalid
     encodings return ``[]`` so FastAPI's normal ``json_invalid`` handler answers.
     """

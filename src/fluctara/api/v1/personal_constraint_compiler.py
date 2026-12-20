@@ -68,7 +68,6 @@ def compile_constraints(
     rights: RightsStore,
 ) -> PersonalConstraintResult:
     """Load exact owner data and emit constraints without performing physical output."""
-
     return _compile_constraints(command, user_id, db, rights)
 
 
@@ -83,7 +82,6 @@ def register_constraint_candidate(
     db: Database,
 ) -> ConstraintCandidateSummary:
     """Register one immutable candidate in the operator's owner scope."""
-
     try:
         return ConstraintCandidateStore(db).register(operator_id, request)
     except ConstraintCandidateConflictError as exc:
@@ -100,7 +98,6 @@ def list_constraint_candidates(
     programme_version: Annotated[str | None, Query(max_length=128)] = None,
 ) -> list[ConstraintCandidateSummary]:
     """List package-free compiler candidates for the authenticated owner."""
-
     return list(
         ConstraintCandidateStore(db).list_summaries(
             user_id,
@@ -118,7 +115,6 @@ def compile_registered_constraints(
     rights: RightsStore,
 ) -> PersonalConstraintResult:
     """Compile server-held candidates named only by authenticated identities."""
-
     try:
         candidates = ConstraintCandidateStore(db).load_candidates(
             user_id,
@@ -148,7 +144,6 @@ def _compile_constraints(
     rights: RightsJobStore,
 ) -> PersonalConstraintResult:
     """Resolve owner authorities and run the deterministic pure compiler."""
-
     profile_store = BodyProfileStore(db)
     context_store = ContextProfileStore(db)
     programme_store = ProgrammeStore(db)

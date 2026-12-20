@@ -718,7 +718,7 @@ def build_multimodal_golden(be_commit: str = PINNED_MULTIMODAL_BE_COMMIT) -> dic
 
     Parameters
     ----------
-    be_commit
+    be_commit : str
         Backend Git commit SHA embedded in the fixture provenance metadata.
 
     Returns
@@ -986,7 +986,7 @@ def build_thermal_golden(
 
     Parameters
     ----------
-    be_commit
+    be_commit : str
         Backend Git commit SHA embedded in the fixture provenance metadata.
 
     Returns
@@ -1195,9 +1195,9 @@ def verify_sensor_digests(
 
     Parameters
     ----------
-    expected_multimodal_sha256
+    expected_multimodal_sha256 : str
         Expected SHA-256 hex digest for ``sensorics-t8-golden.json``.
-    expected_thermal_sha256
+    expected_thermal_sha256 : str
         Expected SHA-256 hex digest for ``sensorics-t810-thermal-golden.json``.
 
     Returns
@@ -1249,12 +1249,12 @@ def verify_sensor_fixtures(
 
     Parameters
     ----------
-    fixtures_dir
+    fixtures_dir : Path
         Directory containing ``sensorics-t8-golden.json`` and
         ``sensorics-t810-thermal-golden.json``.
-    expected_multimodal_be_commit
+    expected_multimodal_be_commit : str
         Pinned backend Git revision required in ``sensorics-t8-golden.json``.
-    expected_thermal_be_commit
+    expected_thermal_be_commit : str
         Pinned backend Git revision required in ``sensorics-t810-thermal-golden.json``.
 
     Returns
@@ -1264,11 +1264,13 @@ def verify_sensor_fixtures(
 
     Raises
     ------
-    FileNotFoundError
-        If either fixture file is missing.
     ValueError
         If either fixture is malformed, carries an unpinned ``beCommit``, or differs in raw
         bytes (including line endings) from live backend generation.
+
+    Notes
+    -----
+    ``FileNotFoundError`` — If either fixture file is missing.
     """
     multimodal_path = fixtures_dir / MULTIMODAL_GOLDEN_FILENAME
     thermal_path = fixtures_dir / THERMAL_GOLDEN_FILENAME
@@ -1312,7 +1314,7 @@ def resolve_sibling_frontend_fixtures_dir(backend_repo_root: Path) -> Path | Non
 
     Parameters
     ----------
-    backend_repo_root
+    backend_repo_root : Path
         Root directory of the ``FLUCTARA`` backend checkout.
 
     Returns
@@ -1332,7 +1334,7 @@ def verify_optional_sibling_frontend_fixtures(backend_repo_root: Path) -> bool:
 
     Parameters
     ----------
-    backend_repo_root
+    backend_repo_root : Path
         Root directory of the ``FLUCTARA`` backend checkout.
 
     Returns

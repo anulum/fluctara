@@ -34,7 +34,6 @@ class ProgrammeVideoVisualError(ValueError):
 
 def visual_field(figure: str, width: int, height: int) -> FieldPair:
     """Return one reviewed field pair at the exact output aspect ratio."""
-
     if figure not in FIGURE_COLOURS:
         raise ProgrammeVideoVisualError(f"no paid-video palette for {figure!r}")
     if width < 64 or height < 64:
@@ -44,7 +43,6 @@ def visual_field(figure: str, width: int, height: int) -> FieldPair:
 
 def render_programme_frame(pair: FieldPair, figure: str, angle: float) -> RgbFrame:
     """Return one dark, low-red RGB frame whose position is the field state."""
-
     try:
         colour = FIGURE_COLOURS[figure]
     except KeyError as exc:

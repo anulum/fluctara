@@ -85,12 +85,12 @@ def _as_http_error(exc: AdaptiveSessionNotFoundError | AdaptiveSessionRefusal) -
 
     Parameters
     ----------
-    exc : AdaptiveSessionNotFoundError or AdaptiveSessionRefusal
+    exc : AdaptiveSessionNotFoundError | AdaptiveSessionRefusal
         The service's caller-safe refusal.
 
     Returns
     -------
-    fastapi.HTTPException
+    HTTPException
         404 with a fixed sentence for a missing session (the same for a foreign one),
         otherwise 400 with the authored refusal text.
     """

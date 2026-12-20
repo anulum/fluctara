@@ -96,18 +96,18 @@ def _parse_mode(mode: str) -> EstimatorModeLiteral:
 class ChannelProjectionConfig:
     """Configuration for projecting one ``(stream_id, channel_index)`` sensor channel.
 
-    Parameters
+    Attributes
     ----------
-    mode
+    mode : EstimatorModeLiteral
         Phase estimator mode (``"auto"``, ``"causal_quadrature_pll"``, or
         ``"interval_beat_to_phase"``).
-    center_hz
+    center_hz : float | None
         Optional nominal centre frequency in hertz ``(0.0, 2000.0]``.
-    transport_latency_s
+    transport_latency_s : float
         Estimated or calibrated sensor-to-engine transport latency in ``[0.0, 10.0]`` s.
-    transport_jitter_s
+    transport_jitter_s : float
         Estimated transport/framing jitter standard deviation in ``[0.0, 10.0]`` s.
-    kuramoto_obs_idx
+    kuramoto_obs_idx : int | None
         Optional ``CompiledKuramotoV1`` observation slot ``0..63``.
     """
 

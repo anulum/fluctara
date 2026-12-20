@@ -5,9 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Coach Compat: v3 Routes (add_tier3_endpoints.py contract)
-"""Coach v3 route handlers: record, recommend, fingerprint, insights,
-plan, state — Thompson-sampling-like recommendation and brain
-fingerprint with closed-form maths.
+"""Version three coaching routes.
+
+Coach v3 route handlers: record, recommend, fingerprint, insights, plan, state —
+Thompson-sampling-like recommendation and brain fingerprint with closed-form maths.
 
 Every route except the stateless plan acts on the signed-in account's own v3 sessions.
 """

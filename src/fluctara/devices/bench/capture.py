@@ -44,19 +44,19 @@ from fluctara.devices.neuro.lsl_frames import LslChunkClockState, LslChunkSink
 
 
 class CaptureRecorder:
-    """Accumulate one session's packets, frame digests and lifecycle events.
-
-    Parameters
-    ----------
-    payload_encoding : PayloadEncoding
-        Encoding of every payload this recorder receives.
-    start_ns : int
-        Host monotonic time of the capture start, in nanoseconds; every recorded
-        time is relative to it.
-    """
+    """Accumulate one session's packets, frame digests and lifecycle events."""
 
     def __init__(self, *, payload_encoding: PayloadEncoding, start_ns: int) -> None:
-        """Start an empty recording at ``start_ns``."""
+        """Start an empty recording at ``start_ns``.
+
+        Parameters
+        ----------
+        payload_encoding : PayloadEncoding
+            Encoding of every payload this recorder receives.
+        start_ns : int
+            Host monotonic time of the capture start, in nanoseconds; every recorded
+            time is relative to it.
+        """
         self._encoding = payload_encoding
         self._start_ns = start_ns
         self._lock = threading.Lock()
@@ -82,13 +82,12 @@ class CaptureRecorder:
             The payload exactly as received.
         arrival_ns : int
             Host monotonic arrival time in nanoseconds.
-        device_counter : int or None
+        device_counter : int | None
             The device's own counter for the payload, when its protocol has one.
 
-        Raises
-        ------
-        ValueError
-            When the arrival precedes the capture start.
+        Notes
+        -----
+        ``ValueError`` — When the arrival precedes the capture start.
         """
         relative = self._relative(arrival_ns)
         with self._lock:
@@ -124,10 +123,9 @@ class CaptureRecorder:
         arrival_ns : int
             Host monotonic time of the event in nanoseconds.
 
-        Raises
-        ------
-        ValueError
-            When the event precedes the capture start.
+        Notes
+        -----
+        ``ValueError`` — When the event precedes the capture start.
         """
         relative = self._relative(arrival_ns)
         with self._lock:
@@ -151,15 +149,25 @@ class CaptureRecorder:
 
         Parameters
         ----------
-        capture_id, target, tier, authority, procedure_id, procedure_version
+        capture_id : str
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        target : BenchTarget
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        tier : EvidenceTier
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        authority : CaptureAuthority
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        procedure_id : str
+            Capture identity and context; see :class:`DeviceSessionCapture`.
+        procedure_version : int
             Capture identity and context; see :class:`DeviceSessionCapture`.
         started_at_utc_us : int
             Capture start in UTC microseconds since the Unix epoch.
         host_clock_domain : str
             Host clock domain identifier.
-        raw_custody_ref : str or None
+        raw_custody_ref : str | None
             Private custody reference, required for on-body evidence.
-        lsl_stream : LslStreamCapture or None
+        lsl_stream : LslStreamCapture | None
             Recorded LSL stream identity; required when ``payload_encoding`` is
             ``lsl_chunk_f64le`` and refused otherwise.
 
@@ -168,11 +176,10 @@ class CaptureRecorder:
         DeviceSessionCapture
             The sealed capture.
 
-        Raises
-        ------
-        pydantic.ValidationError
-            When the recording does not form a valid capture, for example with
-            no packets.
+        Notes
+        -----
+        ``pydantic.ValidationError`` — When the recording does not form a valid capture,
+        for example with no packets.
         """
         with self._lock:
             fields: dict[str, Any] = {
@@ -214,7 +221,7 @@ def brainflow_chunk_sink(recorder: CaptureRecorder, *, counter_row: int | None) 
     ----------
     recorder : CaptureRecorder
         A recorder for ``brainflow_rows_f64le`` payloads.
-    counter_row : int or None
+    counter_row : int | None
         Row index of the board's package counter, from BrainFlow's descriptor;
         ``None`` when the board has none.
 

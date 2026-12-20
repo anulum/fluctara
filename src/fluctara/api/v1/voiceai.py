@@ -50,11 +50,15 @@ def _suite(db: Session = Depends(get_db)) -> VoiceAI:
 
 
 class AnalyzeRequest(BaseModel):
+    """Optional audio samples for voice analysis."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     audio_samples: list[float] | None = None
 
 
 class SoundscapeRequest(BaseModel):
+    """Soundscape selection and rendering parameters."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     soundscape_type: str = "rain"
     intensity: float = Field(0.5, ge=0, le=1)
@@ -64,6 +68,8 @@ class SoundscapeRequest(BaseModel):
 
 
 class TwinUpdateRequest(BaseModel):
+    """Observations used to update the caller's digital twin."""
+
     model_config = ConfigDict(allow_inf_nan=False)
     stress: float | None = None
     energy: float | None = None
@@ -94,12 +100,13 @@ def voice_history(
     limit: ListLimit = 20,
     suite: VoiceAI = Depends(_suite),
 ) -> Any:
-    """The caller's voice biomarker history, up to ``limit`` (1–200)."""
+    """Return the caller's voice biomarker history, up to ``limit`` (1–200)."""
     return {"history": suite.get_biomarker_history(user_id, limit)}
 
 
 @router.post("/soundscape/generate")
 def generate_soundscape(req: SoundscapeRequest, suite: VoiceAI = Depends(_suite)) -> Any:
+    """Render the requested soundscape through the voice service."""
     from fluctara.voiceai.suite import SoundscapeConfig
 
     cfg = SoundscapeConfig(
@@ -114,6 +121,7 @@ def generate_soundscape(req: SoundscapeRequest, suite: VoiceAI = Depends(_suite)
 
 @router.get("/soundscape/types")
 def soundscape_types(suite: VoiceAI = Depends(_suite)) -> Any:
+    """List the soundscape types supported by the current service."""
     return {"types": suite.get_soundscape_types()}
 
 

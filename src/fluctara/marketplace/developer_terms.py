@@ -37,6 +37,16 @@ class UnknownDeveloperTierError(ValueError):
 def require_known_tier(tier: str) -> str:
     """Return ``tier`` if it is a known tier.
 
+    Parameters
+    ----------
+    tier : str
+        Access level requested or granted.
+
+    Returns
+    -------
+    str
+        Validated name of the access tier.
+
     Raises
     ------
     UnknownDeveloperTierError
@@ -56,10 +66,19 @@ def requested_terms(requested_tier: str) -> dict[str, Any]:
     The developer starts unverified at the base tier and base share; the tier it
     asked for is kept as ``requested_tier`` for an operator to decide on.
 
-    Raises
-    ------
-    UnknownDeveloperTierError
-        If ``requested_tier`` is not a known tier.
+    Parameters
+    ----------
+    requested_tier : str
+        Subscription level selected by the caller.
+
+    Returns
+    -------
+    dict[str, Any]
+        Terms for the requested access level.
+
+    Notes
+    -----
+    ``UnknownDeveloperTierError`` — If ``requested_tier`` is not a known tier.
     """
     return {
         "tier": BASE_TIER,
@@ -77,12 +96,28 @@ def grant_terms(record: dict[str, Any], tier: str, operator_id: str) -> dict[str
     appends an entry with the operator id, the UTC time, the previous tier and the new
     terms to ``tier_grants``. The record is changed in place and returned.
 
+    Parameters
+    ----------
+    record : dict[str, Any]
+        Account record to which the grant applies.
+    tier : str
+        Access level requested or granted.
+    operator_id : str
+        Operator authorising the grant.
+
+    Returns
+    -------
+    dict[str, Any]
+        Terms associated with the authorised grant.
+
     Raises
     ------
-    UnknownDeveloperTierError
-        If ``tier`` is not a known tier.
     ValueError
         If ``operator_id`` is empty or blank.
+
+    Notes
+    -----
+    ``UnknownDeveloperTierError`` — If ``tier`` is not a known tier.
     """
     require_known_tier(tier)
     if not operator_id.strip():

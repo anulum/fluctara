@@ -401,12 +401,21 @@ def protocol_template_sha256(protocol_id: str) -> str:
     package asset before browser playback is allowed to represent compiled
     delivery.
 
+    Parameters
+    ----------
+    protocol_id : str
+        Protocol template whose content is hashed.
+
+    Returns
+    -------
+    str
+        Hexadecimal digest of the selected template.
+
     Raises
     ------
     KeyError
         If ``protocol_id`` is not in the built-in catalogue.
     """
-
     template = get_protocol_template(protocol_id)
     if template is None:
         raise KeyError(protocol_id)
@@ -546,6 +555,22 @@ def template_segments(
     floating-point division can make one fewer: the delivered files were rendered that
     way, and their digests address them, so the length rule is kept.
 
+    Parameters
+    ----------
+    protocol_id : str
+        Protocol template whose content is hashed.
+    duration_s : float | None
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    amplitude_scale : float
+        Gain applied to the template levels.
+
+    Returns
+    -------
+    tuple[TemplateSegment, ...]
+        Ordered segments with the requested amplitude scaling.
+
     Raises
     ------
     KeyError
@@ -589,13 +614,33 @@ def protocol_template_wav_bytes(
 ) -> int:
     """Return the exact size of a template WAV without an info chunk.
 
+    Parameters
+    ----------
+    protocol_id : str
+        Protocol template whose content is hashed.
+    duration_s : float | None
+        Length of the rendered signal in seconds.
+    sample_rate : int
+        Sampling frequency in hertz.
+    bit_depth : Literal[16, 24, 32]
+        Sample precision used to encode the output.
+    amplitude_scale : float
+        Gain applied to the template levels.
+
+    Returns
+    -------
+    int
+        Byte count of the encoded WAV including its header.
+
     Raises
     ------
-    KeyError
-        If ``protocol_id`` is not in the built-in catalogue.
     ValueError
         If the duration is not positive, a phase would be empty, or the file would
         exceed the 4 GiB size a WAV header can describe.
+
+    Notes
+    -----
+    ``KeyError`` — If ``protocol_id`` is not in the built-in catalogue.
     """
     segments = template_segments(
         protocol_id, duration_s=duration_s, sample_rate=sample_rate, amplitude_scale=amplitude_scale

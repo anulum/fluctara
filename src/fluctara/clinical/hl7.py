@@ -32,9 +32,12 @@ _HL7_ESCAPES = (
 
 
 def _escape(value: str) -> str:
-    """Escape HL7 encoding characters in free-text so a value cannot forge
-    field, component, repetition or sub-component boundaries when interpolated
-    into a segment (e.g. a patient name ``Smith|Jr`` or ``A^B``)."""
+    """Escape HL7 delimiters in free text.
+
+    Escape HL7 encoding characters in free-text so a value cannot forge field,
+    component, repetition or sub-component boundaries when interpolated into a segment
+    (e.g. a patient name ``Smith|Jr`` or ``A^B``).
+    """
     for char, seq in _HL7_ESCAPES:
         value = value.replace(char, seq)
     return value

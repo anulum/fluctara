@@ -19,9 +19,9 @@ def summarise_metric(values: Sequence[float], participants: int) -> dict[str, An
 
     Parameters
     ----------
-    values:
+    values : Sequence[float]
         Every recorded value of the metric in the study; at least one.
-    participants:
+    participants : int
         The number of distinct participants those values belong to.
 
     Returns
@@ -30,10 +30,10 @@ def summarise_metric(values: Sequence[float], participants: int) -> dict[str, An
         ``count``, ``participants``, ``mean``, the sample standard deviation ``std`` (``None`` for a
         single value, where it is undefined), ``min`` and ``max``; the floats rounded to 4 places.
 
-    Raises
-    ------
-    statistics.StatisticsError
-        If ``values`` is empty (a metric with no value has no summary).
+    Notes
+    -----
+    ``statistics.StatisticsError`` — If ``values`` is empty (a metric with no value
+    has no summary).
     """
     return {
         "count": len(values),

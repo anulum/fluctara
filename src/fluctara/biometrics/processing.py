@@ -11,7 +11,8 @@ All DSP and PID control runs in Rust via PyO3.
 
 Rust path: py_permutation_entropy (Bandt & Pompe 2002),
 py_classify_artifact (EEG artifact classification),
-py_heart_brain_coherence (Park et al. 2014)."""
+py_heart_brain_coherence (Park et al. 2014).
+"""
 
 from __future__ import annotations
 
@@ -207,6 +208,18 @@ class BiometricsAnalyzer:
         is omitted or equals the configured rate, and :func:`band_power_window` of the rate
         otherwise; the tail beyond it is ignored.
 
+        Parameters
+        ----------
+        signal : list[float]
+            Signal whose samples are being analysed or read.
+        sample_rate : float | SupportsIndex | None
+            Sampling frequency in hertz.
+
+        Returns
+        -------
+        _EEGBandPowers
+            Spectral power estimates grouped by EEG band.
+
         Raises
         ------
         ValueError
@@ -258,6 +271,18 @@ class BiometricsAnalyzer:
         Reads the first window at ``sample_rate`` (hertz) when given, or at the configured
         ``eeg_sample_rate`` otherwise; the window is chosen as for :meth:`eeg_band_powers`, and
         the tail beyond it is ignored.
+
+        Parameters
+        ----------
+        signal : list[float]
+            Signal whose samples are being analysed or read.
+        sample_rate : float | SupportsIndex | None
+            Sampling frequency in hertz.
+
+        Returns
+        -------
+        float | None
+            Dominant frequency in hertz, or ``None`` when unavailable.
 
         Raises
         ------

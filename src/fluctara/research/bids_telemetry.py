@@ -132,6 +132,8 @@ def _write_hdf5(
         The companion directory.
     subject_recordings : Sequence[tuple[str, BidsEegRecording]]
         Each recording with its BIDS subject identifier.
+    bids_version : str
+        BIDS specification revision recorded in the export.
 
     Returns
     -------
@@ -232,8 +234,10 @@ def write_telemetry_companion(
     ------
     ValueError
         When the format is not one of the three.
-    RuntimeError
-        When the format's optional library is not installed.
+
+    Notes
+    -----
+    ``RuntimeError`` — When the format's optional library is not installed.
     """
     writer = _WRITERS.get(telemetry_format)
     if writer is None:

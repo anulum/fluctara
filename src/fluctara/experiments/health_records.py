@@ -71,9 +71,9 @@ def stops_the_study(protocol: StudyProtocol, request: StudyEventCreate) -> bool:
 
     Parameters
     ----------
-    protocol:
+    protocol : StudyProtocol
         The study's frozen protocol, which holds the adverse-severity stop threshold.
-    request:
+    request : StudyEventCreate
         The event the account holder reports.
 
     Returns
@@ -94,7 +94,7 @@ def stop_without_text(event: StudyEvent) -> StudyEvent:
 
     Parameters
     ----------
-    event:
+    event : StudyEvent
         A manual stop, or an adverse event that stops the study.
 
     Returns
@@ -130,7 +130,7 @@ def without_health_records(snapshot: StudySnapshot) -> StudySnapshot:
 
     Parameters
     ----------
-    snapshot:
+    snapshot : StudySnapshot
         The complete study as stored.
 
     Returns
@@ -163,9 +163,9 @@ def forget_study_health_records(user_id: str, db: Session) -> int:
 
     Parameters
     ----------
-    user_id:
+    user_id : str
         Account whose choice ended.
-    db:
+    db : Session
         Session the withdrawal route or the rights component works in.
 
     Returns

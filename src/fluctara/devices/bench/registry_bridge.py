@@ -43,7 +43,7 @@ def qualification_evidence(
     ----------
     record : DeviceBenchRecord
         A sealed bench record.
-    evidence_id : str or None
+    evidence_id : str | None
         Evidence identifier; defaults to ``device-bench:`` plus the first 16
         hexadecimal digits of the record digest.
 

@@ -114,7 +114,6 @@ def licence_digest() -> str:
     is edited in place moves the digest and a published licence stops matching
     the one the files were delivered under.
     """
-
     return canonical_digest(
         {
             "name": LICENCE_NAME,
@@ -135,7 +134,6 @@ def short_notice() -> str:
     Short because it has to survive a tag field with a practical length limit,
     and it names the address of the full text rather than summarising it away.
     """
-
     return (
         f"{LICENCE_NAME} {LICENCE_VERSION}. Personal use only — no redistribution, "
         f"public upload, broadcast or commercial use. {LICENCE_URL}"
@@ -166,7 +164,6 @@ class CopyMark:
 
     def __post_init__(self) -> None:
         """Refuse a reference that is not opaque, and one that discloses a buyer."""
-
         if not isinstance(self.reference, str) or not self.reference:
             raise LicenceError("copy reference must be a non-empty string")
         if _LOOKS_PERSONAL.search(self.reference):
@@ -183,7 +180,6 @@ class CopyMark:
     @property
     def notice(self) -> str:
         """Return the sentence naming this copy, for the file's own tags."""
-
         return f"Issued as copy {self.reference}. This copy is individually identified."
 
 

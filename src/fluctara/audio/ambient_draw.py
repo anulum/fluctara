@@ -62,11 +62,11 @@ def hash_unit(seed: int, index: int, lane: int) -> float:
 
     Parameters
     ----------
-    seed:
+    seed : int
         Source seed. Interpreted as an unsigned 64-bit value.
-    index:
+    index : int
         What is being decided about — a grain number, a frame, a lattice point.
-    lane:
+    lane : int
         Which question is being asked at that index.
 
     Returns
@@ -91,16 +91,16 @@ def hash_unit_series(
 
     Parameters
     ----------
-    seed:
+    seed : int
         Source seed. Interpreted as an unsigned 64-bit value.
-    indices:
+    indices : npt.NDArray[np.uint64]
         The indices being decided about, as unsigned 64-bit values.
-    lane:
+    lane : int
         Which question is being asked at each index.
 
     Returns
     -------
-    numpy.ndarray
+    npt.NDArray[np.float64]
         One float64 in [0, 1) per index, equal element by element to what
         `hash_unit` returns for the same arguments.
     """

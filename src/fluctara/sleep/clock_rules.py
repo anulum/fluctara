@@ -23,14 +23,14 @@ def clock_suggestion(profile: dict[str, Any] | None, current_hour: int) -> dict[
 
     Parameters
     ----------
-    profile:
+    profile : dict[str, Any] | None
         Reported clock preferences or ``None`` for ephemeral 07:00/23:00 defaults.
-    current_hour:
+    current_hour : int
         Caller's civil clock hour, 0–23; zero remains explicit midnight.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         A declared tone in Hz and transparent rule inputs. ``protocol`` is null:
         the old invented identifiers did not name an executable protocol.
 

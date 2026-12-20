@@ -101,7 +101,7 @@ def parse_seed_decimal(value: object) -> int:
 
     Parameters
     ----------
-    value
+    value : object
         Decimal digit string in ``[0, 18446744073709551615]``.
 
     Returns
@@ -136,17 +136,22 @@ def resolve_seed_value(
 
     Parameters
     ----------
-    seed
+    seed : object
         Integer seed field (defaults to ``42`` when ``seed_explicit`` is ``False``).
-    seed_decimal
+    seed_decimal : object | None
         Optional lossless decimal string representation of a 64-bit unsigned seed.
-    seed_explicit
+    seed_explicit : bool
         Whether the caller explicitly supplied ``seed`` alongside ``seed_decimal``.
 
     Returns
     -------
     int
         Validated unsigned 64-bit integer seed.
+
+    Raises
+    ------
+    CompiledKuramotoRefusalError
+        The supplied seed representations conflict or are invalid.
     """
     checked_int = _non_negative_int(seed, "seed", _MAX_UINT64)
     if seed_decimal is None:
@@ -196,19 +201,19 @@ def _wrap_tau(angle: float) -> float:
 class ServerCalibrationAttestation:
     """Server-verified measurement provenance from an account's CalibrationPassport.
 
-    Parameters
+    Attributes
     ----------
-    passport_sha256
+    passport_sha256 : str
         Canonical 64-character lowercase SHA-256 digest of the account's current
         server-owned ``CalibrationPassport`` revision.
-    iaf_provenance
+    iaf_provenance : str
         Server-stored IAF provenance tag (only ``"measured_eeg"`` qualifies).
-    iaf_source_record_id
+    iaf_source_record_id : str
         Server-owned EEG IAF measurement record identifier.
-    breath_resonance_provenance
+    breath_resonance_provenance : str
         Server-stored breathing resonance provenance tag (only
         ``"measured_hrv_sweep"`` qualifies).
-    breath_resonance_source_record_id
+    breath_resonance_source_record_id : str
         Server-owned completed HRV resonance sweep record identifier.
     """
 
@@ -239,26 +244,26 @@ class AccountCalibrationSnapshot:
 class CalibrationInput:
     """Personal frequency and gain anchors for :class:`KuramotoProtocolCompiler`.
 
-    Parameters
+    Attributes
     ----------
-    iaf_hz
+    iaf_hz : float | None
         Individual Alpha Frequency in `[6.0, 14.0]` Hz (`None` selects the 10.0 Hz default).
-    smr_hz
+    smr_hz : float | None
         Sensorimotor rhythm centre frequency in `[12.0, 15.0]` Hz (`None` -> 13.5 Hz).
-    gamma_hz
+    gamma_hz : float | None
         Gamma sensory entrainment frequency in `[30.0, 80.0]` Hz (`None` -> 40.0 Hz).
-    respiratory_resonance_hz
+    respiratory_resonance_hz : float | None
         Cardiorespiratory resonance rate in `[0.05, 0.25]` Hz (`None` -> 0.10 Hz).
-    resting_heart_rate_hz
+    resting_heart_rate_hz : float | None
         Resting cardiac rate in `[0.5, 3.5]` Hz (`None` -> 1.10 Hz).
-    left_ear_sl_gain
+    left_ear_sl_gain : float
         Normalised left-ear sensation-level gain scalar in `[0.1, 2.0]`.
-    right_ear_sl_gain
+    right_ear_sl_gain : float
         Normalised right-ear sensation-level gain scalar in `[0.1, 2.0]`.
-    cluster_focus_hz
+    cluster_focus_hz : float | None
         Optional narrowband cluster natural rate in `[1.0, 250.0]` Hz used when
         compiling a `cluster_desynchronisation` objective.
-    attestation
+    attestation : ServerCalibrationAttestation | None
         Optional server-owned :class:`ServerCalibrationAttestation`. Client-typed
         numbers carry ``attestation=None`` and never set ``calibrated=True``.
     """
@@ -291,7 +296,7 @@ def snapshot_from_calibration_passport(
 
     Parameters
     ----------
-    passport
+    passport : CalibrationPassport
         Server-stored owner-scoped calibration passport revision.
 
     Returns
@@ -343,11 +348,11 @@ def load_authorized_calibration_snapshot(
 
     Parameters
     ----------
-    user_id
+    user_id : str
         Authenticated account identifier.
-    db
+    db : Session | None
         Optional SQLAlchemy session passed to :class:`CalibrationPassportService`.
-    rights_store
+    rights_store : RightsJobStore | None
         Optional privacy-rights store (`get_rights_store()` when omitted).
 
     Returns
@@ -469,19 +474,19 @@ def resolve_account_calibration(
 
 @dataclass(frozen=True)
 class EmpiricalConnectivitySummary:
-    """Observed functional connectivity summary blended with the structural prior.
+    r"""Observed functional connectivity summary blended with the structural prior.
 
-    Parameters
+    Attributes
     ----------
-    estimator
+    estimator : EstimatorLiteral
         Connectivity estimator kind: undirected ``"wpli"`` / ``"icoh"`` (requiring a
         symmetric matrix in `[0, 1]`) or directed ``"psi"`` (Phase Slope Index in
         `[-1, 1]`, where positive `weights[dst][src]` denotes `src -> dst` flow).
-    weights
+    weights : Sequence[Sequence[float]]
         Square $N \times N$ connectivity matrix with zero diagonal.
-    effective_samples
-        Effective number of independent epochs $n_{\\text{eff}} \\ge 0$.
-    prior_pseudocount
+    effective_samples : float
+        Effective number of independent epochs $n_{\text{eff}} \ge 0$.
+    prior_pseudocount : float
         Shrinkage pseudocount $n_0 > 0$ controlling prior retention.
     """
 
@@ -493,25 +498,25 @@ class EmpiricalConnectivitySummary:
 
 @dataclass(frozen=True)
 class CustomStructuralPrior:
-    """Caller-supplied structural connectivity and conduction-length or delay matrices.
+    r"""Caller-supplied structural connectivity and conduction-length or delay matrices.
 
-    Parameters
+    Attributes
     ----------
-    node_names
-        Non-empty oscillator labels of length $N \\in [2, 64]$.
-    band_anchors
+    node_names : Sequence[str]
+        Non-empty oscillator labels of length $N \in [2, 64]$.
+    band_anchors : Sequence[str]
         Band anchor tag per node (`"theta"`, `"alpha"`, `"smr"`, `"gamma"`,
         `"respiratory"`, `"cardiac"`, or `"cluster"`).
-    prc_kinds
+    prc_kinds : Sequence[PrcKindLiteral]
         PRC family (`"type_i"` or `"type_ii"`) per node.
-    weights
-        Non-negative $N \\times N$ structural matrix (`weights[dst][src]` for `src -> dst`).
-    delays_s
-        Non-negative $N \\times N$ conduction delays in `[0, 0.25]` seconds.
-    illustrative
+    weights : Sequence[Sequence[float]]
+        Non-negative $N \times N$ structural matrix (`weights[dst][src]` for `src -> dst`).
+    delays_s : Sequence[Sequence[float]]
+        Non-negative $N \times N$ conduction delays in `[0, 0.25]` seconds.
+    illustrative : bool
         `False` only when derived from measured empirical tractography/latency data;
         defaults to `True`.
-    node_roles
+    node_roles : Sequence[OscillatorRoleLiteral | None] | None
         Optional per-oscillator closed-loop rhythm roles of length $N$ (`"slow_oscillation"`,
         `"theta"`, `"gamma"`, `"respiratory"`, or `None`). At most one oscillator may declare
         each role; omitting `node_roles` leaves the compiled network untagged for closed-loop
@@ -532,7 +537,7 @@ def load_connectome_prior_v1(path: Path = _PRIOR_PATH) -> dict[str, Any]:
 
     Parameters
     ----------
-    path
+    path : Path
         Filesystem path to ``neuro_autonomic_connectome_prior_v1.json``.
 
     Returns
@@ -566,7 +571,7 @@ def compute_program_sha256(program_payload: Mapping[str, Any]) -> str:
 
     Parameters
     ----------
-    program_payload
+    program_payload : Mapping[str, Any]
         Serialisable program dictionary (`program_sha256` is normalised to `""`
         prior to hashing so the digest is idempotent).
 
@@ -890,56 +895,61 @@ class KuramotoProtocolCompiler:
         plasticity_decay: float = 0.35,
         metastability_window: int = 64,
     ) -> CompiledKuramotoArtifact:
-        """Compile a deterministic, SHA-256-attested ``CompiledKuramotoProgramV1``.
+        r"""Compile a deterministic, SHA-256-attested ``CompiledKuramotoProgramV1``.
 
         Parameters
         ----------
-        objective
+        objective : ObjectiveLiteral
             ``"phase_synchronisation"`` or ``"cluster_desynchronisation"``.
-        dt_s
+        dt_s : float
             Integration step in `[1e-5, 0.05]` seconds.
-        seed
+        seed : int
             Non-negative 64-bit integer seed for reproducible Wiener increments.
-        structural_gain
-            Baseline multiplier $\\kappa_0 \\in [0, 50]$ applied to prior weights $C_{ij}$.
-        empirical_gain
-            Multiplier $\\kappa_1 \\in [0, 50]$ applied to empirical connectivity $\\hat{W}_{ij}$.
-        noise_sigma
-            Uniform Wiener diffusion scale $\\sigma \\in [0, 20]$
-            in $\\text{rad}/\\sqrt{\\text{s}}$.
-        phase_frustration_rad
-            Intrinsic Sakaguchi phase offset $\\alpha^0 \\in [-\\pi, \\pi]$, in radians.
-        axon_velocity_m_s
+        structural_gain : float
+            Baseline multiplier $\kappa_0 \in [0, 50]$ applied to prior weights $C_{ij}$.
+        empirical_gain : float
+            Multiplier $\kappa_1 \in [0, 50]$ applied to empirical connectivity $\hat{W}_{ij}$.
+        noise_sigma : float
+            Uniform Wiener diffusion scale $\sigma \in [0, 20]$
+            in $\text{rad}/\sqrt{\text{s}}$.
+        phase_frustration_rad : float
+            Intrinsic Sakaguchi phase offset $\alpha^0 \in [-\pi, \pi]$, in radians.
+        axon_velocity_m_s : float
             Cortical myelinated conduction speed in `[1.0, 50.0]` m/s.
-        stimulus_drive
-            Initial normalised stimulus envelope $u_m \\in [0, 1]$.
-        stimulus_gain_rad_s
-            Stimulus coupling strength $g_{im} \\in [0, 50]$, in radians per second.
-        calibration
+        stimulus_drive : float
+            Initial normalised stimulus envelope $u_m \in [0, 1]$.
+        stimulus_gain_rad_s : float
+            Stimulus coupling strength $g_{im} \in [0, 50]$, in radians per second.
+        calibration : CalibrationInput | None
             Optional personal calibration anchors (`calibrated=False` when omitted).
-        empirical_summary
+        empirical_summary : EmpiricalConnectivitySummary | None
             Optional functional connectivity summary (`wpli`, `icoh`, or `psi`).
-        custom_prior
+        custom_prior : CustomStructuralPrior | None
             Optional caller-supplied structural topology replacing the 16-node default.
-        target_indices
-            Optional oscillator subset $\\mathcal{S}$ (`None` selects primary cortical targets).
-        cluster_indices
-            Optional cluster subset $\\mathcal{C}$ (`None` selects the default
+        target_indices : Sequence[int] | None
+            Optional oscillator subset $\mathcal{S}$ (`None` selects primary cortical targets).
+        cluster_indices : Sequence[int] | None
+            Optional cluster subset $\mathcal{C}$ (`None` selects the default
             4-node cortical/thalamic cluster).
-        plasticity_enabled
+        plasticity_enabled : bool | None
             Enable STDP on cluster edges (`None` enables automatically for
             `cluster_desynchronisation`).
-        plasticity_eta
-            STDP learning rate $\\eta \\in [0, 5]$.
-        plasticity_decay
-            STDP weight decay $\\gamma_{\\text{decay}} \\in [0, 10]$.
-        metastability_window
-            Sliding window length $W \\in [2, 512]$ for Shanahan metastability.
+        plasticity_eta : float
+            STDP learning rate $\eta \in [0, 5]$.
+        plasticity_decay : float
+            STDP weight decay $\gamma_{\text{decay}} \in [0, 10]$.
+        metastability_window : int
+            Sliding window length $W \in [2, 512]$ for Shanahan metastability.
 
         Returns
         -------
         CompiledKuramotoArtifact
             Immutable compiled program dictionary, canonical JSON helper, and SHA-256 digest.
+
+        Raises
+        ------
+        CompiledKuramotoRefusalError
+            The objective or compiler inputs are unsupported.
         """
         if objective not in ("phase_synchronisation", "cluster_desynchronisation"):
             raise CompiledKuramotoRefusalError(

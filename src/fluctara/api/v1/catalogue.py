@@ -67,7 +67,6 @@ def get_catalogue(
     currency: Currency = "CHF",
 ) -> CatalogueProjection | Response:
     """Return the configured owner's deterministic non-fielding projection."""
-
     projection = _projection(projector, locale, currency)
     cached = _not_modified(request, projection)
     if cached is not None:
@@ -87,7 +86,6 @@ def get_product(
     currency: Currency = "CHF",
 ) -> ProductProjection | Response:
     """Return one exact product projection without leaking another owner."""
-
     projection = _projection(projector, locale, currency)
     for product in projection.products:
         if product.programme_id == programme_id and product.version == version:
@@ -109,7 +107,6 @@ def get_collection(
     currency: Currency = "CHF",
 ) -> CollectionProjection | Response:
     """Return one latest collection projection."""
-
     projection = _projection(projector, locale, currency)
     for collection in projection.collections:
         if collection.collection_id == collection_id:

@@ -35,6 +35,8 @@ class BiometricContext(BaseModel):
 
     Attributes
     ----------
+    model_config
+        Pydantic validation settings for the request.
     hrv_rmssd : float | None
         Caller-supplied RMSSD in ms; None means absent.
     hrv_sdnn : float | None
@@ -85,6 +87,8 @@ class SessionRecordRequest(BaseModel):
 
     Attributes
     ----------
+    model_config
+        Pydantic validation settings for the request.
     goal : str
         Declared editorial goal; no clinical benefit is promised.
     protocol : str
@@ -125,6 +129,8 @@ class PreferencesRequest(BaseModel):
 
     Attributes
     ----------
+    model_config
+        Pydantic validation settings for the request.
     preferred_goals : list[str] | None
         Ordered goal aliases. None leaves the list unchanged; supplied unknown aliases are
         removed.

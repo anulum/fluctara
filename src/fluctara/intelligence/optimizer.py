@@ -164,7 +164,6 @@ class UCBOptimizer:
 
     def update(self, params: dict[str, float], reward: float) -> None:
         """Attribute ``reward`` to the oldest outstanding suggestion."""
-
         # The caller may transform or round the delivered parameters after the
         # arm is selected (ProtocolOptimizer applies user intensity). Attribute
         # outcomes to the actual suggested arm, in request order, rather than
@@ -263,7 +262,7 @@ class ProtocolOptimizer:
     def adapt_realtime(
         self, user_id: str, biometric_state: npt.NDArray[np.floating[Any]]
     ) -> AdaptDecision:
-        """The account's own Q-table decision for mid-session adaptation."""
+        """Return the account's own Q-table decision for mid-session adaptation."""
         table = self._qtables.get(user_id)
         if table is None:
             _discretize(biometric_state)  # refuse a non-finite state the same way
@@ -354,7 +353,7 @@ def _normalised(params: dict[str, float]) -> list[float]:
 
 
 def _nearest_arm(params: dict[str, float], n: int) -> int:
-    """The arm closest to ``params`` in the normalised parameter box."""
+    """Return the arm closest to ``params`` in the normalised parameter box."""
     point = _normalised(params)
     return min(
         range(n),

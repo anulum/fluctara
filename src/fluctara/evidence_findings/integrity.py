@@ -36,7 +36,7 @@ def derive_integrity_key(material: str | None = None) -> bytes:
 
     Parameters
     ----------
-    material:
+    material : str | None
         Explicit key material, or ``None`` to use application configuration.
 
     Returns

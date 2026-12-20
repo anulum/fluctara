@@ -29,12 +29,12 @@ def _iso_date(value: str, field: str) -> date:
 
     Returns
     -------
-    datetime.date
+    date
         The parsed calendar day.
 
     Raises
     ------
-    fastapi.HTTPException
+    HTTPException
         400 when ``value`` is not an ISO calendar date.
     """
     try:

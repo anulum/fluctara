@@ -24,7 +24,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     recovery_bundle = ops_sub.add_parser(
@@ -86,7 +86,7 @@ def handle_recovery_bundle(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops recovery-bundle`` arguments.
 
     Returns
@@ -110,13 +110,18 @@ def handle_recovery_verify(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops recovery-verify`` arguments.
 
     Returns
     -------
     int
         ``0`` when the bundle authenticates and matches the plan.
+
+    Raises
+    ------
+    RuntimeError
+        The recovery plan does not match the authenticated state.
     """
     from fluctara.contracts.recovery import recovery_digest
     from fluctara.ops.recovery_bundle import load_recovery_plan, verify_recovery_bundle
@@ -137,7 +142,7 @@ def handle_recovery_drill(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops recovery-drill`` arguments.
 
     Returns
@@ -168,7 +173,7 @@ def handle_recovery_rollback(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops recovery-rollback`` arguments.
 
     Returns

@@ -187,7 +187,6 @@ class SessionAdjustment(TypedDict):
 
 def _finite_float(value: float, name: str) -> float:
     """Reject booleans, non-numeric values, and non-finite floats before bounds checks."""
-
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite number")
     numeric = float(value)
@@ -210,10 +209,12 @@ class SleepDebtTracker:
 
         Parameters
         ----------
-        target_hours : float, default=8.0
+        target_hours : float
             Positive finite daily sleep target in hours, bounded within ``(0, 24]``.
-        decay_rate : float, default=0.1
+            Defaults to ``8.0``.
+        decay_rate : float
             Finite editorial decay parameter within ``[0, 1]``.
+            Defaults to ``0.1``.
 
         Raises
         ------

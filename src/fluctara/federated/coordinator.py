@@ -167,17 +167,17 @@ class PrivacyReport:
 
 
 class FederatedCoordinator:
-    """In-memory FL coordinator: participants, experiments, DP-noised round aggregation.
-
-    Parameters
-    ----------
-    rng : random.Random or None
-        Explicit generator for deterministic tests. When ``None``, each DP
-        release uses the primitives' OS-backed randomness.
-    """
+    """In-memory FL coordinator: participants, experiments, DP-noised round aggregation."""
 
     def __init__(self, rng: random.Random | None = None) -> None:
-        """Initialise an empty coordinator with an optional deterministic RNG."""
+        """Initialise an empty coordinator with an optional deterministic RNG.
+
+        Parameters
+        ----------
+        rng : random.Random | None
+            Explicit generator for deterministic tests. When ``None``, each DP
+            release uses the primitives' OS-backed randomness.
+        """
         self._participants: dict[str, FLParticipant] = {}
         self._experiments: dict[str, FLExperiment] = {}
         self._rounds: dict[str, FLRound] = {}
@@ -231,6 +231,32 @@ class FederatedCoordinator:
         min_participants: int = 2,
     ) -> FLExperiment:
         """Create an experiment with a validated differential-privacy contract.
+
+        Parameters
+        ----------
+        name : str
+            Name used to identify the requested resource.
+        description : str
+            Human-readable description of the record.
+        aggregation : str
+            Rule for combining participant updates.
+        privacy_mechanism : str
+            Method used to protect participant updates.
+        epsilon_total : float
+            Total privacy budget for the experiment.
+        epsilon_per_round : float
+            Privacy budget allocated to one aggregation round.
+        delta : float
+            Failure probability in the privacy budget.
+        clip_norm : float
+            Bound on the norm of a participant update.
+        min_participants : int
+            Minimum cohort size for aggregation.
+
+        Returns
+        -------
+        FLExperiment
+            Experiment with its privacy and aggregation settings.
 
         Raises
         ------
@@ -475,7 +501,9 @@ class FederatedCoordinator:
             Privacy budget for this release; finite and positive.
         mechanism : str
             ``"laplace"`` or ``"gaussian"``.
-        lower, upper : float
+        lower : float
+            Clamp bounds with ``lower < upper``, both finite.
+        upper : float
             Clamp bounds with ``lower < upper``, both finite.
         delta : float
             Failure probability in ``(0, 1)``; Gaussian mechanism only
@@ -483,7 +511,7 @@ class FederatedCoordinator:
 
         Returns
         -------
-        dict
+        dict[str, Any]
             ``{"noised_mean", "epsilon", "delta", "n", "mechanism",
             "sensitivity", "lower", "upper"}``.
 

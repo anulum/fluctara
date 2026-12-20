@@ -153,7 +153,6 @@ def list_patterns() -> Any:
     This list used to be written out here as well as in the vocabulary, so a
     curve added to one would silently not appear in the other.
     """
-
     from fluctara.visualization.entrainment import ColorMode
     from fluctara.visualization.vocabulary import published_modulations
 
@@ -170,7 +169,6 @@ def gallery_catalogue() -> VisualGalleryCatalogue:
     A still preview does not qualify a display, confer export rights or imply
     that the static study has been measured on the viewer's device.
     """
-
     return VisualGalleryCatalogue(
         schema="fluctara.visual-gallery.v1",
         implementation_version=__version__,
@@ -221,7 +219,6 @@ def gallery_preview(figure_id: str) -> Response:
     An unknown identifier is refused; no parameter can start a flashing
     renderer or change a sale gate through this route.
     """
-
     from fluctara.visualization.gallery_preview import static_visual_preview
 
     try:

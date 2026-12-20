@@ -60,14 +60,14 @@ class _Registry(Protocol):
         """Return one participant of the shared roster, or ``None``."""
 
     def list_participants(self) -> list[dict[str, Any]]:
-        """The full federation roster in registration order."""
+        """Return the full federation roster in registration order."""
         ...
 
     def revoke_participant(self, pid: str) -> dict[str, Any] | None:
         """Mark a participant revoked. ``None`` when the id is unknown."""
 
     def active_participant_count(self) -> int:
-        """Number of non-revoked participants across the federation."""
+        """Return number of non-revoked participants across the federation."""
         ...
 
     def create_experiment(self, name: str, min_participants: int) -> dict[str, Any]:
@@ -99,7 +99,7 @@ class _Registry(Protocol):
         """Aggregate a round's submissions with sample-weighted FedAvg."""
 
     def rounds_by_ids(self, round_ids: list[str]) -> list[dict[str, Any]]:
-        """The rounds among ``round_ids`` that exist, in the given order."""
+        """Return the rounds among ``round_ids`` that exist, in the given order."""
         ...
 
 

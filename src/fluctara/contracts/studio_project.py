@@ -115,6 +115,11 @@ class StudioProjectContent(BaseModel):
 def studio_content_json(content: StudioProjectContent) -> str:
     """Serialize exact portable UTF-8 content; clients hash this text without reencoding.
 
+    Parameters
+    ----------
+    content : StudioProjectContent
+        Studio document to serialise.
+
     Returns
     -------
     str
@@ -225,18 +230,18 @@ def portable_studio_document(
 
     Parameters
     ----------
-    content : StudioProjectContent or StudioTimelineContent
+    content : StudioProjectContent | StudioTimelineContent
         Supported generator project or independent carrier composition.
 
     Returns
     -------
-    PortableStudioProject or PortableStudioTimeline
+    PortableStudioProject | PortableStudioTimeline
         Matching versioned envelope containing canonical text and its digest.
 
-    Raises
-    ------
-    ValueError
-        Content violates its portable serialization or byte-budget contract.
+    Notes
+    -----
+    ``ValueError`` — Content violates its portable serialization or byte-budget
+    contract.
     """
     if isinstance(content, StudioTimelineContent):
         return PortableStudioTimeline.from_content(content)

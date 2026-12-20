@@ -359,7 +359,7 @@ class AdaptiveProtocolTuner:
         return p
 
     def _tod_period_and_mult(self, profile: AdaptiveProfile) -> tuple[str, float]:
-        """Current time-of-day period and its learned effectiveness multiplier.
+        """Return current time-of-day period and its learned effectiveness multiplier.
 
         The multiplier scales the predicted effectiveness (it is *not* a
         parameter change); period and multiplier are read from a single clock

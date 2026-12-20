@@ -119,13 +119,11 @@ class OperationalObservationCreate(OperationsModel):
     @classmethod
     def aware_occurred_at(cls, value: datetime) -> datetime:
         """Normalise the operational event clock to UTC."""
-
         return _aware(value, "occurred_at")
 
     @model_validator(mode="after")
     def value_has_unit(self) -> OperationalObservationCreate:
         """Keep numeric aggregates typed and prevent empty unit labels."""
-
         if (self.value is None) != (self.unit is None):
             raise ValueError("value and unit must be supplied together")
         return self
@@ -143,7 +141,6 @@ class OperationalObservation(OperationalObservationCreate):
     @classmethod
     def aware_times(cls, value: datetime, info: object) -> datetime:
         """Normalise persistence timestamps to UTC."""
-
         return _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -165,7 +162,6 @@ class OperationalAlert(OperationsModel):
     @classmethod
     def aware_times(cls, value: datetime | None, info: object) -> datetime | None:
         """Normalise alert lifecycle timestamps to UTC."""
-
         return None if value is None else _aware(value, getattr(info, "field_name", "timestamp"))
 
 
@@ -178,7 +174,6 @@ class AlertResolution(OperationsModel):
     @classmethod
     def aware_resolved_at(cls, value: datetime) -> datetime:
         """Require an absolute resolution time."""
-
         return _aware(value, "resolved_at")
 
 
@@ -195,7 +190,6 @@ class ProjectionFact(OperationsModel):
     @classmethod
     def aware_observed_at(cls, value: datetime) -> datetime:
         """Require an absolute source observation time."""
-
         return _aware(value, "observed_at")
 
 
@@ -209,7 +203,6 @@ class ReconciliationRequest(OperationsModel):
     @model_validator(mode="after")
     def facts_match_domains(self) -> ReconciliationRequest:
         """Reject partial facts outside the explicitly replaced domains."""
-
         domains = set(self.replace_domains)
         if len(domains) != len(self.replace_domains):
             raise ValueError("replace_domains must be unique")
@@ -234,7 +227,6 @@ class ReconciliationResult(OperationsModel):
     @classmethod
     def aware_completed_at(cls, value: datetime) -> datetime:
         """Require an absolute reconciliation completion time."""
-
         return _aware(value, "completed_at")
 
 
@@ -248,7 +240,6 @@ class RetentionRequest(OperationsModel):
     @classmethod
     def aware_cutoff(cls, value: datetime) -> datetime:
         """Require an absolute retention cutoff."""
-
         return _aware(value, "cutoff")
 
 
@@ -274,7 +265,6 @@ class DomainDashboard(OperationsModel):
     @classmethod
     def aware_last_observed_at(cls, value: datetime | None) -> datetime | None:
         """Normalise the optional latest event time."""
-
         return None if value is None else _aware(value, "last_observed_at")
 
 
@@ -288,5 +278,4 @@ class OperationsDashboard(OperationsModel):
     @classmethod
     def aware_generated_at(cls, value: datetime) -> datetime:
         """Require an absolute dashboard generation time."""
-
         return _aware(value, "generated_at")

@@ -54,7 +54,6 @@ class LabHypothesis(StrictModel):
     @classmethod
     def normalise_text(cls, value: str) -> str:
         """Trim text and reject values that contain only whitespace."""
-
         value = value.strip()
         if not value:
             raise ValueError("hypothesis text cannot be blank")
@@ -73,7 +72,6 @@ class LabAnnotation(StrictModel):
     @classmethod
     def normalise_text(cls, value: str) -> str:
         """Trim annotation text and reject whitespace-only notes."""
-
         value = value.strip()
         if not value:
             raise ValueError("annotation text cannot be blank")
@@ -92,7 +90,6 @@ class LabExplorationContent(StrictModel):
     @classmethod
     def normalise_title(cls, value: str) -> str:
         """Trim the title and reject whitespace-only labels."""
-
         value = value.strip()
         if not value:
             raise ValueError("title cannot be blank")
@@ -101,7 +98,6 @@ class LabExplorationContent(StrictModel):
     @model_validator(mode="after")
     def enforce_lab_resource_budget(self) -> Self:
         """Apply the Lab-specific point and render ceilings."""
-
         point_count = len(self.sonification_request.dataset.points)
         if point_count > LAB_MAX_POINTS:
             raise ValueError(f"Lab datasets may contain at most {LAB_MAX_POINTS} points")

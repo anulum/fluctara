@@ -72,9 +72,10 @@ class ORMClinicalCoreCompatStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        db : Session or None, optional
+        db : Session | None
             SQLAlchemy session for persistent records. Omitting it keeps
             records in memory for the lifetime of this store instance.
+            Optional.
         """
         self._init_persistent(db)
 

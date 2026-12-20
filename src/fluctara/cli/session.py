@@ -25,7 +25,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
     Parameters
     ----------
-    sub:
+    sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The top-level command's subparsers.
     """
     gen = sub.add_parser("generate", help="Generate an audio session")
@@ -59,7 +59,7 @@ def handle_generate(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``generate`` arguments.
 
     Returns
@@ -125,7 +125,7 @@ def handle_calibrate(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``calibrate`` arguments.
 
     Returns

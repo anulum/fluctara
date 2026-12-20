@@ -120,7 +120,6 @@ class _Component(FrozenModel):
     @classmethod
     def utc_measurement(cls, value: datetime) -> datetime:
         """Normalise the measurement instant to UTC and refuse a naive one."""
-
         return utc_instant(value, "calibration measurement times require a UTC offset")
 
 
@@ -158,7 +157,6 @@ class HearingComponent(_Component):
     @model_validator(mode="after")
     def unique_tones(self) -> Self:
         """Allow one threshold per ear and frequency."""
-
         keys = [(row.ear, row.frequency_hz) for row in self.thresholds]
         if len(set(keys)) != len(keys):
             raise ValueError("hearing thresholds repeat an ear and frequency")
@@ -227,7 +225,6 @@ class AudioLoopbackComponent(_Component):
     @model_validator(mode="after")
     def verify_conservative_upper_bound(self) -> Self:
         """Enforce strict consistency between measured loopback metrics and the timing report."""
-
         if not self.output_device_label.strip():
             raise ValueError("audio loopback output_device_label must be non-empty")
         if self.max_round_trip_latency_ms + 1e-9 < self.round_trip_latency_ms:
@@ -317,7 +314,6 @@ class CalibrationComponents(FrozenModel):
 
     def server_only(self) -> dict[str, BaseModel]:
         """Return the components whose provenance only the server may write."""
-
         found: dict[str, BaseModel] = {}
         if self.iaf is not None and self.iaf.provenance.value in SERVER_ONLY_PROVENANCE:
             found["iaf"] = self.iaf
@@ -357,7 +353,6 @@ class CalibrationPassport(FrozenModel):
     @classmethod
     def utc_record(cls, value: datetime) -> datetime:
         """Normalise the recording instant to UTC."""
-
         return utc_instant(value, "passport recording time requires a UTC offset")
 
 
@@ -372,7 +367,7 @@ def measured_anchors(components: CalibrationComponents) -> bool:
 
     Parameters
     ----------
-    components:
+    components : CalibrationComponents
         The components of one passport revision.
 
     Returns
@@ -381,7 +376,6 @@ def measured_anchors(components: CalibrationComponents) -> bool:
         ``True`` only when the alpha frequency is ``measured_eeg`` and the resonance
         rate is ``measured_hrv_sweep``.
     """
-
     return (
         components.iaf is not None
         and components.iaf.provenance is IafProvenance.MEASURED_EEG

@@ -151,7 +151,7 @@ async def list_sessions(
     limit: ListLimit = 20,
     user_id: str = Depends(get_current_user_id),
 ) -> Any:
-    """The caller's own most recent sessions, newest first."""
+    """Return the caller's own most recent sessions, newest first."""
     s = get_store()
     return [s.to_dict(sess) for sess in s.list_recent_for_user(user_id, limit)]
 
@@ -173,9 +173,12 @@ def update_session(
     user_id: str = Depends(get_current_user_id),
     db: DBSession = Depends(get_db),
 ) -> Any:
-    """Update a session's progress/score. When a final ``evs_avg`` arrives, the
-    outcome is fed once into the recommender, optimiser and predictor. Only the
-    owner may update a session."""
+    """Update session progress and score.
+
+    Update a session's progress/score. When a final ``evs_avg`` arrives, the outcome
+    is fed once into the recommender, optimiser and predictor. Only the owner may
+    update a session.
+    """
     s = get_store()
     scored = any(value is not None for value in (body.evs_avg, body.evs_peak, body.evs_grade))
     with s.score_transaction() if scored else nullcontext():

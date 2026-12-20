@@ -94,7 +94,6 @@ class DeliverySlice:
     @property
     def length(self) -> int:
         """Return the inclusive interval length."""
-
         return self.end - self.start + 1
 
 
@@ -117,6 +116,19 @@ class CommerceDelivery:
 
         ``now`` replaces the UTC clock in tests.
 
+        Parameters
+        ----------
+        db : Session
+            Database session used for persistence.
+        store : CommerceStore
+            Persistence service for the account's records.
+        token_key : bytes
+            Key used to sign or verify access tokens.
+        asset_root : Path | None
+            Root directory of purchased assets.
+        now : Callable[[], datetime] | None
+            Clock or reference time for the operation.
+
         Raises
         ------
         ValueError
@@ -134,7 +146,6 @@ class CommerceDelivery:
         self, merchant_id: str, user_id: str, entitlement_id: str
     ) -> tuple[AssetPassport, ...]:
         """List immutable passports available to one active account entitlement."""
-
         entitlement = self._entitlement(merchant_id, user_id, entitlement_id)
         rows = (
             self._db.query(ProgrammeAssetRecord)
@@ -155,7 +166,6 @@ class CommerceDelivery:
         request: DeliveryTicketCreate,
     ) -> DeliveryTicketIssued:
         """Issue or replay one short-lived ticket after consuming a bounded grant."""
-
         identity = hashlib.sha256(
             (
                 f"{merchant_id}\0{user_id}\0{request.entitlement_id}\0"
@@ -252,7 +262,6 @@ class CommerceDelivery:
         range_header: str | None,
     ) -> DeliverySlice:
         """Validate and reserve one authenticated byte-range request."""
-
         with self._lock(delivery_id):
             row = self._ticket_row(merchant_id, delivery_id)
             if (
@@ -314,7 +323,6 @@ class CommerceDelivery:
 
     def iter_bytes(self, delivery: DeliverySlice) -> Iterator[bytes]:
         """Yield one reserved range and record it only after all bytes were read."""
-
         remaining = delivery.length
         with delivery.path.open("rb") as handle:
             handle.seek(delivery.start)
@@ -333,7 +341,6 @@ class CommerceDelivery:
 
     def purchase_export(self, merchant_id: str, user_id: str) -> PurchaseExportEnvelope:
         """Return provider-independent order history and immutable asset passports."""
-
         orders = self._store.list_orders(merchant_id, user_id)
         passports: dict[str, AssetPassport] = {}
         for view in orders:

@@ -108,7 +108,7 @@ def _require_login(user_id: str) -> None:
 
 
 def _public_protocol(protocol: dict[str, Any]) -> dict[str, Any]:
-    """A shared-protocol view with the owning account id stripped."""
+    """Return a shared-protocol view with the owning account id stripped."""
     return {k: v for k, v in protocol.items() if k not in _PRIVATE_PROTOCOL_FIELDS}
 
 

@@ -153,6 +153,7 @@ class GammaCompatibilityService:
     """Thread-safe per-account 40 Hz gamma stimulation compatibility service."""
 
     def __init__(self) -> None:
+        """Prepare isolated account state for gamma stimulation sessions."""
         self._lock = RLock()
         self._engine = ClinicalProtocolGenerator()
         self._active_session: GammaSessionRecord | None = None

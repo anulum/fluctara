@@ -61,7 +61,7 @@ def _pattern(
     related: tuple[str, ...] = (),
     corrections: tuple[str, ...] = (),
 ) -> Entry:
-    """A sacred geometry entry whose summary states the figure mathematically."""
+    """Return a sacred geometry entry whose summary states the figure mathematically."""
     return Entry(
         topic=Topic.SACRED_GEOMETRY,
         key=key,

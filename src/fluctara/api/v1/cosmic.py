@@ -166,7 +166,7 @@ def get_bodies() -> Any:
 
 @router.get("/bodies/{name}")
 def get_body(name: str) -> Any:
-    """A single lean-catalogue body by key; an ``error`` field if the key is unknown."""
+    """Return a single lean-catalogue body by key; an ``error`` field if the key is unknown."""
     body = _lazy_geo().get_body(name)
     if body is None:
         return {"error": f"Unknown body: {name}"}
@@ -291,7 +291,7 @@ def transits(req: TransitRequest) -> Any:
 
 @router.get("/positions")
 def current_positions() -> Any:
-    """Current ecliptic longitudes of the planets at the present instant."""
+    """Return current ecliptic longitudes of the planets at the present instant."""
     return {"positions": _lazy_astro().current_positions()}
 
 
@@ -310,7 +310,7 @@ def fixed_star_conjunctions(
 
 @router.get("/catalogue/bodies")
 def catalogue_bodies(body_type: str | None = None, scale: str | None = None) -> Any:
-    """Extended catalogue bodies, optionally filtered by type and/or scale.
+    """Return extended catalogue bodies, optionally filtered by type and/or scale.
 
     Ecliptic longitudes are computed from each body's J2000 equatorial
     coordinates, unlike the static ``/api/v3/cosmic`` compatibility surface.
@@ -338,7 +338,7 @@ def catalogue_bodies(body_type: str | None = None, scale: str | None = None) -> 
 
 @router.get("/catalogue/body/{key}")
 def catalogue_body(key: str) -> Any:
-    """A single extended-catalogue body with its computed ecliptic position."""
+    """Return a single extended-catalogue body with its computed ecliptic position."""
     body = _lazy_catalogue().get_body(key)
     if body is None:
         raise HTTPException(404, f"Unknown cosmic body: {key}")
@@ -385,7 +385,6 @@ def catalogue_provenance_record(record_id: str) -> Any:
 @router.get("/sonification/schema")
 def sonification_schema() -> dict[str, Any]:
     """Return discoverable data-to-sonification request and IR schemas."""
-
     return sonification_schema_bundle()
 
 
@@ -395,7 +394,6 @@ def compile_sonification_audition(
     user_id: UserId,
 ) -> Response:
     """Return a bounded quality-gated audition package without physical output."""
-
     del user_id
     from fluctara.api.v1.audio import ENGINE_UNAVAILABLE
     from fluctara.audio.quality import AudioQualityViolation
@@ -444,5 +442,5 @@ def catalogue_statistics() -> Any:
 
 @router.get("/catalogue/galactic-position")
 def catalogue_galactic_position() -> Any:
-    """The Sun's approximate position within the galaxy."""
+    """Return the Sun's approximate position within the galaxy."""
     return _lazy_catalogue().galactic_position()

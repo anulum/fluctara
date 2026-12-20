@@ -113,6 +113,7 @@ class EnterpriseSuite:
     """In-memory enterprise suite: organizations, providers, telehealth, EHR, HIPAA."""
 
     def __init__(self) -> None:
+        """Initialise organisation, provider and telehealth state."""
         self._orgs: dict[str, Organization] = {}
         self._providers: dict[str, Provider] = {}
         self._sessions: dict[str, TelehealthSession] = {}

@@ -184,7 +184,7 @@ _GEMINGA_PERIOD_MS = 237.0994
 
 
 def lean_bodies() -> dict[str, CosmicBody]:
-    """The lean body list with catalogue positions, magnitudes and distances."""
+    """Return the lean body list with catalogue positions, magnitudes and distances."""
     # The catalogue imports this module for its coordinate types, so it is read at call time.
     from fluctara.cosmic.catalogue import ALL_BODIES
 
@@ -253,7 +253,7 @@ class CosmicGeometry:
         return self._bodies.get(name)
 
     def get_all_bodies(self) -> dict[str, CosmicBody]:
-        """A copy of the lean body list."""
+        """Return a copy of the lean body list."""
         return dict(self._bodies)
 
     def get_alignments(self, ecliptic_longitude: float, orb: float = 2.0) -> list[dict[str, Any]]:
@@ -320,7 +320,7 @@ class CosmicGeometry:
         return sorted(freqs)
 
     def galactic_position(self) -> dict[str, Any]:
-        """The Sun's approximate place in the galaxy (summary values)."""
+        """Return the Sun's approximate place in the galaxy (summary values)."""
         return {
             "distance_from_center_ly": 26000,
             "arm": "Orion-Cygnus",

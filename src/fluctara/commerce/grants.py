@@ -47,7 +47,6 @@ class CommerceGrantStore(CommercePersistence):
         request: EntitlementRevoke,
     ) -> OrderView:
         """Revoke one-time access and its grants without touching subscriptions."""
-
         action = f"entitlement.revoke:{entitlement_id}"
         replay = self._replay(merchant_id, request.idempotency_key, action, request, OrderView)
         if replay is not None:
@@ -66,7 +65,6 @@ class CommerceGrantStore(CommercePersistence):
         request: EntitlementRevoke,
     ) -> OrderView:
         """Execute one serialised entitlement revocation."""
-
         action = f"entitlement.revoke:{entitlement_id}"
         replay = self._replay(merchant_id, request.idempotency_key, action, request, OrderView)
         if replay is not None:
@@ -112,7 +110,6 @@ class CommerceGrantStore(CommercePersistence):
         request: DownloadGrantCreate,
     ) -> DownloadGrantIssued:
         """Issue a deterministic bearer secret for an exact active asset set."""
-
         action = f"download-grant.create:{request.entitlement_id}"
         replay_input = {"user_id": user_id, "request": request}
         replay = self._replay(
@@ -138,7 +135,6 @@ class CommerceGrantStore(CommercePersistence):
         request: DownloadGrantCreate,
     ) -> DownloadGrantIssued:
         """Execute one serialised grant issuance."""
-
         action = f"download-grant.create:{request.entitlement_id}"
         replay_input = {"user_id": user_id, "request": request}
         secret = self._token("download-grant", merchant_id, request.idempotency_key)
@@ -208,7 +204,6 @@ class CommerceGrantStore(CommercePersistence):
         request: DownloadGrantRedeem,
     ) -> DownloadGrantRedemption:
         """Consume one allowed use and return identities, never asset bytes or URLs."""
-
         action = "download-grant.redeem"
         replay_input = {"user_id": user_id, "request": request}
         replay = self._replay(
@@ -232,7 +227,6 @@ class CommerceGrantStore(CommercePersistence):
         request: DownloadGrantRedeem,
     ) -> DownloadGrantRedemption:
         """Execute one serialised grant redemption."""
-
         action = "download-grant.redeem"
         replay_input = {"user_id": user_id, "request": request}
         replay = self._replay(

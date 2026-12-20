@@ -17,17 +17,22 @@ class ExperienceDeadlineExceeded(RuntimeError):
 
 
 class ExperienceLifetime:
-    """Own one finite processing interval and a thread-safe irrevocable cancellation.
-
-    Parameters
-    ----------
-    seconds : float
-        Positive finite elapsed-time allowance. HTTP/export callers pass the
-        original validated operator job budget, without renewing it between reads.
-    """
+    """Own one finite processing interval and a thread-safe irrevocable cancellation."""
 
     def __init__(self, seconds: float) -> None:
-        """Start the actual monotonic interval, refusing absent or unlimited allowances."""
+        """Start the actual monotonic interval, refusing absent or unlimited allowances.
+
+        Parameters
+        ----------
+        seconds : float
+            Positive finite elapsed-time allowance. HTTP/export callers pass the
+            original validated operator job budget, without renewing it between reads.
+
+        Raises
+        ------
+        ValueError
+            The processing budget is not finite and positive.
+        """
         if not math.isfinite(seconds) or seconds <= 0:
             raise ValueError("Experience processing requires a finite positive budget")
         self._deadline = time.monotonic() + seconds

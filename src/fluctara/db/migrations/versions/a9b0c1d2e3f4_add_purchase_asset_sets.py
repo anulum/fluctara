@@ -20,7 +20,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Backfill singular purchases, then make the normalized set authoritative."""
-
     op.create_table(
         "commerce_purchase_assets",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -58,7 +57,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Restore one deterministic member per legacy purchase before dropping the set."""
-
     with op.batch_alter_table("commerce_purchase_access") as batch:
         batch.add_column(sa.Column("asset_id", sa.String(length=128), nullable=True))
         batch.add_column(sa.Column("asset_sha256", sa.String(length=64), nullable=True))

@@ -27,7 +27,6 @@ class EdgeCodecError(ValueError):
 
 def require_edge_key(key: bytes) -> bytes:
     """Return one valid AES-256 key or fail closed."""
-
     if len(key) != 32:
         raise EdgeCodecError("edge encryption key must contain exactly 32 bytes")
     return key
@@ -35,7 +34,6 @@ def require_edge_key(key: bytes) -> bytes:
 
 def canonical_json(value: Any) -> bytes:
     """Serialize a JSON-compatible value into canonical UTF-8 bytes."""
-
     try:
         encoded = json.dumps(
             value,
@@ -53,13 +51,11 @@ def canonical_json(value: Any) -> bytes:
 
 def sha256_hex(value: bytes) -> str:
     """Return a lowercase SHA-256 digest without a prefix."""
-
     return hashlib.sha256(value).hexdigest()
 
 
 def seal_json(key: bytes, aad: bytes, value: Any) -> tuple[bytes, bytes, str]:
     """Encrypt one bounded canonical JSON payload with random-nonce AES-GCM."""
-
     plaintext = canonical_json(value)
     nonce = os.urandom(_NONCE_BYTES)
     ciphertext = AESGCM(require_edge_key(key)).encrypt(nonce, plaintext, aad)
@@ -68,7 +64,6 @@ def seal_json(key: bytes, aad: bytes, value: Any) -> tuple[bytes, bytes, str]:
 
 def open_json(key: bytes, aad: bytes, nonce: bytes, ciphertext: bytes) -> Any:
     """Authenticate and decode one encrypted edge payload."""
-
     if len(nonce) != _NONCE_BYTES or not ciphertext:
         raise EdgeCodecError("edge ciphertext envelope is invalid")
     try:

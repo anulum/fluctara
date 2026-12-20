@@ -161,5 +161,5 @@ def list_sessions(
     user_id: str = Depends(get_current_user_id),
     suite: ExpansionSuite = Depends(_suite),
 ) -> Any:
-    """The caller's expansion sessions, up to ``limit`` (1–200)."""
+    """Return the caller's expansion sessions, up to ``limit`` (1–200)."""
     return {"sessions": suite.list_sessions(limit, user_id=user_id)}

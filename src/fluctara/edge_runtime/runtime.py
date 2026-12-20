@@ -63,6 +63,7 @@ class EdgeRuntime:
         *,
         regulation_session: RegulationSession | None = None,
     ) -> None:
+        """Bind the local runtime to the store and trusted package keys."""
         if not trusted_package_keys:
             raise EdgeRuntimeError("at least one trusted package key must be pinned")
         self.store = store
@@ -79,7 +80,6 @@ class EdgeRuntime:
         now: datetime | None = None,
     ) -> bool:
         """Authenticate and install a fresh monotonic protocol package."""
-
         try:
             instant = runtime_time(now)
         except ValueError as exc:
@@ -116,7 +116,6 @@ class EdgeRuntime:
 
     def compile(self, request: ProtocolCompilationRequest) -> ProtocolCompilationResult:
         """Compile through the same constraint engine used by the server."""
-
         update = self._current_update(request.compile_at)
         if request.package.package_sha256 != update.package.package_sha256:
             raise EdgeRuntimeError("compilation request does not use the installed package")
@@ -140,7 +139,6 @@ class EdgeRuntime:
 
     def observe(self, reading: BiometricReading) -> RegulationDecision:
         """Process one derived reading and persist only its derived decision."""
-
         self._require_runnable()
         decision = self._session.observe(reading)
         return self._record_decision(decision)
@@ -151,7 +149,6 @@ class EdgeRuntime:
         sample_rate: float,
     ) -> RegulationDecision:
         """Condition bounded transient samples without retaining source values."""
-
         self._require_runnable()
         if not 1 <= len(channels) <= MAX_SIGNAL_CHANNELS:
             raise EdgeRuntimeError("signal channel count is outside the edge bound")
@@ -165,12 +162,10 @@ class EdgeRuntime:
 
     def enter_offline(self, reason: str = "transport_offline") -> EdgeRuntimeStatus:
         """Stop active local output when transport or authority is unavailable."""
-
         return self.stop(reason)
 
     def stop(self, reason: str) -> EdgeRuntimeStatus:
         """Clear runnable state and record an encrypted, bounded stop reason."""
-
         if not reason or len(reason) > 128:
             raise EdgeRuntimeError("stop reason must contain between 1 and 128 characters")
         self._compiled = None
@@ -181,7 +176,6 @@ class EdgeRuntime:
 
     def restart_safe(self) -> EdgeRuntimeStatus:
         """Reopen only verified custody and require a fresh compilation."""
-
         self.store.verify_integrity()
         self._compiled = None
         self._session.reset()
@@ -195,7 +189,6 @@ class EdgeRuntime:
         now: datetime | None = None,
     ) -> EdgeSyncBatch:
         """Project only fields explicitly allowed for one current purpose."""
-
         try:
             instant = runtime_time(now)
         except ValueError as exc:
@@ -237,7 +230,6 @@ class EdgeRuntime:
         acknowledgement: EdgeSyncAcknowledgement,
     ) -> EdgeRuntimeStatus:
         """Apply an authentic acknowledgement only to its exact local batch."""
-
         expected_ids = {item.header.event_id for item in batch.items}
         if (
             acknowledgement.batch_sha256 != batch.batch_sha256
@@ -252,7 +244,6 @@ class EdgeRuntime:
 
     def delete_acknowledged_payloads(self, event_ids: Sequence[str]) -> str:
         """Redact acknowledged ciphertext and retain a value-free deletion receipt."""
-
         ordered_ids = tuple(sorted(event_ids))
         receipt = sha256_hex(canonical_json({"deleted_event_ids": ordered_ids}))
         try:
@@ -263,7 +254,6 @@ class EdgeRuntime:
 
     def status(self) -> EdgeRuntimeStatus:
         """Return value-free local state and queue counters."""
-
         pending, acknowledged, deleted, head = self.store.counts()
         update = self.store.current_package()
         return EdgeRuntimeStatus(

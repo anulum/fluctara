@@ -55,10 +55,14 @@ class EvsAccount:
 def _new_account() -> EvsAccount:
     """Build a scorer for an account seen for the first time.
 
-    Raises
-    ------
-    RuntimeError
-        If the compiled Rust extension is not installed.
+    Returns
+    -------
+    EvsAccount
+        Fresh account state with an independent scorer.
+
+    Notes
+    -----
+    ``RuntimeError`` — If the compiled Rust extension is not installed.
     """
     return EvsAccount(EVSScorer())
 

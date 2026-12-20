@@ -67,15 +67,15 @@ class CapabilityDecision:
     ----------
     capability : str
         Canonical descriptive identifier, or the unrecognised requested value.
-    effect : str
+    effect : Literal['allow', 'deny', 'unavailable']
         Allow, deny or unavailable in the stated scope.
     reason : str
         Stable machine-readable explanation.
-    scope : str
+    scope : Literal['catalogue', 'operation', 'unknown']
         Catalogue eligibility or a registered operation's commercial boundary.
-    minimum_tier : str or None
+    minimum_tier : str | None
         Existing catalogue threshold, absent for non-catalogue decisions.
-    requirements : tuple of str
+    requirements : tuple[str, ...]
         Independent checks still required at the actual operation entry point.
     """
 
@@ -94,7 +94,7 @@ def decide_capability(capability: str, tier: Tier | None) -> CapabilityDecision:
     ----------
     capability : str
         Exact canonical ID or an explicitly registered legacy catalogue alias.
-    tier : Tier or None
+    tier : Tier | None
         Verified caller membership; None represents unresolved membership.
 
     Returns

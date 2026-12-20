@@ -26,17 +26,17 @@ def project_for_experience_bundle(
 
     Parameters
     ----------
-    content : StudioProjectContent or StudioTimelineContent
+    content : StudioDocument
         Validated original project. Generator settings must already match the
         effective current renderer defaults; unknown parameters are refused.
-    projection : {'private', 'teaching'}
+    projection : BundleProjection
         Private retains project text and metadata-only source references.
         Teaching replaces the title, scene/marker identifiers and labels. Linked
         sources refuse teaching projection rather than silently losing provenance.
 
     Returns
     -------
-    PortableStudioProject or PortableStudioTimeline
+    PortableStudioDocument
         Canonical project envelope. The input is unchanged; numeric render
         settings, frame intervals, gain automation and scene order are preserved.
         Integrity does not grant source rights or establish PCM equality.

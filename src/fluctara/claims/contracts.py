@@ -124,7 +124,6 @@ class ClaimSubmission(StrictModel):
     @classmethod
     def normalize_statement(cls, value: str) -> str:
         """Reject hidden leading or trailing whitespace."""
-
         if value != value.strip():
             raise ValueError("statement must be normalized")
         return value
@@ -133,13 +132,11 @@ class ClaimSubmission(StrictModel):
     @classmethod
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
-
         return utc_instant(value, "expires_at must include a UTC offset")
 
     @model_validator(mode="after")
     def stable_evidence(self) -> Self:
         """Require deterministic unique Evidence Graph references."""
-
         keys = tuple((item.graph_id, item.graph_revision) for item in self.evidence)
         if keys != tuple(sorted(set(keys))):
             raise ValueError("evidence references must be unique and ascending")
@@ -160,7 +157,6 @@ class ClaimPromotion(StrictModel):
     @classmethod
     def normalize_reason(cls, value: str) -> str:
         """Reject ambiguous whitespace-only review reasons."""
-
         if value != value.strip():
             raise ValueError("reason must be normalized")
         return value
@@ -169,7 +165,6 @@ class ClaimPromotion(StrictModel):
     @classmethod
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
-
         return utc_instant(value, "expires_at must include a UTC offset")
 
 
@@ -187,7 +182,6 @@ class ClaimCorrection(StrictModel):
     @classmethod
     def normalize_text(cls, value: str) -> str:
         """Require normalized correction text."""
-
         if value != value.strip():
             raise ValueError("correction text must be normalized")
         return value
@@ -196,7 +190,6 @@ class ClaimCorrection(StrictModel):
     @classmethod
     def normalize_expiry(cls, value: datetime) -> datetime:
         """Require and normalize an aware expiry."""
-
         return utc_instant(value, "expires_at must include a UTC offset")
 
 
@@ -210,7 +203,6 @@ class ClaimRevocation(StrictModel):
     @classmethod
     def normalize_reason(cls, value: str) -> str:
         """Require normalized revocation text."""
-
         if value != value.strip():
             raise ValueError("reason must be normalized")
         return value
@@ -247,13 +239,11 @@ class ClaimLifecycleRevision(StrictModel):
     @classmethod
     def normalize_time(cls, value: datetime) -> datetime:
         """Require canonical aware timestamps."""
-
         return utc_instant(value, "claim timestamps must include a UTC offset")
 
     @model_validator(mode="after")
     def validate_lineage_and_actor(self) -> Self:
         """Bind first/replacement lineage and promotion reviewer fields."""
-
         if (self.revision == 1) != (self.previous_record_sha256 is None):
             raise ValueError("claim revision lineage is inconsistent")
         reviewer_fields = self.reviewer_id is not None or self.reviewer_kind is not None
@@ -272,7 +262,6 @@ class ClaimLifecycleRevision(StrictModel):
     @property
     def expired(self) -> bool:
         """Return whether the claim is expired at the current UTC time."""
-
         return self.expires_at <= datetime.now(UTC)
 
 
@@ -312,7 +301,6 @@ class ClaimEvidenceDisclosurePage(StrictModel):
 
 def claim_record_digest(body: dict[str, Any]) -> str:
     """Return the SHA-256 digest of a canonical revision body."""
-
     payload = json.dumps(
         body,
         sort_keys=True,

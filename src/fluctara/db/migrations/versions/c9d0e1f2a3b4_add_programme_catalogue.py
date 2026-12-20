@@ -24,7 +24,6 @@ depends_on = None
 
 def upgrade() -> None:
     """Create normalized programme catalogue and replay tables."""
-
     op.create_table(
         "programmes",
         sa.Column("row_id", sa.Integer(), autoincrement=True, nullable=False),
@@ -230,7 +229,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove only programme catalogue tables."""
-
     for table in (
         "programme_idempotency",
         "programme_audit_events",

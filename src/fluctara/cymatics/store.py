@@ -26,19 +26,24 @@ class CymaticsWorkspaceUnavailable(Exception):
 
 
 class CymaticsWorkspaceStore(PersistentEngineMixin):
-    """One account preference row, covered by generic export and erasure.
-
-    Parameters
-    ----------
-    db : Session
-        Existing actual SQL session; no alternate database or memory success.
-    """
+    """One account preference row, covered by generic export and erasure."""
 
     _engine_name = "cymatics_workspace"
     _seal_at_rest = True
 
     def __init__(self, db: Session) -> None:
-        """Bind the authoritative SQL session before any preference operation."""
+        """Bind the authoritative SQL session before any preference operation.
+
+        Parameters
+        ----------
+        db : Session
+            Existing actual SQL session; no alternate database or memory success.
+
+        Raises
+        ------
+        CymaticsWorkspaceUnavailable
+            The cymatics workspace cannot be opened.
+        """
         if not isinstance(db, Session):
             raise CymaticsWorkspaceUnavailable
         self._session = db
@@ -54,7 +59,7 @@ class CymaticsWorkspaceStore(PersistentEngineMixin):
 
         Returns
         -------
-        CymaticsWorkspacePreferences or None
+        CymaticsWorkspacePreferences | None
             Admitted controls, or None only when this account has no row.
 
         Raises

@@ -225,18 +225,17 @@ class SessionStore:
 
         Parameters
         ----------
-        protocol_id:
+        protocol_id : str | None
             Identifier of the protocol/preset that produced the session.
-        state:
+        state : dict[str, Any] | None
             Opaque session state stored as JSON.
-        user_id:
+        user_id : str | None
             Owning account, or ``None`` for an unattributed session.
 
         Returns
         -------
         Session
             The freshly inserted session, read back under the same lock.
-
         """
         now = datetime.now(UTC).isoformat()
         sid = uuid.uuid4().hex[:16]
@@ -259,14 +258,13 @@ class SessionStore:
 
         Parameters
         ----------
-        session_id:
+        session_id : str
             Session whose recording samples are averaged.
 
         Returns
         -------
         dict[str, float]
             Channel name → mean over non-null samples; empty when no samples.
-
         """
         with self._locked() as conn:
             row = conn.execute(
@@ -304,16 +302,15 @@ class SessionStore:
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Owning account whose sessions are listed.
-        limit:
+        limit : int
             Maximum number of rows to return.
 
         Returns
         -------
         list[Session]
             Owner-scoped sessions, most recent first.
-
         """
         with self._locked() as conn:
             rows = conn.execute(
@@ -414,11 +411,17 @@ class SessionStore:
     ) -> int:
         """Append multiple telemetry samples in a single transaction.
 
+        Parameters
+        ----------
+        session_id : str
+            Session to which the operation belongs.
+        samples : list[RecordingSample]
+            Recording samples to append together.
+
         Returns
         -------
         int
             The number of samples inserted.
-
         """
         rows = [_recording_row(session_id, s) for s in samples]
         with self._locked() as conn:

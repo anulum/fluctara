@@ -56,7 +56,6 @@ def compile_protocol_package(
     ``AdaptationRule``. Structural resources and safety constraints come from
     the authenticated package and remain unchanged.
     """
-
     _validate_qualification(request)
     _validate_capability(request)
     inputs_sha256 = _digest(

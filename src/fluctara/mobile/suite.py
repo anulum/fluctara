@@ -63,6 +63,7 @@ class MobileError(ValueError):
     """Authored refusal raised by :class:`MobileSuite` with caller-safe text."""
 
     def __init__(self, detail: str) -> None:
+        """Retain the caller-safe explanation for a rejected mobile operation."""
         super().__init__(detail)
         self.detail = detail
 
@@ -162,6 +163,7 @@ class MobileSuite(PersistentEngineMixin):
     _engine_name = "mobile"
 
     def __init__(self, db: Session | None = None) -> None:
+        """Select the database session for device registration and offline sync."""
         self._init_persistent(db)
 
     def register_device(

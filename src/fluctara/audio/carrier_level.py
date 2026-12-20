@@ -51,7 +51,7 @@ def carrier_level_dbfs(stream: PcmWavStream) -> float | None:
 
     Returns
     -------
-    float or None
+    float | None
         Level in dBFS, or ``None`` when every channel is silent throughout the measured span.
     """
     window = max(1, round(WINDOW_SECONDS * stream.sample_rate))

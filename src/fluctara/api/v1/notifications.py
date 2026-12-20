@@ -173,7 +173,7 @@ def list_notifications(
     status: str | None = None,
     engine: ORMNotificationStore = Depends(_engine),
 ) -> Any:
-    """The caller's notifications, newest first, optionally of one ``status``; ``limit`` 1–200."""
+    """List notifications newest first, optionally by ``status``, with ``limit`` from 1 to 200."""
     return {"notifications": engine.list_for_user(user_id, limit, status)}
 
 

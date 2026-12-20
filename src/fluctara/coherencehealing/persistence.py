@@ -117,7 +117,7 @@ class LazarusSessionStore(PersistentEngineMixin):
         self._store("session", owner, self._encode(session, phases), user_id=owner)
 
     def load(self, owner: str) -> tuple[HealingSession, list[float]] | None:
-        """The owner's persisted session and phase vector, or ``None`` if none."""
+        """Return the owner's persisted session and phase vector, or ``None`` if none."""
         data = self._load_owned("session", owner, owner)
         if data is None:
             return None

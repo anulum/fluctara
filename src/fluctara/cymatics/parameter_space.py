@@ -56,7 +56,6 @@ class FigureParameterSpace:
 
 def parameter_points(space: FigureParameterSpace) -> Iterator[ParameterPoint]:
     """Yield every Cartesian point in a figure's declared parameter space."""
-
     if not space.axes:
         yield {}
         return

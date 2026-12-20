@@ -169,10 +169,23 @@ def score_session(
 ) -> EffectivenessScore:
     """Score one session from a baseline and its measurements.
 
-    Raises
-    ------
-    ValueError
-        If any baseline or measurement value is not finite.
+    Parameters
+    ----------
+    baseline : BiometricBaseline
+        Reference measurements for scoring the session.
+    measurements : SessionMeasurements
+        Session observations evaluated against the baseline.
+    goal : str | None
+        Session objective used to select or evaluate a protocol.
+
+    Returns
+    -------
+    EffectivenessScore
+        Effectiveness relative to the baseline for this goal.
+
+    Notes
+    -----
+    ``ValueError`` — If any baseline or measurement value is not finite.
     """
     _require_finite("baseline", baseline)
     _require_finite("measurements", measurements)

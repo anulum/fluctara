@@ -36,11 +36,11 @@ class SecurityNoticeDrainReport:
 
     Attributes
     ----------
-    sent:
+    sent : int
         Notices idempotently enqueued into the mail outbox and marked ``sent``.
-    retried:
+    retried : int
         Notices that hit a transient mail-store failure and stay ``pending``.
-    dead_lettered:
+    dead_lettered : int
         Notices retired to ``dead_letter`` after exhausting bounded retries or
         when the owning account or event type is no longer dispatchable.
     """
@@ -63,12 +63,12 @@ def drain_auth_security_notice_outbox(
 
     Parameters
     ----------
-    user_id:
+    user_id : str | None
         Optional account identifier to restrict draining to one user during
         opportunistic authenticated-route checks. ``None`` drains all pending rows.
-    limit:
+    limit : int
         Maximum pending rows inspected in one pass.
-    max_attempts:
+    max_attempts : int
         Bounded maximum attempts before retiring a failing row to ``dead_letter``.
 
     Returns

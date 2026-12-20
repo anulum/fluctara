@@ -26,7 +26,8 @@ inherently owner-scoped. The trend analyser, predictive model, risk assessor,
 recommender and insight generator are stateless and hold no per-user data.
 
 Rust path: py_risk_score (weighted dot product, clamped 0–1),
-py_risk_level (score → Low/Moderate/High/Critical classification)."""
+py_risk_level (score → Low/Moderate/High/Critical classification).
+"""
 
 from __future__ import annotations
 
@@ -166,10 +167,19 @@ def _normalize_timestamp(value: datetime | str | None) -> str:
 
     A string is parsed as ISO-8601; a value without a zone is taken as UTC.
 
-    Raises
-    ------
-    ValueError
-        If a string is not ISO-8601.
+    Parameters
+    ----------
+    value : datetime | str | None
+        Input value to validate or record.
+
+    Returns
+    -------
+    str
+        Timestamp in the canonical storage format.
+
+    Notes
+    -----
+    ``ValueError`` — If a string is not ISO-8601.
     """
     if value is None:
         return datetime.now(UTC).isoformat()
@@ -324,10 +334,26 @@ class PredictiveModel:
     ) -> list[PredictionResult]:
         """Score each type from ``features`` (5 for a missing feature).
 
+        Parameters
+        ----------
+        prediction_types : list[str]
+            Targets to estimate from the same measurements.
+        features : dict[str, float]
+            Named measurements used as predictors.
+
+        Returns
+        -------
+        list[PredictionResult]
+            Estimates for the requested prediction targets.
+
         Raises
         ------
-        KeyError
-            If a type has no weights.
+        UnknownScoreTypeError
+            The requested prediction type is unknown.
+
+        Notes
+        -----
+        ``KeyError`` — If a type has no weights.
         """
         results = []
         for ptype in prediction_types:
@@ -412,12 +438,28 @@ class RiskAssessor:
     def assess_risk(self, risk_type: str, indicators: dict[str, float]) -> RiskAssessment:
         """Score ``risk_type`` from ``indicators`` (0-10 each; missing ones do not count).
 
+        Parameters
+        ----------
+        risk_type : str
+            Risk category to evaluate.
+        indicators : dict[str, float]
+            Named measurements used to estimate risk.
+
+        Returns
+        -------
+        RiskAssessment
+            Risk estimate derived from the supplied indicators.
+
         Raises
         ------
         CrisisRiskNotScoredError
             For crisis risk, which is never scored.
-        KeyError
-            For an unknown risk type.
+        UnknownScoreTypeError
+            The requested risk type is unknown.
+
+        Notes
+        -----
+        ``KeyError`` — For an unknown risk type.
         """
         if risk_type == CRISIS_RISK_TYPE:
             raise CrisisRiskNotScoredError(risk_type)

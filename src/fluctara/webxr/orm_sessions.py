@@ -32,6 +32,7 @@ class ORMXRSessionStore(PersistentEngineMixin):
     _seal_at_rest = True
 
     def __init__(self, db: Session | None = None):
+        """Select the database session backing the WebXR routes."""
         self._init_persistent(db)
 
     # --- Sessions (owner-scoped) ---
@@ -49,7 +50,7 @@ class ORMXRSessionStore(PersistentEngineMixin):
 
         Returns
         -------
-        dict
+        dict[str, Any]
             ``{"session_id", "session_type", "status", "audio_sources"}``.
         """
         sid = uuid.uuid4().hex[:12]

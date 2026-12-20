@@ -71,6 +71,18 @@ class SleepRecordConflict(ValueError):
 def validate_stage(stage: str, duration_min: float = 0.0) -> SleepStage:
     """Validate an accepted label and finite 0–1440 reported minutes.
 
+    Parameters
+    ----------
+    stage : str
+        Protocol stage to validate.
+    duration_min : float
+        Stage length in minutes.
+
+    Returns
+    -------
+    SleepStage
+        Validated stage with its duration.
+
     Raises
     ------
     ValueError
@@ -115,14 +127,14 @@ def project_record(record: dict[str, Any], kind: str) -> dict[str, Any]:
 
     Parameters
     ----------
-    record:
+    record : dict[str, Any]
         Stored sleep, circadian or dream JSON. Unknown fields are retained.
-    kind:
+    kind : str
         One of ``sleep_session``, ``circadian_profile`` or ``dream_session``.
 
     Returns
     -------
-    dict
+    dict[str, Any]
         Source-labelled view; unavailable measurements remain ``None``. Historical
         unlabelled rows retain ``legacy_unknown`` even after a new reported event.
 

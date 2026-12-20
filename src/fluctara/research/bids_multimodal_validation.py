@@ -301,6 +301,19 @@ def check_physio_and_eyetrack_files(
 ) -> tuple[int, int, bool]:
     """Validate all ``*_physio.json`` (generic and eye-tracking) and standalone ``beh`` events.
 
+    Parameters
+    ----------
+    root : Path
+        Base directory for resolving file paths.
+    listed_subjects : set[str]
+        Participant identifiers declared by the dataset.
+    errors : list[str]
+        Collection to which validation failures are appended.
+    checked : list[str]
+        Records the files already visited by validation.
+    check_events_fn : Callable[[Path, Path, list[str], list[str]], None]
+        Validator for the events associated with a recording.
+
     Returns
     -------
     tuple[int, int, bool]

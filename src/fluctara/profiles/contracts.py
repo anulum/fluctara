@@ -52,7 +52,6 @@ class ProfileFieldInput(FrozenModel):
     @classmethod
     def require_aware_time(cls, value: datetime | None) -> datetime | None:
         """Normalize timestamps to UTC and reject ambiguous local time."""
-
         if value is None:
             return None
         return utc_instant(value, "profile timestamps must include a UTC offset")
@@ -60,7 +59,6 @@ class ProfileFieldInput(FrozenModel):
     @model_validator(mode="after")
     def value_matches_state(self) -> Self:
         """Require payload only for the explicit value state."""
-
         if (self.state is ProfileValueState.VALUE) != (self.value is not None):
             raise ValueError("value must be present only when state is value")
         if self.expires_at is not None and self.expires_at <= self.effective_at:
@@ -82,7 +80,6 @@ class ProfileRevisionCreate(FrozenModel):
     @classmethod
     def unique_fields(cls, fields: tuple[ProfileFieldInput, ...]) -> tuple[ProfileFieldInput, ...]:
         """Reject ambiguous duplicate field observations."""
-
         identifiers = [field.field_id for field in fields]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError("fields must contain unique field_id values")
@@ -152,7 +149,6 @@ class ProfileFieldDeletionRequest(FrozenModel):
     @classmethod
     def unique_field_ids(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         """Reject duplicated deletion targets."""
-
         if len(values) != len(set(values)):
             raise ValueError("field_ids must be unique")
         return tuple(sorted(values))

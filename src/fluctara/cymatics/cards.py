@@ -108,12 +108,35 @@ def create_signed_resonance_card(
 ) -> SignedResonanceCard:
     """Render and Ed25519-sign a Cymatic Resonance Card PNG with dual chunk + QR provenance.
 
+    Parameters
+    ----------
+    request : ResonanceCardRequest
+        Request carrying the caller's operation details.
+    keyring : ResonanceCardKeyring
+        Keys available for signing the document.
+    verify_base_url : str
+        Base URL used to construct the card verification link.
+    issued_at : datetime | None
+        Timestamp to include in the signed card.
+    card_id : str | None
+        Identifier to assign to the signed card.
+
+    Returns
+    -------
+    SignedResonanceCard
+        Signed card containing the resonance data and verification link.
+
     Raises
     ------
+    ResonanceCardParameterRefusal
+        A card parameter fails validation before signing.
     ResonanceCardUnavailable
         If no active signing key is configured or the active key ID is revoked.
-    PrivateDataLeakError
-        If ``programme_title`` or ``summary`` contains PII or biometric markers.
+
+    Notes
+    -----
+    ``PrivateDataLeakError`` — If ``programme_title`` or ``summary`` contains PII or
+    biometric markers.
     """
     if keyring.private_key is None or keyring.key_id is None:
         raise ResonanceCardUnavailable("resonance card signing key is not configured")

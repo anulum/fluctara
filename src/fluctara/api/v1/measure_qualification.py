@@ -73,7 +73,6 @@ def _raise_pipeline_error(exc: PipelineError) -> NoReturn:
 @router.get("/templates", response_model=list[StageEvidenceTemplate])
 def list_stage_templates(_user_id: UserId) -> tuple[StageEvidenceTemplate, ...]:
     """Return the complete independent-stage evidence responsibilities."""
-
     return stage_evidence_templates()
 
 
@@ -84,7 +83,6 @@ def create_measure_qualification(
     pipeline: Pipeline,
 ) -> MeasureQualificationRevision:
     """Create revision one against the operator's exact base qualification."""
-
     try:
         return pipeline.create(operator_id, operator_id, request)
     except (
@@ -104,7 +102,6 @@ def list_measure_qualifications(
     context_of_use: Annotated[str | None, Query(max_length=512)] = None,
 ) -> tuple[MeasureQualificationRevision, ...]:
     """List latest owner-scoped revisions with exact optional filters."""
-
     try:
         return pipeline.list(
             user_id,
@@ -125,7 +122,6 @@ def get_measure_qualification(
     pipeline: Pipeline,
 ) -> MeasureQualificationRevision:
     """Read one latest verified owner-scoped revision."""
-
     try:
         return pipeline.get(user_id, measure_qualification_id)
     except (MeasureQualificationNotFoundError, MeasureQualificationIntegrityError) as exc:
@@ -142,7 +138,6 @@ def get_measure_qualification_history(
     pipeline: Pipeline,
 ) -> tuple[MeasureQualificationRevision, ...]:
     """Return the complete immutable predecessor-linked history."""
-
     try:
         return pipeline.history(user_id, measure_qualification_id)
     except (MeasureQualificationNotFoundError, MeasureQualificationIntegrityError) as exc:
@@ -156,7 +151,6 @@ def verify_measure_qualification(
     pipeline: Pipeline,
 ) -> dict[str, bool]:
     """Verify canonical digests and predecessor links without mutating history."""
-
     try:
         return {"valid": pipeline.verify(user_id, measure_qualification_id)}
     except (MeasureQualificationNotFoundError, MeasureQualificationIntegrityError) as exc:
@@ -174,7 +168,6 @@ def append_measure_qualification_evidence(
     pipeline: Pipeline,
 ) -> MeasureQualificationRevision:
     """Append immutable evidence and eligible reviews in a new revision."""
-
     try:
         return pipeline.append_evidence(
             operator_id,
@@ -202,7 +195,6 @@ def transition_measure_qualification_stage(
     pipeline: Pipeline,
 ) -> MeasureQualificationRevision:
     """Apply one evidence-bound transition to exactly one independent stage."""
-
     try:
         return pipeline.transition(
             operator_id,

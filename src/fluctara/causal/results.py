@@ -122,7 +122,6 @@ class EffectEstimate(FrozenModel):
     @model_validator(mode="after")
     def validate_result_state(self) -> Self:
         """Keep unavailable and causal estimate states mutually exclusive."""
-
         causal_values = (
             self.estimate,
             self.standard_error,
@@ -169,7 +168,6 @@ class CalibrationDesign(FrozenModel):
     @model_validator(mode="after")
     def validate_effects(self) -> Self:
         """Require a null followed by strictly increasing positive alternatives."""
-
         if self.effect_sizes[0] != 0.0:
             raise ValueError("effect_sizes must begin with the null effect zero")
         if tuple(sorted(set(self.effect_sizes))) != self.effect_sizes:

@@ -86,11 +86,15 @@ class ImageRequest(BaseModel):
 
     Attributes
     ----------
-    schema_version : str
+    model_config
+        Pydantic validation settings for the request.
+    schema_version : Literal['fluctara.cymatics-image.v1']
         Required exact wire version; no fallback for unknown versions.
     study : Study
         Existing model operation and its shared bounded parameters.
-    width, height : int
+    width : int
+        Opaque RGB output dimensions, independently from 8 to 1024 pixels.
+    height : int
         Opaque RGB output dimensions, independently from 8 to 1024 pixels.
     colour_scheme : ColourScheme
         Styling only; does not affect numerical generation or qualification.

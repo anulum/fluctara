@@ -36,9 +36,9 @@ def allocation_commitment(conditions: tuple[ConditionCode, ...], nonce: str) -> 
 
     Parameters
     ----------
-    conditions:
+    conditions : tuple[ConditionCode, ...]
         Arm of each intervention period in schedule order, ``A`` or ``B``.
-    nonce:
+    nonce : str
         The secret 64-hex-character nonce drawn with the allocation.
 
     Returns
@@ -60,7 +60,6 @@ class AllocationReveal(FrozenModel):
     @model_validator(mode="after")
     def only_arms(self) -> Self:
         """Allow only the two arms; a revealed allocation conceals nothing."""
-
         if any(item not in {ConditionCode.A, ConditionCode.B} for item in self.conditions):
             raise ValueError("a revealed allocation names arm A or arm B for every period")
         return self
@@ -68,7 +67,6 @@ class AllocationReveal(FrozenModel):
 
 def _aware(value: datetime) -> datetime:
     """Require an aware timestamp and canonicalise it to UTC."""
-
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamp must include a UTC offset")
     return value.astimezone(UTC)

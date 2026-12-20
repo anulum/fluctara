@@ -83,7 +83,7 @@ class RenderedImage:
     ----------
     png : bytes
         Lossless opaque RGB PNG with exact requested dimensions and metadata.
-    implementation : str
+    implementation : Implementation
         Actual native, reference or NumPy generator used for this result.
     """
 
@@ -187,10 +187,10 @@ def render_study(request: ImageRequest) -> RenderedImage:
         Geometric studies retain equal axis scale and centre in a rectangle.
         Trace vertical scale fits at least [-1, 1]; spectra use [-240, 0] dB.
 
-    Raises
-    ------
-    pydantic.ValidationError
-        If the numerical owner returns malformed/nonfinite model data.
+    Notes
+    -----
+    ``pydantic.ValidationError`` — If the numerical owner returns
+    malformed/nonfinite model data.
     """
     from fluctara.cymatics.generator import CymaticsGenerator
 

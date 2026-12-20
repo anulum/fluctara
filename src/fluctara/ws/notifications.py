@@ -105,7 +105,7 @@ async def broadcast_to_user(user_id: str, payload: dict[str, Any]) -> int:
 
 @router.websocket("/ws/notifications")
 async def notifications_stream(ws: WebSocket) -> None:
-    """The caller's notification socket: subscribe, list, send, mark, dismiss, stats and rules.
+    """Serve the caller's notification subscription, messages, statistics and rules.
 
     A frame that is not a JSON object, a ``list.limit`` that is not an integer from 1 to 200
     and a ``list.status`` that is not a string answer an error frame and keep the socket

@@ -5,8 +5,11 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Cognitive Battery
-"""GENUS cognitive battery: face-name, digit span, trail making, verbal fluency,
-stroop, n-back, clock drawing, ADAS-Cog composite, CDR-SB."""
+"""GENUS cognitive assessment battery.
+
+GENUS cognitive battery: face-name, digit span, trail making, verbal fluency, stroop,
+n-back, clock drawing, ADAS-Cog composite, CDR-SB.
+"""
 
 from __future__ import annotations
 
@@ -85,8 +88,9 @@ class CognitiveBattery:
             Account whose assessment history receives the result.
         correct : int
             Number of correctly recalled pairs.
-        total : int, optional
+        total : int
             Pairs presented, eight by default. The divisor is at least one.
+            Optional.
 
         Returns
         -------
@@ -111,9 +115,10 @@ class CognitiveBattery:
             Account whose assessment history receives the result.
         max_span : int
             Length of the longest correctly repeated sequence.
-        direction : str, optional
+        direction : str
             The default ``"forward"`` selects the forward baseline and thresholds.
             All other values select the backward task.
+            Optional.
 
         Returns
         -------
@@ -158,11 +163,13 @@ class CognitiveBattery:
             Account whose assessment history receives the result.
         time_s : float
             Elapsed seconds before penalties.
-        errors : int, optional
+        errors : int
             Number of errors, zero by default.
-        version : str, optional
+            Optional.
+        version : str
             The default ``"A"`` selects the A reference times and baseline.
             All other values select the B task.
+            Optional.
 
         Returns
         -------
@@ -193,8 +200,9 @@ class CognitiveBattery:
             Account whose assessment history receives the result.
         word_count : int
             Words produced during the timed task.
-        duration_s : float, optional
+        duration_s : float
             Task duration in seconds, 60 by default.
+            Optional.
 
         Returns
         -------
@@ -202,10 +210,9 @@ class CognitiveBattery:
             The original word count and a normalised score that reaches 100
             at 25 words per minute.
 
-        Raises
-        ------
-        ZeroDivisionError
-            If the task duration is zero.
+        Notes
+        -----
+        ``ZeroDivisionError`` — If the task duration is zero.
         """
         rate = word_count / (duration_s / 60.0)
         normalized = min(100.0, (rate / 25.0) * 100.0)

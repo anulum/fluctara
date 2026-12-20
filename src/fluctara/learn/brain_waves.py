@@ -54,7 +54,7 @@ def _band(
     sections: tuple[Section, ...] = (),
     compiled_range: str = "",
 ) -> Entry:
-    """A band entry with FLUCTARA's limits, established states and any claimed benefits."""
+    """Return a band entry with FLUCTARA's limits, established states and any claimed benefits."""
     low, high = BAND_RANGES[key]
     claimed: tuple[Section, ...] = ()
     corrections: tuple[str, ...] = ()

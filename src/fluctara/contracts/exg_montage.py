@@ -33,9 +33,11 @@ class BrainFlowExgChannel(BaseModel):
 
     Attributes
     ----------
-    preset : int
+    model_config
+        Pydantic validation settings for the request.
+    preset : Annotated[int, Field(strict=True, ge=0, le=2)]
         BrainFlow preset index. The default preset is zero.
-    row : int
+    row : Annotated[int, Field(strict=True, ge=0, le=65535)]
         Physical row index in the preset's board data matrix.
     modality : ExgModality
         Electrode modality declared by the caller for that row.

@@ -77,7 +77,6 @@ def project_evidence_graph(source: Mapping[str, Any]) -> EvidenceInspection:
     function. The graph contract rejects dangling endpoints and bounds object
     and relation counts. A stale or wrong digest fails closed.
     """
-
     graph = EvidenceGraphRevision.model_validate(source["graph"])
     digest = evidence_graph_digest(graph)
     if digest != source.get("revision_digest"):

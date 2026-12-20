@@ -70,25 +70,25 @@ class BreathPhase:
 class CitedBreathPattern:
     """A breathing pattern, its phases in order, and the source of its timing.
 
-    Parameters
+    Attributes
     ----------
-    pattern_id:
+    pattern_id : str
         Stable identifier.
-    name:
+    name : str
         Display name.
-    phases:
+    phases : tuple[BreathPhase, ...]
         The cycle in order; every phase lasts a positive, finite number of seconds.
-    citation:
+    citation : str
         The published source of the pattern.
-    timing_source:
+    timing_source : TimingSource
         :attr:`TimingSource.SPECIFIED` when the source gives the seconds;
         :attr:`TimingSource.SELF_PACED` when it gives only the order and the relative
         lengths, and the seconds are the app's default pace.
-    source_protocol:
+    source_protocol : str
         What the source specifies, in plain words.
-    exhale_longest:
+    exhale_longest : bool
         The source requires the exhale to be the longest phase (cyclic sighing).
-    equal_phases:
+    equal_phases : bool
         The source requires every phase to last as long as the others (box breathing).
 
     Raises

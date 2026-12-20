@@ -110,7 +110,7 @@ def _body(
 def _catalogued(
     catalogue_key: str, name: str, type_: str, scale: str, description: str
 ) -> dict[str, Any]:
-    """A contract body whose longitude and distance come from :mod:`fluctara.cosmic.catalogue`.
+    """Build a body with longitude and distance from :mod:`fluctara.cosmic.catalogue`.
 
     The longitude is the J2000 ecliptic longitude computed from the catalogue's equatorial
     coordinates, rounded to 0.01°; a body without a distance reports 0.0 as the standalone did.
@@ -311,7 +311,7 @@ def _pulsar(
 
 
 def _catalogued_pulsar(key: str, description: str) -> dict[str, Any]:
-    """A pulsar whose position and distance come from the catalogue and timing from its table."""
+    """Combine catalogue position and distance with the pulsar's timing table."""
     body = ALL_BODIES[key]
     timing = PULSAR_TIMINGS[key]
     longitude = equatorial_to_ecliptic(body.equatorial).longitude
@@ -328,7 +328,7 @@ def _positioned_pulsar(
     dec_degrees: float,
     description: str,
 ) -> dict[str, Any]:
-    """A pulsar outside the catalogue, placed from its SIMBAD J2000 coordinates."""
+    """Return a pulsar outside the catalogue, placed from its SIMBAD J2000 coordinates."""
     longitude = equatorial_to_ecliptic(EquatorialCoord(ra_hours, dec_degrees)).longitude
     return _pulsar(name, period_ms, distance_ly, round(longitude, 2), description)
 
@@ -422,7 +422,7 @@ def _frequency_mappings() -> dict[str, float]:
 @router.get("/stats")
 @router_v1.get("/stats")
 def get_cosmic_stats() -> dict[str, Any]:
-    """Counts of the bodies in each standalone table."""
+    """Return counts of the bodies in each standalone table."""
     return {
         "total_bodies": len(_all_bodies()),
         "galactic_features": len(_GALACTIC_FEATURES),
@@ -497,7 +497,7 @@ def get_cosmic_body(name: str) -> dict[str, Any]:
 @router.get("/galactic/center")
 @router_v1.get("/galactic/center")
 def get_galactic_center() -> dict[str, Any]:
-    """The galactic centre (Sagittarius A*)."""
+    """Return the galactic centre (Sagittarius A*)."""
     return dict(_GALACTIC_FEATURES["galactic_center"])
 
 
@@ -511,7 +511,7 @@ def list_galactic_features() -> dict[str, Any]:
 @router.get("/galactic/position")
 @router_v1.get("/galactic/position")
 def get_earth_galactic_position() -> dict[str, Any]:
-    """The Sun's fixed position in the galaxy (standalone summary values)."""
+    """Return the Sun's fixed position in the galaxy (standalone summary values)."""
     return {
         "galactic_longitude_deg": 0.0,
         "galactic_latitude_deg": 0.0,
@@ -539,7 +539,7 @@ def list_local_group_galaxies() -> dict[str, Any]:
 @router.get("/galaxies/andromeda")
 @router_v1.get("/galaxies/andromeda")
 def get_andromeda_info() -> dict[str, Any]:
-    """The Andromeda Galaxy."""
+    """Return the Andromeda Galaxy."""
     return dict(_LOCAL_GROUP["andromeda"])
 
 
@@ -556,7 +556,7 @@ def list_star_clusters() -> dict[str, Any]:
 @router.get("/clusters/pleiades")
 @router_v1.get("/clusters/pleiades")
 def get_pleiades() -> dict[str, Any]:
-    """The Pleiades."""
+    """Return the Pleiades."""
     base = dict(_STAR_CLUSTERS["pleiades"])
     base["seven_sisters"] = [
         "Alcyone",
@@ -573,7 +573,7 @@ def get_pleiades() -> dict[str, Any]:
 @router.get("/clusters/hyades")
 @router_v1.get("/clusters/hyades")
 def get_hyades() -> dict[str, Any]:
-    """The Hyades."""
+    """Return the Hyades."""
     return dict(_STAR_CLUSTERS["hyades"])
 
 
@@ -590,7 +590,7 @@ def list_superclusters() -> dict[str, Any]:
 @router.get("/superclusters/great-attractor")
 @router_v1.get("/superclusters/great-attractor")
 def get_great_attractor() -> dict[str, Any]:
-    """The Great Attractor (its core, the Norma Cluster)."""
+    """Return the Great Attractor (its core, the Norma Cluster)."""
     return dict(_SUPERCLUSTERS["great_attractor"])
 
 
@@ -602,7 +602,7 @@ def get_great_attractor() -> dict[str, Any]:
 @router.get("/stars")
 @router_v1.get("/stars")
 def list_fixed_stars(royal_only: bool = Query(False)) -> dict[str, Any]:
-    """Fixed stars, optionally only the four Royal Watchers."""
+    """Return fixed stars, optionally only the four Royal Watchers."""
     if royal_only:
         royal = [_FIXED_STARS[k] for k in _ROYAL_STAR_KEYS]
         return {"count": len(royal), "stars": royal}
@@ -615,7 +615,7 @@ def list_fixed_stars(royal_only: bool = Query(False)) -> dict[str, Any]:
 @router.get("/stars/royal")
 @router_v1.get("/stars/royal")
 def get_royal_stars_endpoint() -> dict[str, Any]:
-    """The four Royal Watchers."""
+    """Return the four Royal Watchers."""
     royal = [_FIXED_STARS[k] for k in _ROYAL_STAR_KEYS]
     return {
         "description": "The Four Royal Stars - Guardians of the Sky",
@@ -754,7 +754,7 @@ def check_galactic_center_alignment(
 
 @router.get("/frequencies")
 def get_cosmic_frequencies() -> dict[str, Any]:
-    """Fixed frequency mappings with their brainwave-band labels."""
+    """Return fixed frequency mappings with their brainwave-band labels."""
     mappings = _frequency_mappings()
     by_band: dict[str, dict[str, float]] = {
         "sub_delta": {},

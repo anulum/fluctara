@@ -107,16 +107,21 @@ def _operation(row: sqlite3.Row) -> ResourceOperation:
 
 
 class ResourceLedger:
-    """Serialise resource admission in the existing billing SQLite database.
-
-    Parameters
-    ----------
-    path : str
-        Shared billing database path, or an isolated in-memory test database.
-    """
+    """Serialise resource admission in the existing billing SQLite database."""
 
     def __init__(self, path: str) -> None:
-        """Open the shared ledger without modifying listening or purchase tables."""
+        """Open the shared ledger without modifying listening or purchase tables.
+
+        Parameters
+        ----------
+        path : str
+            Shared billing database path, or an isolated in-memory test database.
+
+        Raises
+        ------
+        BaseException
+            Resource ledger initialisation failed.
+        """
         self.storage_path = path
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -167,6 +172,13 @@ class ResourceLedger:
             Inclusive start and exclusive end. First use anchors the window;
             first use after expiry starts another, independently of billing cycles.
 
+        Raises
+        ------
+        ResourceConflict
+            Server time precedes the recorded resource window.
+        ValueError
+            The owner or window parameters are outside the accepted limits.
+
         Notes
         -----
         This only selects a window. Call ``reserve`` with these bounds and the
@@ -203,9 +215,22 @@ class ResourceLedger:
 
         Replay of completed, running or released work needs no entitlement lookup.
 
+        Parameters
+        ----------
+        owner : str
+            Account whose records may be accessed.
+        intent : str
+            Operation intent used to recognise a repeated request.
+        resource : str
+            Resource category charged by the operation.
+        request_sha256 : str
+            Digest used to verify that the original request is unchanged.
+        units : int
+            Quantity of the resource requested.
+
         Returns
         -------
-        ResourceOperation or None
+        ResourceOperation | None
             The original receipt, or None when the intent was never admitted.
 
         Raises
@@ -238,7 +263,7 @@ class ResourceLedger:
             Verified account, canonical request digest and admission policy.
         now : int
             Server UTC epoch seconds; new admission requires the supplied window.
-        within : callable or None
+        within : TransactionCustody | None
             Dependent custody for a still-reserved operation, executed on this
             connection before the admission transaction commits. An exception
             rolls back a new admission together with that custody.
@@ -250,6 +275,8 @@ class ResourceLedger:
 
         Raises
         ------
+        ResourceCapacityExceeded
+            The operation would exceed the available resource capacity.
         ResourceConflict
             Reused intent changes the operation, the window is inactive or capacity is exhausted.
         """
@@ -513,11 +540,13 @@ class ResourceLedger:
 
         Parameters
         ----------
-        owner, operation_id : str
+        owner : str
+            Exact started operation owned by ``owner``.
+        operation_id : str
             Exact started operation owned by ``owner``.
         worker : str
             Verified worker settlement token proved abandoned via kernel fencing.
-        within : callable or None
+        within : TransactionCustody | None
             Optional dependent custody callback (for example updating lease counts
             and clearing the prior launch attempt) executed atomically before commit.
 

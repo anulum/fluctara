@@ -142,12 +142,12 @@ def normalise_key(key: str) -> str:
 
 
 def entry(topic: Topic, key: str) -> Entry | None:
-    """The entry ``topic:key``, accepting keys with spaces, hyphens or capitals."""
+    """Return the entry ``topic:key``, accepting keys with spaces, hyphens or capitals."""
     return _BY_ID.get(f"{topic.value}:{normalise_key(key)}")
 
 
 def entry_by_id(entry_id: str) -> Entry | None:
-    """The entry with a library-wide id such as ``sign:leo``."""
+    """Return the entry with a library-wide id such as ``sign:leo``."""
     return _BY_ID.get(entry_id)
 
 
@@ -165,7 +165,7 @@ def search(query: str | None = None, topic: Topic | None = None) -> tuple[Entry,
 
 
 def topic_counts() -> dict[Topic, int]:
-    """Number of entries per topic, in the order of :class:`Topic`."""
+    """Return number of entries per topic, in the order of :class:`Topic`."""
     return {topic: sum(1 for item in ENTRIES if item.topic is topic) for topic in Topic}
 
 

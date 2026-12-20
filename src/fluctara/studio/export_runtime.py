@@ -102,7 +102,9 @@ def on_durable_storage(
         ``major:minor`` identifiers from :func:`durable_device_ids`.
     root_device : int
         ``st_dev`` of the system root filesystem, which never counts as durable custody.
-    stat, exists : Callable
+    stat : Callable[[Path], os.stat_result]
+        Filesystem lookups, replaceable so the rule can be proven on recorded mount tables.
+    exists : Callable[[Path], bool]
         Filesystem lookups, replaceable so the rule can be proven on recorded mount tables.
 
     Returns

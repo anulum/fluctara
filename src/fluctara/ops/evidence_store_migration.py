@@ -60,7 +60,6 @@ class MigrationReceipt:
 
     def to_json(self) -> dict[str, Any]:
         """Return the durable receipt projection without connection details."""
-
         return {
             "schema": _RECEIPT_SCHEMA,
             "migration_id": self.migration_id,
@@ -87,7 +86,6 @@ class RollbackReceipt:
 
     def to_json(self) -> dict[str, Any]:
         """Return the rollback receipt projection."""
-
         return {
             "schema": "fluctara.evidence-store-rollback.v1",
             "migration_id": self.migration_id,
@@ -131,17 +129,29 @@ def migrate_evidence_store(
 
     Parameters
     ----------
-    source_url, target_url:
+    source_url : str
         SQLAlchemy URLs supplied through protected environment variables by the
         CLI. They are never included in receipts.
-    migration_id:
+    target_url : str
+        SQLAlchemy URLs supplied through protected environment variables by the
+        CLI. They are never included in receipts.
+    migration_id : str
         Stable operator identifier for this one cutover attempt.
-    backup_root:
+    backup_root : Path | None
         Append-only backup directory, required for a file-backed SQLite source.
-    require_timescale:
+    require_timescale : bool
         Fail unless the target is PostgreSQL with the TimescaleDB extension.
-    """
 
+    Returns
+    -------
+    MigrationReceipt
+        Receipt describing the evidence transferred to the destination.
+
+    Raises
+    ------
+    EvidenceMigrationError
+        The migration endpoints or transferred evidence fail validation.
+    """
     identifier = _validate_migration_id(migration_id)
     source_fingerprint = _database_fingerprint(source_url)
     if source_fingerprint == _database_fingerprint(target_url):
@@ -168,7 +178,6 @@ def migrate_evidence_store(
 
 def rollback_evidence_migration(target_url: str, migration_id: str) -> RollbackReceipt:
     """Remove only rows first introduced by one completed/failed migration."""
-
     engine = create_engine(target_url, pool_pre_ping=True)
     try:
         with Session(engine) as session:
@@ -182,7 +191,6 @@ def rollback_evidence_migration_session(
     migration_id: str,
 ) -> RollbackReceipt:
     """Rollback a migration through an existing target session."""
-
     identifier = _validate_migration_id(migration_id)
     receipt = session.get(EvidenceMigrationRecord, identifier)
     if receipt is None:
@@ -223,7 +231,6 @@ def rollback_evidence_migration_session(
 
 def upgrade_database(database_url: str) -> None:
     """Apply the repository Alembic chain to one explicitly selected database."""
-
     repo_root = Path(__file__).resolve().parents[3]
     config = Config(str(repo_root / "alembic.ini"))
     config.set_main_option("script_location", str(repo_root / "src/fluctara/db/migrations"))
@@ -239,7 +246,6 @@ def configure_timescale(engine: Engine, *, required: bool = False) -> bool:
     normally requires elevated provider authority. Plain PostgreSQL remains a
     supported compatibility target unless ``required`` is true.
     """
-
     if engine.dialect.name != "postgresql":
         if required:
             raise EvidenceMigrationError("TimescaleDB requires a PostgreSQL target")

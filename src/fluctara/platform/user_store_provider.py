@@ -45,7 +45,7 @@ _passkey_store: PasskeyStore | None = None
 
 
 def _resolve_db_path() -> str:
-    """Configured auth database path, or ``:memory:`` in dev/test."""
+    """Return configured auth database path, or ``:memory:`` in dev/test."""
     return auth_db_path()
 
 

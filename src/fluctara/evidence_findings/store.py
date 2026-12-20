@@ -86,6 +86,7 @@ class EvidenceFindingStore:
         integrity_key: bytes | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        """Bind finding storage to the database, integrity key and clock."""
         self._db = db
         self._key = bytes(integrity_key or derive_integrity_key())
         if len(self._key) < 32:

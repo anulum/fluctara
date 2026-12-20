@@ -72,7 +72,7 @@ class WashoutStore(PersistentEngineMixin):
         )
 
     def load(self, user_id: str) -> WashoutTracker:
-        """The owner's tracker, or an empty one if they have none stored."""
+        """Return the owner's tracker, or an empty one if they have none stored."""
         data = self._load_owned("tracker", user_id, user_id)
         return WashoutTracker.from_dict(data or {})
 

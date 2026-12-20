@@ -98,7 +98,6 @@ class SQLiteDatabaseSource(RecoveryModel):
     @classmethod
     def absolute_source(cls, value: str) -> str:
         """Require an unambiguous absolute source path."""
-
         if not value.startswith("/"):
             raise ValueError("SQLite source_path must be absolute")
         return value
@@ -133,7 +132,6 @@ class FilesystemResourceSource(RecoveryModel):
     @classmethod
     def absolute_source(cls, value: str) -> str:
         """Require an unambiguous absolute source path."""
-
         if not value.startswith("/"):
             raise ValueError("resource source_path must be absolute")
         return value
@@ -156,7 +154,6 @@ class S3ResourceSource(RecoveryModel):
     @classmethod
     def safe_prefix(cls, value: str) -> str:
         """Normalise a non-traversing object prefix."""
-
         normalised = value.strip("/")
         if not normalised or ".." in normalised.split("/"):
             raise ValueError("object prefix is unsafe")
@@ -222,13 +219,11 @@ class RecoveryPlan(RecoveryModel):
     @classmethod
     def aware_recovery_point(cls, value: datetime) -> datetime:
         """Normalise the recovery point to UTC."""
-
         return _aware(value, "recovery_point_at")
 
     @model_validator(mode="after")
     def complete_and_unambiguous(self) -> RecoveryPlan:
         """Require every recovery class and every referenced role exactly once."""
-
         if self.primary_key_env == self.recovery_key_env:
             raise ValueError("primary and recovery key references must differ")
         database_roles = [source.role for source in self.databases]
@@ -272,7 +267,6 @@ class BundleEntry(RecoveryModel):
     @classmethod
     def safe_relative_path(cls, value: str) -> str:
         """Reject absolute and traversing paths in portable records."""
-
         parts = value.replace("\\", "/").split("/")
         if value.startswith(("/", "\\")) or any(part in {"", ".", ".."} for part in parts):
             raise ValueError("bundle path is unsafe")
@@ -297,7 +291,6 @@ class RecoveryManifest(RecoveryModel):
     @classmethod
     def aware_timestamp(cls, value: datetime, info: object) -> datetime:
         """Normalise manifest timestamps to UTC."""
-
         name = getattr(info, "field_name", "timestamp")
         return _aware(value, str(name))
 
@@ -342,14 +335,12 @@ class RecoveryReport(RecoveryModel):
     @classmethod
     def aware_timestamp(cls, value: datetime, info: object) -> datetime:
         """Normalise report timestamps to UTC."""
-
         name = getattr(info, "field_name", "timestamp")
         return _aware(value, str(name))
 
     @model_validator(mode="after")
     def verdict_matches_checks(self) -> RecoveryReport:
         """Prevent a passing report from hiding a failed safety property."""
-
         expected = (
             self.primary_key_unavailable
             and self.isolated_restore
@@ -364,7 +355,6 @@ class RecoveryReport(RecoveryModel):
 
 def canonical_recovery_json(model: RecoveryModel) -> str:
     """Return canonical JSON used by plan and manifest digests."""
-
     return json.dumps(
         model.model_dump(mode="json"),
         sort_keys=True,
@@ -375,7 +365,6 @@ def canonical_recovery_json(model: RecoveryModel) -> str:
 
 def recovery_digest(model: RecoveryModel) -> str:
     """Return the lowercase SHA-256 digest of a recovery record."""
-
     return hashlib.sha256(canonical_recovery_json(model).encode()).hexdigest()
 
 

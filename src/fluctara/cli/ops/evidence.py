@@ -25,7 +25,7 @@ def register(ops_sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
 
     Parameters
     ----------
-    ops_sub:
+    ops_sub : argparse._SubParsersAction[argparse.ArgumentParser]
         The ``ops`` command's subparsers.
     """
     evidence_migrate = ops_sub.add_parser(
@@ -91,7 +91,7 @@ def handle_evidence_migrate(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops evidence-migrate`` arguments.
 
     Returns
@@ -122,7 +122,7 @@ def handle_evidence_rollback(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops evidence-rollback`` arguments.
 
     Returns
@@ -147,7 +147,7 @@ def handle_evidence_export(args: argparse.Namespace) -> int:
 
     Parameters
     ----------
-    args:
+    args : argparse.Namespace
         The parsed ``ops evidence-export`` arguments.
 
     Returns
@@ -180,7 +180,6 @@ def handle_evidence_export(args: argparse.Namespace) -> int:
 
 def _database_url_from_env(name: str) -> str:
     """Read a database URL from a named environment variable without printing it."""
-
     value = os.environ.get(name)
     if not value:
         raise ValueError(f"database URL environment variable is unset: {name}")
@@ -189,7 +188,6 @@ def _database_url_from_env(name: str) -> str:
 
 def _parse_utc_datetime(value: str | None) -> datetime | None:
     """Parse an optional timezone-aware ISO-8601 boundary."""
-
     if value is None:
         return None
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))

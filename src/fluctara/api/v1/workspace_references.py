@@ -56,15 +56,15 @@ def discover(
 
     Parameters
     ----------
-    authority : str
+    authority : Authority
         Existing domain custody namespace.
     identity : str
         Stable domain identity.
-    user_id : str
+    user_id : UserId
         Authenticated account from the dependency.
-    db : Session
+    db : Database
         Existing application database session.
-    version : str
+    version : Annotated[str, Query(min_length=1, max_length=128)]
         Explicit version; no implicit latest lookup.
 
     Returns
@@ -83,9 +83,9 @@ def resolve(reference: WorkspaceReference, user_id: UserId, db: Database) -> Wor
     ----------
     reference : WorkspaceReference
         Closed versioned pointer; unknown fields and schemas are refused.
-    user_id : str
+    user_id : UserId
         Authenticated account from the dependency.
-    db : Session
+    db : Database
         Existing domain database session.
 
     Returns

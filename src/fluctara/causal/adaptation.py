@@ -41,7 +41,6 @@ def record_observation(
     carryover_contaminated: bool,
 ) -> ProximalObservation:
     """Bind exactly one outcome or missingness state to an assignment receipt."""
-
     if not verify_protocol(protocol) or not verify_assignment_receipt(receipt):
         raise ValueError("protocol or assignment receipt digest mismatch")
     if receipt.protocol_sha256 != protocol.protocol_sha256:
@@ -108,7 +107,6 @@ def update_policy(
     observation: ProximalObservation,
 ) -> PolicyUpdate:
     """Apply one bounded inverse-propensity policy-gradient update."""
-
     _validate_update(protocol, state, receipt, observation)
     disposition: UpdateDisposition | None = None
     if receipt.action is AssignedAction.NO_ACTION:

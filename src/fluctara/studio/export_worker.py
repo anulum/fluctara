@@ -50,14 +50,6 @@ def _controller_thread_name(slot_index: int) -> str:
 class StudioExportWorker:
     """Dispatch bounded FIFO work across ``1..max_concurrent_exports`` exclusive slot leases.
 
-    Parameters
-    ----------
-    runtime : StudioExportRuntime
-        Explicit local finite execution/storage contract.
-    ledger, results, jobs
-        Caller-owned real billing connections. Keep them open until ``stop`` returns
-        True. Each child opens its own connections and owns no controller objects.
-
     Notes
     -----
     Admission is an API concern. Disabling admission does not abandon existing
@@ -74,7 +66,27 @@ class StudioExportWorker:
         results: ResourceResults,
         jobs: StudioExportStore,
     ) -> None:
-        """Bind stores without starting a thread or modifying queued customer work."""
+        """Bind stores without starting a thread or modifying queued customer work.
+
+        Parameters
+        ----------
+        runtime : StudioExportRuntime
+            Explicit local finite execution/storage contract.
+        ledger : ResourceLedger
+            Caller-owned real billing connections. Keep them open until ``stop`` returns
+            True. Each child opens its own connections and owns no controller objects.
+        results : ResourceResults
+            Caller-owned real billing connections. Keep them open until ``stop`` returns
+            True. Each child opens its own connections and owns no controller objects.
+        jobs : StudioExportStore
+            Caller-owned real billing connections. Keep them open until ``stop`` returns
+            True. Each child opens its own connections and owns no controller objects.
+
+        Raises
+        ------
+        ValueError
+            The worker and ledger do not share durable storage.
+        """
         if ledger.storage_path != runtime.billing_path:
             raise ValueError("Studio export worker and ledger must share durable storage")
         self.runtime, self.ledger, self.results, self.jobs = runtime, ledger, results, jobs
@@ -152,8 +164,9 @@ class StudioExportWorker:
 
         Parameters
         ----------
-        slot_index : int, optional
+        slot_index : int
             Zero-based worker slot index (default ``0``).
+            Optional.
 
         Returns
         -------
@@ -247,6 +260,11 @@ class StudioExportWorker:
 
     def _recover_orphaned_slots(self, *, allow_re_lease: bool) -> int:
         """Recover abandoned higher-slot leases and count live inherited higher-slot holders.
+
+        Parameters
+        ----------
+        allow_re_lease : bool
+            Whether recovered slots may be leased again.
 
         Returns
         -------

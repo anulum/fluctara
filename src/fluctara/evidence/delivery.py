@@ -484,6 +484,16 @@ class DeliveryReceiptStore:
         :class:`DeliveryIntegrityError` instead of being exported or left out. Evidence
         graphs and claim lifecycles follow the same rule.
 
+        Parameters
+        ----------
+        owner_id : str
+            Identifier of the account requesting the export.
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Exported records belonging to the requested owner.
+
         Raises
         ------
         DeliveryIntegrityError

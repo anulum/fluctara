@@ -65,7 +65,7 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         return self._load_owned("participant", pid, owner)
 
     def list_participants(self, owner: str, status: str | None = None) -> list[dict[str, Any]]:
-        """The caller's own participants in registration order."""
+        """Return the caller's own participants in registration order."""
         rows = self._list_entities("participant", user_id=owner, limit=None)
         if status is not None:
             rows = [p for p in rows if p["status"] == status]
@@ -91,7 +91,7 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         return self._mutate("participant", pid, _drop) is not None
 
     def participant_count(self, owner: str) -> int:
-        """Number of participants the caller registered."""
+        """Return number of participants the caller registered."""
         return self._count_entities("participant", user_id=owner)
 
     # --- Experiments ---
@@ -105,12 +105,12 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         return self._load_owned("experiment", eid, owner)
 
     def list_experiments(self, owner: str) -> list[dict[str, Any]]:
-        """The caller's own experiments in creation order."""
+        """Return the caller's own experiments in creation order."""
         rows = self._list_entities("experiment", user_id=owner, limit=None)
         return sorted(rows, key=lambda e: (e["created_at"], e["id"]))
 
     def experiment_count(self, owner: str) -> int:
-        """Number of experiments the caller created."""
+        """Return number of experiments the caller created."""
         return self._count_entities("experiment", user_id=owner)
 
     def add_participant_to_experiment(self, owner: str, eid: str, pid: str) -> bool:
@@ -201,13 +201,13 @@ class ORMFederatedCompatStore(PersistentEngineMixin):
         return self._mutate("round", round_id, _append) is not None
 
     def rounds_for_experiment(self, owner: str, eid: str) -> list[dict[str, Any]]:
-        """The caller's rounds belonging to one experiment, by round number."""
+        """Return the caller's rounds belonging to one experiment, by round number."""
         rows = self._list_entities("round", user_id=owner, limit=None)
         mine = [r for r in rows if r["experiment_id"] == eid]
         return sorted(mine, key=lambda r: r["round_number"])
 
     def round_count(self, owner: str) -> int:
-        """Number of rounds across the caller's experiments."""
+        """Return number of rounds across the caller's experiments."""
         return self._count_entities("round", user_id=owner)
 
     def charge_and_complete_round(

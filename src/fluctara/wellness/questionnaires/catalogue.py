@@ -54,9 +54,9 @@ class SafetyItem:
 
     Attributes
     ----------
-    item:
+    item : int
         One-based item number.
-    flag:
+    flag : str
         Identifier reported when the item is answered above its lowest value.
     """
 
@@ -70,33 +70,41 @@ class Questionnaire:
 
     Attributes
     ----------
-    id, name, full_name, construct:
+    id : str
         Identity and what the instrument measures.
-    instructions:
+    name : str
+        Identity and what the instrument measures.
+    full_name : str
+        Identity and what the instrument measures.
+    construct : str
+        Identity and what the instrument measures.
+    instructions : str | None
         The stem shown before the items, or ``None`` when its wording is not reproduced.
-    items:
+    items : tuple[str, ...]
         Item wording in order; empty when the wording is not reproduced.
-    item_count:
+    item_count : int
         Number of items a response must answer.
-    options:
+    options : tuple[ResponseOption, ...]
         The answers every item accepts, lowest value first.
-    reverse_items:
+    reverse_items : tuple[int, ...]
         One-based numbers of items scored in reverse.
-    direction:
+    direction : ScoreDirection
         What a higher total means.
-    bands:
+    bands : tuple[Band, ...]
         Score bands in ascending order, empty when the developers publish none.
-    bands_basis:
+    bands_basis : str
         Who defined the bands and how far they may be relied on.
-    safety_items:
+    safety_items : tuple[SafetyItem, ...]
         Items that trigger a safety response.
-    sources:
+    sources : tuple[str, ...]
         Citations of the development and validation papers.
-    licence, licence_source:
+    licence : str
         Terms of use and where they were read.
-    available:
+    licence_source : str
+        Terms of use and where they were read.
+    available : bool
         Whether Fluctara may present and score the instrument.
-    unavailable_reason:
+    unavailable_reason : str | None
         Why not, when ``available`` is ``False``.
     """
 
@@ -410,6 +418,16 @@ QUESTIONNAIRES: tuple[Questionnaire, ...] = (PHQ9, GAD7, PSS10, ISI, WEMWBS, PSQ
 
 def questionnaire(questionnaire_id: str) -> Questionnaire:
     """Return the questionnaire with ``questionnaire_id``.
+
+    Parameters
+    ----------
+    questionnaire_id : str
+        Identifier of the questionnaire to retrieve.
+
+    Returns
+    -------
+    Questionnaire
+        Questionnaire matching the supplied identifier.
 
     Raises
     ------

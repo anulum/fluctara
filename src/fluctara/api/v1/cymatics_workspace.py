@@ -40,6 +40,13 @@ def get_workspace(
 ) -> CymaticsWorkspaceResult:
     """Load saved controls for the authenticated account without granting live motion.
 
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
+
     Returns
     -------
     CymaticsWorkspaceResult
@@ -71,6 +78,10 @@ def save_workspace(
     ----------
     preferences : CymaticsWorkspacePreferences
         Exact version and complete controls; no account, file or consent field.
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
 
     Returns
     -------
@@ -94,6 +105,13 @@ def delete_workspace(
     user_id: str = Depends(get_current_user_id), db: Session = Depends(get_db)
 ) -> dict[str, bool]:
     """Delete the account's saved settings with idempotent, owner-scoped behaviour.
+
+    Parameters
+    ----------
+    user_id : str
+        Account identifier used to scope the operation.
+    db : Session
+        Database session used for persistence.
 
     Returns
     -------

@@ -89,20 +89,23 @@ class InjectedFault(StrEnum):
 class ShadowExpectation:
     """Bounds fixed before the run, which the run is then judged against.
 
-    Parameters
+    Attributes
     ----------
-    beat_min_hz, beat_max_hz:
+    beat_min_hz : float
         Admitted command envelope. Defaults are the controller's own band, so the
         expectation cannot silently admit more than the controller allows.
-    max_delta_hz:
+    beat_max_hz : float
+        Admitted command envelope. Defaults are the controller's own band, so the
+        expectation cannot silently admit more than the controller allows.
+    max_delta_hz : float
         Largest single-step change admitted. This is a judgement bound and is
         deliberately not the controller's own configuration: if the same number
         were given to both, the controller could not violate it and the verdict
         would always pass. Configure the controller through
         :func:`qualify_shadow_run`'s ``controller_max_delta_hz``.
-    latency_budget_ms:
+    latency_budget_ms : float
         Budget the 95th-percentile per-step latency must respect.
-    max_jitter_ms:
+    max_jitter_ms : float
         Budget the standard deviation of per-step latency must respect. An
         inter-command interval is deliberately not used: the control step carries
         no timestamp, and deriving one from the window hop would yield a constant
@@ -256,27 +259,32 @@ def qualify_shadow_run(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open reader over the fixed recording that supplies the deterministic input.
-    expectation:
+    expectation : ShadowExpectation | None
         Bounds to judge against; the default is :class:`ShadowExpectation`.
-    faults:
+    faults : dict[int, InjectedFault] | None
         ``{frame_index: fault}`` introduced before the acquisition monitor sees
         the frame, so the loop is exercised against artefact, device loss and
         producer restart rather than only against clean input.
-    trust_policy:
+    trust_policy : TrustPolicy | None
         Admission bounds; the default policy applies.
-    batch_seconds:
+    batch_seconds : float
         Replay batch length, which sets how many frames the recording yields.
-    window_seconds:
+    window_seconds : float
         Control window the controller half of the run reads.
-    max_windows, max_samples:
+    max_windows : int | None
         Caps passed through to the control run.
-    protocol_switches:
+    max_samples : int | None
+        Caps passed through to the control run.
+    protocol_switches : dict[int, float] | None
         ``{window_index: delta_hz}`` rule-driven changes applied through the real
         controller. A delta large enough to reach the controller's band edge is how
         saturation is exercised, so the saturation count can actually be reached.
-    controller_max_delta_hz, controller_min_interval_s:
+    controller_max_delta_hz : float
+        The controller's own configuration, kept apart from the expectation it is
+        judged against so that the judgement can fail.
+    controller_min_interval_s : float
         The controller's own configuration, kept apart from the expectation it is
         judged against so that the judgement can fail.
 
@@ -284,12 +292,11 @@ def qualify_shadow_run(
     -------
     ShadowQualificationReport
 
-    Raises
-    ------
-    ValueError
-        If the recording cannot supply a full control window, propagated from
-        :func:`~fluctara.replay.closed_loop.validate_closed_loop`, or if a device-loss
-        fault is asked for on a frame the producer did not sequence.
+    Notes
+    -----
+    ``ValueError`` — If the recording cannot supply a full control window,
+    propagated from :func:`~fluctara.replay.closed_loop.validate_closed_loop`, or if
+    a device-loss fault is asked for on a frame the producer did not sequence.
     """
     expectation = expectation or ShadowExpectation()
     faults = faults or {}
@@ -473,17 +480,17 @@ def qualify_coordinator_shadow_run(
 
     Parameters
     ----------
-    reader:
+    reader : EdfReader
         Open reader over the fixed recording supplying the deterministic input.
-    coordinator:
+    coordinator : ClosedLoopCoordinator
         A configured coordinator. Its adaptation history and trust receipts are
         cleared by :meth:`start`, so a previous run cannot leak into this one.
-    expectation:
+    expectation : ShadowExpectation | None
         Judgement bounds; only the beat envelope applies to a coordinator run,
         since the coordinator reports a target rather than per-step latency.
-    faults:
+    faults : dict[int, InjectedFault] | None
         ``{frame_index: fault}`` introduced before the coordinator sees the frame.
-    batch_seconds:
+    batch_seconds : float
         Replay batch length, which sets how many frames the recording yields.
 
     Returns

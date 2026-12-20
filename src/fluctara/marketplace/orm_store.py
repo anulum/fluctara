@@ -51,10 +51,24 @@ class ORMPluginStore(PersistentEngineMixin):
         base revenue share until an operator grants a tier
         (:meth:`grant_developer_tier`).
 
-        Raises
-        ------
-        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
-            If ``tier`` is not a known tier.
+        Parameters
+        ----------
+        user_id : str
+            Account identifier used to scope the operation.
+        display_name : str
+            Name shown to other users.
+        tier : str
+            Access level requested or granted.
+
+        Returns
+        -------
+        dict[str, Any]
+            Registered developer details.
+
+        Notes
+        -----
+        ``fluctara.marketplace.developer_terms.UnknownDeveloperTierError`` — If ``tier``
+        is not a known tier.
         """
         did = uuid.uuid4().hex[:16]
         data = {
@@ -74,15 +88,24 @@ class ORMPluginStore(PersistentEngineMixin):
     ) -> dict[str, Any] | None:
         """Grant ``tier`` to a developer as ``operator_id``, recording the grant.
 
+        Parameters
+        ----------
+        developer_id : str
+            Developer account receiving the grant.
+        tier : str
+            Access level requested or granted.
+        operator_id : str
+            Operator authorising the grant.
+
         Returns
         -------
-        dict or None
+        dict[str, Any] | None
             The updated developer record, or ``None`` for an unknown developer.
 
-        Raises
-        ------
-        fluctara.marketplace.developer_terms.UnknownDeveloperTierError
-            If ``tier`` is not a known tier.
+        Notes
+        -----
+        ``fluctara.marketplace.developer_terms.UnknownDeveloperTierError`` — If ``tier``
+        is not a known tier.
         """
         require_known_tier(tier)
 

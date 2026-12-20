@@ -517,7 +517,7 @@ def _rust_unavailable(exc: RuntimeError) -> HTTPException:
 
     Returns
     -------
-    fastapi.HTTPException
+    HTTPException
         A 503 with the authored refusal or :data:`ENGINE_UNAVAILABLE`.
     """
     message = str(exc)
@@ -575,12 +575,12 @@ def list_generator_schemas(user_id: UserId) -> dict[str, Any]:
 
     Parameters
     ----------
-    user_id : str
+    user_id : UserId
         Verified account supplied by the authentication dependency.
 
     Returns
     -------
-    dict of str to Any
+    dict[str, Any]
         Versioned request constraints; no rendering or allowance is consumed.
     """
     from fluctara.api.v1.audio_catalogue import generator_catalogue

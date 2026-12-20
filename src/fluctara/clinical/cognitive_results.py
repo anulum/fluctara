@@ -48,18 +48,19 @@ _ADVISORY_NAMESPACE = 5523539
 
 
 class CognitiveResultStore(PersistentEngineMixin):
-    """Seal each scored cognitive assessment at rest, owned by its account.
-
-    Parameters
-    ----------
-    db:
-        Request session; every operation of the store needs one.
-    """
+    """Seal each scored cognitive assessment at rest, owned by its account."""
 
     _engine_name = "cognitive_results"
     _seal_at_rest = True
 
     def __init__(self, db: Session) -> None:
+        """Bind the assessment store to the supplied database session.
+
+        Parameters
+        ----------
+        db : Session
+            Request session; every operation of the store needs one.
+        """
         self._init_persistent(db)
 
     def reserve(self, user_id: str) -> None:
@@ -67,7 +68,7 @@ class CognitiveResultStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account whose results the caller is about to change.
         """
         db = self._session()
@@ -84,7 +85,7 @@ class CognitiveResultStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account whose results are read; no other account's result is returned.
 
         Returns
@@ -100,7 +101,7 @@ class CognitiveResultStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        user_id:
+        user_id : str
             Account the battery scores for.
 
         Returns
@@ -119,9 +120,9 @@ class CognitiveResultStore(PersistentEngineMixin):
 
         Parameters
         ----------
-        result:
+        result : TestResult
             The scored assessment.
-        phase:
+        phase : AssessmentPhase
             When it was taken.
         """
         sequence = self._count_entities(_RESULT, user_id=result.user_id)
@@ -153,15 +154,15 @@ def record_cognitive_result(
 
     Parameters
     ----------
-    db:
+    db : Session
         Request session.
-    user_id:
+    user_id : str
         Account taking the assessment.
-    phase:
+    phase : AssessmentPhase
         When it was taken.
-    score:
+    score : Callable[[CognitiveBattery], TestResult]
         Runs the test's scorer on the account's battery and returns the new result.
-    require_choice:
+    require_choice : Callable[[str], None]
         Raises when ``PUR-COGNITIVE`` does not allow collection; called after the
         reservation, so a withdrawal cannot slip between the check and the write.
 
@@ -170,6 +171,11 @@ def record_cognitive_result(
     TestResult
         The stored result, with its baseline and change against the account's first result
         of the same test.
+
+    Raises
+    ------
+    BaseException
+        Propagate a failed cognitive result write after rollback.
     """
     store = CognitiveResultStore(db)
     try:
@@ -191,15 +197,20 @@ def forget_cognitive_results(user_id: str, db: Session) -> int:
 
     Parameters
     ----------
-    user_id:
+    user_id : str
         Account whose results are deleted.
-    db:
+    db : Session
         Request session; committed here.
 
     Returns
     -------
     int
         Number of results deleted.
+
+    Raises
+    ------
+    BaseException
+        Propagate a failed erasure after rollback.
     """
     store = CognitiveResultStore(db)
     try:

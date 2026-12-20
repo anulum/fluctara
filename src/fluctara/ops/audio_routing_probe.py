@@ -46,7 +46,7 @@ def load_audio_routing_plan(path: Path) -> AudioRoutingPlan:
 
     Parameters
     ----------
-    path:
+    path : Path
         Private JSON plan path.
 
     Returns
@@ -59,7 +59,6 @@ def load_audio_routing_plan(path: Path) -> AudioRoutingPlan:
     AudioRoutingProbeError
         If the path is unreadable or the document violates the contract.
     """
-
     try:
         return AudioRoutingPlan.model_validate_json(path.read_text(encoding="utf-8"))
     except (OSError, ValidationError) as exc:
@@ -75,9 +74,9 @@ def discover_pipewire_inventory(
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Plan naming the required PipeWire nodes.
-    observed_at:
+    observed_at : datetime | None
         Optional offset-aware observation time for deterministic evidence tests.
 
     Returns
@@ -90,7 +89,6 @@ def discover_pipewire_inventory(
     AudioRoutingProbeError
         If PipeWire discovery is unavailable, ambiguous, or incomplete.
     """
-
     result = _run_process(("pw-dump",), timeout=15.0)
     if result.returncode != 0:
         raise AudioRoutingProbeError("PipeWire inventory command failed")
@@ -122,9 +120,9 @@ def run_audio_routing_probe(
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Operator-approved physical routing plan.
-    raw_capture_path:
+    raw_capture_path : Path | None
         New private path used only when the plan explicitly retains raw capture.
 
     Returns
@@ -137,7 +135,6 @@ def run_audio_routing_probe(
     AudioRoutingProbeError
         If custody, endpoint, subprocess, capture, or continuity checks fail.
     """
-
     if plan.retain_raw_capture != (raw_capture_path is not None):
         raise AudioRoutingProbeError("raw capture custody does not match the routing plan")
     inventory = discover_pipewire_inventory(plan)
@@ -200,9 +197,9 @@ def verify_audio_routing_envelope(
 
     Parameters
     ----------
-    plan:
+    plan : AudioRoutingPlan
         Exact plan expected by the receipt.
-    envelope_path:
+    envelope_path : Path
         Existing private receipt envelope path.
 
     Returns
@@ -215,7 +212,6 @@ def verify_audio_routing_envelope(
     AudioRoutingProbeError
         If the envelope is unreadable, invalid, modified, or bound elsewhere.
     """
-
     try:
         envelope = AudioRoutingEnvelope.model_validate_json(
             envelope_path.read_text(encoding="utf-8")
@@ -237,12 +233,11 @@ def audio_routing_toolchain_sha256() -> str:
     str
         Lowercase SHA-256 digest of source hashes and runtime versions.
 
-    Raises
-    ------
-    AudioRoutingProbeError
-        If an exact source or PipeWire tool version cannot be read.
+    Notes
+    -----
+    ``AudioRoutingProbeError`` — If an exact source or PipeWire tool version cannot
+    be read.
     """
-
     here = Path(__file__).resolve()
     analysis = here.parents[1] / "audio" / "routing_measurement.py"
     contracts = here.parents[1] / "contracts" / "audio_routing.py"
