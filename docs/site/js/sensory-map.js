@@ -581,11 +581,12 @@
       status.textContent = unavailable ? '3D unavailable. The 2D atlas is active.' : '';
       status.hidden = !unavailable;
     }
-    button.addEventListener('click', async function () {
+    button.addEventListener('click', async function (event) {
       if (volume) {
         close(false);
         return;
       }
+      var startY = window.scrollY;
       button.disabled = true;
       status.hidden = true;
       try {
@@ -596,6 +597,15 @@
         button.textContent = '2D atlas';
         button.setAttribute('aria-pressed', 'true');
         syncVolume();
+        // A late import must not take focus or scroll back from another section.
+        if (window.scrollY !== startY) return;
+        if (document.activeElement !== document.body && document.activeElement !== button) return;
+        var scene = bodySvg.parentNode.querySelector('.sensory-volume > .volume-scene');
+        if (!scene) return;
+        scene.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        if (event.detail === 0) {
+          scene.querySelector('canvas[tabindex]').focus({ preventScroll: true });
+        }
       } catch {
         close(true);
       } finally {

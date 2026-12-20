@@ -3761,6 +3761,30 @@
     #040e17;
   background-size: auto, 30px 30px, 30px 30px, auto;
 }
+/* Keep the inline model clear of both navigation bars. The expanded
+   dialog has its own grid and keeps the same live canvases. */
+.sensory-volume > .volume-scene {
+  --camera-room: 84px;
+  --scene-top: calc(var(--jump-offset) + var(--camera-room));
+  scroll-margin-block: var(--scene-top) 12px;
+  max-height: max(150px, 100svh - var(--nav-height) - var(--scene-top) - 12px);
+}
+
+.sensory-volume > .camera-bar .camera-angles {
+  min-height: 1.4em;
+}
+
+/* Leave the reference chooser and Expand 3D within reach above the camera. */
+@media (min-height: 720px) {
+  .sensory-volume > .volume-scene { --camera-room: 136px; }
+}
+
+@media (max-height: 480px) {
+  .sensory-main { --jump-offset: 8px; }
+  .sensory-jump { position: static; }
+  .sensory-volume > .volume-scene { --camera-room: 0px; }
+}
+
 .volume-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .volume-scene canvas:last-child { touch-action: none; cursor: grab; }
 .volume-scene canvas:last-child:active { cursor: grabbing; }
@@ -3813,7 +3837,11 @@
 }
 
 
-.svg-stage:has(.sensory-volume) { padding: 0; }
+/* Even a sub-frame padding transition changes the first WebGL measurement. */
+.svg-stage:has(.sensory-volume) {
+  padding: 0;
+  transition-property: none;
+}
 .sensory-volume .camera-bar {
   background: #050c10;
   border-block: 1px solid #233c44;

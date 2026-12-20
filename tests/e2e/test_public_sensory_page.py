@@ -3041,3 +3041,76 @@ def test_sensory_section_and_filter_reflow(
         _assert_clean_audit(page, console, errors, external)
     finally:
         page.context.close()
+
+
+@pytest.mark.parametrize(
+    "width,height", [(320, 568), (390, 844), (568, 320), (844, 390), (1360, 900)]
+)
+def test_inline_volume_fits_on_open(
+    public_page: Page, public_site_url: str, width: int, height: int
+) -> None:
+    """Reveal the live canvas on entry without a manual scroll or an expanded dialog."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=width,
+        height=height,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator('.sensory-jump a[href="#body-atlas"]').click()
+        toggle = page.locator(".volume-toggle")
+        keyboard = width == 390
+        if keyboard:
+            toggle.press("Enter")
+        else:
+            toggle.click()
+        scene = page.locator(".sensory-volume > .volume-scene")
+        canvas = scene.locator("canvas").last
+        canvas.wait_for()
+        page.get_by_text("Yaw 0° · Tilt 0°", exact=True).wait_for()
+        rect = scene.bounding_box()
+        jump = page.locator(".sensory-jump").bounding_box()
+        assert rect and jump
+        top = max(64, jump["y"] + jump["height"])
+        assert rect["y"] >= top
+        assert rect["y"] + rect["height"] <= height
+        assert rect["height"] >= min(430, height * 0.52)
+        if height >= 720:
+            expand = page.get_by_role("button", name="Expand 3D").bounding_box()
+            assert expand and expand["y"] >= top
+        if keyboard:
+            assert canvas.evaluate("el => el === document.activeElement")
+            page.keyboard.press("ArrowRight")
+            page.get_by_text("Yaw 10° · Tilt 0°", exact=True).wait_for()
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_inline_volume_respects_navigation_during_import(
+    public_page: Page, public_site_url: str
+) -> None:
+    """Keep the chosen section in view when the real volume module arrives late."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+
+        def read_inventory(route: Route) -> None:
+            page.locator('.sensory-jump a[href="#table-heading"]').click()
+            route.continue_()
+
+        page.route("**/sensory-volume.js", read_inventory, times=1)
+        page.locator(".volume-toggle").click()
+        page.locator(".volume-scene canvas").last.wait_for()
+        assert page.url.endswith("#table-heading")
+        heading = page.locator("#table-heading").bounding_box()
+        assert heading and 0 <= heading["y"] < 844
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
