@@ -102,6 +102,7 @@ jobs:
         run: |
           coverage run --branch --source=src/fluctara -m pytest \
             tests/integration/test_postgres_parity.py \
+            tests/integration/test_group_consent_order.py \
             tests/integration/test_studio_processes.py \
             tests/integration/test_studio_deletion.py \
             tests/integration/test_studio_project_schema.py \

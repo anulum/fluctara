@@ -7,24 +7,38 @@
 # Fluctara — Group consent ordering
 """Exercise authenticated room mutations across a concurrent biometric withdrawal."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
-from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
-from fluctara.db.models import Base
+import fluctara.db.engine as db_engine
 from fluctara.platform.auth import create_token, get_auth_secret
+
+
+@pytest.fixture
+def room_engine(studio_database_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
+    """Use the selected real database for REST, socket workers and independent reads."""
+    monkeypatch.setattr(db_engine, "_engine", db_engine._engine)
+    monkeypatch.setattr(db_engine, "_SessionLocal", db_engine._SessionLocal)
+    db_engine.init_db(studio_database_url)
+    engine = db_engine.get_engine()
+    try:
+        yield engine
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.parametrize("action", ["evs_update", "share", "rest_share"])
 @pytest.mark.parametrize("renew", [False, True])
 def test_withdrawal_overtakes_admitted_action(
+    room_engine: Engine,
     client: TestClient,
     grant_biometrics: Callable[[str], None],
     monkeypatch: pytest.MonkeyPatch,
@@ -34,7 +48,7 @@ def test_withdrawal_overtakes_admitted_action(
     """The original request cannot use a later grant or restore a cleared score."""
     from fluctara.sessions.group import GroupRoomManager
 
-    subject = f"order-{action}-{renew}"
+    subject = uuid4().hex[:16]
     token = create_token(subject, get_auth_secret())
     client.headers["Authorization"] = f"Bearer {token}"
     grant_biometrics(subject)
@@ -65,6 +79,12 @@ def test_withdrawal_overtakes_admitted_action(
                 result = ws.receive_json()
         seat = client.get(path).json()["participants"][0]
         assert (seat["share"], seat["evs_score"]) == ("none", None)
+        with Session(room_engine) as reader:
+            stored = GroupRoomManager(reader).get_room(room_id)
+            assert stored is not None
+            assert stored.participants[0].user_id == subject
+            assert stored.participants[0].share == "none"
+            assert stored.participants[0].evs_score is None
         assert result["code"] == "privacy_choice_required"
         assert result["purpose"] == "PUR-BIOMETRIC"
         assert result["reason"] == ("choice_changed" if renew else "withdrawn")
@@ -96,40 +116,37 @@ def _withdraw_in_worker(database: str, subject: str) -> int:
 
 
 def test_first_score_cannot_commit_over_a_concurrent_empty_seat_cleanup(
-    grant_biometrics: Callable[[str], None], tmp_path: Path
+    grant_biometrics: Callable[[str], None], room_engine: Engine, studio_database_url: str
 ) -> None:
     """A withdrawal after the last check invalidates the pending room version."""
     from fluctara.api.v1.group_choice import RoomChoiceRequired, bind_room_choice
     from fluctara.sessions.group import GroupRoomManager
 
-    subject = "first-score"
+    subject = uuid4().hex[:16]
     grant_biometrics(subject)
-    database = f"sqlite:///{tmp_path / 'rooms.db'}"
-    engine = create_engine(database)
-    Base.metadata.create_all(engine)
-    try:
-        with (
-            Session(engine) as db,
-            ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as worker,
-        ):
-            manager = GroupRoomManager(db)
-            room_id = manager.create_room(subject, host_display_name="Owner").room_id
-            verify = bind_room_choice(subject)
-            attempts = 0
+    with (
+        Session(room_engine) as db,
+        ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as worker,
+    ):
+        manager = GroupRoomManager(db)
+        room_id = manager.create_room(subject, host_display_name="Owner").room_id
+        verify = bind_room_choice(subject)
+        attempts = 0
 
-            def interleave() -> None:
-                """Finish a real cross-process cleanup between verification and commit."""
-                nonlocal attempts
-                attempts += 1
-                verify()
-                assert attempts == 1
-                assert worker.submit(_withdraw_in_worker, database, subject).result(timeout=90) == 0
+        def interleave() -> None:
+            """Finish a real cross-process cleanup between verification and commit."""
+            nonlocal attempts
+            attempts += 1
+            verify()
+            assert attempts == 1
+            assert (
+                worker.submit(_withdraw_in_worker, studio_database_url, subject).result(timeout=90)
+                == 0
+            )
 
-            with pytest.raises(RoomChoiceRequired) as refusal:
-                manager.post_evs(room_id, subject, 82.0, verify_choice=interleave)
-            assert refusal.value.reason == "withdrawn"
-            assert attempts == 2
-            room = manager.get_room(room_id)
-            assert room is not None and room.participants[0].evs_score is None
-    finally:
-        engine.dispose()
+        with pytest.raises(RoomChoiceRequired) as refusal:
+            manager.post_evs(room_id, subject, 82.0, verify_choice=interleave)
+        assert refusal.value.reason == "withdrawn"
+        assert attempts == 2
+        room = manager.get_room(room_id)
+        assert room is not None and room.participants[0].evs_score is None
