@@ -10,7 +10,7 @@ Fluctara — Breathing session consent
 
 # Fixed (2026-12-20 — Breathing session consent)
 
-A withdrawal on another worker now removes earlier heart scores from
-subsequent breathing session responses and socket updates. Renewing consent
-starts a fresh beat window. A decision that changes during scoring prevents
-the server from returning the old score. Pacing continues without heart data.
+- A withdrawal on another worker now removes earlier heart scores from
+  subsequent breathing session responses and socket updates. Renewing consent
+  starts a fresh beat window. A decision that changes during scoring prevents
+  the server from returning the old score. Pacing continues without heart data.
