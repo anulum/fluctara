@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local landmark cohort validation. -->
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-T+gSR/Tjgdlgm4+vZnw3Cek/LKUllbi89uhgMFExbcg='; style-src 'sha256-1dSq4148cpeRqkbbMejL2OrNKErUbBdksaygySbykSM='; form-action 'none'; base-uri 'none'">
+<title>Landmark error by CT pair — Human Holonomic Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+a,summary,h2,#source{color:#86edda}
+nav{justify-content:space-between;margin-bottom:2rem}
+h1{font-size:clamp(30px,5vw,48px);font-weight:550;line-height:1.1;letter-spacing:-.03em}
+h2{font-size:1.25rem;margin-top:0}
+p{max-width:78ch;color:#c2dadd}
+button,select,input{font:inherit;max-width:100%;accent-color:#86edda}
+button,select{background:#15353e;color:inherit;border:1px solid #54777e;padding:.6em;border-radius:8px}
+button,select,summary{cursor:pointer}
+#load{background:#86edda;color:#06242c;font-weight:700}
+#message,.warn{color:#ffd08d}
+section,details{background:#0b242c;border:1px solid #315259;border-radius:14px;padding:clamp(12px,2vw,24px);margin:18px 0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;margin:1.4em 0}
+dt{font-size:.88em;color:#b2d0d6}
+dd{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #315259}
+th:first-child{text-align:left}
+tr[aria-current]{color:#86edda;background:#15353e}
+#chart div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;padding:8px 0}
+progress{accent-color:#82e4d2;width:100%;min-width:0}
+#chart strong{text-align:right}
+#chart div:nth-child(2) progress{accent-color:#9abbee}
+#chart div:first-child progress{accent-color:#ffc07d}
+label{max-width:100%}
+@media(max-width:570px){
+#chart div{grid-template-columns:1fr auto;gap:4px}
+progress{grid-row:2;grid-column:1/-1}
+table{font-size:14px}td,th{padding:9px 3px}
+}
+</style></head>
+<body>
+<nav><a href="./validation.html">← Phase mask comparison</a><a href="./cohort.html" download="cohort.html">Save viewer offline</a></nav>
+<h1>Landmark error by CT pair</h1>
+<p>How closely do predictions match the observed internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
+<div class="tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
+<p id="message" role="alert"></p>
+<div id="review" hidden>
+<section><div class="tools"><h2>Paired comparison</h2>
+<label>Error <select id="metric"><option value="mean">Mean</option><option value="p95">95th percentile</option><option value="rms">RMS</option><option value="max">Maximum</option></select></label></div>
+<p id="source"></p>
+<div id="chart"></div><p id="result" aria-live="polite"></p>
+<p>Each bar averages the selected statistic over the same pairs, with equal weight per pair. A mean of percentiles differs from a pooled percentile.</p></section>
+<section><h2>All CT pairs</h2><p class="warn" id="blocked"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Errors in millimetres">
+<table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Negative change means lower error with the local field. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
+<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. The fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let cases=[],version=0;
+function reset(){
+ version++;
+ cases=[];
+ for(const id of ["rows","chart","source","blocked","result","message"]) el(id).replaceChildren();
+ el("clear").hidden=el("review").hidden=true;
+ el("metric").value="mean";
+ el("file").value="";
+}
+function valid(m){
+ return m && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
+ && m.mean<=m.rms+1e-9 && m.rms<=m.max+1e-9 && m.p95<=m.max;
+}
+function check(c){
+ return c && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
+ (c.status==="pose" ? c.rigid===null&&c.local===null :
+ valid(c.rigid)&&(c.status==="bound" ? c.local===null : c.status==="ok"&&valid(c.local)));
+}
+function show(report){
+ if(report.schema!=="fluctara.motion.cohort.v1"||report.fit_count!==32||report.unit!=="mm"||
+ !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
+ cases=report.cases;
+ el("clear").hidden=el("review").hidden=false;
+ render();
+}
+function render(){
+ const metric=el("metric").value, pairs=cases.filter(c=>c.local);
+ const chart=el("chart"),rows=el("rows");
+ chart.replaceChildren();
+ rows.replaceChildren();
+ let lower=0,higher=0;
+ cases.forEach((c,i)=>{
+  const row=rows.insertRow(),heading=document.createElement("th");
+  heading.scope="row";
+  heading.textContent=i+1;
+  row.append(heading);
+  row.insertCell().textContent=c.points-32;
+  row.insertCell().textContent=c.rigid?c.rigid[metric].toFixed(3):"Pose";
+  row.insertCell().textContent=c.local?c.local[metric].toFixed(3):c.status==="bound"?"Bound":"—";
+  const diff=c.local?c.local[metric]-c.rigid[metric]:null;
+  row.insertCell().textContent=diff===null?"—":diff.toFixed(3);
+  if(diff>1e-9) higher++;
+  if(diff< -1e-9) lower++;
+ });
+ el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+pairs.reduce((n,c)=>n+c.points-32,0)+" held-out matches in comparison";
+ el("blocked").textContent=(cases.length-pairs.length)+" pairs outside the comparison";
+ el("result").textContent=pairs.length?"Lower in "+lower+" pairs · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
+ if(!pairs.length)return;
+ const values=["rigid","local"].map(key=>pairs.reduce((n,c)=>n+c[key][metric],0)/pairs.length);
+ values.forEach((v,i)=>{
+  const line=document.createElement("div"),bar=document.createElement("progress"),value=document.createElement("strong");
+  const label=i?"Rigid + local":"Rigid";
+  bar.max=Math.max(...values,0.001);
+  bar.value=v;
+  bar.setAttribute("aria-label",label);
+  value.textContent=v.toFixed(3)+" mm";
+  line.append(label,bar,value);
+  chart.append(line);
+ });
+}
+el("load").onclick=()=>el("file").click();
+el("clear").onclick=reset;
+el("metric").onchange=render;
+el("file").onchange=async()=>{
+ const file=el("file").files[0];
+ reset();
+ const current=version;
+ try{
+  if(!file||file.size>262144)throw Error();
+  const text=await file.text();
+  if(current===version)show(JSON.parse(text));
+ }catch{
+  if(current===version){reset();el("message").textContent="Invalid cohort report. Check the format and file size.";}
+ }
+};
+window.addEventListener("pagehide",reset);
+</script></body></html>

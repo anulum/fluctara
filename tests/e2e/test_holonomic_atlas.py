@@ -323,3 +323,38 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
     upload()
     page.get_by_text("Invalid comparison", exact=False).wait_for()
     assert page.is_hidden("#review")
+
+
+def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
+    """A rejected fit must never enter paired summaries."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/validation.html")
+    page.get_by_role("link", name="Compare CT pairs").click()
+    metric = dict(mean=1, rms=2, p95=3, max=5)
+    cases = [
+        dict(points=50, status="pose", rigid=None, local=None),
+        dict(points=60, status="bound", rigid=metric, local=None),
+    ]
+
+    def upload():
+        data = dict(schema="fluctara.motion.cohort.v1", unit="mm", fit_count=32, cases=cases)
+        page.set_input_files(
+            "#file",
+            dict(name="cohort.json", mimeType="application/json", buffer=json.dumps(data).encode()),
+        )
+
+    upload()
+    page.get_by_text("No paired estimates available.").wait_for()
+    assert page.locator("#rows tr").count() == 2
+    cases.append(dict(points=100, status="ok", rigid=metric, local=dict(metric, mean=2)))
+    upload()
+    page.get_by_text("Higher in 1", exact=False).wait_for()
+    assert "1 of 3 pairs · 68" in page.inner_text("#source")
+    page.select_option("#metric", "p95")
+    assert page.locator("#chart strong").all_text_contents() == ["3.000 mm", "3.000 mm"]
+    cases[-1]["status"] = "bound"
+    upload()
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert page.locator("#rows tr").count() == 0
