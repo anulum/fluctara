@@ -76,7 +76,8 @@ the operation does not apply to make it ``failed``.
      - ---
      - Append a withdrawal without deleting the earlier evidence record.
        Withdrawing ``PUR-BIOMETRIC`` also removes the calibration passport's
-       measured anchors and the health records of personal self-tracking
+       IAF of any origin and measured breathing rate, and the health records
+       of personal self-tracking
        studies (observations, deviations, reported event text), keeping each
        study's protocol, schedule, status, and stops, and clears the measured
        synchrony (``pre_session_r_global``, ``post_session_r_global``,
