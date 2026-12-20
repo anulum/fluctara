@@ -445,6 +445,39 @@ def test_a_second_worker_drops_cached_resonance_after_durable_cleanup() -> None:
         ]
 
 
+@pytest.mark.parametrize("renew", [False, True])
+@pytest.mark.parametrize("finish", [False, True])
+def test_first_read_after_remote_withdrawal_clears_sweep_scores(renew: bool, finish: bool) -> None:
+    """The first GET must discard earlier scores without a local callback or another HRV post."""
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    user = "remote-sweep-reader"
+    client = _as(user, *_CHOICES)
+    state = _scored_sweep(client, user, finish=finish)
+    before = client.get(state).json()
+    writer = RightsJobStore(get_rights_store().path)
+    try:
+        for granted in (False, True) if renew else (False,):
+            writer.record_grant(
+                user,
+                "PUR-BIOMETRIC",
+                notice_version_for("PUR-BIOMETRIC"),
+                granted=granted,
+                decision_code="test.change",
+            )
+    finally:
+        writer.close()
+
+    response = client.get(state)
+    assert response.status_code == 200
+    after = response.json()
+    assert after["results_so_far"] == {"0.08": 0.0, "0.1": 0.0}
+    assert after["optimal_frequency"] is None
+    for key in ("test_id", "phase", "current_frequency_idx", "current_pattern"):
+        assert after[key] == before[key]
+
+
 def test_remote_regrant_drops_an_open_beat_window() -> None:
     """Two new beats cannot reuse an earlier grant's rhythm, even without a local callback."""
     from fluctara.privacy.registry import notice_version_for
