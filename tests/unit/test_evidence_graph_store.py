@@ -160,6 +160,9 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
             _relations(),
         )
 
+
+def test_graph_creation_rolls_back_when_the_head_disappears(tmp_path: Path) -> None:
+    """A rejected creation leaves no subject mapping and can be retried."""
     vanish_create_path = tmp_path / "vanish_create.db"
     vanish_create_store = EvidenceGraphStore(vanish_create_path)
     with closing(sqlite3.connect(vanish_create_path)) as conn, conn:
@@ -174,6 +177,14 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
     with pytest.raises(EvidenceIntegrityError, match="created evidence graph head disappeared"):
         _create(vanish_create_store)
 
+    with closing(sqlite3.connect(vanish_create_path)) as conn, conn:
+        assert conn.execute("SELECT count(*) FROM evidence_subject_mappings").fetchone() == (0,)
+        conn.execute("DROP TRIGGER drop_created_head")
+    assert _create(vanish_create_store)["graph"]["revision"] == 1
+
+
+def test_graph_correction_rolls_back_when_the_head_disappears(tmp_path: Path) -> None:
+    """A failed write leaves the previous graph intact for a clean retry."""
     vanish_correct_path = tmp_path / "vanish_correct.db"
     vanish_correct_store = EvidenceGraphStore(vanish_correct_path)
     vanish_id = _create(vanish_correct_store)["graph"]["graph_id"]
@@ -195,6 +206,43 @@ def test_absent_correction_missing_revision_and_invalid_limit_fail_closed(
             _corrected_objects(),
             _relations(),
         )
+
+    restored = vanish_correct_store.get_graph("owner", vanish_id)
+    assert restored is not None
+    assert restored["graph"]["revision"] == 1
+    with closing(sqlite3.connect(vanish_correct_path)) as conn, conn:
+        conn.execute("DROP TRIGGER drop_corrected_head")
+    retry = vanish_correct_store.correct_graph(
+        "owner", vanish_id, 1, "correction", _corrected_objects(), _relations()
+    )
+    assert retry is not None and retry["graph"]["revision"] == 2
+
+
+@pytest.mark.parametrize("damage", ["header", "payload", "metadata"])
+def test_correction_refuses_inconsistent_storage_without_appending(
+    tmp_path: Path, damage: str
+) -> None:
+    """A rejected correction preserves the exact stored head and revision rows."""
+    path = tmp_path / "evidence.db"
+    store = EvidenceGraphStore(path)
+    graph_id = _create(store)["graph"]["graph_id"]
+    with closing(sqlite3.connect(path)) as conn:
+        with conn:
+            if damage == "header":
+                conn.execute("UPDATE evidence_graph_heads SET updated_at='incomplete'")
+            elif damage == "payload":
+                conn.execute("UPDATE evidence_graph_revisions SET revision_json='{}'")
+            else:
+                conn.execute("UPDATE evidence_graph_revisions SET recorded_at='incomplete'")
+
+        head = conn.execute("SELECT * FROM evidence_graph_heads").fetchall()
+        revisions = conn.execute("SELECT * FROM evidence_graph_revisions").fetchall()
+        with pytest.raises(EvidenceIntegrityError):
+            store.correct_graph(
+                "owner", graph_id, 1, "correction", _corrected_objects(), _relations()
+            )
+        assert conn.execute("SELECT * FROM evidence_graph_heads").fetchall() == head
+        assert conn.execute("SELECT * FROM evidence_graph_revisions").fetchall() == revisions
 
 
 def test_query_filters_limit_and_scan_bound(

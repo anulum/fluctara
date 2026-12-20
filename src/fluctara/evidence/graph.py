@@ -243,12 +243,14 @@ class EvidenceGraphStore:
                 (owner_id, idempotency_key),
             ).fetchone()
             if replay is not None:
-                conn.rollback()
                 if str(replay["request_digest"]) != request_digest:
                     raise EvidenceIdempotencyConflict(
                         "evidence graph idempotency key conflicts with canonical request"
                     )
-                return self._graph_from_head(conn, replay)
+                # Keep the head and its history in the same snapshot until verified.
+                payload = self._graph_from_head(conn, replay)
+                conn.rollback()
+                return payload
             subject_ref = self._subject_ref(conn, owner_id, subject_hash)
             graph_id = f"graph-{uuid.uuid4().hex}"
             recorded_at = _now()
@@ -304,14 +306,15 @@ class EvidenceGraphStore:
                 ),
             )
             self._insert_revision(conn, graph, digest, initial_previous_mac, revision_mac)
-            conn.commit()
             row = conn.execute(
                 "SELECT * FROM evidence_graph_heads WHERE graph_id=?",
                 (graph_id,),
             ).fetchone()
             if row is None:
                 raise EvidenceIntegrityError("created evidence graph head disappeared")
-            return self._graph_from_head(conn, row)
+            payload = self._graph_from_head(conn, row)
+            conn.commit()
+            return payload
 
     def correct_graph(
         self,
@@ -338,6 +341,8 @@ class EvidenceGraphStore:
                     f"expected revision {expected_revision}, current revision is {latest_revision}"
                 )
             previous = self._revision_row(conn, graph_id, latest_revision)
+            # A correction must never replace an inconsistent head or extend damaged history.
+            self._require_integrity(conn, head)
             previous_graph = EvidenceGraphRevision.model_validate_json(
                 str(previous["revision_json"])
             )
@@ -398,14 +403,15 @@ class EvidenceGraphStore:
                     owner_id,
                 ),
             )
-            conn.commit()
             refreshed = conn.execute(
                 "SELECT * FROM evidence_graph_heads WHERE graph_id=? AND owner_id=?",
                 (graph_id, owner_id),
             ).fetchone()
             if refreshed is None:
                 raise EvidenceIntegrityError("corrected evidence graph head disappeared")
-            return self._graph_from_head(conn, refreshed)
+            payload = self._graph_from_head(conn, refreshed)
+            conn.commit()
+            return payload
 
     def get_graph(self, owner_id: str, graph_id: str) -> dict[str, Any] | None:
         """Return one owned latest graph; foreign and absent IDs are indistinguishable."""
