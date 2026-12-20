@@ -22,7 +22,9 @@ _CLIENT = TestClient(create_app())
 _BASE = "/api/v1/catalogue/anatomy"
 
 
-@pytest.mark.parametrize("name", ["thorax", "body", "head", "peripheral", "female", "male"])
+@pytest.mark.parametrize(
+    "name", ["thorax", "body", "head", "peripheral", "limbs", "female", "male"]
+)
 def test_public_anatomy_data(name: str) -> None:
     """Public responses must preserve the source geometry, layer order and attribution."""
     response = _CLIENT.get(f"{_BASE}/{name}")

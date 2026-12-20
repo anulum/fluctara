@@ -445,6 +445,29 @@ export function mountVolume(root, select, fallback) {
 		['male', 'Male · Human Reference Atlas'],
 	]);
 	reference.options[0].disabled = true;
+	const scanOption = new Option('My scan', 'scan');
+	scanOption.disabled = true;
+	reference.add(scanOption);
+	const scanButton = control(toolbar, 'button', 'Open body scan');
+	const file = document.createElement('input');
+	file.type = 'file';
+	file.accept = '.obj';
+	file.hidden = true;
+	file.setAttribute('aria-label', 'Body scan OBJ');
+	toolbar.append(file);
+	const instructions =
+		'Triangular OBJ · millimetres · Y up, +Z front · arms down · max 24 MiB · stays local';
+	scanButton.title = instructions;
+	scanButton.onclick = () => {
+		status.hidden = false;
+		status.textContent = instructions;
+		file.click();
+	};
+	file.onchange = () => {
+		const chosen = file.files[0];
+		file.value = '';
+		if (chosen) openAtlas(true, 'scan', chosen);
+	};
 	reference.title = 'Choose a whole-body reference. Thorax atlas uses BodyParts3D.';
 	const cache = new Map();
 	const pair = new Map();
@@ -533,6 +556,7 @@ export function mountVolume(root, select, fallback) {
 	}
 	function sectionPlane(level) {
 		// Preserve the anterior scale while reaching the back of both HRA skins.
+		if (atlas?.reference === 'scan') return level * (level > 0 ? 1.4 : 1.9);
 		return atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
 	}
 	function paint(now) {
@@ -591,7 +615,7 @@ export function mountVolume(root, select, fallback) {
 			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
 			// Supersample fine branches while stationary within the existing pixel budget.
 			const density =
-				atlas?.preset.value === 'peripheral' && !settle
+				['peripheral', 'legs', 'limbs', 'mirror'].includes(atlas?.preset.value) && !settle
 					? Math.max(2, devicePixelRatio)
 					: devicePixelRatio;
 			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
@@ -710,12 +734,17 @@ export function mountVolume(root, select, fallback) {
 		note.hidden = false;
 		invalidate();
 	}
-	async function openAtlas(whole, variant = whole ? reference.value || 'bp3d' : 'bp3d') {
-		if (atlas?.whole === whole && atlas.reference === variant) {
+	async function openAtlas(whole, variant = whole ? reference.value || 'bp3d' : 'bp3d', scanFile) {
+		if (!scanFile && atlas?.whole === whole && atlas.reference === variant) {
 			closeAtlas();
 			return;
 		}
-		compare.disabled = reference.disabled = switchAtlas.disabled = bodyAtlas.disabled = true;
+		scanButton.disabled =
+			compare.disabled =
+			reference.disabled =
+			switchAtlas.disabled =
+			bodyAtlas.disabled =
+				true;
 		status.hidden = false;
 		// The label tracks the currently rendered reference even on a slow or failed request.
 		reference.value = atlas?.whole ? atlas.reference : '';
@@ -724,10 +753,13 @@ export function mountVolume(root, select, fallback) {
 		try {
 			const anatomyModule = await import('./sensory-thorax.js');
 			if (disposed) return;
-			const geometry = await anatomyModule.unpackAtlas(whole, variant, cache);
+			const geometry = scanFile
+				? [await anatomyModule.scanSurface(scanFile)]
+				: await anatomyModule.unpackAtlas(whole, variant, cache);
 			if (disposed) return;
-			const hra = variant !== 'bp3d';
-			const previous = hra && atlas && atlas.reference !== 'bp3d' ? atlas.snapshot() : null;
+			const hra = variant === 'female' || variant === 'male';
+			const previous =
+				hra && atlas && ['female', 'male'].includes(atlas.reference) ? atlas.snapshot() : null;
 			const next = anatomyModule.mountAtlas(
 				canvas,
 				geometry,
@@ -779,11 +811,18 @@ export function mountVolume(root, select, fallback) {
 			} else home();
 		} catch {
 			reference.value = atlas?.reference || '';
-			status.textContent = atlas
-				? 'Requested anatomy unavailable. Previous atlas retained.'
-				: 'Reference anatomy unavailable. The illustrative volume is active.';
+			status.textContent = scanFile
+				? 'Cannot open scan. ' + instructions
+				: atlas
+					? 'Requested anatomy unavailable. Previous atlas retained.'
+					: 'Reference anatomy unavailable. The illustrative volume is active.';
 		} finally {
-			compare.disabled = reference.disabled = switchAtlas.disabled = bodyAtlas.disabled = false;
+			scanButton.disabled =
+				compare.disabled =
+				reference.disabled =
+				switchAtlas.disabled =
+				bodyAtlas.disabled =
+					false;
 		}
 	}
 	compare.onclick = () => openAtlas(true, atlas.reference === 'female' ? 'male' : 'female');

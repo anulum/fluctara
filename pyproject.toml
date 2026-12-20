@@ -190,6 +190,7 @@ packages = ["src/fluctara"]
 [tool.hatch.build.targets.wheel.force-include]
 "docs/site/js/sensory-body-data.js" = "fluctara/atlas_data/sensory-body-data.js"
 "docs/site/js/sensory-female-data.js" = "fluctara/atlas_data/sensory-female-data.js"
+"docs/site/js/sensory-limbs-data.js" = "fluctara/atlas_data/sensory-limbs-data.js"
 "docs/site/js/sensory-peripheral-data.js" = "fluctara/atlas_data/sensory-peripheral-data.js"
 "docs/site/js/sensory-head-data.js" = "fluctara/atlas_data/sensory-head-data.js"
 "docs/site/js/sensory-male-data.js" = "fluctara/atlas_data/sensory-male-data.js"

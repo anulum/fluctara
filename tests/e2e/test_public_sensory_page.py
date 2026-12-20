@@ -1962,12 +1962,16 @@ def test_whole_body_landmarks_and_gates(public_page: Page, public_site_url: str)
         atlas.click()
         structures = page.get_by_label("Body structures")
         structures.wait_for()
-        for pack in ("thorax", "head", "peripheral", "body"):
+        for pack in ("thorax", "head", "limbs", "body"):
             assert sum(f"sensory-{pack}-data.js" in url for url in requests) == 1
-        assert page.locator(".thorax-layers input[type=checkbox]").count() == 27
+        assert page.locator(".thorax-layers input[type=checkbox]").count() == 39
         region = page.get_by_label("Atlas region")
         structures.select_option("peripheral")
         assert region.input_value() == "arm"
+        for preset, count in (("mirror", 6), ("legs", 6), ("limbs", 20)):
+            structures.select_option(preset)
+            assert page.locator(".thorax-layers input:checked").count() == count
+        structures.select_option("peripheral")
         assert page.locator(".thorax-layers input:checked").count() == 8
         structures.select_option("neural")
         assert region.input_value() == "head"
@@ -2371,6 +2375,43 @@ def test_calibrate_skin_site(public_page: Page, public_site_url: str) -> None:
         info.get_by_text("mm offset", exact=False).wait_for(timeout=6000)
         page.get_by_role("button", name="Reset site").click()
         info.get_by_text("Reference", exact=False).wait_for(timeout=6000)
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_private_surface_profile(public_page: Page, public_site_url: str) -> None:
+    """Exercise file import, placement and restoration without network transfer."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        writes: list[str] = []
+        page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
+        scan = page.get_by_label("Body scan OBJ")
+        data = b"v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\n"
+        data += b"v 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n"
+        scan.set_input_files({"name": "body.obj", "mimeType": "text/plain", "buffer": data})
+        page.get_by_text("Private OBJ surface", exact=False).wait_for()
+        page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        page.get_by_role("button", name="Inspect depth").click()
+        page.locator(".volume-scene canvas").last.press("Shift+ArrowRight")
+        page.get_by_role("button", name="Place on skin").click()
+        with page.expect_download() as event:
+            page.get_by_role("button", name="Save calibration").click()
+        path = event.value.path()
+        assert path
+        page.get_by_role("button", name="Reset site").click()
+        profile = page.get_by_label("Calibration file")
+        profile.set_input_files(path)
+        page.get_by_text("Restored sites", exact=False).wait_for()
+        profile.set_input_files(
+            {"name": "invalid.json", "mimeType": "application/json", "buffer": b"{}"}
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        assert page.get_by_role("button", name="Reset site").is_enabled()
+        assert writes == []
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()

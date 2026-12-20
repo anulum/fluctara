@@ -94,3 +94,32 @@ def _check_geometry(
         assert max(faces) < count
         offset += 2 * indices
     assert offset == len(data)
+
+
+def test_limb_sources_and_derived_geometry() -> None:
+    """Keep mirrored anatomy distinct and constrain changes to the original layers."""
+    source = (ASSETS / "sensory-limbs-data.js").read_text()
+    original = (ASSETS / "sensory-peripheral-data.js").read_text()
+    assert len(source) < 550_000
+    layers = json.loads(source.split("export const layers = ")[1].split(";")[0])
+    assert [layer["group"] for layer in layers] == ["peripheral"] * 8 + ["mirror"] * 6 + [
+        "legs"
+    ] * 6
+    assert len({layer["title"] for layer in layers}) == 20
+    assert [layer["adjusted"] for layer in layers[:8]] == [0, 0, 0, 4, 0, 0, 0, 0]
+    assert all("fma" not in layer for layer in layers[8:])
+    _check_geometry(source, layers, ((-50, 50), (-50, 135), (-35, 35)))
+    old = gzip.decompress(
+        base64.b64decode(original.split("export const packed = '")[1].split("'")[0])
+    )
+    new = gzip.decompress(
+        base64.b64decode(source.split("export const packed = '")[1].split("'")[0])
+    )
+    changes = [
+        abs(a[0] - b[0])
+        for a, b in zip(
+            struct.iter_unpack("<h", old), struct.iter_unpack("<h", new[: len(old)]), strict=True
+        )
+        if a != b
+    ]
+    assert len(changes) == 4 and max(changes) <= 8
