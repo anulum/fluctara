@@ -14,7 +14,6 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -949,15 +948,42 @@ def test_store_rejects_short_key_and_database_contains_valid_json(
     assert all(isinstance(json.loads(row[0]), dict) for row in rows)
 
 
-def test_commit_integrity_failure_rolls_back_and_returns_domain_conflict() -> None:
-    db = Mock(spec=Session)
-    db.commit.side_effect = IntegrityError("statement", {}, RuntimeError("duplicate"))
-    store = CommerceStore(db, token_key=TOKEN_KEY)
+def test_commit_integrity_failure_rolls_back_and_returns_domain_conflict(
+    commerce: tuple[sessionmaker[Session], CommerceStore, Clock, Path],
+) -> None:
+    """A duplicate order at commit rolls back the new order and its replay key."""
+    factory, store, _, _ = commerce
+    existing = _create_order(store).order
+    with factory() as db:
+        writer = CommerceStore(db, token_key=TOKEN_KEY)
+        # Keep the duplicate pending until commit, past the catalogue and replay reads.
+        db.add(
+            CommerceOrderRecord(
+                merchant_id=MERCHANT,
+                order_id=existing.order_id,
+                customer_id=existing.purchaser_user_id,
+                sku_id=existing.sku_id,
+                snapshot_json=existing.model_dump_json(),
+                revision=existing.revision,
+            )
+        )
+        with (
+            db.no_autoflush,
+            pytest.raises(
+                CommerceConflictError, match="order or idempotency identity already exists"
+            ) as conflict,
+        ):
+            _create_order(writer, "bob")
 
-    with pytest.raises(CommerceConflictError, match="commit conflict"):
-        store._commit("commit conflict")
-
-    db.rollback.assert_called_once_with()
+        assert isinstance(conflict.value.__cause__, IntegrityError)
+        assert "UNIQUE constraint failed: commerce_orders" in str(conflict.value.__cause__.orig)
+        assert db.is_active and not db.in_transaction()
+        assert writer.list_orders(MERCHANT, "bob") == ()
+        assert writer.get_order(MERCHANT, "alice", existing.order_id).order == existing
+        retry = _create_order(writer, "bob")
+        assert writer.get_order(MERCHANT, "bob", retry.order.order_id).order == retry.order
+        assert _create_order(writer, "bob") == retry
+        assert len(writer.list_orders(MERCHANT, "bob")) == 1
 
 
 def test_serialised_grant_rechecks_replay_and_identity_fail_closed(

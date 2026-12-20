@@ -11,16 +11,17 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from unittest import mock
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from fluctara.db.engine import sqlite_url_for_path
 from fluctara.db.field_seal import PHISealKeyUnset
 from fluctara.db.models import Base, GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.protocols.template_persistence import TemplateSessionStore
 from tests.orm_session_support import owned_session
 from tests.unit._optional import must
 
@@ -373,18 +374,31 @@ def test_mem_delete_clears_owner_index() -> None:
 
 
 def test_commit_rolls_back_on_failure_and_session_stays_usable() -> None:
-    """A failing commit rolls back and re-raises, leaving the session usable."""
-    db = _make_db()
-    eng = _TestEngine(db=db)
-    with (
-        mock.patch.object(db, "commit", side_effect=RuntimeError("boom")),
-        pytest.raises(RuntimeError, match="boom"),
-    ):
-        eng._store("item", "x1", {"v": 1})
-    eng._store("item", "x2", {"v": 2})
-    assert eng._load("item", "x1") is None
-    assert eng._load("item", "x2") == {"v": 2}
-    db.close()
+    """A failed commit undoes the upsert and leaves the same session usable."""
+    with _make_db() as db:
+        store = TemplateSessionStore(db)
+        first = {"session_id": "x1", "user_id": "alice", "v": 1}
+        second = {"session_id": "x2", "user_id": "alice", "v": 2}
+        # The store executes its upsert first. The pending ORM insert collides
+        # with that same logical key when commit flushes the unit of work.
+        db.add(
+            GenericStore(
+                engine="protocol_templates",
+                entity_type="session",
+                entity_id="x1",
+                user_id="alice",
+            )
+        )
+        with (
+            db.no_autoflush,
+            pytest.raises(IntegrityError, match="UNIQUE constraint failed: generic_store"),
+        ):
+            store.save(first)
+        assert db.is_active and not db.in_transaction()
+        assert store.load("x1", "alice") is None
+        store.save(second)
+        assert store.load("x1", "alice") is None
+        assert store.load("x2", "alice") == second
 
 
 # --- PHI at-rest sealing (opt-in _seal_at_rest) ---
