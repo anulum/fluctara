@@ -156,77 +156,85 @@ function probeIndex(mesh) {
 // Test the projected box first. Preserve the original float32 vertex projection
 // and barycentric world-space cut for each candidate, including edge hits.
 function depthLayers(geometry, toggles, camera, bounds, cut, point) {
-	const [c, s, t, u] = camera;
-	const [ox, oy, oz] = bounds[4];
 	const x = (point[0] - 0.5) * bounds[0],
 		y = (point[1] - 0.5) * bounds[1];
 	const hits = [];
+	geometry.forEach((mesh, index) => {
+		if (!toggles[index].checked) return;
+		const nearest = rayDepth(mesh, camera, bounds[4], cut, x, y);
+		if (Number.isFinite(nearest)) hits.push({ nearest, title: mesh.layer.title });
+	});
+	return hits.sort((a, b) => b.nearest - a.nearest).map((hit) => hit.title);
+}
+
+// Probe rays need the closest intersection. A marker only needs the first
+// obstruction in front of its own surface, independent of zoom and framing.
+function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
+	const [c, s, t, u] = camera;
+	const [ox, oy, oz] = origin;
 	const projected = new Float32Array(9);
 	const absC = Math.abs(c),
 		absS = Math.abs(s),
 		absT = Math.abs(t),
 		absU = Math.abs(u);
-	geometry.forEach((mesh, index) => {
-		if (!toggles[index].checked) return;
-		const { positions: v, faces, layer } = mesh;
-		const boxes = probeIndexes.get(mesh) ?? probeIndex(mesh);
-		let nearest = -Infinity;
-		for (let j = 0, start = 0; j < boxes.length; j += 6, start += blockSize) {
-			const rx = boxes[j + 3],
-				ry = boxes[j + 4],
-				rz = boxes[j + 5];
-			if (boxes[j + 2] - rz > cut) continue;
-			const cx = boxes[j] - ox,
-				cy = boxes[j + 1] - oy,
-				cz = boxes[j + 2] - oz;
-			if (Math.abs(c * cx + s * cz - x) > absC * rx + absS * rz + 1e-6) continue;
+	const { positions: v, faces } = mesh;
+	const boxes = probeIndexes.get(mesh) ?? probeIndex(mesh);
+	let nearest = -Infinity;
+	for (let j = 0, start = 0; j < boxes.length; j += 6, start += blockSize) {
+		const rx = boxes[j + 3],
+			ry = boxes[j + 4],
+			rz = boxes[j + 5];
+		if (boxes[j + 2] - rz > cut) continue;
+		const cx = boxes[j] - ox,
+			cy = boxes[j + 1] - oy,
+			cz = boxes[j + 2] - oz;
+		if (Math.abs(c * cx + s * cz - x) > absC * rx + absS * rz + 1e-6) continue;
+		if (
+			Math.abs(u * cy - t * (c * cz - s * cx) - y) >
+			absU * ry + absT * (absC * rz + absS * rx) + 1e-6
+		)
+			continue;
+		const end = Math.min(start + blockSize, faces.length);
+		for (let k = start; k < end; k += 3) {
+			for (let h = 0; h < 3; h++) {
+				const i = 3 * faces[k + h];
+				const vx = v[i] - ox,
+					vy = v[i + 1] - oy,
+					vz = v[i + 2] - oz;
+				const depth = c * vz - s * vx;
+				projected[h * 3] = c * vx + s * vz - x;
+				projected[h * 3 + 1] = u * vy - t * depth - y;
+				projected[h * 3 + 2] = t * vy + u * depth;
+			}
+			const a = 0,
+				b = 3,
+				d = 6;
+			const ax = projected[a],
+				bx = projected[b],
+				dx = projected[d];
+			if (Math.min(ax, bx, dx) > 0 || Math.max(ax, bx, dx) < 0) continue;
+			const ay = projected[a + 1],
+				by = projected[b + 1],
+				dy = projected[d + 1];
+			const wa = bx * dy - dx * by,
+				wb = dx * ay - ax * dy,
+				wd = ax * by - bx * ay;
+			const sum = wa + wb + wd;
+			if (!sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0) continue;
 			if (
-				Math.abs(u * cy - t * (c * cz - s * cx) - y) >
-				absU * ry + absT * (absC * rz + absS * rx) + 1e-6
+				(wa * v[3 * faces[k] + 2] + wb * v[3 * faces[k + 1] + 2] + wd * v[3 * faces[k + 2] + 2]) /
+					sum >
+				cut
 			)
 				continue;
-			const end = Math.min(start + blockSize, faces.length);
-			for (let k = start; k < end; k += 3) {
-				for (let h = 0; h < 3; h++) {
-					const i = 3 * faces[k + h];
-					const vx = v[i] - ox,
-						vy = v[i + 1] - oy,
-						vz = v[i + 2] - oz;
-					const depth = c * vz - s * vx;
-					projected[h * 3] = c * vx + s * vz - x;
-					projected[h * 3 + 1] = u * vy - t * depth - y;
-					projected[h * 3 + 2] = t * vy + u * depth;
-				}
-				const a = 0,
-					b = 3,
-					d = 6;
-				const ax = projected[a],
-					bx = projected[b],
-					dx = projected[d];
-				if (Math.min(ax, bx, dx) > 0 || Math.max(ax, bx, dx) < 0) continue;
-				const ay = projected[a + 1],
-					by = projected[b + 1],
-					dy = projected[d + 1];
-				const wa = bx * dy - dx * by,
-					wb = dx * ay - ax * dy,
-					wd = ax * by - bx * ay;
-				const sum = wa + wb + wd;
-				if (!sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0) continue;
-				if (
-					(wa * v[3 * faces[k] + 2] + wb * v[3 * faces[k + 1] + 2] + wd * v[3 * faces[k + 2] + 2]) /
-						sum >
-					cut
-				)
-					continue;
-				nearest = Math.max(
-					nearest,
-					(wa * projected[a + 2] + wb * projected[b + 2] + wd * projected[d + 2]) / sum,
-				);
-			}
+			nearest = Math.max(
+				nearest,
+				(wa * projected[a + 2] + wb * projected[b + 2] + wd * projected[d + 2]) / sum,
+			);
+			if (nearest > threshold) return nearest;
 		}
-		if (Number.isFinite(nearest)) hits.push({ nearest, title: layer.title });
-	});
-	return hits.sort((a, b) => b.nearest - a.nearest).map((hit) => hit.title);
+	}
+	return nearest;
 }
 
 function upload(gl, geometry) {
@@ -530,6 +538,26 @@ export function mountAtlas(
 	const female = reference === 'female';
 	const layers = geometry.map((mesh) => mesh.layer);
 	const skin = geometry.find(({ layer }) => keyOf(layer) === 'skin' || keyOf(layer) === 'FMA7163');
+	const skinIndex = geometry.indexOf(skin);
+	const blockedSites = new Map();
+	let direction = '';
+	function behindSkin(camera, cut, busy) {
+		if (!skin || !toggles[skinIndex].checked || (isolated >= 0 && isolated !== skinIndex)) return;
+		const pose = [...camera, cut].join('/');
+		if (pose !== direction) {
+			if (busy) return;
+			direction = pose;
+			blockedSites.clear();
+		}
+		return (point) => {
+			if (!blockedSites.has(point)) {
+				// Half a millimetre avoids classifying the marker's own face as a blocker.
+				const tolerance = 0.05;
+				blockedSites.set(point, rayDepth(skin, camera, point, cut, 0, 0, tolerance) > tolerance);
+			}
+			return blockedSites.get(point);
+		};
+	}
 	const seeds = whole ? referenceSites[reference] || anchors : chest;
 	function anchor(id) {
 		const seed = seeds[aliases[id] || id];
@@ -697,7 +725,7 @@ export function mountAtlas(
 			),
 			' · Kristen Browne & Heidi Schlehlein, HuBMAP (2026) · ',
 			link('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
-			'. FLUCTARA · selected, simplified and coloured. Approximate sensor sites. Top labels mark endpoints outside the view or cut. The reference is independent of your identity and device access.',
+			'. FLUCTARA · selected, simplified and coloured. Approximate sensor sites. Dashed rings mark sites behind skin. Top labels mark endpoints outside the view or cut. The reference is independent of your identity and device access.',
 		);
 	else
 		credit.append(
@@ -707,7 +735,7 @@ export function mountAtlas(
 			),
 			', © The Database Center for Life Science licensed under ',
 			link('CC Attribution 4.0 International', 'https://creativecommons.org/licenses/by/4.0/'),
-			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Top labels mark endpoints outside the view or cut.' +
+			'. FLUCTARA · selected, simplified and coloured adult male reference structures. Sensor positions are approximate. Dashed rings mark sites behind skin. Top labels mark endpoints outside the view or cut.' +
 				(whole
 					? ' Neural detail is limited to brain regions, cranial nerves and ciliary structures.'
 					: ''),
@@ -751,7 +779,15 @@ export function mountAtlas(
 	}
 	probe.onclick = () => {
 		setProbe(report.hidden);
-		if (!report.hidden) scene.lastChild.focus({ preventScroll: true });
+		if (!report.hidden) {
+			scene.lastChild.focus({ preventScroll: true });
+			// A wrapped toolbar and the new readout can move the crosshair out
+			// of view. The intersection observer suspends painting off screen.
+			const rect = scene.getBoundingClientRect();
+			const centre = rect.top + rect.height / 2;
+			if (centre < 0 || centre > window.innerHeight)
+				scene.scrollIntoView({ block: 'center', behavior: 'instant' });
+		}
 		move(0.5, 0.5);
 	};
 	// Preserve viewing parameters, never project one specimen's mesh IDs onto another.
@@ -865,6 +901,7 @@ export function mountAtlas(
 		whole,
 		region,
 		anchor,
+		behindSkin,
 		bounds(width, height, selected) {
 			const [, x, y, z, h, w] = regions[whole ? region.value : 'chest'];
 			const origin = region.value === 'selected' ? anchor(selected) || [0, 0, 0] : [x, y, z];

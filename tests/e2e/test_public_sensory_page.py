@@ -2097,6 +2097,11 @@ def test_reference_anatomy_and_depth(public_page: Page, public_site_url: str) ->
             page.get_by_role("button", name="Inspect depth").click()
             report = page.locator(".atlas-depth")
             report.get_by_text("Skin", exact=False).wait_for()
+            assert scene.evaluate("""node => {
+              const box = node.getBoundingClientRect();
+              const centre = box.top + box.height / 2;
+              return centre > 0 && centre < innerHeight;
+            }""")
             overlay.click(position={"x": 3, "y": 3})
             report.get_by_text("No enabled structure", exact=False).wait_for()
             overlay.press("Escape")
@@ -2294,6 +2299,44 @@ def test_surface_section_tracks_registered_sites(public_page: Page, public_site_
               return c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]>0;
             }""")
             assert cut.get_attribute("aria-valuetext") == "Full view"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()
+
+
+def test_skin_occlusion_follows_camera_and_layers(public_page: Page, public_site_url: str) -> None:
+    """A chest marker remains registered but lies behind the skin in the reverse view."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        ref = page.get_by_label("Reference anatomy")
+        sites = page.get_by_label("Inspect sensory site")
+        turn = page.get_by_role("button", name="Turn 180°")
+        message = page.get_by_text("Selected site behind skin", exact=False)
+        for variant in ("female", "male", "bp3d"):
+            ref.select_option(variant)
+            page.wait_for_function(
+                "v=>document.querySelector('[aria-label=\"Reference anatomy\"]').value===v",
+                arg=variant,
+            )
+            sites.select_option("chest-ecg")
+            page.locator(".volume-scene").scroll_into_view_if_needed()
+            page.locator(".thorax-layers summary").click()
+            skin = page.get_by_role("checkbox", name="Skin", exact=True)
+            assert skin.is_checked()
+            turn.click()
+            message.wait_for()
+            skin.uncheck()
+            message.wait_for(state="hidden")
+            skin.check()
+            message.wait_for()
+            turn.click()
+            message.wait_for(state="hidden")
+            assert sites.input_value() == "chest-ecg"
+            assert page.get_by_label("Atlas region").input_value() == "selected"
+            page.locator(".thorax-layers summary").click()
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()

@@ -222,7 +222,7 @@ function drawPhysiology(ctx, projectPoint, density, time, bpm, section, pixels, 
 	ctx.restore();
 }
 
-function projectedSites(ctx, sites, locate, width, height, anchor, cut) {
+function projectedSites(ctx, sites, locate, width, height, anchor, cut, behind) {
 	const points = [],
 		outside = [];
 	for (const site of sites) {
@@ -230,7 +230,7 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut) {
 		if (point && point[2] <= cut) {
 			const [x, y, depth] = locate(point);
 			if (x >= 10 && x <= width - 10 && y >= 10 && y <= height - 10) {
-				points.push({ x, y, depth, site });
+				points.push({ x, y, depth, site, covered: behind?.(point) });
 				continue;
 			}
 		}
@@ -267,7 +267,9 @@ function projectedSites(ctx, sites, locate, width, height, anchor, cut) {
 function separateMarkers(ctx, points, selected, width, height) {
 	const placed = [];
 	const rank = (p) => (p.site.id === selected ? 2 : Number(p.site.route));
-	points.sort((a, b) => rank(b) - rank(a) || b.depth - a.depth);
+	points.sort(
+		(a, b) => rank(b) - rank(a) || Number(!!a.covered) - Number(!!b.covered) || b.depth - a.depth,
+	);
 	ctx.lineWidth = 1;
 	ctx.strokeStyle = '#b4dcf998';
 	for (const point of points) {
@@ -373,17 +375,19 @@ function drawPaths(ctx, points, state, seconds, width, height) {
 		ctx.fillStyle = ctx.strokeStyle;
 		ctx.fillText(gate ? 'GATED' : state.controller, ax, ay, 82);
 	}
-	for (const { x, y, site, depth } of points) {
+	for (const { x, y, site, depth, covered } of points) {
 		const colour = site.refused ? stop : site.output ? output : input;
 		const focus = site.id === state.selected || site.route;
-		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : depth < 0 ? 0.52 : 0.91;
+		ctx.globalAlpha = focus ? 1 : state.controller ? 0.3 : (covered ?? depth < 0) ? 0.52 : 0.91;
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = focus ? 2 : 1.2;
 		ctx.fillStyle = '#091823';
 		ctx.beginPath();
 		ctx.arc(x, y, focus ? 8 : 5, 0, Math.PI * 2);
 		ctx.fill();
+		if (covered) ctx.setLineDash([3, 3]);
 		ctx.stroke();
+		if (covered) ctx.setLineDash([]);
 		ctx.fillStyle = colour;
 		ctx.beginPath();
 		if (site.output) {
@@ -428,6 +432,8 @@ export function mountVolume(root, select, fallback) {
 		['chest', 'Chest detail'],
 	]);
 	const reset = control(toolbar, 'button', 'Reset view');
+	const turn = control(toolbar, 'button', 'Turn 180°');
+	turn.title = 'View the opposite side without resetting the section or zoom';
 	const bodyAtlas = control(toolbar, 'button', 'Body atlas');
 	bodyAtlas.setAttribute('aria-pressed', 'false');
 	const switchAtlas = control(toolbar, 'button', 'Thorax atlas');
@@ -478,6 +484,7 @@ export function mountVolume(root, select, fallback) {
 	tools.appendChild(label);
 	const readout = document.createElement('p');
 	readout.hidden = true;
+	readout.setAttribute('aria-live', 'polite');
 	const timing = document.createElement('p');
 	timing.hidden = true;
 	const note = document.createElement('p');
@@ -520,6 +527,13 @@ export function mountVolume(root, select, fallback) {
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		refresh();
 	}
+	function orientation() {
+		return [Math.cos(angle), Math.sin(angle), Math.sin(tilt), Math.cos(tilt)];
+	}
+	function sectionPlane(level) {
+		// Preserve the anterior scale while reaching the back of both HRA skins.
+		return atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
+	}
 	function paint(now) {
 		frameId = 0;
 		if (!visible || !width || !height || disposed || document.hidden) return;
@@ -539,26 +553,30 @@ export function mountVolume(root, select, fallback) {
 			? atlas.bounds(width, height, model.selected)
 			: [(regularHeight * width) / height, regularHeight, centre, model.scale];
 		const h = bounds[1];
-		const camera = [Math.cos(angle), Math.sin(angle), Math.sin(tilt), Math.cos(tilt)];
+		const camera = orientation();
 		const level = Number(section.value);
-		// Preserve the anterior scale while reaching the back of both HRA skins.
-		const cut = atlas && level > 0 ? level * (atlas.whole ? 0.75 : 0.6) : level;
+		const cut = sectionPlane(level);
 		const anchor = atlas?.anchor || landmark;
 		const selected = anchor(model.selected);
 		const clipped = selected && selected[2] > cut;
+		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
+		const behind = atlas?.behindSkin(camera, cut, Boolean(settle));
+		const obscured = selected && !clipped && behind?.(selected);
 		const plane =
 			section.value === section.max
 				? 'Full view'
 				: atlas
 					? 'Z ' + Number(cut.toFixed(2)) + ' cm'
 					: 'Level ' + level;
-		const description = plane + (clipped ? ' · Selected site outside cut' : '');
+		const description =
+			plane +
+			(clipped ? ' · Selected site outside cut' : obscured ? ' · Selected site behind skin' : '');
 		if (section.getAttribute('aria-valuetext') !== description) {
 			section.setAttribute('aria-valuetext', description);
 			readout.textContent = description;
-			readout.hidden = section.value === section.max;
+			readout.hidden = section.value === section.max && !obscured;
 		}
-		const isolated = atlas?.trace(camera, bounds, cut, Boolean(settle));
+
 		const key = [
 			angle,
 			tilt,
@@ -638,7 +656,7 @@ export function mountVolume(root, select, fallback) {
 				paced ? age / model.rr.interval : time,
 			);
 		}
-		points = projectedSites(ctx, model.sites, locate, width, height, anchor, cut);
+		points = projectedSites(ctx, model.sites, locate, width, height, anchor, cut, behind);
 		separateMarkers(ctx, points, model.selected, width, height);
 		drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
 		atlas?.inspect(ctx, width, height);
@@ -730,6 +748,16 @@ export function mountVolume(root, select, fallback) {
 			switchAtlas.setAttribute('aria-pressed', String(!whole));
 			bodyAtlas.setAttribute('aria-pressed', String(whole));
 			if (previous) {
+				// Restore the probe controls before announcing the new reference.
+				// The canvas can be off screen, with its animation loop suspended.
+				if (previous.probing && width && height) {
+					next.trace(
+						orientation(),
+						next.bounds(width, height, model.selected),
+						sectionPlane(Number(section.value)),
+						false,
+					);
+				}
 				invalidate();
 				if (next.unavailable) {
 					status.hidden = false;
@@ -752,6 +780,11 @@ export function mountVolume(root, select, fallback) {
 	reference.onchange = () => openAtlas(true, reference.value);
 	switchAtlas.onclick = () => openAtlas(false);
 	bodyAtlas.onclick = () => openAtlas(true);
+	turn.onclick = () => {
+		angle += Math.PI;
+		tilt = -tilt;
+		refresh();
+	};
 	reset.onclick = home;
 	layer.onchange = framing.onchange = refresh;
 	section.oninput = interact;
