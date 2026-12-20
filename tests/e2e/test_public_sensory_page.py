@@ -2495,13 +2495,44 @@ def test_registered_organ_surface(public_page: Page, public_site_url: str) -> No
         assert page.locator(".thorax-layers input:checked").count() == 1
         page.get_by_role("button", name="Inspect depth").click()
         assert page.get_by_role("button", name="Place on skin").count() == 0
+
+        # Use separate, unequal surfaces within the actual registered body frame.
+        def bilateral(left_x: float, right_x: float) -> bytes:
+            parts = rows.copy()
+            for i, (side, x) in enumerate((("Left", left_x), ("Right", right_x))):
+                j = offset + 3 * i
+                parts.extend(
+                    [
+                        f"o FLUCTARA-{side}Kidney",
+                        f"v {x} 0 0",
+                        f"v {x} {3 + i} 0",
+                        f"v {x} 0 3",
+                        f"f {j + 1} {j + 2} {j + 3}",
+                    ]
+                )
+            return "\n".join(parts).encode()
+
+        scan.set_input_files(
+            {"name": "swapped.obj", "mimeType": "text/plain", "buffer": bilateral(-2, 3)}
+        )
+        page.get_by_text("Check left/right labels", exact=False).wait_for()
+        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert page.get_by_label("Inspect sensory site").is_disabled()
+        scan.set_input_files(
+            {"name": "paired.obj", "mimeType": "text/plain", "buffer": bilateral(2, -3)}
+        )
+        page.get_by_label("LeftKidney", exact=True).wait_for(state="attached")
+        assert page.get_by_label("RightKidney", exact=True).count() == 1
+        if not page.get_by_label("Heart", exact=True).is_visible():
+            page.locator(".thorax-layers summary").click()
+        page.get_by_label("Heart", exact=True).uncheck()
         motion = ["o FLUCTARA-Motion50", *rows[1:]]
         rows[rows.index("o FLUCTARA-Heart") + 1] = "v 1000 0 0"
         scan.set_input_files(
             {"name": "invalid.obj", "mimeType": "text/plain", "buffer": "\n".join(rows).encode()}
         )
         page.get_by_text("Organ outside skin bounds", exact=False).wait_for()
-        assert page.locator(".thorax-layers input:checked").count() == 1
+        assert page.locator(".thorax-layers input:checked").count() == 3
         scan.set_input_files(
             {"name": "phase.obj", "mimeType": "text/plain", "buffer": "\n".join(motion).encode()}
         )

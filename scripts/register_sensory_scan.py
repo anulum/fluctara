@@ -71,7 +71,10 @@ voxel positions. No automatic segmentation is performed.
 NIfTI RAS millimetres are converted to the OBJ axes above before
 applying any landmark transform. Pair coordinates
 must already use those OBJ axes. Confirm subject, laterality, units and pose
-independently. Matching grids do not establish identity. Keep scans local.
+independently. For bilateral kidney and lung surfaces, the area-weighted
+centre of the left surface must be farther along +X than the right one.
+This consistency check cannot determine laterality for a single organ.
+Matching grids do not establish identity. Keep scans local.
 This is a visualization tool. Never use the output to direct treatment.
 """
 
@@ -840,6 +843,42 @@ def triangle_areas(triangles: np.ndarray) -> np.ndarray:
     return np.asarray(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1))
 
 
+def surface_center_x(points: np.ndarray, faces: np.ndarray) -> float:
+    """Compute the X coordinate of the surface centroid from one-based faces."""
+    area = moment = 0.0
+    for start in range(0, len(faces), 4096):
+        triangles = points[faces[start : start + 4096] - 1]
+        weights = triangle_areas(triangles)
+        area += float(weights.sum())
+        moment += float(weights @ triangles[:, :, 0].mean(axis=1))
+    if not area > 0 or not np.isfinite(moment):
+        raise ValueError("Cannot determine laterality from an empty or invalid surface")
+    return moment / area
+
+
+def check_laterality(
+    parts: dict[str, tuple[np.ndarray, np.ndarray]],
+    parser: argparse.ArgumentParser,
+    *,
+    serialized: bool = False,
+) -> None:
+    """Require a resolvable leftward separation in reference and exported OBJ frames."""
+    for organ in ("Kidney", "Lung"):
+        left, right = "Left" + organ, "Right" + organ
+        if left not in parts or right not in parts:
+            continue
+        centers = []
+        for key in (left, right):
+            points, faces = parts[key]
+            if serialized:
+                # Mirror the exact OBJ decimal conversion, including half-way rounding.
+                points = np.asarray([[float(f"{v:.5f}") for v in row] for row in points])
+            centers.append(surface_center_x(points, faces))
+        # One OBJ step plus the viewer's floating-point margin in millimetres.
+        if not centers[0] - centers[1] > 1e-5 + 1e-9:
+            parser.error(f"Check left/right orientation before export ({organ})")
+
+
 MOTION_WIDTH_MM = 60.0
 
 
@@ -1192,6 +1231,7 @@ def main() -> None:
             poses = omission_poses(fit, report)
     surface, tri = mesh(args.skin)
     parts = {"Region" if args.regional else "Skin": (surface, tri)}
+    source_parts: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for item in args.organ:
         name, _, path = item.partition("=")
         if name not in ORGANS or name in parts:
@@ -1209,6 +1249,8 @@ def main() -> None:
                 points, faces = label_surface(label_grid, transform, int(path))
             else:
                 parser.error("Missing segmentation data")
+        if args.pairs and name.startswith(("Left", "Right")):
+            source_parts[name] = (points, faces)
         aligned = points @ rotation + translation
         if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
             parser.error(f"{name} outside the skin bounds")
@@ -1217,15 +1259,9 @@ def main() -> None:
             report["organs"][name] = surface_stability(points, aligned, poses)
         if sum(len(v) for v, _ in parts.values()) > 250_000:
             parser.error("Scan exceeds viewer limits")
-    if label_grid is not None or segments is not None:
-        for organ in ("Kidney", "Lung"):
-            left, right = "Left" + organ, "Right" + organ
-            if (
-                left in parts
-                and right in parts
-                and parts[left][0][:, 0].mean() <= parts[right][0][:, 0].mean()
-            ):
-                parser.error("Check left/right orientation before export")
+    if source_parts:
+        check_laterality(source_parts, parser)
+    check_laterality(parts, parser)
     lines = []
     if sum(len(f) for _, f in parts.values()) > 500000:
         parser.error("Too many triangles")
@@ -1250,6 +1286,7 @@ def main() -> None:
         if report is not None:
             motion["reference_registration"] = report
         report = motion
+    check_laterality(parts, parser, serialized=True)
     offset = 0
     for name, (v, f) in parts.items():
         group = f"Motion{args.phase}" if args.motion_series and name == "Region" else name

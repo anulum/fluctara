@@ -135,3 +135,34 @@ directions. It packages only the listed HTML pages. It excludes scan data,
 personal reports, calibration settings and the application backend.
 Treat the archive as executable content and verify its digest against a
 trusted build before opening it.
+
+## Left and right surface consistency
+
+For paired kidneys or lungs, supply each side independently. Do not mirror
+an unobserved side. Positive X points to the person's anatomical left in
+both OBJ frames. Measure the X centre of each surface by weighting each
+triangle centroid by its area. Unreferenced vertices and zero-area faces
+contribute no area. Both sides must have a usable surface. The left centre
+must exceed the right centre by more than one five-decimal OBJ step
+(0.00001 mm) plus a floating-point margin of 1e-9 mm. The margin avoids
+rounding a one-step separation up to a passing result when the coordinate
+origin changes. This is a numerical consistency check only.
+
+The exporter checks source geometry, the registered reference frame and
+the coordinates as written, including any predicted motion. The website
+and Devices viewer repeat the check on import. If an import fails, the
+current view remains available. Confirm orientation, phase and label
+mapping against the original scan before trying another export. Do not
+swap labels automatically. Cropping, incomplete masks and unusual anatomy
+can make this check inconclusive. A single labelled side has no opposite
+surface for comparison. Passing does not prove that labels are correct
+or establish the location of an individual nerve.
+
+Run the bilateral export checks from the repository root with the imaging
+test dependencies installed.
+
+```sh
+python -m pytest -q tests/unit/test_sensory_registration.py \
+  -k 'bilateral or swapped_pair or nifti_registration'
+python -m pytest -q tests/e2e/test_public_sensory_page.py::test_registered_organ_surface
+```

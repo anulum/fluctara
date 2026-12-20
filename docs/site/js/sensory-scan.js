@@ -46,7 +46,7 @@ export async function readScan(file, anchors, normals, pose) {
 					: !Object.hasOwn(palette, name) || groups.some((g) => g.name === name)
 			)
 				throw Error();
-			groups.push({ name, start: indices.length, vertex: vertices.length / 3 });
+			groups.push({ name, start: indices.length, vertex: vertices.length / 3, area: 0, moment: 0 });
 			continue;
 		}
 		if (!/^[vf]\s/.test(row)) continue;
@@ -98,6 +98,13 @@ export async function readScan(file, anchors, normals, pose) {
 			v = vertices[c + 1] - vertices[a + 1],
 			w = vertices[c + 2] - vertices[a + 2];
 		if (x * v === y * u && y * w === z * v && z * u === x * w) continue;
+		// Surface centroids ignore unused vertices and uneven triangle density.
+		if (group) {
+			const surface = groups[group];
+			const twiceArea = Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u);
+			surface.area += twiceArea;
+			surface.moment += twiceArea * ((vertices[a] + vertices[b] + vertices[c]) / 3);
+		}
 		for (const j of [a, b, c]) {
 			indices[count++] = j / 3;
 			for (let k = 0; k < 3; k++) {
@@ -109,6 +116,14 @@ export async function readScan(file, anchors, normals, pose) {
 				hi[k] = Math.max(hi[k], vertices[j + k]);
 			}
 		}
+	}
+	// The registered frame uses +X for anatomical left. Require over one OBJ step
+	// plus a 1e-9 mm floating-point margin when comparing translated coordinates.
+	for (const organ of ['Kidney', 'Lung']) {
+		const left = groups.find((g) => g.name === 'Left' + organ);
+		const right = groups.find((g) => g.name === 'Right' + organ);
+		if (left && right && !(left.moment / left.area - right.moment / right.area > 1e-5 + 1e-9))
+			throw Error('laterality');
 	}
 	indices.length = count;
 	const height = hi[1] - lo[1];

@@ -845,3 +845,146 @@ def test_motion_overlapping_segments(seg_case, capsys: pytest.CaptureFixture[str
         assert organ["mean_shift_mm"] == pytest.approx(12)
         assert organ["predicted_mm3"] == pytest.approx(216)
         assert [row["k"] for row in organ["slices"]] == [first, first + 1]
+
+
+@pytest.mark.parametrize("organ", ["Kidney", "Lung"])
+def test_bilateral_obj_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, organ: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Guard the emitted geometry against reversal, ambiguity and sampling bias."""
+    skin = tmp_path / "skin.obj"
+    skin.write_text("v -150 -150 -150\nv 150 150 -150\nv 0 150 150\nf 1 2 3\n")
+    left, right, out = (tmp_path / name for name in ("left.obj", "right.obj", "out.obj"))
+    argv = [
+        "register",
+        str(skin),
+        str(out),
+        "--aligned",
+        "--regional",
+        "--organ",
+        f"Left{organ}={left}",
+        "--organ",
+        f"Right{organ}={right}",
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    def triangle(x: float) -> str:
+        return f"v {x} 0 0\nv {x} 20 0\nv {x} 0 20\nf 1 2 3\n"
+
+    right.write_text(triangle(0))
+    for x in (-1, 0, 0.000014):
+        left.write_text(triangle(x))
+        with pytest.raises(SystemExit):
+            main()
+        assert "left/right" in capsys.readouterr().err
+        assert not out.exists()
+    right.write_text(triangle(1))
+    left.write_text(triangle(1.00001))
+    with pytest.raises(SystemExit):
+        main()
+    assert not out.exists()
+    left.write_text(triangle(1.00002))
+    main()
+    out.unlink()
+    right.write_text(triangle(0))
+    # A tiny patch at -100 plus an unused vertex defeats a vertex mean.
+    left.write_text(triangle(10) + "v -100 0 0\nv -100 1 0\nv -100 0 1\nf 4 5 6\nv -120 0 0\n")
+    main()
+    assert f"o FLUCTARA-Left{organ}" in out.read_text()
+    out.unlink()
+    # Removing the opposite side gives no evidence for a side comparison.
+    del argv[-2:]
+    left.write_text(triangle(-10))
+    main()
+    assert f"o FLUCTARA-Right{organ}" not in out.read_text()
+
+
+def test_bilateral_motion_reversal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A proper rotation can reverse left and right despite perfect landmark scores."""
+    from itertools import product
+
+    skin, left, right, out, series = (
+        tmp_path / name for name in ("skin.obj", "l.obj", "r.obj", "out.obj", "series.json")
+    )
+    skin.write_text("v -150 -150 -150\nv 150 150 -150\nv 0 150 150\nf 1 2 3\n")
+    for path, x in [(left, 10), (right, -20)]:
+        path.write_text(f"v {x} 0 0\nv {x} 20 0\nv {x} 0 20\nf 1 2 3\n")
+    ref = list(product((-30, 30), repeat=3)) + [(0, 0, 0), (0, 1, 2)]
+    data = dict(
+        unit="mm",
+        frame="common-xyz",
+        reference="00",
+        phases={"00": ref, "10": [[-x, y, -z] for x, y, z in ref]},
+    )
+    series.write_text(json.dumps(data))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--aligned",
+            "--organ",
+            f"LeftKidney={left}",
+            "--organ",
+            f"RightKidney={right}",
+            "--motion-series",
+            str(series),
+            "--phase",
+            "10",
+            "--hold-out",
+            "9",
+            "10",
+            "--motion-tolerance-mm",
+            "0.001",
+        ],
+    )
+    with pytest.raises(SystemExit):
+        main()
+    result = capsys.readouterr()
+    assert "left/right" in result.err and result.out == ""
+    assert not out.exists()
+    data["phases"]["10"] = [[x + 1, y + 2, z] for x, y, z in ref]
+    series.write_text(json.dumps(data))
+    main()
+    assert json.loads(capsys.readouterr().out)["phase"] == "10"
+    assert out.read_text().startswith("o FLUCTARA-Motion10")
+
+
+def test_swapped_pair_cannot_be_hidden_by_rotation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A second reversal in the rigid pose must not conceal swapped source labels."""
+    skin, left, right, out, pairs = (
+        tmp_path / name for name in ("skin.obj", "l.obj", "r.obj", "out.obj", "pairs.json")
+    )
+    skin.write_text("v -150 -150 -150\nv 150 150 -150\nv 0 150 150\nf 1 2 3\n")
+    for path, x in [(left, -10), (right, 20)]:
+        path.write_text(f"v {x} 0 0\nv {x} 20 0\nv {x} 0 20\nf 1 2 3\n")
+    points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1)]
+    matches = [[[x, y, z], [-x, y, -z]] for x, y, z in points]
+    pairs.write_text(json.dumps(dict(fit=matches[:4], check=matches[4:])))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--pairs",
+            str(pairs),
+            "--tolerance-mm",
+            "0.01",
+            "--organ",
+            f"LeftLung={left}",
+            "--organ",
+            f"RightLung={right}",
+        ],
+    )
+    with pytest.raises(SystemExit):
+        main()
+    assert "left/right" in capsys.readouterr().err
+    assert not out.exists()

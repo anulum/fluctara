@@ -840,13 +840,15 @@ export function mountVolume(root, select, fallback) {
 				? 'Cannot open scan. ' +
 					(error.message === 'axes'
 						? 'Registered scans require Y up / +Z front. '
-						: error.message === 'bounds'
-							? 'Organ outside skin bounds. '
-							: error.message === 'gaps'
-								? 'Missing surface bands. '
-								: error.message === 'size'
-									? 'Check scale and orientation. '
-									: '') +
+						: error.message === 'laterality'
+							? 'Check left/right labels and scan orientation. '
+							: error.message === 'bounds'
+								? 'Organ outside skin bounds. '
+								: error.message === 'gaps'
+									? 'Missing surface bands. '
+									: error.message === 'size'
+										? 'Check scale and orientation. '
+										: '') +
 					instructions
 				: atlas
 					? 'Requested anatomy unavailable. Previous atlas retained.'
