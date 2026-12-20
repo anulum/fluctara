@@ -28,8 +28,13 @@ because mutation order can vary between builds.
 
 The synthetic corpus contains an uncalibrated compiler output at the
 largest unsigned 64-bit seed and an incomplete object with a seed one
-above that maximum. At startup the harness also changes only the seed in
-the complete fixture and requires rejection. It checks the initial state
+above that maximum. A third program, coherent.json, starts all 16 oscillators
+at 0.033 radians. Its initial global order must be one. On the pinned build,
+rounding during accumulation puts the unbounded result just above one,
+so the fixture also catches removal of the upper clamp.
+
+At startup the harness also changes only the seed in
+the maximum-seed fixture and requires rejection. It checks the initial state
 of every accepted program through the same JSON constructor exposed by
 the Python binding. Non-UTF-8 input has no representation in that string API.
 
@@ -43,6 +48,21 @@ from fluctara.scpn.kuramoto_compiler import KuramotoProtocolCompiler
 program = KuramotoProtocolCompiler.compile(seed=2**64 - 1)
 print(json.dumps(program.payload, separators=(",", ":"), allow_nan=False))
 PY
+```
+
+To reproduce the coherent boundary case, change only the phases and digest.
+
+```sh
+PYTHONPATH=src python - <<'PYTHON' | cmp - tools/qualification/fuzz/corpus/coherent.json
+import json
+from fluctara.scpn.kuramoto_compiler import compute_program_sha256
+
+with open("tools/qualification/fuzz/corpus/max-seed.json") as source:
+    program = json.load(source)
+program["initial_phases_rad"] = [0.033] * 16
+program["program_sha256"] = compute_program_sha256(program)
+print(json.dumps(program, separators=(",", ":"), allow_nan=False))
+PYTHON
 ```
 
 ## Replay
