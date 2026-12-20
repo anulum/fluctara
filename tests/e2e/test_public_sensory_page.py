@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 import re
+import struct
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -2390,10 +2393,29 @@ def test_private_surface_profile(public_page: Page, public_site_url: str) -> Non
         writes: list[str] = []
         page.on("request", lambda r: writes.append(r.url) if r.method != "GET" else None)
         scan = page.get_by_label("Body scan OBJ")
-        data = b"v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\n"
-        data += b"v 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n"
+        sample = b"v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\n"
+        sample += b"v 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n"
+        scan.set_input_files({"name": "fragment.obj", "mimeType": "text/plain", "buffer": sample})
+        page.get_by_text("Missing surface bands", exact=False).wait_for()
+        # Exercise the actual reference surface in centimetres, including an unused outlier.
+        from fluctara.sensory_atlas import reference_pack
+
+        header, payload = reference_pack("body").split(b"\n", 1)
+        skin = json.loads(header)["layers"][-1]
+        assert skin["title"] == "Skin"
+        mesh = gzip.decompress(payload)
+        end = len(mesh) - 2 * skin["indices"]
+        vertices = mesh[end - 6 * skin["vertices"] : end]
+        lines = [
+            f"v {x / 160} {-y / 160} {z / 160}" for x, y, z in struct.iter_unpack("<hhh", vertices)
+        ]
+        lines.extend(
+            f"f {a + 1} {b + 1} {c + 1}" for a, b, c in struct.iter_unpack("<HHH", mesh[end:])
+        )
+        lines.extend(["v 900 900 900", "f -1 -1 -1"])
+        data = "\n".join(lines).encode()
         scan.set_input_files({"name": "body.obj", "mimeType": "text/plain", "buffer": data})
-        page.get_by_text("Private OBJ surface", exact=False).wait_for()
+        page.get_by_text("1719 mm tall · OBJ units cm", exact=False).wait_for()
         page.get_by_label("Inspect sensory site").select_option("chest-ecg")
         page.get_by_role("button", name="Inspect depth").click()
         page.locator(".volume-scene canvas").last.press("Shift+ArrowRight")

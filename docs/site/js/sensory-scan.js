@@ -7,51 +7,83 @@
 // Fluctara — Local surface scans and portable calibration profiles.
 
 /** Read only vertices and triangle indices. Never resolve material or texture paths. */
-export async function readScan(file, anchors, normals) {
+export async function readScan(file, anchors, normals, pose) {
 	if (file.size > 24 * 1024 * 1024) throw Error();
 	const data = await file.arrayBuffer();
 	const vertices = [],
-		indices = [],
-		lo = [Infinity, Infinity, Infinity],
-		hi = [-Infinity, -Infinity, -Infinity];
-	for (const row of new TextDecoder().decode(data).split('\n')) {
-		if (row.length > 2048) throw Error();
+		indices = [];
+	const text = new TextDecoder().decode(data);
+	// Walk lines without allocating a second array of potentially millions of strings.
+	for (let start = 0; start < text.length;) {
+		let end = text.indexOf('\n', start);
+		if (end < 0) end = text.length;
+		if (end - start > 2048) throw Error();
+		const row = text.slice(start, end).trimStart();
+		start = end + 1;
+		if (!/^[vf]\s/.test(row)) continue;
 		const [tag, ...args] = row.split('#', 1)[0].trim().split(/\s+/);
 		if (tag === 'v') {
-			if (args.length < 3 || vertices.length >= 3 * 250000) throw Error();
-			for (let i = 0; i < 3; i++) {
-				const n = Number(args[i]);
-				if (!Number.isFinite(n) || Math.abs(n) > 1e6) throw Error();
-				lo[i] = Math.min(n, lo[i]);
-				hi[i] = Math.max(n, hi[i]);
-				vertices.push(n);
-			}
-		} else if (tag === 'f') {
-			if (args.length !== 3 || indices.length >= 3 * 500000) throw Error();
+			if (args.length < 3 || vertices.length >= 750000) throw Error();
+			const [x, y, z] = args.slice(0, 3).map(Number);
+			if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) <= 1e6)) throw Error();
+			// Rotate into anatomical left, up, anterior. Preserve handedness.
+			if (pose === 'z') vertices.push(x, z, -y);
+			else if (pose === 'zy') vertices.push(-x, z, y);
+			else if (pose === 'back') vertices.push(-x, y, -z);
+			else if (pose === 'down') vertices.push(-x, -y, z);
+			else vertices.push(x, y, z);
+		} else {
+			if (args.length !== 3 || indices.length >= 1500000) throw Error();
 			for (const token of args) {
-				const id = Number(token.split('/', 1)[0]);
-				if (!Number.isInteger(id) || id < 1 || id > 250000) throw Error();
-				indices.push(id - 1);
+				const raw = token.split('/', 1)[0];
+				if (!/^[+-]?\d+$/.test(raw)) throw Error();
+				const n = Number(raw),
+					id = n < 0 ? vertices.length / 3 + n : n - 1;
+				if (!Number.isInteger(id) || id < 0 || id >= 250000) throw Error();
+				indices.push(id);
 			}
 		}
 	}
-	const [w, h, d] = hi.map((v, i) => (v - lo[i]) / 10);
-	if (
-		!indices.length ||
-		indices.some((i) => i >= vertices.length / 3) ||
-		h < 90 ||
-		h > 250 ||
-		w < 20 ||
-		w > h ||
-		d < 10 ||
-		d > 65
-	)
-		throw Error();
+	// Only non-degenerate triangle vertices can define the scan frame.
+	const lo = [Infinity, Infinity, Infinity],
+		hi = [-Infinity, -Infinity, -Infinity];
+	let count = 0;
+	for (let i = 0; i < indices.length; i += 3) {
+		const a = indices[i] * 3,
+			b = indices[i + 1] * 3,
+			c = indices[i + 2] * 3;
+		if (Math.max(a, b, c) >= vertices.length) throw Error();
+		const x = vertices[b] - vertices[a],
+			y = vertices[b + 1] - vertices[a + 1],
+			z = vertices[b + 2] - vertices[a + 2];
+		const u = vertices[c] - vertices[a],
+			v = vertices[c + 1] - vertices[a + 1],
+			w = vertices[c + 2] - vertices[a + 2];
+		if (x * v === y * u && y * w === z * v && z * u === x * w) continue;
+		for (const j of [a, b, c]) {
+			indices[count++] = j / 3;
+			for (let k = 0; k < 3; k++) {
+				lo[k] = Math.min(lo[k], vertices[j + k]);
+				hi[k] = Math.max(hi[k], vertices[j + k]);
+			}
+		}
+	}
+	indices.length = count;
+	const height = hi[1] - lo[1];
+	const unit = height < 10 ? 1000 : height < 500 ? 10 : 1;
+	const [w, h, d] = hi.map((value, i) => ((value - lo[i]) * unit) / 10);
+	if (!count || h < 90 || h > 250 || w < 20 || w > h || d < 10 || d > 65) throw Error('size');
+	// Missing vertical bands point to a partial mesh. This is a coarse
+	// coverage check, not a classifier for bodies or scan accuracy.
+	let bands = 0;
+	for (const id of indices)
+		bands |= 1 << Math.min(11, Math.floor(((vertices[id * 3 + 1] - lo[1]) * 12) / height));
+	if (bands !== 4095) throw Error('gaps');
 	const positions = new Float32Array(vertices.length);
 	const scale = h / 172;
-	const center = [(hi[0] + lo[0]) / 2, hi[1] - 415 * scale, (hi[2] + lo[2]) / 2];
+	const center = [(hi[0] + lo[0]) / 2, hi[1] - (415 * scale) / unit, (hi[2] + lo[2]) / 2];
 	for (let i = 0; i < vertices.length; i++)
-		positions[i] = (vertices[i] - center[i % 3]) / (i % 3 === 1 ? -10 : 10);
+		positions[i] = ((vertices[i] - center[i % 3]) * unit) / (i % 3 === 1 ? -10 : 10);
 	const faces = new Uint32Array(indices);
 	const normal = normals(positions, faces);
 	if (!normal.some(Boolean)) throw Error();
@@ -68,7 +100,8 @@ export async function readScan(file, anchors, normals) {
 		faces,
 		normal,
 		seeds,
-		hash,
+		unit: unit === 1 ? 'mm' : unit === 10 ? 'cm' : 'm',
+		hash: pose === 'y' ? hash : pose + '-' + hash,
 		w,
 		h,
 		d,

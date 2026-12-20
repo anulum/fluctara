@@ -448,6 +448,13 @@ export function mountVolume(root, select, fallback) {
 	const scanOption = new Option('My scan', 'scan');
 	scanOption.disabled = true;
 	reference.add(scanOption);
+	const pose = control(toolbar, 'select', 'Orientation for next scan', [
+		['y', 'Scan · Y up / +Z front'],
+		['back', 'Scan · Y up / −Z front'],
+		['z', 'Scan · Z up / −Y front'],
+		['zy', 'Scan · Z up / +Y front'],
+		['down', 'Scan · Y down / +Z front'],
+	]);
 	const scanButton = control(toolbar, 'button', 'Open body scan');
 	const file = document.createElement('input');
 	file.type = 'file';
@@ -456,7 +463,7 @@ export function mountVolume(root, select, fallback) {
 	file.setAttribute('aria-label', 'Body scan OBJ');
 	toolbar.append(file);
 	const instructions =
-		'Triangular OBJ · millimetres · Y up, +Z front · arms down · max 24 MiB · stays local';
+		'Full-body triangular OBJ · mm, cm or m · choose orientation first · arms down · max 24 MiB · stays local';
 	scanButton.title = instructions;
 	scanButton.onclick = () => {
 		status.hidden = false;
@@ -739,7 +746,8 @@ export function mountVolume(root, select, fallback) {
 			closeAtlas();
 			return;
 		}
-		scanButton.disabled =
+		pose.disabled =
+			scanButton.disabled =
 			compare.disabled =
 			reference.disabled =
 			switchAtlas.disabled =
@@ -754,7 +762,7 @@ export function mountVolume(root, select, fallback) {
 			const anatomyModule = await import('./sensory-thorax.js');
 			if (disposed) return;
 			const geometry = scanFile
-				? [await anatomyModule.scanSurface(scanFile)]
+				? [await anatomyModule.scanSurface(scanFile, pose.value)]
 				: await anatomyModule.unpackAtlas(whole, variant, cache);
 			if (disposed) return;
 			const hra = variant === 'female' || variant === 'male';
@@ -809,15 +817,22 @@ export function mountVolume(root, select, fallback) {
 							: 'Showing shared layers only. Some selected structures are unavailable.';
 				}
 			} else home();
-		} catch {
+		} catch (error) {
 			reference.value = atlas?.reference || '';
 			status.textContent = scanFile
-				? 'Cannot open scan. ' + instructions
+				? 'Cannot open scan. ' +
+					(error.message === 'gaps'
+						? 'Missing surface bands. '
+						: error.message === 'size'
+							? 'Check scale and orientation. '
+							: '') +
+					instructions
 				: atlas
 					? 'Requested anatomy unavailable. Previous atlas retained.'
 					: 'Reference anatomy unavailable. The illustrative volume is active.';
 		} finally {
-			scanButton.disabled =
+			pose.disabled =
+				scanButton.disabled =
 				compare.disabled =
 				reference.disabled =
 				switchAtlas.disabled =
