@@ -10,7 +10,7 @@ Fluctara — Resonance test withdrawal
 
 # Fixed (2026-12-20 — Resonance test withdrawal)
 
-Withdrawing biometric consent now clears heart-beat intervals, coherence
-scores and the optimum from active and finished REST breathing tests.
-A change of consent during scoring prevents stale results from becoming
-a saved rate or calibration entry. Manually entered rates remain available.
+- Withdrawing biometric consent now clears heart-beat intervals, coherence
+  scores and the optimum from active and finished REST breathing tests.
+- A change of consent during scoring prevents stale results from becoming
+  a saved rate or calibration entry. Manually entered rates remain available.
