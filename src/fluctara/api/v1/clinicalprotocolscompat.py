@@ -33,6 +33,7 @@ from fluctara.protocols.clinical_protocols_compat import (
     get_clinical_protocols_compat_service,
 )
 from fluctara.protocols.tinnitus_modes import NEUROMODULATION_REFUSAL, WITHDRAWN_TINNITUS_MODE
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v3/clinical-protocols", tags=["clinical-protocols"])
 
@@ -140,11 +141,6 @@ def _wav_bytes(req: _TimedRender) -> int:
 def _queued(path: str, endpoint: Callable[..., RenderedStreamResponse]) -> None:
     """Register ``endpoint`` as a queued, accounted POST generator at ``path``."""
     router.add_api_route(path, endpoint, methods=["POST"], route_class_override=AudioResourceRoute)
-
-
-def _bad_request(exc: Exception) -> HTTPException:
-    """Turn a validation error into a 400 response."""
-    return HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/status")
@@ -290,7 +286,7 @@ def record_genus_session(
             date_value=request.date,
         )
     except ValueError as exc:
-        raise _bad_request(exc) from exc
+        raise HTTPException(400, refusal_detail(exc, "Invalid session date")) from exc
 
 
 @router.get("/genus/recommendations/{path_user_id}")

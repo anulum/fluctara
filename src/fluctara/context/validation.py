@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from fluctara.context.codec import aware_utc
 from fluctara.context.contracts import ContextField, ContextFieldInput, ContextValueState
 from fluctara.context.policy import context_policy, validate_value
+from fluctara.refusals import RequestRefusal
 
 
 def normalize_fields(
@@ -26,25 +27,25 @@ def normalize_fields(
     for field in fields:
         policy = context_policy(field.field_id)
         if field.source not in policy.sources:
-            raise ValueError("context source is not authorised for this field")
+            raise RequestRefusal("context source is not authorised for this field")
         if field.quality not in policy.qualities:
-            raise ValueError("context quality does not match its field policy")
+            raise RequestRefusal("context quality does not match its field policy")
         if field.source in {"device_import", "calibration"} and (
             field.frame_id is None or not field.method
         ):
-            raise ValueError("device and calibration context require frame_id and method")
+            raise RequestRefusal("device and calibration context require frame_id and method")
         if field.observed_at > current + timedelta(minutes=5):
-            raise ValueError("context observation is unreasonably in the future")
+            raise RequestRefusal("context observation is unreasonably in the future")
         if field.state is ContextValueState.VALUE:
             if field.uncertainty is None:
-                raise ValueError("context values require explicit normalized uncertainty")
+                raise RequestRefusal("context values require explicit normalized uncertainty")
             validate_value(policy, field.value)
         maximum = field.observed_at + timedelta(minutes=policy.max_freshness_minutes)
         expiry = field.expires_at or maximum
         if expiry <= current:
-            raise ValueError("context field is already expired")
+            raise RequestRefusal("context field is already expired")
         if expiry > maximum:
-            raise ValueError("context expiry exceeds its freshness ceiling")
+            raise RequestRefusal("context expiry exceeds its freshness ceiling")
         normalized.append(
             ContextField(
                 field_id=field.field_id,

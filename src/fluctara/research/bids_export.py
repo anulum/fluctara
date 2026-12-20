@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.config import require_privacy_hmac_key
+from fluctara.refusals import RequestRefusal
 from fluctara.research.bids_hed import (
     DEFAULT_HED_VERSION,
     build_events_sidecar,
@@ -104,14 +105,12 @@ def identified_bids_subject_id(raw_participant_id: str) -> str:
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         When the identifier has no ASCII letter or digit to keep.
     """
     cleaned = "".join(ch for ch in raw_participant_id if ch.isascii() and ch.isalnum())
     if not cleaned:
-        raise ValueError(
-            f"Participant id {raw_participant_id!r} has no ASCII letter or digit for a BIDS label."
-        )
+        raise RequestRefusal("A participant id has no ASCII letter or digit for a BIDS label.")
     return f"sub-{cleaned}"
 
 
@@ -132,7 +131,7 @@ def _subject_ids(participant_ids: Sequence[str], *, pseudonymise: bool) -> dict[
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         When two different participants would share one subject identifier.
     """
     label = pseudonymise_bids_subject_id if pseudonymise else identified_bids_subject_id
@@ -143,8 +142,8 @@ def _subject_ids(participant_ids: Sequence[str], *, pseudonymise: bool) -> dict[
             continue
         sub_id = label(raw_id)
         if sub_id in owner:
-            raise ValueError(
-                f"Participants {owner[sub_id]!r} and {raw_id!r} would both be "
+            raise RequestRefusal(
+                "Two participants would both be "
                 f"exported as {sub_id}; refusing to merge their recordings."
             )
         owner[sub_id] = raw_id

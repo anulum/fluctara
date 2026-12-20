@@ -371,8 +371,8 @@ def register_study(
     """Atomically register study compliance for ``region`` under the caller's ownership."""
     try:
         return eng.register_compliance(req.study_id, req.region, user_id=user_id)
-    except PermissionError as exc:
-        raise HTTPException(400, str(exc)) from None
+    except PermissionError:
+        raise HTTPException(400, "Compliance already registered for this study") from None
 
 
 @router.post("/compliance/update")

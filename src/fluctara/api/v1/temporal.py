@@ -154,11 +154,6 @@ def _store(
     return TemporalSegmentStore(user_id, db=db)
 
 
-def _channel_limit(exc: Exception) -> HTTPException:
-    """Build the HTTP 409 response for a new channel beyond the account's bound."""
-    return HTTPException(status_code=409, detail=str(exc))
-
-
 class IngestRequest(BaseModel):
     """One value for one of the caller's channels."""
 
@@ -216,7 +211,7 @@ def ingest(
     try:
         _get_stream(user_id).ingest(req.channel, req.value, ts, store)
     except TemporalChannelLimitError as exc:
-        raise _channel_limit(exc) from exc
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TemporalStreamRetiredError as exc:
         raise HTTPException(status_code=410, detail=str(exc)) from exc
     return {"status": "ok", "channel": req.channel}
@@ -243,7 +238,7 @@ def ingest_batch(
         for item in items:
             stream.ingest(item.channel, item.value, item.timestamp or now, store)
     except TemporalChannelLimitError as exc:
-        raise _channel_limit(exc) from exc
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except TemporalStreamRetiredError as exc:
         raise HTTPException(status_code=410, detail=str(exc)) from exc
     return {"status": "ok", "count": len(items)}

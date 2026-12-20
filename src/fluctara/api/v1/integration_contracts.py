@@ -30,6 +30,7 @@ from fluctara.platform.service_keys import (
     list_service_keys,
     revoke_service_key,
 )
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v1/integration-contracts", tags=["integration-contracts"])
 _PROVIDER_VERSIONS = ("1", "2")
@@ -78,7 +79,7 @@ def create_service_key(
     except ServiceKeyRefusal as exc:
         _raise_refusal(exc)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(422, refusal_detail(exc, "Invalid service-key request")) from exc
     return JSONResponse(issued, status_code=201, headers={"Cache-Control": "no-store"})
 
 

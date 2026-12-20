@@ -16,6 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from fluctara.refusals import refusal_detail
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -400,8 +402,12 @@ def compile_sonification_audition(
 
     try:
         package = compile_sonification(request)
-    except (ValueError, AudioQualityViolation) as exc:
+    except AudioQualityViolation as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Unable to compile this sonification")
+        ) from None
     except SonificationRenderError as exc:
         # Renderer diagnostics name native internals; the caller reads a fixed sentence.
         logger.warning("sonification render unavailable: %s", exc)

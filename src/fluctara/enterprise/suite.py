@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from fluctara.refusals import RequestRefusal
+
 
 @dataclass
 class Organization:
@@ -160,7 +162,7 @@ class EnterpriseSuite:
     ) -> Provider:
         """Register a provider under an existing organisation, or raise ``ValueError``."""
         if org_id not in self._orgs:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         p = Provider(
             provider_id=uuid.uuid4().hex[:16],
             org_id=org_id,
@@ -187,7 +189,7 @@ class EnterpriseSuite:
     ) -> TelehealthSession:
         """Schedule a telehealth session with an unguessable CSPRNG room URL."""
         if provider_id not in self._providers:
-            raise ValueError(f"Provider {provider_id} not found")
+            raise RequestRefusal(f"Provider {provider_id} not found")
         sched = scheduled_time or (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         token = secrets.token_hex(16)
         session = TelehealthSession(
@@ -211,7 +213,7 @@ class EnterpriseSuite:
         """Mark a telehealth session active and record its UTC start timestamp."""
         s = self._sessions.get(session_id)
         if s is None:
-            raise ValueError(f"Session {session_id} not found")
+            raise RequestRefusal(f"Session {session_id} not found")
         s.status = "active"
         s.started_at = datetime.now(UTC).isoformat()
         return s
@@ -227,11 +229,11 @@ class EnterpriseSuite:
         """Connect a supported EHR system for a HIPAA-BAA-signed organisation."""
         org = self._orgs.get(org_id)
         if org is None:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         if not org.hipaa_baa_signed:
             raise PermissionError("HIPAA BAA required for EHR integration")
         if ehr_system not in _EHR_SYSTEMS:
-            raise ValueError(unsupported_ehr_system_message())
+            raise RequestRefusal(unsupported_ehr_system_message())
         caps = _EHR_SYSTEMS[ehr_system]["capabilities"]
         conn = EHRConnection(
             connection_id=uuid.uuid4().hex[:16],
@@ -257,7 +259,7 @@ class EnterpriseSuite:
     ) -> dict[str, Any]:
         """Return a labelled synthetic export bundle descriptor in ``fmt``."""
         if fmt not in _EXPORT_FORMATS:
-            raise ValueError("Format must be one of: " + ", ".join(_EXPORT_FORMATS))
+            raise RequestRefusal("Format must be one of: " + ", ".join(_EXPORT_FORMATS))
         # Honestly-labelled synthetic bundle: no real PHI store exists yet, so
         # the payload says so and carries no fabricated download endpoint.
         return {
@@ -307,7 +309,7 @@ class EnterpriseSuite:
         """Aggregate provider, session, seat and EHR counts for an organisation."""
         org = self._orgs.get(org_id)
         if org is None:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         org_sessions = [
             s
             for s in self._sessions.values()

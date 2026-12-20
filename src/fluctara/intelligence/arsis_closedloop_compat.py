@@ -24,6 +24,7 @@ from fluctara.closedloop.compat import (
 )
 from fluctara.intelligence.arsis import ARSISService, get_arsis_service
 from fluctara.platform.account_time import account_time_zone
+from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -327,7 +328,7 @@ class ARSISClosedLoopBridge:
 
         Raises
         ------
-        ValueError
+        RequestRefusal
             Mode is not manual, semi_auto or full_auto.
         """
         with self._lock:
@@ -335,7 +336,7 @@ class ARSISClosedLoopBridge:
                 self.config.mode = IntegrationMode(mode)
             except ValueError as exc:
                 valid = ", ".join(item.value for item in IntegrationMode)
-                raise ValueError(f"Invalid mode: {mode}. Valid modes: {valid}") from exc
+                raise RequestRefusal(f"Invalid mode: {mode}. Valid modes: {valid}") from exc
             self.state.mode = self.config.mode
             return self.state.mode
 

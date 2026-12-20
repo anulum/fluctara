@@ -69,6 +69,7 @@ from starlette.concurrency import run_in_threadpool
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
+from fluctara.refusals import refusal_detail
 
 if TYPE_CHECKING:
     from fluctara.sessions.group import GroupRoomManager
@@ -282,7 +283,7 @@ async def adapt_room(
             req.lead_seconds,
         )
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid room settings")) from None
     if room is None:
         return {"adapted": False}
     from datetime import UTC, datetime
@@ -544,7 +545,7 @@ async def check_in(
     try:
         found, outcome = await run_in_threadpool(_check_in)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid check-in")) from None
     if not found:
         return {"error": "Room not found"}
     if outcome is None:

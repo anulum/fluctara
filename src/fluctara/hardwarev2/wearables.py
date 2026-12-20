@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.devices.catalog import DEVICE_CATALOG, DevicePath, DeviceTransport, DeviceType
 from fluctara.devices.provider_integration import ProviderIntegrationUnavailable
+from fluctara.refusals import RequestRefusal
 
 COMPLICATION_TYPES = frozenset(
     {"hrv_gauge", "readiness_ring", "strain_bar", "recovery_score", "sleep_quality"}
@@ -130,7 +131,7 @@ def _provider(provider: str) -> DeviceProvider:
     """Return a known provider or raise ``ValueError`` naming the unknown one."""
     known = _PROVIDERS.get(provider)
     if known is None:
-        raise ValueError(f"Unknown provider: {provider}")
+        raise RequestRefusal(f"Unknown provider: {provider}")
     return known
 
 
@@ -228,7 +229,7 @@ class WearableIntegrationSuite(PersistentEngineMixin):
         """Validate the complication type, then refuse: no watchOS app shows complications."""
         del user_id, data_source
         if complication_type not in COMPLICATION_TYPES:
-            raise ValueError(
+            raise RequestRefusal(
                 "complication_type must be one of: " + ", ".join(sorted(COMPLICATION_TYPES))
             )
         raise ProviderIntegrationUnavailable(

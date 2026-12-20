@@ -40,6 +40,7 @@ from dataclasses import dataclass
 
 from fluctara.config import local_hardware_transports_enabled
 from fluctara.devices.errors import LocalHardwareRuntimeRequiredError
+from fluctara.refusals import RequestRefusal
 
 #: Maximum accepted LSL ``<info>`` / ``<desc>`` XML payload size in UTF-8 bytes.
 MAX_LSL_XML_BYTES = 131_072
@@ -552,7 +553,7 @@ def _strip_xml_comments(text: str) -> str:
             return "".join(parts)
         end = text.find("-->", start + 4)
         if end < 0:
-            raise ValueError("LSL XML payload contains an unclosed comment")
+            raise RequestRefusal("LSL XML payload contains an unclosed comment")
         parts.append(text[position:start])
         position = end + 3
 
@@ -605,10 +606,10 @@ def _parse_xml_tag(token: str) -> tuple[bool, str, bool] | None:
 def _parse_bounded_xml(xml_text: str) -> _XmlNode:
     """Parse an LSL header XML string with strict byte, depth, and DTD/entity bounds."""
     if len(xml_text.encode("utf-8")) > MAX_LSL_XML_BYTES:
-        raise ValueError(f"LSL XML payload exceeds {MAX_LSL_XML_BYTES} byte ceiling")
+        raise RequestRefusal(f"LSL XML payload exceeds {MAX_LSL_XML_BYTES} byte ceiling")
     lower = xml_text.lower()
     if "<!doctype" in lower or "<!entity" in lower:
-        raise ValueError("LSL XML payload must not contain DOCTYPE or ENTITY declarations")
+        raise RequestRefusal("LSL XML payload must not contain DOCTYPE or ENTITY declarations")
     cleaned = _XML_DECL_RE.sub("", xml_text, count=1)
     cleaned = _strip_xml_comments(cleaned)
 
@@ -620,34 +621,34 @@ def _parse_bounded_xml(xml_text: str) -> _XmlNode:
             if stack:
                 stack[-1].text_parts.append(text_tok)
             elif text_tok.strip():
-                raise ValueError("Unexpected character data outside XML root element")
+                raise RequestRefusal("Unexpected character data outside XML root element")
             continue
 
         assert tag_tok is not None
         parsed_tag = _parse_xml_tag(tag_tok)
         if parsed_tag is None:
-            raise ValueError(f"Malformed XML tag in LSL header: {tag_tok[:48]!r}")
+            raise RequestRefusal(f"Malformed XML tag in LSL header: {tag_tok[:48]!r}")
         is_close, name, is_self_close = parsed_tag
         if is_close:
             if not stack or stack[-1].tag != name:
-                raise ValueError(f"Mismatched closing XML tag </{name}>")
+                raise RequestRefusal(f"Mismatched closing XML tag </{name}>")
             stack.pop()
             continue
 
         node = _XmlNode(tag=name, text_parts=[], children=[])
         if stack:
             if len(stack) >= MAX_XML_DEPTH:
-                raise ValueError(f"LSL XML nesting exceeds maximum depth {MAX_XML_DEPTH}")
+                raise RequestRefusal(f"LSL XML nesting exceeds maximum depth {MAX_XML_DEPTH}")
             stack[-1].children.append(node)
         else:
             if root is not None:
-                raise ValueError("LSL XML payload contains multiple root elements")
+                raise RequestRefusal("LSL XML payload contains multiple root elements")
             root = node
         if not is_self_close:
             stack.append(node)
 
     if root is None or stack:
-        raise ValueError("LSL XML payload is empty or has unclosed tags")
+        raise RequestRefusal("LSL XML payload is empty or has unclosed tags")
     return root
 
 
@@ -692,13 +693,13 @@ def _parse_location_mm(channel_node: _XmlNode) -> tuple[float, float, float] | N
     y_node = loc.find_child("Y")
     z_node = loc.find_child("Z")
     if x_node is None or y_node is None or z_node is None:
-        raise ValueError("LSL channel <location> must declare <X>, <Y>, and <Z>")
+        raise RequestRefusal("LSL channel <location> must declare <X>, <Y>, and <Z>")
     try:
         coords = (float(x_node.text()), float(y_node.text()), float(z_node.text()))
     except ValueError as exc:
-        raise ValueError("LSL channel <location> coordinates must be numeric") from exc
+        raise RequestRefusal("LSL channel <location> coordinates must be numeric") from exc
     if not all(math.isfinite(val) for val in coords):
-        raise ValueError("LSL channel <location> coordinates must be finite")
+        raise RequestRefusal("LSL channel <location> coordinates must be finite")
     unit_node = loc.find_child("unit")
     unit_raw = unit_node.text() if unit_node is not None else ""
     scale = resolve_lsl_location_unit_scale_mm(unit_raw)
@@ -733,17 +734,17 @@ def parse_lsl_desc_xml(
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         The nominal sampling rate is negative or non-finite.
     """
     if not math.isfinite(nominal_srate_hz) or nominal_srate_hz < 0.0:
-        raise ValueError("nominal_srate_hz must be finite and non-negative")
+        raise RequestRefusal("nominal_srate_hz must be finite and non-negative")
     root = _parse_bounded_xml(xml_text)
 
     if root.tag.lower() == "info":
         desc = root.find_child("desc")
         if desc is None:
-            raise ValueError("LSL <info> element is missing required <desc> child")
+            raise RequestRefusal("LSL <info> element is missing required <desc> child")
         name_node = root.find_child("name")
         type_node = root.find_child("type")
         srate_node = root.find_child("nominal_srate")
@@ -755,9 +756,9 @@ def parse_lsl_desc_xml(
             try:
                 resolved_srate = float(srate_node.text())
             except ValueError as exc:
-                raise ValueError("LSL <nominal_srate> must be numeric") from exc
+                raise RequestRefusal("LSL <nominal_srate> must be numeric") from exc
             if not math.isfinite(resolved_srate) or resolved_srate < 0.0:
-                raise ValueError("LSL <nominal_srate> must be finite and non-negative")
+                raise RequestRefusal("LSL <nominal_srate> must be finite and non-negative")
         else:
             resolved_srate = 0.0
     elif root.tag.lower() == "desc":
@@ -766,7 +767,7 @@ def parse_lsl_desc_xml(
         resolved_type = stream_type.strip()
         resolved_srate = nominal_srate_hz
     else:
-        raise ValueError(f"Expected <info> or <desc> root element, got <{root.tag}>")
+        raise RequestRefusal(f"Expected <info> or <desc> root element, got <{root.tag}>")
 
     mfr_node = desc.find_child("manufacturer")
     manufacturer = mfr_node.text() if mfr_node is not None else ""
@@ -777,14 +778,14 @@ def parse_lsl_desc_xml(
     channels_node = desc.find_child("channels")
     channel_nodes = channels_node.find_children("channel") if channels_node is not None else []
     if not channel_nodes:
-        raise ValueError("LSL <desc> must declare at least one <channels><channel> entry")
+        raise RequestRefusal("LSL <desc> must declare at least one <channels><channel> entry")
 
     descriptors: list[LslChannelDescriptor] = []
     for idx, ch_node in enumerate(channel_nodes):
         label_node = ch_node.find_child("label")
         label = label_node.text() if label_node is not None else ""
         if not label:
-            raise ValueError(f"LSL channel {idx} is missing a non-empty <label>")
+            raise RequestRefusal(f"LSL channel {idx} is missing a non-empty <label>")
         unit_node = ch_node.find_child("unit")
         raw_unit = unit_node.text() if unit_node is not None else ""
         ucum_unit, scale, offset, dimension = resolve_lsl_unit(raw_unit)

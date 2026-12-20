@@ -47,6 +47,7 @@ from fluctara.db.models import (
     ContextProfileRecord,
     PersonalDataFieldTombstoneRecord,
 )
+from fluctara.refusals import refusal_detail
 
 
 class ContextNotFoundError(LookupError):
@@ -85,7 +86,7 @@ class ContextProfileStore:
             validate_versions(request.schema_version, request.notice_version)
             fields = normalize_fields(request.fields, self._now())
         except ValueError as exc:
-            raise ContextPolicyError(str(exc)) from exc
+            raise ContextPolicyError(refusal_detail(exc, "Invalid context fields")) from exc
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id):
             self._purge_expired(owner_id)
@@ -301,7 +302,7 @@ class ContextProfileStore:
         try:
             targets = {context_policy(field_id).id for field_id in request.field_ids}
         except ValueError as exc:
-            raise ContextPolicyError(str(exc)) from exc
+            raise ContextPolicyError(refusal_detail(exc, "Invalid context fields")) from exc
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id):
             replay = self._deletion_replay(owner_id, request, request_sha256)

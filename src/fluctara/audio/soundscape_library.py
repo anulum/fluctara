@@ -54,6 +54,7 @@ from fluctara.canonical import (
     digest_json,
     document_json,
 )
+from fluctara.refusals import RequestRefusal
 
 FloatArray = npt.NDArray[np.float64]
 BuildPurpose = Literal["standalone_asset", "programme_mix"]
@@ -441,9 +442,9 @@ def bind_granular_catalogue_source(
         or record.grain_duration_ms is None
         or record.overlap is None
     ):
-        raise ValueError("catalogue_record_is_not_granular")
+        raise RequestRefusal("catalogue_record_is_not_granular")
     if library.sample_rate_hz not in (44_100, 48_000):
-        raise ValueError("granular_sample_rate_not_supported")
+        raise RequestRefusal("granular_sample_rate_not_supported")
     requested = max(1, (record.grain_duration_ms * library.sample_rate_hz + 500) // 1_000)
     hop = max(1, -(-requested // record.overlap))
     schedule = GrainSchedule(grain_frames=hop * record.overlap, overlap=record.overlap)
@@ -587,11 +588,11 @@ def encode_mono_wav(
     """Encode bounded mono PCM to deterministic little-endian RIFF/WAVE."""
     pcm = np.asarray(samples, dtype=np.float32)
     if pcm.ndim != 1 or not pcm.size or pcm.size > MAX_PACKAGE_SAMPLES:
-        raise ValueError("samples must be a non-empty bounded mono array")
+        raise RequestRefusal("samples must be a non-empty bounded mono array")
     if not np.isfinite(pcm).all():
-        raise ValueError("samples must contain only finite values")
+        raise RequestRefusal("samples must contain only finite values")
     if not 8_000 <= sample_rate_hz <= 192_000:
-        raise ValueError("sample_rate_hz must be in 8000..=192000")
+        raise RequestRefusal("sample_rate_hz must be in 8000..=192000")
     if bit_depth == 16:
         audio_format = 1
         data = np.clip(pcm * 32767.0, -32768.0, 32767.0).astype("<i2").tobytes()
@@ -608,7 +609,7 @@ def encode_mono_wav(
         audio_format = 3
         data = pcm.astype("<f4").tobytes()
     else:
-        raise ValueError("bit_depth must be 16, 24, or 32")
+        raise RequestRefusal("bit_depth must be 16, 24, or 32")
     bytes_per_sample = bit_depth // 8
     byte_rate = sample_rate_hz * bytes_per_sample
     fmt = struct.pack(
@@ -641,7 +642,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
             for character in source_id
         )
     ):
-        raise ValueError("invalid source_id")
+        raise RequestRefusal("invalid source_id")
     if (
         not version
         or len(version) > 128
@@ -650,7 +651,7 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
             for character in version
         )
     ):
-        raise ValueError("invalid source_version")
+        raise RequestRefusal("invalid source_version")
     for record in (*_CATALOGUE, *_EXTENDED_SOURCES, *_GRANULAR_SOURCES):
         if record.source_id == source_id and record.version == version:
             return record
@@ -659,16 +660,16 @@ def _find_record(source_id: str, version: str) -> CatalogueRecord:
 
 def _validate_request(request: SoundscapePackageRequest, source: CatalogueRecord) -> None:
     if source.lifecycle != "active":
-        raise ValueError(f"soundscape source version is {source.lifecycle}")
+        raise RequestRefusal(f"soundscape source version is {source.lifecycle}")
     if not 8_000 <= request.sample_rate_hz <= 192_000:
-        raise ValueError("sample_rate_hz must be in 8000..=192000")
+        raise RequestRefusal("sample_rate_hz must be in 8000..=192000")
     if request.start_frame < 0:
-        raise ValueError("start_frame must be non-negative")
+        raise RequestRefusal("start_frame must be non-negative")
     if not 1 <= request.frame_count <= MAX_PACKAGE_SAMPLES:
-        raise ValueError("frame_count must be in 1..=2,000,000")
+        raise RequestRefusal("frame_count must be in 1..=2,000,000")
     end_frame = request.start_frame + request.frame_count
     if end_frame > source.approved_use_window_seconds * request.sample_rate_hz:
-        raise ValueError("render exceeds the approved use window")
+        raise RequestRefusal("render exceeds the approved use window")
 
 
 def _verify_rust_build(
@@ -720,7 +721,7 @@ def _carrier_integrity(
 ) -> dict[str, Any]:
     if request.purpose == "standalone_asset":
         if receipt is not None:
-            raise ValueError("standalone_asset requests must not attach a carrier receipt")
+            raise RequestRefusal("standalone_asset requests must not attach a carrier receipt")
         return {
             "required_for_programme_mix": True,
             "status": "not_assessed_standalone_asset",
@@ -728,10 +729,10 @@ def _carrier_integrity(
             "boundary": "package_is_not_qualified_for_programme_mix_or_unchanged_impact",
         }
     if receipt is None:
-        raise ValueError("programme_mix requires an environmental mix receipt")
+        raise RequestRefusal("programme_mix requires an environmental mix receipt")
     encoded = _canonical_json(receipt)
     if len(encoded) > MAX_RECEIPT_BYTES:
-        raise ValueError("environmental mix receipt exceeds 65,536 bytes")
+        raise RequestRefusal("environmental mix receipt exceeds 65,536 bytes")
     try:
         from fluctara_engine import py_verify_environmental_mix_receipt
     except ImportError as exc:

@@ -30,8 +30,10 @@ from fluctara.privacy.registry import (
     ProcessingAction,
     notice_version_for,
 )
+from fluctara.refusals import refusal_detail
 
 if TYPE_CHECKING:
+    from fluctara.devices.catalog import DeviceType
     from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
@@ -104,6 +106,51 @@ def _synthetic_configs(
     return eeg_cfg, hr_cfg
 
 
+def _connection_descriptor(
+    req: ConnectRequest, dt: DeviceType, user_id: str, db: Session
+) -> str | None:
+    """Require device consent and ownership before opening a physical adapter."""
+    from fluctara.devices.catalog import DeviceType
+    from fluctara.devices.errors import DeviceNotIntegratedError
+
+    if dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}:
+        return None
+    from fluctara.devices.catalog import DEVICE_CATALOG
+
+    info = DEVICE_CATALOG[dt]
+    if not info.server_connectable:
+        raise HTTPException(status_code=409, detail=str(DeviceNotIntegratedError(info)))
+    require_processing_allowed(
+        user_id,
+        "PUR-DEVICE",
+        ProcessingAction.COLLECT,
+        get_rights_store(),
+    )
+    from fluctara.devices.capability import (
+        CapabilityDiscoveryService,
+        CapabilityNotFoundError,
+        CapabilityUnavailableError,
+    )
+
+    if req.discovery_device_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail="physical devices require a discovered capability descriptor",
+        )
+    try:
+        descriptor = CapabilityDiscoveryService(db).require_connectable(
+            user_id,
+            req.discovery_device_id,
+            dt.value,
+            allow_unqualified_device=req.allow_unqualified_device,
+        )
+    except CapabilityNotFoundError:
+        raise HTTPException(status_code=404, detail="capability device not found") from None
+    except CapabilityUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return descriptor.descriptor_id
+
+
 @router.post("/connect")
 def connect_device(
     req: ConnectRequest,
@@ -124,44 +171,7 @@ def connect_device(
     except ValueError:
         raise HTTPException(400, f"Unknown device type: {req.device_type}") from None
 
-    synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
-    capability_device_id = None
-    if not synthetic:
-        from fluctara.devices.catalog import DEVICE_CATALOG
-
-        info = DEVICE_CATALOG[dt]
-        if not info.server_connectable:
-            raise HTTPException(status_code=409, detail=str(DeviceNotIntegratedError(info)))
-        require_processing_allowed(
-            user_id,
-            "PUR-DEVICE",
-            ProcessingAction.COLLECT,
-            get_rights_store(),
-        )
-        from fluctara.devices.capability import (
-            CapabilityDiscoveryService,
-            CapabilityNotFoundError,
-            CapabilityUnavailableError,
-        )
-
-        if req.discovery_device_id is None:
-            raise HTTPException(
-                status_code=409,
-                detail="physical devices require a discovered capability descriptor",
-            )
-        try:
-            descriptor = CapabilityDiscoveryService(db).require_connectable(
-                user_id,
-                req.discovery_device_id,
-                dt.value,
-                allow_unqualified_device=req.allow_unqualified_device,
-            )
-        except CapabilityNotFoundError:
-            raise HTTPException(status_code=404, detail="capability device not found") from None
-        except CapabilityUnavailableError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from None
-        capability_device_id = descriptor.descriptor_id
-
+    capability_device_id = _connection_descriptor(req, dt, user_id, db)
     eeg_cfg, hr_cfg = _synthetic_configs(req)
     try:
         result = _lazy_manager().connect(
@@ -191,9 +201,10 @@ def connect_device(
     except LocalHardwareRuntimeRequiredError as exc:
         # Authored: local hardware adapters are disabled on the hosted production service.
         raise HTTPException(409, str(exc)) from None
-    except (DeviceNotIntegratedError, ValueError) as exc:
-        # Authored: an unknown catalogue type or a device this server cannot reach.
+    except DeviceNotIntegratedError as exc:
         raise HTTPException(400, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(400, refusal_detail(exc, "Unable to connect this device")) from None
     except RuntimeError as exc:
         # A missing driver or an unusable board names server setup; log it instead.
         logger.warning("device connect unavailable: %s", exc)

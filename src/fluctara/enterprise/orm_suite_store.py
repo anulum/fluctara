@@ -60,6 +60,7 @@ from fluctara.enterprise.suite import (
     TelehealthSession,
     unsupported_ehr_system_message,
 )
+from fluctara.refusals import RequestRefusal
 
 # Generous ceiling for the per-org analytics scan; sealed rows cannot be SQL
 # filtered on their JSON payload, so provider/session lists are unsealed and
@@ -135,7 +136,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         indistinguishable from a missing one.
         """
         if self.get_organization(owner, org_id) is None:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         provider = Provider(
             provider_id=uuid.uuid4().hex[:16],
             org_id=org_id,
@@ -172,7 +173,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         Raises ``ValueError`` when the caller does not own the provider.
         """
         if self.get_provider(owner, provider_id) is None:
-            raise ValueError(f"Provider {provider_id} not found")
+            raise RequestRefusal(f"Provider {provider_id} not found")
         sched = scheduled_time or (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         token = secrets.token_hex(16)
         session = TelehealthSession(
@@ -210,7 +211,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
             else None
         )
         if updated is None:
-            raise ValueError(f"Session {session_id} not found")
+            raise RequestRefusal(f"Session {session_id} not found")
         self.record_audit("enterprise.telehealth.start", owner, "telehealth_session", session_id)
         return updated
 
@@ -233,11 +234,11 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         """
         org = self.get_organization(owner, org_id)
         if org is None:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         if not org["hipaa_baa_signed"]:
             raise PermissionError("HIPAA BAA required for EHR integration")
         if ehr_system not in _EHR_SYSTEMS:
-            raise ValueError(unsupported_ehr_system_message())
+            raise RequestRefusal(unsupported_ehr_system_message())
         conn = EHRConnection(
             connection_id=uuid.uuid4().hex[:16],
             org_id=org_id,
@@ -260,7 +261,7 @@ class ORMEnterpriseSuiteStore(PersistentEngineMixin):
         """
         org = self.get_organization(owner, org_id)
         if org is None:
-            raise ValueError(f"Organization {org_id} not found")
+            raise RequestRefusal(f"Organization {org_id} not found")
         providers = [
             p
             for p in self._list_entities("provider", user_id=owner, limit=_SCAN_LIMIT)

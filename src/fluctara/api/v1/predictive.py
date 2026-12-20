@@ -39,6 +39,7 @@ from fluctara.api.v1.deps import get_current_user_id, require_operator, require_
 from fluctara.db.deps import Session, get_db
 from fluctara.predictive.metrics import metric_catalogue, metric_definition
 from fluctara.predictive.orm_store import ORMPredictiveHealthStore
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v1/predictive", tags=["predictive"])
 
@@ -95,7 +96,7 @@ def _registered_metric_or_422(metric_type: str) -> str:
     try:
         metric_definition(metric_type)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Unknown metric type")) from None
     return metric_type
 
 

@@ -67,6 +67,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from fluctara.api.v1.deps import get_current_user_id, require_operator
+from fluctara.refusals import refusal_detail
 from fluctara.rewards.leaderboard import normalise_display_name
 
 router = APIRouter(prefix="/api/v3/gamification", tags=["gamification"])
@@ -1040,7 +1041,7 @@ def update_leaderboard(
     try:
         username = normalise_display_name(request.username)
     except ValueError as exc:
-        raise HTTPException(400, str(exc)) from None
+        raise HTTPException(400, refusal_detail(exc, "Invalid display name")) from None
     with _LOCK:
         record = _ensure_progress(request.user_id)
         _leaderboard[request.user_id] = {"username": username, "updated_at": _now_iso()}

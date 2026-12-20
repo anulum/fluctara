@@ -25,6 +25,7 @@ from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.api.v1.wearablescompat.common import _iso_date
 from fluctara.devices.wearables_compat import get_wearables_compat_service
+from fluctara.refusals import refusal_detail
 
 
 def _require_biometric_choice(user_id: str) -> None:
@@ -117,7 +118,9 @@ def start_watch_session(
             request.workout_type,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=404, detail=refusal_detail(exc, "Unknown Apple Watch device")
+        ) from None
 
 
 @apple_watch_router.post("/session/{session_id}/stop")
@@ -129,7 +132,9 @@ def stop_watch_session(
     try:
         return get_wearables_compat_service().apple_watch.stop_session(user_id, session_id)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=404, detail=refusal_detail(exc, "Session not found")
+        ) from None
 
 
 @apple_watch_router.get("/session/{session_id}/state")
@@ -141,7 +146,9 @@ def get_watch_session_state(
     try:
         return get_wearables_compat_service().apple_watch.get_session_state(user_id, session_id)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=404, detail=refusal_detail(exc, "Session not found")
+        ) from None
 
 
 @apple_watch_router.post("/healthkit/sync")
@@ -167,7 +174,9 @@ def push_healthkit_data(
             request.samples,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Apple Watch request")
+        ) from None
 
 
 @apple_watch_router.get("/daily-summary")
@@ -180,4 +189,6 @@ def get_daily_summary(
         parsed = _iso_date(query_date, "date") if query_date else date.today()
         return get_wearables_compat_service().apple_watch.daily_summary(user_id, parsed)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Apple Watch request")
+        ) from None

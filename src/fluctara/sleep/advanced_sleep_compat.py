@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from fluctara.refusals import RequestRefusal
 from fluctara.sleep.sleep_audio import HIGHEST_PARTIAL_HZ, SAMPLE_RATE
 
 
@@ -235,7 +236,7 @@ class AdvancedSleepCompatService:
         except ValueError:
             # Name the allowed values instead of the enum's own message.
             allowed = ", ".join(member.value for member in Chronotype)
-            raise ValueError(f"chronotype must be one of: {allowed}") from None
+            raise RequestRefusal(f"chronotype must be one of: {allowed}") from None
         profile = self._chronotype_profiles[chrono]
         hour = _now().hour
 

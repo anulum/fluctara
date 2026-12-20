@@ -33,6 +33,7 @@ from fluctara.cosmic.sky import (
 )
 from fluctara.cosmic.tradition import TRADITION_DISCLAIMER
 from fluctara.cosmic.transits import compute_transits
+from fluctara.refusals import RequestRefusal
 
 DISCLAIMER = TRADITION_DISCLAIMER
 EARLIEST_MOMENT = datetime(1000, 1, 1, tzinfo=UTC)
@@ -50,7 +51,7 @@ ChartHouseSystemName = Literal["whole_sign", "equal", "placidus", "porphyry"]
 def _within_span(moment: datetime, field: str) -> datetime:
     """Reject moments outside the supported span with a message naming ``field``."""
     if not EARLIEST_MOMENT <= moment <= LATEST_MOMENT:
-        raise ValueError(f"{field} must lie between 1000-01-01 and 2999-12-31 UTC")
+        raise RequestRefusal(f"{field} must lie between 1000-01-01 and 2999-12-31 UTC")
     return moment
 
 
@@ -345,8 +346,8 @@ def sky(
     moment = at or datetime.now(UTC)
     try:
         _within_span(moment, "at")
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RequestRefusal as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
     if (latitude is None) != (longitude is None):
         raise HTTPException(status_code=422, detail="latitude and longitude go together")
     place = (
@@ -428,6 +429,6 @@ def lunations(
     try:
         _within_span(start, "start")
         _within_span(start + timedelta(days=days), "start + days")
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RequestRefusal as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
     return _lunations_response(lunation_calendar(start.astimezone(UTC), days))

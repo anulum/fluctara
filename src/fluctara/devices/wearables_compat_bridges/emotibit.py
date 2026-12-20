@@ -29,6 +29,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     parse_timestamp,
     rights_value,
 )
+from fluctara.refusals import RequestRefusal
 
 
 @dataclass
@@ -233,7 +234,7 @@ class EmotiBitBridge:
         """Return the caller's connected EmotiBit, or refuse with ``EmotiBit not connected``."""
         record = self._records.get(user_id)
         if record is None or not record.connected:
-            raise ValueError("EmotiBit not connected")
+            raise RequestRefusal("EmotiBit not connected")
         return record
 
     def _generate_snapshot(self, user_id: str, force: bool = False) -> dict[str, Any]:

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import get_db
 from fluctara.hardwarev2.wearables import WearableIntegrationSuite
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v1/hardwarev2", tags=["hardwarev2"])
 
@@ -74,7 +75,7 @@ def connect(
     try:
         return suite.connect(provider, user_id, req.access_token, req.refresh_token)
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Invalid wearable configuration")) from None
 
 
 @router.post("/providers/{provider}/disconnect")
@@ -100,7 +101,7 @@ def get_status(
     try:
         return suite.get_status(provider, user_id)
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Invalid wearable configuration")) from None
 
 
 @router.get("/oura/readiness")
@@ -131,7 +132,7 @@ def configure_complication(
     try:
         return suite.configure_complication(user_id, req.complication_type, req.data_source)
     except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+        raise HTTPException(400, refusal_detail(e, "Invalid wearable configuration")) from None
 
 
 @router.post("/standalone-session")

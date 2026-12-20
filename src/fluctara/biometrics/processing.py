@@ -24,6 +24,8 @@ import threading
 from collections import OrderedDict
 from typing import TYPE_CHECKING, Any, SupportsIndex
 
+from fluctara.refusals import RequestRefusal
+
 if TYPE_CHECKING:
     from fluctara_engine import _AdaptationOutcome, _EEGBandPowers, _HRVMetrics
 
@@ -222,7 +224,7 @@ class BiometricsAnalyzer:
 
         Raises
         ------
-        ValueError
+        RequestRefusal
             If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`,
             or if ``signal`` holds fewer samples than the selected window requires.
         """
@@ -230,7 +232,7 @@ class BiometricsAnalyzer:
         window = self._eeg_window if rate is None else band_power_window(rate)
         if len(signal) < window:
             effective_rate = self._eeg_rate if rate is None else rate
-            raise ValueError(
+            raise RequestRefusal(
                 f"EEG signal length ({len(signal)}) is shorter than the required "
                 f"{window}-sample window at {effective_rate:g} Hz"
             )
@@ -243,7 +245,9 @@ class BiometricsAnalyzer:
         low, high = EEG_SAMPLE_RATE_RANGE_HZ
         rate = float(sample_rate) if _is_rate_number(sample_rate) else math.nan
         if not math.isfinite(rate) or not low <= rate <= high:
-            raise ValueError(f"EEG sample rate must be a finite number from {low:g} to {high:g} Hz")
+            raise RequestRefusal(
+                f"EEG sample rate must be a finite number from {low:g} to {high:g} Hz"
+            )
         if rate == self._eeg_rate:
             return None
         return rate
@@ -286,7 +290,7 @@ class BiometricsAnalyzer:
 
         Raises
         ------
-        ValueError
+        RequestRefusal
             If ``sample_rate`` is not a finite number within :data:`EEG_SAMPLE_RATE_RANGE_HZ`,
             or if ``signal`` holds fewer samples than the selected window requires.
         """
@@ -294,7 +298,7 @@ class BiometricsAnalyzer:
         window = self._eeg_window if rate is None else band_power_window(rate)
         if len(signal) < window:
             effective_rate = self._eeg_rate if rate is None else rate
-            raise ValueError(
+            raise RequestRefusal(
                 f"EEG signal length ({len(signal)}) is shorter than the required "
                 f"{window}-sample window at {effective_rate:g} Hz"
             )

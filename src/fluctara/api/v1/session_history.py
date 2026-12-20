@@ -63,7 +63,12 @@ SESSION_HISTORY_UNAVAILABLE = "Session history is temporarily unavailable. Pleas
 """Caller text when the store cannot run because the server lacks its encryption key."""
 
 
-def _raise_store_error(exc: Exception) -> NoReturn:
+def _raise_store_error(
+    exc: HistoryNotFoundError
+    | HistoryConflictError
+    | HistoryPolicyError
+    | EncryptionKeyUnavailable,
+) -> NoReturn:
     if isinstance(exc, EncryptionKeyUnavailable):
         # Server setup, not caller input: log it and answer a fixed sentence.
         logger.warning("session history unavailable: %s", exc)

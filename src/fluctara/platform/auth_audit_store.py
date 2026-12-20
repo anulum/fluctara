@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from fluctara.platform.sqlite_paths import close_with_owner, ensure_sqlite_parent
+from fluctara.refusals import RequestRefusal
 
 _GENESIS_MAC = "0" * 64
 _EVENT_TYPE_RE = re.compile(r"[a-z][a-z0-9_]{2,63}\Z")
@@ -586,11 +587,11 @@ class AuthAuditStore:
     ) -> list[AuthAuditEvent]:
         """Query newest events with bounded filters and cursor pagination."""
         if not 1 <= limit <= 200:
-            raise ValueError("auth audit query limit must be between 1 and 200")
+            raise RequestRefusal("auth audit query limit must be between 1 and 200")
         if event_type is not None and _EVENT_TYPE_RE.fullmatch(event_type) is None:
-            raise ValueError(_EVENT_TYPE_RULE)
+            raise RequestRefusal(_EVENT_TYPE_RULE)
         if before_sequence is not None and before_sequence <= 0:
-            raise ValueError("before_sequence must be positive")
+            raise RequestRefusal("before_sequence must be positive")
         clauses: list[str] = []
         values: list[str | int] = []
         if user_id is not None:

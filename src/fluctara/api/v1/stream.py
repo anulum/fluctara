@@ -39,6 +39,7 @@ from fluctara.platform.stream_tokens import (
 )
 from fluctara.protocols.stream_cache import prune_cache, render_to_cache
 from fluctara.protocols.templates import PROTOCOL_TEMPLATES, protocol_template_wav_bytes
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v1/stream", tags=["stream"])
 
@@ -109,7 +110,7 @@ def issue_stream_token(req: StreamTokenRequest, request: Request) -> StreamToken
             bit_depth=req.bit_depth,
         )
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(422, refusal_detail(exc, "Invalid protocol render parameters")) from exc
     secret: str = request.app.state.stream_secret
     ttl: int = request.app.state.stream_token_ttl
     token = create_stream_token(

@@ -27,6 +27,7 @@ from fluctara.protocols.clinical_protocol_audio import (
     render_tinnitus,
     render_vagus,
 )
+from fluctara.refusals import RequestRefusal
 
 _SAMPLE_RATE = 44_100
 _GENUS_TARGET_AGE = 55
@@ -166,7 +167,7 @@ class GenusConsistencyTracker:
             try:
                 date.fromisoformat(date_value)
             except ValueError as exc:
-                raise ValueError(
+                raise RequestRefusal(
                     f"Invalid session date '{date_value}': expected ISO format YYYY-MM-DD"
                 ) from exc
         now = self._clock()

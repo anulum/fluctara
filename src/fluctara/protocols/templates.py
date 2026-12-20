@@ -25,6 +25,7 @@ import numpy.typing as npt
 from fluctara.audio.block_render import block_ranges
 from fluctara.audio.lut_oscillator import lut_binaural
 from fluctara.audio.pcm_stream import BLOCK_FRAMES, PcmWavStream
+from fluctara.refusals import RequestRefusal
 
 
 @dataclass(frozen=True)
@@ -575,7 +576,7 @@ def template_segments(
     ------
     KeyError
         If ``protocol_id`` is not in the built-in catalogue.
-    ValueError
+    RequestRefusal
         If the duration or a phase's length is not positive.
     """
     template = PROTOCOL_TEMPLATES.get(protocol_id)
@@ -584,7 +585,7 @@ def template_segments(
     if duration_s is None:
         duration_s = template.total_duration_minutes * 60.0
     if not duration_s > 0.0:
-        raise ValueError("duration_s must be positive")
+        raise RequestRefusal("duration_s must be positive")
     n_samples = max(1, int(duration_s * sample_rate))
     segments: list[TemplateSegment] = []
     start = 0
@@ -593,7 +594,7 @@ def template_segments(
     ):
         length = int(count / sample_rate * sample_rate)
         if length <= 0:
-            raise ValueError(f"duration_s is too short for phase {phase.name!r}")
+            raise RequestRefusal(f"duration_s is too short for phase {phase.name!r}")
         amplitude = float(np.clip(phase.volume * phase.modulation_depth * amplitude_scale, 0, 1))
         segments.append(TemplateSegment(start, length, phase.carrier_hz, phase.beat_hz, amplitude))
         start += length
@@ -634,7 +635,7 @@ def protocol_template_wav_bytes(
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If the duration is not positive, a phase would be empty, or the file would
         exceed the 4 GiB size a WAV header can describe.
 
@@ -647,7 +648,7 @@ def protocol_template_wav_bytes(
     )
     data = (segments[-1].start + segments[-1].length) * 2 * (bit_depth // 8)
     if data > MAX_WAV_DATA_BYTES:
-        raise ValueError("the render would exceed the 4 GiB WAV size limit")
+        raise RequestRefusal("the render would exceed the 4 GiB WAV size limit")
     return 44 + data
 
 

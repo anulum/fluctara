@@ -32,6 +32,7 @@ from fluctara.devices.wearables_compat_bridges.terra import (
     WebhookConfigurationError,
     WebhookDeliveryInProgress,
 )
+from fluctara.refusals import refusal_detail
 
 terra_router = APIRouter(prefix="/api/v2/terra", tags=["Terra Unified API"])
 
@@ -83,7 +84,9 @@ def generate_terra_widget(
             request.failure_url,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.post("/connect/simulated")
@@ -98,7 +101,9 @@ def connect_terra_simulated(
             request.provider,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/users")
@@ -116,7 +121,9 @@ def disconnect_terra_user(
     try:
         return get_wearables_compat_service().terra.disconnect_user(user_id, terra_user_id)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=404, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/sleep")
@@ -135,7 +142,9 @@ def get_terra_sleep_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/daily")
@@ -154,7 +163,9 @@ def get_terra_daily_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/activity")
@@ -173,7 +184,9 @@ def get_terra_activity_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/body")
@@ -192,7 +205,9 @@ def get_terra_body_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/nutrition")
@@ -211,7 +226,9 @@ def get_terra_nutrition_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.get("/data/comprehensive")
@@ -230,7 +247,9 @@ def get_terra_comprehensive_data(
             _iso_date(end_date, "end_date") if end_date else None,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra request")
+        ) from None
 
 
 @terra_router.post("/webhook")
@@ -255,4 +274,6 @@ def handle_terra_webhook(request: TerraWebhookRequest) -> dict[str, Any]:
             headers={"Retry-After": "2"},
         ) from None
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid Terra webhook payload")
+        ) from None

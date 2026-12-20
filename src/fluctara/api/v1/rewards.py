@@ -31,6 +31,7 @@ from fluctara.api.v1.deps import get_current_user_id, require_operator
 from fluctara.db.deps import Session, get_db
 from fluctara.evidence.delivery import DeliveryReceiptStore
 from fluctara.history.store import HistoryNotFoundError, SessionHistoryStore
+from fluctara.refusals import refusal_detail
 from fluctara.rewards.achievements import (
     AchievementCategory,
     AchievementRarity,
@@ -186,7 +187,7 @@ def set_streak_settings(
     try:
         return store.set_streak_time_zone(user_id, req.time_zone)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid time zone")) from None
 
 
 @router.post("/streak/rest-day")
@@ -201,7 +202,7 @@ def record_streak_rest_day(req: RestDayRequest, user_id: UserId, store: Store) -
     try:
         return store.record_rest_day(user_id, day=parsed_day)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid rest day")) from None
     except RestDayLimitError as exc:
         raise HTTPException(409, str(exc)) from None
 
@@ -414,7 +415,7 @@ def join_leaderboard(
     try:
         return store.join_leaderboard(user_id, req.display_name)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid display name")) from None
 
 
 @router.delete("/leaderboard/participation")
@@ -444,7 +445,7 @@ def request_friend(req: FriendRequest, user_id: UserId, store: Store) -> dict[st
     try:
         return store.request_friend(user_id, req.friend_id)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid friend request")) from None
     except FriendRequestLimitError:
         raise HTTPException(409, "Friend request limit reached") from None
 

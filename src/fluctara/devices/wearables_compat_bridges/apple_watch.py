@@ -30,6 +30,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     now_utc,
     rights_value,
 )
+from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
     from fluctara_engine import py_weighted_effectiveness_mean as _rust_mean
@@ -69,9 +70,9 @@ def _numeric_sample_value(value: Any, field: str) -> float:
     try:
         result = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"sample field '{field}' must be numeric") from exc
+        raise RequestRefusal(f"sample field '{field}' must be numeric") from exc
     if not math.isfinite(result):
-        raise ValueError(f"sample field '{field}' must be finite")
+        raise RequestRefusal(f"sample field '{field}' must be finite")
     return result
 
 
@@ -214,7 +215,7 @@ class AppleWatchBridge:
             None,
         )
         if device is None:
-            raise ValueError(f"Unknown Apple Watch device: {device_id}")
+            raise RequestRefusal(f"Unknown Apple Watch device: {device_id}")
         session = AppleWatchSessionRecord(
             session_id=f"watch_{uuid.uuid4().hex[:8]}",
             user_id=user_id,
@@ -374,7 +375,7 @@ class AppleWatchBridge:
         # refused as if it were missing so session ids cannot be probed.
         session = self._sessions.get(session_id)
         if session is None or session.user_id != user_id:
-            raise ValueError(f"Session not found: {session_id}")
+            raise RequestRefusal(f"Session not found: {session_id}")
         return session
 
     def _session_ids(self, subject_id: str) -> set[str]:

@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.devices.wearables_compat import get_wearables_compat_service
+from fluctara.refusals import refusal_detail
 
 emotibit_router = APIRouter(prefix="/api/v2/emotibit", tags=["EmotiBit Biometrics"])
 
@@ -53,7 +54,9 @@ def start_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dic
     try:
         return get_wearables_compat_service().emotibit.start_streaming(user_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.post("/stream/stop")
@@ -62,7 +65,9 @@ def stop_emotibit_streaming(user_id: str = Depends(get_current_user_id)) -> dict
     try:
         return get_wearables_compat_service().emotibit.stop_streaming(user_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/snapshot")
@@ -71,7 +76,9 @@ def get_emotibit_snapshot(user_id: str = Depends(get_current_user_id)) -> dict[s
     try:
         return get_wearables_compat_service().emotibit.snapshot(user_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/snapshots")
@@ -83,7 +90,9 @@ def get_emotibit_snapshots(
     try:
         return get_wearables_compat_service().emotibit.snapshots(user_id, minutes)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/ppg")
@@ -95,7 +104,9 @@ def get_emotibit_ppg(
     try:
         return get_wearables_compat_service().emotibit.ppg(user_id, seconds)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/eda")
@@ -107,7 +118,9 @@ def get_emotibit_eda(
     try:
         return get_wearables_compat_service().emotibit.eda(user_id, minutes)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/heart-rate")
@@ -119,7 +132,9 @@ def get_emotibit_heart_rate(
     try:
         return get_wearables_compat_service().emotibit.heart_rate(user_id, minutes)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None
 
 
 @emotibit_router.get("/stress")
@@ -131,4 +146,6 @@ def get_emotibit_stress(
     try:
         return get_wearables_compat_service().emotibit.stress(user_id, minutes)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "EmotiBit not connected")
+        ) from None

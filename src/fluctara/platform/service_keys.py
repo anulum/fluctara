@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from fluctara.db.orm.integration_identity import IntegrationServiceKeyRecord
 from fluctara.multitenant.orm_tenants import ORMTenantStore
+from fluctara.refusals import RequestRefusal
 
 CONTRACT_READ_SCOPE = "integration.contract.read"
 SUPPORTED_SCOPES = frozenset({CONTRACT_READ_SCOPE})
@@ -86,9 +87,9 @@ def issue_service_key(
     if not _tenant_owner(db, tenant_id, owner_id):
         raise ServiceKeyRefusal(404, "Tenant not found")
     if not label or len(label) > 80 or not (1 <= rate_limit_per_minute <= 120):
-        raise ValueError("Invalid service-key label or rate limit")
+        raise RequestRefusal("Invalid service-key label or rate limit")
     if len(scopes) > 1 or any(scope not in SUPPORTED_SCOPES for scope in scopes):
-        raise ValueError("Unsupported service-key scope")
+        raise RequestRefusal("Unsupported service-key scope")
     secret = secrets.token_urlsafe(32)
     record = IntegrationServiceKeyRecord(
         key_id=secrets.token_hex(16),

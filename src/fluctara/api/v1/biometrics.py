@@ -30,6 +30,7 @@ from fluctara.biometrics.processing import (
     ClosedLoopController,
 )
 from fluctara.platform.account_state import AccountState
+from fluctara.refusals import refusal_detail
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -210,7 +211,7 @@ def eeg_band_powers(req: EEGSpectralRequest, user_id: str = Depends(get_current_
     try:
         return analyzer.eeg_band_powers(req.signal, sample_rate=req.sample_rate)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid EEG signal or sample rate")) from None
 
 
 @router.post("/eeg/peak_frequency", summary="EEG peak frequency")
@@ -225,7 +226,7 @@ def eeg_peak_frequency(req: EEGSpectralRequest, user_id: str = Depends(get_curre
     try:
         return {"peak_hz": analyzer.eeg_peak_frequency(req.signal, sample_rate=req.sample_rate)}
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+        raise HTTPException(422, refusal_detail(exc, "Invalid EEG signal or sample rate")) from None
 
 
 @router.post("/eeg/artifact_check", summary="Check EEG for artifacts")

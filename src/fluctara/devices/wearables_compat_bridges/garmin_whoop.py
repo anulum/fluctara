@@ -29,6 +29,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     stable_seed,
     unavailable,
 )
+from fluctara.refusals import RequestRefusal
 
 
 @dataclass
@@ -270,7 +271,7 @@ class GarminWhoopBridge:
     def _ensure_record(self, user_id: str, provider: str) -> WearableConnectionRecord:
         """Return the caller's record for ``provider``, creating an unauthenticated one."""
         if provider not in {"garmin", "whoop"}:
-            raise ValueError(f"Unsupported wearable provider: {provider}")
+            raise RequestRefusal(f"Unsupported wearable provider: {provider}")
         user_records = self._records.setdefault(user_id, {})
         record = user_records.get(provider)
         if record is None:
@@ -295,7 +296,7 @@ class GarminWhoopBridge:
         """Return the caller's connected record for ``provider``, or refuse without one."""
         record = self._records.get(user_id, {}).get(provider)
         if record is None or not record.connected:
-            raise ValueError(f"{provider.capitalize()} not connected for user")
+            raise RequestRefusal(f"{provider.capitalize()} not connected for user")
         return record
 
     def _new_client(self, provider: str) -> GarminClient | WhoopCloudClient:
@@ -304,7 +305,7 @@ class GarminWhoopBridge:
             return GarminClient()
         if provider == "whoop":
             return WhoopCloudClient()
-        raise ValueError(f"Unsupported wearable provider: {provider}")
+        raise RequestRefusal(f"Unsupported wearable provider: {provider}")
 
     def _scope_string(self, provider: str) -> str:
         """Return the OAuth scopes a sign-in would ask the provider for, space-separated."""
@@ -312,7 +313,7 @@ class GarminWhoopBridge:
             return "stress_level sleep_data activity_data"
         if provider == "whoop":
             return "read:recovery read:sleep read:cycles read:workout"
-        raise ValueError(f"Unsupported wearable provider: {provider}")
+        raise RequestRefusal(f"Unsupported wearable provider: {provider}")
 
     def _scope_list(self, provider: str) -> list[str]:
         """Return the provider's OAuth scopes as a list."""

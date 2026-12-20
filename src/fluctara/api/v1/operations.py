@@ -58,8 +58,10 @@ def _observability(db: Session = Depends(get_db)) -> OperationalObservability:
         raise HTTPException(status_code=503, detail="Invalid operational retention policy") from exc
     try:
         return OperationalObservability(db, retention_days=retention_days)
-    except ValueError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError:
+        raise HTTPException(
+            status_code=503, detail="operational retention_days must be between 1 and 365"
+        ) from None
 
 
 OperatorId = Annotated[str, Depends(require_operator)]

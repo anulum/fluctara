@@ -21,6 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
+from fluctara.refusals import RequestRefusal
+
 
 class MetricDirection(StrEnum):
     """Which way a metric's change is worded as improving."""
@@ -95,12 +97,12 @@ def metric_definition(metric_id: str) -> MetricDefinition:
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If no metric with this identifier is registered; the message lists the valid ones.
     """
     definition = METRICS.get(metric_id)
     if definition is None:
-        raise ValueError(f"Unknown metric type: {metric_id}. Known: {', '.join(METRICS)}")
+        raise RequestRefusal(f"Unknown metric type: {metric_id}. Known: {', '.join(METRICS)}")
     return definition
 
 

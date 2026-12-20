@@ -19,6 +19,7 @@ from fluctara.intelligence.arsis_closedloop_compat import (
     get_arsis_closedloop_bridge,
     get_arsis_closedloop_status,
 )
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v2/arsis-closedloop", tags=["ARSIS-ClosedLoop Integration"])
 
@@ -167,7 +168,9 @@ def set_mode(
     try:
         mode = bridge.set_mode(request.mode)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid integration mode")
+        ) from exc
     return {"status": "ok", "mode": mode.value}
 
 

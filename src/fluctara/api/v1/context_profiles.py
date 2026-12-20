@@ -123,8 +123,8 @@ def append_context_event(
     """Append an encrypted event after every field-purpose gate passes."""
     try:
         purposes = required_purposes({field.field_id for field in request.fields})
-    except ValueError as exc:
-        _raise_store_error(ContextPolicyError(str(exc)))
+    except ValueError:
+        _raise_store_error(ContextPolicyError("unknown context field"))
     _require_purposes(user_id, purposes, ProcessingAction.COLLECT, rights)
     try:
         return store.append(user_id, request)

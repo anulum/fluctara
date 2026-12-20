@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from fluctara.audio.quality import QualityConfig, analyze_pcm, require_quality
 from fluctara.audio.synthesizer import stereo_to_wav_bytes
 from fluctara.cosmic.provenance import CosmicRecord
+from fluctara.refusals import RequestRefusal
 from fluctara.utc_instants import utc_instant
 
 SONIFICATION_REQUEST_SCHEMA: Literal["fluctara.cosmic-sonification-request.v1"] = (
@@ -340,7 +341,7 @@ def _digest(value: Any) -> str:
 def _scale(mapping: DimensionMapping, value: float) -> tuple[float, bool]:
     clipped = value < mapping.input_minimum or value > mapping.input_maximum
     if clipped and mapping.outlier_policy is OutlierPolicy.REJECT:
-        raise ValueError(f"outlier rejected for dimension {mapping.dimension_id}")
+        raise RequestRefusal(f"outlier rejected for dimension {mapping.dimension_id}")
     bounded = min(max(value, mapping.input_minimum), mapping.input_maximum)
     if mapping.scaling is Scaling.LOG10:
         bounded = math.log10(bounded)
@@ -363,7 +364,7 @@ def _map_value(
     if raw is None:
         if mapping.missing_policy is MissingPolicy.HOLD_PREVIOUS:
             if previous is None:
-                raise ValueError(
+                raise RequestRefusal(
                     f"first value for {mapping.dimension_id} cannot hold a previous value"
                 )
             return _MappedValue(previous, True, False, 1.0)
@@ -420,7 +421,7 @@ def _compile_ir(request: SonificationCompileRequest) -> SonificationIR:
             )
         )
     if all(event.amplitude == 0.0 for event in events):
-        raise ValueError("mapping produced an entirely silent audition")
+        raise RequestRefusal("mapping produced an entirely silent audition")
     return SonificationIR(
         dataset_sha256=dataset_sha256,
         mapping_sha256=mapping_sha256,
@@ -580,7 +581,7 @@ def compile_sonification(request: SonificationCompileRequest) -> SonificationPac
     """
     stale_record_ids = _stale_record_ids(request)
     if stale_record_ids and request.config.stale_policy is StalePolicy.REJECT:
-        raise ValueError(f"stale source records rejected: {list(stale_record_ids)}")
+        raise RequestRefusal(f"stale source records rejected: {list(stale_record_ids)}")
     ir = _compile_ir(request)
     channels, render_manifest = _render(ir)
     pcm_sha256 = hashlib.sha256(

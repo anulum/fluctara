@@ -36,6 +36,7 @@ from threading import Lock
 from typing import Any
 
 from fluctara.config import require_privacy_hmac_key
+from fluctara.refusals import refusal_detail
 
 
 def _now() -> datetime:
@@ -986,9 +987,16 @@ class ResearchExportCompatibilityService:
             share a subject label, no recording holds consent, or the staged dataset fails
             validation.
         """
-        from fluctara.clinicalvalidation.research_export_bids import bids_recordings_from_rows
+        from fluctara.clinicalvalidation.research_export_bids import (
+            BidsConversionError,
+            bids_recordings_from_rows,
+        )
         from fluctara.research.bids_export import export_bids_eeg_dataset
-        from fluctara.research.bids_model import BidsExportPolicy, ExportPrivacyClassification
+        from fluctara.research.bids_model import (
+            BidsExportPolicy,
+            ExportPrivacyClassification,
+            ResearchConsentError,
+        )
 
         shown_eeg = data.get("eeg", [])
         if shown_eeg:
@@ -1020,9 +1028,13 @@ class ResearchExportCompatibilityService:
                         else ()
                     ),
                 )
-            except ValueError as exc:
-                # The conversion, consent, labelling and validation errors are all ValueError.
+            except (BidsConversionError, ResearchConsentError) as exc:
                 raise ResearchExportRefusal(str(exc)) from exc
+            except ValueError as exc:
+                # Validator reports can contain file paths and private identifiers.
+                raise ResearchExportRefusal(
+                    refusal_detail(exc, "The EEG dataset failed BIDS validation.")
+                ) from exc
             return {
                 "format": ExportFormat.BIDS.value,
                 "directory": str(export_path),

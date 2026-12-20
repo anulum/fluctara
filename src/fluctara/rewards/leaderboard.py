@@ -18,6 +18,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
+from fluctara.refusals import RequestRefusal
 from fluctara.rewards.levels import level_for_xp
 
 DISPLAY_NAME_MIN = 2
@@ -46,7 +47,7 @@ def normalise_display_name(raw: str) -> str:
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If the result is shorter than :data:`DISPLAY_NAME_MIN` or longer than
         :data:`DISPLAY_NAME_MAX`, contains control, format (including bidirectional and
         zero-width), private-use, surrogate or unassigned characters, or contains ``@`` —
@@ -54,13 +55,13 @@ def normalise_display_name(raw: str) -> str:
     """
     name = " ".join(unicodedata.normalize("NFKC", raw).split())
     if not DISPLAY_NAME_MIN <= len(name) <= DISPLAY_NAME_MAX:
-        raise ValueError(
+        raise RequestRefusal(
             f"display name must be {DISPLAY_NAME_MIN} to {DISPLAY_NAME_MAX} characters"
         )
     if any(unicodedata.category(ch) in _REFUSED_CATEGORIES for ch in name):
-        raise ValueError("display name contains a control or invisible character")
+        raise RequestRefusal("display name contains a control or invisible character")
     if "@" in name:
-        raise ValueError("display name must not contain '@'")
+        raise RequestRefusal("display name must not contain '@'")
     return name
 
 

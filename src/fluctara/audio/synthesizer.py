@@ -37,6 +37,7 @@ from fluctara.audio.lut_mixer import (
     mixer_stereo,
 )
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
+from fluctara.refusals import RequestRefusal
 
 if TYPE_CHECKING:
     from fluctara_engine import (
@@ -928,19 +929,19 @@ class AudioSynthesizer:
         callers may request at most 3,840,000 (forty seconds of stereo at 48 kHz).
         """
         if type(sample_budget) is not int or not 1 <= sample_budget <= 3_840_000:
-            raise ValueError("sample_budget must be an integer in 1..=3,840,000")
+            raise RequestRefusal("sample_budget must be an integer in 1..=3,840,000")
         if not carrier_channels:
-            raise ValueError("at least one carrier channel is required")
+            raise RequestRefusal("at least one carrier channel is required")
         planar = [np.asarray(channel, dtype=np.float32) for channel in carrier_channels]
         frame_count = int(planar[0].size)
         if frame_count <= 0 or any(channel.ndim != 1 for channel in planar):
-            raise ValueError("carrier channels must be non-empty one-dimensional arrays")
+            raise RequestRefusal("carrier channels must be non-empty one-dimensional arrays")
         if any(channel.size != frame_count for channel in planar):
-            raise ValueError("carrier channels must have identical frame counts")
+            raise RequestRefusal("carrier channels must have identical frame counts")
         if frame_count * len(planar) > sample_budget:
-            raise ValueError("environmental mix exceeds the Python boundary sample budget")
+            raise RequestRefusal("environmental mix exceeds the Python boundary sample budget")
         if any(not np.isfinite(channel).all() for channel in planar):
-            raise ValueError("carrier channels must contain only finite samples")
+            raise RequestRefusal("carrier channels must contain only finite samples")
 
         try:
             from fluctara_engine import py_mix_environmental_soundscape

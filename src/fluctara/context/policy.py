@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, PURPOSES
+from fluctara.refusals import RequestRefusal
 
 CONTEXT_SCHEMA_VERSION = "fluctara.context-profile.v1"
 _SESSION = "PUR-SESSION"
@@ -184,7 +185,7 @@ def context_policy(field_id: str) -> ContextFieldPolicy:
     try:
         return _BY_ID[field_id]
     except KeyError as exc:
-        raise ValueError("unknown context field") from exc
+        raise RequestRefusal("unknown context field") from exc
 
 
 def validate_versions(schema_version: str, notice_version: str) -> None:
@@ -194,9 +195,9 @@ def validate_versions(schema_version: str, notice_version: str) -> None:
     registry as a whole, which changes whenever any purpose's notice does.
     """
     if schema_version != CONTEXT_SCHEMA_VERSION:
-        raise ValueError("context schema version is stale")
+        raise RequestRefusal("context schema version is stale")
     if notice_version != PURPOSE_REGISTRY_VERSION:
-        raise ValueError("privacy notice version is stale")
+        raise RequestRefusal("privacy notice version is stale")
 
 
 def required_purposes(field_ids: set[str]) -> tuple[str, ...]:
@@ -211,15 +212,15 @@ def validate_value(policy: ContextFieldPolicy, value: Any) -> None:
     """Validate one value against its minimised non-narrative wire shape."""
     if policy.value_kind == "enum":
         if not isinstance(value, str) or value not in policy.allowed_values:
-            raise ValueError("context value is outside its allowlist")
+            raise RequestRefusal("context value is outside its allowlist")
         return
     if policy.value_kind == "digest":
         if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
-            raise ValueError("device capability value must be a SHA-256 digest")
+            raise RequestRefusal("device capability value must be a SHA-256 digest")
         return
     if policy.value_kind == "offset":
         if isinstance(value, bool) or not isinstance(value, int) or not -840 <= value <= 840:
-            raise ValueError("time-zone offset must be integer minutes in [-840, 840]")
+            raise RequestRefusal("time-zone offset must be integer minutes in [-840, 840]")
         return
     if policy.value_kind == "minutes":
         if (
@@ -228,16 +229,16 @@ def validate_value(policy: ContextFieldPolicy, value: Any) -> None:
             or not math.isfinite(float(value))
             or not 0 <= float(value) <= 10_080
         ):
-            raise ValueError("recent exposure must be finite minutes in [0, 10080]")
+            raise RequestRefusal("recent exposure must be finite minutes in [0, 10080]")
         return
     if policy.value_kind == "accessibility":
         if not isinstance(value, list) or not 1 <= len(value) <= 5:
-            raise ValueError("accessibility modes must be a non-empty bounded list")
+            raise RequestRefusal("accessibility modes must be a non-empty bounded list")
         if any(not isinstance(item, str) or item not in _ACCESSIBILITY_MODES for item in value):
-            raise ValueError("accessibility mode is outside its allowlist")
+            raise RequestRefusal("accessibility mode is outside its allowlist")
         if len(value) != len(set(value)):
-            raise ValueError("accessibility modes must be unique")
+            raise RequestRefusal("accessibility modes must be unique")
         if "standard" in value and len(value) != 1:
-            raise ValueError("standard accessibility mode cannot be combined")
+            raise RequestRefusal("standard accessibility mode cannot be combined")
         return
     raise RuntimeError("unsupported context value policy")

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from fluctara.privacy.registry import PURPOSES, notice_version_for
+from fluctara.refusals import RequestRefusal
 
 PROFILE_SCHEMA_VERSION = "fluctara.body-sensory-profile.v1"
 _EXECUTABLE_POLICIES = frozenset({"POL-PERSONALISE"})
@@ -105,13 +106,13 @@ def executable_field(field_id: str, purpose_id: str) -> ProfileFieldPolicy:
     """Resolve one field or reject absent authority and purpose mismatch."""
     policy = field_policies().get(field_id)
     if policy is None:
-        raise ValueError("unknown profile field")
+        raise RequestRefusal("unknown profile field")
     if policy.policy_profile not in _EXECUTABLE_POLICIES:
-        raise ValueError("profile field has unresolved implementation gates")
+        raise RequestRefusal("profile field has unresolved implementation gates")
     if policy.id not in _ENUM_VALUES:
-        raise ValueError("profile field has no executable value allowlist")
+        raise RequestRefusal("profile field has no executable value allowlist")
     if policy.purpose_id != purpose_id:
-        raise ValueError("profile field does not belong to the requested purpose")
+        raise RequestRefusal("profile field does not belong to the requested purpose")
     return policy
 
 
@@ -124,7 +125,7 @@ def validate_field_value(field_id: str, value: object) -> None:
     """Reject values outside the field's explicit minimised allowlist."""
     allowed = _ENUM_VALUES.get(field_id)
     if allowed is None or not isinstance(value, str) or value not in allowed:
-        raise ValueError("profile field value is outside its executable allowlist")
+        raise RequestRefusal("profile field value is outside its executable allowlist")
 
 
 def validate_registry_versions(schema_version: str, notice_version: str, purpose_id: str) -> None:
@@ -141,10 +142,10 @@ def validate_registry_versions(schema_version: str, notice_version: str, purpose
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If either version is not the current one.
     """
     if schema_version != PROFILE_SCHEMA_VERSION:
-        raise ValueError("profile schema version is stale")
+        raise RequestRefusal("profile schema version is stale")
     if notice_version != notice_version_for(purpose_id):
-        raise ValueError("privacy notice version is stale")
+        raise RequestRefusal("privacy notice version is stale")

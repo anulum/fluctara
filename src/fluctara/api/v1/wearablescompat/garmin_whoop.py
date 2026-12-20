@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.devices.wearables_compat import get_wearables_compat_service
+from fluctara.refusals import refusal_detail
 
 wearable_router = APIRouter(prefix="/api/v2/wearables", tags=["Garmin & Whoop"])
 
@@ -58,7 +59,9 @@ def connect_simulated_wearable(
             request.provider,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid wearable request")
+        ) from None
 
 
 @wearable_router.get("/auth-url")
@@ -71,7 +74,9 @@ def get_auth_url(
     try:
         return get_wearables_compat_service().garmin_whoop.auth_url(user_id, provider, redirect_uri)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid wearable request")
+        ) from None
 
 
 @wearable_router.post("/auth/callback")
@@ -89,7 +94,9 @@ def oauth_callback(
             request.state,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid wearable request")
+        ) from None
 
 
 @wearable_router.get("/connection-status")
@@ -107,7 +114,9 @@ def get_stress_data(
     try:
         return get_wearables_compat_service().garmin_whoop.stress(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid wearable request")
+        ) from None
 
 
 @wearable_router.get("/recovery")
@@ -146,7 +155,9 @@ def get_strain_data(
     try:
         return get_wearables_compat_service().garmin_whoop.strain(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Invalid wearable request")
+        ) from None
 
 
 @wearable_router.get("/readiness")

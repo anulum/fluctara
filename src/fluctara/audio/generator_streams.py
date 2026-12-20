@@ -36,7 +36,7 @@ import numpy.typing as npt
 
 from fluctara.audio.block_render import block_ranges, frame_count, sample_times
 from fluctara.audio.carrier_mix import MixNormalisationMode, edge_samples_from_ms
-from fluctara.audio.chaos import ChaosDivergence, ChaosTrajectory
+from fluctara.audio.chaos import ChaosDivergence, ChaosTrajectory, _divergence_message
 from fluctara.audio.lut_mixer import MixerCarrier, channel_names, mixer_carriers, mixer_stereo
 from fluctara.audio.lut_oscillator import lut_binaural, lut_isochronic
 from fluctara.audio.pcm_stream import BitDepth, BlockFactory, PcmWavStream, wav_content_length
@@ -383,7 +383,7 @@ def _chaos_engine(attractor_type: str, dt: float, initial_state: ChaosState) -> 
         engine = engine_type(attractor_type, dt)
     except ValueError as exc:
         if "diverges at dt=" in str(exc):
-            raise ChaosDivergence(str(exc)) from exc
+            raise ChaosDivergence(_divergence_message(attractor_type, dt)) from exc
         raise
     if initial_state:
         engine.set_state(*initial_state)
@@ -404,7 +404,7 @@ def _raw_chaos(
         try:
             block = engine.raw_modulation(stop - start)
         except ValueError as exc:
-            raise ChaosDivergence(str(exc)) from exc
+            raise ChaosDivergence(_divergence_message(attractor_type, dt)) from exc
         yield np.asarray(block, dtype=np.float64)
 
 
@@ -452,9 +452,7 @@ def chaos_stream(
     lowest, highest = math.inf, -math.inf
     for values in _raw_chaos(attractor_type, dt, initial_state, frames):
         if not np.isfinite(values).all():
-            raise ChaosDivergence(
-                f"the {attractor_type} attractor diverges at dt={dt:g}; use a smaller step"
-            )
+            raise ChaosDivergence(_divergence_message(attractor_type, dt))
         lowest = min(lowest, float(values.min()))
         highest = max(highest, float(values.max()))
     spread = highest - lowest

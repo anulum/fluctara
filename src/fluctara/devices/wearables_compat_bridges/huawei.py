@@ -30,6 +30,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     stable_seed,
     unavailable,
 )
+from fluctara.refusals import RequestRefusal
 
 
 @dataclass
@@ -313,7 +314,7 @@ class HuaweiBridge:
         """Return the caller's Huawei connection, or refuse when there is none."""
         record = self._records.get(user_id)
         if record is None:
-            raise ValueError("Huawei not connected for user")
+            raise RequestRefusal("Huawei not connected for user")
         return record
 
     def _value(self, user_id: str, day_offset: int, slot: int, low: float, high: float) -> float:

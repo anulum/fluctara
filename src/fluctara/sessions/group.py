@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from fluctara.db.persistent import PersistentEngineMixin
+from fluctara.refusals import RequestRefusal
 from fluctara.sessions.group_state import (
     ALERT_METRIC,
     AVERAGE_BAND,
@@ -475,16 +476,18 @@ class GroupRoomManager(PersistentEngineMixin):
         range.
         """
         if protocol_id is None and intensity is None:
-            raise ValueError("protocol_id or intensity required")
+            raise RequestRefusal("protocol_id or intensity required")
         level = None if intensity is None else valid_intensity(intensity)
         if intensity is not None and level is None:
-            raise ValueError(f"intensity must be a number from {MIN_INTENSITY} to {MAX_INTENSITY}")
+            raise RequestRefusal(
+                f"intensity must be a number from {MIN_INTENSITY} to {MAX_INTENSITY}"
+            )
         if protocol_id is not None and (
             not isinstance(protocol_id, str) or not protocol_id.strip() or len(protocol_id) > 128
         ):
-            raise ValueError("protocol_id must be a non-empty string of at most 128 characters")
+            raise RequestRefusal("protocol_id must be a non-empty string of at most 128 characters")
         if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
-            raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
+            raise RequestRefusal(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
         now = datetime.now(UTC)
         running = (RoomStatus.ACTIVE.value, RoomStatus.PAUSED.value)
 
@@ -579,7 +582,7 @@ class GroupRoomManager(PersistentEngineMixin):
         :data:`MAX_LEAD_SECONDS`.
         """
         if not MIN_LEAD_SECONDS <= lead_seconds <= MAX_LEAD_SECONDS:
-            raise ValueError(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
+            raise RequestRefusal(f"lead_seconds must be {MIN_LEAD_SECONDS} to {MAX_LEAD_SECONDS}")
         started_at = (datetime.now(UTC) + timedelta(seconds=lead_seconds)).isoformat()
 
         def _start(data: dict[str, Any]) -> dict[str, Any] | None:
@@ -920,7 +923,7 @@ class GroupRoomManager(PersistentEngineMixin):
         starts from fresh scores. Raises ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
         """
         if share not in SHARE_SCOPES:
-            raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
+            raise RequestRefusal(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
 
         tick = average_tick(server_now())
 
@@ -947,7 +950,7 @@ class GroupRoomManager(PersistentEngineMixin):
         ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
         """
         if share not in SHARE_SCOPES:
-            raise ValueError(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
+            raise RequestRefusal(f"share must be one of: {', '.join(sorted(SHARE_SCOPES))}")
         tick = average_tick(server_now())
 
         def _set(data: dict[str, Any]) -> dict[str, Any] | None:
@@ -997,10 +1000,10 @@ class GroupRoomManager(PersistentEngineMixin):
         if note is not None:
             text = note.strip()
             if len(text) > MAX_NOTE_LENGTH:
-                raise ValueError(f"note must be at most {MAX_NOTE_LENGTH} characters")
+                raise RequestRefusal(f"note must be at most {MAX_NOTE_LENGTH} characters")
             values["note"] = text or None
         if not values:
-            raise ValueError("a check-in needs calm, alert or a note")
+            raise RequestRefusal("a check-in needs calm, alert or a note")
         changed = self._report(room_id, user_id, values, frozenset(_CHECK_IN_STATUSES))
         if changed is None:
             return None
@@ -1040,14 +1043,14 @@ _CHECK_IN_STATUSES = (RoomStatus.ACTIVE.value, RoomStatus.PAUSED.value, RoomStat
 def _feeling_values(calm: object, alert: object) -> dict[str, int]:
     """Return the given calm / alert as stored values; ``ValueError`` if none or one is invalid."""
     if calm is None and alert is None:
-        raise ValueError("calm or alert required")
+        raise RequestRefusal("calm or alert required")
     values: dict[str, int] = {}
     for name, raw in (("calm", calm), ("alert", alert)):
         if raw is None:
             continue
         value = valid_feeling(raw)
         if value is None:
-            raise ValueError(
+            raise RequestRefusal(
                 f"calm and alert must be whole numbers from {MIN_FEELING} to {MAX_FEELING}"
             )
         values[name] = value

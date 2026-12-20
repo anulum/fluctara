@@ -28,6 +28,7 @@ from fluctara.api.v1.auth import _extract_user_id
 from fluctara.db.deps import Session, get_db
 from fluctara.enterprise.orm_suite_store import ORMEnterpriseSuiteStore
 from fluctara.enterprise.suite import EnterpriseSuite
+from fluctara.refusals import refusal_detail
 
 
 def _require_auth(request: Request) -> str:
@@ -154,7 +155,7 @@ def create_provider(
             req.specialties,
         )
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Organization not found")) from None
 
 
 @router.get("/provider/{provider_id}")
@@ -187,7 +188,7 @@ def create_telehealth_session(
             req.duration_minutes,
         )
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Provider not found")) from None
 
 
 @router.get("/telehealth/session/{session_id}")
@@ -213,7 +214,7 @@ def start_telehealth(
     try:
         return eng.start_telehealth(user_id, session_id)
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Session not found")) from None
 
 
 @router.post("/ehr/connect")
@@ -233,9 +234,9 @@ def connect_ehr(
             req.fhir_endpoint,
         )
     except ValueError as e:
-        raise HTTPException(400, str(e)) from None
-    except PermissionError as e:
-        raise HTTPException(403, str(e)) from None
+        raise HTTPException(400, refusal_detail(e, "Invalid enterprise request")) from None
+    except PermissionError:
+        raise HTTPException(403, "HIPAA BAA required for EHR integration") from None
 
 
 @router.get("/ehr/systems")
@@ -252,7 +253,7 @@ def export_patient_data(req: EHRExportRequest) -> Any:
             req.patient_id, req.date_start, req.date_end, req.format
         )
     except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+        raise HTTPException(400, refusal_detail(e, "Invalid enterprise request")) from None
 
 
 @router.get("/hipaa/compliance-checklist")
@@ -271,4 +272,4 @@ def org_analytics(
     try:
         return eng.get_org_analytics(user_id, org_id)
     except ValueError as e:
-        raise HTTPException(404, str(e)) from None
+        raise HTTPException(404, refusal_detail(e, "Organization not found")) from None

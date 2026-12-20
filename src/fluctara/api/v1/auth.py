@@ -75,6 +75,7 @@ from fluctara.platform.user_store_provider import (
     get_refresh_store,
     get_user_store,
 )
+from fluctara.refusals import refusal_detail
 
 logger = logging.getLogger(__name__)
 
@@ -1283,7 +1284,7 @@ def get_auth_audit_events(
             limit=limit,
         )
     except ValueError as exc:
-        raise HTTPException(400, str(exc)) from None
+        raise HTTPException(400, refusal_detail(exc, "Invalid audit event query")) from None
     return {
         "events": [event.to_dict() for event in events],
         "integrity": {

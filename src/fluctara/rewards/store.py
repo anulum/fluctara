@@ -48,6 +48,7 @@ from sqlalchemy.orm import Session
 from fluctara.db.persistent import PersistentEngineMixin
 from fluctara.platform.account_time import TIME_ZONE_PREFERENCE, valid_time_zone
 from fluctara.platform.user_store_provider import get_user_store
+from fluctara.refusals import RequestRefusal
 from fluctara.rewards.achievements import newly_earned
 from fluctara.rewards.challenges import (
     ChallengeMetric,
@@ -777,13 +778,13 @@ class RewardsStore(PersistentEngineMixin):
 
         Raises
         ------
-        ValueError
+        RequestRefusal
             If ``friend_id`` is ``user_id``.
         FriendRequestLimitError
             If a new request would exceed :data:`MAX_PENDING_FRIEND_REQUESTS`.
         """
         if friend_id == user_id:
-            raise ValueError("an account cannot befriend itself")
+            raise RequestRefusal("an account cannot befriend itself")
         key = _pair_key(user_id, friend_id)
         if self._load("friend_request", key) is None:
             if (

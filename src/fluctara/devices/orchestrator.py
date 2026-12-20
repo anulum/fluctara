@@ -58,6 +58,7 @@ from fluctara.devices.neuro.synthetic import (
     SyntheticEEGConfig,
     SyntheticHRConfig,
 )
+from fluctara.refusals import RequestRefusal
 
 #: How many stream losses the orchestrator keeps for owners to read back.
 MAX_RECORDED_LOSSES = 64
@@ -230,7 +231,7 @@ class DeviceOrchestrator:
         """
         info = self._catalog.get(device_type)
         if info is None:
-            raise ValueError(f"Unknown device type: {device_type}")
+            raise RequestRefusal(f"Unknown device type: {device_type}")
         self._validate_brainflow_options(info, owner, brainflow_playback, brainflow_exg_montage)
         synthetic_type = device_type in (DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR)
         conn = DeviceConnection(

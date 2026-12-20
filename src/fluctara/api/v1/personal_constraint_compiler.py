@@ -56,7 +56,14 @@ Database = Annotated[Session, Depends(get_db)]
 RightsStore = Annotated[RightsJobStore, Depends(get_rights_store)]
 
 
-def _not_found(exc: Exception) -> NoReturn:
+def _not_found(
+    exc: ConstraintCandidateNotFoundError
+    | ProfileNotFoundError
+    | ContextNotFoundError
+    | ProgrammeNotFoundError
+    | CapabilityNotFoundError
+    | QualificationNotFoundError,
+) -> NoReturn:
     raise HTTPException(status_code=404, detail=str(exc)) from None
 
 

@@ -41,6 +41,7 @@ from fluctara.clinicalvalidation.research_export_compat import (
     ResearchExportRefusal,
     get_research_export_compat_service,
 )
+from fluctara.refusals import RequestRefusal
 
 router = APIRouter(prefix="/api/v2/research-export", tags=["Research Export"])
 
@@ -95,16 +96,15 @@ def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         With a caller-safe sentence: ``request`` is not an object, or the first
-        invalid field and Pydantic's message for it (never the whole error text,
-        which echoes the input and links to Pydantic's documentation).
+        invalid field and a fixed description of the expected value.
     """
     if "request" in payload:
         if not isinstance(payload["request"], dict):
-            raise ValueError("request must be an object")
+            raise RequestRefusal("request must be an object")
         if payload.keys() - {"request", "data"} or "data" in payload["request"]:
-            raise ValueError("put export options inside request and data alongside it")
+            raise RequestRefusal("put export options inside request and data alongside it")
         normalized = dict(payload["request"])
         normalized["data"] = payload.get("data", {})
     else:
@@ -114,7 +114,14 @@ def _parse_export_payload(payload: dict[str, Any]) -> ExportPayload:
     except ValidationError as exc:
         error = exc.errors()[0]
         field = ".".join(str(part) for part in error["loc"])
-        raise ValueError(f"{field}: {error['msg']}") from None
+        reason = {
+            "string_type": "Input should be a valid string",
+            "bool_parsing": "Input should be a valid boolean, unable to interpret input",
+            "missing": "Field required",
+            "list_type": "Input should be a valid list",
+            "dict_type": "Input should be a valid dictionary",
+        }.get(error["type"], "Invalid export value")
+        raise RequestRefusal(f"{field}: {reason}") from None
 
 
 def _member[EnumT: Enum](enum_type: type[EnumT], value: str, field: str) -> EnumT:
@@ -123,7 +130,7 @@ def _member[EnumT: Enum](enum_type: type[EnumT], value: str, field: str) -> Enum
         return enum_type(value)
     except ValueError:
         allowed = ", ".join(str(member.value) for member in enum_type)
-        raise ValueError(f"{field} must be one of: {allowed}") from None
+        raise RequestRefusal(f"{field} must be one of: {allowed}") from None
 
 
 @router.get("/formats")
@@ -181,8 +188,10 @@ def export_data(
             compress=request.compress,
             include_data_dictionary=request.include_data_dictionary,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc}") from exc
+    except RequestRefusal as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid parameter: {exc.detail}") from exc
+    except ValueError:
+        raise HTTPException(400, "Invalid parameter: check the export options") from None
     try:
         result = service.export_data(config, request.data, user_id=user_id)
     except ResearchExportRefusal as exc:

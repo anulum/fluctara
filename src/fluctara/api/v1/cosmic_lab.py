@@ -37,6 +37,7 @@ from fluctara.cosmic.lab_store import (
 from fluctara.cosmic.sonification import SonificationRenderError, compile_sonification
 from fluctara.db.deps import get_db
 from fluctara.db.field_seal import EncryptionKeyUnavailable
+from fluctara.refusals import refusal_detail
 
 router = APIRouter(prefix="/api/v1/cosmic/lab", tags=["cosmic experimental lab"])
 logger = logging.getLogger(__name__)
@@ -129,7 +130,9 @@ def audition_exploration(
     try:
         package = compile_sonification(exploration.snapshot.content.sonification_request)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid exploration data")
+        ) from None
     except SonificationRenderError as exc:
         # Renderer diagnostics name native internals; the caller reads a fixed sentence.
         logger.warning("Experimental Lab render unavailable: %s", exc)
@@ -157,7 +160,9 @@ def export_exploration(
     try:
         archive, digest = build_lab_bundle(revisions)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid exploration data")
+        ) from None
     except SonificationRenderError as exc:
         # Renderer diagnostics name native internals; the caller reads a fixed sentence.
         logger.warning("Experimental Lab render unavailable: %s", exc)

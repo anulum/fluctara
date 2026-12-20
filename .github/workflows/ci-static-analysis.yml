@@ -118,6 +118,8 @@ jobs:
         env:
           PYTHONPATH: .
         run: lint-imports ../pyproject.toml --no-cache
+      - name: Check API refusal messages
+        run: python tools/check_response_refusals.py
       - name: Enforce the Python complexity ratchet
         run: python tools/check_complexity.py
       - name: Enforce the measured docstring floor and full docstring coverage of middleware and WebSockets

@@ -28,6 +28,7 @@ from fluctara.api.v1.audio_render_queue import RenderedStreamResponse, estimated
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import require_biometric_choice
 from fluctara.audio.pcm_stream import PcmWavStream
+from fluctara.refusals import refusal_detail
 from fluctara.sleep import sleep_audio
 from fluctara.sleep.advanced_sleep_compat import (
     AdvancedSleepCompatService,
@@ -164,11 +165,6 @@ def _queued(path: str, endpoint: Callable[..., RenderedStreamResponse]) -> None:
     router.add_api_route(path, endpoint, methods=["POST"], route_class_override=AudioResourceRoute)
 
 
-def _bad_request(exc: Exception) -> HTTPException:
-    """Turn a validation error into a 400 response."""
-    return HTTPException(status_code=400, detail=str(exc))
-
-
 @router.get("/status")
 def advanced_sleep_status(user_id: str = Depends(get_current_user_id)) -> dict[str, Any]:
     """Report the service status, session types, chronotypes and schedules."""
@@ -217,7 +213,7 @@ def get_chronotype_protocol(
     try:
         return _service().get_chronotype_protocol(chronotype, goal)
     except ValueError as exc:
-        raise _bad_request(exc) from exc
+        raise HTTPException(400, refusal_detail(exc, "Invalid chronotype")) from exc
 
 
 def _rem_bytes(req: RemEnhancementRequest) -> int:

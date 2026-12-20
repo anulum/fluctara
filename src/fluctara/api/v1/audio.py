@@ -31,6 +31,7 @@ from fluctara.api.v1.audio_resources import router as resource_router
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.audio.block_render import frame_count
 from fluctara.audio.pcm_stream import PcmWavStream, fits_wav, wav_content_length
+from fluctara.refusals import refusal_detail
 
 logger = logging.getLogger(__name__)
 
@@ -520,10 +521,10 @@ def _rust_unavailable(exc: RuntimeError) -> HTTPException:
     HTTPException
         A 503 with the authored refusal or :data:`ENGINE_UNAVAILABLE`.
     """
-    message = str(exc)
-    if message in _AUTHORED_ENGINE_REFUSALS:
-        return HTTPException(status_code=503, detail=message)
-    logger.warning("audio engine unavailable: %s", message)
+    for refusal in _AUTHORED_ENGINE_REFUSALS:
+        if exc.args == (refusal,):
+            return HTTPException(status_code=503, detail=refusal)
+    logger.warning("audio engine unavailable: %s", exc)
     return HTTPException(status_code=503, detail=ENGINE_UNAVAILABLE)
 
 
@@ -562,11 +563,6 @@ def _wav_stream(stream: PcmWavStream) -> RenderedStreamResponse:
     return RenderedStreamResponse(
         stream.iter_bytes(), media_type="audio/wav", content_length=stream.content_length
     )
-
-
-def _refused(exc: ValueError) -> HTTPException:
-    """Report parameters the generator cannot render, such as a diverging attractor, as 422."""
-    return HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/generators")
@@ -798,7 +794,14 @@ def generate_environmental_mix(req: EnvironmentalMixRequest) -> Response:
     try:
         composite, environmental, receipt = engine.environmental_mix([left, right], params)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        # The native binding also raises ValueError for decoder failures.
+        for reason in ("probe_band_exceeds_nyquist", "secondary_probe_band_exceeds_nyquist"):
+            refusal = f"{reason}:{probe.probe_id}"
+            if exc.args == (refusal,):
+                raise HTTPException(422, refusal) from None
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid environmental mix parameters")
+        ) from exc
     except RuntimeError as exc:
         raise _rust_unavailable(exc) from exc
     if not receipt.get("passed") or len(composite) != 2:
@@ -881,7 +884,9 @@ def get_soundscape_library_version(
     except SoundscapeSourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid soundscape request")
+        ) from None
 
 
 @router.post(
@@ -916,8 +921,12 @@ def build_soundscape_library_package(
         )
     except SoundscapeSourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
-    except (ValueError, AudioQualityViolation) as exc:
+    except AudioQualityViolation as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid soundscape request")
+        ) from None
     except RuntimeError as exc:
         raise _rust_unavailable(exc) from None
     return Response(
@@ -941,6 +950,7 @@ async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
     The attractor (Lorenz, Rössler, Chen, …) is the driver of the chaos-modulated beats.
     A step at which the attractor diverges is refused with 422.
     """
+    from fluctara.audio.chaos import ChaosDivergence
     from fluctara.audio.generator_streams import chaos_stream
 
     try:
@@ -952,8 +962,10 @@ async def generate_chaos(req: ChaosRequest) -> RenderedStreamResponse:
             sample_rate=req.sample_rate,
             bit_depth=req.bit_depth,
         )
-    except ValueError as exc:
-        raise _refused(exc) from exc
+    except ChaosDivergence as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except ValueError:
+        raise HTTPException(422, "Invalid attractor parameters") from None
     return _wav_stream(stream)
 
 

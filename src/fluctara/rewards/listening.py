@@ -46,6 +46,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fluctara.platform.account_time import valid_time_zone
+from fluctara.refusals import RequestRefusal
 
 CLAIM_WINDOW = timedelta(hours=48)
 """How long after a receipt is created its session time can still be awarded."""
@@ -147,7 +148,7 @@ def resolve_time_zone(time_zone: str | ZoneInfo | None = None) -> ZoneInfo:
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If ``time_zone`` is blank or not a valid portable IANA time zone key.
     """
     if time_zone is None:
@@ -156,10 +157,10 @@ def resolve_time_zone(time_zone: str | ZoneInfo | None = None) -> ZoneInfo:
         return time_zone
     cleaned = time_zone.strip()
     if not cleaned:
-        raise ValueError("time_zone must be a non-empty IANA time zone name")
+        raise RequestRefusal("time_zone must be a non-empty IANA time zone name")
     resolved = valid_time_zone(cleaned)
     if resolved is None:
-        raise ValueError(f"unknown IANA time zone: {time_zone!r}")
+        raise RequestRefusal(f"unknown IANA time zone: {time_zone!r}")
     return resolved
 
 
@@ -601,7 +602,7 @@ def record_rest_day(
 
     Raises
     ------
-    ValueError
+    RequestRefusal
         If ``time_zone`` is invalid or ``day`` lies outside ``[today - 1 day, today + 1 day]``.
     RestDayLimitError
         If recording a new rest day would exceed ``max_per_week`` in its ISO calendar week.
@@ -611,7 +612,7 @@ def record_rest_day(
     today_local = now.astimezone(zone).date()
     target = today_local if day is None else day
     if target < today_local - timedelta(days=1) or target > today_local + timedelta(days=1):
-        raise ValueError(
+        raise RequestRefusal(
             "rest day must be yesterday, today, or tomorrow in the account's local time zone"
         )
     existing = _rest_day_set(state)

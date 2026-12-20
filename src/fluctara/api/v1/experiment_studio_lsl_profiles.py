@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
+from fluctara.refusals import refusal_detail
 
 #: Maximum accepted LSL ``<info>`` / ``<desc>`` XML payload size in UTF-8 bytes.
 MAX_LSL_XML_BYTES = 131_072
@@ -67,5 +68,7 @@ def auto_map_lsl_stream_xml(
             nominal_srate_hz=body.nominal_srate_hz,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=422, detail=refusal_detail(exc, "Invalid LSL stream description")
+        ) from exc
     return asdict(mapped)

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import io
 import json
 import zipfile
@@ -300,3 +301,27 @@ def test_environmental_mix_isochronic_and_nyquist_probe_band_refusal(
     )
     assert nyquist_probe.status_code == 422
     assert "probe_band_exceeds_nyquist" in str(nyquist_probe.json()["detail"])
+
+
+def test_malformed_mix_receipt_keeps_native_decoder_details_private(
+    render_client: TestClient,
+) -> None:
+    """A real incomplete receipt reaches the Rust decoder and receives a stable refusal."""
+    response = render_client.post(
+        "/api/v1/audio/soundscape-library/build",
+        json={
+            "source_id": "procedural-gentle-rain",
+            "sample_rate_hz": 8_000,
+            "duration_seconds": 0.1,
+            "purpose": "programme_mix",
+            "environmental_mix_receipt": {"passed": True},
+        },
+        headers={"Idempotency-Key": "incomplete-mix-receipt"},
+    )
+    if importlib.util.find_spec("fluctara_engine") is None:
+        assert (response.status_code, response.json()) == (503, {"detail": ENGINE_UNAVAILABLE})
+        return
+    assert (response.status_code, response.json()) == (
+        422,
+        {"detail": "Invalid soundscape request"},
+    )

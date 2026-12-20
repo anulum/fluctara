@@ -90,6 +90,7 @@ STATIC_GATES: list[tuple[str, list[str], Path]] = [
     ("evidence contract", [_PY, "tools/check_evidence_contract.py"], ROOT),
     ("ruff check", [_PY, "-m", "ruff", "check", *LINT_PATHS], ROOT),
     ("ruff format", [_PY, "-m", "ruff", "format", "--check", *LINT_PATHS], ROOT),
+    ("API refusals", [_PY, "tools/check_response_refusals.py"], ROOT),
     ("complexity ratchet", [_PY, "tools/check_complexity.py"], ROOT),
     (
         "mypy (whole tree)",

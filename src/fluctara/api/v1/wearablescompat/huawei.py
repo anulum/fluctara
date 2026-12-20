@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.devices.wearables_compat import get_wearables_compat_service
+from fluctara.refusals import refusal_detail
 
 huawei_router = APIRouter(prefix="/api/v2/huawei", tags=["Huawei Health"])
 
@@ -101,7 +102,9 @@ def get_huawei_heart_rate(
     try:
         return get_wearables_compat_service().huawei.heart_rate(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/hrv")
@@ -113,7 +116,9 @@ def get_huawei_hrv(
     try:
         return get_wearables_compat_service().huawei.hrv(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/stress")
@@ -125,7 +130,9 @@ def get_huawei_stress(
     try:
         return get_wearables_compat_service().huawei.stress(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/spo2")
@@ -137,7 +144,9 @@ def get_huawei_spo2(
     try:
         return get_wearables_compat_service().huawei.spo2(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/sleep")
@@ -149,7 +158,9 @@ def get_huawei_sleep(
     try:
         return get_wearables_compat_service().huawei.sleep(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/activity")
@@ -161,7 +172,9 @@ def get_huawei_activity(
     try:
         return get_wearables_compat_service().huawei.activity(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/workouts")
@@ -173,7 +186,9 @@ def get_huawei_workouts(
     try:
         return get_wearables_compat_service().huawei.workouts(user_id, days_back)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None
 
 
 @huawei_router.get("/daily-summary")
@@ -182,4 +197,6 @@ def get_huawei_daily_summary(user_id: str = Depends(get_current_user_id)) -> dic
     try:
         return get_wearables_compat_service().huawei.daily_summary(user_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
+        raise HTTPException(
+            status_code=400, detail=refusal_detail(exc, "Huawei not connected for user")
+        ) from None

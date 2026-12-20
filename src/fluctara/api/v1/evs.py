@@ -143,8 +143,10 @@ def _ensure_sample_rate(account: EvsAccount, sample_rate: float | None) -> None:
         if rate != current_rate:
             try:
                 account.scorer.retune(rate)
-            except RuntimeError as exc:
-                raise HTTPException(409, str(exc)) from None
+            except RuntimeError:
+                raise HTTPException(
+                    409, "an EVS scorer that holds samples cannot change its sample rate"
+                ) from None
         account.sample_rate_locked = rate
 
 

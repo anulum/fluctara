@@ -36,6 +36,7 @@ from fluctara.devices.wearables_compat_bridges.common import (
     stable_seed,
     unavailable,
 )
+from fluctara.refusals import RequestRefusal
 from fluctara.webhooks.replay_store import (
     REPLAY_ACQUIRED,
     REPLAY_IN_FLIGHT,
@@ -261,7 +262,7 @@ class TerraBridge:
         # may disconnect it; a foreign or missing id is refused identically.
         record = self._users.get(terra_user_id)
         if record is None or record.reference_id != caller_id:
-            raise ValueError(f"Unknown Terra user: {terra_user_id}")
+            raise RequestRefusal(f"Unknown Terra user: {terra_user_id}")
         self._users.pop(terra_user_id, None)
         self._webhooks.pop(terra_user_id, None)
         return {"status": "disconnected", "user_id": terra_user_id}
@@ -358,7 +359,7 @@ class TerraBridge:
         the handler again. An invalid signature raises ``ValueError``.
         """
         if not payload.strip():
-            raise ValueError("Invalid Terra webhook payload")
+            raise RequestRefusal("Invalid Terra webhook payload")
         signing_secret = os.getenv("FLUCTARA_TERRA_SIGNING_SECRET")
         if not signing_secret:
             raise WebhookConfigurationError(
@@ -373,12 +374,12 @@ class TerraBridge:
         if state == REPLAY_PROCESSED:
             return {"detail": "already processed", "ok": True, "provider": "terra"}
         if state != REPLAY_ACQUIRED:
-            raise ValueError("Invalid webhook signature")
+            raise RequestRefusal("Invalid webhook signature")
         try:
             data = json.loads(payload)
         except json.JSONDecodeError as exc:
             release_webhook_delivery("terra", delivery_key, token)
-            raise ValueError("Invalid Terra webhook payload") from exc
+            raise RequestRefusal("Invalid Terra webhook payload") from exc
 
         try:
             event_type = str(data.get("type") or "unknown")
@@ -502,7 +503,7 @@ class TerraBridge:
         normalized = normalized.replace("FREESTYLE_LIBRE", "FREESTYLELIBRE")
         normalized = normalized.replace("DEXCOM_V3", "DEXCOMV3")
         if normalized not in TERRA_SUPPORTED_PROVIDERS:
-            raise ValueError(f"Unsupported Terra provider: {provider}")
+            raise RequestRefusal(f"Unsupported Terra provider: {provider}")
         return normalized
 
     def _require_user(self, caller_id: str, terra_user_id: str) -> TerraUserRecord:
@@ -515,7 +516,7 @@ class TerraBridge:
         # Terra user id cannot be probed for existence across accounts.
         user = self._users.get(terra_user_id)
         if user is None or user.reference_id != caller_id:
-            raise ValueError(f"Unknown Terra user: {terra_user_id}")
+            raise RequestRefusal(f"Unknown Terra user: {terra_user_id}")
         if not user.simulated:
             # Webhook payloads are retained, but no Terra API retrieval converts them.
             raise unavailable("terra", "Terra data retrieval")
@@ -525,7 +526,7 @@ class TerraBridge:
         """Return every day from ``start_date`` to ``end_date`` inclusive, or the one day."""
         end = end_date or start_date
         if end < start_date:
-            raise ValueError("end_date must be on or after start_date")
+            raise RequestRefusal("end_date must be on or after start_date")
         return [
             start_date + timedelta(days=offset) for offset in range((end - start_date).days + 1)
         ]

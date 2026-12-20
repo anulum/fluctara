@@ -44,6 +44,7 @@ from fluctara.profiles.contracts import (
 )
 from fluctara.profiles.policy import executable_field, field_policies, validate_registry_versions
 from fluctara.profiles.validation import normalize_fields
+from fluctara.refusals import refusal_detail
 
 
 class ProfileNotFoundError(LookupError):
@@ -84,7 +85,7 @@ class BodyProfileStore:
             )
             normalized = normalize_fields(request.fields, request.purpose_id, self._now())
         except ValueError as exc:
-            raise ProfilePolicyError(str(exc)) from exc
+            raise ProfilePolicyError(refusal_detail(exc, "Invalid profile fields")) from exc
         request_sha256 = content_digest(canonical_json(request))
         with self._lock(owner_id):
             replay = self._replay(owner_id, request.idempotency_key, request_sha256)
