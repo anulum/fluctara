@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Synthetic motion demonstration. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RQNr14fBR2173/8SIvLCVIP5LAScQUpm2b2FykLGbTg='; style-src 'sha256-ToPmEdYzJ7oIlJsByJ7A15oNTfvoLgtYvOeYDszOoto='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vjxGkhnQ+CQYdNFdcYHXo841gVBiA7/P6N3PwC257mM='; style-src 'sha256-ToPmEdYzJ7oIlJsByJ7A15oNTfvoLgtYvOeYDszOoto='; form-action 'none'; base-uri 'none'">
 <title>Motion across phases — Human Holonomic Atlas</title><style>.moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
@@ -178,15 +178,34 @@ function draw(){
  const axes=[0,1].map(d=>points.flat().map(v=>v[d]));
  const center=axes.map(a=>(Math.min(...a)+Math.max(...a))/2);
  const scale=Math.min(...axes.map((a,i)=>(i?340:460)/Math.max(1,Math.max(...a)-Math.min(...a))));
- el('Plot').innerHTML=points.map((set,i)=>{
+ function svg(tag,attrs={}){
+  const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [name,value] of Object.entries(attrs))node.setAttribute(name,String(value));
+  return node;
+ }
+ el('Plot').replaceChildren(...points.map((set,i)=>{
   const [[x,y],[u,v],[a,b]]=set.map(pair=>pair.map((val,j)=>(val-center[j])*scale+(j?190:250)));
-  return `<g><title>Point ${i+1} · error ${rows[i].errors[3].toFixed(2)} mm</title><path d="M${u} ${v} L${x} ${y} ${a} ${b}" stroke="#a7c7ce" fill="none"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="white"/><circle cx="${u}" cy="${v}" r="3.5" fill="#73efda"/><path d="M${a} ${b-4}l4 4 -4 4 -4 -4z" stroke="#ffbc72" fill="none"/></g>`;
- }).join('');
+  const group=svg('g'),title=svg('title');
+  title.textContent=`Point ${i+1} · error ${rows[i].errors[3].toFixed(2)} mm`;
+  group.append(title,
+   svg('path',{d:`M${u} ${v} L${x} ${y} ${a} ${b}`,stroke:'#a7c7ce',fill:'none'}),
+   svg('circle',{cx:x,cy:y,r:5,fill:'none',stroke:'white'}),
+   svg('circle',{cx:u,cy:v,r:3.5,fill:'#73efda'}),
+   svg('path',{d:`M${a} ${b-4}l4 4 -4 4 -4 -4z`,stroke:'#ffbc72',fill:'none'}));
+  return group;
+ }));
 }
-const tr=(name,nums)=>'<tr><th scope="row">'+name+'</th>'+nums.map(v=>'<td>'+v.toFixed(3)+'</td>').join('')+'</tr>';
+function tr(name,nums){
+ const row=document.createElement('tr'),heading=document.createElement('th');
+ heading.scope='row';
+ heading.textContent=name;
+ row.append(heading);
+ for(const value of nums)row.insertCell().textContent=value.toFixed(3);
+ return row;
+}
 function render(){
  const {stats,rows}=results[el('Phase').value];
- el('Stats').innerHTML=stats.map((s,i)=>tr(['Unchanged','Translation','Rigid','Nonlinear'][i],s)).join('');
+ el('Stats').replaceChildren(...stats.map((s,i)=>tr(['Unchanged','Translation','Rigid','Nonlinear'][i],s)));
  const worst=rows.findIndex(r=>r.errors[3]===stats[3][3]);
  el('Worst').textContent='Largest nonlinear error · point '+(worst+1)+' · '+stats[3][3].toFixed(3)+' mm';
  const diff=stats[3][0]-stats[2][0];
@@ -198,7 +217,7 @@ function load(data){
  results=Object.fromEntries(keys.map(k=>[k,evaluate(ref,data.phases[k])]));
  el('Phase').replaceChildren(...keys.map(k=>new Option(data===sample?(k==='30'?'30 · Rotation and translation':'60 · Asymmetric motion'):k,k)));
  el('Phase').value=data===sample?'60':keys[0];
- el('All').innerHTML=keys.map(k=>tr(k,results[k].stats.map(s=>s[0]))).join('');
+ el('All').replaceChildren(...keys.map(k=>tr(k,results[k].stats.map(s=>s[0]))));
  el('Source').textContent=(data===sample?'Synthetic example':'Local series')+' · reference '+data.reference+' · '+ref.length+' points · '+keys.length+' comparisons';
  el('Error').textContent='';
  render();
