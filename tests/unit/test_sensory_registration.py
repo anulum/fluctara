@@ -487,3 +487,84 @@ def test_fractional_seg_registration(seg_case, kind: str) -> None:
     with pytest.raises(ValueError, match="seg-threshold"):
         main()
     assert not out.exists()
+
+
+@pytest.mark.parametrize(("bits", "first", "second", "padding"), [(8, 9, 4, 0), (16, 0, 513, 42)])
+def test_labelmap_registration(seg_case, bits: int, first: int, second: int, padding: int) -> None:
+    """Match binary geometry for unordered planes, sparse IDs and explicit background."""
+    import numpy as np
+    import pydicom as pd
+
+    ds, pixels, path, out = seg_case
+    # Separate the two labels on their shared slice before making a binary reference.
+    pixels[::2] = np.roll(pixels[::2], 3, axis=2)
+    ds.PixelData = np.packbits(pixels, bitorder="little").tobytes()
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+
+    ds.SOPClassUID = "1.2.840.10008.5.1.4.1.1.66.7"
+    ds.SegmentationType = "LABELMAP"
+    ds.SegmentsOverlap = "NO"
+    ds.PixelPaddingValue = padding
+    ds.BitsAllocated = ds.BitsStored = bits
+    ds.HighBit = bits - 1
+    ds.NumberOfFrames = 3
+    del ds.PerFrameFunctionalGroupsSequence[2]
+    for group in ds.PerFrameFunctionalGroupsSequence:
+        del group.SegmentIdentificationSequence
+    ds.SegmentSequence = []
+    for number in (second, padding, first):
+        item = pd.Dataset()
+        item.SegmentNumber = number
+        ds.SegmentSequence.append(item)
+    labels = np.full((3, 8, 10), padding, dtype="<u2" if bits == 16 else "u1")
+    labels[0][pixels[0] == 1] = second
+    labels[1][pixels[1] == 1] = first
+    labels[1][pixels[2] == 1] = second
+    labels[2][pixels[3] == 1] = first
+    ds.PixelData = labels.tobytes()
+    sys.argv[-3] = f"Heart={first}"
+    sys.argv[-1] = f"Liver={second}"
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+
+    sys.argv[-1] = f"Liver={padding}"
+    with pytest.raises(ValueError, match="background"):
+        main()
+    sys.argv[-1] = f"Liver={second}"
+    labels[0, 0, 0] = 99
+    for tag, value in [
+        ("SOPClassUID", pd.uid.SegmentationStorage),
+        ("PixelData", labels.tobytes()),
+        ("SegmentsOverlap", "YES"),
+        ("PixelPaddingValue", 99),
+        ("PerFrameFunctionalGroupsSequence", [ds.PerFrameFunctionalGroupsSequence[0]] * 3),
+    ]:
+        original = getattr(ds, tag)
+        setattr(ds, tag, value)
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+        setattr(ds, tag, original)
+
+    # Without explicit padding, zero remains an ordinary segment. Display colors
+    # must never alter which pixels are selected, even with an all-black palette.
+    del ds.PixelPaddingValue
+    ds.PhotometricInterpretation = "PALETTE COLOR"
+    count = max(first, second, padding) + 1
+    for color in ("Red", "Green", "Blue"):
+        setattr(ds, f"{color}PaletteColorLookupTableDescriptor", [count, 0, 16])
+        setattr(ds, f"{color}PaletteColorLookupTableData", bytes(2 * count))
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+    sys.argv.extend(["--seg-threshold", "PROBABILITY", "0.5"])
+    with pytest.raises(ValueError, match="LABELMAP"):
+        main()
+    assert not out.exists()

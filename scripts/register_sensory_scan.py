@@ -23,9 +23,12 @@ skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 Alternatively pass --volume DIRECTORY with only one uncompressed classic
 CT or MR series (at least three parallel single-frame slices). Provide the
 segmentation as a NIfTI label map or replace --labels with --seg mask.dcm
-and use --organ Name=SegmentNumber. Use uncompressed BINARY or FRACTIONAL DICOM SEG
+and use --organ Name=SegmentNumber. Use uncompressed BINARY, FRACTIONAL or LABELMAP SEG
 with one explicit source instance per frame and unchanged pixel geometry
-only. For FRACTIONAL, specify --seg-threshold TYPE RATIO with the file's
+only. LABELMAP accepts unsigned 8-bit or 16-bit labels, including zero.
+PixelPaddingValue identifies background and cannot be exported as an organ.
+Use stored segment numbers, even for PALETTE COLOR. Each voxel has one label.
+For FRACTIONAL, specify --seg-threshold TYPE RATIO with the file's
 PROBABILITY (presence likelihood) or OCCUPANCY (volume fraction) type.
 The binary surface includes samples whose stored value divided by Maximum
 Fractional Value meets or exceeds RATIO (0 < RATIO <= 1). This applies to
@@ -157,6 +160,24 @@ class BinarySegments:
         return mask
 
 
+@dataclass
+class LabelSegments:
+    """Keep a single slice index for all mutually exclusive labels."""
+
+    pixels: np.ndarray
+    slices: dict[int, int]
+    labels: set[int]
+
+    def mask(self, segment: int, shape: tuple[int, int, int]) -> np.ndarray:
+        """Compare stored labels before expanding sparse slices into the source grid."""
+        if segment not in self.labels:
+            raise ValueError("Missing or background DICOM segment")
+        mask = np.zeros(shape, dtype=bool)
+        for z, index in self.slices.items():
+            mask[:, :, z] = segment == self.pixels[index].T
+        return mask
+
+
 def segment_cutoff(ds: Any, threshold: Sequence[str] | None) -> tuple[int, int]:
     """Return sample width and inclusive stored cutoff for a native SEG."""
     if ds.SegmentationType == "BINARY":
@@ -178,7 +199,7 @@ def segment_cutoff(ds: Any, threshold: Sequence[str] | None) -> tuple[int, int]:
 
 def read_seg(
     path: Path, source: SourceSeries, threshold: Sequence[str] | None = None
-) -> BinarySegments:
+) -> BinarySegments | LabelSegments:
     """Require native segmentation frames with explicit, congruent source references."""
     from pydicom import dcmread
     from pydicom.errors import InvalidDicomError
@@ -193,16 +214,33 @@ def read_seg(
         raise ValueError("DICOM SEG file too large")
     try:
         ds = dcmread(path)
-        bits, cutoff = segment_cutoff(ds, threshold)
+        labelmap = ds.SegmentationType == "LABELMAP"
+        storage: str = SegmentationStorage
+        if labelmap:
+            # PS3.4 B.5.1.25. The UID is absent from pydicom 3.0's dictionary.
+            storage = "1.2.840.10008.5.1.4.1.1.66.7"
+            bits = ds.BitsAllocated
+            if (
+                threshold is not None
+                or bits not in (8, 16)
+                or ds.get("SegmentsOverlap", "NO") != "NO"
+                or "PixelPaddingRangeLimit" in ds
+            ):
+                raise ValueError("Invalid LABELMAP encoding or threshold")
+        else:
+            bits, cutoff = segment_cutoff(ds, threshold)
         frames = int(ds.NumberOfFrames)
         if (
             ds.Modality != "SEG"
-            or ds.SOPClassUID != SegmentationStorage
-            or ds.file_meta.MediaStorageSOPClassUID != SegmentationStorage
+            or ds.SOPClassUID != storage
+            or ds.file_meta.MediaStorageSOPClassUID != storage
             or ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
             or ds.file_meta.TransferSyntaxUID.is_compressed
             or ds.SamplesPerPixel != 1
-            or ds.PhotometricInterpretation != "MONOCHROME2"
+            or (
+                ds.PhotometricInterpretation != "MONOCHROME2"
+                and not (labelmap and ds.PhotometricInterpretation == "PALETTE COLOR")
+            )
             or (ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation)
             != (bits, bits, bits - 1, 0)
             or not 1 <= frames <= 65536
@@ -230,9 +268,14 @@ def read_seg(
                 raise ValueError("Invalid DICOM SEG source instance")
             referenced.add(uid)
         numbers = [int(item.SegmentNumber) for item in ds.SegmentSequence]
-        if not numbers or min(numbers) < 1 or len(set(numbers)) != len(numbers):
+        if (
+            not numbers
+            or len(set(numbers)) != len(numbers)
+            or min(numbers) < (0 if labelmap else 1)
+        ):
             raise ValueError("Invalid DICOM segment numbers")
-        indices: dict[int, dict[int, int]] = {n: {} for n in numbers}
+        indices: dict[int, dict[int, int]] = {} if labelmap else {n: {} for n in numbers}
+        slices: dict[int, int] = {}
         shared = one(ds.SharedFunctionalGroupsSequence)
         for index, group in enumerate(ds.PerFrameFunctionalGroupsSequence):
 
@@ -240,7 +283,15 @@ def read_seg(
                 values = [getattr(obj, key) for obj in (shared, frame) if key in obj]
                 return one(one(values))
 
-            n = int(functional("SegmentIdentificationSequence").ReferencedSegmentNumber)
+            if labelmap:
+                if any("SegmentIdentificationSequence" in obj for obj in (shared, group)):
+                    raise ValueError("Unexpected LABELMAP segment identification")
+                planes = slices
+            else:
+                n = int(functional("SegmentIdentificationSequence").ReferencedSegmentNumber)
+                if n not in indices:
+                    raise ValueError("Unknown DICOM SEG segment")
+                planes = indices[n]
             ref = one(functional("DerivationImageSequence").SourceImageSequence)
             uid = ref.ReferencedSOPInstanceUID
             if (
@@ -251,8 +302,8 @@ def read_seg(
             ):
                 raise ValueError("Missing or incompatible DICOM SEG slice reference")
             z = source.slices[uid]
-            if n not in indices or z in indices[n]:
-                raise ValueError("Unknown segment or repeated DICOM SEG frame")
+            if z in planes:
+                raise ValueError("Repeated DICOM SEG frame")
             origin = np.asarray(functional("PlanePositionSequence").ImagePositionPatient, float)
             axes = np.asarray(functional("PlaneOrientationSequence").ImageOrientationPatient, float)
             pitch = np.asarray(functional("PixelMeasuresSequence").PixelSpacing, float)
@@ -271,11 +322,24 @@ def read_seg(
             )
             if not np.allclose(actual * [-1, -1, 1], expected, rtol=0, atol=1e-3):
                 raise ValueError("DICOM SEG frame geometry differs from its source slice")
-            indices[n][z] = index
+            planes[z] = index
         byte_count = (bits * frames * ds.Rows * ds.Columns + 7) // 8
         if len(ds.PixelData) != byte_count + byte_count % 2:
             raise ValueError("Invalid DICOM SEG pixel length")
         pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
+        if labelmap:
+            labels = set(numbers)
+            padding = ds.get("PixelPaddingValue")
+            if max(numbers) >= 1 << bits or (padding is not None and padding not in labels):
+                raise ValueError("Invalid LABELMAP segment or padding value")
+            # Validate even unrequested segments, using at most one frame of scratch space.
+            known = np.zeros(1 << bits, dtype=bool)
+            known[numbers] = True
+            if any(not known[frame].all() for frame in pixels):
+                raise ValueError("Undeclared LABELMAP pixel value")
+            if padding is not None:
+                labels.remove(padding)
+            return LabelSegments(pixels, slices, labels)
         if bits == 8:
             if pixels.max() > ds.MaximumFractionalValue:
                 raise ValueError("DICOM SEG sample exceeds Maximum Fractional Value")
@@ -565,8 +629,9 @@ def main() -> None:
         if label_grid is None and segments is None:
             points, faces = mesh(Path(path))
         else:
-            if not path.isdecimal() or int(path) < 1 or int(path) in used_labels:
-                parser.error("Expected distinct positive label IDs")
+            minimum = 0 if isinstance(segments, LabelSegments) else 1
+            if not path.isdecimal() or int(path) < minimum or int(path) in used_labels:
+                parser.error(f"Expected distinct label IDs >= {minimum}")
             used_labels.add(int(path))
             if segments is not None:
                 points, faces = label_surface(segments.mask(int(path), shape), transform, 1)
