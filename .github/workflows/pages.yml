@@ -13,6 +13,9 @@ on:
       - 'schemas/fluctara.public-catalogue-publication.v3.schema.json'
       - 'schemas/fluctara.public-evidence-publication.v1.schema.json'
       - 'schemas/fluctara.public-reliability-publication.v1.schema.json'
+      - 'tools/public_atlas_site.py'
+      - 'scripts/atlas/**'
+      - 'scripts/build_sensory_atlas.py'
       - 'tools/public_catalogue_site.py'
       - 'tools/public_locale_site.py'
       - 'tools/public_site_links.py'
@@ -98,6 +101,10 @@ jobs:
             --as-of "$(date -u +%F)" \
             --output "${RUNNER_TEMP}/search-conversion-dashboard.json"
           python -m tools.public_search_operations self-test
+      - name: Check research pages and offline Atlas integrity
+        run: |
+          python -m tools.public_atlas_site --check --site docs/site
+          python scripts/build_sensory_atlas.py "${RUNNER_TEMP}/research-atlas.zip"
       - name: Validate public site
         run: python tools/public_site_gate.py --site docs/site
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
