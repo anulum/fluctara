@@ -66,6 +66,8 @@ pub mod fft;
 pub mod noise;
 /// Allocation-free phase accumulators, binaural, isochronic, and Studio tonal block kernels.
 pub mod oscillator;
+/// Reproducible uniform and normal draws for oscillator and harmony engines.
+pub mod pcg;
 /// Real-time stereo block processing trait shared across DAW, WASM, and native audio callbacks.
 pub mod processor;
 /// Per-sample linear parameter smoothers and de-click gain slews.

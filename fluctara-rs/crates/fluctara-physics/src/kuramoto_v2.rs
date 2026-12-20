@@ -60,7 +60,7 @@
 //!   frequency pull, bounding worst-case unit-radius linear-interpolation chord error to
 //!   $1 - \cos(\pi/20) \approx 1.23\%$.
 //! - **Cross-target IEEE-754 bit determinism:** All transcendentals route through [`libm`]
-//!   paired with a self-contained 128-bit `Pcg64Mcg` generator (O'Neill 2014,
+//!   paired with the shared 128-bit `Pcg64Mcg` generator (O'Neill 2014,
 //!   HMC-CS-2014-0905) and Marsaglia polar normal sampler (Marsaglia & Bray 1964,
 //!   *SIAM Rev.* 6:260), producing bit-identical `f64` trajectories across `x86_64`, PyO3,
 //!   and `wasm32`.
@@ -105,6 +105,7 @@
 //! ```
 
 use core::f64::consts::TAU;
+use fluctara_dsp_core::pcg::Pcg64Mcg;
 use serde::{Deserialize, Serialize};
 
 /// Canonical model identifier emitted on [`CompiledKuramotoV2Snapshot`].
@@ -613,51 +614,6 @@ impl CompiledKuramotoProgramV2 {
             }
         }
         Ok(())
-    }
-}
-
-/// Self-contained 128-bit PCG64-MCG generator guaranteeing cross-target IEEE-754 bit identity.
-#[derive(Debug, Clone)]
-struct Pcg64Mcg {
-    state: u128,
-}
-
-impl Pcg64Mcg {
-    const MULTIPLIER: u128 = 0x2360_ED05_1FC6_5DA4_4385_DF64_9FCC_F645;
-
-    fn from_seed(seed: u64) -> Self {
-        let mut x = (seed as u128) | 1;
-        x = x.wrapping_mul(Self::MULTIPLIER);
-        x ^= x >> 64;
-        Self { state: x | 1 }
-    }
-
-    #[inline]
-    fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_mul(Self::MULTIPLIER);
-        let xorshifted = ((self.state >> 64) ^ self.state) as u64;
-        let rot = (self.state >> 122) as u32;
-        xorshifted.rotate_right(rot)
-    }
-
-    #[inline]
-    fn next_unit_f64(&mut self) -> f64 {
-        let bits = self.next_u64() >> 11;
-        (bits as f64) * (1.0 / ((1_u64 << 53) as f64))
-    }
-
-    /// Marsaglia polar normal draw using pure-Rust [`libm::log`] and [`libm::sqrt`].
-    #[inline]
-    fn next_normal_pair(&mut self) -> (f64, f64) {
-        loop {
-            let u1 = 2.0 * self.next_unit_f64() - 1.0;
-            let u2 = 2.0 * self.next_unit_f64() - 1.0;
-            let s = u1 * u1 + u2 * u2;
-            if s > 1.0e-30 && s < 1.0 {
-                let scale = libm::sqrt(-2.0 * libm::log(s) / s);
-                return (u1 * scale, u2 * scale);
-            }
-        }
     }
 }
 

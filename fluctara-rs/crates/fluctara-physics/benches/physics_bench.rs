@@ -143,7 +143,8 @@ fn bench_physics_step(c: &mut Criterion) {
                 continue;
             }
             if src.abs_diff(dst) <= 3 {
-                let slow = src >= 14 || dst >= 14;
+                // Only sources 16 and 17 stay below the slow ring phase-advance bound.
+                let slow = matches!(src, 16 | 17);
                 edges_v2.push(CompiledEdgeV2 {
                     source: src,
                     target: dst,

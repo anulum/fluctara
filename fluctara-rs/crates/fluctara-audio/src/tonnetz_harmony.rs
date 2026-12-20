@@ -42,7 +42,7 @@
 //!    phase-locked amplitude modulation locks continuously to the fundamental and consonant
 //!    harmonics.
 //! 4. **Cross-Target IEEE-754 Determinism:**
-//!    All transcendentals route through [`libm`] and progression sampling uses a self-contained
+//!    All transcendentals route through [`libm`] and progression sampling uses the shared
 //!    128-bit `Pcg64Mcg` PRNG (O'Neill 2014), yielding identical waveforms across `x86_64`,
 //!    PyO3, and `wasm32`.
 //!
@@ -52,6 +52,7 @@
 //! presence does not establish clinical, physiological, or therapeutic efficacy.
 
 use core::f64::consts::{PI, TAU};
+use fluctara_dsp_core::pcg::Pcg64Mcg;
 use fluctara_dsp_core::{LinearParameterRamp, studio_parameter_ramp_frames};
 use serde::{Deserialize, Serialize};
 
@@ -463,37 +464,6 @@ impl TonnetzConfig {
             return Err("anchor_hz harmonic partials exceed safe Nyquist margin".to_string());
         }
         Ok(())
-    }
-}
-
-/// Self-contained 128-bit PCG64-MCG generator guaranteeing cross-target IEEE-754 determinism.
-#[derive(Debug, Clone)]
-struct Pcg64Mcg {
-    state: u128,
-}
-
-impl Pcg64Mcg {
-    const MULTIPLIER: u128 = 0x2360_ED05_1FC6_5DA4_4385_DF64_9FCC_F645;
-
-    fn from_seed(seed: u64) -> Self {
-        let mut x = (seed as u128) | 1;
-        x = x.wrapping_mul(Self::MULTIPLIER);
-        x ^= x >> 64;
-        Self { state: x | 1 }
-    }
-
-    #[inline]
-    fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_mul(Self::MULTIPLIER);
-        let xorshifted = ((self.state >> 64) ^ self.state) as u64;
-        let rot = (self.state >> 122) as u32;
-        xorshifted.rotate_right(rot)
-    }
-
-    #[inline]
-    fn next_unit_f64(&mut self) -> f64 {
-        let bits = self.next_u64() >> 11;
-        (bits as f64) * (1.0 / ((1_u64 << 53) as f64))
     }
 }
 

@@ -596,6 +596,7 @@ name = "fluctara-physics"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "fluctara-dsp-core",
  "fluctara-types",
  "libm",
  "log",

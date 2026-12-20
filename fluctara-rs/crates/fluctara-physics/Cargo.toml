@@ -8,6 +8,7 @@ license.workspace = true
 description = "SCPN physics — UPDE Kuramoto integrator, L16 closure, SEC functional"
 
 [dependencies]
+fluctara-dsp-core = { workspace = true }
 fluctara-types = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }

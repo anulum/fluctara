@@ -29,7 +29,7 @@
 //!   $2N$ calls to [`libm::sincos`] for the oscillator state plus $\mathcal{O}(|E|)$
 //!   pure fused arithmetic across edges.
 //! - **Cross-target bit determinism:** Every transcendental and remainder operation uses
-//!   the pure-Rust [`libm`] crate alongside a self-contained 128-bit `Pcg64Mcg`
+//!   the pure-Rust [`libm`] crate alongside the shared 128-bit `Pcg64Mcg`
 //!   generator and Marsaglia polar normal sampler, yielding identical IEEE-754 `f64`
 //!   phase bit patterns across `x86_64`, PyO3, and `wasm32-unknown-unknown`.
 //!
@@ -40,6 +40,7 @@
 //! measures biological tissue nor establishes clinical or therapeutic efficacy.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use fluctara_dsp_core::pcg::ScalarNormalStream;
 use serde::{Deserialize, Serialize};
 
 /// Canonical model identifier included in every snapshot and response.
@@ -441,65 +442,6 @@ pub struct CompiledKuramotoSnapshot {
     pub recommended_carrier_omegas: Vec<f64>,
 }
 
-/// Deterministic 128-bit `Pcg64Mcg` (XSL-RR) pseudo-random generator with Marsaglia polar normal sampling.
-#[derive(Debug, Clone)]
-struct DeterministicPcg64Mcg {
-    state: u128,
-    spare_normal: Option<f64>,
-}
-
-impl DeterministicPcg64Mcg {
-    const MULTIPLIER: u128 = 0x2360_ED05_1FC6_5DA4_4385_DF64_9FCC_F645;
-
-    fn splitmix64(mut x: u64) -> u64 {
-        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        x ^ (x >> 31)
-    }
-
-    fn new(seed: u64) -> Self {
-        let lo = Self::splitmix64(seed);
-        let hi = Self::splitmix64(seed.wrapping_add(0x9E37_79B9_7F4A_7C15));
-        let state = ((hi as u128) << 64) | (lo as u128) | 1;
-        Self {
-            state,
-            spare_normal: None,
-        }
-    }
-
-    #[inline]
-    fn next_u64(&mut self) -> u64 {
-        self.state = self.state.wrapping_mul(Self::MULTIPLIER);
-        let xsl = ((self.state >> 64) as u64) ^ (self.state as u64);
-        let rot = (self.state >> 122) as u32;
-        xsl.rotate_right(rot)
-    }
-
-    #[inline]
-    fn next_f64(&mut self) -> f64 {
-        const SCALE: f64 = 1.0 / ((1u64 << 53) as f64);
-        ((self.next_u64() >> 11) as f64) * SCALE
-    }
-
-    #[inline]
-    fn next_normal(&mut self) -> f64 {
-        if let Some(spare) = self.spare_normal.take() {
-            return spare;
-        }
-        loop {
-            let u = 2.0 * self.next_f64() - 1.0;
-            let v = 2.0 * self.next_f64() - 1.0;
-            let s = u * u + v * v;
-            if s > 1.0e-300 && s < 1.0 {
-                let scale = libm::sqrt((-2.0 * libm::log(s)) / s);
-                self.spare_normal = Some(v * scale);
-                return u * scale;
-            }
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 struct CsrEdge {
     src: usize,
@@ -600,7 +542,7 @@ pub struct CompiledKuramotoV1 {
     // Counters & deterministic RNG
     t_s: f64,
     step_count: u64,
-    rng: DeterministicPcg64Mcg,
+    rng: ScalarNormalStream,
 }
 
 impl CompiledKuramotoV1 {
@@ -792,7 +734,7 @@ impl CompiledKuramotoV1 {
             stim_cos: vec![1.0; m_count],
             t_s: 0.0,
             step_count: 0,
-            rng: DeterministicPcg64Mcg::new(seed),
+            rng: ScalarNormalStream::new(seed),
         };
         engine.seed_history_ring();
         let initial_r_target = engine
@@ -1201,7 +1143,7 @@ impl CompiledKuramotoV1 {
         self.stim_cos.fill(0.0);
         self.t_s = 0.0;
         self.step_count = 0;
-        self.rng = DeterministicPcg64Mcg::new(self.program.seed);
+        self.rng = ScalarNormalStream::new(self.program.seed);
         self.seed_history_ring();
         let initial_r_target = self.subset_order_parameter(&self.program.target_indices).0;
         self.push_metastability_sample(initial_r_target);
