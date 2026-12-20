@@ -3159,3 +3159,46 @@ def test_nerve_detail_preserves_thin_edges(public_page: Page, public_site_url: s
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_expanded_feedback_gate(public_page: Page, public_site_url: str) -> None:
+    """Keep expanded phase labels, keyboard selection and the decision gate in sync."""
+    page, errors, exceptions, external = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=320,
+        height=568,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        expand = page.get_by_role("button", name="Expand 3D")
+        dialog = page.get_by_role("dialog", name="Expanded anatomy")
+        flow = dialog.get_by_role("region", name="Illustrative feedback path")
+        selector = page.locator("#atlas-pathway")
+        for value in selector.locator("option").evaluate_all(
+            "items=>items.map(i=>i.value).filter(Boolean)"
+        ):
+            selector.select_option(value)
+            expected = page.locator(".trace-phase").all_text_contents()
+            expand.click()
+            flow.wait_for()
+            assert dialog.evaluate("d=>d.scrollWidth<=d.clientWidth")
+            assert flow.locator("span").all_text_contents() == expected
+            for index in (0, 1, 2):
+                button = flow.get_by_role("button").nth(index)
+                button.press("Enter")
+                assert button.get_attribute("aria-pressed") == "true"
+                assert button.evaluate("b=>b===document.activeElement")
+            page.keyboard.press("Escape")
+            assert page.locator(".trace-phase").last.get_attribute("aria-pressed") == "true"
+        page.locator("#mode-app-btn").click()
+        page.locator('.scenario-btn[data-scenario="refusal"]').click()
+        selector.select_option("rsa-01hz")
+        expand.click()
+        assert flow.get_by_text("Output blocked").is_visible()
+        assert flow.locator("button:disabled").count() == 3
+        assert flow.get_by_role("button").nth(1).get_attribute("aria-pressed") == "true"
+        _assert_clean_audit(page, errors, exceptions, external)
+    finally:
+        page.context.close()

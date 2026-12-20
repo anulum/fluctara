@@ -4358,3 +4358,39 @@ html[data-theme="light"] .sensory-volume .volume-stage {
   .volume-stage .volume-identity { flex: 1; }
   .volume-stage .volume-heading .camera-bar { width: 100%; }
 }
+
+.volume-flow:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 760px;
+  margin: auto;
+  padding: 8px;
+}
+.volume-stage .volume-flow button {
+  color: #d7eaf1;
+  background: #10252e;
+  border: 1px solid #376472;
+  border-radius: 6px;
+  padding: 6px 4px;
+  min-height: 44px;
+  font: 500 13px/1.3 system-ui, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.volume-flow strong {
+  display: block;
+  margin-bottom: 2px;
+  color: #75ebdb;
+}
+.volume-flow button:nth-child(2) strong { color: #afccff; }
+.volume-flow button:last-child strong { color: #ffc482; }
+.volume-stage .volume-flow [aria-pressed="true"] {
+  background: #1c4051;
+  border-color: #bef4ff;
+  box-shadow: inset 0 -3px #bef4ff;
+}
+.volume-stage .volume-flow button:disabled { cursor: default; opacity: 1; }
+.volume-stage .volume-flow button:last-child:disabled { color: #ffaaaa; border-style: dashed; }
+.volume-stage .volume-flow button:focus-visible { outline: 2px solid white; outline-offset: 1px; }

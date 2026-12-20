@@ -533,6 +533,23 @@
   // Keep the trace on the figure when the inspector is below the mobile viewport.
   var volume = null;
 
+  function traceLabels(loop) {
+    function endpoints(first, companion) {
+      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
+    }
+    return [
+      endpoints(loop.from, loop.secondary_from),
+      loop.decision_title,
+      endpoints(loop.to, loop.secondary_to),
+    ];
+  }
+
+  function selectTracePhase(index) {
+    if (state.activeLoopId && !resolveSimRefusal()) {
+      activateLoop(state.activeLoopId, index, false);
+    }
+  }
+
   function syncVolume() {
     if (!volume) return;
     var loop = loopById[state.activeLoopId];
@@ -553,6 +570,8 @@
         };
       }),
       controller: loop && loop.decision_title,
+      onPhase: selectTracePhase,
+      phases: loop && traceLabels(loop),
       phase: blocked ? 1 : state.loopStep,
       blocked: blocked,
       playing: state.loopPlaying && !blocked,
@@ -654,7 +673,7 @@
       button.className = 'trace-phase';
       button.setAttribute('data-phase', index);
       button.addEventListener('click', function () {
-        activateLoop(state.activeLoopId, index, false);
+        selectTracePhase(index);
       });
       bar.appendChild(button);
       return { button: button, label: label };
@@ -691,14 +710,7 @@
       trace.steps.forEach(function (step) { step.button.hidden = true; });
       return;
     }
-    function endpoints(first, companion) {
-      return byId[first].short_label + (companion ? ' + ' + byId[companion].short_label : '');
-    }
-    var labels = [
-      endpoints(loop.from, loop.secondary_from),
-      loop.decision_title,
-      endpoints(loop.to, loop.secondary_to),
-    ];
+    var labels = traceLabels(loop);
     trace.steps.forEach(function (step, index) {
       step.button.hidden = blocked;
       step.button.textContent = labels[index];
