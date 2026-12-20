@@ -110,8 +110,15 @@ Measured sources
   resonance frequency, but it is not a measured anchor; without them the sweep
   reports its optimum and keeps nothing.
 
-Saving a revision containing any IAF, including a manual value or population estimate,
-requires ``PUR-BIOMETRIC`` as well as ``PUR-PERSONALISE``. Withdrawal removes IAF regardless of origin.
+Saving any IAF (including a manual value or population estimate) or carrying
+forward a measured breathing rate requires both ``PUR-BIOMETRIC`` and
+``PUR-PERSONALISE``. A manual breathing rate alone needs only ``PUR-PERSONALISE``.
+
+The EEG endpoint checks both choices before analysing the signal and again
+before saving the result. If either choice changes during analysis, the
+server returns HTTP 403 with ``privacy_choice_required`` and writes no revision.
+The reason is ``withdrawn`` after withdrawal or ``choice_changed`` if permission
+has since been granted again. A new grant requires a fresh request.
 
 Both sources are biometric. ``PUR-BIOMETRIC`` follows the retention profile
 ``RET-BIOMETRIC`` (owner decision 2026-11-19: delete without undue delay after
@@ -119,6 +126,10 @@ withdrawal, session end or account closure): withdrawing it writes a new
 revision without IAF and measured breathing rate and keeps
 every other component, and later measurements are refused until the choice is
 granted again.
+
+The REST breathing sweep checks both choices again before saving its result.
+A change to either decision during the final score prevents the passport
+update, even if the user grants the same permission again before scoring ends.
 
 Custody
 -------

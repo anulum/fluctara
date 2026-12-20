@@ -40,7 +40,7 @@ from fluctara.personalization.calibration_passport import (
     CalibrationPassportService,
     CalibrationReferenceNotFoundError,
 )
-from fluctara.privacy.registry import ProcessingAction
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction, notice_version_for
 from fluctara.privacy.rights import RightsJobStore
 from fluctara.privacy.score_retention import score_write
 
@@ -55,6 +55,23 @@ def _service(db: Session = Depends(get_db)) -> CalibrationPassportService:
 
 Store = Annotated[CalibrationPassportService, Depends(_service)]
 RightsStore = Annotated[RightsJobStore, Depends(get_rights_store)]
+
+
+def _verify_choices(user_id: str, rights: RightsJobStore, decisions: dict[str, int | None]) -> None:
+    """Recheck current permission and reject replacement grants under the journal reservation."""
+    for purpose, admitted in decisions.items():
+        require_processing_allowed(user_id, purpose, ProcessingAction.COLLECT, rights)
+        if rights.latest_grant_sequence(user_id, purpose) != admitted:
+            raise HTTPException(
+                403,
+                detail={
+                    "code": "privacy_choice_required",
+                    "purpose": purpose,
+                    "reason": "choice_changed",
+                    "registry_version": PURPOSE_REGISTRY_VERSION,
+                    "notice_version": notice_version_for(purpose),
+                },
+            )
 
 
 @router.get("/passport", response_model=CalibrationPassportView)
@@ -72,7 +89,9 @@ def record_calibration_passport(
     db: Session = Depends(get_db),
 ) -> CalibrationPassport:
     """Append a complete passport revision for the caller (needs ``PUR-PERSONALISE``)."""
-    require_processing_allowed(user_id, "PUR-PERSONALISE", ProcessingAction.COLLECT, rights)
+    decisions = {"PUR-PERSONALISE": rights.latest_grant_sequence(user_id, "PUR-PERSONALISE")}
+    if request.components.iaf is not None or request.components.server_only():
+        decisions["PUR-BIOMETRIC"] = rights.latest_grant_sequence(user_id, "PUR-BIOMETRIC")
     displays = VisualCalibrationService(db)
 
     def owns_display(profile_id: str) -> bool:
@@ -83,7 +102,8 @@ def record_calibration_passport(
         return True
 
     try:
-        with score_write(user_id, request.components.iaf is not None):
+        with score_write(user_id, False), rights.hold_choices_for_write():
+            _verify_choices(user_id, rights, decisions)
             return service.record(user_id, request, display_profile_exists=owns_display)
     except CalibrationReferenceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
@@ -133,18 +153,26 @@ def measure_iaf_from_eeg(
 
     from fluctara.protocols.iaf import detect_iaf_from_eeg
 
+    decisions = {
+        purpose: rights.latest_grant_sequence(user_id, purpose)
+        for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE")
+    }
     require_processing_allowed(user_id, "PUR-BIOMETRIC", ProcessingAction.COLLECT, rights)
     require_processing_allowed(user_id, "PUR-PERSONALISE", ProcessingAction.COLLECT, rights)
     profile = detect_iaf_from_eeg(np.asarray(request.signal, dtype=float), request.sample_rate)
-    if profile.source != "eeg_measured":
-        raise HTTPException(
-            status_code=422,
-            detail="no alpha peak rises above the 1/f background in this recording",
+    # Finish all signal work before reserving the journal writer.
+    source_id = _signal_record_id(request) if profile.source == "eeg_measured" else None
+    with score_write(user_id, False), rights.hold_choices_for_write():
+        _verify_choices(user_id, rights, decisions)
+        if source_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail="no alpha peak rises above the 1/f background in this recording",
+            )
+        component = IafComponent(
+            iaf_hz=profile.iaf_hz,
+            provenance=IafProvenance.MEASURED_EEG,
+            measured_at=datetime.now(UTC),
+            source_record_id=source_id,
         )
-    component = IafComponent(
-        iaf_hz=profile.iaf_hz,
-        provenance=IafProvenance.MEASURED_EEG,
-        measured_at=datetime.now(UTC),
-        source_record_id=_signal_record_id(request),
-    )
-    return service.record_measured(user_id, iaf=component)
+        return service.record_measured(user_id, iaf=component)

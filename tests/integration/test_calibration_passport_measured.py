@@ -240,3 +240,142 @@ def test_withdrawing_the_biometric_choice_removes_the_measured_anchors() -> None
         f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
     )
     assert refused.status_code == 403
+
+
+@pytest.mark.parametrize("purpose", ["PUR-BIOMETRIC", "PUR-PERSONALISE"])
+@pytest.mark.parametrize("renew", [False, True])
+def test_decision_during_eeg_detection_prevents_a_late_anchor(
+    monkeypatch: pytest.MonkeyPatch, purpose: str, renew: bool
+) -> None:
+    """A decision committed while the detector runs supersedes the original upload."""
+    from fluctara.protocols import iaf
+
+    user = "iaf-in-flight"
+    client = _as(user, "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    other = _as(user)
+    detect = iaf.detect_iaf_from_eeg
+
+    def interleave(*args: Any, **kwargs: Any) -> iaf.IAFProfile:
+        """Finish the actual calculation and withdraw before handing its result back."""
+        profile = detect(*args, **kwargs)
+        assert profile.source == "eeg_measured"
+        assert other.post(f"/api/v1/privacy/consent/withdraw/{purpose}").status_code == 200
+        if renew:
+            _as(user, purpose)
+        return profile
+
+    monkeypatch.setattr(iaf, "detect_iaf_from_eeg", interleave)
+    response = client.post(
+        f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+    )
+    assert response.status_code == 403
+    detail = response.json()["detail"]
+    assert detail["code"] == "privacy_choice_required"
+    assert detail["purpose"] == purpose
+    assert detail["reason"] == ("choice_changed" if renew else "withdrawn")
+    assert client.get(PASSPORT).json() == {"passport": None}
+
+
+def test_carrying_a_measured_breath_anchor_needs_a_current_biometric_grant() -> None:
+    """A worker may observe a withdrawal before the erasure worker revises the passport."""
+    from fluctara.api.v1.privacy import get_rights_store
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    user = "breath-revision"
+    client = _as(user, "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    _sweep(client, [0.08, 0.1])
+    original = client.get(PASSPORT).json()["passport"]
+    assert original["components"]["iaf"] is None
+    assert original["components"]["breath_resonance"]["provenance"] == "measured_hrv_sweep"
+    writer = RightsJobStore(get_rights_store().path)
+    try:
+        writer.record_grant(
+            user,
+            "PUR-BIOMETRIC",
+            notice_version_for("PUR-BIOMETRIC"),
+            granted=False,
+            decision_code="test.withdrawal",
+        )
+    finally:
+        writer.close()
+    body = {
+        "idempotency_key": "carry",
+        "expected_revision": original["revision"],
+        "components": original["components"],
+    }
+    response = client.post(PASSPORT, json=body)
+    assert response.status_code == 403
+    assert response.json()["detail"]["purpose"] == "PUR-BIOMETRIC"
+    assert client.get(PASSPORT).json()["passport"] == original
+
+
+def test_journal_orders_eeg_creation_and_client_revision_with_withdrawal() -> None:
+    """An independent writer cannot change consent between final checks and actual SQL."""
+    import sqlite3
+    from contextlib import closing
+
+    from sqlalchemy import event
+
+    from fluctara.api.v1.privacy import get_rights_store
+
+    client = _as("iaf-journal", "PUR-BIOMETRIC", "PUR-PERSONALISE")
+    path = get_rights_store().path
+    writes: list[str] = []
+
+    def reserve() -> None:
+        """Probe writer ownership without waiting for the transaction under test."""
+        with closing(sqlite3.connect(path, timeout=0)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.rollback()
+
+    def observe(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        """Observe both the first insert and the conditional update without replacing either."""
+        operation = statement.lstrip().split()[0].upper()
+        if operation in {"INSERT", "UPDATE"} and "generic_store" in statement:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                reserve()
+            writes.append(operation)
+
+    event.listen(_engine, "before_cursor_execute", observe)
+    try:
+        measured = client.post(
+            f"{PASSPORT}/iaf-from-eeg", json={"signal": _alpha_eeg(), "sample_rate": 256.0}
+        )
+        assert measured.status_code == 200
+        reserve()
+        revision = client.post(
+            PASSPORT,
+            json={
+                "idempotency_key": "client.revision",
+                "expected_revision": measured.json()["revision"],
+                "components": measured.json()["components"],
+            },
+        )
+        assert revision.status_code == 200
+        assert revision.json()["revision"] == 2
+        reserve()
+    finally:
+        event.remove(_engine, "before_cursor_execute", observe)
+    assert writes == ["INSERT", "UPDATE"]
+
+
+def test_manual_breath_rate_without_iaf_needs_only_personalisation() -> None:
+    """A user-entered breathing preference stays independent of measured HRV."""
+    client = _as("manual-rate", "PUR-PERSONALISE")
+    manual = {
+        "frequency_hz": 0.08,
+        "provenance": "user_entered",
+        "measured_at": "2026-01-01T00:00:00Z",
+    }
+    result = client.post(
+        PASSPORT,
+        json={
+            "idempotency_key": "manual.rate",
+            "expected_revision": 0,
+            "components": {"breath_resonance": manual},
+        },
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["components"]["breath_resonance"]["frequency_hz"] == 0.08
+    assert result.json()["calibrated_anchors"] is False

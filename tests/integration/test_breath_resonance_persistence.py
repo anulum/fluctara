@@ -20,6 +20,7 @@ deliberately not stored.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -28,6 +29,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.deps import get_db
 from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
@@ -63,12 +65,16 @@ def _service() -> Any:
 
 
 @pytest.fixture(autouse=True)
-def _fresh() -> Iterator[None]:
+def _fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give each case an isolated journal shared by all worker connections."""
+    monkeypatch.setenv("FLUCTARA_RIGHTS_DB_PATH", str(tmp_path / "rights.db"))
+    reset_rights_store()
     Base.metadata.drop_all(bind=_test_engine)
     Base.metadata.create_all(bind=_test_engine)
     _restart()
     yield
     _restart()
+    reset_rights_store()
 
 
 def _restart() -> None:
@@ -316,3 +322,221 @@ class TestUnscopedPath:
     def test_unknown_user_without_a_store_reads_the_default(self) -> None:
         svc = _service()
         assert svc.get_user_resonance_frequency("never-seen") == pytest.approx(0.1)
+
+
+def _scored_sweep(client: TestClient, user: str | None, *, finish: bool) -> str:
+    """Return the public URL of a sweep with at least one measured frequency."""
+    url = f"{_BASE}/resonance/test"
+    start = client.post(
+        f"{url}/start",
+        params={"user_id": user} if user else {},
+        json={
+            "test_duration_per_frequency_seconds": 0.01,
+            "baseline_duration_seconds": 0.01,
+            "frequencies_to_test": [0.08, 0.1],
+        },
+    )
+    state = f"{url}/{start.json()['test_id']}"
+    for _ in range(3 if finish else 2):
+        assert client.post(f"{state}/hrv", json={"rr_intervals": rhythm(60)}).status_code == 200
+    measured = client.get(state).json()
+    assert measured["results_so_far"]["0.08"] > 0
+    assert (measured["optimal_frequency"] is not None) is finish
+    return state
+
+
+@pytest.mark.parametrize("finish", [True, False])
+@pytest.mark.parametrize("linked", [True, False])
+def test_withdrawal_clears_owned_sweep_results_but_keeps_progress(
+    finish: bool, linked: bool
+) -> None:
+    """Withdrawal clears derived readings even for a sweep without a storage target."""
+    owner = "sweep-owner"
+    alice = _as(owner, *_CHOICES)
+    bob = _as("sweep-peer", *_CHOICES)
+    state = _scored_sweep(alice, owner if linked else None, finish=finish)
+    other = _scored_sweep(bob, None, finish=True)
+    before = alice.get(state).json()
+    assert alice.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").status_code == 200
+    local = get_breath_pacer_compat_service().get_resonance_test_state(state.split("/")[-1], owner)
+    assert local is not None and local["optimal_frequency"] is None
+    assert local["results_so_far"] == {"0.08": 0.0, "0.1": 0.0}
+    after = alice.get(state).json()
+    assert after["results_so_far"] == {"0.08": 0.0, "0.1": 0.0}
+    assert after["optimal_frequency"] is None
+    for key in ("test_id", "phase", "current_frequency_idx", "current_pattern"):
+        assert after[key] == before[key]
+    assert bob.get(other).json()["results_so_far"]["0.08"] > 0
+    assert alice.get(other).status_code == 404
+    assert alice.post(f"{state}/hrv", json={"rr_intervals": rhythm(60)}).status_code == 403
+    alice = _as(owner, "PUR-BIOMETRIC")
+    assert alice.get(state).json()["optimal_frequency"] is None
+    if not finish:
+        result = alice.post(f"{state}/hrv", json={"rr_intervals": [1000.0] * 60})
+        assert result.json()["phase"] == "complete"
+        assert result.json()["optimal_frequency"] is None
+    assert alice.get(f"{_BASE}/resonance/user/{owner}").json()["is_default"] is True
+
+
+@pytest.mark.parametrize("purpose", _CHOICES)
+@pytest.mark.parametrize("renew", [True, False])
+def test_another_writer_overtakes_sweep_completion(
+    monkeypatch: pytest.MonkeyPatch, renew: bool, purpose: str
+) -> None:
+    """A real decision committed during the final score cannot authorize its publication."""
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    user = "sweep-late"
+    client = _as(user, *_CHOICES)
+    state = _scored_sweep(client, user, finish=False)
+    service = get_breath_pacer_compat_service()
+    score = service.update_resonance_test_hrv
+    writer = RightsJobStore(get_rights_store().path)
+
+    def interleave(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Run the real scorer and commit via a second connection before returning."""
+        result = score(*args, **kwargs)
+        assert result["phase"] == "complete"
+        for granted in [False, True] if renew else [False]:
+            writer.record_grant(
+                user,
+                purpose,
+                notice_version_for(purpose),
+                granted=granted,
+                decision_code="test.change",
+            )
+        return result
+
+    try:
+        monkeypatch.setattr(service, "update_resonance_test_hrv", interleave)
+        response = client.post(f"{state}/hrv", json={"rr_intervals": rhythm(60)})
+    finally:
+        writer.close()
+    if purpose == "PUR-BIOMETRIC":
+        assert response.status_code == 403
+        assert response.json()["detail"]["reason"] == ("choice_changed" if renew else "withdrawn")
+        assert client.get(state).json()["optimal_frequency"] is None
+    else:
+        assert response.status_code == 200
+        assert response.json()["optimal_frequency"] is not None
+    assert client.get("/api/v1/calibration/passport").json() == {"passport": None}
+    assert _rows() == {}
+
+
+def test_a_second_worker_drops_cached_resonance_after_durable_cleanup() -> None:
+    """A worker that did not process withdrawal must stop retuning from a stale rate."""
+    from fluctara.protocols.breath_pacer_compat import BreathPacerCompatibilityService
+
+    owner = "sweep-cache"
+    client = _as(owner, *_CHOICES)
+    state = _scored_sweep(client, owner, finish=True)
+    other = BreathPacerCompatibilityService()
+    with _TestSession() as db:
+        stored = BreathResonanceStore(db)
+        assert (
+            other.get_user_resonance_frequency(owner, stored)
+            == client.get(state).json()["optimal_frequency"]
+        )
+    assert client.post("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC").status_code == 200
+    with _TestSession() as db:
+        assert not other.recommend_pattern("focus", owner, BreathResonanceStore(db))[
+            "user_resonance_applied"
+        ]
+
+
+@pytest.mark.parametrize("renew", [False, True])
+@pytest.mark.parametrize("finish", [False, True])
+def test_first_read_after_remote_withdrawal_clears_sweep_scores(renew: bool, finish: bool) -> None:
+    """The first GET must discard earlier scores without a local callback or another HRV post."""
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    user = "remote-sweep-reader"
+    client = _as(user, *_CHOICES)
+    state = _scored_sweep(client, user, finish=finish)
+    before = client.get(state).json()
+    writer = RightsJobStore(get_rights_store().path)
+    try:
+        for granted in (False, True) if renew else (False,):
+            writer.record_grant(
+                user,
+                "PUR-BIOMETRIC",
+                notice_version_for("PUR-BIOMETRIC"),
+                granted=granted,
+                decision_code="test.change",
+            )
+    finally:
+        writer.close()
+
+    response = client.get(state)
+    assert response.status_code == 200
+    after = response.json()
+    assert after["results_so_far"] == {"0.08": 0.0, "0.1": 0.0}
+    assert after["optimal_frequency"] is None
+    for key in ("test_id", "phase", "current_frequency_idx", "current_pattern"):
+        assert after[key] == before[key]
+
+
+def test_remote_regrant_drops_an_open_beat_window() -> None:
+    """Two new beats cannot reuse an earlier grant's rhythm, even without a local callback."""
+    from fluctara.privacy.registry import notice_version_for
+    from fluctara.privacy.rights import RightsJobStore
+
+    user = "remote-renewal"
+    client = _as(user, *_CHOICES)
+    url = f"{_BASE}/resonance/test"
+    start = client.post(
+        f"{url}/start",
+        json={"baseline_duration_seconds": 0.01, "test_duration_per_frequency_seconds": 3600},
+    )
+    state = f"{url}/{start.json()['test_id']}"
+    for _ in range(2):
+        scored = client.post(f"{state}/hrv", json={"rr_intervals": rhythm(60)})
+        assert scored.json()["current_coherence"] > 0
+    writer = RightsJobStore(get_rights_store().path)
+    try:
+        for granted in (False, True):
+            writer.record_grant(
+                user,
+                "PUR-BIOMETRIC",
+                notice_version_for("PUR-BIOMETRIC"),
+                granted=granted,
+                decision_code="test.change",
+            )
+    finally:
+        writer.close()
+    new = client.post(f"{state}/hrv", json={"rr_intervals": [900, 910]})
+    assert new.json()["current_coherence"] == 0
+    assert not any(client.get(state).json()["results_so_far"].values())
+
+
+def test_final_persistence_excludes_a_competing_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The decision journal must exclude writers during storage and release them afterward."""
+    import sqlite3
+    from contextlib import closing
+
+    user = "guarded-sweep"
+    client = _as(user, *_CHOICES)
+    state = _scored_sweep(client, user, finish=False)
+    service = get_breath_pacer_compat_service()
+    remember = service.remember_sweep_rate
+    path = get_rights_store().path
+
+    def competing_write() -> None:
+        """Try to acquire a real independent journal writer without waiting."""
+        with closing(sqlite3.connect(path, timeout=0)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.rollback()
+
+    def guarded(*args: Any, **kwargs: Any) -> None:
+        """Probe the journal at the point where the measured rate is published."""
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            competing_write()
+        remember(*args, **kwargs)
+
+    monkeypatch.setattr(service, "remember_sweep_rate", guarded)
+    response = client.post(f"{state}/hrv", json={"rr_intervals": rhythm(60)})
+    assert response.status_code == 200
+    assert _rows() == {("resonance", user): user}
+    competing_write()
