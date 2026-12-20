@@ -183,6 +183,7 @@ class RateLimiterMiddleware:
         return cast("dict[str, list[float]]", buckets)
 
     def _state(self, namespace: str) -> dict[str, Any]:
+        """Return the mutable client buckets, global timestamps and sweep time for one namespace."""
         return self._states.setdefault(namespace, {"buckets": {}, "global": [], "sweep": 0.0})
 
     def _sweep(self, now: float) -> None:
@@ -201,6 +202,7 @@ class RateLimiterMiddleware:
         return resolve_client_network(request, self._trusted_proxies)
 
     def _matches(self, request: Request, policy: RateLimitPolicy) -> bool:
+        """Apply path exclusions before checking the prefix or exact path and allowed methods."""
         if request.url.path in policy.excluded_paths:
             return False
         prefix_matches = policy.path_prefix is not None and request.url.path.startswith(
@@ -212,6 +214,7 @@ class RateLimiterMiddleware:
         return not policy.methods or request.method.upper() in policy.methods
 
     async def _reject(self, send: Send, retry_after: int, scope_name: str) -> None:
+        """Send a complete 429 response with the retry delay and exhausted limit scope."""
         body = b'{"detail":"Rate limit exceeded"}'
         await send(
             {
@@ -230,6 +233,13 @@ class RateLimiterMiddleware:
     def _memory_decision(
         self, policy: RateLimitPolicy, ip: str
     ) -> tuple[bool, int, str, list[tuple[bytes, bytes]]]:
+        """Check the local sliding windows and record only admitted requests.
+
+        Expire old hits before testing the client limit and then the optional
+        global limit. A refusal carries a retry delay in seconds and the scope
+        that blocked admission. An admission carries the remaining budgets
+        after counting this request.
+        """
         now = time.monotonic()
         state = self._state(policy.namespace)
         if now - state["sweep"] >= policy.window_seconds:
@@ -324,6 +334,7 @@ class RateLimiterMiddleware:
                 return
 
         async def send_limited(message: Message) -> None:
+            """Append the budget headers and relay body frames unchanged."""
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 headers.extend(extra)

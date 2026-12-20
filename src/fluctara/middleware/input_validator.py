@@ -85,6 +85,7 @@ async def _read_body_within(request: Request, limit: int) -> bytes | None:
 
 
 def _contains_suspicious(text: str) -> str | None:
+    """Return the first rejection reason from the native or Python scanner, or None."""
     if _HAS_RUST:
         result: str | None = _rust_suspicious(text)
         return result
