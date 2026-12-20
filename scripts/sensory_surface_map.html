@@ -69,12 +69,12 @@ details,p{font-size:.91rem}summary{cursor:pointer;color:#80ded1}p{max-width:92ch
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const {basis, organs} = JSON.parse($("data").textContent);
-const names = {Heart:"Srdce", Liver:"Pečeň", LeftKidney:"Ľavá oblička", RightKidney:"Pravá oblička",
-               Spleen:"Slezina", Bladder:"Močový mechúr", Brain:"Mozog"};
+// Shared renderer
+function mountSurfaceMap({basis, organs}, labels){
+const {names, locale} = labels;
 const keys = Object.keys(organs);
 const ceiling = Math.max(1, ...keys.map(k => Math.ceil(organs[k].metrics.hausdorff_mm)));
-const number = (x,d=2) => x.toFixed(d).replace(".",",");
+const number = (x,d=2) => x.toFixed(d).replace(".",labels.decimal);
 const mm = n => number(n)+" mm";
 const canvas = $("map"), ctx = canvas.getContext("2d");
 const colors = [[41,104,117],[68,223,208],[255,228,138],[255,131,85],[255,66,117]];
@@ -85,7 +85,7 @@ const palette = Array.from({length:257}, (_,i) => {
 $("cutoff").max=ceiling;
 for(let n=0;n<=4;n++){
   const tick=document.createElement("span");
-  tick.textContent=number(ceiling*n/4,2).replace(/,00$/,"");
+  tick.textContent=number(ceiling*n/4,2).replace(/[.,]00$/,"");
   $("ticks").append(tick);
 }
 function decode(encoded){
@@ -106,9 +106,9 @@ let zoom=1;
 let pair, source, target, dist, selected, worst, radius, center, yaw=0, pitch=0, picks, pending=false;
 function showPoint(i){
   selected=i;
-  $("status").textContent=i===worst ? "MAXIMUM V ZVOLENOM SMERE" : "VYBRANÝ BOD";
+  $("status").textContent=i===worst ? labels.maximum : labels.selected;
   $("distance").textContent=mm(dist[i]);
-  $("coordinates").textContent="Bod I, J, K    "+source.ijk(i).join(" · ")+"\nNajbližší    "+target.ijk(source.near[i]).join(" · ");
+  $("coordinates").textContent=labels.point+" I, J, K    "+source.ijk(i).join(" · ")+"\n"+labels.nearest+"    "+target.ijk(source.near[i]).join(" · ");
   schedule();
 }
 function threshold(){
@@ -116,7 +116,7 @@ function threshold(){
   let count=0;
   for(const d of dist) if(d>=limit) count++;
   $("value").textContent=number(limit,1)+" mm";
-  $("count").textContent=count.toLocaleString("sk")+" z "+dist.length.toLocaleString("sk")+" bodov";
+  $("count").textContent=count.toLocaleString(locale)+labels.of+dist.length.toLocaleString(locale)+labels.points;
   schedule();
 }
 function peak(){
@@ -166,7 +166,7 @@ function choose(k){
   }
 }
 function schedule(){
-  if(!pending){pending=true;requestAnimationFrame(draw)}
+  if(!pending){pending=requestAnimationFrame(draw)}
 }
 function draw(){
   pending=false;
@@ -278,7 +278,20 @@ $("peak").onclick=peak;
 $("in").onclick=()=>{zoom=Math.min(3,zoom+.5);schedule()};
 $("out").onclick=()=>{zoom=Math.max(1,zoom-.5);schedule()};
 $("reset").onclick=()=>{zoom=1;schedule()};
-new ResizeObserver(schedule).observe(canvas);
+const observer=new ResizeObserver(schedule);
+observer.observe(canvas);
 choose(keys.reduce((a,b)=>organs[a].metrics.hausdorff_mm>=organs[b].metrics.hausdorff_mm?a:b));
+return () => {
+  observer.disconnect();
+  if(pending) cancelAnimationFrame(pending);
+};
+}
+// End shared renderer
+const names = {Heart:"Srdce", Liver:"Pečeň", LeftKidney:"Ľavá oblička", RightKidney:"Pravá oblička",
+               Spleen:"Slezina", Bladder:"Močový mechúr", Brain:"Mozog"};
+mountSurfaceMap(JSON.parse($("data").textContent), {
+  names, locale:"sk", decimal:",", maximum:"MAXIMUM V ZVOLENOM SMERE", selected:"VYBRANÝ BOD",
+  point:"Bod", nearest:"Najbližší", of:" z ", points:" bodov"
+});
 </script>
 </html>

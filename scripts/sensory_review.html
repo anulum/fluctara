@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Offline segmentation surface review -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-script'; style-src 'sha256-style'; base-uri 'none'; form-action 'none'">
+<title>CT surface review · Human Holonomic Atlas · FLUCTARA</title>
+<style>/*STYLE*/
+[hidden]{display:none!important}
+#intro{padding:clamp(16px,4vw,44px);border-radius:16px;background:#102838;margin:18px 0}
+#intro h2{margin:0;font-size:1.3rem}
+#load{background:#7ee4d5;color:#052424;font-weight:600}
+#message{color:#ffda99}
+code{overflow-wrap:anywhere}
+</style>
+<header>FLUCTARA <small>HUMAN HOLONOMIC ATLAS · LOCAL REVIEW</small></header>
+<h1>CT surface review</h1>
+<section id="intro">
+<h2>Compare a proposed organ mask with its reference</h2>
+<p>Open the HTML report created by <code>compare_sensory_masks.py --surface-map</code>. You can rotate each surface, inspect individual points and find the largest gap in either direction.</p>
+<p>Only map data is read. Files stay on this device. Use reports from a trusted source and confirm that both masks belong to the same scan. This view does not control sensors or stimulation.</p>
+</section>
+<div class="row">
+<button id="load">Open surface map</button>
+<input hidden type="file" id="file" aria-label="Surface map HTML" accept=".html,text/html">
+<button id="clear" hidden>Clear map</button>
+<small>Local HTML · up to 48 MiB</small>
+</div>
+<p role="status" id="message"></p>
+<div id="review" hidden>
+<nav id="organs" aria-label="Organ"></nav>
+<main>
+<article>
+<div class="row"><strong id="title"></strong><div class="views">
+<button id="front">Front</button><button id="back">Back</button><button id="side">Right</button><button id="top">Top</button>
+</div></div>
+<canvas tabindex="0" aria-label="Rotate with the arrow keys. Select a point by clicking." id="map"></canvas>
+<div class="zoom"><button id="out" aria-label="Zoom out">−</button><output id="ratio">1×</output><button id="in" aria-label="Zoom in on selected pair">+</button><button id="reset">Fit organ</button></div>
+<small>Drag or use the arrow keys to rotate. Select a point to inspect its closest match. Colour indicates distance in mm.</small>
+<div class="scale"></div><div class="row" id="ticks"></div>
+</article>
+<aside>
+<label>Measurement direction<select id="direction">
+<option value="candidate">Proposal → reference</option><option value="reference">Reference → proposal</option></select></label>
+<div id="point" aria-live="polite"><small id="status"></small><div id="distance"></div><div id="coordinates"></div></div>
+<button id="peak">Show largest gap in this direction</button>
+<div><label for="cutoff" class="row">Highlight from <output id="value"></output></label>
+<input id="cutoff" type="range" min="0" step="0.1" value="0">
+<small id="count"></small></div>
+<dl><dt>Dice overlap</dt><dd id="dice"></dd><dt>Centroid distance</dt><dd id="centroid"></dd><dt>HD95</dt><dd id="hd"></dd><dt>Maximum both ways</dt><dd id="maximum"></dd></dl>
+</aside>
+</main>
+<p id="notice">These distances measure differences between two masks. They do not predict the error of a new scan or the accuracy of sensor placement.</p>
+<details><summary>Reading the map</summary>
+<p>The circle marks a boundary voxel centre. The cross marks its closest match on the other surface as recorded by the export. Markers can be visible through the surface. The count includes the far side. I, J and K are zero-based voxel indices. R, A and S indicate anatomical right, anterior and superior.</p>
+<p>Dice measures volume overlap from 0 to 1. HD95 is the larger of the two directional 95th percentiles. Maximum both ways is the Hausdorff distance. The colour scale is shared across organs. Changing the highlight threshold leaves the measurements unchanged.</p>
+<p>Use the source scan to check the point pair. The report supplies the links, overlap and centroids. This viewer cannot verify the source identity or segmentation quality.</p>
+</details>
+</div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+/*RENDERER*/
+const names={Heart:"Heart", Liver:"Liver", LeftKidney:"Left kidney", RightKidney:"Right kidney",
+             Spleen:"Spleen", Bladder:"Bladder", Brain:"Brain"};
+const english={names,locale:"en",decimal:".",maximum:"LARGEST GAP IN THIS DIRECTION",
+               selected:"SELECTED POINT",point:"Voxel",nearest:"Nearest",of:" of ",points:" points"};
+function check(ok){
+  if(!ok) throw new Error("Invalid map");
+}
+function unpack(text){
+  check(typeof text==="string" && text.length>0 && text.length<=13333336);
+  const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  check(bytes.length>0 && bytes.length%10===0 && bytes.length<=10000000);
+  return new DataView(bytes.buffer);
+}
+function directed(from,to,basis){
+  const distances=new Float64Array(from.byteLength/10);
+  for(let offset=0;offset<from.byteLength;offset+=10){
+    const link=from.getUint32(offset+6,true)*10;
+    check(link<to.byteLength);
+    const u=from.getUint16(offset,true)-to.getUint16(link,true);
+    const v=from.getUint16(offset+2,true)-to.getUint16(link+2,true);
+    const w=from.getUint16(offset+4,true)-to.getUint16(link+4,true);
+    let square=0;
+    for(const row of basis) square+=(u*row[0]+v*row[1]+w*row[2])**2;
+    distances[offset/10]=Math.sqrt(square);
+  }
+  distances.sort();
+  const pos=.95*(distances.length-1), t=pos-Math.floor(pos);
+  return [distances.at(-1),distances[Math.floor(pos)]*(1-t)+distances[Math.ceil(pos)]*t];
+}
+function readReport(text){
+  // Never parse imported HTML as a document or attach it to the page.
+  const marker='<'+'script id="data" type="application/json">';
+  const start=text.indexOf(marker);
+  const end=text.indexOf('<'+'/script>',start+marker.length);
+  check(start>=0 && text.lastIndexOf(marker)===start && end>start+marker.length);
+  const map=JSON.parse(text.slice(start+marker.length,end));
+  const {basis,organs}=map;
+  const triple=a=>Array.isArray(a)&&a.length===3;
+  check(triple(basis)&&basis.every(row=>triple(row)&&row.every(n=>Number.isFinite(n)&&Math.abs(n)<10000)));
+  const [[a,b,c],[d,e,f],[g,h,i]]=basis;
+  check(Math.abs(a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g))>1e-12);
+  const keys=Object.keys(organs);
+  check(keys.length>0 && keys.every(k=>Object.hasOwn(names,k)));
+  for(const key of keys){
+    const {reference,candidate,metrics:m}=organs[key];
+    check([m.dice,m.centroid_mm,m.hd95_mm,m.hausdorff_mm].every(n=>Number.isFinite(n)&&n>=0));
+    check(m.dice<=1 && m.hd95_mm<=m.hausdorff_mm && m.hausdorff_mm<=10000);
+    const ref=unpack(reference),pred=unpack(candidate);
+    const left=directed(ref,pred,basis),right=directed(pred,ref,basis);
+    check(Math.abs(Math.max(left[0],right[0])-m.hausdorff_mm)<1e-6);
+    check(Math.abs(Math.max(left[1],right[1])-m.hd95_mm)<1e-6);
+  }
+  return map;
+}
+const empty=$("review").cloneNode(true);
+let dispose, generation=0;
+function clearReview(){
+  generation++;
+  dispose?.();
+  dispose=undefined;
+  $("review").replaceWith(empty.cloneNode(true));
+  $("intro").hidden=false;
+  $("clear").hidden=true;
+  $("message").textContent="";
+  $("file").value="";
+}
+$("clear").onclick=()=>{clearReview();$("load").focus()};
+window.addEventListener("pagehide",clearReview);
+$("load").onclick=()=>$("file").click();
+$("file").onchange=async event=>{
+  const file=event.target.files[0];
+  if(!file) return;
+  clearReview();
+  const ticket=generation;
+  $("message").textContent="Checking the local surface map…";
+  $("clear").hidden=false;
+  try{
+    check(file.size>0 && file.size<=48*1024*1024);
+    const text=await file.text();
+    if(ticket!==generation) return;
+    const data=readReport(text);
+    $("intro").hidden=true;
+    $("review").hidden=false;
+    dispose=mountSurfaceMap(data,english);
+    $("message").textContent="";
+    $("organs").querySelector('[aria-pressed="true"]').focus();
+  }catch{
+    if(ticket!==generation) return;
+    clearReview();
+    $("message").textContent="Could not load this map. Choose a valid FLUCTARA surface report up to 48 MiB.";
+  }
+};
+</script>
+</html>

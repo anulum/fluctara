@@ -456,6 +456,11 @@ export function mountVolume(root, select, fallback) {
 		['down', 'Scan · Y down / +Z front'],
 	]);
 	const scanButton = control(toolbar, 'button', 'Open body scan');
+	const review = control(toolbar, 'button', 'Review CT surfaces');
+	review.title = 'Open a local surface map in a separate tab. Your scan stays here.';
+	review.onclick = () => {
+		window.open('/human-holonomic-atlas/review.html', '_blank', 'noopener,noreferrer');
+	};
 	const file = document.createElement('input');
 	file.type = 'file';
 	file.accept = '.obj';
