@@ -73,66 +73,72 @@ def _add(
     store.add_credential(**values)
 
 
-def test_authentication_challenges_stay_inside_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_authentication_challenges_stay_inside_the_cap() -> None:
     """Options ceremonies cannot grow without bound, and registration rows stay."""
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", 3)
     store = PasskeyStore()
     store.begin_challenge("registration", "user-1", now=100)
-    for _ in range(5):
+    assert passkey_store.PASSKEY_AUTHENTICATION_CHALLENGE_CAP == 1024
+    issued = [store.begin_challenge("authentication", None, now=100)[0] for _ in range(1024)]
+    assert store.count_challenges("authentication") == 1024
+    for _ in range(2):
         store.begin_challenge("authentication", None, now=100)
-    assert store.count_challenges("authentication") == 3
+    assert store.count_challenges("authentication") == 1024
     assert store.count_challenges("registration") == 1
-    assert store.count_challenges() == 4
+    assert store.count_challenges() == 1025
     newest, _ = store.begin_challenge("authentication", None, now=100)
-    assert store.count_challenges("authentication") == 3
+    assert store.count_challenges("authentication") == 1024
     assert store.consume_challenge(newest, "authentication", now=100) is not None
+    for token in issued[:3]:
+        assert store.consume_challenge(token, "authentication", now=100) is None
+    assert store.consume_challenge(issued[3], "authentication", now=100) is not None
 
+
+def test_negative_challenge_cap_stops_on_empty_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A misconfigured negative cap exhausts the table without looping."""
     monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", -1)
     empty_cap_store = PasskeyStore()
     empty_cap_store.begin_challenge("authentication", None, now=200)
     assert empty_cap_store.count_challenges("authentication") == 0
 
 
-def test_one_client_cannot_fill_the_authentication_table(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_client_cannot_fill_the_authentication_table() -> None:
     """A network that asks for options repeatedly keeps only its own quota."""
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CLIENT_QUOTA", 2)
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", 100)
     store = PasskeyStore()
     store.begin_challenge("registration", "user-1", now=100)
+    assert passkey_store.PASSKEY_AUTHENTICATION_CLIENT_QUOTA == 8
     issued = [
         store.begin_challenge("authentication", None, now=100, client_key="203.0.113.20")[0]
-        for _ in range(5)
+        for _ in range(11)
     ]
     other, _ = store.begin_challenge("authentication", None, now=100, client_key="203.0.113.10")
-    assert store.count_challenges("authentication") == 3
+    assert store.count_challenges("authentication") == 9
     assert store.count_challenges("registration") == 1
     assert store.consume_challenge(other, "authentication", now=120) is not None
-    assert store.consume_challenge(issued[-1], "authentication", now=120) is not None
-    assert store.consume_challenge(issued[0], "authentication", now=120) is None
+    for token in issued[:3]:
+        assert store.consume_challenge(token, "authentication", now=120) is None
+    for token in issued[3:]:
+        assert store.consume_challenge(token, "authentication", now=120) is not None
 
 
-def test_a_full_table_evicts_the_client_holding_the_most(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_full_table_evicts_the_client_holding_the_most() -> None:
     """The busiest client's oldest ceremony goes, and a quieter client's stays."""
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", 4)
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CLIENT_QUOTA", 8)
     store = PasskeyStore()
     legit, _ = store.begin_challenge("authentication", None, now=100, client_key="203.0.113.10")
+    # Every other client holds one row, leaving three slots for the busiest client.
+    for index in range(1020):
+        store.begin_challenge("authentication", None, now=100, client_key=f"client-{index}")
     hog = [
         store.begin_challenge("authentication", None, now=100, client_key="203.0.113.20")[0]
         for _ in range(4)
     ]
-    assert store.count_challenges("authentication") == 4
+    assert store.count_challenges("authentication") == 1024
     assert store.consume_challenge(legit, "authentication", now=120) is not None
     assert store.consume_challenge(hog[-1], "authentication", now=120) is not None
     assert store.consume_challenge(hog[0], "authentication", now=120) is None
 
 
-def test_a_ceremony_survives_1024_challenges_from_another_source(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_ceremony_survives_1024_challenges_from_another_source() -> None:
     """One source's flood does not erase a ceremony that client still holds."""
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CHALLENGE_CAP", 1024)
-    monkeypatch.setattr(passkey_store, "PASSKEY_AUTHENTICATION_CLIENT_QUOTA", 8)
     store = PasskeyStore()
     issued_at = 1_700_000_000
     legit, _ = store.begin_challenge(
