@@ -91,6 +91,8 @@ COLOURS = [
     "#67dcfa",
     "#ff92bd",
 ]
+# Embedded asset metadata, separate from this module’s licence.
+# REUSE-IgnoreStart
 HEADER = """// SPDX-License-Identifier: CC-BY-SA-4.0
 // Z-Anatomy - The libre 3D atlas of anatomy - CC-BY-SA 4.0
 // Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski and Lluis Vinent
@@ -102,6 +104,7 @@ CC Attribution 4.0 International
 // Paired Z-Anatomy curves are symmetric reference models. No patient anatomy inferred.
 // https://creativecommons.org/licenses/by-sa/4.0/ · scripts/build_sensory_nerves.py
 """
+# REUSE-IgnoreEnd
 
 
 def extract(source: Path) -> dict[str, np.ndarray]:

@@ -149,7 +149,10 @@ def build(source: Path, output: Path, sex: str) -> None:
     data = base64.b64encode(gzip.compress(packed, compresslevel=9, mtime=0)).decode("ascii")
     url = URL.format(sex=sex, initial=sex[0])
     (output / f"sensory-{sex}-data.js").write_text(
+        # Embedded asset metadata, separate from this module’s licence.
+        # REUSE-IgnoreStart
         "// SPDX-License-Identifier: CC-BY-4.0\n"
+        # REUSE-IgnoreEnd
         "// Kristen Browne and Heidi Schlehlein (2026). "
         f"3D Reference Organ Set for {sex.title()}, v1.10. HuBMAP.\n"
         f"// https://doi.org/10.48539/{DOIS[sex]} · https://creativecommons.org/licenses/by/4.0/\n"

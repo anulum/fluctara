@@ -107,3 +107,31 @@ the largest absolute difference in millimetres. For regression testing on
 the same cohort, use an absolute tolerance of 1e-9 mm with zero relative
 tolerance. This threshold measures numerical reproducibility only. Never
 use it to override a rejected fit or infer anatomical accuracy.
+
+## Build and verify the offline atlas
+
+Run from a trusted source checkout with Python 3.12 or newer. In a paired
+checkout, pass the Devices atlas directory so the builder checks all eight
+pages before writing the ZIP. To check the production export instead, use
+the matching directory under `out/` in place of `public/`.
+
+```sh
+python scripts/build_sensory_atlas.py atlas.zip \
+  --app-atlas ../fluctara-app/public/human-holonomic-atlas
+python -m zipfile -t atlas.zip
+```
+
+Omit `--app-atlas` for a website-only build. This skips the cross-repository
+comparison. The builder refuses to replace an existing file. Record the
+printed SHA-256 digest with both revisions and the Python and zlib versions.
+Unpack into an empty directory, keep the files together and open
+`index.html`. The CT surface review opens directly from the index. Motion
+links to the interior and mask tools, and the mask tool links to the CT pair
+comparison. External citations still require internet access.
+
+The builder inlines the stylesheet and script from the website, verifies
+the content security policy hashes and checks navigation paths in both
+directions. It packages only the listed HTML pages. It excludes scan data,
+personal reports, calibration settings and the application backend.
+Treat the archive as executable content and verify its digest against a
+trusted build before opening it.

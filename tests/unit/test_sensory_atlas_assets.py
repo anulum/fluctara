@@ -34,7 +34,10 @@ def test_distributed_atlas(region: str, members: list[int], budget: int) -> None
     path = ASSETS / f"sensory-{region}-data.js"
     assert path.stat().st_size <= budget
     source = path.read_text(encoding="utf-8")
+    # Embedded asset metadata, separate from this module’s licence.
+    # REUSE-IgnoreStart
     assert source.startswith("// SPDX-License-Identifier: CC-BY-4.0")
+    # REUSE-IgnoreEnd
     assert "BodyParts3D, © The Database Center for Life Science" in source
     layers = json.loads(source.split("export const layers = ")[1].split(";")[0])
     assert [layer["fma"][0] for layer in layers] == [f"FMA{key}" for key in members]
@@ -47,7 +50,10 @@ def test_hra_pack(variant: str) -> None:
     path = ASSETS / f"sensory-{variant}-data.js"
     assert path.stat().st_size < 2_000_000
     source = path.read_text(encoding="utf-8")
+    # Embedded asset metadata, separate from this module’s licence.
+    # REUSE-IgnoreStart
     assert source.startswith("// SPDX-License-Identifier: CC-BY-4.0")
+    # REUSE-IgnoreEnd
     assert "Kristen Browne and Heidi Schlehlein" in source
     assert f"united-{variant}/v1.10" in source
     layers = json.loads(source.split("export const layers = ")[1].split(";")[0])

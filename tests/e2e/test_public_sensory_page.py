@@ -1853,20 +1853,29 @@ def test_sensory_volume_rotation_and_context_loss(public_page: Page, public_site
         overlay = scene.locator("canvas").last
         overlay.scroll_into_view_if_needed()
 
-        # Read the rendered overlay directly. String polling can require unsafe-eval.
-        def rendered_sites() -> str:
-            return overlay.evaluate("""async canvas => {
-                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-                const pixels = canvas.getContext('2d').getImageData(
-                    0, 0, canvas.width, canvas.height
-                ).data;
-                if (!pixels.some((v, i) => i % 4 === 3 && v)) throw Error('Empty site overlay');
-                return canvas.toDataURL();
-            }""")
+        # IntersectionObserver may deliver visibility after the first two frames.
+        # Require painted pixels, then a distinct non-empty image after rotation.
+        def rendered_sites(previous: str = "") -> str:
+            return overlay.evaluate(
+                """async (canvas, previous) => {
+                    const deadline = performance.now() + 6000;
+                    const context = canvas.getContext('2d');
+                    do {
+                        await new Promise(done => requestAnimationFrame(done));
+                        if (!canvas.width || !canvas.height) continue;
+                        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+                        if (!pixels.some((v, i) => i % 4 === 3 && v)) continue;
+                        const image = canvas.toDataURL();
+                        if (image !== previous) return image;
+                    } while (performance.now() < deadline);
+                    throw Error(previous ? 'Site overlay did not rotate' : 'Empty site overlay');
+                }""",
+                previous,
+            )
 
         original = rendered_sites()
         overlay.press("ArrowRight")
-        assert rendered_sites() != original
+        assert rendered_sites(original) != original
         assert scene.evaluate("e => e.getBoundingClientRect().right <= innerWidth")
         scene.locator("canvas").first.evaluate(
             "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"

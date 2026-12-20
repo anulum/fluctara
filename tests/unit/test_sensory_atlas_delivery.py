@@ -34,7 +34,10 @@ def test_public_anatomy_data(name: str) -> None:
     metadata, geometry = response.content.split(b"\n", 1)
     manifest = json.loads(metadata)
     license_id = "CC-BY-SA-4.0" if name == "nerves" else "CC-BY-4.0"
+    # Embedded asset metadata, separate from this module’s licence.
+    # REUSE-IgnoreStart
     assert f"SPDX-License-Identifier: {license_id}" in manifest["credit"]
+    # REUSE-IgnoreEnd
     source = (
         Path(__file__).resolve().parents[2] / "docs/site/js" / f"sensory-{name}-data.js"
     ).read_text(encoding="utf8")
