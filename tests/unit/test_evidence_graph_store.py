@@ -21,7 +21,6 @@ from typing import Any, cast
 
 import pytest
 
-import fluctara.evidence.graph as evidence_graph_module
 from fluctara.contracts.evidence_graph import (
     EvidenceObject,
     EvidenceObjectKind,
@@ -84,15 +83,18 @@ def test_integrity_key_policy_and_in_memory_lifecycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Production key policy and shared in-memory lifecycle fail closed."""
-    monkeypatch.setattr(evidence_graph_module, "is_production", lambda: True)
-    monkeypatch.setattr(evidence_graph_module, "privacy_hmac_key", lambda: None)
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "true")
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY", raising=False)
     with pytest.raises(RuntimeError, match="must be explicit"):
         derive_evidence_graph_integrity_key()
     with pytest.raises(RuntimeError, match="at least 32 bytes"):
         derive_evidence_graph_integrity_key("short")
     assert len(derive_evidence_graph_integrity_key("k" * 32)) == 32
 
-    monkeypatch.setattr(evidence_graph_module, "is_production", lambda: False)
+    monkeypatch.setenv("FLUCTARA_PRIVACY_HMAC_KEY", "k" * 32)
+    assert derive_evidence_graph_integrity_key() == derive_evidence_graph_integrity_key("k" * 32)
+    monkeypatch.delenv("FLUCTARA_PRIVACY_HMAC_KEY")
+    monkeypatch.setenv("FLUCTARA_PRODUCTION", "false")
     assert len(derive_evidence_graph_integrity_key()) == 32
     with pytest.raises(RuntimeError, match="at least 32 bytes"):
         EvidenceGraphStore(":memory:", integrity_key=b"short")
@@ -245,10 +247,7 @@ def test_correction_refuses_inconsistent_storage_without_appending(
         assert conn.execute("SELECT * FROM evidence_graph_revisions").fetchall() == revisions
 
 
-def test_query_filters_limit_and_scan_bound(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_query_filters_and_result_limit(tmp_path: Path) -> None:
     """Exact provenance filters skip mismatches and stop at the requested bound."""
     store = EvidenceGraphStore(tmp_path / "evidence.db")
     profile = _objects()[0]
@@ -281,9 +280,22 @@ def test_query_filters_limit_and_scan_bound(
     )
     assert first["graph"]["subject_ref"] != ""
 
-    monkeypatch.setattr(evidence_graph_module, "_MAX_QUERY_SCAN", 0)
-    with pytest.raises(ValueError, match="scan exceeds"):
-        store.query_graphs("owner")
+
+def test_graph_scan_limit_is_per_owner_and_precedes_filtering() -> None:
+    """Even a one-result request must reject an oversized owner scan."""
+    store = EvidenceGraphStore(":memory:")
+    profile = _objects()[0]
+    try:
+        store.create_graph("other", "subject", "request", "purpose", [profile], [])
+        for index in range(10_000):
+            store.create_graph("owner", "subject", f"request-{index}", "purpose", [profile], [])
+        assert len(store.query_graphs("owner", limit=1)) == 1
+        store.create_graph("owner", "subject", "overflow", "purpose", [profile], [])
+        with pytest.raises(ValueError, match="scan exceeds"):
+            store.query_graphs("owner", limit=1, object_id="absent")
+        assert len(store.query_graphs("other", limit=1)) == 1
+    finally:
+        store.close()
 
 
 def test_graph_survives_restart_and_never_stores_raw_subject(tmp_path: Path) -> None:
