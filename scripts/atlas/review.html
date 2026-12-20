@@ -11,7 +11,7 @@ Fluctara — Offline segmentation surface review -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ni7nZmz70gptjZY5oEtyvo7pvGwlj5jin+bJGg3Q/bE='; style-src 'sha256-EFu1bCJIKFbGLymQYuQW610DkPfIncNCRCUyomarsA0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XtnEJFy7mt8jepsxokkDKLn/RkKzObb/zH8Txzbi+Sw='; style-src 'sha256-EFu1bCJIKFbGLymQYuQW610DkPfIncNCRCUyomarsA0='; base-uri 'none'; form-action 'none'">
 <title>CT surface review · Human Holonomic Atlas · FLUCTARA</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:2.5vw;background:#08131d;color:#ecf7fa;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -182,6 +182,47 @@ body :is(#wb,#wx,#muscleMap) {
 </div>
 <script>
 "use strict";
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 const $ = id => document.getElementById(id);
 
 function mountSurfaceMap({basis, organs}, labels){
@@ -436,7 +477,7 @@ function readReport(text){
   const start=text.indexOf(marker);
   const end=text.indexOf('<'+'/script>',start+marker.length);
   check(start>=0 && text.lastIndexOf(marker)===start && end>start+marker.length);
-  const map=JSON.parse(text.slice(start+marker.length,end));
+  const map=localJSON(text.slice(start+marker.length,end));
   const {basis,organs}=map;
   const triple=a=>Array.isArray(a)&&a.length===3;
   check(triple(basis)&&basis.every(row=>triple(row)&&row.every(n=>Number.isFinite(n)&&Math.abs(n)<10000)));
@@ -479,7 +520,7 @@ $("file").onchange=async event=>{
   $("clear").hidden=false;
   try{
     check(file.size>0 && file.size<=48*1024*1024);
-    const text=await file.text();
+    const text=await localText(file);
     if(ticket!==generation) return;
     const data=readReport(text);
     $("intro").hidden=true;

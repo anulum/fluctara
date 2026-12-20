@@ -21,6 +21,17 @@ ROUTE = Path("human-holonomic-atlas/review.html")
 MARKER = "/* Shared atlas theme. Also embedded in standalone viewers. */"
 
 
+SCAN = HERE.parent / "docs/site/js/sensory-scan.js"
+BEGIN = "// Shared local JSON reader"
+END = "// End local JSON reader"
+
+
+def shared_reader() -> str:
+    """Inline the calibration reader so local files work without network access."""
+    source = SCAN.read_text(encoding="utf-8")
+    return BEGIN + source.split(BEGIN)[1].split(END)[0] + END
+
+
 def shared_theme() -> str:
     """Return the common style embedded into each offline research page."""
     css = (HERE / "atlas" / "atlas.css").read_text(encoding="utf-8")
@@ -40,6 +51,7 @@ def viewer() -> str:
         if source.count(start) != 1 or source.count(end) != 1 or result.count(marker) != 1:
             raise ValueError("Review template changed")
         result = result.replace(marker, source.split(start)[1].split(end)[0])
+    result = result.replace("/*LOCAL_JSON*/", shared_reader())
     result = result.replace("</style>", shared_theme() + "</style>")
     for tag in ("script", "style"):
         content = result.split(f"<{tag}>")[1].split(f"</{tag}>")[0]

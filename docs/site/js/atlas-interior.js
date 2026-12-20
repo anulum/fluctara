@@ -8,6 +8,47 @@ Fluctara — Human Holonomic Atlas research viewer
 Local predicted organ motion review. */
 
 'use strict';
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 const get=id=>document.getElementById(id);
 const names={Heart:'Heart',Liver:'Liver',LeftKidney:'Left kidney',RightKidney:'Right kidney',Spleen:'Spleen',Brain:'Brain',Spine:'Spine',LeftLung:'Left lung',RightLung:'Right lung',Bladder:'Bladder'};
 const fixed=x=>x.toFixed(3);
@@ -116,9 +157,9 @@ get('file').onchange=async e=>{
  get('clear').hidden=false;
  try{
   check(file.size>0&&file.size<=24*1024*1024);
-  const text=await file.text();
+  const text=await localText(file);
   if(ticket!==version)return;
-  const data=JSON.parse(text);
+  const data=localJSON(text);
   layers=valid(data);
   get('source').textContent='Local prediction · phase '+data.reference+' → '+data.phase;
   get('organ').replaceChildren(...Object.keys(layers).map(k=>new Option(names[k],k)));

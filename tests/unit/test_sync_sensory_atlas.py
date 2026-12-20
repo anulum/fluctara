@@ -58,3 +58,18 @@ def test_sync_readonly_and_recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         argv.pop()
         sync.main()
         assert path.read_bytes() == source.read_bytes()
+
+    scan = tmp_path / "src/components/devices/sensory-scan.js"
+    assert scan.read_bytes() == sync.SCAN.read_bytes()
+    scan.write_bytes(b"stale")
+    argv.append("--check")
+    with pytest.raises(SystemExit):
+        sync.main()
+    assert scan.read_bytes() == b"stale"
+    argv.pop()
+    sync.main()
+    assert scan.read_bytes() == sync.SCAN.read_bytes()
+    for name in ("motion", "interior", "validation", "cohort", "review"):
+        source = sync.SITE / f"{name}.html"
+        assert source.read_text().count(sync.shared_reader()) == 1
+        assert source.read_bytes() == (peer / source.name).read_bytes()

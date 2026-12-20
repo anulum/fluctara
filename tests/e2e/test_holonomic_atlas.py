@@ -19,6 +19,20 @@ if TYPE_CHECKING:
     from playwright.sync_api import Page
 
 
+def _repeat_field(page: Page, payload: str, key: str, selector: str = "#file") -> None:
+    """Prepend an escaped duplicate that native JSON parsing would silently drop."""
+    import json
+
+    token = f'"{key}":'
+    assert token in payload
+    encoded = payload.replace(token, f'"\\u{ord(key[0]):04x}{key[1:]}":null, {token}', 1)
+    assert json.loads(encoded) == json.loads(payload)
+    page.set_input_files(
+        selector,
+        {"name": "duplicate.json", "mimeType": "application/json", "buffer": encoded.encode()},
+    )
+
+
 def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     """Keep animal measurements separate from the real human conductivity fit."""
     page = public_page
@@ -190,6 +204,11 @@ def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
     upload()
     page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
     assert combined.last.inner_text() == "7.000"
+    _repeat_field(page, json.dumps(series), "10", "#moFile")
+    page.get_by_text("Invalid series", exact=False).wait_for()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    upload()
+    page.get_by_text("Rigid + local error 7.000 mm", exact=False).wait_for()
     series["unit"] = "cm"
     upload()
     page.get_by_text("Invalid series", exact=False).wait_for()
@@ -259,6 +278,9 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
     assert "Slice 17 ·" in page.inner_text("#readout")
     page.click("#peak")
     assert "-20.000%" in page.inner_text("#readout")
+    _repeat_field(page, json.dumps(data), "mean_jacobian")
+    page.get_by_text("Invalid report", exact=False).wait_for()
+    assert page.is_hidden("#review")
     for key, value in [("k", 1), ("mean_jacobian", 0), ("outside_fit_hull", 5), ("voxels", 5)]:
         original = slices[1][key]
         slices[1][key] = value
@@ -319,6 +341,9 @@ def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
             },
         )
 
+    _repeat_field(page, json.dumps(report), "mean_mm")
+    page.get_by_text("Invalid comparison", exact=False).wait_for()
+    assert page.is_hidden("#review")
     upload()
     page.get_by_text("The selected region", exact=False).wait_for()
     assert page.locator("#chart strong").all_text_contents() == ["2.000 mm", "3.000 mm", "4.000 mm"]
@@ -372,6 +397,21 @@ def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
     upload(**declared)
     page.get_by_text("Optical → MRI", exact=False).wait_for()
     assert "1 of 3 pairs · 68" in page.inner_text("#source")
+    _repeat_field(page, json.dumps(dict(**declared, unit="mm", fit_count=32, cases=cases)), "mean")
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert not page.inner_text("#protocol")
+    # A large translation can put a held-out error beyond the input cube.
+    extreme = dict.fromkeys(metric, 37500 * 3**0.5)
+    cases.append(dict(points=33, status="ok", rigid=extreme, local=extreme))
+    upload(**declared)
+    page.get_by_text("Extreme residual", exact=False).wait_for()
+    assert "64951.905" in page.locator("#rows tr").last.inner_text()
+    assert "2 of 4 pairs" in page.inner_text("#source")
+    extreme.update(dict.fromkeys(metric, 1000001))
+    upload(**declared)
+    page.get_by_text("Invalid cohort", exact=False).wait_for()
+    assert not page.inner_text("#blocked")
+    cases.pop()
     for extra in ({"subject": 1}, {"target_modality": "toString"}):
         upload(**(declared | extra))
         page.get_by_text("Invalid cohort", exact=False).wait_for()

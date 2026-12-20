@@ -109,7 +109,9 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
         expect(review.locator("#distance")).to_have_text("0.00 mm")
         review.get_by_role("button", name="Clear map").click()
         expect(review.locator("#organs button")).to_have_count(0)
-        for value in ("not a map", original + original):
+        ambiguous = original.replace('"Heart":', '"He\\u0061rt":null,"Heart":', 1)
+        assert ambiguous != original
+        for value in (ambiguous, "not a map", original + original):
             path.write_text(value, encoding="utf-8")
             upload.set_input_files(path)
             expect(review.locator("#message")).to_contain_text("Could not load")
@@ -126,6 +128,25 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
         path.write_text(original, encoding="utf-8")
         upload.set_input_files(path)
         expect(review.locator("#distance")).to_have_text("3.00 mm")
+        # Malformed bytes outside the data block would survive lossy decoding.
+        path.write_bytes(b"<!--\xff-->" + original.encode())
+        upload.set_input_files(path)
+        expect(review.locator("#message")).to_contain_text("Could not load")
+        expect(review.locator("#review")).to_be_hidden()
+        # Quotes, backslashes and brackets in metadata must not create fake keys.
+        note = json.dumps('{"basis": "quoted\\"} ][')
+        for depth in (31, 32):
+            value = "[" * depth + note + "]" * depth
+            block = '{"note":' + value + "," + json.dumps(data)[1:]
+            path.write_text(
+                f'<script id="data" type="application/json">{block}</script>', encoding="utf-8"
+            )
+            upload.set_input_files(path)
+            if depth == 31:
+                expect(review.locator("#distance")).to_have_text("3.00 mm")
+            else:
+                expect(review.locator("#message")).to_contain_text("Could not load")
+                expect(review.locator("#review")).to_be_hidden()
         assert "CT surface review" in review.title()
         assert not requests and not errors
         review.close()

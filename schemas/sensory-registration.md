@@ -30,7 +30,13 @@ The website and the Devices atlas use the same viewer filenames under
 `human-holonomic-atlas/`. Open `motion.html`, `interior.html`,
 `validation.html` or `cohort.html` as appropriate. Use a local report
 from the matching producer. A viewer checks the data it displays.
-For full structural validation use the corresponding schema.
+Use UTF-8 for local imports. The five file viewers and sensor calibration
+reader reject malformed UTF-8, JSON nesting deeper than 32 containers and
+duplicate keys within an object, including equivalent Unicode escapes.
+The same field can occur in different records. Rejection clears the report
+or restores the synthetic example in the motion viewer. A refused calibration
+leaves existing placements intact. For full structural validation use the
+corresponding schema.
 
 ## Coordinates and independent checks
 
@@ -126,6 +132,22 @@ error summaries. It omits codes, coordinates and indices. Keep reports
 private because row order can still link them to source records.
 For a v2 report use `fluctara.motion.cohort.v2.schema.json` in the
 reproduction command below. The viewer accepts both versions.
+
+### Large residuals
+
+The per-axis limit of ±10000 mm applies to each coordinate before fitting.
+The centroid-aligned rigid error is at most twice the cube diameter,
+D = 40000 √3 mm. Both the source and target can be far from their
+respective fit centroids. The Gaussian field can add another displacement.
+For 32 fit rows its training residual matrix has Frobenius norm at most
+√32 D. The Gaussian feature vector has norm one. With ridge 0.05 the
+maximum singular gain is bounded by the maximum of s/(s² + 0.05), or
+1/(2 √0.05). Thus the total error is below D (1 + √32 / (2 √0.05)),
+which is below 1000000 mm. The cohort viewer uses this conservative ceiling
+for all four distance statistics. It flags maxima above 40000 mm for review
+without excluding them from the comparison. This is a data quality warning,
+not a clinical threshold. Revisit the ceiling if fit size, kernel, coordinate
+range or ridge changes.
 
 ## Repeated observations
 

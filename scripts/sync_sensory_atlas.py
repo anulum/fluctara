@@ -5,10 +5,10 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Share research viewer styles without external dependencies
-"""Synchronise standalone viewers and optional Devices calibration fixtures.
+"""Synchronise standalone viewers, the Devices scan reader and calibration fixtures.
 
 Run python scripts/sync_sensory_atlas.py --app ../fluctara-app after editing
-the shared theme in atlas.css. Use --check for a read-only comparison.
+atlas.css or docs/site/js/sensory-scan.js. Use --check for a read-only comparison.
 """
 
 from __future__ import annotations
@@ -19,12 +19,31 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
     from scripts.build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
-    from scripts.build_sensory_review import MARKER, ROUTE, shared_theme, viewer
+    from scripts.build_sensory_review import (
+        BEGIN,
+        END,
+        MARKER,
+        ROUTE,
+        SCAN,
+        shared_reader,
+        shared_theme,
+        viewer,
+    )
 else:
     from build_sensory_atlas import PAGES, SITE, app_index, digest, replace_one
-    from build_sensory_review import MARKER, ROUTE, shared_theme, viewer
+    from build_sensory_review import (
+        BEGIN,
+        END,
+        MARKER,
+        ROUTE,
+        SCAN,
+        shared_reader,
+        shared_theme,
+        viewer,
+    )
 
 
+DEVICE_SCAN = Path("src/components/devices/sensory-scan.js")
 CALIBRATION = Path("tests/fixtures/sensory/calibration-v1.json")
 
 
@@ -33,7 +52,14 @@ def apply_theme(page: str, theme: str) -> str:
     css = page.split("<style>")[1].split("</style>")[0]
     styled = css.partition(MARKER)[0].rstrip() + "\n" + theme
     page = replace_one(page, f"<style>{css}</style>", f"<style>{styled}</style>")
-    return replace_one(page, digest(css), digest(styled))
+    page = replace_one(page, digest(css), digest(styled))
+    if BEGIN in page:
+        script = page.split("<script>")[1].split("</script>")[0]
+        existing = BEGIN + script.split(BEGIN)[1].split(END)[0] + END
+        updated = replace_one(script, existing, shared_reader())
+        page = replace_one(page, script, updated)
+        page = replace_one(page, digest(script), digest(updated))
+    return page
 
 
 def main() -> None:
@@ -58,6 +84,7 @@ def main() -> None:
         if args.app:
             files[args.app / "public" / ROUTE.parent / name] = result.encode("utf-8")
     if args.app:
+        files[args.app / DEVICE_SCAN] = SCAN.read_bytes()
         # Keep portable calibration data in tests, outside the published atlas.
         for fixture in (CALIBRATION, CALIBRATION.with_suffix(".json.license")):
             source = Path(__file__).resolve().parents[1] / fixture
@@ -67,7 +94,11 @@ def main() -> None:
             continue
         if args.check:
             parser.error(f"Stale atlas file {path}")
-        if args.app and path.parent == args.app / CALIBRATION.parent:
+        if args.app and path in (
+            args.app / DEVICE_SCAN,
+            args.app / CALIBRATION,
+            args.app / CALIBRATION.with_suffix(".json.license"),
+        ):
             path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 

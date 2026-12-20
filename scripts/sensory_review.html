@@ -67,6 +67,7 @@ code{overflow-wrap:anywhere}
 </div>
 <script>
 "use strict";
+/*LOCAL_JSON*/
 const $ = id => document.getElementById(id);
 /*RENDERER*/
 const names={Heart:"Heart", Liver:"Liver", LeftKidney:"Left kidney", RightKidney:"Right kidney",
@@ -104,7 +105,7 @@ function readReport(text){
   const start=text.indexOf(marker);
   const end=text.indexOf('<'+'/script>',start+marker.length);
   check(start>=0 && text.lastIndexOf(marker)===start && end>start+marker.length);
-  const map=JSON.parse(text.slice(start+marker.length,end));
+  const map=localJSON(text.slice(start+marker.length,end));
   const {basis,organs}=map;
   const triple=a=>Array.isArray(a)&&a.length===3;
   check(triple(basis)&&basis.every(row=>triple(row)&&row.every(n=>Number.isFinite(n)&&Math.abs(n)<10000)));
@@ -147,7 +148,7 @@ $("file").onchange=async event=>{
   $("clear").hidden=false;
   try{
     check(file.size>0 && file.size<=48*1024*1024);
-    const text=await file.text();
+    const text=await localText(file);
     if(ticket!==generation) return;
     const data=readReport(text);
     $("intro").hidden=true;

@@ -7,6 +7,47 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Human Holonomic Atlas research viewer
 Synthetic motion demonstration. */
 'use strict';
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 // Construct two abstract point clouds, a rigid transform and a smooth local displacement.
 const points=Array.from({length:40},(_,i)=>{
  const a=i*2.399963, z=(i%8)*25-88;
@@ -199,8 +240,8 @@ el('File').onchange=async e=>{
  const token=++version;
  try{
   assert(file.size<=262144);
-  const text=await file.text();
-  if(token===version)load(JSON.parse(text));
+  const text=await localText(file);
+  if(token===version)load(localJSON(text));
  }catch{
   if(token===version){load(sample);el('Error').textContent='Invalid series. Check size, schema, units and point geometry. Showing the synthetic example.'}
  }

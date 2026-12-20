@@ -6,6 +6,48 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Local surface scans and portable calibration profiles.
 
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
+
 /** Read only vertices and triangle indices. Never resolve material or texture paths. */
 export async function readScan(file, anchors, normals, pose) {
 	if (file.size > 24 * 1024 * 1024) throw Error();
@@ -235,9 +277,9 @@ export function profileControls(panel, identity, seeds, placements, snap, change
 		status.textContent = 'Reading calibration…';
 		try {
 			if (file.size > 16384) throw Error();
-			const text = await file.text();
+			const text = await localText(file);
 			if (!panel.isConnected || request !== revision) return;
-			const data = JSON.parse(text);
+			const data = localJSON(text);
 			if (
 				data.version !== 1 ||
 				Object.keys(data).length !== 3 ||

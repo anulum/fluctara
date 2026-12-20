@@ -2463,6 +2463,16 @@ def test_private_surface_profile(public_page: Page, public_site_url: str) -> Non
         info.get_by_text("Place a sensor first").wait_for(timeout=3000)
         profile.set_input_files(path)
         page.get_by_text("Restored sites", exact=False).wait_for()
+        repeated = json.dumps(saved).replace(
+            '"chest-ecg":', '"chest-\\u0065cg":[1,2,3],"chest-ecg":'
+        )
+        profile.set_input_files(
+            {"name": "repeated.json", "mimeType": "application/json", "buffer": repeated.encode()}
+        )
+        page.get_by_text("No changes", exact=False).wait_for()
+        with page.expect_download() as after:
+            page.get_by_role("button", name="Save calibration").click()
+        assert json.loads(after.value.path().read_bytes()) == saved
         profile.set_input_files(
             {
                 "name": "unexpected.json",

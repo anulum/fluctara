@@ -7,6 +7,47 @@ Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Offline segmentation surface review */
 
 "use strict";
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 const $ = id => document.getElementById(id);
 
 function mountSurfaceMap({basis, organs}, labels){
@@ -261,7 +302,7 @@ function readReport(text){
   const start=text.indexOf(marker);
   const end=text.indexOf('<'+'/script>',start+marker.length);
   check(start>=0 && text.lastIndexOf(marker)===start && end>start+marker.length);
-  const map=JSON.parse(text.slice(start+marker.length,end));
+  const map=localJSON(text.slice(start+marker.length,end));
   const {basis,organs}=map;
   const triple=a=>Array.isArray(a)&&a.length===3;
   check(triple(basis)&&basis.every(row=>triple(row)&&row.every(n=>Number.isFinite(n)&&Math.abs(n)<10000)));
@@ -304,7 +345,7 @@ $("file").onchange=async event=>{
   $("clear").hidden=false;
   try{
     check(file.size>0 && file.size<=48*1024*1024);
-    const text=await file.text();
+    const text=await localText(file);
     if(ticket!==generation) return;
     const data=readReport(text);
     $("intro").hidden=true;

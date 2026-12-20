@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local predicted organ motion review. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X1NHVD+pF7C0Jkbb3IKF4jQYz7IsrEQ+7mfzgh4RgAs='; style-src 'sha256-dCdQ9CzXlMfM76qjLzw+M2i/6lZO+ylFUfa5UoqGOG4='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IWqgHC1Bs4Mhq9fe6XsG0+rgFlViiEf/TJNtk/l/ggY='; style-src 'sha256-dCdQ9CzXlMfM76qjLzw+M2i/6lZO+ylFUfa5UoqGOG4='; form-action 'none'; base-uri 'none'">
 <title>Organ motion by slice — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -149,6 +149,47 @@ body :is(#wb,#wx,#muscleMap) {
 <p>Beyond landmarks means outside the convex hull of the fit points. Interior values are predictions too. This research preview cannot establish tissue strain or guide sensor placement, stimulation or treatment.</p></details>
 <script>
 'use strict';
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 const get=id=>document.getElementById(id);
 const names={Heart:'Heart',Liver:'Liver',LeftKidney:'Left kidney',RightKidney:'Right kidney',Spleen:'Spleen',Brain:'Brain',Spine:'Spine',LeftLung:'Left lung',RightLung:'Right lung',Bladder:'Bladder'};
 const fixed=x=>x.toFixed(3);
@@ -257,9 +298,9 @@ get('file').onchange=async e=>{
  get('clear').hidden=false;
  try{
   check(file.size>0&&file.size<=24*1024*1024);
-  const text=await file.text();
+  const text=await localText(file);
   if(ticket!==version)return;
-  const data=JSON.parse(text);
+  const data=localJSON(text);
   layers=valid(data);
   get('source').textContent='Local prediction · phase '+data.reference+' → '+data.phase;
   get('organ').replaceChildren(...Object.keys(layers).map(k=>new Option(names[k],k)));

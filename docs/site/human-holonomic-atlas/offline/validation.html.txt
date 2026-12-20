@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local phase mask validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mRzGXTn+5AE9cx7imbK+IT8GXH16m3WEhEUVTtP69gU='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
 <title>Motion against phase masks — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -162,6 +162,47 @@ body :is(#wb,#wx,#muscleMap) {
 <p>Mean distance averages the two directions. HD95 uses the larger directional 95th percentile. Held-out points are excluded from the fit. Summary values give each target phase equal weight. These measurements cannot establish internal tissue correspondence or sensor accuracy.</p></details>
 <script>
 'use strict';
+// Shared local JSON reader
+async function localText(file) {
+	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+}
+
+function localJSON(text) {
+	// Native parsing verifies syntax but silently overwrites duplicate keys.
+	// Walk the original tokens too, skipping large encoded surfaces as strings.
+	const result = JSON.parse(text);
+	const tokens = /["{}[\]]/g;
+	const stack = [];
+	let token;
+	while ((token = tokens.exec(text)) !== null) {
+		const ch = token[0];
+		if (ch === '{' || ch === '[') {
+			if (stack.length >= 32) throw Error();
+			stack.push(ch === '{' ? new Set() : null);
+		} else if (ch === '}' || ch === ']') {
+			stack.pop();
+		} else {
+			let end = tokens.lastIndex;
+			for (;;) {
+				end = text.indexOf('"', end);
+				let before = end;
+				while (text[before - 1] === '\\') before--;
+				if ((end - before) % 2 === 0) break;
+				end++;
+			}
+			tokens.lastIndex = end + 1;
+			let next = end + 1;
+			while (next < text.length && text.charCodeAt(next) <= 32) next++;
+			if (text[next] !== ':') continue;
+			const keys = stack[stack.length - 1];
+			const key = JSON.parse(text.slice(token.index, end + 1));
+			if (keys.has(key)) throw Error();
+			keys.add(key);
+		}
+	}
+	return result;
+}
+// End local JSON reader
 const get=id=>document.getElementById(id);
 const models=['unchanged','rigid','rigid_plus_local'],names=['Unchanged','Rigid','Rigid + local'];
 const assert=ok=>{if(!ok)throw Error('invalid')};
@@ -242,9 +283,9 @@ get('file').onchange=async e=>{
  reset();const ticket=version;get('clear').hidden=false;
  try{
   assert(file.size>0&&file.size<=262144);
-  const text=await file.text();
+  const text=await localText(file);
   if(version!==ticket)return;
-  show(JSON.parse(text));get('metric').focus();
+  show(localJSON(text));get('metric').focus();
  }catch{
   if(version===ticket){reset();get('message').textContent='Invalid comparison. Check the phase report and file size.'}
  }
