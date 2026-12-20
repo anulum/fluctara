@@ -99,7 +99,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnected
 
-from fluctara.api.v1.privacy import biometric_choice_refusal_reason
+from fluctara.api.v1.group_choice import RoomChoiceRequired, bind_room_choice
 from fluctara.sessions.group import (
     DEFAULT_LEAD_SECONDS,
     MAX_LEAD_SECONDS,
@@ -1051,10 +1051,7 @@ async def _action_evs_update(
     if ids is None:
         return
     room_id, user_id = ids
-    refusal = await _run_db(biometric_choice_refusal_reason, user_id)
-    if refusal is not None:
-        conn.mailbox.send_direct(biometric_choice_required_frame(refusal))
-        return
+    verify = await _run_db(bind_room_choice, user_id)
     raw_score = msg.get("evs_score")
     if raw_score is None:
         conn.refuse("evs_score required")
@@ -1063,7 +1060,9 @@ async def _action_evs_update(
     if score is None:
         conn.refuse("evs_score must be a number from 0 to 100")
         return
-    posted = await _run_mgr(GroupRoomManager.post_evs, room_id, user_id, score)
+    posted = await _run_mgr(
+        GroupRoomManager.post_evs, room_id, user_id, score, verify_choice=verify
+    )
     if posted is None:
         return
     await _signal_room(
@@ -1093,12 +1092,10 @@ async def _action_share(
     scope = _share_scope(conn, msg)
     if scope is None:
         return
-    if scope != ShareScope.NONE.value:
-        refusal = await _run_db(biometric_choice_refusal_reason, user_id)
-        if refusal is not None:
-            conn.mailbox.send_direct(biometric_choice_required_frame(refusal))
-            return
-    if not await _run_mgr(GroupRoomManager.set_share, room_id, user_id, scope):
+    verify = await _run_db(bind_room_choice, user_id) if scope != ShareScope.NONE.value else None
+    if not await _run_mgr(
+        GroupRoomManager.set_share, room_id, user_id, scope, verify_choice=verify
+    ):
         conn.refuse("not in a room")
         return
     conn.mailbox.send_direct({"type": "share_set", "share": scope})
@@ -1389,7 +1386,10 @@ async def group_session_stream(ws: WebSocket) -> None:
             if handler is None:
                 conn.refuse(f"unknown action: {action}")
                 continue
-            await handler(conn, msg, members)
+            try:
+                await handler(conn, msg, members)
+            except RoomChoiceRequired as exc:
+                conn.mailbox.send_direct(biometric_choice_required_frame(exc.reason))
     except WebSocketDisconnect, WebSocketDisconnected:
         pass
     finally:

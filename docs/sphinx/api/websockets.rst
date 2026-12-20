@@ -782,6 +782,15 @@ An EVS score is computed from EEG, so ``evs_update`` needs the explicit
 stays open. Withdrawing the choice clears the account's score and sharing
 choice in every room it belongs to; membership and display name stay.
 
+A score or a wider sharing choice belongs to the biometric decision in force
+when the server accepted the request. Both the room socket and the REST
+sharing route check that decision again on each write attempt. Withdrawal
+also invalidates a pending first score when the seat was still empty. If
+a newer grant replaces the decision before the write, the server refuses
+the old request with ``privacy_choice_required`` and reason ``choice_changed``.
+Submit a new request only after confirming your current choice. Switching
+to ``none`` remains available without a grant.
+
 **Who sees a score (since 2026-11-22).** Each participant chooses with the
 ``share`` action (or ``POST /api/v1/sessions/group/rooms/{room_id}/share``)
 whom their own score goes to: ``none`` (the default — nobody else),

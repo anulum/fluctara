@@ -494,11 +494,10 @@ def set_share(
     choice (403 ``privacy_choice_required`` otherwise). A caller who is not a participant
     gets the room's not-found body.
     """
-    if req.share != "none":
-        from fluctara.api.v1.privacy import require_biometric_choice
+    from fluctara.api.v1.group_choice import bind_room_choice
 
-        require_biometric_choice(user_id)
-    if not mgr.set_share(room_id, user_id, req.share):
+    verify = bind_room_choice(user_id) if req.share != "none" else None
+    if not mgr.set_share(room_id, user_id, req.share, verify_choice=verify):
         return {"error": "Room not found"}
     return {"share": req.share}
 
