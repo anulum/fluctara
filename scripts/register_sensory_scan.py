@@ -907,23 +907,26 @@ def interior_motion(
     return {"method": "voxel_center_forward_jacobian", "layers": layers}
 
 
-def deform_surfaces(
-    parts: dict[str, tuple[np.ndarray, np.ndarray]],
-    series: Path,
-    phase: str,
-    held: list[int],
-    tolerance: float,
-    grid: MotionGrid | None = None,
-) -> dict[str, Any]:
-    """Apply the atlas rigid + local field to all layers in one reference frame."""
-    from importlib import import_module
+@dataclass
+class MotionField:
+    """Pose and local residual fitted only to training landmarks."""
 
-    fit, check, reference = motion_landmarks(series, phase, held)
+    src: np.ndarray
+    rotation: np.ndarray
+    translation: np.ndarray
+    weights: np.ndarray
+    bound: float
+
+    def predict(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return rigid and rigid plus local predictions in the common frame."""
+        base = points @ self.rotation + self.translation
+        return base, base + motion_kernel(points, self.src) @ self.weights
+
+
+def fit_motion_field(fit: np.ndarray) -> MotionField:
+    """Build the same checked field for visualisation and mask comparisons."""
     rotation, translation = solve_pose(fit)
     src = fit[:, 0]
-    skin = parts["Region"][0]
-    if np.any(src.max(0) < skin.min(0)) or np.any(src.min(0) > skin.max(0)):
-        raise ValueError("Motion fit bounds do not overlap the reference surface")
     residual = fit[:, 1] - (src @ rotation + translation)
 
     gram = motion_kernel(src, src)
@@ -937,19 +940,43 @@ def deform_surfaces(
     bound = float(np.sqrt(np.linalg.eigvalsh(gram_weights)[-1]) / MOTION_WIDTH_MM)
     if not bound < 1:
         raise ValueError("Cannot exclude folding of the motion field")
+    return MotionField(src, rotation, translation, weights, bound)
+
+
+def deform_surfaces(
+    parts: dict[str, tuple[np.ndarray, np.ndarray]],
+    series: Path,
+    phase: str,
+    held: list[int],
+    tolerance: float,
+    grid: MotionGrid | None = None,
+) -> dict[str, Any]:
+    """Apply the atlas rigid + local field to all layers in one reference frame."""
+    from importlib import import_module
+
+    fit, check, reference = motion_landmarks(series, phase, held)
+    field = fit_motion_field(fit)
+    src, rotation, translation, weights = (
+        field.src,
+        field.rotation,
+        field.translation,
+        field.weights,
+    )
+    skin = parts["Region"][0]
+    if np.any(src.max(0) < skin.min(0)) or np.any(src.min(0) > skin.max(0)):
+        raise ValueError("Motion fit bounds do not overlap the reference surface")
     details: dict[str, Any] = {
         "schema": "fluctara.motion.surface.v1",
         "reference": reference,
         "phase": phase,
         "held_out": held,
         "tolerance_mm": tolerance,
-        "residual_lipschitz_bound": bound,
+        "residual_lipschitz_bound": field.bound,
         "model": "rigid_plus_local",
         "scope": "regional_visualization_only",
     }
     for name, pairs in (("fit", fit), ("check", check)):
-        base = pairs[:, 0] @ rotation + translation
-        predicted = base + motion_kernel(pairs[:, 0], src) @ weights
+        base, predicted = field.predict(pairs[:, 0])
         errors = np.linalg.norm(predicted - pairs[:, 1], axis=1)
         if not errors.max() <= tolerance:
             raise ValueError(f"Motion {name} exceeds tolerance")

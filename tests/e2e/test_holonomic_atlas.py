@@ -262,3 +262,64 @@ def test_motion_interior(public_page: Page, public_site_url: str) -> None:
     assert page.is_hidden("#review")
     assert not page.inner_text("#source")
     assert page.locator("#organ option").count() == 0
+
+
+def test_phase_comparison(public_page: Page, public_site_url: str) -> None:
+    """Compare fixed phase baselines, flag a truncated region and reject bad summaries."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/motion.html")
+    page.get_by_role("link", name="Compare phase masks").click()
+    page.set_viewport_size({"width": 360, "height": 800})
+
+    def model(value: float):
+        return dict(
+            forward=dict(mean_mm=value, p95_mm=value + 1),
+            reverse=dict(mean_mm=value + 2, p95_mm=value + 3),
+            mean_mm=value + 1,
+            hd95_mm=value + 3,
+            held_out_mean_mm=value + 4,
+        )
+
+    boundary = dict(faces=60, scored=58, touches_edge=False)
+    models = dict(unchanged=model(1), rigid=model(2), rigid_plus_local=model(3))
+    other = dict(unchanged=model(4), rigid=model(2), rigid_plus_local=model(0))
+    report = dict(
+        schema="fluctara.motion.validation.v1",
+        label=2,
+        reference="10",
+        source=boundary,
+        held_out=[3, 7],
+        margin_mm=10,
+        phases={
+            "50": dict(target=dict(boundary, touches_edge=True), models=other),
+            "00": dict(target=boundary, models=models),
+        },
+    )
+
+    def upload():
+        page.set_input_files(
+            "#file",
+            {
+                "name": "report.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(report).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("The selected region", exact=False).wait_for()
+    assert page.locator("#chart strong").all_text_contents() == ["2.000 mm", "3.000 mm", "4.000 mm"]
+    assert "0.500 mm lower" in page.inner_text("#result")
+    page.select_option("#phase", "50")
+    page.select_option("#metric", "hd95_mm")
+    assert page.locator("#chart strong").all_text_contents() == ["7.000 mm", "5.000 mm", "3.000 mm"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#clear")
+    assert page.locator("#rows tr").count() == 0
+    assert page.is_hidden("#review")
+    models["rigid"]["hd95_mm"] = 0
+    upload()
+    page.get_by_text("Invalid comparison", exact=False).wait_for()
+    assert page.is_hidden("#review")

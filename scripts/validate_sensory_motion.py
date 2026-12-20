@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Offline phase mask validation
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["numpy>=2,<3", "nibabel>=5.3,<6", "scipy>=1.13,<2"]
+# ///
+"""Evaluate one preselected motion fit against independently supplied phase masks.
+
+Example: python scripts/validate_sensory_motion.py motion.json --label 2
+--reference 10=ref.nii --target 50=target.nii --hold-out 5 10 --margin-mm 10
+Supply integer NIfTI masks on the same physical grid and atlas landmarks
+in OBJ axes (left, superior, anterior) in mm. Verify subject, coordinate frame,
+phase identity and label meaning independently. Keep inputs and results private.
+
+Each internal face between a label and another voxel contributes one midpoint.
+Image edges are never closed artificially. In each direction, score only faces
+at least the specified margin from the original grid edges. Match against all
+observed faces in the other phase. The source and target query sets stay fixed
+across models. Report the average of both directed means and the larger of the
+two nearest-rank 95th percentiles. These are face-sampled distances, not
+area-weighted distances, tissue correspondence or whole-organ volumes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+if TYPE_CHECKING or not __package__:
+    from register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
+else:
+    from .register_sensory_scan import fit_motion_field, motion_landmarks, nifti_grid
+
+
+@dataclass
+class Boundary:
+    points: np.ndarray
+    score: np.ndarray
+    touches_edge: bool
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "faces": len(self.points),
+            "scored": int(self.score.sum()),
+            "touches_edge": self.touches_edge,
+        }
+
+
+def boundary(mask: np.ndarray, affine: np.ndarray, margin: float) -> Boundary:
+    """Use only real label transitions, with physical edge distances for oblique grids."""
+    counts = [int(np.count_nonzero(np.diff(mask, axis=i))) for i in range(3)]
+    if not 0 < sum(counts) <= 2_000_000:
+        raise ValueError("Missing or oversized visible boundary")
+    points = np.empty((sum(counts), 3))
+    start = 0
+    for i, n in enumerate(counts):
+        batch = points[start : start + n]
+        batch[:] = np.argwhere(np.diff(mask, axis=i))
+        batch[:, i] += 0.5
+        start += n
+    distances = np.minimum(points + 0.5, np.array(mask.shape) - 0.5 - points)
+    spacing = 1 / np.linalg.norm(np.linalg.inv(affine[:3, :3]), axis=1)
+    score = (distances * spacing >= margin).all(1)
+    if not score.any():
+        raise ValueError("No visible boundary remains inside the margin")
+    touches = any(mask.take([0, -1], axis=i).any() for i in range(3))
+    ras = points @ affine[:3, :3].T + affine[:3, 3]
+    return Boundary(ras[:, [0, 2, 1]] * [-1, 1, 1], score, touches)
+
+
+def pair(value: str) -> tuple[str, Path]:
+    phase, _, filename = value.partition("=")
+    if len(phase) != 2 or not phase.isascii() or not phase.isdecimal() or not filename:
+        raise argparse.ArgumentTypeError("Use PHASE=mask.nii")
+    return phase, Path(filename)
+
+
+def distances(tree: Any, query: np.ndarray) -> dict[str, float]:
+    errors = tree.query(query)[0]
+    return {
+        "mean_mm": float(errors.mean()),
+        "p95_mm": float(np.sort(errors)[int(np.ceil(0.95 * len(errors))) - 1]),
+    }
+
+
+def main() -> None:
+    """Keep target masks out of training and retain poor fits in the report."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("series", type=Path)
+    parser.add_argument("--reference", type=pair, required=True)
+    parser.add_argument("--target", type=pair, action="append", required=True)
+    parser.add_argument("--label", type=int, required=True)
+    parser.add_argument("--hold-out", type=int, nargs="+", required=True)
+    parser.add_argument("--margin-mm", type=float, required=True)
+    args = parser.parse_args()
+    if args.label <= 0 or not 0 < args.margin_mm < float("inf"):
+        parser.error("Specify a positive label and a finite positive edge margin")
+    key, path = args.reference
+    inputs = [args.reference, *args.target]
+    if len(inputs) > 12 or len({phase for phase, _ in inputs}) != len(inputs):
+        parser.error("Use distinct phase keys")
+    if len({(p.stat().st_dev, p.stat().st_ino) for _, p in inputs}) != len(inputs):
+        parser.error("Use separate mask files for every phase")
+    data, affine = nifti_grid(path, assume_mm=False, labels=True)
+    shape = data.shape
+    ref = boundary(data == args.label, affine, args.margin_mm)
+    del data
+    tree = import_module("scipy.spatial").cKDTree
+    phases = {}
+    for phase, target in args.target:
+        fit, check, reference = motion_landmarks(args.series, phase, args.hold_out)
+        if key != reference:
+            parser.error("Reference phase differs from the landmark series")
+        # Match the registered OBJ axes used by the motion exporter. External
+        # landmarks can sit outside the image, but disjoint frames are invalid.
+        for points in (fit[:, 0], fit[:, 1]):
+            ras = points[:, [0, 2, 1]] * [-1, 1, 1]
+            ijk = (ras - affine[:3, 3]) @ np.linalg.inv(affine[:3, :3]).T
+            if np.any(ijk.max(0) < -0.5) or np.any(ijk.min(0) >= np.array(shape) - 0.5):
+                parser.error("Landmark bounds do not overlap the mask grid")
+        field = fit_motion_field(fit)
+        rigid = np.empty_like(ref.points)
+        predicted = np.empty_like(ref.points)
+        for start in range(0, len(ref.points), 8192):
+            batch = slice(start, start + 8192)
+            rigid[batch], predicted[batch] = field.predict(ref.points[batch])
+        data, transform = nifti_grid(target, assume_mm=False, labels=True)
+        if data.shape != shape or not np.allclose(transform, affine, atol=1e-5, rtol=0):
+            parser.error("Phase masks must share one physical grid")
+        observed = boundary(data == args.label, transform, args.margin_mm)
+        del data
+        target_tree = tree(observed.points)
+        models = {}
+        checks = [check[:, 0], *field.predict(check[:, 0])]
+        for name, points, landmarks in zip(
+            ("unchanged", "rigid", "rigid_plus_local"),
+            (ref.points, rigid, predicted),
+            checks,
+            strict=True,
+        ):
+            forward = distances(target_tree, points[ref.score])
+            reverse = distances(tree(points), observed.points[observed.score])
+            models[name] = {
+                "forward": forward,
+                "reverse": reverse,
+                "mean_mm": (forward["mean_mm"] + reverse["mean_mm"]) / 2,
+                "hd95_mm": max(forward["p95_mm"], reverse["p95_mm"]),
+                "held_out_mean_mm": float(np.linalg.norm(landmarks - check[:, 1], axis=1).mean()),
+            }
+        phases[phase] = {"target": observed.summary(), "models": models}
+    print(
+        json.dumps(
+            {
+                "schema": "fluctara.motion.validation.v1",
+                "reference": key,
+                "label": args.label,
+                "margin_mm": args.margin_mm,
+                "held_out": args.hold_out,
+                "source": ref.summary(),
+                "phases": phases,
+            },
+            allow_nan=False,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
