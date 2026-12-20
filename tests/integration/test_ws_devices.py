@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
 
 import fluctara.ws.devices as ws_devices_mod
 from fluctara.devices.catalog import DEVICE_CATALOG, DeviceType
@@ -81,6 +84,86 @@ def test_ws_disconnect() -> None:
                 found_disconnect = True
                 break
         assert found_disconnect
+
+
+def _control_reply(ws: WebSocketTestSession) -> dict[str, Any]:
+    """Read the next control reply while the connected source keeps producing samples."""
+    for _ in range(100):
+        frame: dict[str, Any] = ws.receive_json()
+        if frame["type"] != "eeg_data":
+            return frame
+    raise AssertionError("No device control response among 100 frames")
+
+
+def test_malformed_messages_preserve_the_live_device() -> None:
+    """Refuse invalid frames without disconnecting the account's active stream."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+        ws.send_json({"action": "connect", "device_type": "synthetic_eeg"})
+        device_id = _control_reply(ws)["device_id"]
+        payload: Mapping[str, object]
+        for payload in (
+            {"action": []},
+            {"action": {"type": "status"}},
+            {"action": None},
+            {"action": "disconnect", "device_id": {}},
+            {"action": "disconnect", "device_id": []},
+            {"action": "disconnect", "device_id": ""},
+            {"action": "connect"},
+        ):
+            ws.send_json(payload)
+            assert _control_reply(ws)["type"] == "error"
+        ws.send_text('{"action":')
+        assert _control_reply(ws)["type"] == "error"
+        ws.send_bytes(b'{"action":"status"}')
+        assert _control_reply(ws)["type"] == "error"
+        ws.send_json({"action": "status"})
+        assert list(_control_reply(ws)["connections"]) == [device_id]
+        ws.send_json({"action": "disconnect", "device_id": device_id})
+        assert _control_reply(ws)["type"] == "disconnected"
+
+
+def test_strict_connection_inputs_on_both_transports() -> None:
+    """Reject ambiguous overrides and unusable synthetic rates before starting a driver."""
+    client = _fresh_client()
+    with client.websocket_connect(_ws_url("/ws/devices")) as ws:
+        invalid: Mapping[str, object]
+        for invalid in (
+            {"allow_unqualified_device": "false"},
+            {"allow_unqualified_device": 1},
+            {"hr_bpm": 0},
+            {"hr_bpm": -1},
+            {"hr_bpm": True},
+            {"hr_bpm": "70"},
+            {"eeg_frequency_hz": []},
+            {"eeg_frequency_hz": 0},
+            {"serial_port": {}},
+            {"mac_address": 5},
+            {"device_type": []},
+        ):
+            params = {"device_type": "synthetic_hr", **invalid}
+            ws.send_json({"action": "connect", **params})
+            assert _control_reply(ws)["type"] == "error"
+            assert client.post("/api/v1/devices/connect", json=params).status_code == 422
+        overflow = client.post(
+            "/api/v1/devices/connect",
+            content='{"device_type":"synthetic_hr","hr_bpm":1e400}',
+            headers={"content-type": "application/json"},
+        )
+        assert overflow.status_code == 422
+        ws.send_text('{"action":"connect","device_type":"synthetic_hr","hr_bpm":1e400}')
+        assert _control_reply(ws)["type"] == "error"
+        ws.send_json({"action": "status"})
+        assert _control_reply(ws)["connections"] == {}
+        ws.send_json(
+            {
+                "action": "connect",
+                "device_type": "synthetic_hr",
+                "hr_bpm": 75,
+                "allow_unqualified_device": False,
+            }
+        )
+        assert _control_reply(ws)["type"] == "connected"
 
 
 def test_ws_unknown_action() -> None:

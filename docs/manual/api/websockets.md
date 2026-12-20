@@ -95,6 +95,12 @@ A message that is not a JSON object, a `history` count outside 1–200, ingest d
 `demo` flag that is not a boolean, `demo_ingest` settings outside their ranges or outside a demonstration loop, or
 `ingest` inside one is answered with `{"type": "error", "msg": ...}`; the socket stays open.
 
+The server checks every `channel_bindings` entry before applying `attach_kuramoto`.
+If any entry is invalid, it returns an error and keeps the previous bridge and
+all channel settings. You can correct the request on the same socket. On success,
+other connections sharing the coordinator see the bridge and the supplied bindings
+together. Channels omitted from the request keep their settings.
+
 The values of own-loop `ingest` `data` and every `frame` are heart or brain readings, so they need the explicit
 `PUR-BIOMETRIC` choice (since 2026-11-22). Without it the socket answers `{"type": "error", "code":
 "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` (where `<reason>` is the
@@ -105,6 +111,12 @@ The values of own-loop `ingest` `data` and every `frame` are heart or brain read
 ## /ws/devices
 
 Controls device connections (EEG headbands, HR monitors) and streams real-time data via the `DeviceOrchestrator`. Once a device is connected, the server pushes `eeg_data` frames continuously as they arrive from the device adapter.
+
+Send one JSON object per text frame. Use a string `action` and a non-empty string
+`device_id` for `disconnect`. Binary frames, malformed JSON and invalid command
+fields produce an error reply. The connection stays open and existing devices keep
+streaming. The `connect` action uses the same input checks as the REST device
+endpoint, including a JSON boolean for `allow_unqualified_device`.
 
 ### Actions
 
@@ -351,6 +363,15 @@ invitation rules. Each participant controls score sharing. A group
 average requires at least three sharers and follows the release rules below.
 
 An EVS score is computed from EEG, so `evs_update` needs the explicit `PUR-BIOMETRIC` choice (since 2026-11-22). Without it the socket answers `{"type": "error", "code": "privacy_choice_required", "purpose": "PUR-BIOMETRIC", "reason": "<reason>"}` (carrying the `ProcessingGate` denial code: `missing_grant`, `withdrawn`, `expired`, `restricted`, or `objected`), stores and broadcasts nothing, and stays open. Withdrawing the choice clears the account's score and sharing choice in every room it belongs to; membership and display name stay.
+
+A score or a wider sharing choice belongs to the biometric decision in force
+when the server accepted the request. Both the room socket and the REST
+sharing route check that decision again on each write attempt. Withdrawal
+also invalidates a pending first score when the seat was still empty. If
+a newer grant replaces the decision before the write, the server refuses
+the old request with `privacy_choice_required` and reason `choice_changed`.
+Submit a new request only after confirming your current choice. Switching
+to `none` remains available without a grant.
 
 **Who sees a score (since 2026-11-22).** Each participant chooses with the `share` action (or `POST /api/v1/sessions/group/rooms/{room_id}/share`) whom their own score goes to: `none` (the default — nobody else), `aggregate` (only into the group average), `host` (the host) or `room` (every member). Anything but `none` needs the same choice. A score is a number from 0 to 100 (the session EVS scale); anything else answers `{"type": "error", "msg": "evs_score must be a number from 0 to 100"}` and stores nothing. An `evs_update` reaches the sender and whom they share with; the other members get `{"type": "group_update", "group_avg": …}` instead, only when the sender's score counts towards the average, meets a band the room was not told of yet (whoever released it — a read, a share change or a private member's score), and there is an average for them — an update from a participant who shares with nobody reaches nobody else, and nobody is told of each update. The **group average** is taken over the participants who share at all and have a score, exists from **three** of them, and is withheld from a viewer for whom exactly one of those scores is hidden (the viewer could otherwise subtract the scores they see and read that one off). **Since 2026-11-23 it is never exact:** it is released at most once per 30-second tick of the server clock, rounded to 5 points (62.4 → 60, 62.5 → 65), and after any change in who shares or with whom, one whole tick passes before the new set's first band. A band that covered a score no longer shared (its owner left, chose `none` or withdrew the choice) is dropped at once; a band is also withheld while fewer than three share now, or when exactly one sharer is hidden from the viewer either among those sharing now or in the set the band was released over. A read releases a band that is due, so no event is needed. The same rules apply to `status` (each member's roster: a score only where shared, the viewer's own `share`), `session_ended` and the REST room read and `GET …/rooms/{room_id}/evs`. Scores never cross the Redis backplane: other workers receive a score-free signal and read the room themselves.
 

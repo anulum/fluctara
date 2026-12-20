@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import math
 from queue import Queue
@@ -24,7 +25,6 @@ from fluctara.api.v1.privacy import (
     biometric_choice_refusal_reason,
     device_choice_refusal_reason,
 )
-from fluctara.contracts.exg_montage import BrainFlowExgMontage
 from fluctara.ws.auth import (
     authenticate_ws,
     biometric_choice_required_frame,
@@ -34,6 +34,7 @@ from fluctara.ws.auth import (
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+    from fluctara.api.v1.devices import ConnectRequest
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.orchestrator import DeviceOrchestrator
 
@@ -44,6 +45,7 @@ _manager: DeviceOrchestrator | None = None
 
 
 def _lazy_manager() -> DeviceOrchestrator:
+    """Create the shared device manager on first use with biometric consent checks enabled."""
     global _manager
     if _manager is None:
         from fluctara.devices.orchestrator import DeviceOrchestrator
@@ -83,6 +85,7 @@ def forget_ws_device_biometrics(user_id: str, db: Session) -> int:
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
+    """Convert a non-boolean number to a finite float or raise the supplied refusal type."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise refusal_cls(f"{name} must be a finite number")
     try:
@@ -99,6 +102,7 @@ def _handle_sensor_bus_action(
     action: object,
     msg: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], bool] | None:
+    """Return sensor replies without starting a device drain, or None for unrelated actions."""
     if action not in {
         "ingest_frame",
         "configure_sensor_bus",
@@ -236,7 +240,7 @@ def _handle_sensor_bus_action(
 
 
 def _physical_capability(
-    dt: DeviceType, user_id: str, msg: dict[str, Any], capability_service: object | None
+    dt: DeviceType, user_id: str, request: ConnectRequest, capability_service: object | None
 ) -> str | dict[str, Any]:
     """Return the discovered device identifier or a refusal frame before opening hardware."""
     from fluctara.devices.catalog import DEVICE_CATALOG
@@ -254,8 +258,8 @@ def _physical_capability(
         CapabilityUnavailableError,
     )
 
-    discovery_device_id = msg.get("discovery_device_id")
-    if not isinstance(discovery_device_id, str) or not discovery_device_id:
+    discovery_device_id = request.discovery_device_id
+    if not discovery_device_id:
         return {
             "type": "error",
             "msg": "physical devices require a discovered capability descriptor",
@@ -267,7 +271,7 @@ def _physical_capability(
             user_id,
             discovery_device_id,
             dt.value,
-            allow_unqualified_device=bool(msg.get("allow_unqualified_device", False)),
+            allow_unqualified_device=request.allow_unqualified_device,
         )
     except (CapabilityNotFoundError, CapabilityUnavailableError) as exc:
         return {"type": "error", "msg": str(exc)}
@@ -282,6 +286,7 @@ def _connect_device(
     capability_service: object | None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Validate a connection and register ownership only after a successful start."""
+    from fluctara.api.v1.devices import ConnectRequest, _synthetic_configs
     from fluctara.devices.catalog import DeviceType
     from fluctara.devices.errors import (
         DEVICE_CONNECT_UNAVAILABLE,
@@ -289,9 +294,18 @@ def _connect_device(
         DeviceNotIntegratedError,
         LocalHardwareRuntimeRequiredError,
     )
-    from fluctara.devices.neuro.synthetic import SyntheticEEGConfig, SyntheticHRConfig
 
-    raw_type = msg.get("device_type", "")
+    try:
+        request = ConnectRequest.model_validate(msg)
+    except ValidationError as exc:
+        field = exc.errors(include_input=False)[0]["loc"][0]
+        reason = (
+            "Invalid BrainFlow ExG montage"
+            if field == "brainflow_exg_montage"
+            else f"Invalid connection field: {field}"
+        )
+        return [{"type": "error", "msg": reason}], False
+    raw_type = request.device_type
     try:
         dt = DeviceType(raw_type)
     except ValueError:
@@ -299,33 +313,21 @@ def _connect_device(
     synthetic = dt in {DeviceType.SYNTHETIC_EEG, DeviceType.SYNTHETIC_HR}
     capability_device_id = None
     if not synthetic:
-        capability = _physical_capability(dt, user_id, msg, capability_service)
+        capability = _physical_capability(dt, user_id, request, capability_service)
         if isinstance(capability, dict):
             return [capability], False
         capability_device_id = capability
-    eeg_cfg = (
-        SyntheticEEGConfig(frequency_hz=msg["eeg_frequency_hz"])
-        if msg.get("eeg_frequency_hz") is not None
-        else None
-    )
-    hr_cfg = SyntheticHRConfig(bpm=msg["hr_bpm"]) if msg.get("hr_bpm") is not None else None
-    raw_montage = msg.get("brainflow_exg_montage")
-    try:
-        montage = (
-            BrainFlowExgMontage.model_validate(raw_montage) if raw_montage is not None else None
-        )
-    except ValidationError:
-        return [{"type": "error", "msg": "Invalid BrainFlow ExG montage"}], False
+    eeg_cfg, hr_cfg = _synthetic_configs(request)
     try:
         result = mgr.connect(
             device_type=dt,
-            serial_port=msg.get("serial_port"),
-            mac_address=msg.get("mac_address"),
+            serial_port=request.serial_port,
+            mac_address=request.mac_address,
             eeg_config=eeg_cfg,
             hr_config=hr_cfg,
             owner=user_id,
             capability_device_id=capability_device_id,
-            brainflow_exg_montage=montage,
+            brainflow_exg_montage=request.brainflow_exg_montage,
         )
     except BiometricChoiceRequiredError:
         reason = biometric_choice_refusal_reason(user_id) or "missing_grant"
@@ -357,12 +359,16 @@ def _handle_action(
     neither operate on nor stream another's device.
     """
     action = msg.get("action")
+    if not isinstance(action, str):
+        return [{"type": "error", "msg": "action must be a string"}], False
 
     if action == "connect":
         return _connect_device(mgr, user_id, msg, owned_device_ids, capability_service)
 
     if action == "disconnect":
-        device_id = msg.get("device_id", "")
+        device_id = msg.get("device_id")
+        if not isinstance(device_id, str) or not device_id:
+            return [{"type": "error", "msg": "device_id must be a non-empty string"}], False
         try:
             mgr.disconnect(device_id, owner=user_id)
         except KeyError:
@@ -378,6 +384,26 @@ def _handle_action(
         return sensor_handled
 
     return [{"type": "error", "msg": f"Unknown action: {action}"}], False
+
+
+async def _receive_command(ws: WebSocket) -> dict[str, Any] | None:
+    """Decode one text command and report framing errors without ending the stream."""
+    event = await ws.receive()
+    if event["type"] == "websocket.disconnect":
+        raise WebSocketDisconnect(event["code"])
+    text = event.get("text")
+    if text is not None:
+        try:
+            command = json.loads(text)
+        except ValueError, RecursionError:
+            pass
+        else:
+            if isinstance(command, dict):
+                return command
+            await ws.send_json({"type": "error", "msg": "message must be an object"})
+            return None
+    await ws.send_json({"type": "error", "msg": "expected a JSON text message"})
+    return None
 
 
 @router.websocket("/ws/devices")
@@ -407,9 +433,7 @@ async def devices_stream(ws: WebSocket) -> None:
     owned_device_ids: set[str] = set()
 
     async def _drain_queue() -> None:
-        # The manager broadcasts every device's samples to all listeners; a
-        # socket may only receive data from devices its own account owns, so
-        # one user's live EEG/HR stream is never pushed to another.
+        """Forward shared queue samples only while the account owns the device."""
         while True:
             try:
                 data = await asyncio.wait_for(
@@ -425,9 +449,8 @@ async def devices_stream(ws: WebSocket) -> None:
 
     try:
         while True:
-            msg = await ws.receive_json()
-            if not isinstance(msg, dict):
-                await ws.send_json({"type": "error", "msg": "message must be an object"})
+            msg = await _receive_command(ws)
+            if msg is None:
                 continue
             from fluctara.db.engine import get_session
             from fluctara.devices.capability import CapabilityDiscoveryService

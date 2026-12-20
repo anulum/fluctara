@@ -59,6 +59,7 @@ _session_factory: Callable[[], Session] = _default_session_factory
 
 
 def _persisted(db: Session) -> PersistedHealingSessions:
+    """Bind the shared Lazarus engine to the database session for this message."""
     from fluctara.coherencehealing.persistence import PersistedHealingSessions
 
     return PersistedHealingSessions(_get_engine(), db)

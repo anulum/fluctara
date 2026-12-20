@@ -47,6 +47,7 @@ def erase_user_data(user_id: str) -> int:
 
 
 def _get_engine() -> BreathPacer:
+    """Return the process-wide pacer, creating it on the first request."""
     global _engine
     if _engine is None:
         _engine = BreathPacer()

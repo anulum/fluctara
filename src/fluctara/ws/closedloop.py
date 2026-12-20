@@ -74,6 +74,7 @@ def _adjusted_frequency(action: str) -> float | None:
 
 
 def _finite_number(value: object, name: str, refusal_cls: type[ValueError]) -> float:
+    """Convert a non-boolean number to a finite float or raise the supplied refusal type."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise refusal_cls(f"{name} must be a finite number")
     try:
@@ -89,6 +90,7 @@ def _attach_kuramoto_from_msg(
     coord: ClosedLoopCoordinator,
     msg: dict[str, Any],
 ) -> dict[str, Any]:
+    """Parse every binding before committing the compiled bridge and reporting its digest."""
     from fluctara.devices.sensor_projector import (
         ChannelProjectionConfig,
         SensorProjectorRefusalError,
@@ -110,10 +112,7 @@ def _attach_kuramoto_from_msg(
     seed_raw = msg.get("seed", 42)
     if isinstance(seed_raw, bool) or not isinstance(seed_raw, int) or seed_raw < 0:
         raise CompiledKuramotoRefusalError("seed must be a non-negative integer")
-    artifact = KuramotoProtocolCompiler.compile(objective=objective, seed=seed_raw)
-    bridge = CompiledKuramotoBridge(artifact)
-    coord.attach_kuramoto(bridge)
-
+    bindings: list[tuple[str, int, ChannelProjectionConfig]] = []
     raw_bindings = msg.get("channel_bindings", [])
     if not isinstance(raw_bindings, list):
         raise SensorProjectorRefusalError("channel_bindings must be a list")
@@ -151,17 +150,17 @@ def _attach_kuramoto_from_msg(
             if isinstance(raw_obs, bool) or not isinstance(raw_obs, int):
                 raise SensorProjectorRefusalError("kuramoto_obs_idx must be an integer in 0..63")
             obs_idx = raw_obs
-        coord.configure_sensor_channel(
-            stream_id,
-            ch_idx,
-            ChannelProjectionConfig(
-                mode=_parse_mode(raw_mode),
-                center_hz=center_hz,
-                transport_latency_s=lat_s,
-                transport_jitter_s=jit_s,
-                kuramoto_obs_idx=obs_idx,
-            ),
+        config = ChannelProjectionConfig(
+            mode=_parse_mode(raw_mode),
+            center_hz=center_hz,
+            transport_latency_s=lat_s,
+            transport_jitter_s=jit_s,
+            kuramoto_obs_idx=obs_idx,
         )
+        bindings.append((stream_id, ch_idx, config))
+
+    artifact = KuramotoProtocolCompiler.compile(objective=objective, seed=seed_raw)
+    coord.attach_kuramoto(CompiledKuramotoBridge(artifact), bindings=tuple(bindings))
     return {
         "type": "kuramoto_attached",
         "program_sha256": artifact.program_sha256,

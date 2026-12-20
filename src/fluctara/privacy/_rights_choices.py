@@ -91,6 +91,18 @@ class SubjectChoices(RightsDatabase):
             return False
         return None
 
+    def latest_grant_sequence(self, subject_id: str, purpose_id: str) -> int | None:
+        """Identify a decision across retries, including choices recorded at the same time."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT sequence FROM rights_grants WHERE subject_id=? AND purpose_id=?
+                ORDER BY sequence DESC LIMIT 1
+                """,
+                (subject_id, purpose_id),
+            ).fetchone()
+        return int(row["sequence"]) if row is not None else None
+
     def grant_status(
         self,
         subject_id: str,

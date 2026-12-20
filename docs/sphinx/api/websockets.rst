@@ -167,6 +167,12 @@ Actions
      - Returns ``{"type": "sensor_summary", "data": {...}}`` with active
        streams, Tier 1/2 states and Tier-3 ``PLV``/``wPLI`` pairs.
 
+The server checks every ``channel_bindings`` entry before applying ``attach_kuramoto``.
+If any entry is invalid, it returns an error and keeps the previous bridge and
+all channel settings. You can correct the request on the same socket. On success,
+other connections sharing the coordinator see the bridge and the supplied bindings
+together. Channels omitted from the request keep their settings.
+
 The values of own-loop ``ingest`` ``data`` and every ``frame`` are heart or
 brain readings, so they need the explicit ``PUR-BIOMETRIC`` choice (since
 2026-11-22). Without it the socket answers the ``privacy_choice_required``
@@ -180,6 +186,12 @@ Controls device connections (EEG headbands, HR monitors) and streams
 real-time data via the ``DeviceOrchestrator``. Once a device is connected,
 the server pushes ``eeg_data`` frames continuously as they arrive from
 the device adapter.
+
+Send one JSON object per text frame. Use a string ``action`` and a non-empty string
+``device_id`` for ``disconnect``. Binary frames, malformed JSON and invalid command
+fields produce an error reply. The connection stays open and existing devices keep
+streaming. The ``connect`` action uses the same input checks as the REST device
+endpoint, including a JSON boolean for ``allow_unqualified_device``.
 
 Actions
 ~~~~~~~
@@ -769,6 +781,15 @@ An EVS score is computed from EEG, so ``evs_update`` needs the explicit
 ``privacy_choice_required`` error frame, stores and broadcasts nothing, and
 stays open. Withdrawing the choice clears the account's score and sharing
 choice in every room it belongs to; membership and display name stay.
+
+A score or a wider sharing choice belongs to the biometric decision in force
+when the server accepted the request. Both the room socket and the REST
+sharing route check that decision again on each write attempt. Withdrawal
+also invalidates a pending first score when the seat was still empty. If
+a newer grant replaces the decision before the write, the server refuses
+the old request with ``privacy_choice_required`` and reason ``choice_changed``.
+Submit a new request only after confirming your current choice. Switching
+to ``none`` remains available without a grant.
 
 **Who sees a score (since 2026-11-22).** Each participant chooses with the
 ``share`` action (or ``POST /api/v1/sessions/group/rooms/{room_id}/share``)

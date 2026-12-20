@@ -2,6 +2,7 @@
   "schema": "fluctara.ci-command-parity.v1",
   "ci_only": {
     "bash tools/compare_release_builds.sh inputs release": "Requires two independent source builds and both pairs of native architecture artifacts from hosted release jobs.",
+    "bash tools/qualification/fuzz/run.sh": "The scheduled or manually dispatched Defensive Testing job uses a pinned nightly Rust toolchain and an isolated AddressSanitizer build. The runner retains failing synthetic decoder inputs for replay.",
     "bash tools/run_release_packaging.sh source $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and installs release candidates with the separately hash-locked packaging tools and replays the packaged Alembic migrations.",
     "bash tools/run_release_packaging.sh native $(command -v python) $RUNNER_TEMP/release-packaging": "Builds and audits the release wheel ABI matrix on the matching Ubuntu 24.04 architecture and verifies each installed wheel against the glibc 2.39 ABI.",
     "bash tools/run_rust_validation.sh $RUST_VALIDATION_MODE $RUNNER_TEMP/fluctara-rust-validation": "Runs scheduled interpreter, sanitizer and feature-combination checks in their pinned toolchain environments.",
@@ -17,7 +18,8 @@
     "fluctara-rs: cargo mutants --in-place --cargo-arg=--locked --package fluctara-closedloop --file crates/fluctara-closedloop/src/safety_supervisor/mod.rs --output safety-mutants --timeout 60": "Repeatedly builds and tests the scoped Rust physiological safety supervisor mutants in the disposable qualification checkout.",
     "fluctara-rs: python ../tools/check_rust_semver.py --baseline-rev $API_BASE": "Compares every default-feature Rust library crate API, each named explicitly, against the CI event's Git base and fails unless every compared crate was checked; it uses the separately pinned semver binary in a public runner.",
     "griffe check --no-inspection --no-color --search src --base-ref HEAD --against $API_BASE fluctara": "Checks source snapshots at the CI event's Git base and the exact checked-out commit with the separately locked Griffe tool.",
-    "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py": "Uses the separately locked Interrogate tool for the two WebSocket modules with full docstring coverage.",
+    "interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware": "Uses the separately locked Interrogate tool for full docstring coverage of the middleware package.",
+    "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws": "Uses the separately locked Interrogate tool for full docstring coverage of the WebSocket package.",
     "interrogate -v --config pyproject.toml src/fluctara": "Uses the separately locked Interrogate tool to enforce the measured package docstring floor.",
     "src: lint-imports ../pyproject.toml --no-cache": "Uses the separately locked Import Linter graph builder against the source package rather than the checkout import shim.",
     "fluctara-rs: cargo mutants --in-place --cargo-arg=--locked --package fluctara-types --file crates/fluctara-types/src/config.rs --timeout 40": "Repeatedly builds and tests the scoped Rust configuration mutants in the disposable qualification checkout.",

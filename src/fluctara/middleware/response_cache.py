@@ -183,6 +183,12 @@ class ResponseCacheMiddleware:
         passthrough = False
 
         async def caching_send(message: Message) -> None:
+            """Hold eligible headers until the first body frame determines cacheability.
+
+            Stream multi-frame and oversized bodies through immediately. For a
+            single bounded body, compute its ETag and send an empty 304 when
+            the client already has that representation.
+            """
             nonlocal start_message, passthrough
 
             msg_type = message["type"]

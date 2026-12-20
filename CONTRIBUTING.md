@@ -430,7 +430,8 @@ griffe check --no-inspection --no-color --search src --base-ref HEAD --against "
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
 python tools/check_complexity.py
 interrogate --config pyproject.toml src/fluctara
-interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
+interrogate --config pyproject.toml --fail-under 100 src/fluctara/middleware
+interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws
 ```
 
 CI pins Cargo SemVer Checks to 0.52.0. Its `--workspace` option skips every
@@ -449,8 +450,8 @@ functions above ten or existing functions above their recorded scores. Use
 lower recorded limits as functions improve.
 
 Interrogate counts private and public definitions across the production
-Python package. The measured package floor is 15,596 of 17,527 definitions
-(89.736186%). The two WebSocket modules have a 100% gate. The native
+Python package. The package floor (89.736186%) rises after verified main runs.
+Both the middleware and WebSocket packages must stay at 100%. The native
 documentation audit also tracks the absolute public docstring debt.
 
 ## Dependency and unused-code reports

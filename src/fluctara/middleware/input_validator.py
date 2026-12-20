@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
@@ -58,7 +58,8 @@ async def _read_body_within(request: Request, limit: int) -> bytes | None:
     A chunked body declares no length, so reading it whole before checking would let
     one request hold an unbounded amount of memory. The body that fits is kept on the
     request exactly as ``Request.body()`` keeps it, so the endpoint receives it
-    unchanged.
+    unchanged. If the peer disconnects, the stream propagates ClientDisconnect
+    before any partial body can enter the request cache.
 
     Parameters
     ----------
@@ -85,6 +86,7 @@ async def _read_body_within(request: Request, limit: int) -> bytes | None:
 
 
 def _contains_suspicious(text: str) -> str | None:
+    """Return the first rejection reason from the native or Python scanner, or None."""
     if _HAS_RUST:
         result: str | None = _rust_suspicious(text)
         return result
@@ -125,7 +127,9 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
         Returns
         -------
         Response
-            Fixed input refusal or the unchanged downstream response.
+            Fixed input refusal or the unchanged downstream response. A peer
+            disconnect during the bounded read ends processing with internal
+            status 499, without forwarding any prefix to the route.
         """
         has_body_headers = (
             "content-length" in request.headers or "transfer-encoding" in request.headers
@@ -155,7 +159,10 @@ class InputValidatorMiddleware(BaseHTTPMiddleware):
                     )
 
             if streamed_limit is None:
-                body = await _read_body_within(request, self._max_body_bytes)
+                try:
+                    body = await _read_body_within(request, self._max_body_bytes)
+                except ClientDisconnect:
+                    return Response(status_code=499)
                 if body is None:
                     return JSONResponse(
                         {"detail": "Request body too large"},

@@ -548,6 +548,20 @@ class TestPhysicalConnectThroughDescriptor:
 
                 # Grant PUR-DEVICE and verify unknown descriptor refusal + valid connect.
                 self._grant_devices(client, _ALICE)
+                # A text flag must never open a discovered device, even with consent.
+                ws.send_json(
+                    {
+                        "action": "connect",
+                        "device_type": "muse_2",
+                        "discovery_device_id": "device_alpha",
+                        "allow_unqualified_device": "false",
+                    }
+                )
+                assert ws.receive_json() == {
+                    "type": "error",
+                    "msg": "Invalid connection field: allow_unqualified_device",
+                }
+                assert adapters == []
                 ws.send_json(
                     {
                         "action": "connect",

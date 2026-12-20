@@ -76,6 +76,7 @@ class CapabilityPolicyMiddleware:
             return
 
         async def annotated_send(message: Message) -> None:
+            """Add the rollout version and capability ID to the response headers only."""
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["X-Capability-Policy"] = rollout.policy_version

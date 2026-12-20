@@ -40,6 +40,9 @@ The table follows incoming HTTP request order, outermost first. When enabled, tr
        anonymous network.
    * - ``InputValidatorMiddleware``
      - Enforces body-size limits and validates inspected request bodies.
+       If the client disconnects during the read, the server records status
+       499 and discards the partial body before routing. The Studio ZIP
+       importer handles its own streamed reads with the same status.
    * - ``SecurityHeadersMiddleware``
      - Adds the configured security headers to downstream responses and
        preserves an explicit route referrer policy.

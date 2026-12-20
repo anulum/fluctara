@@ -412,6 +412,69 @@ def test_result_storage_overflow_releases_without_audio(
         assert db.execute("SELECT COUNT(*) FROM resource_result_chunks").fetchone() == (0,)
 
 
+@pytest.mark.parametrize("shortfall", [1, 0])
+def test_audio_publication_at_encrypted_byte_limit(
+    initial_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shortfall: int
+) -> None:
+    """Include prior ciphertext, every chunk and the receipt when charging a second render."""
+    path = tmp_path / "billing.db"
+    route = "/api/v1/audio/binaural"
+    body = {"duration_s": 2.0, "sample_rate": 48000}
+    with initial_client as client:
+        first = client.post(route, json=body)
+        assert first.status_code == 200, first.text
+
+    # Equal PCM lengths and fixed-width operation IDs give equal sealed sizes.
+    # Measure the actual envelopes so no cipher overhead is hard-coded.
+    with closing(sqlite3.connect(path)) as db:
+        receipt, chunks = _retained_audio(db)
+    assert len(receipt) == 1 and len(chunks) > 1
+    size = sum(map(len, receipt + chunks))
+    monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", str(2 * size - shortfall))
+    headers = {"Idempotency-Key": "second-binaural"}
+    with TestClient(create_app()) as restarted:
+        restarted.headers.update(client.headers)
+        second = restarted.post(route, json=body, headers=headers)
+        retry = restarted.post(route, json=body, headers=headers)
+        assert retry.headers["x-fluctara-operation-id"] == second.headers["x-fluctara-operation-id"]
+        assert second.headers["x-fluctara-operation-id"] != first.headers["x-fluctara-operation-id"]
+        if shortfall:
+            assert (second.status_code, retry.status_code) == (503, 409)
+            assert (
+                second.json()
+                == retry.json()
+                == {"detail": "Audio result storage capacity is exhausted"}
+            )
+            assert second.headers["x-fluctara-operation-state"] == "released"
+        else:
+            assert (second.status_code, retry.status_code) == (200, 200)
+            assert retry.content == second.content
+            assert len(second.content) == len(first.content)
+        original = restarted.post(route, json=body)
+        assert original.status_code == 200 and original.content == first.content
+        usage = restarted.get("/api/v1/audio/usage").json()
+        assert (usage["completed"], usage["running"], usage["remaining"]) == (
+            2 - shortfall,
+            0,
+            98 + shortfall,
+        )
+
+    with closing(sqlite3.connect(path)) as db:
+        after_receipts, after_chunks = _retained_audio(db)
+    if shortfall:
+        assert (after_receipts, after_chunks) == (receipt, chunks)
+    else:
+        assert len(after_receipts) == 2 and len(after_chunks) == 2 * len(chunks)
+        assert sum(map(len, after_receipts + after_chunks)) == 2 * size
+
+
+def _retained_audio(db: sqlite3.Connection) -> tuple[list[bytes], list[bytes]]:
+    """Snapshot the sealed HTTP results in insertion order without decrypting them."""
+    receipts = db.execute("SELECT CAST(receipt AS BLOB) FROM resource_results ORDER BY rowid")
+    chunks = db.execute("SELECT CAST(payload AS BLOB) FROM resource_result_chunks ORDER BY rowid")
+    return [row[0] for row in receipts], [row[0] for row in chunks]
+
+
 def test_lowered_storage_budget_preserves_http_replay_and_refuses_new_work(
     initial_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

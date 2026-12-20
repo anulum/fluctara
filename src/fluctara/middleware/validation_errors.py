@@ -106,6 +106,7 @@ class _JsonObject:
     __slots__ = ("pairs",)
 
     def __init__(self, pairs: list[tuple[str, Any]]) -> None:
+        """Retain input order and duplicate keys so validation sees every value."""
         self.pairs = pairs
 
 
@@ -451,6 +452,7 @@ class JsonUnicodeBoundaryMiddleware:
             if message["type"] == "http.disconnect":
 
                 async def disconnected_receive() -> Message:
+                    """Keep returning disconnect without replaying partial JSON."""
                     return {"type": "http.disconnect"}
 
                 await self.app(scope, disconnected_receive, send)
@@ -480,6 +482,7 @@ class JsonUnicodeBoundaryMiddleware:
         replayed = False
 
         async def replay_receive() -> Message:
+            """Replay the checked body once, then resume live disconnect detection."""
             nonlocal replayed
             if not replayed:
                 replayed = True

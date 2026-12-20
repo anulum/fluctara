@@ -26,6 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from fluctara.api.v1.audio_accounting import assert_expected_account, audio_owner
 from fluctara.api.v1.audio_resources import private_response
@@ -253,6 +254,38 @@ def export_experience(
     return _run(deliver)
 
 
+def _upload_length(request: Request) -> int | None:
+    """Validate the ZIP headers before allocating temporary storage.
+
+    Parameters
+    ----------
+    request : Request
+        Incoming experience import.
+
+    Returns
+    -------
+    int | None
+        Declared byte count, or None for an upload without a length header.
+
+    Raises
+    ------
+    HTTPException
+        The media type, length syntax or whole-file size is invalid.
+    """
+    if request.headers.get("content-type", "").split(";", 1)[0] != "application/zip":
+        raise HTTPException(415, "Experience import requires an application/zip file")
+    declared = request.headers.get("content-length")
+    if declared is None:
+        return None
+    try:
+        length = int(declared)
+    except ValueError:
+        raise HTTPException(422, "Experience file length is invalid") from None
+    if length < 1 or length > MAX_EXPERIENCE_BYTES:
+        raise HTTPException(413, "Experience file exceeds its whole-file bound")
+    return length
+
+
 @router.post("/import", response_model=StudioRevision, status_code=201)
 async def import_experience(
     request: Request,
@@ -270,18 +303,10 @@ async def import_experience(
     The expected-account guard (``X-Fluctara-Account-ID``) is applied only after the
     whole upload has been read. Refusing earlier would close the connection with upload
     bytes unread, and a proxy still sending them would turn the authored 409 into a
-    connection reset.
+    connection reset. A disconnect during upload ends the read with internal
+    status 499 and releases the spool before any project is saved.
     """
-    if request.headers.get("content-type", "").split(";", 1)[0] != "application/zip":
-        raise HTTPException(415, "Experience import requires an application/zip file")
-    length: int | None = None
-    if request.headers.get("content-length") is not None:
-        try:
-            length = int(request.headers["content-length"])
-        except ValueError:
-            raise HTTPException(422, "Experience file length is invalid") from None
-        if length < 1 or length > MAX_EXPERIENCE_BYTES:
-            raise HTTPException(413, "Experience file exceeds its whole-file bound")
+    length = _upload_length(request)
     stores = _run(lambda: _stores(request, owner))
     runtime = _run(lambda: _runtime(stores))
     _run(runtime.prepare_storage)
@@ -294,12 +319,17 @@ async def import_experience(
 
             try:
                 async with asyncio.timeout(runtime.job_seconds):
-                    async for data in request.stream():
-                        size += len(data)
-                        if size > MAX_EXPERIENCE_BYTES:
-                            raise HTTPException(413, "Experience file exceeds its whole-file bound")
-                        await run_in_threadpool(_run, partial(source.write, data))
-                        digest.update(data)
+                    try:
+                        async for data in request.stream():
+                            size += len(data)
+                            if size > MAX_EXPERIENCE_BYTES:
+                                raise HTTPException(
+                                    413, "Experience file exceeds its whole-file bound"
+                                )
+                            await run_in_threadpool(_run, partial(source.write, data))
+                            digest.update(data)
+                    except ClientDisconnect:
+                        raise HTTPException(499, "Upload interrupted") from None
                     if length is not None and size != length:
                         raise HTTPException(422, "Experience file differs from its declared length")
                     assert_expected_account(request, owner)

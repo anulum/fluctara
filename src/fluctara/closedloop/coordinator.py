@@ -39,6 +39,7 @@ from fluctara.devices.sensor_projector import (
     ChannelProjectionConfig,
     KuramotoObsTuple,
     SensorBusRouter,
+    SensorProjectorBridge,
 )
 from fluctara.protocols.breath_pacer import extend_rr_window, valid_rr_chunk, window_coherence
 
@@ -476,10 +477,33 @@ class ClosedLoopCoordinator:
             self._sensor_bus = SensorBusRouter()
         return self._sensor_bus
 
-    def attach_kuramoto(self, bridge: CompiledKuramotoBridge | None) -> None:
-        """Attach or detach a compiled Kuramoto bridge receiving Tier-1 sensor observations."""
+    def attach_kuramoto(
+        self,
+        bridge: CompiledKuramotoBridge | None,
+        *,
+        bindings: tuple[tuple[str, int, ChannelProjectionConfig], ...] = (),
+    ) -> None:
+        """Apply a complete binding batch and switch the bridge under one coordinator lock.
+
+        Parameters
+        ----------
+        bridge : CompiledKuramotoBridge | None
+            Receiver for Tier-1 sensor observations, or None to detach it.
+        bindings : tuple[tuple[str, int, ChannelProjectionConfig], ...]
+            Ordered stream, channel and projection settings. Unmentioned channels retain
+            their settings and live estimator histories.
+        """
+        if bindings:
+            # Both projectors validate each key and configuration before insertion.
+            # Exercise that same backend away from the live estimators first.
+            staging = SensorProjectorBridge()
+            for stream_id, index, config in bindings:
+                staging.configure_channel(stream_id, index, config)
         with self._lock:
-            self._bus().attach_kuramoto(bridge)
+            bus = self._bus()
+            for stream_id, index, config in bindings:
+                bus.configure_channel(stream_id, index, config)
+            bus.attach_kuramoto(bridge)
         self._publish_mirror_snapshot()
 
     def configure_sensor_channel(

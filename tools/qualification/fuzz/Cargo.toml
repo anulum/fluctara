@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — isolated compiled program decoder qualification
+[workspace]
+
+[package]
+name = "fluctara-decoder-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+fluctara-physics = { path = "../../../fluctara-rs/crates/fluctara-physics" }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "compiled_decoder"
+path = "src/main.rs"
+test = false
+bench = false
+doc = false

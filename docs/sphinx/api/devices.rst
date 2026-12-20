@@ -226,6 +226,12 @@ REST Endpoints
 Request Models
 ^^^^^^^^^^^^^^
 
+REST and WebSocket clients must send ``allow_unqualified_device`` as a JSON boolean
+when supplied. Both transports reject strings and numeric substitutes. Synthetic
+``hr_bpm`` and ``eeg_frequency_hz`` accept positive finite JSON numbers. Omit them or
+send ``null`` to use the defaults. Invalid fields return HTTP 422 or a socket error
+before a driver starts.
+
 **ConnectRequest:**
 
 .. code-block:: json

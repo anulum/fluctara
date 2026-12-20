@@ -84,6 +84,7 @@ DEVICE_CHOICE_REQUIRED: dict[str, str] = device_choice_required_frame()
 
 
 def _ws_secret() -> str:
+    """Read the same signing secret used to authenticate HTTP tokens."""
     return get_auth_secret()
 
 

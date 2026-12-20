@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -665,8 +666,18 @@ class GroupRoomManager(PersistentEngineMixin):
         posted = self.post_evs(room_id, user_id, evs_score)
         return posted.average if posted is not None else None
 
-    def post_evs(self, room_id: str, user_id: str, evs_score: float) -> ScoreAnnounced | None:
+    def post_evs(
+        self,
+        room_id: str,
+        user_id: str,
+        evs_score: float,
+        *,
+        verify_choice: Callable[[], None] | None = None,
+    ) -> ScoreAnnounced | None:
         """Store a seated participant's score and run the release step.
+
+        Network callers supply ``verify_choice`` to recheck the admitted decision
+        against every room version before writing, including contention retries.
 
         ``None`` when ``user_id`` is not seated; otherwise whether the room should now be
         told of the average band and of the synchrony band: ``True`` when the participant
@@ -686,6 +697,8 @@ class GroupRoomManager(PersistentEngineMixin):
             nonlocal announced
             for p in data["participants"]:
                 if p["user_id"] == user_id:
+                    if verify_choice is not None:
+                        verify_choice()
                     p["evs_score"] = evs_score
                     if p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value:
                         ring = [
@@ -707,28 +720,35 @@ class GroupRoomManager(PersistentEngineMixin):
     def forget_evs(self, user_id: str) -> int:
         """Clear ``user_id``'s EVS score and sharing choice in every room; returns how many changed.
 
-        The score is scored from EEG and may be shared with other members, so all rooms are
+        The score is derived from EEG and may be shared with other members, so all rooms are
         scanned, not only those the account hosts. The choice returns to ``none``; membership
         and names stay. A released average band that covered the score is dropped with it.
+        Even an empty seat advances the room version so a concurrent first score has
+        to retry its consent check. The count includes only actual removals.
         """
         cleared = 0
         tick = average_tick(server_now())
 
+        changed = False
+
         def _clear(data: dict[str, Any]) -> dict[str, Any] | None:
-            """Revoke score sharing and withdraw any dependent releases."""
+            """Advance the version even for an empty seat to fence a first score in flight."""
+            nonlocal changed
             for p in data["participants"]:
+                if p["user_id"] != user_id:
+                    continue
                 shared = p.get("share", ShareScope.NONE.value) != ShareScope.NONE.value
-                held = p["evs_score"] is not None or shared or bool(p.get("evs_ring"))
-                if p["user_id"] == user_id and held:
+                changed = p["evs_score"] is not None or shared or bool(p.get("evs_ring"))
+                if changed:
                     p["evs_score"] = None
                     p["share"] = ShareScope.NONE.value
                     p["evs_ring"] = []
                     advance_release(data, tick)
-                    return data
+                return data
             return None
 
         for room in self._list_entities("room", limit=None):
-            if self._mutate("room", room["room_id"], _clear) is not None:
+            if self._mutate("room", room["room_id"], _clear) is not None and changed:
                 cleared += 1
         return cleared
 
@@ -885,9 +905,17 @@ class GroupRoomManager(PersistentEngineMixin):
         room = self.refresh_room(room_id)
         return room.shared_average_for(viewer) if room is not None else None
 
-    def set_share(self, room_id: str, user_id: str, share: str) -> bool:
+    def set_share(
+        self,
+        room_id: str,
+        user_id: str,
+        share: str,
+        *,
+        verify_choice: Callable[[], None] | None = None,
+    ) -> bool:
         """Set the participant's :class:`ShareScope`; ``False`` when they are not in the room.
 
+        Network callers supply ``verify_choice`` for non-private scopes on every write attempt.
         Choosing ``none`` also clears the participant's synchrony ring, so a later share
         starts from fresh scores. Raises ``ValueError`` for a scope outside :data:`SHARE_SCOPES`.
         """
@@ -900,6 +928,8 @@ class GroupRoomManager(PersistentEngineMixin):
             """Update the score scope and clear samples on withdrawal."""
             for p in data["participants"]:
                 if p["user_id"] == user_id:
+                    if verify_choice is not None:
+                        verify_choice()
                     p["share"] = share
                     if share == ShareScope.NONE.value:
                         p["evs_ring"] = []

@@ -409,6 +409,7 @@ def make_lifespan(url: str) -> Any:
 
     @asynccontextmanager
     async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Expose a started backplane until shutdown and stop it even after a degraded start."""
         global _active
         backplane = WsBackplane(url)
         if await backplane.start():

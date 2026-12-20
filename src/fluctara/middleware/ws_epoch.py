@@ -59,6 +59,12 @@ class WebSocketEpochGuard:
         closed = False
 
         async def close_reason() -> int | None:
+            """Check expiry on both sides of the account epoch lookup.
+
+            Expiry takes precedence if the token lapses while the lookup is
+            running. Without both an account and a recorded epoch, only the
+            expiry check applies.
+            """
             state: dict[str, Any] = scope.get("state", {})
             if _is_expired(state):
                 return _TOKEN_EXPIRED
@@ -74,12 +80,14 @@ class WebSocketEpochGuard:
             return None
 
         async def close_socket(code: int) -> None:
+            """Mark the socket closed before awaiting I/O to prevent duplicate closes."""
             nonlocal closed
             if not closed:
                 closed = True
                 await send({"type": "websocket.close", "code": code})
 
         async def guarded_receive() -> Message:
+            """Replace a refused incoming data frame with a disconnect carrying the close code."""
             message = await receive()
             if message["type"] == "websocket.receive":
                 code = await close_reason()
@@ -89,6 +97,7 @@ class WebSocketEpochGuard:
             return message
 
         async def guarded_send(message: Message) -> None:
+            """Check outgoing data before delivery and raise WebSocketDisconnect on refusal."""
             if message["type"] == "websocket.send":
                 code = await close_reason()
                 if code is not None:
