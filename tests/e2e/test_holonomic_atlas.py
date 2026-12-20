@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Human Holonomic Atlas browser checks
+"""Verify public navigation, study bounds, and numerical behaviour."""
+
+from __future__ import annotations
+
+import cmath
+from typing import TYPE_CHECKING
+
+from tests.e2e.test_public_site_layout import public_page as public_page
+from tests.e2e.test_public_site_layout import public_site_url as public_site_url
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+
+def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
+    """Keep animal measurements separate from the real human conductivity fit."""
+    page = public_page
+    page.goto(public_site_url + "/")
+    page.locator("#human-holonomic-atlas a").click()
+    assert page.url == public_site_url + "/human-holonomic-atlas/"
+    assert page.locator("#mtValues tr").count() == 5
+    for exponent in (2, 4, 6):
+        page.locator("#hzHuman").fill(str(exponent))
+        for i, (dc, limit, tau, alpha) in enumerate(
+            [(0.107, 0.711, 0.901, 0.198), (0.513, 0.808, 3.099, 0.318), (0.194, 0.209, 38.367, 0)]
+        ):
+            z = 2j * cmath.pi * 10**exponent * tau * 1e-6
+            expected = (limit + (dc - limit) / (1 + z ** (1 - alpha))).real
+            value = page.locator("#humanResults strong").nth(i).inner_text()
+            assert abs(float(value.split()[0]) - expected) <= 0.000051
+    muscle = page.locator("#muscleMap")
+    page.wait_for_function("document.querySelector('#sliceInfo').textContent.includes('2050')")
+    probe = page.locator("#voxel")
+    assert "Right flexor digitorum profundus" in probe.inner_text()
+    assert "uZ²" in probe.inner_text()
+    before = muscle.evaluate("el => el.toDataURL()")
+    page.locator("#orientation").select_option(index=1)
+    assert muscle.evaluate("el => el.toDataURL()") != before
+    assert "uZ²" not in probe.inner_text()
+    muscle.press("ArrowRight")
+    assert "grid 40, 39" in probe.inner_text()
+    page.locator("#armSide").select_option(index=1)
+    assert "Left forearm" in page.locator("#sliceInfo").inner_text()
+    for index, z in enumerate((1870, 1960, 2050, 2140, 2230)):
+        page.locator("#armLevel").select_option(index=index)
+        assert f"Z index {z}" in page.locator("#sliceInfo").inner_text()
+    muscle.click(position={"x": 5, "y": 5})
+    assert "no estimate" in probe.inner_text()
+    page.locator("#mtProperty").select_option(index=1)
+    page.locator("#mtTissue").select_option(index=1)
+    assert page.locator("#mtMeasured").inner_text() == "0.91 S/m"
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.goto(public_site_url + "/sensory/")
+    page.get_by_role("link", name="Human Holonomic Atlas").click()
+    assert page.locator("#hzHuman").is_visible()
+
+
+def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
+    """Exercise the shipped section viewer with both source geometries and narrow reflow."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Whole-body sections").click()
+    page.wait_for_function("document.querySelector('#wi').textContent.includes('/ 112')")
+    page.locator("#wo").select_option("ovaries")
+    assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
+    section = page.locator("#wx")
+    before = section.evaluate("el => el.toDataURL()")
+    page.locator("#wfit").click()
+    assert section.evaluate("el => el.toDataURL()") != before
+    page.locator("#ws").select_option("male")
+    assert page.locator("#wo").input_value() == "heart"
+    assert page.locator("#wo option[value=ovaries]").count() == 0
+    assert "/ 123" in page.locator("#wi").inner_text()
+    page.locator("#wo").select_option("prostate")
+    assert page.locator("#wstatus").inner_text() == "Selected · Prostate"
+    fixed = section.evaluate("el => el.toDataURL()")
+    page.locator("#wr").fill("90")
+    assert section.evaluate("el => el.toDataURL()") == fixed
+    page.locator("#wl").press("End")
+    assert page.locator("#wnext").is_disabled()
+    page.locator("#wl").press("Home")
+    assert page.locator("#wprev").is_disabled()
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Forearm and tissue studies").click()
+    assert page.locator("#hzHuman").is_visible()
+
+
+def test_atlas_context(public_page: Page, public_site_url: str) -> None:
+    """Keep unavailable combinations empty and isolate local comparisons by site."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.get_by_role("link", name="Hydration and temperature").click()
+    assert page.locator("#bath").is_hidden()
+    page.locator("#specimenKind").select_option(index=1)
+    page.locator("#signalKind").select_option(index=2)
+    page.locator("#bath").select_option("12")
+    assert page.locator("#fitValue").inner_text() == "No published fit"
+    assert not page.locator("#fitPlot polyline").count()
+    page.locator("#bath").select_option("42")
+    assert page.locator("#elapsed").get_attribute("max") == "6"
+    assert "outside the fit window" in page.locator("#fitNote").inner_text()
+    page.locator("#personal").click()
+    visits = page.locator("#visits")
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,10")
+    summary = page.locator("#localSummary")
+    assert "Median 2 µS · change +8 µS" in summary.inner_text()
+    assert "outside prior range" in summary.inner_text()
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,NaN")
+    assert summary.inner_text().startswith("Check row 4")
+    assert "Median" not in summary.inner_text()
+    page.locator("#demoVisits").click()
+    page.locator("#kinetics").click()
+    assert visits.input_value() == ""
+    page.set_viewport_size({"width": 360, "height": 800})
+    for panel in ("kinetics", "dielectric", "personal"):
+        page.locator("#" + panel).click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_atlas_motion(public_page: Page, public_site_url: str) -> None:
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Motion across phases").click()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    assert page.locator("#moPlot g").count() == 40
+    page.select_option("#moPhase", "30")
+    rigid = page.locator("#moStats tr").nth(2).locator("td")
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    page.get_by_text("Compare a local series").click()
+    points = [[i, i % 3, i % 5] for i in range(20)]
+    series = {
+        "unit": "mm",
+        "frame": "common-xyz",
+        "reference": "00",
+        "phases": {"00": points, "10": [[x + 3, y + 4, z] for x, y, z in points]},
+    }
+
+    def upload() -> None:
+        page.set_input_files(
+            "#moFile",
+            {
+                "name": "test.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(series).encode(),
+            },
+        )
+
+    upload()
+    page.get_by_text("Local series", exact=False).filter(has_text="20 points").wait_for()
+    assert page.locator("#moStats tr").first.locator("td").all_text_contents() == ["5.000"] * 4
+    assert rigid.all_text_contents() == ["0.000"] * 4
+    series["unit"] = "cm"
+    upload()
+    page.get_by_text("Invalid series", exact=False).wait_for()
+    assert "Synthetic example" in page.inner_text("#moSource")
+    page.click("#moClear")
+    assert not page.inner_text("#moError")
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

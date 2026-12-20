@@ -740,7 +740,8 @@ def _render_header_and_controls(crumbs: str) -> str:
         "Where Fluctara senses the body, acts on it, and closes a loop.</h1></div>",
         '<p class="sensory-lede">Generated live from <code>fluctara.devices.catalog</code>. '
         "Choose a clinical figure, inspect 19 anatomical sites, explore EEG 10–20 montages, "
-        "and trace all five closed-loop pathways.</p>",
+        "and trace all five closed-loop pathways. "
+        '<a href="/human-holonomic-atlas/">Human Holonomic Atlas</a></p>',
         '<div class="honesty-strip">'
         "<span><b>Status:</b></span>"
         '<span><i class="glyph glyph-measure" aria-hidden="true">✓</i> '

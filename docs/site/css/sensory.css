@@ -3624,7 +3624,7 @@
   overflow: hidden;
 }
 
-.sensory-volume > div:not(.volume-scene) {
+.sensory-volume > div:not(.volume-scene):not([hidden]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -3677,3 +3677,37 @@
   display: none;
 }
 .volume-error { color: var(--state-refused); }
+
+.sensory-volume [hidden] { display: none; }
+.sensory-volume button[aria-pressed="true"] {
+  background: #184548;
+  border-color: #6cddd0;
+  color: #e3fffa;
+}
+.thorax-layers { padding: 0 12px 10px; }
+.thorax-layers summary { padding: 6px; color: #9df4ed; cursor: pointer; }
+.thorax-layers > div {
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
+  margin: 5px 0;
+}
+.thorax-layers label { min-height: 36px; }
+.thorax-layers label input[type="checkbox"] { flex: none; width: 16px; height: 16px; }
+.thorax-layers > label { flex-wrap: wrap; }
+.thorax-credit a { color: #9df4ed; text-decoration: underline; }
+
+.sensory-volume .atlas-depth {
+  color: #faffaf;
+  overflow-wrap: anywhere;
+  padding: 6px 14px 10px;
+}
+.sensory-volume:has(.atlas-depth:not([hidden])) .volume-scene canvas:last-child {
+  cursor: crosshair;
+}
+
+.sensory-volume select.atlas-isolate {
+  width: calc(100% - 24px);
+  margin: 0 12px 10px;
+}

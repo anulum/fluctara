@@ -1,0 +1,431 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Same-subject registration checks
+"""Exercise the local OBJ exporter, including failed registration and overwrite."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from scripts.register_sensory_scan import main
+
+
+def test_register_landmarks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recover rotation and translation. Reject unverified or reflected frames."""
+    skin = tmp_path / "skin.obj"
+    organ = tmp_path / "heart.obj"
+    pairs = tmp_path / "pairs.json"
+    out = tmp_path / "result.obj"
+    skin.write_text("v -100 -200 -100\nv 100 200 -100\nv 0 200 100\nf 1 2 3\n")
+    organ.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--regional",
+            "--organ",
+            "Heart=" + str(organ),
+            "--pairs",
+            str(pairs),
+            "--tolerance-mm",
+            "0.01",
+        ],
+    )
+    fit = [
+        [[0, 0, 0], [1, 2, 3]],
+        [[1, 0, 0], [1, 3, 3]],
+        [[0, 1, 0], [0, 2, 3]],
+        [[0, 0, 1], [1, 2, 4]],
+    ]
+    check = [[[2, 2, 2], [-1, 4, 5]]]
+    for rows, validation in [
+        (fit, []),
+        (fit, fit[:1]),
+        (fit, [[[2, 2, 2], [-1, 4, 6]]]),
+        (fit[:3] + [[[1, 1, 0], [0, 3, 3]]], check),
+        (fit[:3] + [[[0, 0, 1], [1, 2, 2]]], check),
+    ]:
+        pairs.write_text(json.dumps(dict(fit=rows, check=validation)))
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+    pairs.write_text(json.dumps(dict(fit=fit, check=check)))
+    main()
+    lines = out.read_text().splitlines()
+    assert lines[0] == "o FLUCTARA-Region"
+    assert lines[5] == "o FLUCTARA-Heart"
+    assert lines[6] == "v 1.00000 2.00000 3.00000"
+    assert lines[-1] == "f 4 5 6"
+    with pytest.raises(FileExistsError):
+        main()
+
+
+def test_nifti_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify reflected anisotropic voxels, independent grids and fail-closed input."""
+    import numpy as np
+
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("skimage.measure")
+    skin = tmp_path / "skin.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    output = tmp_path / "scan.obj"
+    image = tmp_path / "volume.nii.gz"
+    mask = tmp_path / "labels.nii"
+    affine = np.diag([-2.0, 3.0, 4.0, 1.0])
+    affine[:3, 3] = [10, 20, 30]
+    data = np.zeros((10, 10, 10), np.int16)
+    data[2:5, 3:6, 4:7] = 5
+
+    def save(path: Path, grid: np.ndarray, unit: str = "mm") -> None:
+        img = nib.Nifti1Image(data, grid)
+        img.header.set_xyzt_units(unit)
+        nib.save(img, path)
+
+    args = [
+        "register",
+        str(skin),
+        str(output),
+        "--aligned",
+        "--organ",
+        "Liver=5",
+        "--volume",
+        str(image),
+        "--labels",
+        str(mask),
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    save(image, affine)
+    save(mask, affine)
+    main()
+    lines = output.read_text().split("o FLUCTARA-Liver\n")[1].splitlines()
+    points = np.array([list(map(float, row.split()[1:])) for row in lines if row.startswith("v ")])
+    np.testing.assert_allclose(points.mean(0), [-4, 50, 32])
+    np.testing.assert_allclose(np.ptp(points, axis=0), [6, 12, 9])
+    a, b, c = points[
+        np.array([list(map(int, row.split()[1:])) for row in lines if row.startswith("f ")]) - 4
+    ].transpose(1, 0, 2)
+    assert np.einsum("ij,ij->", np.cross(a, b), c) > 0
+    output.unlink()
+    save(mask, np.eye(4))
+    with pytest.raises(SystemExit):
+        main()
+    save(mask, affine, "unknown")
+    with pytest.raises(ValueError, match="units"):
+        main()
+    args.append("--assume-mm")
+    main()
+    output.unlink()
+    save(mask, affine, "meter")
+    with pytest.raises(ValueError, match="units"):
+        main()
+    bad = nib.load(mask)
+    bad.header.set_xyzt_units("mm")
+    bad.set_qform(np.eye(4), code=1)
+    nib.save(bad, tmp_path / "conflict.nii")
+    args[args.index(str(mask))] = str(tmp_path / "conflict.nii")
+    with pytest.raises(ValueError, match="Conflicting"):
+        main()
+    args[args.index(str(tmp_path / "conflict.nii"))] = str(mask)
+    data[0, 0, 0] = 5
+    save(mask, affine)
+    with pytest.raises(ValueError, match="boundary"):
+        main()
+    data.fill(0)
+    save(mask, affine)
+    with pytest.raises(ValueError, match="Missing"):
+        main()
+    assert not output.exists()
+
+    # Two asymmetric bilateral masks and a held-out translation in OBJ axes.
+    data[1:3, 2:4, 4:6] = 2
+    data[6:8, 3:6, 5:7] = 3
+    save(mask, affine)
+    pairs = tmp_path / "pairs.json"
+    rows = [
+        [[x, y, z], [x + 1, y + 2, z + 3]]
+        for x, y, z in [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (2, 3, 4)]
+    ]
+    pairs.write_text(json.dumps({"fit": rows[:4], "check": rows[4:]}))
+    base = [
+        "register",
+        str(skin),
+        str(output),
+        "--volume",
+        str(image),
+        "--labels",
+        str(mask),
+        "--pairs",
+        str(pairs),
+        "--tolerance-mm",
+        "0.01",
+        "--organ",
+        "RightKidney=2",
+        "--organ",
+    ]
+    for label in ["LeftKidney=2", "LeftKidney=0"]:
+        monkeypatch.setattr(sys, "argv", [*base, label])
+        with pytest.raises(SystemExit):
+            main()
+    monkeypatch.setattr(sys, "argv", [*base, "LeftKidney=3"])
+    main()
+    left = output.read_text().split("o FLUCTARA-LeftKidney\n")[1].splitlines()
+    xyz = np.array([list(map(float, row.split()[1:])) for row in left if row.startswith("v ")])
+    np.testing.assert_allclose(xyz.mean(0), [4, 54, 35])
+    output.unlink()
+    monkeypatch.setattr(sys, "argv", [*base[:-2], "LeftKidney=2", "--organ", "RightKidney=3"])
+    with pytest.raises(SystemExit):
+        main()
+    assert not output.exists()
+
+
+def dicom_writer(folder: Path):
+    """Return a writer for the synthetic sagittal MR series."""
+    import numpy as np
+
+    pd = pytest.importorskip("pydicom")
+
+    def write_slice(k: int, **fields: object) -> None:
+        ds = pd.Dataset()
+        ds.file_meta = pd.dataset.FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = pd.uid.ExplicitVRLittleEndian
+        ds.Modality = "MR"
+        ds.SOPClassUID = pd.uid.MRImageStorage
+        ds.SOPInstanceUID = f"2.25.{100 + k}"
+        ds.StudyInstanceUID = "2.25.1"
+        ds.SeriesInstanceUID = "2.25.2"
+        ds.FrameOfReferenceUID = "2.25.3"
+        ds.PatientID = "fixture-do-not-export"
+        ds.Rows = 8
+        ds.Columns = 10
+        ds.SamplesPerPixel = 1
+        ds.PhotometricInterpretation = "MONOCHROME2"
+        ds.BitsAllocated = ds.BitsStored = 16
+        ds.HighBit = 15
+        ds.PixelRepresentation = 0
+        ds.PixelSpacing = [2, 1.5]
+        ds.ImageOrientationPatient = [0, 1, 0, 0, 0, 1]
+        ds.ImagePositionPatient = [10 + 4 * k, 20, 30]
+        ds.InstanceNumber = 10 - k
+        ds.PixelData = np.full((8, 10), k, dtype="<u2").tobytes()
+        for key, value in fields.items():
+            setattr(ds, key, value)
+        ds.save_as(folder / f"{10 - k}.dcm", enforce_file_format=True)
+
+    return write_slice
+
+
+def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real Part 10 files, sagittal slices, anisotropic voxels and a flipped mask."""
+    import numpy as np
+
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("skimage.measure")
+    folder = tmp_path / "series"
+    folder.mkdir()
+    skin = tmp_path / "surface.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    mask = tmp_path / "labels.nii.gz"
+    out = tmp_path / "result.obj"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--aligned",
+            "--regional",
+            "--volume",
+            str(folder),
+            "--labels",
+            str(mask),
+            "--organ",
+            "Heart=1",
+        ],
+    )
+
+    write_slice = dicom_writer(folder)
+
+    data = np.zeros((10, 8, 6), dtype=np.uint8)
+    data[3:6, 2:5, 1:4] = 1
+    affine = np.array([[0, 0, -4, -10], [-1.5, 0, 0, -20], [0, 2, 0, 30], [0, 0, 0, 1]])
+
+    def save(shift: float) -> None:
+        # Swap the first two axes and reverse the slice order without resampling.
+        transform = affine[:, [1, 0, 2, 3]].copy()
+        transform[:, 3] += 5 * transform[:, 2]
+        transform[:, 2] *= -1
+        transform[0, 3] += shift
+        image = nib.Nifti1Image(data.transpose(1, 0, 2)[:, :, ::-1], transform)
+        image.header.set_xyzt_units("mm")
+        nib.save(image, mask)
+
+    for k in (4, 0, 5, 1, 3, 2):
+        write_slice(k)
+    save(0)
+    main()
+    text = out.read_text()
+    assert "fixture-do-not-export" not in text
+    vertices = text.split("o FLUCTARA-Heart\n")[1].splitlines()
+    xyz = np.array([list(map(float, row.split()[1:])) for row in vertices if row.startswith("v ")])
+    np.testing.assert_allclose(xyz.mean(0), [18, 36, -26])
+    np.testing.assert_allclose(np.ptp(xyz, axis=0), [12, 6, 4.5])
+    out.unlink()
+    save(0.1)
+    with pytest.raises(SystemExit):
+        main()
+    save(0)
+    (folder / "8.dcm").unlink()
+    with pytest.raises(ValueError, match="irregular"):
+        main()
+    for fields in [
+        {"ImagePositionPatient": [14, 20, 30]},
+        {"ImagePositionPatient": [18, 22, 30]},
+        {"ImageOrientationPatient": [0, 1, 0, 0, 1, 0]},
+        {"SeriesInstanceUID": "2.25.456"},
+        {"FrameOfReferenceUID": "2.25.456"},
+        {"SOPInstanceUID": "2.25.101"},
+        {"PatientID": "unrelated"},
+        {"NumberOfFrames": 2},
+        {"PixelData": b"\0\0"},
+        {"PixelSpacing": [1.5, 2]},
+        {"ImageType": ["ORIGINAL", "PRIMARY", "LOCALIZER"]},
+    ]:
+        write_slice(2, **fields)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+
+
+def test_binary_seg_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Link sparse, unordered, overlapping frames to the original MR slices."""
+    import numpy as np
+
+    pd = pytest.importorskip("pydicom")
+    pytest.importorskip("skimage.measure")
+    folder = tmp_path / "series"
+    folder.mkdir()
+    write = dicom_writer(folder)
+    for z in range(6):
+        write(z)
+    skin = tmp_path / "surface.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    path = tmp_path / "mask.dcm"
+    out = tmp_path / "result.obj"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--regional",
+            "--aligned",
+            "--volume",
+            str(folder),
+            "--seg",
+            str(path),
+            "--organ",
+            "Heart=1",
+            "--organ",
+            "Liver=2",
+        ],
+    )
+
+    def item(**fields: object):
+        obj = pd.Dataset()
+        for key, value in fields.items():
+            setattr(obj, key, value)
+        return obj
+
+    ds = item(
+        Modality="SEG",
+        SOPClassUID=pd.uid.SegmentationStorage,
+        SOPInstanceUID="2.25.999",
+        StudyInstanceUID="2.25.1",
+        SeriesInstanceUID="2.25.4",
+        FrameOfReferenceUID="2.25.3",
+        PatientID="fixture-do-not-export",
+        SegmentationType="BINARY",
+        SamplesPerPixel=1,
+        PhotometricInterpretation="MONOCHROME2",
+        Rows=8,
+        Columns=10,
+        BitsAllocated=1,
+        BitsStored=1,
+        HighBit=0,
+        PixelRepresentation=0,
+        NumberOfFrames=4,
+    )
+    ds.file_meta = pd.dataset.FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = pd.uid.ExplicitVRLittleEndian
+    refs = [
+        item(
+            ReferencedSOPClassUID=pd.uid.MRImageStorage, ReferencedSOPInstanceUID=f"2.25.{100 + i}"
+        )
+        for i in range(6)
+    ]
+    ds.ReferencedSeriesSequence = [
+        item(SeriesInstanceUID="2.25.2", ReferencedInstanceSequence=refs)
+    ]
+    ds.SegmentSequence = [item(SegmentNumber=1), item(SegmentNumber=2)]
+    ds.SharedFunctionalGroupsSequence = [
+        item(
+            PixelMeasuresSequence=[item(PixelSpacing=[2, 1.5])],
+            PlaneOrientationSequence=[item(ImageOrientationPatient=[0, 1, 0, 0, 0, 1])],
+        )
+    ]
+    groups = []
+    pixels = np.zeros((4, 8, 10), dtype=np.uint8)
+    for i, (segment, z) in enumerate([(2, 3), (1, 2), (2, 2), (1, 1)]):
+        groups.append(
+            item(
+                SegmentIdentificationSequence=[item(ReferencedSegmentNumber=segment)],
+                PlanePositionSequence=[item(ImagePositionPatient=[10 + 4 * z, 20, 30])],
+                DerivationImageSequence=[item(SourceImageSequence=[refs[z]])],
+            )
+        )
+        pixels[i, 2:5, segment : segment + 3] = 1
+    ds.PerFrameFunctionalGroupsSequence = groups
+    ds.PixelData = np.packbits(pixels, bitorder="little").tobytes()
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    text = out.read_text()
+    assert "fixture-do-not-export" not in text
+    for name, center in [("Heart", [16, 36, -23]), ("Liver", [20, 36, -24.5])]:
+        rows = text.split("o FLUCTARA-" + name + "\n")[1].split("o FLUCTARA-")[0].splitlines()
+        points = np.array(
+            [list(map(float, row.split()[1:])) for row in rows if row.startswith("v ")]
+        )
+        np.testing.assert_allclose(points.mean(0), center)
+        np.testing.assert_allclose(np.ptp(points, axis=0), [8, 6, 4.5])
+    out.unlink()
+    for tag, value in [
+        ("FrameOfReferenceUID", "2.25.8"),
+        ("SegmentationType", "FRACTIONAL"),
+        ("PatientID", "other"),
+        ("PixelData", b"\x00\x00"),
+        ("PerFrameFunctionalGroupsSequence", [groups[0], groups[0], *groups[2:]]),
+    ]:
+        original = getattr(ds, tag)
+        setattr(ds, tag, value)
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+        setattr(ds, tag, original)
+    groups[0].DerivationImageSequence[0].SourceImageSequence = [refs[4]]
+    ds.save_as(path, enforce_file_format=True)
+    with pytest.raises(ValueError, match="geometry"):
+        main()
+    assert not out.exists()

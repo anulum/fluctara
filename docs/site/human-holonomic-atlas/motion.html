@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Synthetic motion demonstration. -->
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vjxGkhnQ+CQYdNFdcYHXo841gVBiA7/P6N3PwC257mM='; style-src 'sha256-ToPmEdYzJ7oIlJsByJ7A15oNTfvoLgtYvOeYDszOoto='; form-action 'none'; base-uri 'none'">
+<title>Motion across phases — Human Holonomic Atlas</title><style>.moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
+.moGrid>div{min-width:0}
+#moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
+#motion details{padding:12px 0;border-top:1px solid var(--edge)}
+#motion summary{cursor:pointer;color:var(--a)}
+#motion table{width:100%;font-variant-numeric:tabular-nums}
+#motion td,#motion th{text-align:right;padding:7px 4px;border-bottom:1px solid var(--edge)}
+#motion :is(td,th):first-child{text-align:left}
+#motion code{overflow-wrap:anywhere}
+#motion input{max-width:100%}
+.moScroll{overflow:auto}
+#moError{color:#ffbc72}
+@media(max-width:950px){.moGrid{grid-template-columns:100%}}
+
+*{box-sizing:border-box}
+body{--edge:#315259;--a:#83ebd8;background:#07191f;color:#e1f1f2;font:16px/1.5 system-ui;margin:auto;padding:clamp(12px,4vw,46px);max-width:1380px}
+nav,.line,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}
+nav{margin-bottom:2rem}a,.observed{color:var(--a)}.estimated{color:#ffbc72}
+button,select,input{font:inherit;max-width:100%;accent-color:var(--a)}
+label{max-width:100%}button,select{color:inherit;background:#12343c;border:1px solid #527479;padding:8px;border-radius:8px}
+input[type=file]{margin:14px 0}button{cursor:pointer}
+h1{font-size:clamp(26px,4vw,44px);font-weight:500;margin:0}
+p{color:#bcd2d6}#moSource{color:var(--a)}#moError{overflow-wrap:anywhere}
+#moStats,#moAll{font-size:15px}
+</style></head>
+<body><nav><a href="./index.html">← Forearm and tissue studies</a><a href="./body.html">Whole-body sections</a><a href="./conditions.html">Hydration and temperature</a><a href="./motion.html" download="motion.html">Save motion offline</a></nav>
+<main id="motion">
+<h1>Motion across phases</h1>
+<p id="moSource"></p>
+<p>Compare measured and predicted positions of corresponding landmarks. The example uses invented coordinates. Phase 30 moves the whole cloud, while phase 60 moves the two sides differently. These are illustrative transforms without physiological calibration.</p>
+<div class="moGrid"><div>
+<div class="controls"><label>Phase <select id="moPhase"></select></label>
+<label>View angle around Z <input type="range" min="-180" max="180" value="0" step="5" id="moAngle"></label>
+<label><input id="moZoom" type="checkbox"> Magnify displacement 5×</label></div>
+<svg id="moPlot" viewBox="0 0 500 380" role="img" aria-label="Landmarks projected with Z up. Lines join reference positions to observations and predictions."></svg>
+<div class="line"><span>○ Reference</span><span class="observed">● Observed</span><span class="estimated">◇ Nonlinear prediction</span></div>
+<p>The plot fits the current projection. Rotating or magnifying the view leaves the 3D distances unchanged.</p>
+</div><div><h2>Held-out error in mm</h2>
+<p id="moResult" aria-live="polite"></p>
+<div class="moScroll"><table><thead><tr><th>Model</th><th>Mean</th><th>RMS</th><th>P95</th><th>Max</th></tr></thead><tbody id="moStats"></tbody></table></div>
+<p id="moWorst"></p>
+<details><summary>Mean error by phase</summary><div class="moScroll"><table><thead><tr><th>Phase</th><th>Unchanged</th><th>Translation</th><th>Rigid</th><th>Nonlinear</th></tr></thead><tbody id="moAll"></tbody></table></div></details>
+<details><summary>How to interpret these values</summary><p>We sort the reference points by X and hold out one of five consecutive groups at a time. Each point is predicted once from the other groups. Translation uses mean displacement. Rigid alignment adds rotation. The nonlinear model fits residuals around the mean displacement with a Gaussian kernel (60 mm width, 0.05 regularisation). P95 uses nearest rank.</p>
+<p>This measures interpolation of paired points within one series. It cannot validate anatomy between points, locate nerves or guide sensor placement or stimulation.</p></details>
+<details><summary>Compare a local series</summary>
+<p>Use anonymous JSON only (up to 256 KiB). Supply 2–12 two-digit phase keys with 10–100 distinct XYZ triples each. Check the same point order, origin and orientation in every phase before import. The viewer cannot verify correspondence. It processes the series in memory.</p>
+<code>{"unit":"mm","frame":"common-xyz","reference":"00","phases":{"00":[[1,2,3],…],"50":[[2,3,4],…]}}</code>
+<label>Local file <input id="moFile" type="file" accept=".json"></label>
+<button id="moClear">Clear and restore example</button><div role="alert" id="moError"></div></details>
+</div></div></main><script>'use strict';
+// Construct two abstract point clouds, a rigid transform and a smooth local displacement.
+const points=Array.from({length:40},(_,i)=>{
+ const a=i*2.399963, z=(i%8)*25-88;
+ return [(i%2?65:-65)+39*Math.cos(a),54*Math.sin(a),z];
+});
+const pose=points.map(([x,y,z])=>[y+4,-x+6,z-5]);
+const sample={unit:'mm',frame:'common-xyz',reference:'00',phases:{
+ '00':points,'30':pose,'60':points.map(([x,y,z])=>[x*1.025,y+3*Math.cos(z/90),z+10*Math.exp(-(z+88)/90)*(x>0?1:.6)])
+}};
+const el=s=>document.getElementById('mo'+s), sub=(a,b)=>a.map((v,i)=>v-b[i]);
+const distance=(a,b)=>Math.hypot(...sub(a,b));
+const kernel=(a,b)=>Math.exp(-Math.pow(distance(a,b)/60,2)/2);
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const assert=ok=>{if(!ok)throw Error('series')};
+function validate(data){
+ const {unit,frame,reference,phases}=data;
+ assert(Object.keys(data).length===4&&unit==='mm'&&frame==='common-xyz'&&typeof reference==='string'&&!Array.isArray(phases));
+ const names=Object.keys(phases);
+ assert(names.length>=2&&names.length<=12&&names.includes(reference)&&names.every(k=>/^[0-9]{2}$/.test(k)));
+ const n=phases[reference].length;
+ assert(n>=10&&n<=100);
+ for(const points of Object.values(phases)){
+  assert(Array.isArray(points)&&points.length===n&&new Set(points.map(p=>JSON.stringify(p))).size===n);
+  for(const p of points)assert(Array.isArray(p)&&p.length===3&&p.every(x=>Number.isFinite(x)&&Math.abs(x)<=10000));
+ }
+ return names.sort().filter(k=>k!==reference);
+}
+// Solve three displacement components together. Gaussian Gram matrix + positive diagonal.
+function solve(A,n){
+ for(let k=0;k<n;k++){
+  const pivot=A[k][k];
+  assert(pivot>0);
+  for(let j=k;j<n+3;j++)A[k][j]/=pivot;
+  for(let i=0;i<n;i++)if(i!==k){
+   const scale=A[i][k];
+   for(let j=k;j<n+3;j++)A[i][j]-=scale*A[k][j];
+  }
+ }
+ return A.map(row=>row.slice(n));
+}
+// Horn absolute orientation. Jacobi diagonalization selects the largest
+// algebraic eigenvalue of the symmetric quaternion matrix.
+function rigid(ref,target,fit){
+ const center=points=>[0,1,2].map(d=>mean(fit.map(i=>points[i][d])));
+ const a=center(ref),b=center(target);
+ const [[xx,xy,xz],[yx,yy,yz],[zx,zy,zz]]=[0,1,2].map(d=>[0,1,2].map(e=>
+   fit.reduce((s,i)=>s+(ref[i][d]-a[d])*(target[i][e]-b[e]),0)));
+ const m=[
+  [xx+yy+zz,yz-zy,zx-xz,xy-yx],
+  [yz-zy,xx-yy-zz,xy+yx,zx+xz],
+  [zx-xz,xy+yx,yy-xx-zz,yz+zy],
+  [xy-yx,zx+xz,yz+zy,zz-xx-yy]
+ ];
+ const v=m.map((row,i)=>row.map((_,j)=>Number(i===j)));
+ for(let sweep=0;sweep<20;sweep++){
+  for(let i=0;i<3;i++)for(let j=i+1;j<4;j++){
+   if(Math.abs(m[i][j])<1e-12)continue;
+   const theta=Math.atan2(2*m[i][j],m[j][j]-m[i][i])/2;
+   const c=Math.cos(theta),s=Math.sin(theta);
+   function rotate(row){
+    const x=row[i],y=row[j];
+    row[i]=c*x-s*y;row[j]=s*x+c*y;
+   }
+   m.forEach(rotate);v.forEach(rotate);
+   for(let k=0;k<4;k++){
+    const x=m[i][k],y=m[j][k];
+    m[i][k]=c*x-s*y;m[j][k]=s*x+c*y;
+   }
+  }
+ }
+ const best=[0,1,2,3].reduce((i,j)=>m[i][i]>m[j][j]?i:j);
+ const [w,x,y,z]=v.map(row=>row[best]);
+ const R=[
+  [1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y)],
+  [2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x)],
+  [2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)]
+ ];
+ return p=>R.map((row,d)=>b[d]+row.reduce((s,r,k)=>s+r*(p[k]-a[k]),0));
+}
+function evaluate(ref,target){
+ const order=ref.map((_,i)=>i).sort((a,b)=>ref[a][0]-ref[b][0]);
+ const rows=[];
+ for(let f=0;f<5;f++){
+  const test=order.slice(Math.floor(f*ref.length/5),Math.floor((f+1)*ref.length/5));
+  const fit=order.filter(i=>!test.includes(i));
+  // Non-collinear training correspondences are needed to determine rotation.
+  for(const cloud of [ref,target]){
+   const origin=cloud[fit[0]];
+   const [x,y,z]=sub(cloud[fit[1]],origin);
+   assert(fit.some(i=>{
+    const [u,v,w]=sub(cloud[i],origin);
+    return Math.hypot(y*w-z*v,z*u-x*w,x*v-y*u)>1e-8;
+   }));
+  }
+  const transform=rigid(ref,target,fit);
+  const delta=fit.map(i=>sub(target[i],ref[i]));
+  const shift=[0,1,2].map(d=>mean(delta.map(v=>v[d])));
+  const weights=solve(fit.map((i,r)=>fit.map(j=>kernel(ref[i],ref[j])+(i===j ? 0.05 : 0)).concat(sub(delta[r],shift))),fit.length);
+  for(const i of test){
+   const p=ref[i],q=target[i],t=p.map((x,d)=>x+shift[d]);
+   const estimate=t.map((x,d)=>x+fit.reduce((s,j,r)=>s+kernel(p,ref[j])*weights[r][d],0));
+   rows[i]={p,q,estimate,errors:[p,t,transform(p),estimate].map(v=>distance(v,q))};
+  }
+ }
+ const stats=[0,1,2,3].map(d=>{
+  const a=rows.map(r=>r.errors[d]).sort((x,y)=>x-y);
+  return [mean(a),Math.sqrt(mean(a.map(x=>x*x))),a[Math.ceil(.95*a.length)-1],a.at(-1)];
+ });
+ return {rows,stats};
+}
+let results,version=0;
+function draw(){
+ const rows=results[el('Phase').value].rows,angle=+el('Angle').value*Math.PI/180;
+ const project=([x,y,z])=>[x*Math.cos(angle)-y*Math.sin(angle),-z];
+ const points=rows.map(({p,q,estimate})=>[p,q,estimate].map(v=>project(v.map((x,i)=>p[i]+(x-p[i])*(el('Zoom').checked?5:1)))));
+ const axes=[0,1].map(d=>points.flat().map(v=>v[d]));
+ const center=axes.map(a=>(Math.min(...a)+Math.max(...a))/2);
+ const scale=Math.min(...axes.map((a,i)=>(i?340:460)/Math.max(1,Math.max(...a)-Math.min(...a))));
+ function svg(tag,attrs={}){
+  const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [name,value] of Object.entries(attrs))node.setAttribute(name,String(value));
+  return node;
+ }
+ el('Plot').replaceChildren(...points.map((set,i)=>{
+  const [[x,y],[u,v],[a,b]]=set.map(pair=>pair.map((val,j)=>(val-center[j])*scale+(j?190:250)));
+  const group=svg('g'),title=svg('title');
+  title.textContent=`Point ${i+1} · error ${rows[i].errors[3].toFixed(2)} mm`;
+  group.append(title,
+   svg('path',{d:`M${u} ${v} L${x} ${y} ${a} ${b}`,stroke:'#a7c7ce',fill:'none'}),
+   svg('circle',{cx:x,cy:y,r:5,fill:'none',stroke:'white'}),
+   svg('circle',{cx:u,cy:v,r:3.5,fill:'#73efda'}),
+   svg('path',{d:`M${a} ${b-4}l4 4 -4 4 -4 -4z`,stroke:'#ffbc72',fill:'none'}));
+  return group;
+ }));
+}
+function tr(name,nums){
+ const row=document.createElement('tr'),heading=document.createElement('th');
+ heading.scope='row';
+ heading.textContent=name;
+ row.append(heading);
+ for(const value of nums)row.insertCell().textContent=value.toFixed(3);
+ return row;
+}
+function render(){
+ const {stats,rows}=results[el('Phase').value];
+ el('Stats').replaceChildren(...stats.map((s,i)=>tr(['Unchanged','Translation','Rigid','Nonlinear'][i],s)));
+ const worst=rows.findIndex(r=>r.errors[3]===stats[3][3]);
+ el('Worst').textContent='Largest nonlinear error · point '+(worst+1)+' · '+stats[3][3].toFixed(3)+' mm';
+ const diff=stats[3][0]-stats[2][0];
+ el('Result').textContent=Math.abs(diff)<.0005?'Mean rigid and nonlinear errors differ by less than 0.0005 mm.':'Compared with rigid alignment, the nonlinear estimate has a '+Math.abs(diff).toFixed(3)+' mm '+(diff>0?'higher':'lower')+' mean error.';
+ draw();
+}
+function load(data){
+ const keys=validate(data),ref=data.phases[data.reference];
+ results=Object.fromEntries(keys.map(k=>[k,evaluate(ref,data.phases[k])]));
+ el('Phase').replaceChildren(...keys.map(k=>new Option(data===sample?(k==='30'?'30 · Rotation and translation':'60 · Asymmetric motion'):k,k)));
+ el('Phase').value=data===sample?'60':keys[0];
+ el('All').replaceChildren(...keys.map(k=>tr(k,results[k].stats.map(s=>s[0]))));
+ el('Source').textContent=(data===sample?'Synthetic example':'Local series')+' · reference '+data.reference+' · '+ref.length+' points · '+keys.length+' comparisons';
+ el('Error').textContent='';
+ render();
+}
+el('Phase').onchange=render;
+el('Zoom').onchange=el('Angle').oninput=draw;
+el('File').onchange=async e=>{
+ const file=e.target.files[0]; e.target.value='';
+ if(!file)return;
+ const token=++version;
+ try{
+  assert(file.size<=262144);
+  const text=await file.text();
+  if(token===version)load(JSON.parse(text));
+ }catch{
+  if(token===version){load(sample);el('Error').textContent='Invalid series. Check size, schema, units and point geometry. Showing the synthetic example.'}
+ }
+};
+function reset(){version++;load(sample)}
+el('Clear').onclick=reset;
+window.addEventListener('pagehide',reset);
+reset();
+</script></body></html>
