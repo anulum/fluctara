@@ -22,7 +22,7 @@ while read -r patch destination; do
   minor=${patch%.*}
   uv pip compile --quiet --format pylock.toml --no-header --no-annotate \
     --python-version "$patch" --python-platform x86_64-manylinux_2_28 \
-    "requirements-ci-py$minor.txt" --output-file "$temporary/pylock.toml"
+    "requirements/ci/requirements-ci-py$minor.txt" --output-file "$temporary/pylock.toml"
   marker="implementation_name == 'cpython' and python_version == '$minor' and sys_platform == 'linux' and platform_machine == 'x86_64'"
   sed "/^requires-python =/a environments = [\"$marker\"]" \
     "$temporary/pylock.toml" |

@@ -45,7 +45,8 @@ jobs:
         run: |
           uv venv --python "$(command -v python)" "$RUNNER_TEMP/release-tools"
           uv pip install --python "$RUNNER_TEMP/release-tools/bin/python" --require-hashes \
-            -r requirements-ci-release-packaging-py3.14.txt -r requirements-ci-python-matrix-builder.txt
+            -r requirements/ci/requirements-ci-release-packaging-py3.14.txt \
+            -r requirements/ci/requirements-ci-python-matrix-builder.txt
           printf '%s\n' "$RUNNER_TEMP/release-tools/bin" >> "$GITHUB_PATH"
       - name: Qualify the wheel and both source distributions
         run: bash tools/run_release_packaging.sh source "$(command -v python)" "$RUNNER_TEMP/release-packaging"
@@ -96,7 +97,8 @@ jobs:
         run: |
           uv venv --python "$(command -v python)" "$RUNNER_TEMP/release-tools"
           uv pip install --python "$RUNNER_TEMP/release-tools/bin/python" --require-hashes \
-            -r requirements-ci-release-packaging-py3.14.txt -r requirements-ci-python-matrix-builder.txt
+            -r requirements/ci/requirements-ci-release-packaging-py3.14.txt \
+            -r requirements/ci/requirements-ci-python-matrix-builder.txt
           printf '%s\n' "$RUNNER_TEMP/release-tools/bin" >> "$GITHUB_PATH"
       - name: Verify the architecture before labelling the artifacts
         env:

@@ -22,7 +22,7 @@ deployment or a security response. If the lead is unavailable, none of these hap
 
 What a successor would find in this repository:
 
-- every dependency pinned with hashes in the `requirements-ci-*.txt` locks and `fluctara-rs/Cargo.lock`;
+- every dependency pinned with hashes in the `requirements/ci/requirements-ci-*.txt` locks and `fluctara-rs/Cargo.lock`;
 - the complete CI definition under `.github/workflows/`, which builds and tests from a clean checkout;
 - the WebAssembly engine's recorded build recipe and provenance (`src/fluctara/static/wasm/PROVENANCE.json`), which an
   independent rebuild reproduces byte for byte;

@@ -11,7 +11,7 @@
 
 `BROADCAST_2026-09-20_complete_environment_alignment_not_selective.md` makes the
 whole environment one chain: a pre-commit hook `rev`, a `pyproject.toml` pin, a
-hash-locked `requirements-*.txt` line, a workflow's toolchain field and a
+hash-locked `requirements/ci/requirements-ci-*.txt` line, a workflow's toolchain field and a
 container base image that name the same tool are one declaration set with one
 answer. A dependency refresh regenerates the locks and leaves the hand-maintained
 declarations behind, which is how a repository ends up split while every
@@ -104,7 +104,7 @@ def python_tool_sets(root: Path) -> list[DeclarationSet]:
     precommit = _read(root, ".pre-commit-config.yaml")
     pyproject = _read(root, "pyproject.toml")
     dockerfile = _read(root, "Dockerfile")
-    locks = sorted((root).glob("requirements-ci-*.txt"))
+    locks = sorted(root.glob("requirements/ci/requirements-ci-*.txt"))
 
     sets: list[DeclarationSet] = []
     for tool in ("ruff", "mypy", "bandit", "maturin"):
@@ -171,7 +171,7 @@ def lock_overlap_sets(root: Path) -> list[DeclarationSet]:
     ``types_jsonschema`` and ``types-jsonschema`` are one package.
     """
     by_package: dict[tuple[str, str], DeclarationSet] = {}
-    for lock in sorted(root.glob("requirements-ci-*.txt")):
+    for lock in sorted(root.glob("requirements/ci/requirements-ci-*.txt")):
         interpreter = re.search(r"py(\d+\.\d+)\.txt$", lock.name)
         if interpreter is None:
             continue

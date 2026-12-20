@@ -74,7 +74,7 @@ processing. Pinned by unit + integration tests with genuine HMACs.
 ### A4 — Supply-chain (compromised dependency or action)
 
 Controls: every GitHub Action SHA-pinned (tag-resolved and verified at
-source); CI installs are hash-locked (`requirements-ci-py3.{11,12,13}.txt`,
+source); CI installs are hash-locked (`requirements/ci/requirements-ci-py3.{14,15}.txt`,
 `--require-hashes`); `Cargo.lock` committed; `pip-audit` + `cargo audit` +
 `bandit` (medium+ gate) in CI; Python locks refreshed and audited locally on a
 monthly cadence (`docs/trust/sbom/README.md`); Dependabot majors are migrated, not

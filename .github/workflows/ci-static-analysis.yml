@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
-      - run: pip install --require-hashes -r requirements-ci-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
       - name: Audit distributed workflow ownership
         run: python tools/audit_ci_workflow_modularity.py
       - name: Install immutable Actionlint revision
@@ -90,7 +90,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
-      - run: pip install --require-hashes -r requirements-ci-py3.14.txt -r requirements-ci-quality-ratchets-py3.14.txt
+      - run: >-
+          pip install --require-hashes
+          -r requirements/ci/requirements-ci-py3.14.txt
+          -r requirements/ci/requirements-ci-quality-ratchets-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Environment alignment gate
         # Every declaration of one tool must give one answer
@@ -137,8 +140,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
-      - run: pip install --require-hashes -r requirements-ci-py3.14.txt
-      - run: pip install --require-hashes -r requirements-ci-typing-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-typing-py3.14.txt
       - run: pip install -e . --no-deps
       - name: mypy (strict)
         # The WHOLE tree is strict-clean and gated: src plus every test
@@ -149,8 +152,8 @@ jobs:
       - name: Install the optional HDF5 runtime Pyright resolves, and Pyright
         # The HDF5 runtime goes in as the unit lanes install it; the Pyright set pins Pyright.
         run: |
-          pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt
-          pip install --require-hashes -r requirements-ci-pyright-py3.14.txt
+          pip install --require-hashes --no-deps -r requirements/ci/requirements-ci-hdf5-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-pyright-py3.14.txt
       - name: Pyright (second type checker)
         # [tool.pyright] in pyproject.toml sets the scope and mode. Errors fail the step;
         # the warnings are the stub-only engine's missing-source notes.
@@ -170,7 +173,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
-      - run: pip install --require-hashes -r requirements-ci-licence-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-licence-py3.14.txt
       - name: REUSE compliance
         # Every file must carry copyright and a licence the repository actually
         # ships, so a recipient can obtain the licence named in the header they
@@ -277,7 +280,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.10"
-      - run: pip install --require-hashes -r requirements-ci-lint-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-lint-py3.14.txt
       - name: Install taplo 0.10.0 at its pinned checksum
         # The release publishes no digest; the SHA-256 is the one recorded at first download for the
         # Tier 0 lint bundle, the same binary every development machine runs.

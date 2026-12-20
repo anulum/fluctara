@@ -37,8 +37,9 @@ jobs:
           toolchain: 1.100.1
       - name: Install the locked Python qualification environment
         run: >-
-          pip install --require-hashes -r requirements-ci-py3.14.txt
-          -r requirements-ci-defensive-testing-py3.14.txt -r requirements-ci-typing-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
+          -r requirements/ci/requirements-ci-defensive-testing-py3.14.txt
+          -r requirements/ci/requirements-ci-typing-py3.14.txt
       - name: Install the real native decoder
         run: |
           maturin build --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml --out native
@@ -110,7 +111,8 @@ jobs:
           toolchain: 1.100.1
       - name: Install the pinned mutation tools
         run: |
-          pip install --require-hashes -r requirements-ci-py3.14.txt -r requirements-ci-defensive-testing-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt \
+            -r requirements/ci/requirements-ci-defensive-testing-py3.14.txt
           cargo install --locked cargo-mutants --version 27.1.0
       - name: Test mutations in embedded and safety Python modules
         run: |

@@ -32,7 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: 1.100.1
-      - run: pip install --require-hashes -r requirements-ci-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
       - name: Enforce measured native documentation ceilings
         run: python tools/documentation_audit.py
       - name: Check changed Python and Rust public contracts
@@ -66,8 +66,8 @@ jobs:
         with:
           python-version: "3.14.10"
       - run: >-
-          pip install --require-hashes -r requirements-ci-docs-versioning-py3.14.txt
-          -r requirements-ci-changelog-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-docs-versioning-py3.14.txt
+          -r requirements/ci/requirements-ci-changelog-py3.14.txt
       - name: Validate the dated changelog preview
         run: python tools/render_changelog.py --check
       - name: Refuse a manual that could publish the internal lane
@@ -120,7 +120,7 @@ jobs:
           python-version: "3.14.10"
       # Autodoc imports the package, so the runtime and documentation tiers are pinned
       # together; the native extension is optional at import and is not built here.
-      - run: pip install --require-hashes -r requirements-ci-sphinx-py3.14.txt
+      - run: pip install --require-hashes -r requirements/ci/requirements-ci-sphinx-py3.14.txt
       - run: pip install -e . --no-deps
       - name: Build the Sphinx reference with every warning as an error
         run: python -m sphinx -W --keep-going -b html docs/sphinx build/sphinx
@@ -141,7 +141,8 @@ jobs:
       - name: Install a browser for rendered accessibility checks
         run: |
           python -m venv "$RUNNER_TEMP/docs-browser"
-          "$RUNNER_TEMP/docs-browser/bin/pip" install --require-hashes -r requirements-ci-browser-py3.14.txt
+          "$RUNNER_TEMP/docs-browser/bin/pip" install --require-hashes \
+            -r requirements/ci/requirements-ci-browser-py3.14.txt
           "$RUNNER_TEMP/docs-browser/bin/python" -m playwright install --with-deps chromium
       - name: Audit rendered documentation accessibility
         run: >-

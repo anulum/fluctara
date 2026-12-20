@@ -19,11 +19,11 @@ committed inputs.
 | `rust/<crate>.cdx.json` (one file per workspace member) | Per-crate dependency graph of the Rust workspace, path-neutral and reproducible | CycloneDX 1.3 (cargo-cyclonedx 0.5.10) | `fluctara-rs/Cargo.lock` (committed) |
 
 CI-environment inventories (runtime + dev/test toolchain) are the
-hash-locked `requirements-ci-py3.{11,12,13}.txt` files at the repository
-root — those ARE the exact CI installs (`--require-hashes`), so they double
-as the CI SBOMs' source of truth. The security job's installer and auditor
+hash-locked `requirements/ci/requirements-ci-py3.{14,15}.txt` files.
+CI installs them with `--require-hashes` and uses them as the source for
+the CI SBOMs. The security job's installer and auditor
 (`pip`, `pip-audit` and its dependencies) come from
-`requirements-ci-audit-py3.14.txt`, so the auditor is hash-pinned like the
+`requirements/ci/requirements-ci-audit-py3.14.txt`, so the auditor is hash-pinned like the
 locks it audits.
 
 ## Regeneration
@@ -84,8 +84,8 @@ window. The locks are therefore maintained on a fixed cadence:
 
 Each lock's command is recorded in its header (`#    uv pip compile …`), run from
 the checkout root with the pinned `uv` (`.venv/bin/uv`, 0.13.15).
-`requirements-ci-hdf5-py3.{11,12,13}.txt` and
-`requirements-ci-parquet-py3.{11,12,13}.txt` have no generated header; they are
+`requirements/ci/requirements-ci-hdf5-py3.{14,15}.txt` and
+`requirements/ci/requirements-ci-parquet-py3.{14,15}.txt` have no generated header; they are
 the `--no-deps` locks for the optional `hdf5` (`h5py`) and `parquet` (`pyarrow`)
 extras installed in every planned CI test lane, reproduced exactly by:
 
@@ -96,16 +96,16 @@ printf 'pyarrow==26.0.1\n' > "$scratch/parquet.in"
 for py in 3.14 3.15; do
   .venv/bin/uv pip compile "$scratch/hdf5.in" --no-deps --generate-hashes \
     --python-version "$py" --no-header --no-annotate \
-    -o "requirements-ci-hdf5-py${py}.txt"
+    -o "requirements/ci/requirements-ci-hdf5-py${py}.txt"
   .venv/bin/uv pip compile "$scratch/parquet.in" --no-deps --generate-hashes \
     --python-version "$py" --no-header --no-annotate \
-    -o "requirements-ci-parquet-py${py}.txt"
+    -o "requirements/ci/requirements-ci-parquet-py${py}.txt"
 done
 ```
 
 h5py 3.16.0 publishes no CPython 3.15 wheel; the 3.15 lane builds the locked
 source distribution with the hash-locked tools of
-`requirements-ci-hdf5-build-py3.15.txt`.
+`requirements/ci/requirements-ci-hdf5-build-py3.15.txt`.
 
 Keep each file's three-line description at the top after regenerating. The
 production runtime lock (`docs/trust/sbom/requirements-runtime-py3.14.txt`)
@@ -114,7 +114,7 @@ importing both lazily. The local audit is the CI loop, with the auditor
 installed from its lock:
 
 ```bash
-.venv/bin/python -m pip install --require-hashes -r requirements-ci-audit-py3.14.txt
+.venv/bin/python -m pip install --require-hashes -r requirements/ci/requirements-ci-audit-py3.14.txt
 git ls-files -z -- '*requirements*.txt' |
   while IFS= read -r -d '' lock; do
     .venv/bin/pip-audit --disable-pip --no-deps --require-hashes -r "$lock"

@@ -76,10 +76,10 @@ def build_replica(version: str) -> None:
         the remote job's and is not.
     """
     interpreter = f"python{version}"
-    lockfile = ROOT / f"requirements-ci-py{version}.txt"
+    lockfile = ROOT / f"requirements/ci/requirements-ci-py{version}.txt"
     extra_locks = (
-        ROOT / f"requirements-ci-hdf5-py{version}.txt",
-        ROOT / f"requirements-ci-parquet-py{version}.txt",
+        ROOT / f"requirements/ci/requirements-ci-hdf5-py{version}.txt",
+        ROOT / f"requirements/ci/requirements-ci-parquet-py{version}.txt",
     )
     for required in (lockfile, *extra_locks):
         if not required.is_file():

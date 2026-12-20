@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
           python -m venv .venv
           . .venv/bin/activate
-          pip install --require-hashes -r requirements-ci-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
           pip install -e . --no-deps
           maturin develop --release --locked -m fluctara-rs/crates/fluctara-python/Cargo.toml
       - name: Provision private persistent test custody

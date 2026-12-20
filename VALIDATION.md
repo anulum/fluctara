@@ -42,7 +42,7 @@ All gates must pass before merge to main.
 | gitleaks | `secret-scan` | whole-history secret scan (v8.30.1, `.gitleaks.toml`, reviewed `.gitleaksignore`) and a planted-secret negative control |
 
 Dependency installs in every Python job are hash-locked
-(`pip install --require-hashes -r requirements-ci-py3.1X.txt`).
+(`pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt`).
 
 ## Disposable browser fixture lifetime
 

@@ -39,10 +39,19 @@ def test_every_committed_dependency_lock_has_an_unfiltered_blocking_audit() -> N
         .split("\0")[:-1]
     )
     assert locks
+    assert not list(root.glob("requirements-ci-*"))
+    directory = root / "requirements/ci"
+    assert (directory / "requirements-ci-py3.14.txt").is_file()
+    for source in directory.glob("requirements-ci-*"):
+        if source.suffix == ".txt":
+            assert source.relative_to(root).as_posix() in locks
+        for line in source.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("-c ", "-r ")):
+                assert (directory / line.split()[1]).is_file(), source
     assert "docs/trust/sbom/requirements-runtime-py3.14.txt" in locks
     for extra in ("hdf5", "parquet"):
         for python_minor in ("3.14", "3.15"):
-            assert f"requirements-ci-{extra}-py{python_minor}.txt" in locks
+            assert f"requirements/ci/requirements-ci-{extra}-py{python_minor}.txt" in locks
     workflow = yaml.load(
         inventory.workflow_path_for_job("security-python").read_text(), Loader=yaml.BaseLoader
     )

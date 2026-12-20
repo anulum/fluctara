@@ -34,8 +34,8 @@ jobs:
           python-version: "3.14.10"
       - name: Install the locked project dependencies and review tools
         run: >-
-          pip install --require-hashes -r requirements-ci-py3.14.txt
-          -r requirements-ci-dependency-review-py3.14.txt
+          pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt
+          -r requirements/ci/requirements-ci-dependency-review-py3.14.txt
       - name: Report Python dependency and unused-code findings
         run: bash tools/run_dependency_review.sh python "$RUNNER_TEMP/fluctara-dependency-review"
       - name: Retain Python review reports

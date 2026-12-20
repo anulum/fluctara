@@ -16,7 +16,7 @@ import sys
 import tomllib
 from typing import Any, cast
 
-from tools import audit_ci_workflow_modularity as modularity
+import yaml
 from tools import ci_workflow_inventory as inventory
 
 ROOT = inventory.REPOSITORY_ROOT
@@ -29,8 +29,10 @@ _SHA256_HASH_RE = re.compile(r"--hash=sha256:[0-9a-f]{64}\b")
 
 
 def _job_script(job_id: str) -> str:
-    """Return the raw YAML block for one CI job."""
-    return modularity._job_text(inventory.workflow_path_for_job(job_id), job_id)
+    """Read active run steps after YAML folding and shell line continuation."""
+    workflow = yaml.safe_load(inventory.workflow_path_for_job(job_id).read_text(encoding="utf-8"))
+    commands = (str(step["run"]) for step in workflow["jobs"][job_id]["steps"] if "run" in step)
+    return re.sub(r"\\\n[ \t]*", "", "\n".join(commands))
 
 
 def test_optional_test_extras_are_importable() -> None:
@@ -60,7 +62,7 @@ def test_optional_extra_locks_are_hash_pinned_declared_and_licensed() -> None:
         assert extra_name in extras
         assert any(spec.startswith(distribution) for spec in extras[extra_name])
         for python_minor in SUPPORTED_PYTHONS:
-            lock_name = f"requirements-ci-{extra_name}-py{python_minor}.txt"
+            lock_name = f"requirements/ci/requirements-ci-{extra_name}-py{python_minor}.txt"
             lock_path = ROOT / lock_name
             assert lock_path.is_file(), f"missing optional-extra lock: {lock_name}"
             text = lock_path.read_text(encoding="utf-8")
@@ -71,27 +73,23 @@ def test_optional_extra_locks_are_hash_pinned_declared_and_licensed() -> None:
 
 def test_every_planned_suite_lane_installs_optional_extra_locks() -> None:
     """Every CI lane running the shard-planned suite must install both optional-extra locks."""
+    pinned_extras = (
+        "pip install --require-hashes --no-deps -r requirements/ci/requirements-ci-hdf5-py3.14.txt",
+        "pip install --require-hashes --no-deps "
+        "-r requirements/ci/requirements-ci-parquet-py3.14.txt",
+    )
     expected_by_job: dict[str, tuple[str, ...]] = {
         "python": (
             "pip install --require-hashes --no-deps "
-            "-r requirements-ci-hdf5-build-py${{ matrix.lock-python }}.txt",
-            "pip install --require-hashes --no-deps --no-build-isolation \\\n"
-            "            -r requirements-ci-hdf5-py${{ matrix.lock-python }}.txt",
+            "-r requirements/ci/requirements-ci-hdf5-build-py${{ matrix.lock-python }}.txt",
+            "pip install --require-hashes --no-deps --no-build-isolation "
+            "-r requirements/ci/requirements-ci-hdf5-py${{ matrix.lock-python }}.txt",
             "pip install --require-hashes --no-deps "
-            "-r requirements-ci-parquet-py${{ matrix.lock-python }}.txt",
+            "-r requirements/ci/requirements-ci-parquet-py${{ matrix.lock-python }}.txt",
         ),
-        "coverage": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
-        ),
-        "python-with-rust": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
-        ),
-        "python-with-rust-suite": (
-            "pip install --require-hashes --no-deps -r requirements-ci-hdf5-py3.14.txt",
-            "pip install --require-hashes --no-deps -r requirements-ci-parquet-py3.14.txt",
-        ),
+        "coverage": pinned_extras,
+        "python-with-rust": pinned_extras,
+        "python-with-rust-suite": pinned_extras,
     }
 
     for job_id, required_lines in expected_by_job.items():

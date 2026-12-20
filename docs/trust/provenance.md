@@ -27,7 +27,7 @@
 | Control | Where |
 | --- | --- |
 | GitHub Actions SHA-pinned (all 13 `uses:`, tag-resolved + source-verified) | `ci.yml`, `pages.yml` |
-| Hash-locked CI dependency installs (`--require-hashes`) | `requirements-ci-py3.{11,12,13}.txt` |
+| Hash-locked CI dependency installs (`--require-hashes`) | `requirements/ci/requirements-ci-py3.{14,15}.txt` |
 | Committed `Cargo.lock` (exact Rust dependency inventory) | `fluctara-rs/Cargo.lock` |
 | Toolchain pins: `maturin==1.12.6`, `mypy==1.20.1`, `bandit==1.9.4`, ruff lockstep | `pyproject.toml`, `.pre-commit-config.yaml` |
 | Dependency auditing in CI: `pip-audit`, `cargo audit`, `bandit` medium+ gate | `ci.yml` |

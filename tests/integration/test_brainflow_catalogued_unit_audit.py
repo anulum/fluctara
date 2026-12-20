@@ -263,12 +263,12 @@ def test_the_vendor_statements_are_the_crown_and_unicorn_rows() -> None:
 #: (and pin the audited version), so no install path can escape the gate.
 BRAINFLOW_PINNING_FILES = frozenset(
     {
-        "requirements-ci-py3.14.txt",
-        "requirements-ci-py3.15.txt",
+        "requirements/ci/requirements-ci-py3.14.txt",
+        "requirements/ci/requirements-ci-py3.15.txt",
         "pylock.toml",
         "pylock.ci-py315.toml",
-        "requirements-ci-browser-py3.14.txt",
-        "requirements-ci-sphinx-py3.14.txt",
+        "requirements/ci/requirements-ci-browser-py3.14.txt",
+        "requirements/ci/requirements-ci-sphinx-py3.14.txt",
         "docs/trust/sbom/requirements-runtime-py3.14.txt",
     }
 )

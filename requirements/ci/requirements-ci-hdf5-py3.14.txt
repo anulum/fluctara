@@ -1,6 +1,6 @@
 # Hash-locked optional HDF5 runtime for every planned CI test lane (Python 3.14).
 # h5py is declared by the pyproject.toml `hdf5` extra; NumPy and all other
-# dependencies are supplied by requirements-ci-py3.14.txt.
+# dependencies are supplied by requirements/ci/requirements-ci-py3.14.txt.
 h5py==3.16.0 \
     --hash=sha256:099f2525c9dcf28de366970a5fb34879aab20491589fa89ce2863a84218bb524 \
     --hash=sha256:0f456f556e4e2cebeebd9d66adf8dc321770a42593494a0b6f0af54a7567b242 \

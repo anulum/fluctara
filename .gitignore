@@ -16,7 +16,7 @@ fluctara-rs/target/
 .venv/
 .venv-devcontainer/
 venv/
-# Pinned replicas of the CI unit matrix, built from requirements-ci-py*.txt
+# Pinned replicas of the CI unit matrix, built from requirements/ci/requirements-ci-py*.txt
 .venv-ci-py*/
 
 # Testing

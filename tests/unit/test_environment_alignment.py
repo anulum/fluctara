@@ -50,7 +50,8 @@ def _repo(
         f'# dev\n_dev = ["ruff=={pyproject_ruff}", "maturin==1.16.0"]\n',
         encoding="utf-8",
     )
-    (root / "requirements-ci-py3.14.txt").write_text(
+    (root / "requirements/ci").mkdir(parents=True)
+    (root / "requirements/ci/requirements-ci-py3.14.txt").write_text(
         f"ruff=={lock_ruff} \\\nmaturin==1.16.0 \\\n", encoding="utf-8"
     )
     (root / "Dockerfile").write_text(
@@ -173,7 +174,8 @@ def test_a_repository_without_the_rust_workspace_reports_nothing(tmp_path: Path)
 
 def _lock(root: Path, name: str, *pins: str) -> None:
     """Write a hash-lock-shaped file with one pin per line."""
-    (root / name).write_text(
+    (root / "requirements/ci").mkdir(parents=True, exist_ok=True)
+    (root / "requirements/ci" / name).write_text(
         "".join(f"{pin} \\\n    --hash=sha256:00\n" for pin in pins), encoding="utf-8"
     )
 

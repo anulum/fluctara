@@ -46,7 +46,7 @@ export PYTHONNOUSERSITE=1
 lock="$output/requirements.txt"
 if [[ "$lane" == stable ]]; then
   minor=$("$python" -I -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
-  cp -- "requirements-ci-py$minor.txt" "$lock"
+  cp -- "requirements/ci/requirements-ci-py$minor.txt" "$lock"
   lock="$output/pylock.toml"
   # The production interpreter (the floor in pyproject.toml) owns pylock.toml.
   production=$(sed -n 's/^requires-python = ">=\(.*\)"$/\1/p' pyproject.toml)
@@ -70,7 +70,7 @@ maturin=
 if [[ "$lane" == free-threaded || "$lane" == arm64 ]]; then
   uv venv --python "$python" "$output/builder"
   uv pip install --python "$output/builder/bin/python" --only-binary :all: \
-    --require-hashes -r requirements-ci-python-matrix-builder.txt
+    --require-hashes -r requirements/ci/requirements-ci-python-matrix-builder.txt
   maturin="$output/builder/bin/maturin"
 elif [[ "$lane" == stable ]]; then
   maturin="$output/runtime/bin/maturin"

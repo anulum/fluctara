@@ -78,7 +78,8 @@ def test_a_module_no_installed_requirement_pins_is_reported(tmp_path: Path) -> N
         "  narrow:\n"
         "    runs-on: ubuntu-latest\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-docs-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r "
+        "requirements/ci/requirements-ci-docs-py3.14.txt\n"
         "      - run: python -m playwright install chromium\n",
     )
 
@@ -97,7 +98,7 @@ def test_a_module_the_installed_requirement_pins_is_accepted(tmp_path: Path) -> 
         "  pinned:\n"
         "    runs-on: ubuntu-latest\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt\n"
         "      - run: python -m coverage report\n",
     )
 
@@ -115,7 +116,7 @@ def test_tests_run_from_elsewhere_without_an_install_are_reported(tmp_path: Path
         "      run:\n"
         "        working-directory: fluctara-rs\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt\n"
         "      - run: pytest tests/unit\n",
     )
 
@@ -143,7 +144,7 @@ def test_every_exposure_mechanism_in_use_is_accepted(tmp_path: Path, exposure: s
         "      run:\n"
         "        working-directory: fluctara-rs\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt\n"
         f"      - run: {exposure}\n"
         "      - run: pytest tests/unit\n",
     )
@@ -159,7 +160,7 @@ def test_running_from_the_repository_root_is_an_exposure(tmp_path: Path) -> None
         "  root:\n"
         "    runs-on: ubuntu-latest\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt\n"
         "      - run: python -m tools.public_search_operations validate\n"
         "      - run: pytest tests/unit\n",
     )
@@ -245,7 +246,8 @@ def test_the_command_reports_findings_and_fails(
         "  narrow:\n"
         "    runs-on: ubuntu-latest\n"
         "    steps:\n"
-        "      - run: pip install --require-hashes -r requirements-ci-docs-py3.14.txt\n"
+        "      - run: pip install --require-hashes -r "
+        "requirements/ci/requirements-ci-docs-py3.14.txt\n"
         "      - run: python -m playwright install chromium\n",
     )
     monkeypatch.setattr(

@@ -416,7 +416,7 @@ from the navigation fails rather than reaching a reader.
 
 The `docs/sphinx/` reStructuredText tree these pages were converted from is retained and
 built in CI with every warning as an error (`python -m sphinx -W --keep-going -b html
-docs/sphinx build/sphinx`, pinned by `requirements-ci-sphinx-py3.14.txt`).
+docs/sphinx build/sphinx`, pinned by `requirements/ci/requirements-ci-sphinx-py3.14.txt`).
 
 ## API Overview
 

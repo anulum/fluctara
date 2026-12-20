@@ -1,6 +1,6 @@
 # Hash-locked optional Parquet runtime for every planned CI test lane (Python 3.14).
 # pyarrow is declared by the pyproject.toml `parquet` extra; all other
-# dependencies are supplied by requirements-ci-py3.14.txt.
+# dependencies are supplied by requirements/ci/requirements-ci-py3.14.txt.
 pyarrow==26.0.1 \
     --hash=sha256:0044cb9303c3ae082cc52a2493312109c955bcfa84e87be768736f7d6d8f6257 \
     --hash=sha256:0187cbe6558cb158e148dd7b779f59cab6104163d148d808d04f293dc897b7ec \

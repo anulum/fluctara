@@ -123,7 +123,7 @@ def test_the_report_still_returns_zero_when_everything_drifts(
 def test_a_missing_toolchain_component_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
     """The drift the report would have crashed on before it could name it."""
     monkeypatch.setattr("tools.environment_report._output", lambda argv: None)
-    lockfile = Path(__file__).resolve().parents[2] / "requirements-ci-py3.14.txt"
+    lockfile = Path(__file__).resolve().parents[2] / "requirements/ci/requirements-ci-py3.14.txt"
 
     differences = report(Path(sys.executable), lockfile)
 

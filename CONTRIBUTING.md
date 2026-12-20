@@ -84,7 +84,7 @@ checkout, install the same locked tool and run the renderer from the
 repository root.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-changelog-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-changelog-py3.14.txt
 python tools/render_changelog.py --check
 mkdir -p .tmp
 python tools/render_changelog.py > .tmp/CHANGELOG.preview.md
@@ -164,7 +164,7 @@ python tools/preflight.py --no-tests   # the static, documentation and site gate
 ```
 
 Preflight runs CI's own commands, so it needs CI's tools: the `docs` extra (`pip install -e ".[all,dev,docs]"`),
-the locked Scriv dependencies, `reuse` (`pip install --require-hashes -r requirements-ci-licence-py3.14.txt`), `actionlint` on `PATH`, and
+the locked Scriv dependencies, `reuse` (`pip install --require-hashes -r requirements/ci/requirements-ci-licence-py3.14.txt`), `actionlint` on `PATH`, and
 `cargo` with `cargo-deny` 0.22.3 for the Rust gates. `tools/audit_ci_command_parity.py` requires every CI gate to run
 in preflight or have a reason in `tools/ci_command_parity.json`. Some gates need network audits, service
 containers, the pull request's base commit or CI mounts.
@@ -196,7 +196,7 @@ the container, install the native extension and the locked test tools in
 the Python 3.14 environment.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-test-rigour-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-test-rigour-py3.14.txt
 python -m pip check
 python -m pytest --randomly-seed=default \
   --typeguard-packages=fluctara.edge_runtime.runtime,fluctara.embed,fluctara.replay.edf \
@@ -265,8 +265,8 @@ The default `pylock.toml` targets the production CPython 3.14.
 
 ```bash
 uv pip compile pyproject.toml --extra dev --extra all --extra rust --generate-hashes \
-  --prerelease=if-necessary --constraint requirements-ci-py3.14.txt \
-  --python-version 3.15 --output-file requirements-ci-py3.15.txt
+  --prerelease=if-necessary --constraint requirements/ci/requirements-ci-py3.14.txt \
+  --python-version 3.15 --output-file requirements/ci/requirements-ci-py3.15.txt
 bash tools/export_python_locks.sh --write
 bash tools/export_python_locks.sh --check
 uv pip sync --require-hashes pylock.ci-py315.toml
@@ -311,7 +311,7 @@ the final archive and checks the extension dependency tree with
 mkdir -p .tmp
 uv venv --python 3.14.10 .tmp/release-tools
 uv pip install --python .tmp/release-tools/bin/python --require-hashes \
-  -r requirements-ci-release-packaging-py3.14.txt -r requirements-ci-python-matrix-builder.txt
+  -r requirements/ci/requirements-ci-release-packaging-py3.14.txt -r requirements/ci/requirements-ci-python-matrix-builder.txt
 PATH="$PWD/.tmp/release-tools/bin:$PATH" \
   bash tools/run_release_packaging.sh source "$PWD/.tmp/release-tools/bin/python" .tmp/release-candidates
 ```
@@ -387,8 +387,8 @@ Run the property tests with the native wheel and the pinned qualification
 tools installed.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
-  -r requirements-ci-defensive-testing-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt \
+  -r requirements/ci/requirements-ci-defensive-testing-py3.14.txt
 PYTHONPATH=src:. python -m pytest -q tools/qualification/test_compiled_decoder_properties.py \
   --hypothesis-show-statistics
 ```
@@ -423,8 +423,8 @@ across every default-feature Rust library crate. Pass the same Git revision as
 `API_BASE` to reproduce the comparison locally.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
-  -r requirements-ci-quality-ratchets-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt \
+  -r requirements/ci/requirements-ci-quality-ratchets-py3.14.txt
 griffe check --no-inspection --no-color --search src --base-ref HEAD --against "$API_BASE" fluctara
 (cd fluctara-rs && python ../tools/check_rust_semver.py --baseline-rev "$API_BASE")
 (cd src && PYTHONPATH=. lint-imports ../pyproject.toml --no-cache)
@@ -466,8 +466,8 @@ Set `REVIEW_DIR` to a writable directory for the reports. Use CPython 3.14.10
 and Cargo Machete 0.10.1 for the same tool versions as CI.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-py3.14.txt \
-  -r requirements-ci-dependency-review-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-py3.14.txt \
+  -r requirements/ci/requirements-ci-dependency-review-py3.14.txt
 bash tools/run_dependency_review.sh python "$REVIEW_DIR"
 bash tools/run_dependency_review.sh rust "$REVIEW_DIR"
 ```
@@ -519,7 +519,7 @@ directory and an optional bundle from the previous build. It produces
 subsequent releases. Inspect the output before scheduling a publication.
 
 ```bash
-python -m pip install --require-hashes -r requirements-ci-docs-versioning-py3.14.txt
+python -m pip install --require-hashes -r requirements/ci/requirements-ci-docs-versioning-py3.14.txt
 bash tools/build_versioned_manual.sh 0.3.3 build/manual-release-0.3.3
 bash tools/build_versioned_manual.sh 0.3.4 build/manual-release-0.3.4 \
   build/manual-release-0.3.3/manual-versions.bundle
