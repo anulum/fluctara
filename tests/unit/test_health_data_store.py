@@ -16,6 +16,8 @@ import pytest
 from fluctara.health_data.consent import ConsentRefused
 from fluctara.health_data.observations import ObservationRefused, Provenance
 from fluctara.health_data.store import (
+    MAX_CONSENTS_PER_ACCOUNT,
+    MAX_OBSERVATIONS_PER_ACCOUNT,
     ConsentLimitReached,
     ConsentMissing,
     HealthDataStore,
@@ -51,15 +53,29 @@ class TestSelfReport:
             store.record_self_report("alice", type_id="mood", started_at=_moment(1), value=99.0)
         assert store.count_observations("alice") == 0
 
-    def test_the_account_is_bounded(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Beyond the cap the store refuses rather than growing without end."""
-        monkeypatch.setattr("fluctara.health_data.store.MAX_OBSERVATIONS_PER_ACCOUNT", 2)
-        store = HealthDataStore()
-        for _ in range(2):
-            store.record_self_report("alice", type_id="mood", started_at=_moment(1), value=5.0)
+    def test_the_account_is_bounded(self, store: HealthDataStore) -> None:
+        """The full allowance is isolated by account and deletion releases one slot."""
+        moment = _moment(1)
+
+        def record(owner: str) -> str:
+            return str(
+                store.record_self_report(owner, type_id="mood", started_at=moment, value=5.0)["id"]
+            )
+
+        first = record("alice")
+        for _ in range(MAX_OBSERVATIONS_PER_ACCOUNT - 1):
+            record("alice")
         with pytest.raises(ObservationLimitReached):
-            store.record_self_report("alice", type_id="mood", started_at=_moment(1), value=5.0)
-        assert store.count_observations("alice") == 2
+            record("alice")
+        assert store.count_observations("alice") == MAX_OBSERVATIONS_PER_ACCOUNT
+        record("bob")
+        assert store.count_observations("bob") == 1
+        assert not store.delete_observation("bob", first)
+        assert store.delete_observation("alice", first)
+        assert store.count_observations("alice") == MAX_OBSERVATIONS_PER_ACCOUNT - 1
+        record("alice")
+        with pytest.raises(ObservationLimitReached):
+            record("alice")
 
 
 class TestConsent:
@@ -75,13 +91,17 @@ class TestConsent:
             store.grant_consent("alice", source="oura", scope=["telepathy"])
         assert store.list_consents("alice") == []
 
-    def test_consents_are_bounded(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """An account cannot accumulate consent records without end."""
-        monkeypatch.setattr("fluctara.health_data.store.MAX_CONSENTS_PER_ACCOUNT", 1)
-        store = HealthDataStore()
-        store.grant_consent("alice", source="oura", scope=["mood"])
+    def test_consents_are_bounded(self, store: HealthDataStore) -> None:
+        """Withdrawing consent preserves its record and does not free a slot."""
+        first = store.grant_consent("alice", source="oura", scope=["mood"])
+        for _ in range(MAX_CONSENTS_PER_ACCOUNT - 1):
+            store.grant_consent("alice", source="oura", scope=["mood"])
+        assert store.withdraw_consent("alice", first["id"]) is not None
         with pytest.raises(ConsentLimitReached):
             store.grant_consent("alice", source="whoop", scope=["mood"])
+        assert len(store.list_consents("alice")) == MAX_CONSENTS_PER_ACCOUNT
+        store.grant_consent("bob", source="whoop", scope=["mood"])
+        assert len(store.list_consents("bob")) == 1
 
     def test_withdrawing_someone_elses_consent_finds_nothing(self, store: HealthDataStore) -> None:
         """A foreign consent id answers the same as a missing one."""

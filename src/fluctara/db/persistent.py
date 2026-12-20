@@ -27,6 +27,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from types import TracebackType
@@ -207,6 +208,26 @@ class PersistentEngineMixin:
         # fallback scopes ``_list_entities``/``_count_entities`` by owner exactly
         # like the GenericStore.user_id column — the payload need not carry it.
         self._mem_owner: dict[str, str | None] = {}
+        self._mem_lock = threading.RLock()
+        # None is the unfiltered total, including records without an owner.
+        self._mem_counts: Counter[tuple[str, str | None]] = Counter()
+
+    def _adjust_memory_counts(self, key: str, owner: str | None, delta: int) -> None:
+        """Maintain the same first-component prefix used by in-memory listings."""
+        kind = key.partition(":")[0]
+        for scope in (None,) if owner is None else (None, owner):
+            bucket = (kind, scope)
+            self._mem_counts[bucket] += delta
+            if self._mem_counts[bucket] == 0:
+                del self._mem_counts[bucket]
+
+    def _remove_from_memory(self, key: str) -> bool:
+        """Remove an existing entry and its counts under the caller's memory lock."""
+        if key not in self._mem:
+            return False
+        self._adjust_memory_counts(key, self._mem_owner.pop(key), -1)
+        del self._mem[key]
+        return True
 
     def _commit(self) -> None:
         """Commit, rolling back on failure so the session stays usable mid-request."""
@@ -334,11 +355,17 @@ class PersistentEngineMixin:
             self._commit()
         else:
             key = f"{entity_type}:{entity_id}"
-            self._mem[key] = data
-            # Mirror the upsert's COALESCE: an omitted user_id keeps the owner
-            # already recorded for this key rather than clearing it.
-            if user_id is not None or key not in self._mem_owner:
-                self._mem_owner[key] = user_id
+            with self._mem_lock:
+                # An omitted owner on an upsert preserves the existing one.
+                previous = self._mem_owner.get(key)
+                owner = previous if user_id is None else user_id
+                if key not in self._mem:
+                    self._adjust_memory_counts(key, owner, 1)
+                elif owner != previous:
+                    self._adjust_memory_counts(key, previous, -1)
+                    self._adjust_memory_counts(key, owner, 1)
+                self._mem_owner[key] = owner
+                self._mem[key] = data
 
     def _upsert_insert(self) -> Callable[..., Any]:
         """Return the ``INSERT`` constructor matching the session's dialect.
@@ -825,9 +852,10 @@ class PersistentEngineMixin:
             )
             return self._decode_payload(row.data_json) if row else None
         key = f"{entity_type}:{entity_id}"
-        if self._mem_owner.get(key) != user_id:
-            return None
-        return self._mem.get(key)
+        with self._mem_lock:
+            if self._mem_owner.get(key) != user_id:
+                return None
+            return self._mem.get(key)
 
     def _delete(self, entity_type: str, entity_id: str) -> bool:
         """Delete an entity."""
@@ -847,8 +875,8 @@ class PersistentEngineMixin:
             self._commit()
             return True
         key = f"{entity_type}:{entity_id}"
-        self._mem_owner.pop(key, None)
-        return self._mem.pop(key, None) is not None
+        with self._mem_lock:
+            return self._remove_from_memory(key)
 
     def _delete_owned(self, entity_type: str, entity_id: str, user_id: str) -> bool:
         """Delete an entity only if ``user_id`` owns it, else return ``False``.
@@ -876,10 +904,10 @@ class PersistentEngineMixin:
             self._commit()
             return True
         key = f"{entity_type}:{entity_id}"
-        if self._mem_owner.get(key) != user_id:
-            return False
-        self._mem_owner.pop(key, None)
-        return self._mem.pop(key, None) is not None
+        with self._mem_lock:
+            if self._mem_owner.get(key) != user_id:
+                return False
+            return self._remove_from_memory(key)
 
     def _list_entities(
         self,
@@ -918,11 +946,12 @@ class PersistentEngineMixin:
             return [self._decode_payload(r.data_json) for r in rows]
         prefix = f"{entity_type}:"
         results = []
-        for k, v in self._mem.items():
-            if k.startswith(prefix):
-                if user_id is not None and self._mem_owner.get(k) != user_id:
-                    continue
-                results.append(v)
+        with self._mem_lock:
+            for k, v in self._mem.items():
+                if k.startswith(prefix):
+                    if user_id is not None and self._mem_owner.get(k) != user_id:
+                        continue
+                    results.append(v)
         return results[:limit]
 
     def _count_entities(self, entity_type: str, user_id: str | None = None) -> int:
@@ -935,11 +964,12 @@ class PersistentEngineMixin:
             if user_id is not None:
                 q = q.filter(GenericStore.user_id == user_id)
             return int(q.count())
-        prefix = f"{entity_type}:"
-        count = 0
-        for k in self._mem:
-            if k.startswith(prefix):
-                if user_id is not None and self._mem_owner.get(k) != user_id:
-                    continue
-                count += 1
-        return count
+        with self._mem_lock:
+            if ":" not in entity_type:
+                return self._mem_counts[entity_type, user_id]
+            # Composite prefixes can also match part of a stored identifier.
+            prefix = f"{entity_type}:"
+            return sum(
+                key.startswith(prefix) and (user_id is None or owner == user_id)
+                for key, owner in self._mem_owner.items()
+            )

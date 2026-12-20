@@ -404,3 +404,64 @@ class TestConcurrentMutate:
         # Exactly one logical record survives the creation race.
         assert eng._load("c", "shared") == {"owner": "first"}
         assert eng._count_entities("c") == 1
+
+
+class TestMemoryCounts:
+    """Owner counts follow inserts, reassignment, mutation and both delete paths."""
+
+    def test_owner_changes_match_the_database(self) -> None:
+        """Run the same operations against memory and SQLite and compare every scope."""
+        for engine in (_Engine(), _Engine(_mem_db())):
+            engine._store("event", "one", {"v": 1})
+            assert engine._count_entities("event") == 1
+            assert engine._count_entities("event", "a") == 0
+            engine._store("event", "one", {"v": 2}, user_id="a")
+            engine._store("event", "one", {"v": 3})
+            assert engine._count_entities("event", "a") == 1
+            engine._store_if_absent("event", "one", {"v": 4}, user_id="b")
+            assert engine._count_entities("event", "b") == 0
+            engine._store("event", "one", {"v": 5}, user_id="b")
+            engine._store("other", "one", {"v": 6}, user_id="a")
+            assert engine._count_entities("event", "a") == 0
+            assert engine._count_entities("event", "b") == 1
+            assert engine._count_entities("event") == 1
+            assert not engine._delete_owned("event", "one", "a")
+            assert engine._delete_owned("event", "one", "b")
+            assert not engine._delete("event", "one")
+            assert engine._count_entities("event") == 0
+            assert engine._count_entities("event", "b") == 0
+            assert engine._count_entities("other", "a") == 1
+            assert engine._delete("other", "one")
+            assert engine._count_entities("other") == 0
+
+    def test_composite_prefix_matches_the_memory_listing(self) -> None:
+        """A colon may separate nested types or form part of an identifier."""
+        engine = _Engine()
+        engine._store("item", "part:one", {}, user_id="a")
+        engine._store("item:part", "two", {}, user_id="b")
+        engine._store("item", "three", {}, user_id="a")
+        for kind, expected in (("item", 3), ("item:part", 2)):
+            assert engine._count_entities(kind) == expected
+            for owner in (None, "a", "b", "absent"):
+                assert engine._count_entities(kind, owner) == len(
+                    engine._list_entities(kind, owner)
+                )
+
+    def test_concurrent_writers_keep_independent_owner_totals(self) -> None:
+        """Many keys can update the same account total at once."""
+        engine = _Engine()
+
+        def write(index: int) -> None:
+            for number in range(100):
+                key = f"{index}:{number}"
+                engine._store("sample", key, {"n": number}, user_id="a")
+                if number % 2:
+                    engine._store("sample", key, {"n": number}, user_id="b")
+                else:
+                    assert engine._delete_owned("sample", key, "a")
+
+        _run_concurrently(8, write)
+        assert engine._count_entities("sample") == 400
+        assert engine._count_entities("sample", "a") == 0
+        assert engine._count_entities("sample", "b") == 400
+        assert len(engine._list_entities("sample", "b", limit=None)) == 400
