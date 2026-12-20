@@ -2542,3 +2542,34 @@ def test_registered_organ_surface(public_page: Page, public_site_url: str) -> No
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_volume_camera_presets(public_page: Page, public_site_url: str) -> None:
+    """Switch anatomical sides without resetting the layer, cut, framing or selection."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page), public_site_url, reduced_motion="reduce"
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        page.get_by_label("Volume layers").select_option("neural")
+        page.get_by_label("Volume framing").select_option("torso")
+        cut = page.get_by_label("Cut depth from the front")
+        cut.fill("8")
+        panel = page.get_by_role("group", name="Anatomical camera")
+        for yaw, name in [(90, "Right"), (180, "Back"), (270, "Left"), (0, "Front")]:
+            button = panel.get_by_role("button", name=f"{name} camera view")
+            button.click()
+            panel.get_by_text(f"Yaw {yaw}° · Tilt 0°", exact=True).wait_for()
+            assert button.get_attribute("aria-pressed") == "true"
+            assert panel.locator('[aria-pressed="true"]').count() == 1
+            assert page.get_by_label("Volume framing").input_value() == "torso"
+            assert page.get_by_label("Volume layers").input_value() == "neural"
+            assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+            assert cut.input_value() == "8"
+        page.locator(".volume-scene canvas").last.press("ArrowUp")
+        panel.get_by_text("Yaw 0° · Tilt 9°", exact=True).wait_for()
+        assert not panel.locator('[aria-pressed="true"]').count()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()

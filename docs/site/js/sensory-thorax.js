@@ -45,7 +45,10 @@ void main(){
   float diff=max(0.,dot(norm,key));
   float rim=pow(max(0.,1.-abs(norm.z)),2.);
   float spec=pow(max(0.,dot(norm,normalize(key+vec3(0,0,1)))),32.);
-  vec3 c=colour.rgb*(.43+.62*diff)+vec3(.16,.27,.33)*rim+vec3(.19)*spec;
+  float fill=max(0.,dot(norm,normalize(vec3(.85,.35,.4))));
+  float edge=max(0.,dot(norm,normalize(vec3(.65,-.4,-.45))));
+  vec3 c=colour.rgb*(.34+.68*diff+.17*fill)
+       +vec3(.09,.17,.21)*rim+vec3(.08,.24,.27)*edge+vec3(.15)*spec;
   pixel=vec4(c,colour.a);
 }`;
 

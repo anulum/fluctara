@@ -65,8 +65,10 @@ void main() {
       vec3 normal = normalize(g + .0001*ray);
       float rim = pow(1. - clamp(abs(dot(normal, normalize(ray))),0.,1.), 2.);
       float diffuse = .5 + .5*dot(normal, inverseView(normalize(vec3(-.7,-.6,.5))));
-      float band = .035 * smoothstep(.88,1.,cos(pos.y*1.57));
-      vec3 light = vec3(.04,.21,.32)*diffuse + vec3(.24,.91,1.)*(.12+rim+band);
+      float fill = max(dot(normal, inverseView(normalize(vec3(.8,.3,.4)))),0.);
+      float gloss = pow(max(dot(normal, inverseView(normalize(vec3(-.35,-.28,1.)))),0.),22.);
+      vec3 light = vec3(.025,.075,.115) + vec3(.065,.28,.36)*diffuse*diffuse
+                 + vec3(.05,.09,.14)*fill + vec3(.13,.48,.52)*rim + vec3(.16)*gloss;
       if (length(g)<.04) light = vec3(.15,.33,.38);
       sum = vec4(light, .36 + rim*.42);
     }
@@ -295,6 +297,42 @@ function separateMarkers(ctx, points, selected, width, height) {
 	points.reverse();
 }
 
+// Annotate the selected site only when there is clear space on the same
+// side. A leader ends at the marker and never replaces the sensor hit area.
+function selectedLabel(ctx, points, id, width, height) {
+	if (width < 510) return;
+	const point = points.find(p => p.site.id === id);
+	if (!point) return;
+	const { x, y, site, covered } = point;
+	const right = x >= width / 2;
+	const sign = right ? 1 : -1;
+	const edge = right ? width - 20 : 20;
+	const baseline = Math.min(height - 29, Math.max(32, y));
+	ctx.save();
+	ctx.font = '600 14px system-ui';
+	const span = Math.max(124, ctx.measureText(site.label).width + 8);
+	const end = edge - sign * span;
+	const crowded = points.some(p => p !== point &&
+		Math.abs(p.y - baseline) < 36 && (p.x - end) * sign > -18);
+	if (!crowded && (end - x) * sign > 36) {
+		ctx.strokeStyle = ctx.fillStyle = site.refused ? '#ff7989' : site.output ? '#ffbd74' : '#8eeafa';
+		ctx.lineWidth = 1;
+		ctx.beginPath();
+		ctx.moveTo(x + sign * 11, y);
+		ctx.lineTo(end - sign * 12, baseline);
+		ctx.lineTo(edge, baseline);
+		ctx.stroke();
+		ctx.textAlign = right ? 'right' : 'left';
+		ctx.textBaseline = 'bottom';
+		ctx.fillText(site.label, edge, baseline - 5);
+		ctx.font = '12px monospace';
+		ctx.fillStyle = '#b5ccd2';
+		ctx.textBaseline = 'top';
+		ctx.fillText(covered ? 'Behind skin' : site.output ? 'Output' : 'Input', edge, baseline + 6);
+	}
+	ctx.restore();
+}
+
 function drawPaths(ctx, points, state, seconds, width, height) {
 	const ax = state.yawSide ? width - 48 : 48;
 	const ay = height * 0.68;
@@ -448,15 +486,19 @@ export function mountVolume(root, select, fallback) {
 	const scanOption = new Option('My scan', 'scan');
 	scanOption.disabled = true;
 	reference.add(scanOption);
-	const pose = control(toolbar, 'select', 'Orientation for next scan', [
+	const scans = document.createElement('div');
+	scans.className = 'scan-tools';
+	scans.setAttribute('role', 'group');
+	scans.setAttribute('aria-label', 'Local scan tools');
+	const pose = control(scans, 'select', 'Orientation for next scan', [
 		['y', 'Scan · Y up / +Z front'],
 		['back', 'Scan · Y up / −Z front'],
 		['z', 'Scan · Z up / −Y front'],
 		['zy', 'Scan · Z up / +Y front'],
 		['down', 'Scan · Y down / +Z front'],
 	]);
-	const scanButton = control(toolbar, 'button', 'Open body scan');
-	const review = control(toolbar, 'button', 'Review CT surfaces');
+	const scanButton = control(scans, 'button', 'Open body scan');
+	const review = control(scans, 'button', 'Review CT surfaces');
 	review.title = 'Open a local surface map in a separate tab. Your scan stays here.';
 	review.onclick = () => {
 		window.open('/human-holonomic-atlas/review.html', '_blank', 'noopener,noreferrer');
@@ -466,7 +508,7 @@ export function mountVolume(root, select, fallback) {
 	file.accept = '.obj';
 	file.hidden = true;
 	file.setAttribute('aria-label', 'Body scan OBJ');
-	toolbar.append(file);
+	scans.append(file);
 	const instructions =
 		'Triangle OBJ · body or registered region · mm, cm or m · choose orientation first · arms down · max 24 MiB · stays local';
 	scanButton.title = instructions;
@@ -525,7 +567,27 @@ export function mountVolume(root, select, fallback) {
 	timing.hidden = true;
 	const note = document.createElement('p');
 	note.textContent = 'Illustrative volume · Drag or use arrow keys to rotate · ● Input   ◆ Output';
-	panel.append(toolbar, status, scene, tools, readout, timing, note);
+	const views = document.createElement('div');
+	views.className = 'camera-bar';
+	views.setAttribute('role', 'group');
+	views.setAttribute('aria-label', 'Anatomical camera');
+	const angles = document.createElement('span');
+	angles.className = 'camera-angles';
+	// The camera looks from positive Z. X increases toward anatomical left.
+	let lastAngle, lastTilt;
+	const presets = ['Front', 'Right', 'Back', 'Left'].map((name, i) => {
+		const button = control(views, 'button', name);
+		button.setAttribute('aria-label', name + ' camera view');
+		button.onclick = () => {
+			atlas?.cancelPick();
+			angle = i * Math.PI / 2;
+			tilt = 0;
+			refresh();
+		};
+		return button;
+	});
+	views.append(angles);
+	panel.append(toolbar, status, views, scene, tools, readout, timing, note, scans);
 	const ctx = overlay.getContext('2d');
 	if (!ctx) throw new Error('Overlay unavailable');
 	const gpu = renderer(canvas);
@@ -545,7 +607,7 @@ export function mountVolume(root, select, fallback) {
 		signature = '',
 		settle = 0;
 	function schedule() {
-		if (!disposed && model && visible && !document.hidden && !frameId) {
+		if (!disposed && model && (visible || dirty) && !document.hidden && !frameId) {
 			frameId = requestAnimationFrame(paint);
 		}
 	}
@@ -573,7 +635,7 @@ export function mountVolume(root, select, fallback) {
 	}
 	function paint(now) {
 		frameId = 0;
-		if (!visible || !width || !height || disposed || document.hidden) return;
+		if ((!visible && !dirty) || !width || !height || disposed || document.hidden) return;
 		if (!dirty && now - last < 32) {
 			schedule();
 			return;
@@ -591,6 +653,18 @@ export function mountVolume(root, select, fallback) {
 			: [(regularHeight * width) / height, regularHeight, centre, model.scale];
 		const h = bounds[1];
 		const camera = orientation();
+		if (angle !== lastAngle || tilt !== lastTilt) {
+			lastAngle = angle;
+			lastTilt = tilt;
+			const yaw = ((Math.round(angle * 180 / Math.PI) % 360) + 360) % 360;
+			const pitch = Math.round(tilt * 180 / Math.PI);
+			const poseText = 'Yaw ' + yaw + '° · Tilt ' + pitch + '°';
+			if (angles.textContent !== poseText) angles.textContent = poseText;
+			for (const [i, button] of presets.entries()) {
+				const pressed = String(tilt === 0 && Math.cos(angle - i * Math.PI / 2) > 1 - 1e-10);
+				if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+			}
+		}
 		const level = Number(section.value);
 		const cut = sectionPlane(level);
 		const anchor = atlas?.anchor || landmark;
@@ -614,6 +688,12 @@ export function mountVolume(root, select, fallback) {
 			readout.hidden = section.value === section.max && !obscured;
 		}
 
+		// An expanded layer list can push the canvas off screen even while
+		// the controls are visible. Keep the text in sync without drawing.
+		if (!visible) {
+			dirty = false;
+			return;
+		}
 		const key = [
 			angle,
 			tilt,
@@ -711,6 +791,8 @@ export function mountVolume(root, select, fallback) {
 		separateMarkers(ctx, points, model.selected, width, height);
 		if (!atlas?.regional)
 			drawPaths(ctx, points, { ...model, yawSide: Math.sin(angle) < -0.5 }, time, width, height);
+		if (!model.controller && !atlas?.probing())
+			selectedLabel(ctx, points, model.selected, width, height);
 		atlas?.inspect(ctx, width, height);
 		last = now;
 		dirty = false;
