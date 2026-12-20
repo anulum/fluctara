@@ -267,7 +267,7 @@ none yet.
 
 | Package | Summary |
 | --- | --- |
-| `api/` | — |
+| `api/` | Versioned HTTP endpoints for Fluctara. |
 | `ws/` | Live WebSocket routes for device, engine and session streams. |
 | `server.py` | Fluctara FastAPI application factory. |
 | `cli/` | Fluctara CLI entry point. |
@@ -278,7 +278,7 @@ none yet.
 | `canonical.py` | The one canonical JSON encoding, and the distinction that must not be lost. |
 | `utc_instants.py` | Offset-aware instants normalised to UTC, refused as field errors when they cannot be. |
 | `size_limits.py` | Byte limits that the server reads at import time. |
-| `i18n/` | — |
+| `i18n/` | Locale resources and translation services. |
 | `webhooks/` | Shared webhook replay records. |
 
 #### Accounts, commerce and platform
@@ -287,7 +287,7 @@ none yet.
 | --- | --- |
 | `platform/` | Accounts and access: users, tokens, MFA, passkeys, tiers, presets, onboarding. |
 | `multitenant/` | Tenant services and persistence for multi-tenant deployments. |
-| `enterprise/` | — |
+| `enterprise/` | Enterprise account services and persistence. |
 | `billing/` | Subscription billing, grants and listening admission. |
 | `commerce/` | Provider-independent one-time commerce domain. |
 | `licensing/` | What a buyer may do with a delivered file, stated once and carried in it. |
@@ -309,12 +309,12 @@ none yet.
 | `generation/` | Renderers behind the legacy multi-carrier and multichannel generation routes. |
 | `studio/` | Saved Audio Studio projects and effective renderer settings. |
 | `cymatics/` | Cymatic signal studies, workspace state and shareable pattern images. |
-| `visualization/` | — |
+| `visualization/` | Visual entrainment and audiovisual synchronisation. |
 | `immersive/` | Immersive scene persistence and spatial audio experiences. |
-| `webxr/` | — |
-| `voice/` | — |
+| `webxr/` | Extended reality session management and storage. |
+| `voice/` | Voice command recognition and suggestions. |
 | `voiceai/` | Voice analysis, guided experiences and soundscape rendering. |
-| `sacredgeometry/` | — |
+| `sacredgeometry/` | Geometric visualisation and associated audio synthesis. |
 
 #### Sessions, protocols and personalisation
 
@@ -327,7 +327,7 @@ none yet.
 | `programmes/` | Programme catalogue, build, and offline authenticity services. |
 | `entrainment/` | Entrainment protocol catalogue queries and caller-driven session state runner. |
 | `evs/` | Entrainment Verification Score processing for streaming EEG. |
-| `closedloop/` | — |
+| `closedloop/` | Feedback coordination and adaptive frequency control. |
 | `safety/` | Verify and erase exported physiological safety flight records. |
 | `personalization/` | Personalization: frequency mapping from user profile, dosha, chronotype, IAF, safety. |
 | `scheduling/` | Owner-scoped, non-clinical audio planning. |
@@ -337,9 +337,9 @@ none yet.
 | `wellnessai/` | Wellness values, trends, fixed-weight scores, recommendations and insights per account. |
 | `coherencehealing/` | Simulate 16 coupled oscillators and resume owner-specific Lazarus sessions. |
 | `timing/` | Public end-to-end timing qualification surface. |
-| `temporal/` | — |
+| `temporal/` | Time series segmentation and temporal pattern analysis. |
 | `normalisation/` | Map any device stream into one quality-weighted entrainment-control space. |
-| `advancedai/` | — |
+| `advancedai/` | Advanced AI models and inference services. |
 
 #### Devices, biosignals and personal data
 
@@ -347,9 +347,9 @@ none yet.
 | --- | --- |
 | `devices/` | Device catalogue, capability discovery and the connection orchestrator. |
 | `biometrics/` | Biometric signal processing + closed-loop feedback. |
-| `fnirs/` | — |
+| `fnirs/` | Functional near-infrared spectroscopy signal analysis. |
 | `hardwarev2/` | Wearable provider surface for the hardware v2 routes. |
-| `mobile/` | — |
+| `mobile/` | Mobile device and progressive web application support. |
 | `replay/` | Device-free biosignal replay: read recorded files and stream them as windows. |
 | `qualification/` | Device, measure, actuator and setup qualification registry. |
 | `active_sensing/` | Fail-closed admission and evidence verification for active sensing. |
@@ -364,7 +364,7 @@ none yet.
 | Package | Summary |
 | --- | --- |
 | `scpn/` | SCPN physics integration — UPDE, SSGF, consciousness bridges, parameters. |
-| `cosmic/` | — |
+| `cosmic/` | Astronomical catalogues, ephemerides and sonification. |
 | `spaceweather/` | Measured space weather from NOAA SWPC, alert conditions and HRV–Kp correlation. |
 | `lif.py` | Bounded normalised forward-Euler LIF simulation, without measured brain data. |
 | `lif_store.py` | Persist validated controls in the existing owner-scoped generic SQL store. |
@@ -382,11 +382,11 @@ none yet.
 | `parity/` | Behavioural parity comparison helpers. |
 | `stats.py` | Cumulative distribution and quantile functions for statistical inference. |
 | `dp.py` | Calibrated differential-privacy primitives. |
-| `federated/` | — |
-| `predictive/` | — |
+| `federated/` | Federated participant registration, coordination and aggregation. |
+| `predictive/` | Health trend analysis, predictive metrics and persistence. |
 | `intelligence/` | Session intelligence: optimisers, monitoring, recommendations, dose-response and scoring. |
 | `analytics/` | Session analytics, metric categories and persistent analytics stores. |
-| `reporting/` | — |
+| `reporting/` | Report generation and persistent report storage. |
 
 #### Learning, history and community
 
@@ -394,14 +394,14 @@ none yet.
 | --- | --- |
 | `learn/` | Reference library behind the Learn views: astrology, sacred geometry, rhythms and statistics. |
 | `content/` | Curated catalogues, playlists and structured lessons with progress tracking. |
-| `atlas/` | — |
+| `atlas/` | Anatomical regions and landmarks for the body atlas. |
 | `history/` | Owner-scoped compiled-session history, recovery and annotation contracts. |
 | `inspection/` | Presentation-only projections of existing owner-scoped authorities. |
 | `community/` | Community: shared protocols, group sessions, challenges and profiles. |
 | `collab/` | Collaboration: channels, messages, presence; the ORM workspace serves the routes. |
-| `collaboration/` | — |
+| `collaboration/` | Namespace for collaborative sessions. |
 | `rewards/` | Rewards: levels, achievements, skill trees, challenges, leaderboard and friendships. |
-| `globalexp/` | — |
+| `globalexp/` | Regional deployments, data residency and partner management. |
 | `expansion/` | Clinical audio expansion engines and their compatibility adapters. |
 
 #### Privacy, persistence and operations
