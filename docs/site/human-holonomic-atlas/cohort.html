@@ -1,4 +1,59 @@
-<!doctype html>
+<!DOCTYPE html>
+<!-- generated-by: fluctara-research-atlas-v1 -->
+<html lang="en-GB" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' https://app.fluctara.com; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+  <script src="../js/boot.js"></script>
+  <title>Landmark error by CT pair — Human Holonomic Atlas</title>
+  <meta name="description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="tdm-reservation" content="1">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Landmark error by CT pair — Human Holonomic Atlas">
+  <meta property="og:description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <meta property="og:url" content="https://fluctara.com/human-holonomic-atlas/cohort.html">
+  <meta property="og:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:site_name" content="Fluctara">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Landmark error by CT pair — Human Holonomic Atlas">
+  <meta name="twitter:description" content="Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.">
+  <meta name="twitter:image" content="https://fluctara.com/assets/screenshot.png">
+  <meta name="twitter:image:alt" content="Fluctara app-first session surface with a cyan sinusoidal signal">
+  <link rel="canonical" href="https://fluctara.com/human-holonomic-atlas/cohort.html">
+  <link rel="alternate" hreflang="en-GB" href="https://fluctara.com/human-holonomic-atlas/cohort.html">
+  <link rel="alternate" hreflang="x-default" href="https://fluctara.com/human-holonomic-atlas/cohort.html">
+  <link rel="alternate" type="application/atom+xml" title="Fluctara Updates" href="https://fluctara.com/feed.xml">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/atlas-cohort.css">
+  <script src="../js/main.js" defer></script>
+  <script src="../js/atlas-cohort.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://fluctara.com/human-holonomic-atlas/cohort.html#webpage",
+        "url": "https://fluctara.com/human-holonomic-atlas/cohort.html",
+        "name": "Landmark error by CT pair — Human Holonomic Atlas",
+        "description": "Compare rigid and local predictions on held-out landmarks across CT pairs and inspect cases excluded from the paired comparison.",
+        "inLanguage": "en-GB",
+        "isPartOf": {
+          "@id": "https://fluctara.com/#website"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
 © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
@@ -7,142 +62,33 @@ ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Human Holonomic Atlas research viewer
 Local landmark cohort validation. -->
-<html lang="en-GB"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-T+gSR/Tjgdlgm4+vZnw3Cek/LKUllbi89uhgMFExbcg='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
-<title>Landmark error by CT pair — Human Holonomic Atlas</title>
-<style>
-*{box-sizing:border-box}
-body{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
-nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
-a,summary,h2,#source{color:#86edda}
-nav{justify-content:space-between;margin-bottom:2rem}
-h1{font-size:clamp(30px,5vw,48px);font-weight:550;line-height:1.1;letter-spacing:-.03em}
-h2{font-size:1.25rem;margin-top:0}
-p{max-width:78ch;color:#c2dadd}
-button,select,input{font:inherit;max-width:100%;accent-color:#86edda}
-button,select{background:#15353e;color:inherit;border:1px solid #54777e;padding:.6em;border-radius:8px}
-button,select,summary{cursor:pointer}
-#load{background:#86edda;color:#06242c;font-weight:700}
-#message,.warn{color:#ffd08d}
-section,details{background:#0b242c;border:1px solid #315259;border-radius:14px;padding:clamp(12px,2vw,24px);margin:18px 0}
-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;margin:1.4em 0}
-dt{font-size:.88em;color:#b2d0d6}
-dd{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
-.scroll{overflow:auto}
-table{width:100%;border-collapse:collapse}
-td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #315259}
-th:first-child{text-align:left}
-tr[aria-current]{color:#86edda;background:#15353e}
-#chart div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;padding:8px 0}
-progress{accent-color:#82e4d2;width:100%;min-width:0}
-#chart strong{text-align:right}
-#chart div:nth-child(2) progress{accent-color:#9abbee}
-#chart div:first-child progress{accent-color:#ffc07d}
-label{max-width:100%}
-@media(max-width:570px){
-#chart div{grid-template-columns:1fr auto;gap:4px}
-progress{grid-row:2;grid-column:1/-1}
-table{font-size:14px}td,th{padding:9px 3px}
-}
-/* Shared atlas theme. Also embedded in standalone viewers. */
-:root {
-  color-scheme: dark;
-  --atlas-bg: #05090b;
-  --atlas-card: #0c171c;
-  --atlas-line: #22353c;
-  --atlas-link: #54dcee;
-  --atlas-muted: #a2b6bb;
-  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
-}
-html body {
-  background-color: var(--atlas-bg);
-  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
-  background-size: 96px 100%;
-  color: #eef7f5;
-  font: 16px/1.55 system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  padding: 0 clamp(16px, 4vw, 48px) 64px;
-  margin: auto;
-  max-width: 1220px;
-  box-sizing: border-box;
-}
-body > nav, body > main > nav {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px 24px;
-  flex-wrap: wrap;
-  padding: 10px 0;
-  margin: 0 auto 30px;
-  border-bottom: 1px solid var(--atlas-line);
-}
-body > nav a, body > main > nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: none;
-  color: var(--atlas-muted);
-  font-size: 14px;
-}
-body > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
-body nav a[download] { color: var(--atlas-link); }
-body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
-body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
-body a { text-underline-offset: .22em; }
-body h1, #whole h2, #conditions h2 {
-  font-size: clamp(1.85rem, 4vw, 2.9rem);
-  font-weight: 600;
-  letter-spacing: -.025em;
-  line-height: 1.14;
-  margin: 20px 0 14px;
-  text-wrap: balance;
-}
-body :is(#human,#whole,#mat,#conditions) :is(p, label), body p { color: #b7c8cb; }
-body :is(#human,#whole,#mat,#conditions) :is(a,summary), body a { color: var(--atlas-link); }
-body :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
-  font: 600 12px/1.55 var(--atlas-mono);
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--atlas-link);
-}
-body :is(.hcard,.mtcard,.wp,.conditionsCard),body #intro {
-  border: 1px solid var(--atlas-line);
-  border-radius: 6px;
-  background: var(--atlas-card);
-}
-body :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), html body :is(button,select) {
-  color: #e2f6f8;
-  background: #102128;
-  border: 1px solid #37525c;
-  min-height: 42px;
-  border-radius: 4px;
-}
-body :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
-html body :is(button,select):focus-visible { border-color: var(--atlas-link); }
-body :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
-  border-color: var(--atlas-link);
-  background: #12333b;
-}
-html body input[type=range], body :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
-body :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
-body summary { cursor: pointer; padding-block: 10px; }
-body :is(#wb,#wx,#muscleMap) {
-  border-radius: 4px;
-  background-color: #061015;
-  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
-  background-size: 24px 24px;
-}
-@media(max-width:740px){
-  body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
-  body > nav a, body > main > nav a { font-size: 13px; }
-}
-</style></head>
 <body>
-<nav><a href="./validation.html">← Phase mask comparison</a><a href="./cohort.html" download="cohort.html">Save viewer offline</a></nav>
+<div class="site-field" aria-hidden="true"></div>
+<canvas id="site-canvas" aria-hidden="true"></canvas>
+<a href="#main-content" class="skip-link">Skip to content</a>
+<nav class="nav nav-scrolled" aria-label="Main navigation">
+  <div class="container">
+    <a href="/" class="nav-brand" aria-label="Fluctara home">Fluctara</a>
+    <ul class="nav-links" id="primary-navigation">
+      <li><a href="/technology/">Technology</a></li>
+      <li><a href="/sessions/">Sessions</a></li>
+      <li><a href="/sensory/">Sensory</a></li>
+      <li><a href="/evidence-architecture/">Evidence</a></li>
+      <li><a href="/safety/">Safety</a></li>
+      <li><a href="/programmes/">Programmes</a></li>
+      <li><a href="/pricing/">Pricing</a></li>
+      <li><a href="https://app.fluctara.com/session" class="nav-app-link" data-conversion="open-app">Open App</a></li>
+      <li><button class="theme-toggle" type="button" aria-label="Switch to light theme" title="Switch colour theme"><span class="icon-sun" aria-hidden="true">&#9728;</span><span class="icon-moon" aria-hidden="true">&#9790;</span></button></li>
+    </ul>
+    <button class="hamburger" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation"><span></span><span></span><span></span></button>
+  </div>
+</nav>
+<main id="main-content" class="atlas-workspace">
+
+<nav><a href="./validation.html">← Phase mask comparison</a><a href="./offline/cohort.html.txt" download="cohort.html">Save viewer offline</a></nav>
 <h1>Landmark error by CT pair</h1>
 <p>How closely do predictions match the observed internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
-<div class="tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
+<div class="tools"><button type="button" id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button type="button" hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
 <p id="message" role="alert"></p>
 <div id="review" hidden>
 <section><div class="tools"><h2>Paired comparison</h2>
@@ -155,83 +101,29 @@ body :is(#wb,#wx,#muscleMap) {
 <table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Negative change means lower error with the local field. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
 <details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. The fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
-<script>
-"use strict";
-const el=id=>document.getElementById(id);
-let cases=[],version=0;
-function reset(){
- version++;
- cases=[];
- for(const id of ["rows","chart","source","blocked","result","message"]) el(id).replaceChildren();
- el("clear").hidden=el("review").hidden=true;
- el("metric").value="mean";
- el("file").value="";
-}
-function valid(m){
- return m && [m.mean,m.rms,m.p95,m.max].every(x=>Number.isFinite(x)&&x>=0&&x<=40000)
- && m.mean<=m.rms+1e-9 && m.rms<=m.max+1e-9 && m.p95<=m.max;
-}
-function check(c){
- return c && Number.isInteger(c.points)&&c.points>32&&c.points<=10000 &&
- (c.status==="pose" ? c.rigid===null&&c.local===null :
- valid(c.rigid)&&(c.status==="bound" ? c.local===null : c.status==="ok"&&valid(c.local)));
-}
-function show(report){
- if(report.schema!=="fluctara.motion.cohort.v1"||report.fit_count!==32||report.unit!=="mm"||
- !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
- cases=report.cases;
- el("clear").hidden=el("review").hidden=false;
- render();
-}
-function render(){
- const metric=el("metric").value, pairs=cases.filter(c=>c.local);
- const chart=el("chart"),rows=el("rows");
- chart.replaceChildren();
- rows.replaceChildren();
- let lower=0,higher=0;
- cases.forEach((c,i)=>{
-  const row=rows.insertRow(),heading=document.createElement("th");
-  heading.scope="row";
-  heading.textContent=i+1;
-  row.append(heading);
-  row.insertCell().textContent=c.points-32;
-  row.insertCell().textContent=c.rigid?c.rigid[metric].toFixed(3):"Pose";
-  row.insertCell().textContent=c.local?c.local[metric].toFixed(3):c.status==="bound"?"Bound":"—";
-  const diff=c.local?c.local[metric]-c.rigid[metric]:null;
-  row.insertCell().textContent=diff===null?"—":diff.toFixed(3);
-  if(diff>1e-9) higher++;
-  if(diff< -1e-9) lower++;
- });
- el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+pairs.reduce((n,c)=>n+c.points-32,0)+" held-out matches in comparison";
- el("blocked").textContent=(cases.length-pairs.length)+" pairs outside the comparison";
- el("result").textContent=pairs.length?"Lower in "+lower+" pairs · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
- if(!pairs.length)return;
- const values=["rigid","local"].map(key=>pairs.reduce((n,c)=>n+c[key][metric],0)/pairs.length);
- values.forEach((v,i)=>{
-  const line=document.createElement("div"),bar=document.createElement("progress"),value=document.createElement("strong");
-  const label=i?"Rigid + local":"Rigid";
-  bar.max=Math.max(...values,0.001);
-  bar.value=v;
-  bar.setAttribute("aria-label",label);
-  value.textContent=v.toFixed(3)+" mm";
-  line.append(label,bar,value);
-  chart.append(line);
- });
-}
-el("load").onclick=()=>el("file").click();
-el("clear").onclick=reset;
-el("metric").onchange=render;
-el("file").onchange=async()=>{
- const file=el("file").files[0];
- reset();
- const current=version;
- try{
-  if(!file||file.size>262144)throw Error();
-  const text=await file.text();
-  if(current===version)show(JSON.parse(text));
- }catch{
-  if(current===version){reset();el("message").textContent="Invalid cohort report. Check the format and file size.";}
- }
-};
-window.addEventListener("pagehide",reset);
-</script></body></html>
+
+</main>
+<footer id="support" class="footer">
+  <div class="container">
+    <div class="footer-grid footer-grid-expanded">
+      <div><h2 class="footer-brand">Fluctara</h2><p>Research-led audio software with explicit evidence, safety, and experimental boundaries.</p></div>
+      <div><h3>System</h3><a href="/explore/">Explore the system</a><a href="/technology/">Signal technology</a><a href="/sessions/">Sessions and limits</a><a href="/sensory/">Sensory body map</a><a href="/visual/">Visual layer</a><a href="/developers/">For developers</a></div>
+      <div><h3>Catalogue</h3><a href="/programmes/">Programmes</a><a href="https://api.fluctara.com/api/v1/public-purchases/recover">My purchases</a><a href="/collections/">Collections</a><a href="/licence/">File licence</a><a href="https://app.fluctara.com/session">Open App</a></div>
+      <div><h3>Trust</h3><a href="/evidence-architecture/">Evidence architecture</a><a href="/evidence/">Evidence Lens</a><a href="/reliability/">Reliability</a><a href="/safety/">Safety</a><a href="/data-and-privacy/">Data and privacy</a></div>
+      <div><h3>Help and legal</h3><a href="/about/">About</a><a href="/statistics/">Statistics</a><a href="/faq/">FAQ</a><a href="mailto:protoscience@anulum.li">Contact support</a><a href="../accessibility.html">Accessibility</a><a href="../privacy-policy.html">Privacy Policy</a><a href="../terms.html">Terms of Service</a></div>
+    </div>
+    <div class="footer-bottom"><span>Fluctara &middot; Anulum Institute &middot; 2026</span><span>English source &middot; German publication pending reviewed translation</span></div>
+    <p class="footer-signature"><span>Swiss technology</span> <svg class="swiss-flag" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path fill="#da291c" d="M0 0h32v32H0z"/><path fill="#fff" d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z"/></svg> <span>Engineered in Switzerland</span></p>
+    <div class="footer-share" data-share-url="https://fluctara.com/human-holonomic-atlas/cohort.html">
+      <span>Recommend Fluctara</span>
+      <button type="button" data-share-native hidden>Share</button>
+      <button type="button" data-share-copy hidden>Copy link</button>
+      <a href="mailto:?subject=Fluctara&amp;body=https%3A%2F%2Ffluctara.com%2Fhuman-holonomic-atlas%2Fcohort.html">Email a link</a>
+      <input type="text" aria-label="Link to share" value="https://fluctara.com/human-holonomic-atlas/cohort.html" readonly hidden>
+      <span role="status" aria-live="polite"></span>
+    </div>
+  </div>
+</footer>
+<script src="../js/share.js" defer></script>
+</body>
+</html>

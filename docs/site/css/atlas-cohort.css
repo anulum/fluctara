@@ -1,0 +1,139 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Local landmark cohort validation. */
+main.atlas-workspace { position:relative; z-index:1; margin-top:var(--nav-height); }
+@scope (.atlas-workspace) {
+section { padding:0; }
+
+*{box-sizing:border-box}
+:scope{margin:auto;padding:clamp(14px,4vw,48px);max-width:1120px;background:#07191f;color:#edf6f5;font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+a,summary,h2,#source{color:#86edda}
+nav{justify-content:space-between;margin-bottom:2rem}
+h1{font-size:clamp(30px,5vw,48px);font-weight:550;line-height:1.1;letter-spacing:-.03em}
+h2{font-size:1.25rem;margin-top:0}
+p{max-width:78ch;color:#c2dadd}
+button,select,input{font:inherit;max-width:100%;accent-color:#86edda}
+button,select{background:#15353e;color:inherit;border:1px solid #54777e;padding:.6em;border-radius:8px}
+button,select,summary{cursor:pointer}
+#load{background:#86edda;color:#06242c;font-weight:700}
+#message,.warn{color:#ffd08d}
+section,details{background:#0b242c;border:1px solid #315259;border-radius:14px;padding:clamp(12px,2vw,24px);margin:18px 0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;margin:1.4em 0}
+dt{font-size:.88em;color:#b2d0d6}
+dd{margin:0;font-size:1.3rem;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 5px;text-align:right;border-bottom:1px solid #315259}
+th:first-child{text-align:left}
+tr[aria-current]{color:#86edda;background:#15353e}
+#chart div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;padding:8px 0}
+progress{accent-color:#82e4d2;width:100%;min-width:0}
+#chart strong{text-align:right}
+#chart div:nth-child(2) progress{accent-color:#9abbee}
+#chart div:first-child progress{accent-color:#ffc07d}
+label{max-width:100%}
+@media(max-width:570px){
+#chart div{grid-template-columns:1fr auto;gap:4px}
+progress{grid-row:2;grid-column:1/-1}
+table{font-size:14px}td,th{padding:9px 3px}
+}
+/* Shared atlas theme. Also embedded in standalone viewers. */
+:scope {
+  color-scheme: dark;
+  --atlas-bg: #05090b;
+  --atlas-card: #0c171c;
+  --atlas-line: #22353c;
+  --atlas-link: #54dcee;
+  --atlas-muted: #a2b6bb;
+  --atlas-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+:scope {
+  background-color: var(--atlas-bg);
+  background-image: linear-gradient(90deg, #95d5dd09 1px, transparent 1px);
+  background-size: 96px 100%;
+  color: #eef7f5;
+  font: 16px/1.55 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 0 clamp(16px, 4vw, 48px) 64px;
+  margin: auto;
+  max-width: 1220px;
+  box-sizing: border-box;
+}
+:scope > nav, :scope > .atlas-page > nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  margin: 0 auto 30px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+:scope > nav a, :scope > .atlas-page > nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--atlas-muted);
+  font-size: 14px;
+}
+:scope > nav a:first-child { color: var(--atlas-link); margin-right: auto; }
+:scope nav a[download] { color: var(--atlas-link); }
+:scope nav a:hover, :scope a:focus-visible { color: white; text-decoration: underline; }
+:scope :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
+:scope a { text-underline-offset: .22em; }
+:scope h1, #whole h2, #conditions h2 {
+  font-size: clamp(1.85rem, 4vw, 2.9rem);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.14;
+  margin: 20px 0 14px;
+  text-wrap: balance;
+}
+:scope :is(#human,#whole,#mat,#conditions) :is(p, label), :scope p { color: #b7c8cb; }
+:scope :is(#human,#whole,#mat,#conditions) :is(a,summary), :scope a { color: var(--atlas-link); }
+:scope :is(#human .cap,#whole > small,#conditions > small,.atlas-kicker) {
+  font: 600 12px/1.55 var(--atlas-mono);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--atlas-link);
+}
+:scope :is(.hcard,.mtcard,.wp,.conditionsCard),:scope #intro {
+  border: 1px solid var(--atlas-line);
+  border-radius: 6px;
+  background: var(--atlas-card);
+}
+:scope :is(#human,#whole,#conditions,#mat) :is(button,select,textarea), :scope :is(button,select) {
+  color: #e2f6f8;
+  background: #102128;
+  border: 1px solid #37525c;
+  min-height: 42px;
+  border-radius: 4px;
+}
+:scope :is(#human,#whole,#conditions,#mat) :is(button,select):hover,
+:scope :is(button,select):focus-visible { border-color: var(--atlas-link); }
+:scope :is(#human,#whole,#conditions,#mat) button[aria-pressed=true] {
+  border-color: var(--atlas-link);
+  background: #12333b;
+}
+:scope input[type=range], :scope :is(#whole,#human,#conditions) input { accent-color: var(--atlas-link); }
+:scope :is(#whole,#human,#conditions,#mat) output { font-variant-numeric: tabular-nums; }
+:scope summary { cursor: pointer; padding-block: 10px; }
+:scope :is(#wb,#wx,#muscleMap) {
+  border-radius: 4px;
+  background-color: #061015;
+  background-image: linear-gradient(#54dcee0a 1px, transparent 1px),linear-gradient(90deg,#54dcee0a 1px,transparent 1px);
+  background-size: 24px 24px;
+}
+@media(max-width:740px){
+  :scope > nav, :scope > .atlas-page > nav { gap: 2px 16px; margin-bottom: 20px; }
+  :scope > nav a, :scope > .atlas-page > nav a { font-size: 13px; }
+}
+
+}

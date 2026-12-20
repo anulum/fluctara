@@ -24,7 +24,7 @@ import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-SITE = Path(__file__).resolve().parents[1] / "docs/site/human-holonomic-atlas"
+SITE = Path(__file__).resolve().parent / "atlas"
 PAGES = (
     "index.html",
     "body.html",

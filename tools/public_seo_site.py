@@ -38,7 +38,12 @@ SOCIAL_IMAGE_ALT = "Fluctara app-first session surface with a cyan sinusoidal si
 SOCIAL_IMAGE_WIDTH = 1200
 SOCIAL_IMAGE_HEIGHT = 630
 VERIFICATION_FILE = re.compile(r"google[0-9a-f]+\.html")
-NOINDEX_PAGES = {"404.html", "privacy-policy.html", "terms.html"}
+NOINDEX_PAGES = {
+    "human-holonomic-atlas/review.html",
+    "404.html",
+    "privacy-policy.html",
+    "terms.html",
+}
 # IndexNow ownership key. It is public by construction: the protocol proves
 # control of the host by serving the key back from `<key>.txt` at the site root,
 # so this is an ownership token rather than a credential and belongs in the

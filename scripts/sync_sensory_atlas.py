@@ -53,7 +53,7 @@ def main() -> None:
             )
             files[path] = result
         if args.app:
-            files[args.app / "public" / SITE.name / name] = result
+            files[args.app / "public" / ROUTE.parent / name] = result
     for path, text in files.items():
         if path.is_file() and path.read_text(encoding="utf-8") == text:
             continue

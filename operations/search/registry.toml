@@ -168,6 +168,78 @@ last_reviewed = 2026-12-03
 review_interval_days = 45
 
 [[pages]]
+id = "atlas_index"
+path = "/human-holonomic-atlas/"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["human holonomic atlas"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_body"
+path = "/human-holonomic-atlas/body.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["whole body reference sections"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_conditions"
+path = "/human-holonomic-atlas/conditions.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["hydration and tissue properties"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_motion"
+path = "/human-holonomic-atlas/motion.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["landmark motion across phases"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_validation"
+path = "/human-holonomic-atlas/validation.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["phase mask comparison"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_interior"
+path = "/human-holonomic-atlas/interior.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["organ motion by slice"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_cohort"
+path = "/human-holonomic-atlas/cohort.html"
+indexable = true
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["paired CT landmark error"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
+id = "atlas_review"
+path = "/human-holonomic-atlas/review.html"
+indexable = false
+content_owner = "FLUCTARA engineering owner"
+query_groups = ["local CT surface review"]
+last_reviewed = 2026-12-20
+review_interval_days = 45
+
+[[pages]]
 id = "developers"
 path = "/developers/"
 indexable = true

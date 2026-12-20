@@ -23,7 +23,7 @@ MARKER = "/* Shared atlas theme. Also embedded in standalone viewers. */"
 
 def shared_theme() -> str:
     """Return the common style embedded into each offline research page."""
-    css = (HERE.parent / "docs/site" / ROUTE.parent / "atlas.css").read_text(encoding="utf-8")
+    css = (HERE / "atlas" / "atlas.css").read_text(encoding="utf-8")
     if css.count(MARKER) != 1:
         raise ValueError("Expected one shared atlas theme")
     return css[css.index(MARKER) :]
@@ -53,7 +53,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, help="Path to the fluctara-app checkout")
     args = parser.parse_args()
-    targets = [HERE.parent / "docs/site" / ROUTE]
+    targets = [HERE / "atlas" / ROUTE.name]
     if args.app:
         targets.append(args.app / "public" / ROUTE)
     html = viewer()

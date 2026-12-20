@@ -69,7 +69,7 @@ def test_surface_review_import(tmp_path: Path, public_page: Page, public_site_ur
     from playwright.sync_api import expect
     from scripts.build_sensory_review import viewer
 
-    document = Path(__file__).resolve().parents[2] / "docs/site/human-holonomic-atlas/review.html"
+    document = Path(__file__).resolve().parents[2] / "scripts/atlas/review.html"
     assert document.read_text(encoding="utf-8") == viewer()
     browser = public_page.context.browser
     assert browser is not None
