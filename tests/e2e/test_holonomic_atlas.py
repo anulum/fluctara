@@ -92,3 +92,35 @@ def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("link", name="Forearm and tissue studies").click()
     assert page.locator("#hzHuman").is_visible()
+
+
+def test_atlas_context(public_page: Page, public_site_url: str) -> None:
+    """Keep unavailable combinations empty and isolate local comparisons by site."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+    page.get_by_role("link", name="Hydration and temperature").click()
+    assert page.locator("#bath").is_hidden()
+    page.locator("#specimenKind").select_option(index=1)
+    page.locator("#signalKind").select_option(index=2)
+    page.locator("#bath").select_option("12")
+    assert page.locator("#fitValue").inner_text() == "No published fit"
+    assert not page.locator("#fitPlot polyline").count()
+    page.locator("#bath").select_option("42")
+    assert page.locator("#elapsed").get_attribute("max") == "6"
+    assert "outside the fit window" in page.locator("#fitNote").inner_text()
+    page.locator("#personal").click()
+    visits = page.locator("#visits")
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,10")
+    summary = page.locator("#localSummary")
+    assert "Median 2 µS · change +8 µS" in summary.inner_text()
+    assert "outside prior range" in summary.inner_text()
+    visits.fill("30,5,1\n31,4,2\n33,8,3\n34,20,NaN")
+    assert summary.inner_text().startswith("Check row 4")
+    assert "Median" not in summary.inner_text()
+    page.locator("#demoVisits").click()
+    page.locator("#kinetics").click()
+    assert visits.input_value() == ""
+    page.set_viewport_size({"width": 360, "height": 800})
+    for panel in ("kinetics", "dielectric", "personal"):
+        page.locator("#" + panel).click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
