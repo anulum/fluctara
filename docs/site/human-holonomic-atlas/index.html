@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+Commercial license available
+© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+© Code 2020–2026 Miroslav Šotek. All rights reserved.
+ORCID: 0009-0009-3560-0851
+Contact: www.anulum.li | protoscience@anulum.li
+Fluctara — Human Holonomic Atlas research viewer
+Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and Aydinalp et al., doi:10.3390/diagnostics11020338. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Explore forearm conductivity estimates and measured animal tissue properties in separate frequency bands.">
+<title>Human Holonomic Atlas — Fluctara</title>
+<link rel="stylesheet" href="./atlas.css">
+<script src="./atlas.js" defer></script>
+</head>
+<body><main>
+<nav aria-label="Research sections"><a href="/sensory/">← FLUCTARA</a>　<a href="#human">Human estimates</a>　<a href="#mat">Animal measurements</a></nav>
+<h1>Human Holonomic Atlas</h1>
+<p>Explore group research data. No device connection or personal measurements are used.</p>
+<noscript>Enable JavaScript for the plots. The human study summaries and sources are available below.</noscript>
+<section id="human">
+<p class="cap">01　/　HUMAN FOREARM · IN VIVO</p>
+<h2>Conductivity along and across muscle fibres</h2>
+<p>Explore estimates from ten volunteers. The study combined impedance measurements, imaging and individual forearm models. This diagram shows tissue classes, not a scan of your arm.</p>
+<div class="hgrid">
+<div class="hcard">
+<label for="hzHuman">Frequency　<output id="hzRead"></output></label>
+<input id="hzHuman" type="range" min="2" max="6" step="0.01" value="4">
+<div class="hline"><span>100 Hz</span><span>10 kHz</span><span>1 MHz</span></div>
+<svg viewBox="0 0 400 204" role="img" aria-label="Schematic cross-section of the forearm with uniform tissue classes and two bones. Longitudinal fibres run out of the plane.">
+<path id="fatMap" d="M21 88 Q33 22 130 16 Q240 5 319 48 Q395 95 354 148 Q314 201 187 187 Q-1 169 21 88Z" stroke="#d2baa2" stroke-width="4"/>
+<g id="muscleMap" stroke="#112b33" stroke-width="2">
+<path d="M44 88Q66 19 174 33L160 94Q102 117 44 88Z"/>
+<path d="M178 33Q309 32 340 107Q231 143 163 94Z"/>
+<path d="M43 92Q113 114 162 98L203 171Q51 158 43 92Z"/>
+<path d="M166 98Q244 134 342 110Q327 178 207 171Z"/>
+</g>
+<g fill="#e5ded1" stroke="#364956" stroke-width="5"><ellipse cx="121" cy="103" rx="21" ry="25"/><ellipse cx="260" cy="116" rx="24" ry="20"/></g>
+<g fill="#04151a" font-size="16" font-weight="bold"><text x="158" y="69">Muscle</text><text x="42" y="158">Fat</text></g>
+</svg>
+<div class="hline"><span>0 S/m</span><span class="ramp"></span><span>1 S/m</span></div>
+<p>Each tissue has a single fitted value. Bone is unmodelled here. Shape and colour do not encode local uncertainty.</p>
+</div>
+<div class="hcard">
+<label for="orientation">Muscle direction</label>
+<select id="orientation"><option>Across fibres</option><option>Along fibres</option></select>
+<div id="humanResults" aria-live="polite"></div>
+<svg id="hCurve" viewBox="0 0 410 210" role="img" aria-label="Fitted conductivity in S/m by log frequency in Hz"></svg>
+<small>Real conductivity · S/m　 /　 Log frequency · Hz</small>
+</div></div>
+<h3>How certain are the estimates?</h3>
+<p>Reported estimates and 95% credible intervals in S/m. These summaries are separate from the fitted curves above. No interval is inferred between reported frequencies.</p>
+<table><thead><tr><th>Forearm</th><th>Below 10 kHz¹</th><th>1 MHz</th></tr></thead><tbody>
+<tr><th>Across</th><td>0.13 [0.10–0.16]</td><td>0.65 [0.48–1.00]</td></tr>
+<tr><th>Along</th><td>0.56 [0.52–0.60]</td><td>0.78 [0.72–0.85]</td></tr>
+<tr><th>Fat¹</th><td>0.21 [0.12–0.31]</td><td>0.22 [0.07–0.37]</td></tr>
+</tbody></table>
+<p>¹ The first fat estimate is at 10 kHz. Temperature and hydration are not independent variables in this fit. Do not use it for personal sensor placement, stimulation settings or extrapolation beyond the study band.</p>
+<details><summary>Model and source</summary>
+<p>Real part of the Cole–Cole conductivity fit, equation 10 and table 3. The curves describe the study group. The angular frequency is 2πf. The reported intervals are from the abstract.</p>
+<a href="https://doi.org/10.1002/bem.22541" target="_blank" rel="noopener noreferrer">O. Kangasmaa, I. Laakso &amp; G. Schmid · Bioelectromagnetics (2025)</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · Calculations and diagram by FLUCTARA.
+</details>
+</section>
+<div id="mat">
+<small>02　/　RAT TISSUES · EX VIVO</small>
+<h2 id="mtTitle">Electrical properties of tissues</h2><p id="mtIntro"></p>
+<div class="mtcontrols"><select id="mtProperty"></select><select id="mtTissue"></select><select id="mtFreq"></select></div>
+<div class="mtlayout">
+<div><svg id="mtPlot" viewBox="0 0 520 300" role="img"></svg><div id="mtKey"></div></div>
+<div class="mtcard" aria-live="polite"><small id="mtCurrent"></small><h3 id="mtMeasured"></h3><p id="mtFit"></p><p id="mtError"></p><p id="mtSpread"></p></div>
+</div>
+<p id="mtNote"></p>
+<table><thead id="mtHead"></thead><tbody id="mtValues"></tbody></table>
+<details><summary id="mtMethod"></summary><p id="mtExplain"></p><p id="mtBounds"></p></details>
+<p class="mtcredit"><a href="https://doi.org/10.3390/diagnostics11020338" target="_blank" rel="noopener noreferrer">C. Aydinalp, S. Joof &amp; T. Yilmaz · Diagnostics 11, 338 (2021)</a> · <span id="mtCredit"></span> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
+</div>
+</main></body></html>
