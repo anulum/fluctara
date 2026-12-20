@@ -16,7 +16,7 @@
     "fluctara-rs: python ../tools/check_rust_semver.py --baseline-rev $API_BASE": "Compares every default-feature Rust library crate API, each named explicitly, against the CI event's Git base and fails unless every compared crate was checked; it uses the separately pinned semver binary in a public runner.",
     "griffe check --no-inspection --no-color --search src --base-ref HEAD --against $API_BASE fluctara": "Checks source snapshots at the CI event's Git base and the exact checked-out commit with the separately locked Griffe tool.",
     "interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py": "Uses the separately locked Interrogate tool for the two WebSocket modules with full docstring coverage.",
-    "interrogate --config pyproject.toml src/fluctara": "Uses the separately locked Interrogate tool to enforce the measured package docstring floor.",
+    "interrogate -v --config pyproject.toml src/fluctara": "Uses the separately locked Interrogate tool to enforce the measured package docstring floor.",
     "src: lint-imports ../pyproject.toml --no-cache": "Uses the separately locked Import Linter graph builder against the source package rather than the checkout import shim.",
     "fluctara-rs: cargo mutants --in-place --cargo-arg=--locked --package fluctara-types --file crates/fluctara-types/src/config.rs --timeout 40": "Repeatedly builds and tests the scoped Rust configuration mutants in the disposable qualification checkout.",
     "mypy --strict tools/mutation_ratchet.py": "Type-checks the scheduled mutation report consumer alongside the two mutation tools.",
@@ -58,6 +58,7 @@
     "python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job coverage --count 14": "Checks that the shard matrix of the job the plan feeds declares exactly the planned shard count; locally there is no matrix.",
     "python tools/ci_test_shards.py verify-matrix --workflow .github/workflows/ci-unit-quality.yml --job python --count 8": "Checks that the shard matrix of the job the plan feeds declares exactly the planned shard count; locally there is no matrix.",
     "python tools/native_doc_gate.py --base $NATIVE_DOCS_BASE": "Compares the changed public contracts with the pull request's base commit, which only CI knows; locally the self-test gate runs.",
+    "python tools/coverage_ratchet.py counts": "Emit exact statement and branch counts for both hosted unions before proposing higher floors.",
     "python tools/verify_full_coverage_modules.py": "Checks every graduated module group against its 100 % floor using the combined .coverage database assembled from all seventeen CI producer artefacts."
   },
   "local_only": {},

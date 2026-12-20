@@ -53,6 +53,7 @@ jobs:
           # the last green run measured for it, so the local gate mirrors a hosted
           # one; the combined floor below also counts the runtime lanes.
           coverage combine --keep --data-file=.coverage-unit-lanes .coverage.shard*
+          coverage json --data-file=.coverage-unit-lanes --fail-under=0 -o coverage-unit.json
           coverage report --data-file=.coverage-unit-lanes --format=total --precision=2 --fail-under=99.75
           coverage combine
           # The whole measured surface as JSON, kept as evidence: every publication
@@ -60,6 +61,7 @@ jobs:
           # --fail-under=0: the floor is enforced by the report below; without it a total
           # under the floor would end the step here, before the per-module reports.
           coverage json -o coverage-combined.json --fail-under=0
+          python tools/coverage_ratchet.py counts
           # Enforce 100.00% statement and branch coverage on every graduated module group.
           python tools/verify_full_coverage_modules.py
           coverage report --show-missing --precision=2 --fail-under=99.94

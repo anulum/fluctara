@@ -118,7 +118,7 @@ jobs:
         run: python tools/check_complexity.py
       - name: Enforce the measured docstring floor and full coverage of both WebSocket modules
         run: |
-          interrogate --config pyproject.toml src/fluctara
+          interrogate -v --config pyproject.toml src/fluctara
           interrogate --config pyproject.toml --fail-under 100 src/fluctara/ws/scpn.py src/fluctara/ws/notifications.py
 
   mypy:
