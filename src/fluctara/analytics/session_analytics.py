@@ -23,6 +23,8 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from fluctara.analytics.windows import ReportWindow
+
 if TYPE_CHECKING:
     from fluctara_engine import (
         py_compute_streak as _rust_streak,
@@ -325,13 +327,8 @@ class SessionAnalytics:
 
     def _filter_by_range(self, user_id: str, time_range: str) -> list[SessionRecord]:
         sessions = self._sessions.get(user_id, [])
-        if time_range == "all_time":
-            return sessions
-        now = datetime.now(UTC)
-        deltas = {"today": 1, "week": 7, "month": 30, "quarter": 90, "year": 365}
-        days = deltas.get(time_range, 30)
-        cutoff = (now - timedelta(days=days)).isoformat()
-        return [s for s in sessions if s.started_at >= cutoff]
+        window = ReportWindow.for_range(time_range)
+        return [s for s in sessions if window.includes(s.started_at)]
 
     def _calc_streak(self, user_id: str) -> int:
         sessions = self._sessions.get(user_id, [])

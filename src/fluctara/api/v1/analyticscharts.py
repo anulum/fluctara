@@ -10,12 +10,14 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterable, Iterator
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from fluctara.analytics.windows import ReportRange, ReportWindow
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.db.deps import Session, get_db
 
@@ -40,50 +42,24 @@ class ChartDataRequest(BaseModel):
         "session_count",
         pattern="^(session_count|total_duration|avg_duration|completion_rate)$",
     )
-    time_range: str = Field("month", pattern="^(today|week|month|all)$")
-
-
-def _range_start(time_range: str) -> datetime | None:
-    now = datetime.now(UTC)
-    if time_range == "today":
-        return now - timedelta(days=1)
-    if time_range == "week":
-        return now - timedelta(days=7)
-    if time_range == "month":
-        return now - timedelta(days=30)
-    return None
+    time_range: ReportRange = "month"
 
 
 def _filter_sessions(
-    sessions: list[dict[str, Any]],
-    time_range: str,
-) -> list[dict[str, Any]]:
-    start = _range_start(time_range)
-    if start is None:
-        return sessions
-    filtered: list[dict[str, Any]] = []
-    for session in sessions:
-        started_at = session.get("started_at")
-        if not isinstance(started_at, str):
-            continue
-        try:
-            started = datetime.fromisoformat(started_at)
-        except ValueError:
-            continue
-        if started.tzinfo is None:
-            started = started.replace(tzinfo=UTC)
-        if started >= start:
-            filtered.append(session)
-    return filtered
+    sessions: Iterable[dict[str, Any]], time_range: str
+) -> Iterator[dict[str, Any]]:
+    """Apply the same UTC window as aggregate metrics before assigning day buckets."""
+    window = ReportWindow.for_range(time_range)
+    return (s for s in sessions if window.includes(s.get("started_at")))
 
 
 def _chart_from_sessions(
-    sessions: list[dict[str, Any]],
+    sessions: Iterable[dict[str, Any]],
     metric: str,
     chart_type: str,
     time_range: str,
 ) -> dict[str, Any]:
-    buckets: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    buckets: dict[str, tuple[int, int, int]] = defaultdict(lambda: (0, 0, 0))
     for session in sessions:
         started_at = session.get("started_at")
         if isinstance(started_at, str):
@@ -95,22 +71,26 @@ def _chart_from_sessions(
             started = started_at
         else:
             continue
-        buckets[started.date().isoformat()].append(session)
+        day = started.date().isoformat()
+        count, seconds, done = buckets[day]
+        buckets[day] = (
+            count + 1,
+            seconds + session.get("duration_seconds", 0),
+            done + bool(session.get("completed")),
+        )
 
     labels = sorted(buckets)
     values: list[float] = []
     for label in labels:
-        bucket_sessions = buckets[label]
+        count, seconds, done = buckets[label]
         if metric == "session_count":
-            values.append(float(len(bucket_sessions)))
+            values.append(float(count))
         elif metric == "total_duration":
-            values.append(float(sum(s.get("duration_seconds", 0) for s in bucket_sessions) / 60.0))
+            values.append(seconds / 60.0)
         elif metric == "avg_duration":
-            total = sum(s.get("duration_seconds", 0) for s in bucket_sessions)
-            values.append(float(total / max(1, len(bucket_sessions)) / 60.0))
+            values.append(seconds / count / 60.0)
         elif metric == "completion_rate":
-            completed = [s for s in bucket_sessions if s.get("completed")]
-            values.append(float(len(completed) / max(1, len(bucket_sessions))))
+            values.append(done / count)
         else:
             values.append(0.0)
 
@@ -130,7 +110,7 @@ def generate_chart_data(
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> Any:
     """Generate date-bucketed chart data for the caller's session history."""
-    sessions = eng.get_history(user_id, limit=500)
+    sessions = eng.iter_sessions(user_id)
     filtered = _filter_sessions(sessions, request.time_range)
     return _chart_from_sessions(filtered, request.metric, request.chart_type, request.time_range)
 
@@ -146,7 +126,7 @@ def get_available_charts() -> dict[str, Any]:
             "avg_duration",
             "completion_rate",
         ],
-        "time_ranges": ["today", "week", "month", "all"],
+        "time_ranges": ["today", "week", "month", "quarter", "year", "all", "all_time"],
     }
 
 
@@ -157,7 +137,7 @@ def get_available_charts() -> dict[str, Any]:
 @router.get("/users/{path_user_id}/metrics")
 def user_metrics_alias(
     path_user_id: str,
-    time_range: str = "month",
+    time_range: ReportRange = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
@@ -208,7 +188,7 @@ def user_sessions_alias(
 def user_export_alias(
     path_user_id: str,
     format: str = Query("json"),
-    time_range: str = "month",
+    time_range: ReportRange = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:
@@ -229,7 +209,7 @@ def user_export_alias(
 @router.get("/users/{path_user_id}/statistics")
 def user_statistics_alias(
     path_user_id: str,
-    time_range: str = "month",
+    time_range: ReportRange = "month",
     user_id: str = Depends(get_current_user_id),
     eng: ORMSessionAnalytics = Depends(_lazy_engine),
 ) -> dict[str, Any]:

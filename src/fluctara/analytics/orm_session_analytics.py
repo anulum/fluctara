@@ -10,13 +10,17 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from fluctara.analytics.session_analytics import Goal, Insight, SessionRecord
+from fluctara.analytics.windows import ReportWindow
+from fluctara.db.orm.shared import GenericStore
 from fluctara.db.persistent import PersistentEngineMixin
 
 
@@ -153,30 +157,44 @@ class ORMSessionAnalytics(PersistentEngineMixin):
         """Return up to ``limit`` recent session records for ``user_id``."""
         return self._list_entities("session", user_id=user_id, limit=limit)
 
+    def iter_sessions(self, user_id: str) -> Iterator[dict[str, Any]]:
+        """Stream caller-owned records without retaining the entire decrypted history."""
+        if self._db is None:
+            yield from self._list_entities("session", user_id=user_id, limit=None)
+            return
+        statement = (
+            select(GenericStore.data_json)
+            .where(
+                GenericStore.engine == self._engine_name,
+                GenericStore.entity_type == "session",
+                GenericStore.user_id == user_id,
+            )
+            .execution_options(yield_per=64)
+        )
+        with self._db.scalars(statement) as rows:
+            for payload in rows:
+                yield self._decode_payload(payload)
+
     def get_metrics(self, user_id: str, time_range: str = "month") -> dict[str, Any]:
-        """Summarise up to 100 recent session records owned by ``user_id``."""
-        sessions = self._list_entities("session", user_id=user_id)
-        if not sessions:
-            return {
-                "user_id": user_id,
-                "time_range": time_range,
-                "total_sessions": 0,
-                "completed_sessions": 0,
-                "total_duration_min": 0,
-                "avg_duration_min": 0,
-                "completion_rate": 0,
-            }
-        total = len(sessions)
-        completed = [s for s in sessions if s.get("completed")]
-        durations = [s.get("duration_seconds", 0) for s in sessions]
+        """Aggregate the selected UTC interval or the progress overview's newest 100."""
+        recent = time_range == "recent_records"
+        window = None if recent else ReportWindow.for_range(time_range)
+        sessions = iter(self.get_history(user_id, 100)) if recent else self.iter_sessions(user_id)
+        total = completed = seconds = 0
+        for session in sessions:
+            if window is not None and not window.includes(session.get("started_at")):
+                continue
+            total += 1
+            completed += bool(session.get("completed"))
+            seconds += session.get("duration_seconds", 0)
         return {
             "user_id": user_id,
             "time_range": time_range,
             "total_sessions": total,
-            "completed_sessions": len(completed),
-            "total_duration_min": round(sum(durations) / 60, 1),
-            "avg_duration_min": round(sum(durations) / len(durations) / 60, 1),
-            "completion_rate": round(len(completed) / total, 2),
+            "completed_sessions": completed,
+            "total_duration_min": round(seconds / 60, 1),
+            "avg_duration_min": round(seconds / total / 60, 1) if total else 0,
+            "completion_rate": round(completed / total, 2) if total else 0,
         }
 
     def get_trends(self, user_id: str, metric: str = "duration") -> dict[str, Any]:

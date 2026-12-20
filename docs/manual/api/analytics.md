@@ -18,12 +18,34 @@ Session analytics, assessment logs, reporting and data collection.
 
 Track session outcomes, compute user metrics and trends, manage goals, and surface AI-generated insights. All endpoints are backed by the `ORMSessionAnalytics`.
 
+### Dashboard ranges
+
+`GET /metrics`, `GET /metrics/{user_id}` and `GET /users/{user_id}/metrics`
+always use the authenticated account. The last path wraps the result in
+`metrics`. Pass `time_range` in the query, or in the JSON body of `POST /charts`.
+
+| Range | Rolling window |
+|-------|----------------|
+| `today` | 24 hours |
+| `week` | 7 days |
+| `month` (default) | 30 days |
+| `quarter` | 90 days |
+| `year` | 365 days |
+| `all`, `all_time` | Full history |
+
+Each bounded request includes both endpoints, from the UTC cutoff through
+request time. The server compares session start times, treating timestamps
+without an offset as UTC. Full-history totals include undated records.
+Charts require a date. Neither report truncates the caller's history.
+Unknown or empty ranges return HTTP 422. The separate progress summary still
+uses the newest 100 records in storage order.
+
 ### REST Endpoints
 
 | Method | Path                                       | Request Model          | Description                                                                                                                                                                                                                                  |
 |--------|--------------------------------------------|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | POST   | `/sessions/record`                         | `RecordSessionRequest` | Record a completed session. Accepts `user_id`, `protocol_type`, `duration_seconds`, `completed` flag, optional `pre_rating` and `post_rating` (1--10), `biometrics` dict, and `tags` list. A unique `session_id` is generated automatically. A non-empty `biometrics` needs the explicit `PUR-BIOMETRIC` choice (403 `privacy_choice_required` without it, since 2026-11-19, also on the `/api/v3/analytics` path); withdrawing the choice empties the readings of the caller's recorded sessions and keeps the sessions. |
-| GET    | `/metrics/{user_id}`                       | Query params           | Compute aggregate metrics for a user. `time_range` selects the window (`"week"`, `"month"`, `"year"`, `"all"`; default `"month"`). Returns total sessions, average duration, completion rate, and rating delta.                              |
+| GET    | `/metrics/{user_id}`                       | Query params           | Return the caller’s total and completed sessions, total and average minutes, and completion fraction for the selected range. |
 | GET    | `/history/{user_id}`                       | Query params           | List session records for a user. `limit` controls the number returned (1–200, default 50). Returns sessions newest-first.                                                                                                                           |
 | GET    | `/trends/{user_id}`                        | Query params           | Compute trend data for a specific `metric` (default `"duration"`). Returns time-series data points suitable for charting.                                                                                                                    |
 | POST   | `/goals`                                   | `CreateGoalRequest`    | Create a user goal. Specify `goal_type` (e.g. `"meditation"`), `target_value`, `unit` (e.g. `"sessions"`), and `target_days`.                                                                                                                |
