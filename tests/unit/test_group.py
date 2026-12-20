@@ -21,6 +21,7 @@ re-fetching. A wall-clock budget guards bulk room creation and joins.
 
 from __future__ import annotations
 
+import json
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
@@ -31,11 +32,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import fluctara.sessions.group as group_module
+from fluctara.db import field_seal
 from fluctara.db.models import Base, GenericStore
 from fluctara.rewards.store import RewardsStore
 from fluctara.sessions.group import (
     JOIN_CODE_ALPHABET,
+    JOIN_FAILURE_LIMIT,
+    JOIN_FAILURE_WINDOW,
     SHARE_SCOPES,
     GroupRoom,
     GroupRoomManager,
@@ -1102,20 +1105,65 @@ class TestJoinCode:
         assert joined is not None and [p.user_id for p in joined.participants] == ["host"]
         assert mgr.set_share(room.room_id, "host", "room") is True
 
-    def test_failures_lock_the_account_out_until_they_age(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Only failures count; at the limit the code is not even looked up."""
-        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 2)
-        mgr = GroupRoomManager()
-        room = mgr.create_room("host")
-        for _ in range(2):
-            assert mgr.join_by_code("WRONG2", "guest", "G") is None
+    def test_in_memory_join_budget_counts_failures_per_account(self) -> None:
+        """The documented ten failures in ten minutes apply without a database too."""
+        assert JOIN_FAILURE_LIMIT == 10
+        assert JOIN_FAILURE_WINDOW.total_seconds() == 600
+        manager = GroupRoomManager()
+        room = manager.create_room("host")
+        wrong = "ZZZZZZ" if room.join_code != "ZZZZZZ" else "YYYYYY"
+        for _ in range(JOIN_FAILURE_LIMIT - 1):
+            assert manager.join_by_code(wrong, "guest", "G") is None
+        assert manager.join_by_code(room.join_code, "guest", "G") is not None
+        assert manager.join_by_code(wrong, "guest", "G") is None
         with pytest.raises(JoinAttemptsExceededError):
-            mgr.join_by_code(room.join_code, "guest", "G")
-        assert mgr.join_by_code(room.join_code, "other", "O") is not None
-        monkeypatch.setattr(group_module, "JOIN_FAILURE_WINDOW", timedelta(0))
-        assert mgr.join_by_code(room.join_code, "guest", "G") is not None
+            manager.join_by_code(room.join_code, "guest", "G")
+        assert manager.join_by_code(room.join_code, "other", "O") is not None
+
+    def test_failures_lock_the_account_out_until_they_age(self) -> None:
+        """Recent failures survive reopening the session. Expired history allows a new join."""
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        try:
+            with sessions() as db:
+                manager = GroupRoomManager(db)
+                room = manager.create_room("host")
+                wrong = "ZZZZZZ" if room.join_code != "ZZZZZZ" else "YYYYYY"
+                for _ in range(JOIN_FAILURE_LIMIT):
+                    assert manager.join_by_code(wrong, "guest", "G") is None
+
+            with sessions() as db:
+                manager = GroupRoomManager(db)
+                with pytest.raises(JoinAttemptsExceededError):
+                    manager.join_by_code(room.join_code, "guest", "G")
+                assert manager.join_by_code(room.join_code, "other", "O") is not None
+
+                # Reopen with the same persisted history from a previous window.
+                failures = (
+                    db.query(GenericStore)
+                    .filter_by(engine="group", entity_type="join_failures", entity_id="guest")
+                    .one()
+                )
+                history = json.loads(field_seal.unseal(failures.data_json))
+                assert len(history["at"]) == JOIN_FAILURE_LIMIT
+                history["at"] = [
+                    (
+                        datetime.fromisoformat(at) - JOIN_FAILURE_WINDOW - timedelta(seconds=1)
+                    ).isoformat()
+                    for at in history["at"]
+                ]
+                payload = json.dumps(history)
+                failures.data_json = (
+                    field_seal.seal(payload) if field_seal.phi_seal_enabled() else payload
+                )
+                db.commit()
+
+            with sessions() as db:
+                joined = GroupRoomManager(db).join_by_code(room.join_code, "guest", "G")
+                assert joined is not None and joined.room_id == room.room_id
+        finally:
+            engine.dispose()
 
 
 class TestPauseResume:

@@ -31,7 +31,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import fluctara.sessions.group as group_module
 import fluctara.ws.group_session as ws_group
 from fluctara.api.v1.privacy import get_rights_store, reset_rights_store
 from fluctara.db.deps import get_db
@@ -39,7 +38,7 @@ from fluctara.db.models import Base, GenericStore
 from fluctara.platform.auth import create_token
 from fluctara.privacy.registry import notice_version_for
 from fluctara.server import _AUTH_SECRET, create_app
-from fluctara.sessions.group import GroupRoomManager, RoomStatus
+from fluctara.sessions.group import JOIN_FAILURE_LIMIT, GroupRoomManager, RoomStatus
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 from tests.group_clock_support import install_group_clock
@@ -743,9 +742,8 @@ class TestEndAndLeave:
 class TestJoinCodeAndPause:
     """Codes join over socket and REST; the host pauses and resumes; members are told."""
 
-    def test_socket_join_by_code_and_host_pause(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_socket_join_by_code_and_host_pause(self) -> None:
         """A lower-case code joins; a wrong one does not; pause and resume reach both sockets."""
-        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 2)
 
         def settle(ws: Any) -> None:
             """A status round trip: the server has finished the sender's last action."""
@@ -759,12 +757,24 @@ class TestJoinCodeAndPause:
             host.send_json({"action": "create", "display_name": "Host"})
             created = host.receive_json()
             code = created["join_code"]
-            for wrong in ("ZZZZZZ", "YYYYYY"):
-                guest.send_json({"action": "join", "code": wrong, "display_name": "G"})
-                assert guest.receive_json() == {"type": "error", "msg": "cannot join room"}
-            guest.send_json({"action": "join", "code": code.lower(), "display_name": "G"})
-            assert guest.receive_json() == {"type": "error", "msg": "too many attempts; try later"}
-            monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 10)
+            wrong = "ZZZZZZ" if code != "ZZZZZZ" else "YYYYYY"
+            with _as("jc_locked").websocket_connect(_ws_url("jc_locked")) as locked:
+                for _ in range(JOIN_FAILURE_LIMIT):
+                    locked.send_json({"action": "join", "code": wrong, "display_name": "L"})
+                    assert locked.receive_json() == {"type": "error", "msg": "cannot join room"}
+                locked.send_json({"action": "join", "code": code.lower(), "display_name": "L"})
+                assert locked.receive_json() == {
+                    "type": "error",
+                    "msg": "too many attempts; try later",
+                }
+
+            # The exhausted account stays locked across transports. Another account may join.
+            refused = _as("jc_locked").post(
+                f"{_BASE}/rooms/join", json={"code": code, "display_name": "L"}
+            )
+            assert refused.status_code == 429
+            guest.send_json({"action": "join", "code": wrong, "display_name": "G"})
+            assert guest.receive_json() == {"type": "error", "msg": "cannot join room"}
             guest.send_json({"action": "join", "code": code.lower(), "display_name": "G"})
             joined = guest.receive_json()
             assert (joined["type"], joined["room_id"]) == ("joined", created["room_id"])
@@ -800,7 +810,7 @@ class TestJoinCodeAndPause:
             assert status["status"] == "active" and status["position_ms"] >= 0
             assert "join_code" not in str(status)
 
-    def test_rest_join_by_code_pause_and_resume(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_rest_join_by_code_pause_and_resume(self) -> None:
         """REST joins by code, refuses with 429 at the limit, and pauses for the host only."""
         host, guest = _as("rjc_host"), _as("rjc_guest")
         created = host.post(f"{_BASE}/rooms", json={}).json()
@@ -808,10 +818,11 @@ class TestJoinCodeAndPause:
         assert guest.get(f"{_BASE}/rooms/{rid}").json() == {"error": "Room not found"}
         joined = guest.post(f"{_BASE}/rooms/join", json={"code": code.lower(), "display_name": "G"})
         assert joined.json()["room_id"] == rid and "join_code" not in joined.json()
-        monkeypatch.setattr(group_module, "JOIN_FAILURE_LIMIT", 1)
         stranger = _as("rjc_stranger")
-        miss = stranger.post(f"{_BASE}/rooms/join", json={"code": "QQQQQQ", "display_name": "S"})
-        assert miss.json() == {"error": "Room not found"}
+        wrong = "QQQQQQ" if code != "QQQQQQ" else "ZZZZZZ"
+        for _ in range(JOIN_FAILURE_LIMIT):
+            miss = stranger.post(f"{_BASE}/rooms/join", json={"code": wrong, "display_name": "S"})
+            assert miss.json() == {"error": "Room not found"}
         locked = stranger.post(f"{_BASE}/rooms/join", json={"code": code, "display_name": "S"})
         assert locked.status_code == 429
 
