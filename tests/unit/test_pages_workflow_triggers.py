@@ -130,7 +130,11 @@ def test_the_deploy_job_publishes_only_the_finished_build() -> None:
 def test_publication_checks_the_generated_and_offline_atlas() -> None:
     """Both editions must pass before the website artifact can be uploaded."""
     workflow = _workflow()
-    assert {"scripts/atlas/**", "scripts/build_sensory_atlas.py"} <= _trigger_paths(workflow)
+    assert {
+        "scripts/atlas/**",
+        "scripts/build_sensory_atlas.py",
+        "scripts/build_sensory_sections.py",
+    } <= _trigger_paths(workflow)
     steps = workflow["jobs"]["site-build"]["steps"]
     upload = next(
         i
@@ -143,5 +147,6 @@ def test_publication_checks_the_generated_and_offline_atlas() -> None:
         if "if" not in step and not step.get("continue-on-error")
         for line in step.get("run", "").splitlines()
     ]
+    assert "python scripts/build_sensory_sections.py" in commands
     assert "python -m tools.public_atlas_site --check --site docs/site" in commands
     assert any(line.startswith("python scripts/build_sensory_atlas.py ") for line in commands)

@@ -166,6 +166,36 @@ the same cohort, use an absolute tolerance of 1e-9 mm with zero relative
 tolerance. This threshold measures numerical reproducibility only. Never
 use it to override a rejected fit or infer anatomical accuracy.
 
+## Reconstruct the whole-body sections
+
+Run from the repository root with Python 3.12 or newer. The first command
+checks the standalone viewer byte for byte. The second writes a fresh copy
+to a path that must not already exist.
+
+```bash
+python scripts/build_sensory_sections.py
+python scripts/build_sensory_sections.py --output rebuilt-body.html
+```
+
+The builder reads the pinned female and male Sensory meshes under
+`docs/site/js/` and the viewer template in `scripts/atlas/body.html`.
+For mesh provenance and the original HuBMAP v1.10 GLBs, see
+`scripts/build_sensory_hra.py` and each mesh header. No private scans or
+network access are involved. The viewer retains the CC BY 4.0 credits.
+
+The section planes start 1.41 mm below the top of each skin reference
+and advance by 15 mm. A layer missed by those planes gets an additional
+plane near its midpoint. Intersections use the lower endpoint of each
+vertical interval inclusively and the upper endpoint exclusively.
+Contours are rasterised on a 4.5 mm grid with anterior at the top.
+The 112 female and 123 male levels are independent reference coordinates.
+A gap in a sampled outline does not establish that tissue is absent.
+
+After an intentional reference update, review both mesh digests, the
+sampling bounds and output before replacing the standalone page. Run
+`python scripts/sync_sensory_atlas.py --app ../fluctara-app` and then
+`python -m tools.public_atlas_site` to refresh the two clients.
+
 ## Build and verify the offline atlas
 
 Run from a trusted source checkout with Python 3.12 or newer. In a paired
