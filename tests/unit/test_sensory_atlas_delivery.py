@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from fluctara import sensory_atlas
 from fluctara.server import create_app
 
 _CLIENT = TestClient(create_app())
@@ -50,3 +51,38 @@ def test_anatomy_names_and_methods_are_closed() -> None:
     """Only known specimens are accepted and an anonymous write never succeeds."""
     assert _CLIENT.get(f"{_BASE}/unknown").status_code == 422
     assert _CLIENT.post(f"{_BASE}/male").status_code in {401, 403, 405}
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated", "no_geometry", "credit", "geometry"])
+def test_anatomy_recovery(damage: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bad packs fail independently and recover on the first request after repair."""
+    filename = "sensory-male-data.js"
+    source = Path(__file__).resolve().parents[2] / "docs/site/js"
+    original = (source / filename).read_bytes()
+    target = tmp_path / filename
+    if damage == "truncated":
+        target.write_bytes(b"truncated")
+    elif damage == "no_geometry":
+        target.write_bytes(b"export const layers = [];")
+    elif damage == "credit":
+        target.write_bytes(b"// altered attribution\n" + original)
+    elif damage == "geometry":
+        target.write_bytes(original.replace(b"'H4sI", b"'I4sI", 1))
+    other = "sensory-head-data.js"
+    (tmp_path / other).write_bytes((source / other).read_bytes())
+    monkeypatch.setattr(sensory_atlas, "_ASSETS", tmp_path)
+    sensory_atlas.reference_pack.cache_clear()
+    try:
+        response = _CLIENT.get(f"{_BASE}/male")
+        assert response.status_code == 503
+        assert response.headers["cache-control"] == "no-store"
+        assert str(tmp_path) not in response.text
+        assert "altered attribution" not in response.text
+        assert _CLIENT.get(f"{_BASE}/head").status_code == 200
+        target.write_bytes(original)
+        repaired = _CLIENT.get(f"{_BASE}/male")
+        assert repaired.status_code == 200
+        assert repaired.headers["cache-control"] == "public, max-age=86400"
+        assert _CLIENT.get(f"{_BASE}/male").content == repaired.content
+    finally:
+        sensory_atlas.reference_pack.cache_clear()

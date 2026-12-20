@@ -10,20 +10,51 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 Pack = Literal["thorax", "head", "peripheral", "limbs", "nerves", "body", "female", "male"]
+# SHA-256 of the decoded HTTP representation, including source credits.
+# Keep these pins in sync with the Devices loader in sensory-assets.js.
+_DIGESTS: dict[Pack, str] = {
+    "nerves": "JpcyOmiD2bzFG/JHuPwz22PbjxrJ/4k4LISYkx2tm+M=",
+    "limbs": "UrDKg//MtTf09Oe/6+5vqWzauLglTLplET3M9h+3HsE=",
+    "peripheral": "x9rU7uhwx5+geUIdrPrMiXD83pBimfx1bTchME28bQg=",
+    "male": "2mQMWRddzptBNb3c4xGVAdzruoKw4xOInk6DcWLA2Qk=",
+    "female": "baDrIiK4Y4y7eHpRYPM/qITNqhMOijrGphrOfqQSvXE=",
+    "body": "+BP6eOM0BkXipWC2eWbnwmv3WO+yOxCz5qxTy5rsj88=",
+    "thorax": "XpabKG5MVLAMwV4VhCVyZA84N+tVxeRSYxKakPraCTs=",
+    "head": "TcgNBoe4lFyQnh7F9eD6AoqbVqKq2wk09gNBlB8N26k=",
+}
 _ROOT = Path(__file__).resolve().parent
 _ASSETS = _ROOT / "atlas_data"
 if not _ASSETS.is_dir():
     _ASSETS = _ROOT.parents[1] / "docs/site/js"
 
 
-@lru_cache(maxsize=8)
+class ReferencePackUnavailable(RuntimeError):
+    """A public reference could not be read or differs from its published representation."""
+
+
+@lru_cache(maxsize=len(_DIGESTS))
 def reference_pack(name: Pack) -> bytes:
+    """Verify the exact client representation before caching a successful read.
+
+    Failed reads stay retryable when a missing or damaged file is replaced.
+    """
+    try:
+        payload = _encode_pack(name)
+    except (OSError, ValueError, IndexError, RecursionError) as error:
+        raise ReferencePackUnavailable(name) from error
+    if base64.b64encode(hashlib.sha256(payload).digest()).decode("ascii") != _DIGESTS[name]:
+        raise ReferencePackUnavailable(name)
+    return payload
+
+
+def _encode_pack(name: Pack) -> bytes:
     """Encode the public attribution and layer manifest as one JSON line before raw gzip."""
     content = (_ASSETS / f"sensory-{name}-data.js").read_text(encoding="utf-8")
     header, data = content.split("export const layers = ", 1)
