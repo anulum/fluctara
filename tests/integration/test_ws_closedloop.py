@@ -299,6 +299,44 @@ def test_ws_closedloop_kuramoto_attach_canonical_frame_ingest_summary_and_unplug
         }
 
 
+@pytest.mark.parametrize(
+    ("existing", "invalid"),
+    [
+        (False, {"stream_id": "second", "center_hz": 0}),
+        (True, {"stream_id": "second", "kuramoto_obs_idx": 64}),
+        (True, {"stream_id": "bad\x7fname"}),
+        (True, {"stream_id": "second", "channel_index": False}),
+    ],
+)
+def test_refused_attachment_preserves_other_socket(
+    existing: bool, invalid: dict[str, object]
+) -> None:
+    """A rejected batch must leave the account's bridge and its first binding untouched."""
+    client = _fresh_client()
+    url = _ws_url("/ws/closedloop")
+    with client.websocket_connect(url) as reader, client.websocket_connect(url) as writer:
+        binding = {"stream_id": "eeg.alpha", "kuramoto_obs_idx": 0}
+        if existing:
+            reader.send_json({"action": "attach_kuramoto", "channel_bindings": [binding]})
+            assert reader.receive_json()["type"] == "kuramoto_attached"
+        writer.send_json(
+            {
+                "action": "attach_kuramoto",
+                "seed": 11,
+                "channel_bindings": [{**binding, "kuramoto_obs_idx": 1}, invalid],
+            }
+        )
+        assert writer.receive_json()["type"] == "error"
+        reader.send_json({"action": "sensor_summary"})
+        assert reader.receive_json()["data"]["has_kuramoto"] is existing
+        reader.send_json({"action": "ingest", "frame": _eeg_frame_payload()})
+        assert reader.receive_json()["admitted"] is True
+        reader.send_json({"action": "unplug_sensor", "stream_id": "eeg.alpha"})
+        assert reader.receive_json()["detached_kuramoto_slots"] == ([0] if existing else [])
+        writer.send_json({"action": "attach_kuramoto", "channel_bindings": [binding]})
+        assert writer.receive_json()["type"] == "kuramoto_attached"
+
+
 def test_ws_closedloop_frame_adaptation_and_validation_refusals() -> None:
     """Canonical `SignalFrame` adaptation emits `frequency_update`; bad payloads return errors."""
 
@@ -375,7 +413,8 @@ def test_ws_closedloop_runtime_error_surfaces_safe_message(
     import fluctara.biometrics.processing as bio_mod
 
     class _FaultingCoordinator(ClosedLoopCoordinator):
-        def attach_kuramoto(self, _bridge: Any) -> None:
+        def attach_kuramoto(self, bridge: Any, *, bindings: tuple[Any, ...] = ()) -> None:
+            """Simulate a missing runtime at the coordinator boundary."""
             raise RuntimeError("engine unavailable")
 
         def unplug_sensor_stream(self, _stream_id: str) -> list[Any]:
@@ -403,3 +442,36 @@ def test_ws_closedloop_runtime_error_surfaces_safe_message(
         ):
             ws.send_json(cmd)
             assert ws.receive_json() == {"type": "error", "msg": "Rust engine not available"}
+
+
+def test_bridge_replacement_keeps_live_channels_outside_the_batch() -> None:
+    """Replacing the bridge must not replace the projector or reset an unrelated stream."""
+    client = _fresh_client()
+    url = _ws_url("/ws/closedloop")
+    with client.websocket_connect(url) as reader, client.websocket_connect(url) as writer:
+        reader.send_json(
+            {
+                "action": "attach_kuramoto",
+                "channel_bindings": [{"stream_id": "eeg.alpha", "kuramoto_obs_idx": 0}],
+            }
+        )
+        assert reader.receive_json()["type"] == "kuramoto_attached"
+        reader.send_json({"action": "ingest", "frame": _eeg_frame_payload()})
+        assert reader.receive_json()["admitted"] is True
+        reader.send_json({"action": "sensor_summary"})
+        before = reader.receive_json()["data"]
+        assert before["active_stream_count"] == 1
+
+        writer.send_json(
+            {
+                "action": "attach_kuramoto",
+                "seed": 11,
+                "channel_bindings": [{"stream_id": "other", "kuramoto_obs_idx": 1}],
+            }
+        )
+        assert writer.receive_json()["type"] == "kuramoto_attached"
+        reader.send_json({"action": "sensor_summary"})
+        assert reader.receive_json()["data"] == before
+        for stream, slot in (("eeg.alpha", 0), ("other", 1)):
+            reader.send_json({"action": "unplug_sensor", "stream_id": stream})
+            assert reader.receive_json()["detached_kuramoto_slots"] == [slot]

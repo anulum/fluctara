@@ -167,6 +167,12 @@ Actions
      - Returns ``{"type": "sensor_summary", "data": {...}}`` with active
        streams, Tier 1/2 states and Tier-3 ``PLV``/``wPLI`` pairs.
 
+The server checks every ``channel_bindings`` entry before applying ``attach_kuramoto``.
+If any entry is invalid, it returns an error and keeps the previous bridge and
+all channel settings. You can correct the request on the same socket. On success,
+other connections sharing the coordinator see the bridge and the supplied bindings
+together. Channels omitted from the request keep their settings.
+
 The values of own-loop ``ingest`` ``data`` and every ``frame`` are heart or
 brain readings, so they need the explicit ``PUR-BIOMETRIC`` choice (since
 2026-11-22). Without it the socket answers the ``privacy_choice_required``
