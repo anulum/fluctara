@@ -22,6 +22,7 @@ from __future__ import annotations
 import itertools
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -336,15 +337,25 @@ class TestConcurrentMutate:
         with maker() as seed:
             _Engine(seed)._store("c", "k", {"n": 0})
         seen: list[int] = []
+        retry_after = 0.0
 
         def race(row: dict[str, Any]) -> dict[str, Any]:
             """Change the version on all but the last allowed attempt."""
+            nonlocal retry_after
+            assert time.monotonic() >= retry_after
             with maker() as rival:
                 other = _Engine(rival)
                 assert other._load("c", "k") == row
                 seen.append(row["n"])
                 if len(seen) < 32:
                     other._store("c", "k", {"n": row["n"] + 1})
+            # Slow three stale attempts after the eighth conflict threshold.
+            # Measure only the wait *after* the callback, excluding its own work.
+            # Scheduling can lengthen a retry, so only assert a lower bound.
+            if 8 <= len(seen) <= 10:
+                work = 0.010 if len(seen) == 8 else 0.025
+                time.sleep(work)
+                retry_after = time.monotonic() + 2 * work
             return {"n": row["n"] + 1}
 
         with maker() as session:
