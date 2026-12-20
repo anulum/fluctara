@@ -112,6 +112,12 @@ The values of own-loop `ingest` `data` and every `frame` are heart or brain read
 
 Controls device connections (EEG headbands, HR monitors) and streams real-time data via the `DeviceOrchestrator`. Once a device is connected, the server pushes `eeg_data` frames continuously as they arrive from the device adapter.
 
+Send one JSON object per text frame. Use a string `action` and a non-empty string
+`device_id` for `disconnect`. Binary frames, malformed JSON and invalid command
+fields produce an error reply. The connection stays open and existing devices keep
+streaming. The `connect` action uses the same input checks as the REST device
+endpoint, including a JSON boolean for `allow_unqualified_device`.
+
 ### Actions
 
 | Action | Client sends | Server responds |

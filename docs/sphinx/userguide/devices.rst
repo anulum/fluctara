@@ -95,6 +95,10 @@ consent to device processing.
 ``serial_port`` (Cyton) and ``mac_address`` are optional adapter settings. A
 device type without a local adapter answers 409 with its requirement.
 
+Use ``true`` only when you intend to allow an unqualified device. Omit the flag or
+send ``false`` otherwise. Quoted values such as ``"false"`` are rejected by both
+the REST and WebSocket endpoints.
+
 For a local BrainFlow device, use the per-connection ExG montage described in
 :doc:`../api/devices` to assign a modality to a shared physical row. An active
 biometric processing grant is required before the device opens.

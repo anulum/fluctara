@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import logging
 from threading import RLock
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat
 
 from fluctara.api.v1.deps import get_current_user_id
 from fluctara.api.v1.privacy import (
@@ -52,17 +52,20 @@ def _lazy_manager() -> DeviceOrchestrator:
         return _manager
 
 
+_SyntheticRate = Annotated[StrictFloat, Field(gt=0)]
+
+
 class ConnectRequest(BaseModel):
-    """Connect a synthetic source, or a physical device through its discovered descriptor."""
+    """Validate REST and socket connections before opening hardware or starting a generator."""
 
     model_config = ConfigDict(allow_inf_nan=False)
     device_type: str
     serial_port: str | None = None
     mac_address: str | None = None
-    eeg_frequency_hz: float | None = None
-    hr_bpm: float | None = None
+    eeg_frequency_hz: _SyntheticRate | None = None
+    hr_bpm: _SyntheticRate | None = None
     discovery_device_id: str | None = None
-    allow_unqualified_device: bool = False
+    allow_unqualified_device: StrictBool = False
     lsl_stream_type: str | None = None
     lsl_stream_name: str | None = None
     brainflow_exg_montage: BrainFlowExgMontage | None = None
