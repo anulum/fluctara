@@ -23,7 +23,8 @@ skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 Alternatively pass --volume DIRECTORY with only one uncompressed classic
 CT or MR series (at least three parallel single-frame slices). Provide the
 segmentation as a NIfTI label map or replace --labels with --seg mask.dcm
-and use --organ Name=SegmentNumber. Use uncompressed BINARY, FRACTIONAL or LABELMAP SEG
+and use --organ Name=SegmentNumber. Use BINARY, FRACTIONAL or LABELMAP SEG
+(uncompressed or RLE Lossless, one fragment per frame)
 with one explicit source instance per frame and unchanged pixel geometry
 only. LABELMAP accepts unsigned 8-bit or 16-bit labels, including zero.
 PixelPaddingValue identifies background and cannot be exported as an organ.
@@ -48,7 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
@@ -197,13 +198,100 @@ def segment_cutoff(ds: Any, threshold: Sequence[str] | None) -> tuple[int, int]:
     return 8, next(i for i in range(1, maximum + 1) if i / maximum >= ratio)
 
 
+def rle_plane(data: memoryview, rows: int, columns: int) -> np.ndarray:
+    """Decode one PS3.5 G.3 byte plane without expanding beyond a scanline."""
+    plane = bytearray(rows * columns)
+    pos = written = 0
+    if len(data) % 2:
+        raise ValueError("Odd DICOM RLE segment length")
+    for end in range(columns, len(plane) + 1, columns):
+        while written < end:
+            if pos >= len(data):
+                raise ValueError("Truncated DICOM RLE segment")
+            control = data[pos]
+            pos += 1
+            if control == 128:
+                continue
+            count = control + 1 if control < 128 else 257 - control
+            size = count if control < 128 else 1
+            if written + count > end or pos + size > len(data):
+                raise ValueError("Invalid DICOM RLE scanline")
+            if control < 128:
+                plane[written : written + count] = data[pos : pos + size]
+            else:
+                plane[written : written + count] = bytes([data[pos]]) * count
+            written += count
+            pos += size
+    if pos != len(data) and (pos + 1 != len(data) or data[pos] != 0):
+        raise ValueError("Invalid DICOM RLE padding")
+    return np.frombuffer(plane, dtype=np.uint8).reshape(rows, columns)
+
+
+def rle_pixels(ds: Any, frames: int, bits: int) -> np.ndarray:
+    """Validate encapsulation and decode one monochrome or indexed frame per fragment."""
+    data = memoryview(ds.PixelData)
+    item = b"\xfe\xff\x00\xe0"
+
+    def fragment(offset: int) -> memoryview:
+        if offset + 8 > len(data) or data[offset : offset + 4] != item:
+            raise ValueError("Missing DICOM RLE item")
+        length = int.from_bytes(data[offset + 4 : offset + 8], "little")
+        if length % 2 or offset + 8 + length > len(data):
+            raise ValueError("Invalid DICOM RLE item length")
+        return data[offset + 8 : offset + 8 + length]
+
+    table = fragment(0)
+    start = pos = 8 + len(table)
+    offsets = lengths = None
+    if "ExtendedOffsetTable" in ds or "ExtendedOffsetTableLengths" in ds:
+        if table or any(
+            len(ds.get(key, b"")) != frames * 8
+            for key in ("ExtendedOffsetTable", "ExtendedOffsetTableLengths")
+        ):
+            raise ValueError("Invalid DICOM RLE extended tables")
+        offsets = np.frombuffer(ds.ExtendedOffsetTable, dtype="<u8")
+        lengths = np.frombuffer(ds.ExtendedOffsetTableLengths, dtype="<u8")
+    elif table:
+        if len(table) != frames * 4:
+            raise ValueError("Invalid DICOM RLE basic offsets")
+        offsets = np.frombuffer(table, dtype="<u4")
+
+    planes = 2 if bits == 16 else 1
+    pixels = np.empty((frames, ds.Rows, ds.Columns), dtype=np.uint16 if planes == 2 else np.uint8)
+    for index in range(frames):
+        frame = fragment(pos)
+        if (
+            len(frame) < 64
+            or (offsets is not None and offsets[index] != pos - start)
+            or (lengths is not None and lengths[index] != len(frame))
+        ):
+            raise ValueError("Invalid DICOM RLE frame reference")
+        header = np.frombuffer(frame, dtype="<u4", count=16)
+        if header[0] != planes or header[1] != 64 or header[planes + 1 :].any():
+            raise ValueError("Invalid DICOM RLE frame header")
+        bounds = [int(n) for n in header[1 : planes + 1]] + [len(frame)]
+        for layer, (left, right) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
+            if not left < right <= len(frame):
+                raise ValueError("Invalid DICOM RLE segment offsets")
+            plane = rle_plane(frame[left:right], ds.Rows, ds.Columns)
+            if layer == 0:
+                pixels[index] = plane
+            else:
+                pixels[index] <<= 8
+                pixels[index] |= plane
+        pos += 8 + len(frame)
+    if pos != len(data) or (bits == 1 and pixels.max() > 1):
+        raise ValueError("Unexpected DICOM RLE data or nonbinary values")
+    return pixels
+
+
 def read_seg(
     path: Path, source: SourceSeries, threshold: Sequence[str] | None = None
 ) -> BinarySegments | LabelSegments:
-    """Require native segmentation frames with explicit, congruent source references."""
+    """Require native or RLE segmentation frames with explicit, congruent source references."""
     from pydicom import dcmread
     from pydicom.errors import InvalidDicomError
-    from pydicom.uid import SegmentationStorage
+    from pydicom.uid import RLELossless, SegmentationStorage
 
     def one(items: Sequence[Any]) -> Any:
         if len(items) != 1:
@@ -229,13 +317,14 @@ def read_seg(
                 raise ValueError("Invalid LABELMAP encoding or threshold")
         else:
             bits, cutoff = segment_cutoff(ds, threshold)
+        rle = ds.file_meta.TransferSyntaxUID == RLELossless
         frames = int(ds.NumberOfFrames)
         if (
             ds.Modality != "SEG"
             or ds.SOPClassUID != storage
             or ds.file_meta.MediaStorageSOPClassUID != storage
             or ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
-            or ds.file_meta.TransferSyntaxUID.is_compressed
+            or (ds.file_meta.TransferSyntaxUID.is_compressed and not rle)
             or ds.SamplesPerPixel != 1
             or (
                 ds.PhotometricInterpretation != "MONOCHROME2"
@@ -248,7 +337,7 @@ def read_seg(
             or (ds.Columns, ds.Rows) != source.shape[:2]
             or frames != len(ds.PerFrameFunctionalGroupsSequence)
         ):
-            raise ValueError("Expected an uncompressed DICOM SEG on the source grid")
+            raise ValueError("Expected native or RLE DICOM SEG on the source grid")
         series = one(ds.ReferencedSeriesSequence)
         if (
             ds.StudyInstanceUID != source.study
@@ -324,9 +413,18 @@ def read_seg(
                 raise ValueError("DICOM SEG frame geometry differs from its source slice")
             planes[z] = index
         byte_count = (bits * frames * ds.Rows * ds.Columns + 7) // 8
-        if len(ds.PixelData) != byte_count + byte_count % 2:
-            raise ValueError("Invalid DICOM SEG pixel length")
-        pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
+        if rle:
+            if (
+                byte_count > 128 * 1024**2
+                or "PixelData" not in ds
+                or not ds["PixelData"].is_undefined_length
+            ):
+                raise ValueError("Invalid or oversized DICOM RLE payload")
+            pixels = rle_pixels(ds, frames, bits)
+        else:
+            if len(ds.PixelData) != byte_count + byte_count % 2:
+                raise ValueError("Invalid DICOM SEG pixel length")
+            pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
         if labelmap:
             labels = set(numbers)
             padding = ds.get("PixelPaddingValue")
@@ -492,27 +590,33 @@ def nifti_grid(path: Path, *, assume_mm: bool, labels: bool) -> tuple[np.ndarray
     image = nib.load(str(path))
     if not isinstance(image, (nib.Nifti1Image, nib.Nifti2Image)) or len(image.shape) != 3:
         raise ValueError("Expected a 3D NIfTI volume")
+    # NiBabel exposes these image accessors without return annotations.
+    get_dtype: Callable[[], np.dtype[Any]] = image.get_data_dtype
+    get_units: Callable[[], tuple[str, str]] = image.header.get_xyzt_units
+    get_sform: Callable[[bool], tuple[np.ndarray | None, int]] = image.get_sform
+    get_qform: Callable[[bool], tuple[np.ndarray | None, int]] = image.get_qform
+    dtype = get_dtype()
     if (
         min(image.shape) < 2
         or max(image.shape) > 4096
-        or np.prod(image.shape) * max(4, image.get_data_dtype().itemsize) > 536870912
+        or np.prod(image.shape) * max(4, dtype.itemsize) > 536870912
     ):
         raise ValueError("Unsupported volume size")
-    unit = image.header.get_xyzt_units()[0]
+    unit = get_units()[0]
     if unit != "mm" and not (unit == "unknown" and assume_mm):
         raise ValueError(
             "Expected mm units. Confirm unknown units independently before --assume-mm"
         )
-    sform, _ = image.get_sform(coded=True)
-    qform, _ = image.get_qform(coded=True)
-    if sform is None and qform is None:
+    sform, _ = get_sform(True)
+    qform, _ = get_qform(True)
+    affine = sform if sform is not None else qform
+    if affine is None:
         raise ValueError("Missing coded NIfTI transform")
     if sform is not None and qform is not None and not np.allclose(sform, qform, rtol=0, atol=1e-4):
         raise ValueError("Conflicting NIfTI transforms")
-    affine = sform if sform is not None else qform
     if not np.isfinite(affine).all() or np.linalg.matrix_rank(affine[:3, :3]) < 3:
         raise ValueError("Invalid NIfTI transform")
-    if image.get_data_dtype().kind not in ("iu" if labels else "iuf"):
+    if dtype.kind not in ("iu" if labels else "iuf"):
         raise ValueError("Expected scalar image and integer labels")
     data = np.asarray(image.dataobj)
     if labels and (data.dtype.kind not in "iu" or data.min() < 0):
@@ -541,9 +645,8 @@ def label_surface(
     # Every sign change on a lattice edge contributes a surface vertex.
     if sum(np.count_nonzero(np.diff(region, axis=i)) for i in range(3)) > 250_000:
         raise ValueError("Organ exceeds viewer limits")
-    points, faces, _, _ = marching_cubes(
-        region, 0.5, allow_degenerate=False, gradient_direction="ascent"
-    )
+    extract: Callable[..., tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = marching_cubes
+    points, faces, _, _ = extract(region, 0.5, allow_degenerate=False, gradient_direction="ascent")
     ras = (points + start) @ affine[:3, :3].T + affine[:3, 3]
     if np.linalg.det(affine[:3, :3]) < 0:
         faces = faces[:, ::-1]
@@ -569,7 +672,9 @@ def main() -> None:
     parser.add_argument("--tolerance-mm", type=float, default=0)
     parser.add_argument("--volume", type=Path, help="NIfTI file or single-series DICOM directory")
     masks = parser.add_mutually_exclusive_group()
-    masks.add_argument("--seg", type=Path, help="Native DICOM SEG paired with --volume DIRECTORY")
+    masks.add_argument(
+        "--seg", type=Path, help="Native or RLE DICOM SEG paired with --volume DIRECTORY"
+    )
     parser.add_argument(
         "--seg-threshold",
         nargs=2,
@@ -635,8 +740,10 @@ def main() -> None:
             used_labels.add(int(path))
             if segments is not None:
                 points, faces = label_surface(segments.mask(int(path), shape), transform, 1)
-            else:
+            elif label_grid is not None:
                 points, faces = label_surface(label_grid, transform, int(path))
+            else:
+                parser.error("Missing segmentation data")
         aligned = points @ rotation + translation
         if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
             parser.error(f"{name} outside the skin bounds")

@@ -402,6 +402,100 @@ def seg_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return ds, pixels, path, out
 
 
+def check_rle_export(path: Path, out: Path, extended: bool) -> None:
+    """Compare an independent pydicom RLE encoding with the native CLI result."""
+    import pydicom as pd
+
+    ds = pd.dcmread(path)
+    ds.compress(pd.uid.RLELossless, encoding_plugin="pydicom", encapsulate_ext=extended)
+    ds.save_as(path, enforce_file_format=True)
+    expected = out.read_bytes()
+    out.unlink()
+    main()
+    assert out.read_bytes() == expected
+
+
+@pytest.mark.parametrize("table", ["empty", "basic", "extended"])
+def test_binary_rle_registration(seg_case, table: str) -> None:
+    """Check padded one-bit samples, frame offsets and malformed RLE runs."""
+    import pydicom as pd
+
+    ds, pixels, path, out = seg_case
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+    # PS3.5 G.2 pads each single-bit sample to a byte before encoding.
+    ds.PixelData = pixels.tobytes()
+    ds.BitsStored = ds.BitsAllocated = 8
+    ds.HighBit = 7
+    ds.compress(pd.uid.RLELossless, encoding_plugin="pydicom", encapsulate_ext=table == "extended")
+    ds.BitsStored = ds.BitsAllocated = 1
+    ds.HighBit = 0
+    if table == "empty":
+        ds.PixelData = ds.PixelData[:4] + bytes(4) + ds.PixelData[8 + 4 * len(pixels) :]
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+
+    original = ds.PixelData
+    header = 16 + int.from_bytes(original[4:8], "little")
+    # Corrupt the plane count, first offset, an unused offset, run length or value.
+    for offset, value in [(0, 2), (4, 66), (8, 1), (64, 129), (65, 2)]:
+        broken = bytearray(original)
+        broken[header + offset] = value
+        ds.PixelData = bytes(broken)
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError, match="RLE"):
+            main()
+        assert not out.exists()
+    ds.PixelData = original
+    if table == "extended":
+        ds.ExtendedOffsetTableLengths = bytes(8 * len(pixels))
+    elif table == "basic":
+        ds.PixelData = original[:8] + bytes(4 * len(pixels)) + original[header - 8 :]
+    else:
+        ds.PixelData += original[8:]
+    ds.save_as(path, enforce_file_format=True)
+    with pytest.raises(ValueError, match="RLE"):
+        main()
+    assert not out.exists()
+
+
+def test_rle_literal_planes(seg_case) -> None:
+    """Decode independently built literal rows and check the final even-length pad."""
+    import struct
+
+    import pydicom as pd
+    from pydicom.encaps import encapsulate
+
+    ds, pixels, path, out = seg_case
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+    # The leading no-op makes the 88 encoded bytes odd, requiring a zero pad.
+    header = struct.pack("<16I", 1, 64, *([0] * 14))
+    frames = [header + b"\x80" + b"".join(b"\x09" + row.tobytes() for row in f) for f in pixels]
+    ds.file_meta.TransferSyntaxUID = pd.uid.RLELossless
+    ds.PixelData = encapsulate(frames)
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    assert out.read_bytes() == reference
+    out.unlink()
+    for tail in [frames[-1] + b"\x01", frames[-1][:-3]]:
+        ds.PixelData = encapsulate([*frames[:-1], tail])
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError, match="RLE"):
+            main()
+        assert not out.exists()
+    del ds.PixelData
+    ds.save_as(path, enforce_file_format=True)
+    with pytest.raises(ValueError, match="RLE"):
+        main()
+
+
 def test_binary_seg_registration(seg_case) -> None:
     """Link sparse, unordered, overlapping frames to the original MR slices."""
     import numpy as np
@@ -462,7 +556,9 @@ def test_fractional_seg_registration(seg_case, kind: str) -> None:
     ds.save_as(path, enforce_file_format=True)
     main()
     assert out.read_bytes() == reference
+    check_rle_export(path, out, extended=False)
     out.unlink()
+    ds.save_as(path, enforce_file_format=True)
     sys.argv[-1] = "0.071"
     with pytest.raises(ValueError, match="Missing organ"):
         main()
@@ -530,7 +626,9 @@ def test_labelmap_registration(seg_case, bits: int, first: int, second: int, pad
     ds.save_as(path, enforce_file_format=True)
     main()
     assert out.read_bytes() == reference
+    check_rle_export(path, out, extended=True)
     out.unlink()
+    ds.save_as(path, enforce_file_format=True)
 
     sys.argv[-1] = f"Liver={padding}"
     with pytest.raises(ValueError, match="background"):
