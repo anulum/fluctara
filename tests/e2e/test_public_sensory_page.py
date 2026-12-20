@@ -2925,3 +2925,59 @@ def test_calibration_interoperability(public_page: Page, public_site_url: str) -
         _assert_clean_audit(page, errors, exceptions, external)
     finally:
         page.context.close()
+
+
+def test_sensory_expanded_anatomy(public_page: Page, public_site_url: str) -> None:
+    """Keep a single live scene across phone rotation, probing and context loss."""
+    page, console_errors, page_errors, off_origin = _open_audited_page(
+        _browser_from_page(public_page),
+        public_site_url,
+        width=390,
+        height=844,
+        reduced_motion="reduce",
+    )
+    try:
+        page.locator(".volume-toggle").click()
+        page.get_by_label("Reference anatomy").select_option("female")
+        page.get_by_role("button", name="Compare male").wait_for()
+        expand = page.get_by_role("button", name="Expand 3D")
+        dialog = page.get_by_role("dialog", name="Expanded anatomy")
+        canvas = page.locator(".volume-scene canvas").last
+        original = canvas.element_handle()
+        assert original is not None
+        expand.click()
+        dialog.wait_for()
+        assert canvas.evaluate("c => c === document.activeElement")
+        assert dialog.get_by_text("Female · Human Reference Atlas").is_visible()
+        for width, height in [(390, 844), (844, 390), (320, 568)]:
+            page.set_viewport_size({"width": width, "height": height})
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            rect = canvas.bounding_box()
+            assert rect and rect["height"] > height * 0.5
+            assert 0 <= rect["y"] < rect["y"] + rect["height"] <= height
+        dialog.get_by_label("Inspect sensory site").select_option("chest-ecg")
+        dialog.get_by_label("Cut depth from the front").press("ArrowLeft")
+        canvas.press("ArrowRight")
+        canvas.press("Escape")
+        dialog.wait_for(state="hidden")
+        assert expand.evaluate("b => document.activeElement === b")
+        assert canvas.evaluate("(c, old) => c === old", original)
+        assert page.get_by_label("Inspect sensory site").input_value() == "chest-ecg"
+        assert page.get_by_label("Cut depth from the front").input_value() == "23"
+        page.get_by_role("button", name="Inspect depth").click()
+        expand.click()
+        dialog.locator(".atlas-depth").wait_for()
+        canvas.press("Escape")
+        assert dialog.is_visible() and not dialog.locator(".atlas-depth").is_visible()
+        dialog.get_by_role("button", name="Close view").click()
+        assert page.locator(".volume-scene").count() == 1
+        expand.click()
+        dialog.locator("canvas").first.evaluate(
+            "c => c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"
+        )
+        page.locator(".volume-error").wait_for()
+        assert page.locator("#body-svg").is_visible()
+        assert not page.locator("dialog[open]").count()
+        _assert_clean_audit(page, console_errors, page_errors, off_origin)
+    finally:
+        page.context.close()

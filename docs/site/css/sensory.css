@@ -4164,3 +4164,71 @@
   .preview-sites button { flex: 1 1 auto; }
   .device-site, .device-preview button { min-height: 44px; }
 }
+
+/* Expanded anatomy reuses the live scene, with space for phone safe areas. */
+html:has(.volume-stage[open]) { overflow: hidden; }
+.sensory-volume .volume-stage {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #091720;
+  color: #e5f6fa;
+  font: inherit;
+  overscroll-behavior: contain;
+}
+.volume-stage[open] {
+  display: grid;
+  grid-template-rows: auto minmax(140px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.volume-stage .volume-scene {
+  height: 100%;
+  background-color: #040e17;
+}
+.volume-stage .volume-heading,
+.volume-stage .volume-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.volume-stage .volume-heading {
+  justify-content: space-between;
+  border-bottom: 1px solid #2b4c58;
+}
+.volume-stage .volume-heading strong {
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.volume-stage .volume-heading button {
+  flex: none;
+  min-height: 44px;
+}
+.volume-stage .volume-controls {
+  border-top: 1px solid #2b4c58;
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.volume-stage .volume-controls > div {
+  max-width: 760px;
+  margin: auto;
+  flex-wrap: wrap;
+}
+.volume-stage .volume-controls label { min-width: 0; }
+.volume-stage .volume-controls input { width: 0; }
+.volume-stage .volume-controls select { min-height: 44px; }
+html[data-theme="light"] .sensory-volume .volume-stage {
+  color: var(--text-primary);
+  background: var(--bg-card);
+}

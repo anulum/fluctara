@@ -600,6 +600,52 @@ export function mountVolume(root, select, fallback) {
 	});
 	views.append(angles);
 	panel.append(toolbar, status, views, scene, tools, readout, timing, note, scans);
+	// Move the live canvases together. A second WebGL context would duplicate
+	// geometry and lose the current camera, cut, probe and personal placements.
+	const stage = document.createElement('dialog');
+	stage.className = 'volume-stage';
+	stage.setAttribute('aria-label', 'Expanded anatomy');
+	const expand = control(toolbar, 'button', 'Expand 3D');
+	expand.setAttribute('aria-haspopup', 'dialog');
+	expand.hidden = typeof stage.showModal !== 'function';
+	const heading = document.createElement('div');
+	heading.className = 'volume-heading';
+	const caption = document.createElement('strong');
+	heading.append(caption);
+	const exit = control(heading, 'button', 'Close view');
+	const footer = document.createElement('div');
+	footer.className = 'volume-controls';
+	stage.append(heading, footer);
+	panel.append(stage);
+	const slots = new Map();
+	function moveIntoStage(node, target) {
+		const slot = document.createComment('inline volume');
+		node.before(slot);
+		slots.set(node, slot);
+		target.append(node);
+	}
+	function restoreView() {
+		for (const [node, slot] of slots) slot.replaceWith(node);
+		slots.clear();
+		if (stage.open) stage.close();
+	}
+	expand.onclick = () => {
+		caption.textContent = !atlas
+			? 'Illustrative volume'
+			: atlas.whole ? reference.selectedOptions[0].text : 'Thorax atlas';
+		stage.showModal();
+		moveIntoStage(scene, stage);
+		stage.append(footer);
+		for (const node of panel.querySelectorAll(':scope > .atlas-depth, :scope > .atlas-isolate'))
+			moveIntoStage(node, footer);
+		moveIntoStage(tools, footer);
+		overlay.focus({ preventScroll: true });
+	};
+	exit.onclick = restoreView;
+	stage.oncancel = (event) => {
+		event.preventDefault();
+		restoreView();
+	};
 	const ctx = overlay.getContext('2d');
 	if (!ctx) throw new Error('Overlay unavailable');
 	const gpu = renderer(canvas);
@@ -838,6 +884,7 @@ export function mountVolume(root, select, fallback) {
 		refresh();
 	}
 	function closeAtlas() {
+		restoreView();
 		atlas.dispose();
 		atlas = null;
 		siteList.disabled = !model.sites.length;
@@ -856,7 +903,8 @@ export function mountVolume(root, select, fallback) {
 			closeAtlas();
 			return;
 		}
-		pose.disabled =
+		expand.disabled =
+			pose.disabled =
 			scanButton.disabled =
 			sections.disabled =
 			compare.disabled =
@@ -950,7 +998,8 @@ export function mountVolume(root, select, fallback) {
 					? 'Requested anatomy unavailable. Previous atlas retained.'
 					: 'Reference anatomy unavailable. The illustrative volume is active.';
 		} finally {
-			pose.disabled =
+			expand.disabled =
+				pose.disabled =
 				scanButton.disabled =
 				sections.disabled =
 				compare.disabled =
@@ -1119,6 +1168,7 @@ export function mountVolume(root, select, fallback) {
 		},
 		dispose() {
 			disposed = true;
+			restoreView();
 			cache.clear();
 			clearTimeout(settle);
 			cancelAnimationFrame(frameId);
