@@ -195,6 +195,11 @@ DATABASE_URL = "postgresql://user:pass@host/fluctara"
 
 The connection is managed via SQLAlchemy's `sessionmaker` with scoped sessions for request isolation.
 
+On first use, SQLite creates missing ORM tables, indexes and triggers in one
+transaction. A failure rolls back the schema changes and leaves the previous
+engine active. Opening an existing schema does not reserve a writer. Apply
+Alembic migrations separately to upgrade existing tables.
+
 ## Production SQLite Backup Gate
 
 Production SQLite databases must be backed up through the operator CLI before deployments and migrations. The CLI uses SQLite's online backup API, not raw file copying, so a running service can continue to hold read/write connections while the backup receives a consistent snapshot.

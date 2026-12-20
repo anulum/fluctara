@@ -70,6 +70,55 @@ def restore_engine() -> Iterator[None]:
         engine_mod._schema_ready.update(saved_ready)
 
 
+def test_schema_failure_is_atomic_and_does_not_replace_the_active_engine(tmp_path: Path) -> None:
+    """An index name collision must not strand tables without their indexes."""
+    engine_mod.init_db("sqlite:///:memory:")
+    prior = engine_mod.get_engine()
+    url = _sqlite_database_url(tmp_path / "first-open.db")
+    observer = create_engine(url)
+    try:
+        with observer.begin() as conn:
+            conn.exec_driver_sql("CREATE TABLE unrelated (id INTEGER)")
+            conn.exec_driver_sql("CREATE INDEX ix_gs_user ON unrelated(id)")
+        with pytest.raises(sqlalchemy.exc.OperationalError, match="ix_gs_user"):
+            engine_mod.init_db(url)
+        with observer.begin() as conn:
+            tables = conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
+            assert list(tables.scalars()) == ["unrelated"]
+            conn.exec_driver_sql("DROP INDEX ix_gs_user")
+        assert engine_mod.get_engine() is prior
+        with engine_mod.get_session() as session:
+            assert session.get_bind() is prior
+        engine_mod.init_db(url)
+        with observer.connect() as conn:
+            assert (
+                conn.exec_driver_sql(
+                    "SELECT tbl_name FROM sqlite_master WHERE name='ix_gs_user'"
+                ).scalar_one()
+                == "generic_store"
+            )
+    finally:
+        observer.dispose()
+        engine_mod.get_engine().dispose()
+        prior.dispose()
+
+
+def test_existing_schema_opens_while_another_connection_is_writing(tmp_path: Path) -> None:
+    """Reopening an initialized WAL database must not contend for a writer slot."""
+    url = _sqlite_database_url(tmp_path / "reopen.db")
+    engine_mod.init_db(url)
+    first = engine_mod.get_engine()
+    try:
+        with first.connect() as writer:
+            writer.exec_driver_sql("BEGIN IMMEDIATE")
+            engine_mod.init_db(url)
+            with engine_mod.get_session() as session:
+                assert session.execute(text("SELECT count(*) FROM generic_store")).scalar_one() == 0
+    finally:
+        engine_mod.get_engine().dispose()
+        first.dispose()
+
+
 def _pragma(session: Session, name: str) -> object:
     """Return the scalar value of SQLite ``PRAGMA <name>`` on ``session``."""
     return session.execute(text(f"PRAGMA {name}")).scalar()
