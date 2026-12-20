@@ -61,3 +61,34 @@ def test_holonomic_atlas(public_page: Page, public_site_url: str) -> None:
     page.goto(public_site_url + "/sensory/")
     page.get_by_role("link", name="Human Holonomic Atlas").click()
     assert page.locator("#hzHuman").is_visible()
+
+
+def test_whole_body_references(public_page: Page, public_site_url: str) -> None:
+    """Exercise the shipped section viewer with both source geometries and narrow reflow."""
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/")
+    page.get_by_role("link", name="Whole-body sections").click()
+    page.wait_for_function("document.querySelector('#wi').textContent.includes('/ 112')")
+    page.locator("#wo").select_option("ovaries")
+    assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
+    section = page.locator("#wx")
+    before = section.evaluate("el => el.toDataURL()")
+    page.locator("#wfit").click()
+    assert section.evaluate("el => el.toDataURL()") != before
+    page.locator("#ws").select_option("male")
+    assert page.locator("#wo").input_value() == "heart"
+    assert page.locator("#wo option[value=ovaries]").count() == 0
+    assert "/ 123" in page.locator("#wi").inner_text()
+    page.locator("#wo").select_option("prostate")
+    assert page.locator("#wstatus").inner_text() == "Selected · Prostate"
+    fixed = section.evaluate("el => el.toDataURL()")
+    page.locator("#wr").fill("90")
+    assert section.evaluate("el => el.toDataURL()") == fixed
+    page.locator("#wl").press("End")
+    assert page.locator("#wnext").is_disabled()
+    page.locator("#wl").press("Home")
+    assert page.locator("#wprev").is_disabled()
+    page.set_viewport_size({"width": 360, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Forearm and tissue studies").click()
+    assert page.locator("#hzHuman").is_visible()
