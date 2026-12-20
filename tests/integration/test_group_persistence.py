@@ -21,12 +21,16 @@ by the socket's per-message reads.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -42,6 +46,7 @@ from fluctara.sessions.group import JOIN_FAILURE_LIMIT, GroupRoomManager, RoomSt
 from fluctara.ws import backplane
 from fluctara.ws.auth import BIOMETRIC_CHOICE_REQUIRED, biometric_choice_required_frame
 from tests.group_clock_support import install_group_clock
+from tests.ws_backplane_discard_support import isolated_redis
 
 _BASE = "/api/v1/sessions/group"
 
@@ -195,6 +200,35 @@ class TestRestartSurvival:
         assert host.get(f"{_BASE}/rooms/{rid}/evs").json() == {"evs_avg": None}
 
 
+@contextmanager
+def _observe_publications(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published: list[tuple[str, Any]]
+) -> Iterator[TestClient]:
+    """Listen on the real worker channels until the final ordered marker arrives."""
+    with isolated_redis(tmp_path) as url, Redis.from_url(url, decode_responses=True) as broker:
+        monkeypatch.setenv("FLUCTARA_REDIS_URL", url)
+        app = create_app()
+        app.dependency_overrides[get_db] = _override_get_db
+        with broker.pubsub() as subscriber:
+            subscriber.psubscribe(f"{backplane.CHANNEL}*")
+            ready = subscriber.get_message(timeout=5.0)
+            assert ready is not None and ready["type"] == "psubscribe"
+            with TestClient(app) as sockets:
+                assert backplane.active() is not None
+                yield sockets
+            marker = f"{backplane.CHANNEL}:test-finished"
+            broker.publish(marker, "done")
+            while True:
+                message = subscriber.get_message(timeout=5.0)
+                assert message is not None, "Redis publication marker missing"
+                if message["channel"] == marker:
+                    break
+                envelope = json.loads(message["data"])
+                if envelope["kind"] == "room_view":
+                    assert message["channel"] == backplane.room_channel(envelope["target"])
+                published.append((envelope["kind"], envelope["payload"]))
+
+
 class TestResponseSharing:
     """A score reaches only whom its owner shares it with; the average needs three sharers."""
 
@@ -209,7 +243,7 @@ class TestResponseSharing:
         assert reply["type"] == "room_status", reply
 
     def test_each_member_receives_only_what_the_sender_shares(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """room → all; host → host; aggregate/none → only the sender, others the average."""
         clock = install_group_clock(monkeypatch)
@@ -218,12 +252,8 @@ class TestResponseSharing:
             _grant_biometric(uid)
         published: list[tuple[str, Any]] = []
 
-        async def _record(kind: str, target: Any, payload: Any, **_: Any) -> None:
-            published.append((kind, payload))
-
-        monkeypatch.setattr(backplane, "publish", _record)
         with (
-            TestClient(_app) as sockets,
+            _observe_publications(tmp_path, monkeypatch, published) as sockets,
             sockets.websocket_connect(_ws_url(users[0])) as host,
             sockets.websocket_connect(_ws_url(users[1])) as room_ws,
             sockets.websocket_connect(_ws_url(users[2])) as hst,

@@ -22,13 +22,13 @@ re-fetching. A wall-clock budget guards bulk room creation and joins.
 from __future__ import annotations
 
 import json
-import secrets
 import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, insert
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -1072,15 +1072,63 @@ class TestJoinCode:
         assert "join_code" not in room.view_for("guest")
         assert normalise_join_code(f"  {room.join_code.lower()} ") == room.join_code
 
-    def test_a_drawn_code_already_taken_is_drawn_again(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Two rooms never share a code, even when the draw repeats."""
-        draws = iter("AAAAAAAAAAAABBBBBB")
-        monkeypatch.setattr(secrets, "choice", lambda _: next(draws))
-        mgr = GroupRoomManager()
-        assert mgr.create_room("h1").join_code == "AAAAAA"
-        assert mgr.create_room("h2").join_code == "BBBBBB"
+    def test_a_drawn_code_already_taken_is_drawn_again(self) -> None:
+        """An actual SQLite uniqueness conflict forces another random draw."""
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        try:
+            with sessions() as db:
+                manager = GroupRoomManager(db)
+                first = manager.create_room("h1")
+                reserved = (
+                    db.query(GenericStore)
+                    .filter_by(engine="group", entity_type="join_code", entity_id=first.join_code)
+                    .one()
+                    .data_json
+                )
+                occupied: list[str] = []
+
+                def reserve_first_draw(
+                    connection: Connection,
+                    _cursor: object,
+                    _statement: str,
+                    _params: object,
+                    context: Any,
+                    _many: bool,
+                ) -> None:
+                    if occupied or not context.isinsert:
+                        return
+                    row = context.compiled_parameters[0]
+                    if row.get("entity_type") != "join_code":
+                        return
+                    code = row["entity_id"]
+                    occupied.append(code)
+                    # Occupy the candidate inside the current write transaction
+                    # before the manager's INSERT ON CONFLICT reaches SQLite.
+                    connection.execute(
+                        insert(GenericStore).values(
+                            engine="group",
+                            entity_type="join_code",
+                            entity_id=code,
+                            user_id="h1",
+                            data_json=reserved,
+                            version=1,
+                        )
+                    )
+
+                event.listen(engine, "before_cursor_execute", reserve_first_draw)
+                try:
+                    second = manager.create_room("h2")
+                finally:
+                    event.remove(engine, "before_cursor_execute", reserve_first_draw)
+                (collision,) = occupied
+                assert second.join_code not in (collision, first.join_code)
+                for code, expected in ((collision, first), (second.join_code, second)):
+                    joined = manager.join_by_code(code, "guest", "Guest")
+                    assert joined is not None and joined.room_id == expected.room_id
+        finally:
+            engine.dispose()
 
     def test_join_by_code_in_any_case_and_again_as_a_member(self) -> None:
         """A code joins once; a member gets the room again; full, ended and unknown answer None."""
