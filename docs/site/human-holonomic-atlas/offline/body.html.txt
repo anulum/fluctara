@@ -10,7 +10,7 @@ Sampled anatomy adapted under CC BY 4.0 from HuBMAP, K. Browne and H. Schlehlein
 DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-+ivw8Ch5h708Dj0e+SOC+TeF7egBhQgPLF1EgNiDkdk='; script-src 'sha256-3Bqv62ZpLDYRpbiDZwKWxV9nHd9jnT7OXeWytEmbMyI='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-emoV6i27UVF7LuIJV3yGeUAKgc86VqBo7+dIH88kiHQ='; script-src 'sha256-tRWmMwPGeuJCxuKxjKtTrKG4Oqetkh/YJEX2Bv3195I='; base-uri 'none'; form-action 'none'">
 <title>Whole-body sections — Human Holonomic Atlas</title><style>#whole{max-width:1100px;margin:auto;color:#e5f4f4;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
 #whole h2{font-size:clamp(26px,4vw,42px);line-height:1.15;font-weight:500;margin:12px 0}
 #whole p{color:#bdd2dc;margin:12px 0}
@@ -34,6 +34,22 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 #whole .wc strong{margin-right:auto}
 @media(max-width:720px){.wg{grid-template-columns:1fr}#wb{max-width:168px}.wp{padding:12px}#whole select{display:block}}
 body{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(12px,3vw,40px)}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1100px;margin:0 auto 30px}a{color:#86e4d3}
+#wtrack{width:100%;height:48px;touch-action:pan-y;background:#061015;border-radius:4px}
+#wcoverage{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:12px 0 6px}
+#wcoverage strong{flex:1 1 10rem;font-size:.9rem}
+#wcoverage button{min-width:44px}
+#wends{display:flex;justify-content:space-between;font:12px/1.6 ui-monospace,monospace}
+#whole #wlist button{min-height:44px}
+#whole #wlist span{display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:#061015}
+#whole #wlist button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+#whole .wprojection{display:grid;align-content:start;gap:12px}
+@media(min-width:340px) and (max-width:720px){
+ #whole .wprojection{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center}
+ #whole #wb{grid-row:1/3;grid-column:1}
+ #whole .wprojection .wc{align-self:end}
+ #whole .wprojection button{width:100%;padding-inline:4px}
+ #whole .wprojection label{align-self:start}
+}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :root {
   color-scheme: dark;
@@ -137,7 +153,7 @@ body :is(#wb,#wx,#muscleMap) {
 <label>Find a structure <select id="wo"></select></label>
 </div>
 <div class="wg">
-<div class="wp">
+<div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
 <button type="button" id="wdepth" aria-pressed="true">Depth shading</button>
 <button type="button" id="wreset">Front view</button></div>
@@ -148,11 +164,20 @@ body :is(#wb,#wx,#muscleMap) {
 <div class="wc"><strong id="wi"></strong><output id="wd"></output></div>
 <label>Section from the top<input id="wl" type="range" min="0" value="0"></label>
 <div class="wc"><button id="wprev">↑ Previous</button><button id="wnext">↓ Next</button><button id="wfit" aria-pressed="false">Zoom to organ</button></div>
+<div id="wcoverage">
+<strong id="wcount"></strong>
+<div class="wc" role="group" aria-label="Sections containing the selected structure">
+<button type="button" id="wearlier" aria-label="Previous section containing the structure">←</button>
+<button type="button" id="wlater" aria-label="Next section containing the structure">→</button>
+</div></div>
+<canvas id="wtrack" width="1400" height="96" tabindex="0" role="slider" aria-label="Structure sections by physical position" aria-describedby="wlegend" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></canvas>
+<div id="wends"><span>Head</span><span>Feet</span></div>
 <canvas id="wx" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, independent of projection rotation"></canvas>
 <small>Anterior up · select a coloured contour to identify it</small>
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
+<p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
 <p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
@@ -180,7 +205,7 @@ body :is(#wb,#wx,#muscleMap) {
           return [index%pack.width,Math.floor(index/pack.width)];
         });
       });
-      return {key,title,colour,rows};
+      return {key,title,colour,rows,sections:rows.flatMap((row,i)=>row.length?[i]:[])};
     });
     if(pos!==values.byteLength)throw Error('Trailing data');
   }
@@ -245,12 +270,48 @@ body :is(#wb,#wx,#muscleMap) {
     ctx.drawImage(buffer,0,0);
     ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
   }
+  const track=el('track'),strip=track.getContext('2d');
+  const earlier=el('earlier'),later=el('later');
+  function mark(i){
+    const z=ref.levels;
+    return 10+1380*(z[i]-z[0])/(z.at(-1)-z[0]);
+  }
+  function jump(index){
+    if(index===undefined||+level.value===index)return;
+    level.value=index;
+    draw();
+  }
+  function coverage(i,focus){
+    const hits=focus.sections;
+    const previous=hits.findLast(j=>j<i),next=hits.find(j=>j>i);
+    earlier.disabled=previous===undefined;
+    later.disabled=next===undefined;
+    earlier.onclick=()=>jump(previous);
+    later.onclick=()=>jump(next);
+    const count=hits.length+(hits.length===1?' section':' sections');
+    el('count').textContent=focus.title+' · '+count;
+    track.setAttribute('aria-valuemax',String(ref.levels.length));
+    track.setAttribute('aria-valuenow',String(i+1));
+    track.setAttribute('aria-valuetext',level.getAttribute('aria-valuetext')+' · '+focus.title+
+      (focus.rows[i].length?' present':' outside this section'));
+    strip.clearRect(0,0,1400,96);
+    strip.fillStyle='#78939c';
+    ref.levels.forEach((_,j)=>strip.fillRect(mark(j)-1.5,37,3,22));
+    strip.fillStyle='#54dcee';
+    for(const j of hits)strip.fillRect(mark(j)-3,16,6,64);
+    strip.fillStyle='#ffcc83';
+    strip.fillRect(mark(i)-2,0,4,96);
+    strip.beginPath();
+    strip.moveTo(mark(i)-10,0);strip.lineTo(mark(i),14);strip.lineTo(mark(i)+10,0);
+    strip.fill();
+  }
   function draw(){
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
     el('d').textContent=(ref.levels[i]*10).toFixed(1)+' mm';
     level.setAttribute('aria-valuetext',el('i').textContent+' · '+el('d').textContent);
     el('prev').disabled=i===0;el('next').disabled=i===ref.levels.length-1;
+    coverage(i,focus);
     present=ref.groups.filter(g=>g.rows[i].length);
     const active=present.includes(focus);
     zoom.disabled=!active||focus.key==='skin';
@@ -302,8 +363,7 @@ body :is(#wb,#wx,#muscleMap) {
   }
   function pick(e){
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
-    level.value=ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0);
-    draw();
+    jump(ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0));
   }
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
@@ -312,13 +372,33 @@ body :is(#wb,#wx,#muscleMap) {
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
     el('next').onclick=()=>{level.stepUp();draw()};
+    track.onclick=e=>{
+      const r=track.getBoundingClientRect(),x=(e.clientX-r.left)*track.width/r.width;
+      const hits=chosen().sections;
+      if(hits.length)jump(hits.reduce((a,b)=>Math.abs(mark(a)-x)<=Math.abs(mark(b)-x)?a:b));
+    };
+    track.onkeydown=e=>{
+      const hits=chosen().sections;
+      switch(e.key){
+        case 'Home': jump(hits[0]);break;
+        case 'End': jump(hits.at(-1));break;
+        case 'ArrowLeft':case 'ArrowDown':earlier.click();break;
+        case 'ArrowRight':case 'ArrowUp':later.click();break;
+        default:return;
+      }
+      e.preventDefault();
+    };
     body.onpointerdown=e=>{body.setPointerCapture(e.pointerId);pick(e)};
     body.onpointermove=e=>{if(body.hasPointerCapture(e.pointerId))pick(e)};
     cut.onclick=e=>{
       const r=cut.getBoundingClientRect(),px=(e.clientX-r.left)*800/r.width,py=(e.clientY-r.top)*390/r.height;
-      let best=18,target;
-      for(const g of present)for(const p of g.rows[+level.value]){
-        const [x,y]=transform(p),dist=Math.hypot(x-px,y-py);
+      // Use CSS pixels on small screens and prefer the topmost contour on ties.
+      let best=Math.max(18*r.width/800,10),target;
+      const order=[chosen(),...present.filter(g=>g!==chosen())];
+      for(const g of order)for(const p of g.rows[+level.value]){
+        const [x,y]=transform(p);
+        if(x<0||x>=800||y<0||y>=390)continue;
+        const dist=Math.hypot((x-px)*r.width/800,(y-py)*r.height/390);
         if(dist<best){best=dist;target=g}
       }
       if(target){organ.value=target.key;draw()}

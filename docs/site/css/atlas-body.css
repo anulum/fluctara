@@ -33,6 +33,22 @@ section { padding:0; }
 #whole .wc strong{margin-right:auto}
 @media(max-width:720px){.wg{grid-template-columns:1fr}#wb{max-width:168px}.wp{padding:12px}#whole select{display:block}}
 :scope{margin:0;background:#06191f;font:16px system-ui;color:white;padding:clamp(12px,3vw,40px)}nav{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;max-width:1100px;margin:0 auto 30px}a{color:#86e4d3}
+#wtrack{width:100%;height:48px;touch-action:pan-y;background:#061015;border-radius:4px}
+#wcoverage{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:12px 0 6px}
+#wcoverage strong{flex:1 1 10rem;font-size:.9rem}
+#wcoverage button{min-width:44px}
+#wends{display:flex;justify-content:space-between;font:12px/1.6 ui-monospace,monospace}
+#whole #wlist button{min-height:44px}
+#whole #wlist span{display:inline-grid;place-items:center;width:1.1em;height:1.1em;border-radius:50%;background:#061015}
+#whole #wlist button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+#whole .wprojection{display:grid;align-content:start;gap:12px}
+@media(min-width:340px) and (max-width:720px){
+ #whole .wprojection{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center}
+ #whole #wb{grid-row:1/3;grid-column:1}
+ #whole .wprojection .wc{align-self:end}
+ #whole .wprojection button{width:100%;padding-inline:4px}
+ #whole .wprojection label{align-self:start}
+}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :scope {
   color-scheme: dark;

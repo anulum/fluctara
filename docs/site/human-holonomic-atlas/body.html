@@ -96,7 +96,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <label>Find a structure <select id="wo"></select></label>
 </div>
 <div class="wg">
-<div class="wp">
+<div class="wp wprojection">
 <div class="wc" role="group" aria-label="Projection style">
 <button type="button" id="wdepth" aria-pressed="true">Depth shading</button>
 <button type="button" id="wreset">Front view</button></div>
@@ -107,11 +107,20 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. -->
 <div class="wc"><strong id="wi"></strong><output id="wd"></output></div>
 <label>Section from the top<input id="wl" type="range" min="0" value="0"></label>
 <div class="wc"><button type="button" id="wprev">↑ Previous</button><button type="button" id="wnext">↓ Next</button><button type="button" id="wfit" aria-pressed="false">Zoom to organ</button></div>
+<div id="wcoverage">
+<strong id="wcount"></strong>
+<div class="wc" role="group" aria-label="Sections containing the selected structure">
+<button type="button" id="wearlier" aria-label="Previous section containing the structure">←</button>
+<button type="button" id="wlater" aria-label="Next section containing the structure">→</button>
+</div></div>
+<canvas id="wtrack" width="1400" height="96" tabindex="0" role="slider" aria-label="Structure sections by physical position" aria-describedby="wlegend" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></canvas>
+<div id="wends"><span>Head</span><span>Feet</span></div>
 <canvas id="wx" width="800" height="390" role="img" aria-label="Cross-section, anterior at top, independent of projection rotation"></canvas>
 <small>Anterior up · select a coloured contour to identify it</small>
 <div id="wlist" aria-live="polite"></div>
 <p id="wstatus" role="status">Preparing reference sections…</p>
 </div></div>
+<p id="wlegend">Tall cyan ticks mark sections containing the chosen structure. The amber line marks the current section. Tap the strip or use the arrow keys to visit the nearest available sections. Tick spacing follows the reference distances from the top.</p>
 <p>Depth shading shows the nearest sampled contour of each structure in each column. The selected structure is drawn last so it stays visible through the skin. Switch shading off to see all contour points. The amber guide tracks the same section as you rotate.</p>
 <details><summary>Sources, scale and limitations</summary>
 <p>Kristen Browne &amp; Heidi Schlehlein (2026), HuBMAP Human Reference Atlas v1.10 · <a href="https://doi.org/10.48539/HBM637.DWBM.744">Female</a> · <a href="https://doi.org/10.48539/HBM833.WZWN.425">Male</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>

@@ -56,6 +56,10 @@ def test_atlas_offline(public_page: Page, monkeypatch: pytest.MonkeyPatch, tmp_p
         page.wait_for_url((tmp_path / f"{name}.html").as_uri())
         if name == "body":
             page.locator("#wi").filter(has_text="/ 112").wait_for()
+            page.locator("#wo").select_option("ovaries")
+            page.locator("#wtrack").press("End")
+            assert page.locator("#wi").inner_text() == "Section 56 / 112"
+            assert page.locator("#wlater").is_disabled()
         if name == "motion":
             page.locator("#moPlot g").nth(39).wait_for(state="attached")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

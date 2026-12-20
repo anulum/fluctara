@@ -28,7 +28,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
           return [index%pack.width,Math.floor(index/pack.width)];
         });
       });
-      return {key,title,colour,rows};
+      return {key,title,colour,rows,sections:rows.flatMap((row,i)=>row.length?[i]:[])};
     });
     if(pos!==values.byteLength)throw Error('Trailing data');
   }
@@ -93,12 +93,48 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     ctx.drawImage(buffer,0,0);
     ctx.fillStyle='#ffcc83';ctx.fillRect(0,y(+level.value)-1,420,2);
   }
+  const track=el('track'),strip=track.getContext('2d');
+  const earlier=el('earlier'),later=el('later');
+  function mark(i){
+    const z=ref.levels;
+    return 10+1380*(z[i]-z[0])/(z.at(-1)-z[0]);
+  }
+  function jump(index){
+    if(index===undefined||+level.value===index)return;
+    level.value=index;
+    draw();
+  }
+  function coverage(i,focus){
+    const hits=focus.sections;
+    const previous=hits.findLast(j=>j<i),next=hits.find(j=>j>i);
+    earlier.disabled=previous===undefined;
+    later.disabled=next===undefined;
+    earlier.onclick=()=>jump(previous);
+    later.onclick=()=>jump(next);
+    const count=hits.length+(hits.length===1?' section':' sections');
+    el('count').textContent=focus.title+' · '+count;
+    track.setAttribute('aria-valuemax',String(ref.levels.length));
+    track.setAttribute('aria-valuenow',String(i+1));
+    track.setAttribute('aria-valuetext',level.getAttribute('aria-valuetext')+' · '+focus.title+
+      (focus.rows[i].length?' present':' outside this section'));
+    strip.clearRect(0,0,1400,96);
+    strip.fillStyle='#78939c';
+    ref.levels.forEach((_,j)=>strip.fillRect(mark(j)-1.5,37,3,22));
+    strip.fillStyle='#54dcee';
+    for(const j of hits)strip.fillRect(mark(j)-3,16,6,64);
+    strip.fillStyle='#ffcc83';
+    strip.fillRect(mark(i)-2,0,4,96);
+    strip.beginPath();
+    strip.moveTo(mark(i)-10,0);strip.lineTo(mark(i),14);strip.lineTo(mark(i)+10,0);
+    strip.fill();
+  }
   function draw(){
     const i=+level.value,focus=chosen();
     el('i').textContent='Section '+(i+1)+' / '+ref.levels.length;
     el('d').textContent=(ref.levels[i]*10).toFixed(1)+' mm';
     level.setAttribute('aria-valuetext',el('i').textContent+' · '+el('d').textContent);
     el('prev').disabled=i===0;el('next').disabled=i===ref.levels.length-1;
+    coverage(i,focus);
     present=ref.groups.filter(g=>g.rows[i].length);
     const active=present.includes(focus);
     zoom.disabled=!active||focus.key==='skin';
@@ -150,8 +186,7 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
   }
   function pick(e){
     const rect=body.getBoundingClientRect(),py=(e.clientY-rect.top)*700/rect.height;
-    level.value=ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0);
-    draw();
+    jump(ref.levels.reduce((b,v,i)=>Math.abs(y(i)-py)<Math.abs(y(b)-py)?i:b,0));
   }
   Promise.all([unpack(pack.female),unpack(pack.male)]).then(()=>{
     depth.onclick=()=>{depth.setAttribute('aria-pressed',String(depth.getAttribute('aria-pressed')!=='true'));projection()};
@@ -160,13 +195,33 @@ DOIs 10.48539/HBM637.DWBM.744 and 10.48539/HBM833.WZWN.425. */
     zoom.onclick=()=>{zoom.setAttribute('aria-pressed',String(zoom.getAttribute('aria-pressed')!=='true'));draw()};
     el('prev').onclick=()=>{level.stepDown();draw()};
     el('next').onclick=()=>{level.stepUp();draw()};
+    track.onclick=e=>{
+      const r=track.getBoundingClientRect(),x=(e.clientX-r.left)*track.width/r.width;
+      const hits=chosen().sections;
+      if(hits.length)jump(hits.reduce((a,b)=>Math.abs(mark(a)-x)<=Math.abs(mark(b)-x)?a:b));
+    };
+    track.onkeydown=e=>{
+      const hits=chosen().sections;
+      switch(e.key){
+        case 'Home': jump(hits[0]);break;
+        case 'End': jump(hits.at(-1));break;
+        case 'ArrowLeft':case 'ArrowDown':earlier.click();break;
+        case 'ArrowRight':case 'ArrowUp':later.click();break;
+        default:return;
+      }
+      e.preventDefault();
+    };
     body.onpointerdown=e=>{body.setPointerCapture(e.pointerId);pick(e)};
     body.onpointermove=e=>{if(body.hasPointerCapture(e.pointerId))pick(e)};
     cut.onclick=e=>{
       const r=cut.getBoundingClientRect(),px=(e.clientX-r.left)*800/r.width,py=(e.clientY-r.top)*390/r.height;
-      let best=18,target;
-      for(const g of present)for(const p of g.rows[+level.value]){
-        const [x,y]=transform(p),dist=Math.hypot(x-px,y-py);
+      // Use CSS pixels on small screens and prefer the topmost contour on ties.
+      let best=Math.max(18*r.width/800,10),target;
+      const order=[chosen(),...present.filter(g=>g!==chosen())];
+      for(const g of order)for(const p of g.rows[+level.value]){
+        const [x,y]=transform(p);
+        if(x<0||x>=800||y<0||y>=390)continue;
+        const dist=Math.hypot((x-px)*r.width/800,(y-py)*r.height/390);
         if(dist<best){best=dist;target=g}
       }
       if(target){organ.value=target.key;draw()}

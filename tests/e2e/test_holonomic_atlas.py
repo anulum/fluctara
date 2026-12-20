@@ -425,3 +425,51 @@ def test_atlas_theme_preserves_section_and_contrast(
         ), name
     toggle.click()
     assert page.locator("main").evaluate("e => getComputedStyle(e).colorScheme") == "dark"
+
+
+def test_sampled_structure_navigation(public_page: Page, public_site_url: str) -> None:
+    """Visit genuine source levels by touch and keys, including a single-section structure."""
+    browser = public_page.context.browser
+    assert browser is not None
+    page = browser.new_page(viewport={"width": 390, "height": 850}, has_touch=True)
+    try:
+        page.goto(public_site_url + "/human-holonomic-atlas/body.html")
+        page.locator("#wi").filter(has_text="/ 112").wait_for()
+        track = page.get_by_role("slider", name="Structure sections by physical position")
+        level = page.locator("#wl")
+        page.locator("#wo").select_option("ovaries")
+        assert page.locator("#wcount").inner_text() == "Ovaries · 2 sections"
+        level.press("Home")
+        assert page.locator("#wfit").is_disabled()
+        assert "outside this section" in (track.get_attribute("aria-valuetext") or "")
+        track.tap(position={"x": 8, "y": 22})
+        assert page.locator("#wi").inner_text() == "Section 55 / 112"
+        assert page.locator("#wearlier").is_disabled()
+        page.locator("#wfit").click()
+        page.locator("#wr").fill("65")
+        track.press("ArrowRight")
+        assert track.get_attribute("aria-valuenow") == "56"
+        assert page.locator("#wlater").is_disabled()
+        assert page.locator("#wfit").get_attribute("aria-pressed") == "true"
+        assert page.locator("#wr").input_value() == "65"
+        track.press("ArrowRight")
+        assert level.input_value() == "55"
+        page.locator("#wnext").click()
+        assert page.locator("#wi").inner_text() == "Section 57 / 112"
+        assert page.locator("#wfit").is_disabled()
+        page.locator("#wearlier").click()
+        assert page.locator("#wstatus").inner_text() == "Selected · Ovaries"
+        page.locator("#ws").select_option("male")
+        assert track.get_attribute("aria-valuemax") == "123"
+        assert page.locator("#wcount").inner_text() == "Heart · 7 sections"
+        page.locator("#wo").select_option("optic")
+        assert page.locator("#wcount").inner_text().endswith(" · 1 section")
+        assert page.locator("#wearlier").is_disabled() and page.locator("#wlater").is_disabled()
+        level.press("End")
+        track.press("ArrowLeft")
+        assert page.locator("#wi").inner_text() == "Section 8 / 123"
+        for width in (320, 360, 768, 1280):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        page.close()
