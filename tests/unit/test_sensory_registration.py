@@ -188,36 +188,11 @@ def test_nifti_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert not output.exists()
 
 
-def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use real Part 10 files, sagittal slices, anisotropic voxels and a flipped mask."""
+def dicom_writer(folder: Path):
+    """Return a writer for the synthetic sagittal MR series."""
     import numpy as np
 
     pd = pytest.importorskip("pydicom")
-    nib = pytest.importorskip("nibabel")
-    pytest.importorskip("skimage.measure")
-    folder = tmp_path / "series"
-    folder.mkdir()
-    skin = tmp_path / "surface.obj"
-    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
-    mask = tmp_path / "labels.nii.gz"
-    out = tmp_path / "result.obj"
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "register",
-            str(skin),
-            str(out),
-            "--aligned",
-            "--regional",
-            "--volume",
-            str(folder),
-            "--labels",
-            str(mask),
-            "--organ",
-            "Heart=1",
-        ],
-    )
 
     def write_slice(k: int, **fields: object) -> None:
         ds = pd.Dataset()
@@ -245,6 +220,41 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         for key, value in fields.items():
             setattr(ds, key, value)
         ds.save_as(folder / f"{10 - k}.dcm", enforce_file_format=True)
+
+    return write_slice
+
+
+def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use real Part 10 files, sagittal slices, anisotropic voxels and a flipped mask."""
+    import numpy as np
+
+    nib = pytest.importorskip("nibabel")
+    pytest.importorskip("skimage.measure")
+    folder = tmp_path / "series"
+    folder.mkdir()
+    skin = tmp_path / "surface.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    mask = tmp_path / "labels.nii.gz"
+    out = tmp_path / "result.obj"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--aligned",
+            "--regional",
+            "--volume",
+            str(folder),
+            "--labels",
+            str(mask),
+            "--organ",
+            "Heart=1",
+        ],
+    )
+
+    write_slice = dicom_writer(folder)
 
     data = np.zeros((10, 8, 6), dtype=np.uint8)
     data[3:6, 2:5, 1:4] = 1
@@ -295,3 +305,127 @@ def test_dicom_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         with pytest.raises(ValueError):
             main()
         assert not out.exists()
+
+
+def test_binary_seg_registration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Link sparse, unordered, overlapping frames to the original MR slices."""
+    import numpy as np
+
+    pd = pytest.importorskip("pydicom")
+    pytest.importorskip("skimage.measure")
+    folder = tmp_path / "series"
+    folder.mkdir()
+    write = dicom_writer(folder)
+    for z in range(6):
+        write(z)
+    skin = tmp_path / "surface.obj"
+    skin.write_text("v -100 -100 -100\nv 100 100 -100\nv 0 100 100\nf 1 2 3\n")
+    path = tmp_path / "mask.dcm"
+    out = tmp_path / "result.obj"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "register",
+            str(skin),
+            str(out),
+            "--regional",
+            "--aligned",
+            "--volume",
+            str(folder),
+            "--seg",
+            str(path),
+            "--organ",
+            "Heart=1",
+            "--organ",
+            "Liver=2",
+        ],
+    )
+
+    def item(**fields: object):
+        obj = pd.Dataset()
+        for key, value in fields.items():
+            setattr(obj, key, value)
+        return obj
+
+    ds = item(
+        Modality="SEG",
+        SOPClassUID=pd.uid.SegmentationStorage,
+        SOPInstanceUID="2.25.999",
+        StudyInstanceUID="2.25.1",
+        SeriesInstanceUID="2.25.4",
+        FrameOfReferenceUID="2.25.3",
+        PatientID="fixture-do-not-export",
+        SegmentationType="BINARY",
+        SamplesPerPixel=1,
+        PhotometricInterpretation="MONOCHROME2",
+        Rows=8,
+        Columns=10,
+        BitsAllocated=1,
+        BitsStored=1,
+        HighBit=0,
+        PixelRepresentation=0,
+        NumberOfFrames=4,
+    )
+    ds.file_meta = pd.dataset.FileMetaDataset()
+    ds.file_meta.TransferSyntaxUID = pd.uid.ExplicitVRLittleEndian
+    refs = [
+        item(
+            ReferencedSOPClassUID=pd.uid.MRImageStorage, ReferencedSOPInstanceUID=f"2.25.{100 + i}"
+        )
+        for i in range(6)
+    ]
+    ds.ReferencedSeriesSequence = [
+        item(SeriesInstanceUID="2.25.2", ReferencedInstanceSequence=refs)
+    ]
+    ds.SegmentSequence = [item(SegmentNumber=1), item(SegmentNumber=2)]
+    ds.SharedFunctionalGroupsSequence = [
+        item(
+            PixelMeasuresSequence=[item(PixelSpacing=[2, 1.5])],
+            PlaneOrientationSequence=[item(ImageOrientationPatient=[0, 1, 0, 0, 0, 1])],
+        )
+    ]
+    groups = []
+    pixels = np.zeros((4, 8, 10), dtype=np.uint8)
+    for i, (segment, z) in enumerate([(2, 3), (1, 2), (2, 2), (1, 1)]):
+        groups.append(
+            item(
+                SegmentIdentificationSequence=[item(ReferencedSegmentNumber=segment)],
+                PlanePositionSequence=[item(ImagePositionPatient=[10 + 4 * z, 20, 30])],
+                DerivationImageSequence=[item(SourceImageSequence=[refs[z]])],
+            )
+        )
+        pixels[i, 2:5, segment : segment + 3] = 1
+    ds.PerFrameFunctionalGroupsSequence = groups
+    ds.PixelData = np.packbits(pixels, bitorder="little").tobytes()
+    ds.save_as(path, enforce_file_format=True)
+    main()
+    text = out.read_text()
+    assert "fixture-do-not-export" not in text
+    for name, center in [("Heart", [16, 36, -23]), ("Liver", [20, 36, -24.5])]:
+        rows = text.split("o FLUCTARA-" + name + "\n")[1].split("o FLUCTARA-")[0].splitlines()
+        points = np.array(
+            [list(map(float, row.split()[1:])) for row in rows if row.startswith("v ")]
+        )
+        np.testing.assert_allclose(points.mean(0), center)
+        np.testing.assert_allclose(np.ptp(points, axis=0), [8, 6, 4.5])
+    out.unlink()
+    for tag, value in [
+        ("FrameOfReferenceUID", "2.25.8"),
+        ("SegmentationType", "FRACTIONAL"),
+        ("PatientID", "other"),
+        ("PixelData", b"\x00\x00"),
+        ("PerFrameFunctionalGroupsSequence", [groups[0], groups[0], *groups[2:]]),
+    ]:
+        original = getattr(ds, tag)
+        setattr(ds, tag, value)
+        ds.save_as(path, enforce_file_format=True)
+        with pytest.raises(ValueError):
+            main()
+        assert not out.exists()
+        setattr(ds, tag, original)
+    groups[0].DerivationImageSequence[0].SourceImageSequence = [refs[4]]
+    ds.save_as(path, enforce_file_format=True)
+    with pytest.raises(ValueError, match="geometry"):
+        main()
+    assert not out.exists()

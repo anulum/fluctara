@@ -22,12 +22,15 @@ skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
 --organ Heart=51 (example label only). Confirm label IDs against your source.
 Alternatively pass --volume DIRECTORY with only one uncompressed classic
 CT or MR series (at least three parallel single-frame slices). Provide the
-segmentation separately as a NIfTI label map. The image validates the grid,
-not the segmentation. DICOM axes may be reordered or reversed in the label
-map if physical voxel positions match. No intensity-based segmentation or
-DICOM SEG decoding is performed. The volume and mask must share a grid.
-NIfTI RAS millimetres are converted
-to the OBJ axes above before applying any landmark transform. Pair coordinates
+segmentation as a NIfTI label map or replace --labels with --seg mask.dcm
+and use --organ Name=SegmentNumber. Only uncompressed BINARY DICOM SEG
+with one explicit source instance per frame and unchanged pixel geometry
+is supported. Verify segment numbers independently. Omitted slices are
+treated as empty. The image validates the grid, not the segmentation.
+Only NIfTI masks may reorder or reverse axes while preserving physical
+voxel positions. No automatic segmentation is performed.
+NIfTI RAS millimetres are converted to the OBJ axes above before
+applying any landmark transform. Pair coordinates
 must already use those OBJ axes. Confirm subject, laterality, units and pose
 independently. Matching grids do not establish identity. Keep scans local.
 This is a visualization tool. Never use the output to direct treatment.
@@ -37,8 +40,11 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -115,8 +121,141 @@ def mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
     return v, f
 
 
-def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
-    """Validate one classic single-frame series, retaining only its RAS grid."""
+@dataclass(repr=False)
+class SourceSeries:
+    """Source geometry and private identifiers used only for matching SEG frames."""
+
+    shape: tuple[int, int, int]
+    affine: np.ndarray
+    study: str
+    series: str
+    frame: str
+    patient: str | None
+    sop_class: str
+    slices: dict[str, int]
+
+
+@dataclass
+class BinarySegments:
+    """Keep sparse frames separate even when two segments share voxels."""
+
+    pixels: np.ndarray
+    frames: dict[int, dict[int, int]]
+
+    def mask(self, segment: int, shape: tuple[int, int, int]) -> np.ndarray:
+        """Expand one requested segment in source column, row, slice order."""
+        if not self.frames.get(segment):
+            raise ValueError("Missing DICOM segment")
+        mask = np.zeros(shape, dtype=bool)
+        for z, index in self.frames[segment].items():
+            mask[:, :, z] = self.pixels[index].T
+        return mask
+
+
+def read_seg(path: Path, source: SourceSeries) -> BinarySegments:
+    """Require native binary frames with explicit, congruent source references."""
+    from pydicom import dcmread
+    from pydicom.errors import InvalidDicomError
+    from pydicom.uid import SegmentationStorage
+
+    def one(items: Sequence[Any]) -> Any:
+        if len(items) != 1:
+            raise ValueError("Expected exactly one DICOM SEG reference or geometry item")
+        return items[0]
+
+    if path.stat().st_size > 128 * 1024**2:
+        raise ValueError("DICOM SEG file too large")
+    try:
+        ds = dcmread(path)
+        frames = int(ds.NumberOfFrames)
+        if (
+            ds.Modality != "SEG"
+            or ds.SOPClassUID != SegmentationStorage
+            or ds.file_meta.MediaStorageSOPClassUID != SegmentationStorage
+            or ds.file_meta.MediaStorageSOPInstanceUID != ds.SOPInstanceUID
+            or ds.file_meta.TransferSyntaxUID.is_compressed
+            or ds.SegmentationType != "BINARY"
+            or ds.SamplesPerPixel != 1
+            or ds.PhotometricInterpretation != "MONOCHROME2"
+            or (ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation) != (1, 1, 0, 0)
+            or not 1 <= frames <= 65536
+            or frames * ds.Rows * ds.Columns > 134_217_728
+            or (ds.Columns, ds.Rows) != source.shape[:2]
+            or frames != len(ds.PerFrameFunctionalGroupsSequence)
+        ):
+            raise ValueError("Expected an uncompressed binary DICOM SEG on the source grid")
+        series = one(ds.ReferencedSeriesSequence)
+        if (
+            ds.StudyInstanceUID != source.study
+            or ds.FrameOfReferenceUID != source.frame
+            or series.SeriesInstanceUID != source.series
+            or ds.get("PatientID") != source.patient
+        ):
+            raise ValueError("DICOM SEG does not match source series")
+        referenced = set()
+        for item in series.ReferencedInstanceSequence:
+            uid = item.ReferencedSOPInstanceUID
+            if (
+                uid not in source.slices
+                or item.ReferencedSOPClassUID != source.sop_class
+                or uid in referenced
+            ):
+                raise ValueError("Invalid DICOM SEG source instance")
+            referenced.add(uid)
+        numbers = [int(item.SegmentNumber) for item in ds.SegmentSequence]
+        if not numbers or min(numbers) < 1 or len(set(numbers)) != len(numbers):
+            raise ValueError("Invalid DICOM segment numbers")
+        indices: dict[int, dict[int, int]] = {n: {} for n in numbers}
+        shared = one(ds.SharedFunctionalGroupsSequence)
+        for index, group in enumerate(ds.PerFrameFunctionalGroupsSequence):
+
+            def functional(key: str, frame: Any = group) -> Any:
+                values = [getattr(obj, key) for obj in (shared, frame) if key in obj]
+                return one(one(values))
+
+            n = int(functional("SegmentIdentificationSequence").ReferencedSegmentNumber)
+            ref = one(functional("DerivationImageSequence").SourceImageSequence)
+            uid = ref.ReferencedSOPInstanceUID
+            if (
+                uid not in referenced
+                or ref.ReferencedSOPClassUID != source.sop_class
+                or ref.get("SpatialLocationsPreserved", "YES") != "YES"
+                or "ReferencedFrameNumber" in ref
+            ):
+                raise ValueError("Missing or incompatible DICOM SEG slice reference")
+            z = source.slices[uid]
+            if n not in indices or z in indices[n]:
+                raise ValueError("Unknown segment or repeated DICOM SEG frame")
+            origin = np.asarray(functional("PlanePositionSequence").ImagePositionPatient, float)
+            axes = np.asarray(functional("PlaneOrientationSequence").ImageOrientationPatient, float)
+            pitch = np.asarray(functional("PixelMeasuresSequence").PixelSpacing, float)
+            if (
+                origin.shape != (3,)
+                or axes.shape != (6,)
+                or pitch.shape != (2,)
+                or not np.all(pitch > 0)
+            ):
+                raise ValueError("Invalid DICOM SEG frame geometry")
+            # Check all four pixel-centre corners, including the referenced slice offset.
+            corners = np.array(list(product((0, ds.Columns - 1), (0, ds.Rows - 1))))
+            actual = origin + (corners * pitch[::-1]) @ axes.reshape(2, 3)
+            expected = (
+                source.affine[:3, 3] + source.affine[:3, 2] * z + corners @ source.affine[:3, :2].T
+            )
+            if not np.allclose(actual * [-1, -1, 1], expected, rtol=0, atol=1e-3):
+                raise ValueError("DICOM SEG frame geometry differs from its source slice")
+            indices[n][z] = index
+        byte_count = (frames * ds.Rows * ds.Columns + 7) // 8
+        if len(ds.PixelData) != byte_count + byte_count % 2:
+            raise ValueError("Invalid DICOM SEG pixel length")
+        pixels = ds.pixel_array.reshape(frames, ds.Rows, ds.Columns)
+        return BinarySegments(pixels, indices)
+    except (AttributeError, InvalidDicomError, TypeError, OverflowError) as exc:
+        raise ValueError("Missing or invalid DICOM SEG fields") from exc
+
+
+def read_series(folder: Path) -> SourceSeries:
+    """Validate one classic single-frame series, indexing slices by physical position."""
     from pydicom import dcmread
     from pydicom.errors import InvalidDicomError
     from pydicom.uid import CTImageStorage, MRImageStorage
@@ -125,7 +264,7 @@ def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
     if not 3 <= len(files) <= 4096:
         raise ValueError("Expected 3 to 4096 DICOM slices in a dedicated directory")
     seen = set()
-    positions = []
+    positions = {}
     identity = None
     for path in files:
         if path.is_symlink() or path.stat().st_size > 64 * 1024**2:
@@ -185,7 +324,7 @@ def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
                 or not np.allclose(pitch, spacing, rtol=0, atol=1e-6)
             ):
                 raise ValueError("Mixed DICOM series or inconsistent slice geometry")
-            positions.append(origin)
+            positions[sop] = origin
             expected = size[0] * size[1] * (ds.BitsAllocated // 8)
             if len(ds.PixelData) != expected + expected % 2 or ds.pixel_array.shape != size[1::-1]:
                 raise ValueError("Invalid DICOM pixel data")
@@ -198,7 +337,8 @@ def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
         raise ValueError("Invalid DICOM direction cosines")
     normal = np.cross(x, y)
     normal /= np.linalg.norm(normal)
-    ordered = np.array(sorted(positions, key=lambda p: float(p @ normal)))
+    ordered_uids = sorted(positions, key=lambda uid: float(positions[uid] @ normal))
+    ordered = np.array([positions[uid] for uid in ordered_uids])
     step = float((ordered[-1] - ordered[0]) @ normal) / (len(files) - 1)
     predicted = ordered[0] + np.arange(len(files))[:, None] * step * normal
     if (
@@ -213,7 +353,20 @@ def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
     affine = np.eye(4)
     affine[:3, :] = np.column_stack((x * spacing[1], y * spacing[0], normal * step, ordered[0]))
     affine[:2, :] *= -1  # Patient LPS to NIfTI RAS.
-    return size, affine
+    return SourceSeries(
+        size,
+        affine,
+        *ids,
+        ds.get("PatientID"),
+        ds.SOPClassUID,
+        {uid: i for i, uid in enumerate(ordered_uids)},
+    )
+
+
+def dicom_grid(folder: Path) -> tuple[tuple[int, int, int], np.ndarray]:
+    """Read a classic series without retaining its private identifiers."""
+    source = read_series(folder)
+    return source.shape, source.affine
 
 
 def same_dicom_grid(
@@ -320,7 +473,9 @@ def main() -> None:
     mode.add_argument("--pairs", type=Path)
     parser.add_argument("--tolerance-mm", type=float, default=0)
     parser.add_argument("--volume", type=Path, help="NIfTI file or single-series DICOM directory")
-    parser.add_argument(
+    masks = parser.add_mutually_exclusive_group()
+    masks.add_argument("--seg", type=Path, help="Binary DICOM SEG paired with --volume DIRECTORY")
+    masks.add_argument(
         "--labels", type=Path, help="Matching NIfTI segmentation. Use --organ Name=integer"
     )
     parser.add_argument(
@@ -329,11 +484,18 @@ def main() -> None:
         help="Confirm independently verified mm for missing units only",
     )
     args = parser.parse_args()
-    if bool(args.volume) != bool(args.labels) or (args.assume_mm and not args.volume):
-        parser.error("Provide both --volume and --labels for volume input")
+    if bool(args.volume) != bool(args.labels or args.seg) or (args.assume_mm and not args.labels):
+        parser.error("Provide --volume with --labels or --seg. --assume-mm requires NIfTI input")
+    segments = None
     label_grid = None
     used_labels: set[int] = set()
-    if args.volume:
+    if args.seg:
+        if not args.volume.is_dir():
+            parser.error("--seg requires a DICOM series directory")
+        series = read_series(args.volume)
+        segments = read_seg(args.seg, series)
+        shape, transform = series.shape, series.affine
+    elif args.volume:
         dicom = args.volume.is_dir()
         if dicom:
             shape, affine = dicom_grid(args.volume)
@@ -361,20 +523,23 @@ def main() -> None:
         name, _, path = item.partition("=")
         if name not in ORGANS or name in parts:
             parser.error("Unknown or repeated organ")
-        if label_grid is None:
+        if label_grid is None and segments is None:
             points, faces = mesh(Path(path))
         else:
             if not path.isdecimal() or int(path) < 1 or int(path) in used_labels:
                 parser.error("Expected distinct positive label IDs")
             used_labels.add(int(path))
-            points, faces = label_surface(label_grid, transform, int(path))
+            if segments is not None:
+                points, faces = label_surface(segments.mask(int(path), shape), transform, 1)
+            else:
+                points, faces = label_surface(label_grid, transform, int(path))
         aligned = points @ rotation + translation
         if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
             parser.error(f"{name} outside the skin bounds")
         parts[name] = (aligned, faces)
         if sum(len(v) for v, _ in parts.values()) > 250_000:
             parser.error("Scan exceeds viewer limits")
-    if label_grid is not None:
+    if label_grid is not None or segments is not None:
         for organ in ("Kidney", "Lung"):
             left, right = "Left" + organ, "Right" + organ
             if (
