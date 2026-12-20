@@ -174,6 +174,72 @@ def _classify_sqlite_memory_url(parsed: URL) -> tuple[bool, bool]:
     return (False, False)
 
 
+def _engine_options(is_sqlite: bool, is_memory_sqlite: bool, uri_memory: bool) -> dict[str, Any]:
+    """Return the driver and pool options for one classified database URL.
+
+    Parameters
+    ----------
+    is_sqlite : bool
+        The URL selects the SQLite backend.
+    is_memory_sqlite : bool
+        The URL names a private or shared in-memory SQLite database.
+    uri_memory : bool
+        The in-memory database is shared through a SQLite URI.
+
+    Returns
+    -------
+    dict[str, Any]
+        Keyword arguments for ``create_engine``. File and server databases get
+        a bounded pool sized from the environment; in-memory SQLite keeps the
+        driver's own pool, or a per-thread singleton for a shared URI.
+    """
+    options: dict[str, Any] = {
+        "connect_args": {"check_same_thread": False} if is_sqlite else {},
+        "echo": False,
+    }
+    if uri_memory:
+        options["poolclass"] = SingletonThreadPool
+    if is_memory_sqlite:
+        return options
+    if is_sqlite:
+        options["poolclass"] = QueuePool
+    options["pool_size"] = _pool_int_env("FLUCTARA_DB_POOL_SIZE", DEFAULT_DB_POOL_SIZE, minimum=1)
+    options["max_overflow"] = _pool_int_env(
+        "FLUCTARA_DB_MAX_OVERFLOW", DEFAULT_DB_MAX_OVERFLOW, minimum=0
+    )
+    options["pool_timeout"] = _pool_float_env(
+        "FLUCTARA_DB_POOL_TIMEOUT_S", DEFAULT_DB_POOL_TIMEOUT_S
+    )
+    return options
+
+
+def _install_sqlite_pragmas(engine: Engine, *, use_wal: bool) -> None:
+    """Set the SQLite pragmas on every new driver connection of ``engine``.
+
+    WAL keeps readers from blocking the single writer; busy_timeout makes a
+    writer wait rather than fail with SQLITE_BUSY when another connection holds
+    the write lock. Concurrent mutations on different entities run on separate
+    connections, so without it they would error under load. WAL is a no-op for
+    an in-memory database, so it is only requested for files.
+
+    Parameters
+    ----------
+    engine : Engine
+        SQLite engine whose connections receive the pragmas.
+    use_wal : bool
+        Request the write-ahead log journal; true only for file databases.
+    """
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        if use_wal:
+            cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+
 def _create_schema(engine: Engine, metadata: MetaData) -> None:
     """Create missing SQLite tables and indexes together without locking a ready database.
 
@@ -212,43 +278,9 @@ def init_db(db_url: str | None = None) -> None:
     is_sqlite = parsed.get_backend_name() == "sqlite"
     is_memory_sqlite, uri_memory = _classify_sqlite_memory_url(parsed)
 
-    connect_args: dict[str, Any] = {}
+    candidate = create_engine(db_url, **_engine_options(is_sqlite, is_memory_sqlite, uri_memory))
     if is_sqlite:
-        connect_args["check_same_thread"] = False
-
-    engine_kwargs: dict[str, Any] = {"connect_args": connect_args, "echo": False}
-    if uri_memory:
-        engine_kwargs["poolclass"] = SingletonThreadPool
-    if not is_memory_sqlite:
-        if is_sqlite:
-            engine_kwargs["poolclass"] = QueuePool
-        engine_kwargs["pool_size"] = _pool_int_env(
-            "FLUCTARA_DB_POOL_SIZE", DEFAULT_DB_POOL_SIZE, minimum=1
-        )
-        engine_kwargs["max_overflow"] = _pool_int_env(
-            "FLUCTARA_DB_MAX_OVERFLOW", DEFAULT_DB_MAX_OVERFLOW, minimum=0
-        )
-        engine_kwargs["pool_timeout"] = _pool_float_env(
-            "FLUCTARA_DB_POOL_TIMEOUT_S", DEFAULT_DB_POOL_TIMEOUT_S
-        )
-
-    candidate = create_engine(db_url, **engine_kwargs)
-    if is_sqlite:
-        # WAL keeps readers from blocking the single writer; busy_timeout makes a
-        # writer wait rather than fail with SQLITE_BUSY when another connection
-        # holds the write lock — concurrent mutations on different entities run on
-        # separate connections, so without it they would error under load. WAL is
-        # a no-op for an in-memory database, so it is only requested for files.
-        use_wal = not is_memory_sqlite
-
-        @event.listens_for(candidate, "connect")
-        def _sqlite_pragmas(dbapi_conn: Any, _connection_record: Any) -> None:
-            cursor = dbapi_conn.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA busy_timeout=5000")
-            if use_wal:
-                cursor.execute("PRAGMA journal_mode=WAL")
-            cursor.close()
+        _install_sqlite_pragmas(candidate, use_wal=not is_memory_sqlite)
 
     from fluctara.db.models import Base
 
