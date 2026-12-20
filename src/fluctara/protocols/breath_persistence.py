@@ -19,8 +19,9 @@ in-flight resonance test is deliberately NOT stored: its timing is a
 ``time.monotonic`` clock with no meaning across a process boundary, and a
 session interrupted by a redeploy is simply restarted. The frequency is one
 owner-keyed ``resonance`` row in the shared ``GenericStore`` (engine
-``"breath_resonance"``), read on first use and written whenever a test settles
-on a new value or a caller sets one explicitly.
+``"breath_resonance"``), refreshed on each durable lookup so a withdrawal
+on another worker takes effect. An authorized sweep or an explicit user
+setting writes the row.
 
 Each row says where its value came from. A value a sweep derived from heart-beat
 intervals (``measured_hrv_sweep``) is biometric-derived: it is written only with

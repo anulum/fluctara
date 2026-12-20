@@ -120,6 +120,10 @@ revision without IAF and measured breathing rate and keeps
 every other component, and later measurements are refused until the choice is
 granted again.
 
+The REST breathing sweep checks both choices again before saving its result.
+A change to either decision during the final score prevents the passport
+update, even if the user grants the same permission again before scoring ends.
+
 Custody
 -------
 

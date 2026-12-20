@@ -525,10 +525,19 @@ current phase's window and returns ``phase``, ``current_coherence``,
   ``error`` with code ``privacy_choice_required`` (since 2026-11-19).
   ``POST /resonance/test/{test_id}/hrv`` needs it too (403
   ``privacy_choice_required``, since 2026-11-22); with it but without the
-  personalisation choice the step is scored and its beats are forgotten.
-  Withdrawing ``PUR-BIOMETRIC`` clears the beat windows and coherence
-  of the caller's sessions and tests and keeps the sessions; a finished
-  session's summary then reports what a session without heart data reports.
+  personalisation choice the sweep can still score beats
+  in memory. It cannot save a measured rate or passport entry.
+  Withdrawing ``PUR-BIOMETRIC`` clears beat windows and coherence
+  for the caller's sessions and tests. A finished session then
+  reports the same summary as a session without heart data.
+- **REST sweep progress.** Withdrawal preserves the phase, timing and frequency
+  labels even for a test started without ``user_id``. Each score in
+  ``results_so_far`` returns to zero and ``optimal_frequency`` becomes
+  ``null``. Other accounts keep their results. A new biometric decision starts
+  a fresh window on the next read or update, including on another worker. A
+  decision change during scoring causes HTTP 403 (``withdrawn`` after
+  withdrawal or ``choice_changed`` after renewal). Start a new sweep to
+  measure every frequency again.
 
 ANS sessions: ``/api/v1/ans``
 -----------------------------

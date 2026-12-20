@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 import pytest
 from fastapi import FastAPI
@@ -24,11 +25,9 @@ from tests.unit._rr_series import rhythm
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the pacer; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.breathpacer.require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the pacer routes with a real grant for the authenticated test account."""
+    grant_biometrics("test_user")
 
 
 @pytest.fixture(autouse=True)

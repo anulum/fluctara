@@ -205,6 +205,19 @@ class ResonanceTest:
     user_id: str | None = None
     rr_window: deque[float] = field(default_factory=deque)
 
+    choice_sequence: int | None = None
+
+    def forget_readings(self) -> bool:
+        """Clear beats and derived values while keeping phase, timing and tested rates."""
+        changed = bool(self.rr_window) or self.optimal_frequency is not None
+        self.rr_window.clear()
+        self.optimal_frequency = None
+        self.choice_sequence = None
+        for scores in self.coherence_by_frequency.values():
+            changed = changed or bool(scores)
+            scores.clear()
+        return changed
+
 
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else 0.0
@@ -482,6 +495,14 @@ class BreathPacerCompatibilityService:
             ),
         }
 
+    def align_sweep_choice(self, test_id: str, caller: str, sequence: int | None) -> None:
+        """Discard old readings before a worker reads or resumes a sweep under a new grant."""
+        if self._test_owned_by(test_id, caller):
+            test = self._resonance_tests[test_id]
+            if test.choice_sequence != sequence:
+                test.forget_readings()
+                test.choice_sequence = sequence
+
     def get_resonance_test_state(self, test_id: str, caller: str) -> dict[str, Any] | None:
         """Return the caller's test progress and the pattern to breathe; ``None`` if not theirs."""
         test = self._resonance_tests.get(test_id)
@@ -575,10 +596,8 @@ class BreathPacerCompatibilityService:
                     test.optimal_frequency = self._analyse_resonance_results(test)
                     # A sweep that measured nothing leaves the stored frequency alone,
                     # and so does one whose account withholds the needed choices.
-                    if remember and test.user_id and test.optimal_frequency is not None:
-                        self.set_user_resonance_frequency(
-                            test.user_id, test.optimal_frequency, store, "measured_hrv_sweep"
-                        )
+                    if remember:
+                        self.remember_sweep_rate(test_id, caller, store)
                     test.phase = ResonanceTestPhase.COMPLETE
 
         return {
@@ -587,6 +606,21 @@ class BreathPacerCompatibilityService:
             "current_frequency_idx": test.current_frequency_idx,
             "optimal_frequency": test.optimal_frequency,
         }
+
+    def remember_sweep_rate(
+        self, test_id: str, caller: str, store: BreathResonanceStore | None
+    ) -> None:
+        """Save a measured optimum only for an owned sweep with an explicit storage target."""
+        test = self._resonance_tests.get(test_id)
+        if (
+            test is not None
+            and self._test_owned_by(test_id, caller)
+            and test.user_id
+            and test.optimal_frequency is not None
+        ):
+            self.set_user_resonance_frequency(
+                test.user_id, test.optimal_frequency, store, "measured_hrv_sweep"
+            )
 
     def fully_measured_optimum(self, test_id: str, caller: str) -> float | None:
         """Return the optimum of a completed sweep in which every tested rate was measured.
@@ -629,11 +663,13 @@ class BreathPacerCompatibilityService:
     def _ensure_resonance_loaded(
         self, user_id: str | None, store: BreathResonanceStore | None
     ) -> None:
-        """Load the user's saved resonance frequency on the first cache miss."""
-        if store is None or not user_id or user_id in self._user_resonance_frequencies:
+        """Refresh durable settings so a different worker's withdrawal evicts stale rates."""
+        if store is None or not user_id:
             return
         stored = store.get(user_id)
-        if stored is not None:
+        if stored is None:
+            self._user_resonance_frequencies.pop(user_id, None)
+        else:
             self._user_resonance_frequencies[user_id] = stored
 
     def get_user_resonance_frequency(
@@ -669,13 +705,16 @@ class BreathPacerCompatibilityService:
             store.set(user_id, clamped, source)
 
     def forget_session_readings(self, user_id: str) -> int:
-        """Clear the heart-beat windows and coherence of ``user_id``'s sessions; returns how many.
+        """Clear the owner's heart readings and count affected sessions and resonance tests.
 
         A finished session's summary then reports what a session without heart data reports.
         The sessions, their pattern and timing stay.
         """
         changed = 0
-        for session_id, owner in self._session_owner.items():
+        for test_id, owner in self._test_owner.copy().items():
+            if owner == user_id and (test := self._resonance_tests.get(test_id)) is not None:
+                changed += int(test.forget_readings())
+        for session_id, owner in self._session_owner.copy().items():
             session = self._sessions.get(session_id)
             if owner != user_id or session is None:
                 continue
@@ -933,7 +972,7 @@ def forget_heart_derived_resonance(user_id: str, db: Session) -> int:
 
 
 def forget_session_hrv(user_id: str, db: Session) -> int:
-    """Clear the heart-beat data of ``user_id``'s pacer sessions; returns how many changed.
+    """Clear the owner's pacer and sweep readings and count changed records.
 
     The sessions live in process memory, so ``db`` is not needed, and the service is not
     created when it was never used.
@@ -941,4 +980,7 @@ def forget_session_hrv(user_id: str, db: Session) -> int:
     del db
     if _service is None:
         return 0
-    return _service.forget_session_readings(user_id)
+    from fluctara.privacy.score_retention import score_write
+
+    with score_write(user_id, False):
+        return _service.forget_session_readings(user_id)

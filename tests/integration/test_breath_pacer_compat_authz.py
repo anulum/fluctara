@@ -17,6 +17,8 @@ owning account keeps full access, and the static / shared surfaces stay open.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -36,11 +38,10 @@ _RR = [810, 790, 820, 800, 805, 795, 815, 785, 825, 805]
 
 
 @pytest.fixture(autouse=True)
-def _biometric_choice_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests exercise the pacer; the biometric choice has its own tests."""
-    monkeypatch.setattr(
-        "fluctara.api.v1.breathpacer.require_biometric_choice", lambda user_id: None
-    )
+def _biometric_choice_given(grant_biometrics: Callable[[str], None]) -> None:
+    """Exercise the pacer with real grants, including both sides of an ownership check."""
+    grant_biometrics("alice")
+    grant_biometrics("mallory")
 
 
 @pytest.fixture(autouse=True)

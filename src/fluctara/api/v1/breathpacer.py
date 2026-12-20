@@ -15,8 +15,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from fluctara.api.v1.deps import get_current_user_id
-from fluctara.api.v1.privacy import require_biometric_choice
+from fluctara.api.v1.privacy import (
+    get_rights_store,
+    require_biometric_choice,
+    require_processing_allowed,
+)
 from fluctara.db.deps import Session, get_db
+from fluctara.privacy.registry import PURPOSE_REGISTRY_VERSION, ProcessingAction, notice_version_for
+from fluctara.privacy.rights import ProcessingGate, RightsJobStore
+from fluctara.privacy.score_retention import score_write
 from fluctara.protocols.breath_pacer_compat import (
     RESONANCE_FREQ_DEFAULT,
     RESONANCE_FREQ_MAX,
@@ -206,33 +213,51 @@ def get_resonance_test_state(
     test_id: str, caller_id: str = Depends(get_current_user_id)
 ) -> dict[str, Any]:
     """Return current phase and measured frequencies for an owned resonance test."""
-    state = get_breath_pacer_compat_service().get_resonance_test_state(test_id, caller_id)
+    with score_write(caller_id, False):
+        service = get_breath_pacer_compat_service()
+        sequence = get_rights_store().latest_grant_sequence(caller_id, "PUR-BIOMETRIC")
+        service.align_sweep_choice(test_id, caller_id, sequence)
+        state = service.get_resonance_test_state(test_id, caller_id)
     if state is None:
         raise HTTPException(status_code=404, detail=f"Test '{test_id}' not found")
     return state
 
 
-def _measurement_choices_granted(caller_id: str) -> bool:
-    """Whether the caller holds the biometric and personalisation choices a sweep needs.
+def _verify_sweep_choice(
+    caller: str, test_id: str, rights: RightsJobStore, sequence: int | None
+) -> None:
+    """Discard the old window and refuse the result if consent changed during scoring."""
+    purpose = "PUR-BIOMETRIC"
+    current = rights.latest_grant_sequence(caller, purpose)
+    if current != sequence:
+        get_breath_pacer_compat_service().align_sweep_choice(test_id, caller, current)
+    require_processing_allowed(caller, purpose, ProcessingAction.COLLECT, rights)
+    if current != sequence:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "privacy_choice_required",
+                "purpose": purpose,
+                "reason": "choice_changed",
+                "notice_version": notice_version_for(purpose),
+                "registry_version": PURPOSE_REGISTRY_VERSION,
+            },
+        )
 
-    A sweep's optimum is derived from heart-beat intervals and kept to personalise later
-    sessions, so both the stored rate and the passport anchor need ``PUR-BIOMETRIC`` and
-    ``PUR-PERSONALISE``. Imports are deferred like the store's, to keep this route module light.
-    """
-    from fluctara.api.v1.privacy import get_rights_store
-    from fluctara.privacy.registry import ProcessingAction, notice_version_for
-    from fluctara.privacy.rights import ProcessingGate
 
-    gate = ProcessingGate(get_rights_store())
-    return all(
-        gate.check(
-            caller_id,
+def _may_personalise(caller: str, rights: RightsJobStore) -> bool:
+    """Only an active personalisation grant permits keeping a biometric optimum."""
+    purpose = "PUR-PERSONALISE"
+    return (
+        ProcessingGate(rights)
+        .check(
+            caller,
             purpose,
             notice_version_for(purpose),
             ProcessingAction.COLLECT,
-            requested_subject_id=caller_id,
-        ).allowed
-        for purpose in ("PUR-BIOMETRIC", "PUR-PERSONALISE")
+            requested_subject_id=caller,
+        )
+        .allowed
     )
 
 
@@ -279,16 +304,29 @@ def update_resonance_test_hrv(
     records the measured resonance rate, only while the personalisation choice is given too;
     otherwise the step is scored and forgotten. A refused update answers 400.
     """
-    require_biometric_choice(caller_id)
-    granted = _measurement_choices_granted(caller_id)
-    result = get_breath_pacer_compat_service().update_resonance_test_hrv(
-        test_id, hrv_data.rr_intervals, caller_id, store, remember=granted
-    )
-    if "error" in result:
-        raise HTTPException(status_code=400, detail=result["error"])
-    if result["phase"] == "complete" and granted:
-        _record_measured_resonance(caller_id, test_id, db)
-    return result
+    with score_write(caller_id, False):
+        service = get_breath_pacer_compat_service()
+        rights = get_rights_store()
+        sequence = rights.latest_grant_sequence(caller_id, "PUR-BIOMETRIC")
+        require_biometric_choice(caller_id)
+        service.align_sweep_choice(test_id, caller_id, sequence)
+        personalise = rights.latest_grant_sequence(caller_id, "PUR-PERSONALISE")
+        result = service.update_resonance_test_hrv(
+            test_id, hrv_data.rr_intervals, caller_id, remember=False
+        )
+        if "error" in result:
+            raise HTTPException(status_code=400, detail=result["error"])
+        if result["phase"] == "complete" and personalise is not None:
+            with rights.hold_choices_for_write():
+                _verify_sweep_choice(caller_id, test_id, rights, sequence)
+                if rights.latest_grant_sequence(
+                    caller_id, "PUR-PERSONALISE"
+                ) == personalise and _may_personalise(caller_id, rights):
+                    service.remember_sweep_rate(test_id, caller_id, store)
+                    _record_measured_resonance(caller_id, test_id, db)
+        else:
+            _verify_sweep_choice(caller_id, test_id, rights, sequence)
+        return result
 
 
 @router.get("/resonance/user/{user_id}")

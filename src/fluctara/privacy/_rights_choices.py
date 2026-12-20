@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
@@ -90,6 +92,21 @@ class SubjectChoices(RightsDatabase):
         if status == GrantStatus.WITHDRAWN:
             return False
         return None
+
+    @contextmanager
+    def hold_choices_for_write(self) -> Iterator[None]:
+        """Order a final choice check and a short external write before competing decisions.
+
+        Reserve the journal writer across processes, including in WAL mode.
+        Callers must check the grant again inside this block and must not
+        write to the journal or do signal processing while holding it.
+        """
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            finally:
+                self._conn.rollback()
 
     def latest_grant_sequence(self, subject_id: str, purpose_id: str) -> int | None:
         """Identify a decision across retries, including choices recorded at the same time."""
