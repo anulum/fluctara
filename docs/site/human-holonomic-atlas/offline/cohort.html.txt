@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local landmark cohort validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u0Unq/HMjAkAxBYF3XUCfBe5YZqhGuxqwktqoIGM0KU='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v8I9QcvAINHspA2bg1tzRHCSAmMmviOAeCndoTlnb2g='; style-src 'sha256-ZoSudwT3NVxCmfFUgwkwligPOWTN/MoFqFwgHU+s4CQ='; form-action 'none'; base-uri 'none'">
 <title>Landmark error by scan pair — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -44,6 +44,67 @@ label{max-width:100%}
 #chart div{grid-template-columns:1fr auto;gap:4px}
 progress{grid-row:2;grid-column:1/-1}
 table{font-size:14px}td,th{padding:9px 3px}
+}
+#review section,.cohort-tools{border:1px solid var(--atlas-line);border-radius:6px;background:var(--atlas-card)}
+.cohort-tools{padding:16px;gap:10px}
+.cohort-tools span{font-size:.9rem;color:var(--atlas-muted);margin-left:auto}
+.cohort-tools button{min-height:44px}
+#load{background:var(--atlas-link);color:#04252b}
+#kind{font:600 13px/1.5 var(--atlas-mono);letter-spacing:.06em;text-transform:uppercase;border-left:3px solid var(--atlas-link);padding-left:10px}
+#kind:empty,#message:empty{display:none}
+#breakdown{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--atlas-line);padding:16px 0;margin:18px 0}
+#breakdown div{display:flex;flex-direction:column;justify-content:space-between}
+#breakdown dt{font-size:.875rem;color:var(--atlas-muted)}
+#breakdown dd{font:500 1.5rem/1.4 var(--atlas-mono)}
+#breakdown div:first-child dd,.better{color:var(--atlas-link)}
+#chart div{grid-template-columns:7em minmax(0,1fr) auto}
+#chart strong{min-width:7rem}
+#result{font-weight:600}
+#rows td{white-space:nowrap}
+#rows tr:hover{background:color-mix(in srgb,var(--atlas-link) 7%,transparent)}
+#rows svg{display:inline-block;width:clamp(90px,13vw,176px);height:18px;vertical-align:middle;margin-left:12px}
+#rows .reason{font-size:.85rem;white-space:normal}
+#rows tr:last-child>*{border-bottom:0}
+#review table{min-width:500px}
+#review th{font-size:.875rem}
+#review td,#review th{border-color:var(--atlas-line)}
+#review .scroll{padding-bottom:4px}
+#review .tools{justify-content:space-between;margin-bottom:10px}
+#review label{display:flex;gap:10px;align-items:center}
+#review #result{margin:12px 0 6px}
+#review #range{margin:6px 0 14px}
+#review .scroll+p{margin-top:16px}
+#review #protocol{max-width:none}
+#source{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#review progress{height:12px}
+#review #chart div:first-child progress{accent-color:var(--atlas-link)}
+#review #chart div:nth-child(2) progress{accent-color:currentColor}
+#review #chart div:nth-child(2){color:inherit}
+#review .scroll:focus-visible{outline-offset:2px}
+#kind{margin:14px 0 0}
+#kind.warn{border-color:currentColor}
+#metric{scroll-margin-top:120px}
+#review .scroll thead th{font-weight:600}
+#review .scroll th:first-child{text-align:left}
+#review h2{margin:0}
+@media(max-width:640px){
+ #breakdown{grid-template-columns:1fr 1fr}
+ .cohort-tools span{width:100%;margin:0}
+ #chart div{grid-template-columns:1fr auto}
+ #review table{min-width:0}
+ #review thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #review tbody{display:block}
+ #rows tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--atlas-line);padding:14px 0}
+ #rows tr>*{text-align:left;padding:0;border:0}
+ #rows tr>:nth-child(2){text-align:right}
+ #rows tr>:last-child{grid-column:1/-1}
+ #rows svg{float:right;width:50%;margin:0}
+ #rows tr>::before{font:500 .8rem/1.4 system-ui;color:var(--atlas-muted)}
+ #rows th::before{content:"Pair "}
+ #rows td:nth-child(2)::before{content:"Held out "}
+ #rows td:nth-child(3)::before{content:"Rigid (mm)";display:block}
+ #rows td:nth-child(4)::before{content:"Rigid + local (mm)";display:block}
+ #rows td:nth-child(5):not(.reason)::before{content:"Change (mm)";display:block;margin-bottom:4px}
 }
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :root {
@@ -142,19 +203,28 @@ body :is(#wb,#wx,#muscleMap) {
 <nav><a href="./validation.html">← Phase mask comparison</a><a href="./cohort.html" download="cohort.html">Save viewer offline</a></nav>
 <h1>Landmark error by scan pair</h1>
 <p>How closely do predictions match the observed surface or internal landmarks? Each pair uses 32 reference points for fitting. The remaining matches test the prediction. Lower error is better.</p>
-<div class="tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
+<div class="tools cohort-tools"><button id="load">Open cohort</button><input hidden id="file" type="file" accept=".json" aria-label="Cohort JSON"><button id="example">Try synthetic example</button><button hidden id="clear">Clear cohort</button><span>Local JSON · up to 256 KiB</span></div>
 <p id="message" role="alert"></p>
+<p id="kind" role="status"></p>
 <div id="review" hidden>
 <section><div class="tools"><h2>Paired comparison</h2>
 <label>Error <select id="metric"><option value="mean">Mean</option><option value="p95">95th percentile</option><option value="rms">RMS</option><option value="max">Maximum</option></select></label></div>
-<p id="protocol"></p><p id="source"></p>
+<p id="protocol"></p>
+<dl id="breakdown">
+<div><dt>Compared pairs</dt><dd id="compared"></dd></div>
+<div><dt>Held-out matches used</dt><dd id="matches"></dd></div>
+<div><dt>Pose rejected</dt><dd id="poses"></dd></div>
+<div><dt>Local fit rejected</dt><dd id="bounds"></dd></div>
+</dl>
+<p id="source"></p>
 <div id="chart"></div><p id="result" aria-live="polite"></p>
 <p>Each bar averages the selected statistic over the same pairs, with equal weight per pair. A mean of percentiles differs from a pooled percentile.</p></section>
-<section><h2>All scan pairs</h2><p class="warn" id="blocked"></p>
+<section><h2 id="pairTitle">All scan pairs</h2><p class="warn" id="blocked"></p>
+<p id="range"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Errors in millimetres">
 <table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p>Negative change means lower error with the local field. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
-<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
+<p>Negative change means lower error with the local field. Differences up to 0.000000001 mm count as ties. A rejected pair contributes no matches to the averages. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
+<details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. The optional --require-plan check runs before fitting. Retain that check separately. Open only the report here. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
 <script>
 "use strict";
 // Shared local JSON reader
@@ -200,10 +270,37 @@ function localJSON(text) {
 // End local JSON reader
 const el=id=>document.getElementById(id);
 let cases=[],version=0;
+const sample={"schema":"fluctara.motion.cohort.v2","unit":"mm","fit_count":32,"reference_modality":"optical","target_modality":"mri","cases":[{"points":72,"status":"ok","rigid":{"mean":1.4500870628443283,"rms":1.5492022557070846,"p95":2.328717572448518,"max":2.7215409773256938},"local":{"mean":0.6634234387390363,"rms":0.7467079128857408,"p95":1.2494816436149896,"max":1.771761861800106}},{"points":48,"status":"ok","rigid":{"mean":0.7722018214432498,"rms":0.8011288840269556,"p95":1.0662665607363764,"max":1.0662665607363764},"local":{"mean":1.3782927886660588,"rms":1.429052245825127,"p95":2.1154218860709633,"max":2.1154218860709633}},{"points":96,"status":"pose","rigid":null,"local":null},{"points":52,"status":"ok","rigid":{"mean":1.7484120053214084e-14,"rms":1.922571644210669e-14,"p95":3.102273850532274e-14,"max":3.552713678800501e-14},"local":{"mean":4.8838154812577154e-15,"rms":6.543888774244808e-15,"p95":1.432144669219779e-14,"max":1.464821375527116e-14}},{"points":64,"status":"bound","rigid":{"mean":90.20074651655287,"rms":95.30778877434733,"p95":140.8986505887681,"max":170.0616155823842},"local":null},{"points":80,"status":"ok","rigid":{"mean":1.4199300060535578,"rms":1.5239193326067664,"p95":2.33319470058932,"max":3.0457069466211566},"local":{"mean":0.6544814617901656,"rms":0.7130022585842307,"p95":1.116726024655488,"max":1.4273706916043465}}]};
+const tolerance=1e-9;
+function distance(v){
+ if(v<=tolerance)return "0.000";
+ return v<.0005?v.toExponential(2):v.toFixed(3);
+}
+function change(cell,diff,limit){
+ const magnitude=Math.abs(diff),tie=magnitude<=tolerance;
+ cell.textContent=tie?"0.000":(diff<0?"−":"+")+distance(magnitude);
+ if(!tie)cell.className=diff<0?"better":"warn";
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("aria-hidden","true");
+ svg.setAttribute("viewBox","0 0 160 18");
+ svg.setAttribute("preserveAspectRatio","none");
+ function line(x,y,end,bottom,width,opacity){
+  const l=document.createElementNS(svg.namespaceURI,"line");
+  for(const [k,v] of Object.entries({x1:x,y1:y,x2:end,y2:bottom,"stroke-width":width,opacity,stroke:"currentColor"}))
+   l.setAttribute(k,v);
+  svg.append(l);
+ }
+ line(0,9,160,9,1,.35);
+ line(80,0,80,18,2,1);
+ if(!tie)line(80,9,80+78*diff/limit,9,7,1);
+ cell.append(svg);
+}
 function reset(){
  version++;
  cases=[];
- for(const id of ["rows","chart","protocol","source","blocked","result","message"]) el(id).replaceChildren();
+ el("pairTitle").textContent="All scan pairs";
+ el("example").hidden=false;
+ for(const id of ["rows","chart","protocol","source","blocked","result","message","kind","compared","matches","poses","bounds","range"]) el(id).replaceChildren();
  el("clear").hidden=el("review").hidden=true;
  el("metric").value="mean";
  el("file").value="";
@@ -234,6 +331,11 @@ function show(report){
  if(!fields(report,keys)||report.fit_count!==32||report.unit!=="mm"||
  !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
  cases=report.cases;
+ const demo=report===sample;
+ el("pairTitle").textContent=demo?"All scan pairs · synthetic example":"All scan pairs";
+ el("example").hidden=true;
+ el("kind").textContent=demo?"Synthetic example · simulated landmarks only":"Local cohort · report supplied by you";
+ el("kind").classList.toggle("warn",demo);
  el("protocol").textContent=declared?
   modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
   " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
@@ -247,40 +349,56 @@ function render(){
  chart.replaceChildren();
  rows.replaceChildren();
  let lower=0,higher=0;
+ const limit=Math.max(0,...pairs.map(c=>Math.abs(c.local[metric]-c.rigid[metric])));
+ const matched=pairs.reduce((n,c)=>n+c.points-32,0);
+ el("compared").textContent=pairs.length+" / "+cases.length;
+ el("matches").textContent=matched;
+ el("poses").textContent=cases.filter(c=>c.status==="pose").length;
+ el("bounds").textContent=cases.filter(c=>c.status==="bound").length;
+ el("range").textContent=limit>tolerance?
+  "Change from rigid · Lower ← 0 → Higher · Scale ±"+distance(limit)+" mm":
+  pairs.length?"All compared pairs are tied.":"No changes to plot.";
  cases.forEach((c,i)=>{
   const row=rows.insertRow(),heading=document.createElement("th");
   heading.scope="row";
   heading.textContent=i+1;
   row.append(heading);
   row.insertCell().textContent=c.points-32;
-  row.insertCell().textContent=c.rigid?c.rigid[metric].toFixed(3):"Pose";
-  row.insertCell().textContent=c.local?c.local[metric].toFixed(3):c.status==="bound"?"Bound":"—";
-  const diff=c.local?c.local[metric]-c.rigid[metric]:null;
-  row.insertCell().textContent=diff===null?"—":diff.toFixed(3);
-  if(diff>1e-9) higher++;
-  if(diff< -1e-9) lower++;
+  row.insertCell().textContent=c.rigid?distance(c.rigid[metric]):"Pose";
+  row.insertCell().textContent=c.local?distance(c.local[metric]):c.status==="bound"?"Bound":"—";
+  const cell=row.insertCell();
+  if(!c.local){
+   cell.className="reason warn";
+   cell.textContent=c.status==="pose"?"Pose rejected":"Local fit rejected";
+   return;
+  }
+  const diff=c.local[metric]-c.rigid[metric];
+  change(cell,diff,limit);
+  if(diff>tolerance)higher++;
+  if(diff< -tolerance)lower++;
  });
- el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+pairs.reduce((n,c)=>n+c.points-32,0)+" held-out matches in comparison";
+ el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+matched+" held-out matches in comparison";
  el("blocked").textContent=(cases.length-pairs.length)+" pairs outside the comparison";
  if(cases.some(c=>c.rigid?.max>40000||c.local?.max>40000)){
   el("blocked").textContent+=" · Extreme residual above 40,000 mm. Check units, coordinate frames and point matches.";
  }
- el("result").textContent=pairs.length?"Lower in "+lower+" pairs · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
+ el("result").textContent=pairs.length?"Lower in "+lower+(lower===1?" pair":" pairs")+" · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
  if(!pairs.length)return;
  const values=["rigid","local"].map(key=>pairs.reduce((n,c)=>n+c[key][metric],0)/pairs.length);
  values.forEach((v,i)=>{
   const line=document.createElement("div"),bar=document.createElement("progress"),value=document.createElement("strong");
   const label=i?"Rigid + local":"Rigid";
   bar.max=Math.max(...values,0.001);
-  bar.value=v;
+  bar.value=v<=tolerance?0:v;
   bar.setAttribute("aria-label",label);
-  value.textContent=v.toFixed(3)+" mm";
+  value.textContent=distance(v)+" mm";
   line.append(label,bar,value);
   chart.append(line);
  });
 }
 el("load").onclick=()=>el("file").click();
-el("clear").onclick=reset;
+el("example").onclick=()=>{reset();show(sample);el("metric").focus()};
+el("clear").onclick=()=>{reset();el("load").focus()};
 el("metric").onchange=render;
 el("file").onchange=async()=>{
  const file=el("file").files[0];

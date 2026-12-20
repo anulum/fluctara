@@ -43,6 +43,67 @@ label{max-width:100%}
 progress{grid-row:2;grid-column:1/-1}
 table{font-size:14px}td,th{padding:9px 3px}
 }
+#review section,.cohort-tools{border:1px solid var(--atlas-line);border-radius:6px;background:var(--atlas-card)}
+.cohort-tools{padding:16px;gap:10px}
+.cohort-tools span{font-size:.9rem;color:var(--atlas-muted);margin-left:auto}
+.cohort-tools button{min-height:44px}
+#load{background:var(--atlas-link);color:#04252b}
+#kind{font:600 13px/1.5 var(--atlas-mono);letter-spacing:.06em;text-transform:uppercase;border-left:3px solid var(--atlas-link);padding-left:10px}
+#kind:empty,#message:empty{display:none}
+#breakdown{grid-template-columns:repeat(4,1fr);border-block:1px solid var(--atlas-line);padding:16px 0;margin:18px 0}
+#breakdown div{display:flex;flex-direction:column;justify-content:space-between}
+#breakdown dt{font-size:.875rem;color:var(--atlas-muted)}
+#breakdown dd{font:500 1.5rem/1.4 var(--atlas-mono)}
+#breakdown div:first-child dd,.better{color:var(--atlas-link)}
+#chart div{grid-template-columns:7em minmax(0,1fr) auto}
+#chart strong{min-width:7rem}
+#result{font-weight:600}
+#rows td{white-space:nowrap}
+#rows tr:hover{background:color-mix(in srgb,var(--atlas-link) 7%,transparent)}
+#rows svg{display:inline-block;width:clamp(90px,13vw,176px);height:18px;vertical-align:middle;margin-left:12px}
+#rows .reason{font-size:.85rem;white-space:normal}
+#rows tr:last-child>*{border-bottom:0}
+#review table{min-width:500px}
+#review th{font-size:.875rem}
+#review td,#review th{border-color:var(--atlas-line)}
+#review .scroll{padding-bottom:4px}
+#review .tools{justify-content:space-between;margin-bottom:10px}
+#review label{display:flex;gap:10px;align-items:center}
+#review #result{margin:12px 0 6px}
+#review #range{margin:6px 0 14px}
+#review .scroll+p{margin-top:16px}
+#review #protocol{max-width:none}
+#source{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#review progress{height:12px}
+#review #chart div:first-child progress{accent-color:var(--atlas-link)}
+#review #chart div:nth-child(2) progress{accent-color:currentColor}
+#review #chart div:nth-child(2){color:inherit}
+#review .scroll:focus-visible{outline-offset:2px}
+#kind{margin:14px 0 0}
+#kind.warn{border-color:currentColor}
+#metric{scroll-margin-top:120px}
+#review .scroll thead th{font-weight:600}
+#review .scroll th:first-child{text-align:left}
+#review h2{margin:0}
+@media(max-width:640px){
+ #breakdown{grid-template-columns:1fr 1fr}
+ .cohort-tools span{width:100%;margin:0}
+ #chart div{grid-template-columns:1fr auto}
+ #review table{min-width:0}
+ #review thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #review tbody{display:block}
+ #rows tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--atlas-line);padding:14px 0}
+ #rows tr>*{text-align:left;padding:0;border:0}
+ #rows tr>:nth-child(2){text-align:right}
+ #rows tr>:last-child{grid-column:1/-1}
+ #rows svg{float:right;width:50%;margin:0}
+ #rows tr>::before{font:500 .8rem/1.4 system-ui;color:var(--atlas-muted)}
+ #rows th::before{content:"Pair "}
+ #rows td:nth-child(2)::before{content:"Held out "}
+ #rows td:nth-child(3)::before{content:"Rigid (mm)";display:block}
+ #rows td:nth-child(4)::before{content:"Rigid + local (mm)";display:block}
+ #rows td:nth-child(5):not(.reason)::before{content:"Change (mm)";display:block;margin-bottom:4px}
+}
 /* Shared atlas theme. Also embedded in standalone viewers. */
 :scope {
   color-scheme: dark;

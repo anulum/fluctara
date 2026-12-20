@@ -51,10 +51,37 @@ function localJSON(text) {
 // End local JSON reader
 const el=id=>document.getElementById(id);
 let cases=[],version=0;
+const sample={"schema":"fluctara.motion.cohort.v2","unit":"mm","fit_count":32,"reference_modality":"optical","target_modality":"mri","cases":[{"points":72,"status":"ok","rigid":{"mean":1.4500870628443283,"rms":1.5492022557070846,"p95":2.328717572448518,"max":2.7215409773256938},"local":{"mean":0.6634234387390363,"rms":0.7467079128857408,"p95":1.2494816436149896,"max":1.771761861800106}},{"points":48,"status":"ok","rigid":{"mean":0.7722018214432498,"rms":0.8011288840269556,"p95":1.0662665607363764,"max":1.0662665607363764},"local":{"mean":1.3782927886660588,"rms":1.429052245825127,"p95":2.1154218860709633,"max":2.1154218860709633}},{"points":96,"status":"pose","rigid":null,"local":null},{"points":52,"status":"ok","rigid":{"mean":1.7484120053214084e-14,"rms":1.922571644210669e-14,"p95":3.102273850532274e-14,"max":3.552713678800501e-14},"local":{"mean":4.8838154812577154e-15,"rms":6.543888774244808e-15,"p95":1.432144669219779e-14,"max":1.464821375527116e-14}},{"points":64,"status":"bound","rigid":{"mean":90.20074651655287,"rms":95.30778877434733,"p95":140.8986505887681,"max":170.0616155823842},"local":null},{"points":80,"status":"ok","rigid":{"mean":1.4199300060535578,"rms":1.5239193326067664,"p95":2.33319470058932,"max":3.0457069466211566},"local":{"mean":0.6544814617901656,"rms":0.7130022585842307,"p95":1.116726024655488,"max":1.4273706916043465}}]};
+const tolerance=1e-9;
+function distance(v){
+ if(v<=tolerance)return "0.000";
+ return v<.0005?v.toExponential(2):v.toFixed(3);
+}
+function change(cell,diff,limit){
+ const magnitude=Math.abs(diff),tie=magnitude<=tolerance;
+ cell.textContent=tie?"0.000":(diff<0?"−":"+")+distance(magnitude);
+ if(!tie)cell.className=diff<0?"better":"warn";
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+ svg.setAttribute("aria-hidden","true");
+ svg.setAttribute("viewBox","0 0 160 18");
+ svg.setAttribute("preserveAspectRatio","none");
+ function line(x,y,end,bottom,width,opacity){
+  const l=document.createElementNS(svg.namespaceURI,"line");
+  for(const [k,v] of Object.entries({x1:x,y1:y,x2:end,y2:bottom,"stroke-width":width,opacity,stroke:"currentColor"}))
+   l.setAttribute(k,v);
+  svg.append(l);
+ }
+ line(0,9,160,9,1,.35);
+ line(80,0,80,18,2,1);
+ if(!tie)line(80,9,80+78*diff/limit,9,7,1);
+ cell.append(svg);
+}
 function reset(){
  version++;
  cases=[];
- for(const id of ["rows","chart","protocol","source","blocked","result","message"]) el(id).replaceChildren();
+ el("pairTitle").textContent="All scan pairs";
+ el("example").hidden=false;
+ for(const id of ["rows","chart","protocol","source","blocked","result","message","kind","compared","matches","poses","bounds","range"]) el(id).replaceChildren();
  el("clear").hidden=el("review").hidden=true;
  el("metric").value="mean";
  el("file").value="";
@@ -85,6 +112,11 @@ function show(report){
  if(!fields(report,keys)||report.fit_count!==32||report.unit!=="mm"||
  !Array.isArray(report.cases)||!report.cases.length||report.cases.length>100||!report.cases.every(check)) throw Error();
  cases=report.cases;
+ const demo=report===sample;
+ el("pairTitle").textContent=demo?"All scan pairs · synthetic example":"All scan pairs";
+ el("example").hidden=true;
+ el("kind").textContent=demo?"Synthetic example · simulated landmarks only":"Local cohort · report supplied by you";
+ el("kind").classList.toggle("warn",demo);
  el("protocol").textContent=declared?
   modalities.get(report.reference_modality)+" → "+modalities.get(report.target_modality)+
   " · 32 preselected fit landmarks · One pair per declared participant. Identity unverified.":
@@ -98,40 +130,56 @@ function render(){
  chart.replaceChildren();
  rows.replaceChildren();
  let lower=0,higher=0;
+ const limit=Math.max(0,...pairs.map(c=>Math.abs(c.local[metric]-c.rigid[metric])));
+ const matched=pairs.reduce((n,c)=>n+c.points-32,0);
+ el("compared").textContent=pairs.length+" / "+cases.length;
+ el("matches").textContent=matched;
+ el("poses").textContent=cases.filter(c=>c.status==="pose").length;
+ el("bounds").textContent=cases.filter(c=>c.status==="bound").length;
+ el("range").textContent=limit>tolerance?
+  "Change from rigid · Lower ← 0 → Higher · Scale ±"+distance(limit)+" mm":
+  pairs.length?"All compared pairs are tied.":"No changes to plot.";
  cases.forEach((c,i)=>{
   const row=rows.insertRow(),heading=document.createElement("th");
   heading.scope="row";
   heading.textContent=i+1;
   row.append(heading);
   row.insertCell().textContent=c.points-32;
-  row.insertCell().textContent=c.rigid?c.rigid[metric].toFixed(3):"Pose";
-  row.insertCell().textContent=c.local?c.local[metric].toFixed(3):c.status==="bound"?"Bound":"—";
-  const diff=c.local?c.local[metric]-c.rigid[metric]:null;
-  row.insertCell().textContent=diff===null?"—":diff.toFixed(3);
-  if(diff>1e-9) higher++;
-  if(diff< -1e-9) lower++;
+  row.insertCell().textContent=c.rigid?distance(c.rigid[metric]):"Pose";
+  row.insertCell().textContent=c.local?distance(c.local[metric]):c.status==="bound"?"Bound":"—";
+  const cell=row.insertCell();
+  if(!c.local){
+   cell.className="reason warn";
+   cell.textContent=c.status==="pose"?"Pose rejected":"Local fit rejected";
+   return;
+  }
+  const diff=c.local[metric]-c.rigid[metric];
+  change(cell,diff,limit);
+  if(diff>tolerance)higher++;
+  if(diff< -tolerance)lower++;
  });
- el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+pairs.reduce((n,c)=>n+c.points-32,0)+" held-out matches in comparison";
+ el("source").textContent=pairs.length+" of "+cases.length+" pairs · "+matched+" held-out matches in comparison";
  el("blocked").textContent=(cases.length-pairs.length)+" pairs outside the comparison";
  if(cases.some(c=>c.rigid?.max>40000||c.local?.max>40000)){
   el("blocked").textContent+=" · Extreme residual above 40,000 mm. Check units, coordinate frames and point matches.";
  }
- el("result").textContent=pairs.length?"Lower in "+lower+" pairs · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
+ el("result").textContent=pairs.length?"Lower in "+lower+(lower===1?" pair":" pairs")+" · higher in "+higher+" · tied in "+(pairs.length-lower-higher):"No paired estimates available.";
  if(!pairs.length)return;
  const values=["rigid","local"].map(key=>pairs.reduce((n,c)=>n+c[key][metric],0)/pairs.length);
  values.forEach((v,i)=>{
   const line=document.createElement("div"),bar=document.createElement("progress"),value=document.createElement("strong");
   const label=i?"Rigid + local":"Rigid";
   bar.max=Math.max(...values,0.001);
-  bar.value=v;
+  bar.value=v<=tolerance?0:v;
   bar.setAttribute("aria-label",label);
-  value.textContent=v.toFixed(3)+" mm";
+  value.textContent=distance(v)+" mm";
   line.append(label,bar,value);
   chart.append(line);
  });
 }
 el("load").onclick=()=>el("file").click();
-el("clear").onclick=reset;
+el("example").onclick=()=>{reset();show(sample);el("metric").focus()};
+el("clear").onclick=()=>{reset();el("load").focus()};
 el("metric").onchange=render;
 el("file").onchange=async()=>{
  const file=el("file").files[0];
@@ -149,3 +197,4 @@ window.addEventListener("pagehide",reset);
 
 document.getElementById("file").disabled = false;
 document.getElementById("load").disabled = false;
+document.getElementById("example").disabled = false;

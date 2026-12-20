@@ -376,6 +376,7 @@ def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> Non
     button = page.get_by_role("button", name="Open cohort")
     button.wait_for()
     try:
+        assert page.locator("#example").is_disabled()
         assert button.is_disabled()
         assert page.locator("#file").is_disabled()
     finally:
@@ -383,6 +384,48 @@ def test_cohort_waits_for_viewer(public_page: Page, public_site_url: str) -> Non
     page.wait_for_load_state("domcontentloaded")
     assert button.is_enabled()
     assert page.locator("#file").is_enabled()
+
+
+def test_cohort_example(public_page: Page, public_site_url: str) -> None:
+    """Show only paired estimates and clear every synthetic value before file review."""
+    import json
+
+    page = public_page
+    page.goto(public_site_url + "/human-holonomic-atlas/cohort.html")
+    page.locator("#example").press("Enter")
+    assert "Synthetic example" in (page.text_content("#kind") or "")
+    assert page.locator("#breakdown dd").all_text_contents() == ["4 / 6", "124", "1", "1"]
+    assert page.locator("#rows svg").count() == 4
+    assert page.locator("#rows .reason").all_text_contents() == [
+        "Pose rejected",
+        "Local fit rejected",
+    ]
+    assert page.locator("#chart strong").all_text_contents() == ["0.911 mm", "0.674 mm"]
+    assert "tied in 1" in page.inner_text("#result")
+    metric = dict(mean=1, rms=2, p95=3, max=5)
+    data = dict(
+        schema="fluctara.motion.cohort.v1",
+        unit="mm",
+        fit_count=32,
+        cases=[dict(points=42, status="ok", rigid=metric, local=dict(metric, mean=0.9999))],
+    )
+    with page.expect_file_chooser() as chooser:
+        page.locator("#load").click()
+    chooser.value.set_files(
+        dict(name="test.json", mimeType="application/json", buffer=json.dumps(data).encode())
+    )
+    page.locator("#kind").filter(has_text="Local cohort").wait_for()
+    assert "synthetic" not in page.inner_text("#pairTitle")
+    assert page.locator("#breakdown dd").all_text_contents() == ["1 / 1", "10", "0", "0"]
+    assert page.locator("#rows td").last.inner_text() == "−1.00e-4"
+    page.select_option("#metric", "max")
+    assert page.locator("#rows td").last.inner_text() == "0.000"
+    assert "tied" in page.inner_text("#range")
+    page.locator("#clear").click()
+    assert page.locator("#example").is_visible()
+    assert page.locator("#rows tr").count() == 0
+    assert not page.inner_text("#kind")
+    assert page.locator("#breakdown dd").all_text_contents() == [""] * 4
 
 
 def test_landmark_cohort(public_page: Page, public_site_url: str) -> None:
