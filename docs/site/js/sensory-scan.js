@@ -200,14 +200,22 @@ export async function readScan(file, anchors, normals, pose) {
 		const normal = normals(points, faces);
 		if (!normal.some(Boolean)) throw Error();
 		return {
+			/** Display metadata for the skin or one segmented structure. */
 			layer: {
+				/** Layer identifier for visibility and selection. */
 				key: i ? 'local-' + name : 'skin',
+				/** Origin of the locally loaded geometry. */
 				source: 'Local OBJ',
+				/** Structure name or scan label distinguishing predicted skin. */
 				title: i ? name : motionPhase ? 'Predicted skin' : 'Scanned skin',
+				/** Default display colour for this surface. */
 				colour: i ? palette[name] : '#69c8dd',
 			},
+			/** Centred XYZ triples in centimetres, with Y increasing downwards. */
 			positions: points,
+			/** Triangle indices relative to this layer’s first vertex. */
 			faces,
+			/** Vertex normals computed from this layer’s triangles. */
 			normal,
 		};
 	});
