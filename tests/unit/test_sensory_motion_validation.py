@@ -132,3 +132,42 @@ def test_unrelated_landmark_frame(series, capsys: pytest.CaptureFixture[str]) ->
     with pytest.raises(SystemExit):
         main()
     assert not capsys.readouterr().out
+
+
+def test_reencoded_stationary_mask(series, tmp_path, capsys):
+    """Check selected voxels even when compression, dtype and background differ."""
+    import nibabel as nib
+
+    source = nib.load(tmp_path / "ref.nii")
+    data = np.asarray(source.dataobj).astype(np.int16)
+    data[data == 0] = 3
+    image = nib.Nifti1Image(data, source.affine)
+    image.header.set_xyzt_units("mm")
+    nib.save(image, tmp_path / "copy.nii.gz")
+    series[series.index("--target") + 1] = f"50={tmp_path}/copy.nii.gz"
+    main()
+    streams = capsys.readouterr()
+    assert "Identical selected mask in phases 10 and 50" in streams.err
+    assert str(tmp_path) not in streams.err
+    validate_report("motion.validation", json.loads(streams.out))
+    series.append("--require-distinct-masks")
+    with pytest.raises(SystemExit):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Identical selected mask in phases 10 and 50" in streams.err
+
+
+def test_duplicate_target_masks(series, tmp_path, capsys):
+    """A repeated second target must not leave a partial strict report."""
+    path = Path(series[1])
+    doc = json.loads(path.read_bytes())
+    doc["phases"]["60"] = doc["phases"]["50"]
+    path.write_text(json.dumps(doc))
+    (tmp_path / "again.nii").write_bytes((tmp_path / "target.nii").read_bytes())
+    series.extend(["--require-distinct-masks", "--target", f"60={tmp_path}/again.nii"])
+    with pytest.raises(SystemExit):
+        main()
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Identical selected mask in phases 50 and 60" in streams.err

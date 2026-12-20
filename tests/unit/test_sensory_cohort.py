@@ -103,3 +103,27 @@ def test_duplicate_member(tmp_path, monkeypatch, capsys):
     streams = capsys.readouterr()
     assert not streams.out
     assert "Duplicate landmark document key" in streams.err
+
+
+@pytest.mark.parametrize("variant", ["copy", "permuted", "reversed", "rematched"])
+def test_repeated_case(run_cohort, capsys, variant):
+    """One acquisition pair cannot count twice, even after reordering."""
+    x = np.arange(120).reshape(-1, 3).tolist()
+    y = (np.asarray(x) + 10).tolist()
+    first = dict(reference=x, target=y)
+    other = json.loads(json.dumps(first))
+    if variant != "copy":
+        other["reference"][0][0] = -0.0
+        other["reference"].reverse()
+        if variant != "rematched":
+            other["target"].reverse()
+        if variant == "reversed":
+            other = dict(reference=other["target"], target=other["reference"])
+    cases = [first, other]
+    if variant == "copy":
+        assert not contract("motion.pairs").is_valid(dict(unit="mm", cases=cases))
+    with pytest.raises(SystemExit):
+        run_cohort(cases)
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "Repeated landmark clouds in cases 1 and 2" in streams.err

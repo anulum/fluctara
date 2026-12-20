@@ -57,6 +57,31 @@ For full structural validation use the corresponding schema.
   paired comparison. Reversing direction changes the selection and possibly
   the accepted cases. Record coverage and direction with every comparison.
 
+## Repeated observations
+
+The cohort reader rejects a repeated pair of landmark clouds anywhere in
+one input, including pairs with reversed direction, reordered rows or a
+different matching of the same two clouds. The JSON schema detects exact
+duplicate cases. The command also checks both sets of coordinates after
+numeric conversion in millimetres, without changing row order during fitting.
+For a direction sensitivity check, run two separate reports and keep the
+same case order. Do not pool those reports as independent participants.
+Cases sharing only one cloud remain possible, for example when comparing
+several follow-up scans with one reference.
+
+For phase comparisons, the command checks the selected label on the shared
+grid against every earlier phase. Identical voxel membership produces a
+warning on standard error even when file compression, data type or other
+labels differ. A stationary mask may be genuine. Review acquisition records
+before interpreting a zero distance. Use `--require-distinct-masks` to stop
+without a JSON report on the first match when distinct masks are required.
+Using the same file for two phases is always an error.
+
+These checks use exact equality. Small edits, resampling or shared subjects
+with different coordinates can escape detection. Verify subject grouping
+and acquisition provenance independently. Local comparison digests never
+enter the reports.
+
 ## Compatibility and reproducibility
 
 Existing v1 documents keep their field names. Use finite JSON numbers.

@@ -29,7 +29,9 @@ area-weighted distances, tissue correspondence or whole-organ volumes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import sys
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -103,6 +105,11 @@ def main() -> None:
     parser.add_argument("--label", type=int, required=True)
     parser.add_argument("--hold-out", type=int, nargs="+", required=True)
     parser.add_argument("--margin-mm", type=float, required=True)
+    parser.add_argument(
+        "--require-distinct-masks",
+        action="store_true",
+        help="Reject identical selected-label voxels across phases instead of warning",
+    )
     args = parser.parse_args()
     if args.label <= 0 or not 0 < args.margin_mm < float("inf"):
         parser.error("Specify a positive label and a finite positive edge margin")
@@ -112,9 +119,24 @@ def main() -> None:
         parser.error("Use distinct phase keys")
     if len({(p.stat().st_dev, p.stat().st_ino) for _, p in inputs}) != len(inputs):
         parser.error("Use separate mask files for every phase")
+    seen: dict[bytes, str] = {}
+
+    def observe(phase: str, mask: np.ndarray, grid: np.ndarray) -> Boundary:
+        # Compare only the selected label on the common grid. File encoding,
+        # storage layout and other labels do not identify a new observation.
+        digest = hashlib.sha256(np.ascontiguousarray(mask.T)).digest()
+        if digest in seen:
+            message = f"Identical selected mask in phases {seen[digest]} and {phase}"
+            if args.require_distinct_masks:
+                parser.error(message)
+            print(f"Warning: {message}. Verify phase provenance.", file=sys.stderr)
+        else:
+            seen[digest] = phase
+        return boundary(mask, grid, args.margin_mm)
+
     data, affine = nifti_grid(path, assume_mm=False, labels=True)
     shape = data.shape
-    ref = boundary(data == args.label, affine, args.margin_mm)
+    ref = observe(key, data == args.label, affine)
     del data
     tree = import_module("scipy.spatial").cKDTree
     phases = {}
@@ -138,7 +160,7 @@ def main() -> None:
         data, transform = nifti_grid(target, assume_mm=False, labels=True)
         if data.shape != shape or not np.allclose(transform, affine, atol=1e-5, rtol=0):
             parser.error("Phase masks must share one physical grid")
-        observed = boundary(data == args.label, transform, args.margin_mm)
+        observed = observe(phase, data == args.label, transform)
         del data
         target_tree = tree(observed.points)
         models = {}

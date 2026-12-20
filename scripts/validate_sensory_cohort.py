@@ -15,7 +15,8 @@ python scripts/validate_sensory_cohort.py pairs.json > report.json
 Supply {"unit":"mm","cases":[{"reference":[[x,y,z],...],"target":[...]}]}.
 Each ordered pair needs 33–10000 distinct corresponding points in physical
 millimetres with consistent handedness. Verify frames, correspondence and
-subject identity separately. Keep both input and aggregate output private.
+subject identity separately. Run reversed pairs in a separate cohort.
+Keep both input and aggregate output private.
 
 Select 32 fit points using only reference geometry. Start farthest from the
 centroid, then maximise minimum distance to the selected points. Input order
@@ -26,6 +27,7 @@ fit remains in input order. No coordinates or patient identifiers are exported.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -41,7 +43,7 @@ else:
 FIT_COUNT = 32
 
 
-def points(rows: Any) -> np.ndarray:
+def points(rows: Any) -> tuple[np.ndarray, bytes]:
     """Accept only bounded numeric triples, with no duplicate landmarks."""
     if (
         not isinstance(rows, list)
@@ -55,9 +57,13 @@ def points(rows: Any) -> np.ndarray:
     ):
         raise ValueError("Expected 33–10000 finite points within ±10000 mm")
     array = np.asarray(rows, dtype=float)
-    if len(np.unique(array, axis=0)) != len(array):
+    ordered = np.unique(array, axis=0)
+    if len(ordered) != len(array):
         raise ValueError("Duplicate landmarks")
-    return array
+    # Keep the original order for matching and tie breaks. Normalise signed zero
+    # only in the sorted copy used for in-memory equality checks.
+    ordered[ordered == 0] = 0
+    return array, hashlib.sha256(ordered.tobytes()).digest()
 
 
 def scores(errors: np.ndarray) -> dict[str, float]:
@@ -71,13 +77,17 @@ def scores(errors: np.ndarray) -> dict[str, float]:
     )
 
 
-def evaluate(case: Any) -> dict[str, Any]:
+def evaluate(case: Any, seen: dict[frozenset[bytes], int], case_number: int) -> dict[str, Any]:
     """Retain model refusals without substituting rigid predictions for local ones."""
     if not isinstance(case, dict) or set(case) != {"reference", "target"}:
         raise ValueError("Expected reference and target")
-    x, y = points(case["reference"]), points(case["target"])
+    (x, source), (y, destination) = points(case["reference"]), points(case["target"])
     if len(x) != len(y):
         raise ValueError("Unequal point counts")
+    key = frozenset((source, destination))
+    if key in seen:
+        raise ValueError(f"Repeated landmark clouds in cases {seen[key]} and {case_number}")
+    seen[key] = case_number
     selected = np.zeros(len(x), dtype=bool)
     distance = np.sum((x - x.mean(0)) ** 2, axis=1)
     for i in range(FIT_COUNT):
@@ -124,11 +134,12 @@ def main() -> None:
         cases = document["cases"]
         if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
             raise ValueError("Expected 1–100 pairs")
+        seen: dict[frozenset[bytes], int] = {}
         report = dict(
             schema="fluctara.motion.cohort.v1",
             unit="mm",
             fit_count=FIT_COUNT,
-            cases=[evaluate(case) for case in cases],
+            cases=[evaluate(case, seen, i) for i, case in enumerate(cases, 1)],
         )
         print(json.dumps(report, allow_nan=False))
     except (OSError, ValueError, RecursionError, np.linalg.LinAlgError) as exc:
