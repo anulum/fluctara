@@ -721,3 +721,67 @@ def test_rle_source_registration(seg_case, allocated: int, stored: int, signed: 
             main()
         assert not out.exists()
         original.save_as(target, enforce_file_format=True)
+
+
+def test_stability_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A shifted central landmark changes translation by exactly one fifth of its error."""
+    skin, organ, pairs, out = (
+        tmp_path / f for f in ("skin.obj", "organ.obj", "pairs.json", "scan.obj")
+    )
+    skin.write_text("v -100 -200 -100\nv 100 200 -100\nv 0 200 100\nf 1 2 3\n")
+    organ.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    base = ["register", str(skin), str(out), "--organ", f"Heart={organ}"]
+    argv = [*base, "--pairs", str(pairs), "--tolerance-mm", "0.9"]
+    points = [[10, 10, 10], [10, -10, -10], [-10, 10, -10], [-10, -10, 10]]
+    fit = [[q, q] for q in points] + [[[0, 0, 0], [1, 0, 0]]]
+    check = [[[2, 2, 2], [2.5, 2, 2]]]
+    pairs.write_text(json.dumps(dict(fit=fit, check=check)))
+    monkeypatch.setattr(sys, "argv", argv)
+    main()
+    reference = out.read_bytes()
+    out.unlink()
+    assert "check maximum error 0.3000 mm" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", [*argv, "--stability-json"])
+    main()
+    assert reference == out.read_bytes()
+    text = capsys.readouterr().out
+    assert str(tmp_path) not in text
+    report = json.loads(text)
+    assert report["fit"] == pytest.approx(dict(count=5, max_mm=0.8, rms_mm=0.4))
+    assert report["check"] == pytest.approx(dict(count=1, max_mm=0.3, rms_mm=0.3))
+    assert report["omitted_pair_error_mm"][4] == pytest.approx(1)
+    heart = report["organs"]["Heart"]
+    assert heart["vertices"] == 3
+    shifts = heart["max_shift_mm_by_omission"]
+    assert shifts[4] == pytest.approx(0.2)
+    assert shifts[heart["most_influential_pair"] - 1] == max(shifts) == heart["max_shift_mm"]
+    with pytest.raises(FileExistsError):
+        main()
+    out.unlink()
+    # The check set cannot alter the pose or any of the omitted fits.
+    pairs.write_text(json.dumps(dict(fit=fit, check=[[[2, 2, 2], [2, 2, 2]]])))
+    main()
+    other = json.loads(capsys.readouterr().out)
+    assert other["organs"] == report["organs"]
+    assert other["omitted_pair_error_mm"] == report["omitted_pair_error_mm"]
+    assert other["check"]["max_mm"] == pytest.approx(0.2)
+    assert out.read_bytes() == reference
+    out.unlink()
+    for rows, checks, error in [
+        (fit[:4], check, SystemExit),
+        (fit * 13, check, SystemExit),
+        (fit, fit[:1], ValueError),
+        (fit, [[[2, 2, 2], [4, 2, 2]]], ValueError),
+        (fit[:4] + [[[0, 0, -10], [0, 0, -10]]], check, ValueError),
+    ]:
+        pairs.write_text(json.dumps(dict(fit=rows, check=checks)))
+        with pytest.raises(error):
+            main()
+        assert not out.exists()
+        assert not capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", [*base, "--aligned", "--stability-json"])
+    with pytest.raises(SystemExit):
+        main()
+    assert not out.exists()

@@ -16,6 +16,13 @@ X anatomical left, Y superior and Z anterior. Use --aligned only for a common
 physical frame. Otherwise --pairs takes JSON arrays "fit" and "check" of
 [source_xyz, target_xyz] pairs and --tolerance-mm sets the maximum error
 on every correspondence. Use distinct landmarks measured on both scans.
+Add --stability-json with 5 to 64 fit pairs to emit an aggregate JSON report
+on stdout after successful export. Example: append --stability-json > report.json
+to a --pairs command. Keep reports private. Each omission must leave a
+nondegenerate fit. Indices in the report start at 1 in input fit order.
+Only the full fit and check residuals gate the tolerance. The omitted-point
+experiments measure sensitivity to landmark choice, not clinical accuracy,
+a confidence interval or a bound on sensor error. They never move the export.
 The rigid transform cannot compensate for changes in posture or breathing.
 For a segmented CT or MRI, use uv run --script scripts/register_sensory_scan.py
 skin.obj output.obj --aligned --volume scan.nii.gz --labels mask.nii.gz
@@ -73,7 +80,21 @@ ORGANS = (
 )
 
 
-def rigid(fit: np.ndarray, check: np.ndarray, tolerance: float) -> tuple[np.ndarray, np.ndarray]:
+def solve_pose(fit: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Recover a proper rotation and translation from distinct correspondences."""
+    src, dst = fit[:, 0], fit[:, 1]
+    a, b = src.mean(0), dst.mean(0)
+    u, s, vh = np.linalg.svd((src - a).T @ (dst - b))
+    rotation = u @ vh
+    if s[-1] <= s[0] * 1e-6 or np.linalg.det(rotation) < 0:
+        raise ValueError("Ambiguous or mirrored registration")
+    translation = b - a @ rotation
+    return rotation, translation
+
+
+def rigid(
+    fit: np.ndarray, check: np.ndarray, tolerance: float, *, report: dict[str, Any] | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """Fit a proper rotation without rescaling. Require independent validation."""
     if not 0 < tolerance < float("inf"):
         raise ValueError("Provide a finite positive tolerance in mm")
@@ -89,19 +110,51 @@ def rigid(fit: np.ndarray, check: np.ndarray, tolerance: float) -> tuple[np.ndar
     for frame in (0, 1):
         if len(np.unique(all_pairs[:, frame], axis=0)) != len(all_pairs):
             raise ValueError("Repeated landmark")
-    src, dst = fit[:, 0], fit[:, 1]
-    a, b = src.mean(0), dst.mean(0)
-    u, s, vh = np.linalg.svd((src - a).T @ (dst - b))
-    rotation = u @ vh
-    if s[-1] <= s[0] * 1e-6 or np.linalg.det(rotation) < 0:
-        raise ValueError("Ambiguous or mirrored registration")
-    translation = b - a @ rotation
+    rotation, translation = solve_pose(fit)
     for label, rows in (("fit", fit), ("check", check)):
         residual = np.linalg.norm(rows[:, 0] @ rotation + translation - rows[:, 1], axis=1)
-        if residual.max() > tolerance:
+        if not np.isfinite(residual).all() or residual.max() > tolerance:
             raise ValueError(f"{label} exceeds tolerance")
-        print(f"{label} maximum error {residual.max():.4f} mm")
+        if report is None:
+            print(f"{label} maximum error {residual.max():.4f} mm")
+        else:
+            report[label] = {
+                "count": len(rows),
+                "max_mm": float(residual.max()),
+                "rms_mm": float(np.sqrt(np.mean(residual**2))),
+            }
     return rotation, translation
+
+
+def omission_poses(fit: np.ndarray, report: dict[str, Any]) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Refit without each landmark. Never use check points to estimate a pose."""
+    poses = []
+    errors = []
+    for i, (source, target) in enumerate(fit):
+        try:
+            rotation, translation = solve_pose(np.delete(fit, i, axis=0))
+        except ValueError as exc:
+            raise ValueError(f"Cannot assess stability without fit pair {i + 1}") from exc
+        errors.append(float(np.linalg.norm(source @ rotation + translation - target)))
+        poses.append((rotation, translation))
+    report["omitted_pair_error_mm"] = errors
+    return poses
+
+
+def surface_stability(
+    points: np.ndarray, aligned: np.ndarray, poses: list[tuple[np.ndarray, np.ndarray]]
+) -> dict[str, Any]:
+    """Measure displacement of corresponding vertices relative to the full pose."""
+    maxima = []
+    for rotation, translation in poses:
+        shifts = np.linalg.norm(points @ rotation + translation - aligned, axis=1)
+        maxima.append(float(shifts.max()))
+    return {
+        "vertices": len(points),
+        "max_shift_mm_by_omission": maxima,
+        "max_shift_mm": max(maxima),
+        "most_influential_pair": maxima.index(max(maxima)) + 1,
+    }
 
 
 def mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -680,6 +733,11 @@ def main() -> None:
         help=", ".join(ORGANS),
     )
     parser.add_argument("--regional", action="store_true")
+    parser.add_argument(
+        "--stability-json",
+        action="store_true",
+        help="Print leave-one-out sensitivity. Requires 5–64 fit pairs and separate checks.",
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--aligned", action="store_true")
     mode.add_argument("--pairs", type=Path)
@@ -708,6 +766,8 @@ def main() -> None:
         help="Confirm independently verified mm for missing units only",
     )
     args = parser.parse_args()
+    if args.stability_json and not args.pairs:
+        parser.error("--stability-json requires --pairs")
     if args.seg_threshold and not args.seg:
         parser.error("--seg-threshold requires --seg")
     if bool(args.volume) != bool(args.labels or args.seg) or (args.assume_mm and not args.labels):
@@ -738,11 +798,26 @@ def main() -> None:
         if not matches:
             parser.error("Image and label grids differ")
     rotation, translation = np.eye(3), np.zeros(3)
+    report: dict[str, Any] | None = None
+    poses = []
     if args.pairs:
         data = json.loads(args.pairs.read_text())
+        fit = np.array(data["fit"], float)
+        if args.stability_json:
+            if fit.ndim != 3 or not 5 <= len(fit) <= 64:
+                parser.error("--stability-json requires 5 to 64 fit pairs")
+            report = {
+                "schema": "fluctara.registration.stability.v1",
+                "method": "rigid_leave_one_out",
+                "scope": "landmark_sensitivity_only",
+                "tolerance_mm": args.tolerance_mm,
+                "organs": {},
+            }
         rotation, translation = rigid(
-            np.array(data["fit"], float), np.array(data["check"], float), args.tolerance_mm
+            fit, np.array(data["check"], float), args.tolerance_mm, report=report
         )
+        if report is not None:
+            poses = omission_poses(fit, report)
     surface, tri = mesh(args.skin)
     parts = {"Region" if args.regional else "Skin": (surface, tri)}
     for item in args.organ:
@@ -766,6 +841,8 @@ def main() -> None:
         if np.any(aligned < surface.min(0)) or np.any(aligned > surface.max(0)):
             parser.error(f"{name} outside the skin bounds")
         parts[name] = (aligned, faces)
+        if report is not None:
+            report["organs"][name] = surface_stability(points, aligned, poses)
         if sum(len(v) for v, _ in parts.values()) > 250_000:
             parser.error("Scan exceeds viewer limits")
     if label_grid is not None or segments is not None:
@@ -789,8 +866,11 @@ def main() -> None:
     output = "\n".join(lines) + "\n"
     if offset > 250000 or len(output) > 24 * 1024 * 1024:
         parser.error("Scan exceeds viewer limits")
+    summary = json.dumps(report, allow_nan=False) if report is not None else None
     with args.output.open("x", encoding="ascii", newline="\n") as out:
         out.write(output)
+    if summary is not None:
+        print(summary)
 
 
 if __name__ == "__main__":
