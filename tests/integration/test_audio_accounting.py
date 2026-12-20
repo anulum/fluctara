@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import sqlite3
+import sys
 import time
 import wave
 from collections.abc import Iterator
@@ -18,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from threading import Barrier
-from typing import Any
+from types import CodeType
 
 import pytest
 from fastapi import HTTPException
@@ -513,24 +514,41 @@ def test_lowered_storage_budget_preserves_http_replay_and_refuses_new_work(
         assert (usage["completed"], usage["running"], usage["remaining"]) == (1, 0, 99)
 
 
+@pytest.fixture
+def render_calls() -> Iterator[list[str]]:
+    """Watch actual function entry across render workers without wrapping the functions."""
+    from fluctara.audio import generator_streams
+    from fluctara.audio.synthesizer import AudioSynthesizer
+
+    targets = {
+        generator_streams.noise_stream.__code__: "noise",
+        generator_streams.multichannel_archive.__code__: "archive",
+        AudioSynthesizer.__init__.__code__: "synthesizer",
+    }
+    calls: list[str] = []
+
+    def record(code: CodeType, offset: int) -> None:
+        """Record one entry from a monitored code object."""
+        calls.append(targets[code])
+
+    monitor = sys.monitoring
+    tool = next(i for i in (3, 4) if monitor.get_tool(i) is None)
+    monitor.use_tool_id(tool, "audio dispatch")
+    try:
+        monitor.register_callback(tool, monitor.events.PY_START, record)
+        for code in targets:
+            monitor.set_local_events(tool, code, monitor.events.PY_START)
+        yield calls
+    finally:
+        monitor.clear_tool_id(tool)
+        monitor.free_tool_id(tool)
+
+
 def test_impossible_pcm_storage_is_refused_before_native_computation(
-    initial_client: TestClient, monkeypatch: pytest.MonkeyPatch
+    initial_client: TestClient, render_calls: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Skip impossible native work but preserve deliberate retry after operator capacity changes."""
 
-    from fluctara.audio import generator_streams
-    from fluctara.audio.pcm_stream import PcmWavStream
-
-    calls = 0
-    original = generator_streams.noise_stream
-
-    def observed_noise(**arguments: Any) -> PcmWavStream:
-        """Observe dispatch while retaining the actual noise render."""
-        nonlocal calls
-        calls += 1
-        return original(**arguments)
-
-    monkeypatch.setattr(generator_streams, "noise_stream", observed_noise)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1000")
     body = {"duration_s": 0.1, "sample_rate": 8000}
     with initial_client as client:
@@ -539,7 +557,7 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
         )
         assert failed.status_code == 503
         assert failed.headers["x-fluctara-operation-state"] == "released"
-        assert calls == 0
+        assert not render_calls
         assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000")
     with TestClient(create_app()) as restarted:
@@ -551,11 +569,11 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
             409,
             {"detail": "Audio result storage capacity is exhausted"},
         )
-        assert calls == 0
+        assert not render_calls
         fresh = restarted.post(
             "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "explicit-new-render"}
         )
-        assert fresh.status_code == 200 and calls == 1
+        assert fresh.status_code == 200 and render_calls.count("noise") == 1
         assert fresh.content.startswith(b"RIFF")
         assert restarted.get("/api/v1/audio/usage").json()["remaining"] == 99
 
@@ -579,6 +597,7 @@ def test_impossible_pcm_storage_is_refused_before_native_computation(
 )
 def test_zip_pcm_cannot_exceed_storage_before_dispatch(
     initial_client: TestClient,
+    render_calls: list[str],
     monkeypatch: pytest.MonkeyPatch,
     endpoint: str,
     body: dict[str, object],
@@ -586,27 +605,6 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
     """Reject impossible ZIPs before synthesis, then exercise actual output after restart."""
     import zipfile
 
-    from fluctara.audio import generator_streams
-    from fluctara.audio.synthesizer import AudioSynthesizer
-
-    calls = 0
-    original_init = AudioSynthesizer.__init__
-    original_archive = generator_streams.multichannel_archive
-
-    def observed_init(engine: AudioSynthesizer, sample_rate: int = 44100) -> None:
-        """Count real engine construction without substituting its native implementation."""
-        nonlocal calls
-        calls += 1
-        original_init(engine, sample_rate)
-
-    def observed_archive(*arguments: Any, **options: Any) -> Any:
-        """Count the stem archive render, which builds no synthesizer."""
-        nonlocal calls
-        calls += 1
-        return original_archive(*arguments, **options)
-
-    monkeypatch.setattr(AudioSynthesizer, "__init__", observed_init)
-    monkeypatch.setattr(generator_streams, "multichannel_archive", observed_archive)
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "1")
     with initial_client as client:
         response = client.post(
@@ -617,7 +615,7 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
         assert response.json()["detail"] == "Audio result storage capacity is exhausted"
         assert client.get("/api/v1/audio/usage").json()["remaining"] == 100
 
-        assert calls == 0
+        assert not render_calls
     if endpoint != "multichannel" and not _HAS_RUST:
         pytest.skip("the refusal ran; rendering this package needs fluctara_engine")
     monkeypatch.setenv("FLUCTARA_RESOURCE_STORAGE_BYTES", "100000000")
@@ -633,7 +631,7 @@ def test_zip_pcm_cannot_exceed_storage_before_dispatch(
             "/api/v1/audio/" + endpoint, json=body, headers={"Idempotency-Key": "zip-explicit-new"}
         )
         assert generated.status_code == 200, generated.text
-        assert calls > 0
+        assert ("archive" if endpoint == "multichannel" else "synthesizer") in render_calls
         with zipfile.ZipFile(io.BytesIO(generated.content)) as archive:
             wavs = [entry for entry in archive.infolist() if entry.filename.endswith(".wav")]
             assert len(wavs) == (2 if endpoint == "multichannel" else 3)
