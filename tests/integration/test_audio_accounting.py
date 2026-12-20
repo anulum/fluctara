@@ -37,16 +37,13 @@ from fluctara.platform.auth import create_token
 from fluctara.server import _AUTH_SECRET, create_app
 
 
-@pytest.mark.parametrize("duplicate", [False, True])
-def test_independent_http_workers_contend_for_last_unit(
-    client: TestClient, tmp_path: Path, duplicate: bool
-) -> None:
-    """Two application lifetimes share final-slot admission and exact replay at full capacity."""
+def _reserve_audio_units(tmp_path: Path, count: int) -> None:
+    """Fill part of the real technical window without spending HTTP burst capacity."""
     ledger = ResourceLedger(str(tmp_path / "billing.db"))
     now = int(time.time())
     try:
         start, end = ledger.technical_window("audio-owner", now=now)
-        for index in range(99):
+        for index in range(count):
             ledger.reserve(
                 ResourceIntent(
                     "audio-owner",
@@ -63,6 +60,14 @@ def test_independent_http_workers_contend_for_last_unit(
             )
     finally:
         ledger.close()
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_independent_http_workers_contend_for_last_unit(
+    client: TestClient, tmp_path: Path, duplicate: bool
+) -> None:
+    """Two application lifetimes share final-slot admission and exact replay at full capacity."""
+    _reserve_audio_units(tmp_path, 99)
     body = {"duration_s": 0.1, "sample_rate": 8000}
     barrier = Barrier(2)
     with TestClient(create_app()) as other:
@@ -213,22 +218,20 @@ def test_restart_and_foreign_account_keep_separate_results(
 
 
 def test_generators_share_capacity_but_replay_and_reads_are_free(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, tmp_path: Path
 ) -> None:
-    """Real different generators fill one pool; replay survives full capacity."""
-    from fluctara.middleware.quota_manager import RESOURCE_QUOTAS
-
-    monkeypatch.setitem(RESOURCE_QUOTAS["free"], "audio_generations", 2)
+    """Different generators share the full free allowance and replay costs nothing."""
+    _reserve_audio_units(tmp_path, 98)
+    assert client.get("/api/v1/audio/usage").json()["remaining"] == 2
     body = {"duration_s": 0.1, "sample_rate": 8000}
     first = client.post("/api/v1/audio/binaural", json=body)
     assert first.status_code == 200, first.text
-    assert (
-        client.post(
-            "/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "second"}
-        ).status_code
-        == 200
+    second = client.post("/api/v1/audio/noise", json=body, headers={"Idempotency-Key": "second"})
+    assert second.status_code == 200, second.text
+    assert second.headers["x-fluctara-operation-id"] != first.headers["x-fluctara-operation-id"]
+    denied = client.post(
+        "/api/v1/audio/monaural", json=body, headers={"Idempotency-Key": "over-limit"}
     )
-    denied = client.post("/api/v1/audio/monaural", json=body, headers={"Idempotency-Key": "third"})
     assert (denied.status_code, denied.json()) == (
         429,
         {"detail": "Resource operation capacity exhausted"},
@@ -239,6 +242,13 @@ def test_generators_share_capacity_but_replay_and_reads_are_free(
     for _ in range(3):
         assert client.get("/api/v1/audio/generators").status_code == 200
         assert client.get("/api/v1/audio/unknown").status_code == 404
+    usage = client.get("/api/v1/audio/usage").json()
+    assert (usage["remaining"], usage["reserved"], usage["running"], usage["completed"]) == (
+        0,
+        98,
+        0,
+        2,
+    )
 
 
 def test_stale_account_guard_prevents_admission(client: TestClient, tmp_path: Path) -> None:
