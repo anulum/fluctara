@@ -811,15 +811,41 @@ class TestStorageBounds:
             == 422
         )
 
-    def test_oldest_points_are_dropped_beyond_the_cap(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An account keeps its most recent points."""
-        monkeypatch.setattr(wai_module.routes, "MAX_DATA_POINTS_PER_ACCOUNT", 3)
-        for value in (1.0, 2.0, 3.0, 4.0):
-            client.post("/api/v3/wellness-ai/data/record", json={"metric": "mood", "value": value})
-        kept = [point["value"] for point in wai_module._user_data[USER]]
-        assert kept == [2.0, 3.0, 4.0]
+    def test_oldest_points_are_dropped_beyond_the_cap(self, client: TestClient) -> None:
+        """Both entry paths evict in insertion order across metrics at full capacity."""
+        base = "/api/v3/wellness-ai"
+        limit = wai_module.routes.MAX_DATA_POINTS_PER_ACCOUNT
+
+        def check_history(expected: list[float]) -> None:
+            dashboard = client.get(f"{base}/dashboard/{USER}")
+            assert dashboard.status_code == 200, dashboard.text
+            assert dashboard.json()["data_points_total"] == limit
+            history = client.get(f"{base}/data/{USER}/history", params={"metric": "mood"})
+            assert history.status_code == 200, history.text
+            assert sorted(item["value"] for item in history.json()["data"]) == expected
+
+        # Track the oldest four points through filtered history. The unfiltered
+        # history endpoint returns at most a thousand points per request.
+        for start in range(0, limit, 500):
+            points = [
+                {"metric": "mood", "value": i + 1} if i < 4 else {"metric": "stress", "value": 5}
+                for i in range(start, min(start + 500, limit))
+            ]
+            response = client.post(f"{base}/data/batch", json={"data_points": points})
+            assert response.status_code == 200, response.text
+            assert response.json()["recorded_count"] == len(points)
+        check_history([1.0, 2.0, 3.0, 4.0])
+
+        single = client.post(f"{base}/data/record", json={"metric": "mood", "value": 6.0})
+        assert single.status_code == 200, single.text
+        check_history([2.0, 3.0, 4.0, 6.0])
+        batch = client.post(
+            f"{base}/data/batch",
+            json={"data_points": [{"metric": "mood", "value": v} for v in (7.0, 8.0)]},
+        )
+        assert batch.status_code == 200, batch.text
+        assert batch.json()["recorded_count"] == 2
+        check_history([4.0, 6.0, 7.0, 8.0])
 
 
 class TestAccountBinding:
